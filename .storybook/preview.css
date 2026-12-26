@@ -309,19 +309,6 @@
   margin: 0;
 }
 
-.chat-prototype-message [data-slot="bubble"][data-streaming] {
-  border-color: var(--openbot-accent-strong);
-}
-
-.chat-prototype-message [data-slot="bubble-reactions"] button {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-}
-
 .chat-primitives-gallery {
   width: min(680px, 100%);
   min-width: 0;
@@ -468,11 +455,6 @@
   top: 0;
   left: 50%;
   transform: translateX(-50%);
-}
-
-.dynamic-island-story-stage .dynamic-island-idle::before {
-  content: none;
-  pointer-events: none;
 }
 
 .dynamic-island-story-stage-comparison {

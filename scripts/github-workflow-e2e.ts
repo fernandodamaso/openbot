@@ -22,6 +22,7 @@ import {
 import { GitHubRelay, receiveGitHubDelivery } from "../src/main/github-relay";
 import { githubRouteHeldFile } from "../src/main/github-route-held";
 import type { GitHubIngressHandler } from "../src/main/signal-ingress";
+import { makeCheck } from "./e2e-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/github-workflow-e2e");
 const BOT = "openbotgit";
@@ -36,10 +37,7 @@ interface Report {
 }
 
 const report: Report = { checks: [], passed: false };
-const check = (name: string, ok: boolean, detail?: unknown) => {
-  assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
-  report.checks.push(name);
-};
+const check: ReturnType<typeof makeCheck> = makeCheck(report.checks);
 
 const graphOf = (repository: string, step: "approval" | "notify", filters = "", event = "comment"): WorkflowGraph => ({
   nodes: [

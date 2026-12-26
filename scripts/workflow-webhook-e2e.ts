@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type WorkflowGraph, type WorkflowNode } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { makeCheck } from "./e2e-report";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-webhook-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-workflow-webhook-"));
@@ -40,32 +41,7 @@ interface Report {
 }
 
 const report: Report = { checks: [], passed: false };
-const check = (name: string, ok: boolean, detail?: unknown) => {
-  assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
-  report.checks.push(name);
-};
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
+const check = makeCheck(report.checks);
 
 const trigger = (type: "webhook" | "manual"): WorkflowNode => ({
   id: "trigger",

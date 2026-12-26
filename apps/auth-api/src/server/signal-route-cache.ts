@@ -10,7 +10,6 @@ export type SignalRouteCacheKey =
 
 export interface SignalRouteCacheBindings {
   readonly SIGNAL_ROUTE_CACHE?: string | undefined;
-  readonly SIGNAL_ROUTE_CACHE_TTL_S?: string | undefined;
 }
 
 export type SignalRouteCache = LocalAnswerCache<SignalRouteCacheKey>;
@@ -26,7 +25,6 @@ export interface CachedSignalHome {
 export function signalRouteCache(bindings: SignalRouteCacheBindings): SignalRouteCache | null {
   return localAnswerCache<SignalRouteCacheKey>({
     mode: bindings.SIGNAL_ROUTE_CACHE,
-    ttl: bindings.SIGNAL_ROUTE_CACHE_TTL_S,
     cacheName: "signal-routes",
     namespace: "signal-route",
   });

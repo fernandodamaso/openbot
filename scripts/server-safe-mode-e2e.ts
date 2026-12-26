@@ -1,15 +1,6 @@
 import assert from "node:assert/strict";
-import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  utimesSync,
-  writeFileSync,
-} from "node:fs";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { connect } from "node:net";
@@ -18,13 +9,10 @@ import { join, relative, resolve } from "node:path";
 import {
   createTeamProtocolV2Request,
   decodeTeamProtocolSupportV9,
-  decodeTeamProtocolV2AuthFrame,
-  decodeTeamProtocolV2RpcFrame,
   encodeTeamProtocolV2Frame,
   TEAM_APP_VERSION_HEADER,
   TEAM_PROTOCOL_VERSION_HEADER,
   type TeamProtocolV2Json,
-  teamProtocolV2AuthenticationTranscript,
 } from "@openbot/contracts/team-protocol";
 import {
   expandTeamCapabilitiesV10,
@@ -48,11 +36,15 @@ import { encodeTeamProtocolV9WebRtcHttpRequest } from "@openbot/contracts/team-p
 import { decodeTeamProtocolSupportV10, TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { decodeTeamProtocolV10WebRtcHttpResponse } from "@openbot/contracts/team-protocol/v10-webrtc-adapter";
 import { sourceText } from "@openbot/i18n/source";
-import { gc, plugin } from "bun";
+import { gc } from "bun";
 import { Effect, Exit } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
-import type { TeamWebRtcChannel } from "../src/main/team-webrtc-bridge";
+import type { TeamWebRtcHostPeer } from "../src/main/team-webrtc-host-peer";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { HOUR_MS, runHostedUpdateCheck, START } from "./hosted-update-check";
+import { record } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/server-safe-mode-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -62,90 +54,26 @@ const OWNER = { username: "owner-user", password: "owner-password-123" };
 const ADMIN = { username: "admin-user", password: "admin-password-123" };
 const MEMBER = { username: "member-user", password: "member-password-123" };
 
-plugin({
-  name: "server-safe-mode-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => CLIENT_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("server-safe-mode-electron-boundary", CLIENT_VERSION);
 
 const { TEAM_STORE_FILE, TeamStore } = await import("../src/main/team-store");
 const { handleServerSafeModeRequest, refuseServerSafeModeUpgrade } = await import(
   "../src/main/team-api/server-safe-mode-api"
 );
-const { TeamWebRtcBridge } = await import("../src/main/team-webrtc-bridge");
-const { TeamWebRtcHostPeer } = await import("../src/main/team-webrtc-host-peer");
+const { connectLoopbackPeer, rpcResponse } = await import("./webrtc-loopback-support");
 const { RemoteWorkflowError } = await import("../src/main/remote-service-effects");
 const { RemoteServerClient } = await import("../src/main/remote-server-client");
 const { RemoteProtocolError } = await import("../src/main/remote-server-errors");
 const { classifyRemoteConnectionError } = await import("../src/main/remote-server-connection-status");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
 const report: {
   passed: boolean;
   reason: ServerSafeModeReason | null;
-  steps: Step[];
+  steps: E2eStep[];
   profileFiles: string[];
 } = { passed: false, reason: null, steps: [], profileFiles: [] };
 
-async function step<T>(name: string, run: () => Promise<T>, summarize: (value: T) => unknown = (value) => value) {
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
-
-type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
-type JsonObject = { [key: string]: Json };
-
-function isRecord(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function record(value: unknown, label: string): JsonObject {
-  assert.ok(isRecord(value), `${label} is not an object.`);
-  return value;
-}
-
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS, log: false });
 const answers: string[] = [];
 
 interface WireResponse {
@@ -198,59 +126,6 @@ function snapshot(directory: string): Record<string, { size: number; mtimeMs: nu
   return files;
 }
 
-class LoopbackBridge extends TeamWebRtcBridge {
-  readonly sent: { peerId: string; channel: TeamWebRtcChannel; data: string }[] = [];
-  readonly #waiters = new Set<() => void>();
-
-  override readonly send = (peerId: string, channel: TeamWebRtcChannel, data: string | ArrayBuffer) =>
-    Effect.sync(() => {
-      if (typeof data === "string") this.sent.push({ peerId, channel, data });
-      for (const wake of this.#waiters) wake();
-    });
-
-  override readonly disconnectPeer = (peerId: string) =>
-    Effect.sync(() => {
-      queueMicrotask(() => this.emit("disconnected", peerId));
-      for (const wake of this.#waiters) wake();
-    });
-
-  rpcFrom<T>(from: number, pick: (data: string) => T | null): Promise<T> {
-    return new Promise((resolveValue) => {
-      const check = () => {
-        for (const frame of this.sent.slice(from)) {
-          if (frame.channel !== "rpc") continue;
-          const value = pick(frame.data);
-          if (value === null) continue;
-          this.#waiters.delete(check);
-          resolveValue(value);
-          return;
-        }
-      };
-      this.#waiters.add(check);
-      check();
-    });
-  }
-}
-
-function authFrame(data: string) {
-  try {
-    return decodeTeamProtocolV2AuthFrame(data);
-  } catch {
-    return null;
-  }
-}
-
-function rpcResponse(requestId: string) {
-  return (data: string) => {
-    try {
-      const frame = decodeTeamProtocolV2RpcFrame(data);
-      return frame.type === "response" && frame.requestId === requestId ? frame : null;
-    } catch {
-      return null;
-    }
-  };
-}
-
 function upgradeStatus(port: number, token: string): Promise<string> {
   return new Promise((resolveLine, reject) => {
     const socket = connect(port, "127.0.0.1", () => {
@@ -301,14 +176,12 @@ function rawStatusLine(port: number, target: string): Promise<string> {
   });
 }
 
-const HOSTING = resolve(import.meta.dirname, "hosting");
-const START = "systemctl start --no-block openbot.service";
 const STOP = "systemctl stop openbot.service";
 
 interface CheckCase {
   name: string;
   activeState: string;
-  marker: boolean;
+  safeModeMarker: boolean;
   stageFails: boolean;
   stagedVersion: string;
   expected: { calls: string[]; exitCode: number };
@@ -318,7 +191,7 @@ const CHECK_CASES: CheckCase[] = [
   {
     name: "safe mode, no staged release: stage, stop and start",
     activeState: "active",
-    marker: true,
+    safeModeMarker: true,
     stageFails: false,
     stagedVersion: "",
     expected: { calls: ["stage", STOP, START], exitCode: 0 },
@@ -326,7 +199,7 @@ const CHECK_CASES: CheckCase[] = [
   {
     name: "safe mode, a release is staged: stage, stop, install it and start",
     activeState: "active",
-    marker: true,
+    safeModeMarker: true,
     stageFails: false,
     stagedVersion: "99.0.0",
     expected: { calls: ["stage", STOP, "apply", START], exitCode: 0 },
@@ -334,7 +207,7 @@ const CHECK_CASES: CheckCase[] = [
   {
     name: "safe mode, stage fails: stop and start all the same, and fail",
     activeState: "active",
-    marker: true,
+    safeModeMarker: true,
     stageFails: true,
     stagedVersion: "",
     expected: { calls: ["stage", STOP, START], exitCode: 1 },
@@ -342,7 +215,7 @@ const CHECK_CASES: CheckCase[] = [
   {
     name: "running with no marker, staged 1 hour ago: nothing",
     activeState: "active",
-    marker: false,
+    safeModeMarker: false,
     stageFails: false,
     stagedVersion: "",
     expected: { calls: [], exitCode: 0 },
@@ -350,64 +223,19 @@ const CHECK_CASES: CheckCase[] = [
   {
     name: "a marker left by a stopped service: no start",
     activeState: "inactive",
-    marker: true,
+    safeModeMarker: true,
     stageFails: false,
     stagedVersion: "",
     expected: { calls: [], exitCode: 0 },
   },
 ];
 
-function runCheck(entry: CheckCase): { calls: string[]; exitCode: number } {
-  const directory = mkdtempSync(join(tmpdir(), "server-safe-mode-check-"));
-  try {
-    const stamp = join(directory, "staged");
-    const calls = join(directory, "calls");
-    const marker = join(directory, "server-safe-mode");
-    writeFileSync(calls, "");
-    writeFileSync(stamp, "");
-    const hourAgo = new Date(Date.now() - 60 * 60_000);
-    utimesSync(stamp, hourAgo, hourAgo);
-    if (entry.marker) writeFileSync(marker, "");
-    const script = [
-      'source "$1"',
-      'STAGE_STAMP="$2"',
-      'CALLS="$3"',
-      'SAFE_MODE_MARKER="$4"',
-      "systemctl() {",
-      '  case "$*" in',
-      '    *ActiveState*) echo "$E2E_ACTIVE_STATE" ;;',
-      "    *ExecMainStatus*) echo 0 ;;",
-      '    *) echo "systemctl $*" >>"$CALLS" ;;',
-      "  esac",
-      "}",
-      'stage() { echo stage >>"$CALLS"; [ "$E2E_STAGE_FAILS" = 0 ]; }',
-      'apply() { echo apply >>"$CALLS"; }',
-      'staged_version() { echo "$E2E_STAGED_VERSION"; }',
-      "check",
-    ].join("\n");
-    const result = Bun.spawnSync(
-      ["bash", "-c", script, "server-safe-mode-e2e", join(HOSTING, "openbot-hosted-update"), stamp, calls, marker],
-      {
-        env: {
-          PATH: process.env.PATH ?? "",
-          E2E_ACTIVE_STATE: entry.activeState,
-          E2E_STAGE_FAILS: entry.stageFails ? "1" : "0",
-          E2E_STAGED_VERSION: entry.stagedVersion,
-        },
-      },
-    );
-    return { calls: readFileSync(calls, "utf8").split("\n").filter(Boolean), exitCode: result.exitCode };
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
-
 const root = await mkdtemp(join(tmpdir(), "openbot-server-safe-mode-"));
 const userData = join(root, "user-data");
 const reason: ServerSafeModeReason = { reason: "newer_database", appVersion: HOST_VERSION, haltedAt: Date.now() };
 report.reason = reason;
 let safeServer: Server | null = null;
-const peers: InstanceType<typeof TeamWebRtcHostPeer>[] = [];
+const peers: TeamWebRtcHostPeer[] = [];
 
 try {
   mkdirSync(userData, { recursive: true });
@@ -464,7 +292,7 @@ try {
   });
 
   await step("HTTP protocols 1-9 and no headers: the reason route gets 426 client_update_required", async () => {
-    const statuses: { protocol: number | null; status: number; code: Json }[] = [];
+    const statuses: { protocol: number | null; status: number; code: unknown }[] = [];
     for (const protocol of [null, 1, 2, 3, 4, 5, 6, 7, 8, TEAM_PROTOCOL_V9]) {
       const response = await http(port, { protocol, path: SERVER_SAFE_MODE_ROUTES.reason, token: tokens.owner });
       assert.equal(response.status, 426, `Protocol ${String(protocol)}: ${JSON.stringify(response.body)}`);
@@ -622,91 +450,17 @@ try {
     return { code: cause.code, message: cause.message, state: outcome.state };
   });
 
-  const clientKeys = generateKeyPairSync("ed25519", {
-    publicKeyEncoding: { type: "spki", format: "pem" },
-    privateKeyEncoding: { type: "pkcs8", format: "pem" },
-  });
-  const fingerprints = { localFingerprint: "host-fingerprint", remoteFingerprint: "client-fingerprint" };
-
   async function connectWebRtc(peerId: string, role: "owner" | "admin" | "member") {
-    const bridge = new LoopbackBridge();
-    const ticket = `ticket-${randomUUID()}`;
-    const sessionId = randomUUID();
-    const sessionExpiresAt = Math.floor(Date.now() / 1_000) + 3_600;
-    const membershipId = members[role].id;
-    const claims = {
-      sessionId,
+    const bridge = await connectLoopbackPeer({
+      peerId,
+      store,
       hostId: identity.serverId,
-      userId: `account-${membershipId}`,
-      membershipId,
-      authEpoch: 1,
-      sessionExpiresAt,
+      appVersion: HOST_VERSION,
+      transferDirectory: join(root, "transfers"),
+      port,
+      memberId: members[role].id,
       role,
-      clientPublicKey: clientKeys.publicKey,
-    };
-    const peer = new TeamWebRtcHostPeer(
-      {
-        bridge,
-        store,
-        appVersion: HOST_VERSION,
-        transferDirectory: join(root, "transfers"),
-        pathChanged: () => {},
-        verifyClientTicket: (presented) =>
-          presented === ticket
-            ? Effect.succeed(claims)
-            : Effect.fail(new RemoteWorkflowError({ cause: new Error("Unknown ticket.") })),
-      },
-      { peerId, hostId: identity.serverId, localApiPort: port },
-    );
-    peers.push(peer);
-    await Effect.runPromise(
-      peer.incoming({
-        hostId: identity.serverId,
-        connectionId: randomUUID(),
-        sessionId,
-        userId: claims.userId,
-        membershipId,
-        role,
-        sessionExpiresAt,
-      }),
-    );
-    bridge.emit("connected", peerId, fingerprints);
-    const clientNonce = randomBytes(32).toString("base64url");
-    const transcript = teamProtocolV2AuthenticationTranscript({
-      hostId: identity.serverId,
-      sessionId,
-      ticket,
-      clientPublicKey: clientKeys.publicKey,
-      clientNonce,
-      clientFingerprint: fingerprints.remoteFingerprint,
-      hostFingerprint: fingerprints.localFingerprint,
-    });
-    bridge.emit(
-      "data",
-      peerId,
-      "rpc",
-      encodeTeamProtocolV2Frame({
-        version: 2,
-        type: "auth-init",
-        ticket,
-        clientPublicKey: clientKeys.publicKey,
-        clientNonce,
-        signature: sign(null, Buffer.from(transcript), clientKeys.privateKey).toString("base64url"),
-      }),
-    );
-    const ready = await bridge.rpcFrom(0, (data) => {
-      const frame = authFrame(data);
-      return frame?.type === "auth-ready" ? frame : null;
-    });
-    bridge.emit(
-      "data",
-      peerId,
-      "rpc",
-      encodeTeamProtocolV2Frame({ version: 2, type: "auth-complete", clientNonce, hostNonce: ready.hostNonce }),
-    );
-    await bridge.rpcFrom(0, (data) => {
-      const frame = authFrame(data);
-      return frame?.type === "auth-confirmed" ? frame : null;
+      peers,
     });
 
     async function call(path: string, keys: { capabilities: string[]; absent?: string[] }, input?: TeamProtocolV2Json) {
@@ -815,9 +569,10 @@ try {
   });
 
   await step("openbot-hosted-update check: the marker of the safe mode starts OpenBot again", async () => {
-    const results: { name: string; calls: string[]; exitCode: number }[] = [];
+    const results: { name: string; calls: string[]; exitCode: number | null }[] = [];
     for (const entry of CHECK_CASES) {
-      const result = runCheck(entry);
+      const { calls, exitCode } = runHostedUpdateCheck({ ...entry, execMainStatus: "0", stampAgeMs: HOUR_MS });
+      const result = { calls, exitCode };
       assert.deepEqual(result, entry.expected, `check: ${entry.name}`);
       results.push({ name: entry.name, ...result });
     }

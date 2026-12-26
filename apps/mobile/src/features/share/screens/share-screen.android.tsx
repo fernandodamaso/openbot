@@ -154,7 +154,6 @@ export function ShareScreen() {
     <SheetScrollView
       className="bg-sheet"
       contentContainerClassName="gap-6 px-4 pb-safe-offset-5 pt-5"
-      contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
     >

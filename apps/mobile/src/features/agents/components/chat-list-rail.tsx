@@ -98,7 +98,7 @@ const RailAgent = memo(function RailAgent({ agent }: { agent: MobileAgent }) {
         chatId={openThreadTaskId ?? agent.id}
         onOpen={prefetchChat}
         accessibilityRole="button"
-        accessibilityLabel={agentListStateLabel(t, openLabel, undefined, unreadTotal, unreadInThreads)}
+        accessibilityLabel={agentListStateLabel(t, openLabel, waitReason, unreadTotal, unreadInThreads)}
         className="size-14 items-center justify-center rounded-2xl"
         style={{ backgroundColor: background, borderCurve: "continuous" }}
       >

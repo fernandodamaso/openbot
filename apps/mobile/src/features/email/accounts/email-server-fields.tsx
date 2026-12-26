@@ -73,7 +73,8 @@ export function ServerFields({
         label={t("mobile.emailAccounts.connect.port")}
         placeholder={EXAMPLE_PORTS[protocol][value.security]}
         value={value.port}
-        onChangeText={(port) => onChange({ port: port.replace(/\D/gu, "") })}
+        allowedText={(port) => port.replace(/\D/gu, "")}
+        onChangeText={(port) => onChange({ port })}
         editable={!disabled}
         maxLength={5}
         inputMode="numeric"

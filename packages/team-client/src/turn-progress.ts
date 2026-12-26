@@ -14,6 +14,27 @@ export function shownTurnProgress(event: TurnProgressEvent): { detail: string; a
   };
 }
 
+export function nextLineNumber(turn: readonly { id: string }[]): number {
+  return turn.reduce((next, { id }) => {
+    const number = Number(id.slice(id.lastIndexOf(":") + 1));
+    return Number.isSafeInteger(number) ? Math.max(next, number + 1) : next;
+  }, 0);
+}
+
+export function withEarlierCalls<Line extends { callId?: string | undefined }>(
+  turn: readonly Line[],
+  calls: readonly Line[],
+): readonly Line[] {
+  const lines = [...turn];
+  let before = lines.length;
+  for (const call of [...calls].reverse()) {
+    const known = lines.findIndex((line) => line.callId === call.callId);
+    if (known >= 0) before = known;
+    else lines.splice(before, 0, call);
+  }
+  return lines.length === turn.length ? turn : lines;
+}
+
 export function withCallLine<Line extends { text: string; callId?: string | undefined; error?: string | undefined }>(
   turn: readonly Line[],
   callId: string,

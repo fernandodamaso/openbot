@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { text } from "node:stream/consumers";
 import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
@@ -11,12 +12,11 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { GoogleMcpUsage } from "../src/backend/google-mcp-usage";
-import { OPENCODE_SENDS_MCP_FORMS_SINCE } from "../src/backend/mcp-approval-filter";
-import type { McpOAuthAuthority } from "../src/backend/mcp-oauth-provider";
 import { McpServerStore } from "../src/backend/mcp-server-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
+import { type EvidenceStep, makeEvidenceStep } from "./e2e-report";
+import { mcpServerConfig, redirectMcpHost, signedInMcpOAuth } from "./mcp-e2e-support";
 
 const OUTPUT = resolve(import.meta.dirname, "../.openbot-build/mcp-proxy-elicitation-e2e");
 const CAPABILITIES_META = "io.modelcontextprotocol/clientCapabilities";
@@ -27,26 +27,12 @@ const TESTED_RELEASE = "3.1.0";
 const GOOGLE_CALENDAR = "https://calendarmcp.googleapis.com/mcp/v1";
 const slow: { release: () => void } = { release: () => undefined };
 
-interface Step {
-  name: string;
-  evidence: string;
-}
-
 interface Exchange {
   forwarded: DynamicRecord[];
   answers: DynamicRecord[];
 }
 
 const seen: string[] = [];
-
-function readBody(request: IncomingMessage): Promise<string> {
-  return new Promise((resolveBody, reject) => {
-    const chunks: Buffer[] = [];
-    request.on("data", (chunk: Buffer) => chunks.push(chunk));
-    request.on("end", () => resolveBody(Buffer.concat(chunks).toString("utf8")));
-    request.on("error", reject);
-  });
-}
 
 function messagesOf(text: string): { batch: boolean; messages: DynamicRecord[] } {
   const parsed = JSON.parse(text);
@@ -152,9 +138,9 @@ function answer(
 
 function startServer(): Promise<Server> {
   const server = createServer(async (request, response) => {
-    const text = await readBody(request);
-    seen.push(text);
-    const { batch, messages } = messagesOf(text);
+    const body = await text(request);
+    seen.push(body);
+    const { batch, messages } = messagesOf(body);
     const requests = messages.filter((message) => "id" in message);
     const answers = requests.map((message) => ({
       jsonrpc: "2.0",
@@ -193,34 +179,6 @@ function startServer(): Promise<Server> {
   });
   return new Promise((resolveServer) => server.listen(0, "127.0.0.1", () => resolveServer(server)));
 }
-
-const oauth: McpOAuthAuthority = {
-  googleMcpUsage: new GoogleMcpUsage(),
-  accessToken: () => Effect.succeed("e2e-access"),
-  refreshAccessToken: () => Effect.succeed(null),
-  endRefusedSignIn: () => Effect.succeed(false),
-  recordScopeRefusal: () => Effect.succeed("sign-in"),
-  signIn: () => null,
-  cancelSignIn: () => false,
-  signInLink: () => null,
-  receiveSignInAddress: () => "ended",
-  finishSignInAddress: () => Effect.succeed("ended"),
-  signedIn: () => true,
-  needsSignIn: () => false,
-  additionalScopes: () => undefined,
-  hasSignIn: () => true,
-  asksForSignIn: () => false,
-  recordSignInAsked: () => Effect.void,
-  signInOffer: () => Effect.succeed("none"),
-  signOut: () => Effect.void,
-  forget: () => Effect.void,
-  dropUnfinishedSignIn: () => Effect.void,
-  redirectUrl: "http://127.0.0.1:28417/mcp-auth",
-  signInAppRedirectUrl: () => "http://127.0.0.1:28417/mcp-auth",
-  signInApp: () => null,
-  saveSignInApp: () => Effect.succeed(false),
-  removeSignInApp: () => Effect.succeed(false),
-};
 
 const initialize = {
   jsonrpc: "2.0",
@@ -263,20 +221,12 @@ function toolText(message: DynamicRecord | undefined): string {
 const upstream = await startServer();
 const address = upstream.address();
 assert.ok(address && typeof address === "object");
-const realFetch = globalThis.fetch;
-globalThis.fetch = Object.assign(
-  async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.hostname !== "calendarmcp.googleapis.com") return realFetch(input, init);
-    const moved = new URL(`/mcp${url.search}`, `http://127.0.0.1:${address.port}`);
-    return realFetch(input instanceof Request ? new Request(moved, input) : moved, init);
-  },
-  { preconnect: realFetch.preconnect },
-);
+const restoreFetch = redirectMcpHost("calendarmcp.googleapis.com", () => `http://127.0.0.1:${address.port}/mcp`);
 const folder = await mkdtemp(join(tmpdir(), "openbot-mcp-proxy-elicitation-"));
 const database = new OpenBotDatabase(folder);
-const steps: Step[] = [];
+const steps: EvidenceStep[] = [];
 const failures: string[] = [];
+const step = makeEvidenceStep(steps, failures);
 const agents: Array<{ id: string; name: string; provider: AgentProviderId }> = [
   { id: "agent-opencode", name: "OpenCode agent", provider: "opencode" },
   { id: "agent-codex", name: "Codex agent", provider: "codex" },
@@ -287,14 +237,6 @@ const agents: Array<{ id: string; name: string; provider: AgentProviderId }> = [
 const versions: { openCode: string | null } = { openCode: "2.5.1" };
 const gateways: McpGateway[] = [];
 
-async function step(name: string, run: () => Promise<string>) {
-  try {
-    steps.push({ name, evidence: await run() });
-  } catch (error) {
-    failures.push(`${name}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
-  }
-}
-
 try {
   await runCauseEffect(database.initialize());
   const store = new McpServerStore(
@@ -304,7 +246,7 @@ try {
   const startGateway = (sendsFormsSince?: string | null) => {
     const gateway = new McpGateway({
       servers: store,
-      credentials: { ...NO_PROVIDER_CREDENTIALS, mcpOAuth: oauth, appVersion: "9.9.9-e2e" },
+      credentials: { ...NO_PROVIDER_CREDENTIALS, mcpOAuth: signedInMcpOAuth(), appVersion: "9.9.9-e2e" },
       computerUseMcpServer: () => null,
       logger: createOpenBotLogger("mcp-gateway", () => undefined),
       agents: () => agents,
@@ -317,20 +259,7 @@ try {
   };
   const current = startGateway();
   const afterRelease = startGateway(TESTED_RELEASE);
-  const saveRow = (name: string, url: string): McpServerConfig =>
-    store.save({
-      id: "",
-      name,
-      transport: "http",
-      enabled: true,
-      command: "",
-      args: [],
-      env: [],
-      envPassthrough: [],
-      workingDirectory: "",
-      url,
-      headers: [],
-    });
+  const saveRow = (name: string, url: string): McpServerConfig => store.save(mcpServerConfig({ name, url }));
   const row = saveRow("Calendar", GOOGLE_CALENDAR);
   const localRow = saveRow("Local", `http://127.0.0.1:${address.port}/mcp`);
   const exchange = async (gateway: McpGateway, agentId: string, body: string, server = row) => {
@@ -435,7 +364,6 @@ try {
   });
 
   await step("with no tested OpenCode release, the filter stays on for each version, also an unknown one", async () => {
-    assert.equal(OPENCODE_SENDS_MCP_FORMS_SINCE, null);
     const evidence: string[] = [];
     for (const version of ["2.5.1", "99.0.0", null]) {
       versions.openCode = version;
@@ -555,7 +483,7 @@ try {
   database.close();
   slow.release();
   upstream.close();
-  globalThis.fetch = realFetch;
+  restoreFetch();
   await rm(folder, { recursive: true, force: true });
   await mkdir(OUTPUT, { recursive: true });
   await writeFile(

@@ -44,7 +44,7 @@ function indexBatch(db) {
   const removeIndexed = db.prepare(${JSON.stringify(REMOVE_INDEXED_SQL)});
   const index = db.prepare(${JSON.stringify(INDEX_SQL)});
   const done = db.prepare(${JSON.stringify(DONE_SQL)});
-  if (!db.prepare(${JSON.stringify(ANY_PENDING_SQL)}).get()) return { indexed: 0, more: false };
+  if (!db.prepare(${JSON.stringify(ANY_PENDING_SQL)}).get()) return { more: false };
   db.exec("BEGIN IMMEDIATE");
   try {
     const started = performance.now();
@@ -59,7 +59,7 @@ function indexBatch(db) {
       if (performance.now() - started >= ${BATCH_BUDGET_MS}) break;
     }
     db.exec("COMMIT");
-    return { indexed, more: indexed < rows.length || rows.length === ${BATCH_ROWS} };
+    return { more: indexed < rows.length || rows.length === ${BATCH_ROWS} };
   } catch (error) {
     if (db.isTransaction) db.exec("ROLLBACK");
     throw error;
@@ -70,7 +70,7 @@ parentPort.on("message", () => {
   const started = performance.now();
   let failure = null;
   let busy = false;
-  let result = { indexed: 0, more: false };
+  let result = { more: false };
   try {
     const db = new DatabaseSync(workerData.path);
     try {
@@ -87,7 +87,7 @@ parentPort.on("message", () => {
   }
   Atomics.store(state, 0, ${IDLE});
   Atomics.notify(state, 0);
-  parentPort.postMessage({ failure, busy, indexed: result.indexed, more: result.more, workMs: performance.now() - started });
+  parentPort.postMessage({ failure, busy, more: result.more, workMs: performance.now() - started });
 });
 `;
 
@@ -108,8 +108,8 @@ function batchResult(message: unknown): BatchResult {
   return { failure, busy, more, workMs };
 }
 
-export function indexPendingMessageSearchBatch(db: DatabaseSync): { indexed: number; more: boolean } {
-  if (!db.prepare(ANY_PENDING_SQL).get()) return { indexed: 0, more: false };
+export function indexPendingMessageSearchBatch(db: DatabaseSync): { more: boolean } {
+  if (!db.prepare(ANY_PENDING_SQL).get()) return { more: false };
   return withTransaction(db, () => {
     const started = performance.now();
     const rows = databaseRows(db.prepare(PENDING_ROWS_SQL).all());
@@ -128,7 +128,7 @@ export function indexPendingMessageSearchBatch(db: DatabaseSync): { indexed: num
       indexed += 1;
       if (performance.now() - started >= BATCH_BUDGET_MS) break;
     }
-    return { indexed, more: indexed < rows.length || rows.length === BATCH_ROWS };
+    return { more: indexed < rows.length || rows.length === BATCH_ROWS };
   });
 }
 

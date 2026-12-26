@@ -21,7 +21,7 @@ import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-typ
 import { createSignal, createStore, onCleanup, onSettled, Show } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { AgentDockEdgeStrip } from "../src/features/agent-dock/AgentDockEdgeStrip";
-import { requireFixture, STORY_AGENTS } from "./fixtures";
+import { requireFixture, STORY_AGENTS, USAGE_RESETS_AT } from "./fixtures";
 
 function storyAgent(id: string): AgentProfile {
   return requireFixture(
@@ -227,7 +227,7 @@ const USAGE_LIMIT: AgentDockUsageLimit = {
   provider: "claude",
   model: "Claude Opus 5.5",
   agentName: null,
-  resetsAt: Date.UTC(2026, 8, 21, 9, 0) / 1_000,
+  resetsAt: USAGE_RESETS_AT,
   options: [
     {
       key: "codex:gpt-6-luna",

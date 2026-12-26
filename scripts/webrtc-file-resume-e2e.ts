@@ -91,7 +91,6 @@ clientBridge.setPolicy((data) => {
   if (typeof data === "string") {
     if (decodeTeamProtocolV2FileControlFrame(data).type !== "file-open") return "send";
     opens += 1;
-    if (opens === 1) return "send";
     if (opens === 2) {
       report.deliveredBeforeResume = highestSent;
       return "release";

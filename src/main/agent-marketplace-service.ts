@@ -27,7 +27,6 @@ interface AgentMarketplaceAuth {
     path: string,
     init: RequestInit,
     decoder: (value: unknown) => T,
-    timeoutMs?: number,
   ): Effect.Effect<T, CentralAuthOperationError>;
   downloadAuthorized(path: string): Effect.Effect<Uint8Array, CentralAuthOperationError>;
   resolveApiUrl(path: string): string;
@@ -150,18 +149,15 @@ export class AgentMarketplaceService {
         return yield* new AgentMarketplaceFailure({
           cause: new Error(sourceText("error.marketplace.installedAgentMissing")),
         });
-      if (existing?.marketplaceSource?.listingId !== detail.id) {
-        if (existing)
-          return yield* new AgentMarketplaceFailure({
-            cause: new Error(sourceText("error.marketplace.differentListing")),
-          });
-      }
+      if (existing && existing.marketplaceSource?.listingId !== detail.id)
+        return yield* new AgentMarketplaceFailure({
+          cause: new Error(sourceText("error.marketplace.differentListing")),
+        });
       if (existing?.marketplaceSource?.versionId === detail.versionId) return { agent: existing };
 
       let avatar: AvatarImageInput | null = null;
       if (detail.avatarUrl) {
-        const avatarUrl = detail.avatarUrl;
-        const bytes = yield* this.auth.downloadAuthorized(avatarUrl).pipe(toAgentMarketplaceFailure);
+        const bytes = yield* this.auth.downloadAuthorized(detail.avatarUrl).pipe(toAgentMarketplaceFailure);
         const mimeType = imageMimeType(bytes);
         if (!mimeType)
           return yield* new AgentMarketplaceFailure({
@@ -195,91 +191,89 @@ export class AgentMarketplaceService {
       );
       const createdRoutineIds: string[] = [];
       const nextRoutineIds: string[] = [];
-      {
-        const outcome = yield* Effect.result(
-          Effect.gen({ self: this }, function* () {
-            for (const skill of detail.skills) {
-              if (modified.has(skill.skillId)) continue;
-              yield* this.skills
-                .installVersion({ agentId: agent.id, skillId: skill.skillId, versionId: skill.versionId })
-                .pipe(toAgentMarketplaceFailure);
-            }
-            for (const routine of detail.routines) {
-              const keptIndex = unmatchedOwnedRoutines.findIndex((owned) => owned.name === routine.name);
-              if (keptIndex >= 0) {
-                nextRoutineIds.push(...unmatchedOwnedRoutines.splice(keptIndex, 1).map((owned) => owned.id));
-                continue;
-              }
-              if (userRoutineNames.has(routine.name)) continue;
-              const created = yield* marketplaceSync(() =>
-                this.agents.createRoutine(
-                  {
-                    agentId: agent.id,
-                    name: routine.name,
-                    instruction: routine.instruction,
-                    active: routine.active,
-                    timezone: input.timezone,
-                    schedule: localSchedule(routine.schedule),
-                  },
-                  { recordConversationEvent: false },
-                ),
-              );
-              createdRoutineIds.push(created.id);
-              nextRoutineIds.push(created.id);
-            }
-            if (existing) {
-              agent = yield* this.agents
-                .updateAgent({
-                  agentId: agent.id,
-                  name: detail.name,
-                  title: detail.title,
-                  description: detail.description,
-                  avatarSeed: detail.avatarSeed,
-                  avatarHue: detail.avatarHue,
-                })
-                .pipe(toAgentMarketplaceFailure);
-            }
-            agent = yield* this.agents.setAvatar(agent.id, avatar).pipe(toAgentMarketplaceFailure);
-            const nextSkillIds = new Set(detail.skills.map((skill) => skill.skillId));
-            for (const skillId of existing?.marketplaceSource?.skillIds ?? []) {
-              if (!nextSkillIds.has(skillId) && !modified.has(skillId))
-                yield* this.skills.uninstall({ agentId: agent.id, skillId }).pipe(toAgentMarketplaceFailure);
-            }
-            agent = yield* marketplaceSync(() =>
-              this.agents.setMarketplaceSource(agent.id, {
-                listingId: detail.id,
-                versionId: detail.versionId,
-                version: detail.version,
-                skillIds: [...nextSkillIds],
-                routineIds: nextRoutineIds,
-              }),
-            );
-            const nextRoutineNames = new Set(detail.routines.map((routine) => routine.name));
-            for (const { id: routineId } of unmatchedOwnedRoutines.filter(
-              (owned) => !nextRoutineNames.has(owned.name) && owned.updatedAt === owned.createdAt,
-            )) {
-              yield* this.agents
-                .deleteRoutine({ agentId: agent.id, routineId }, { recordConversationEvent: false })
-                .pipe(Effect.catch(() => Effect.void));
-            }
-          }),
-        );
-        if (Result.isFailure(outcome)) {
-          const error = outcome.failure.cause;
-          if (existing) {
-            yield* Effect.forEach(
-              createdRoutineIds,
-              (routineId) =>
-                this.agents
-                  .deleteRoutine({ agentId: agent.id, routineId }, { recordConversationEvent: false })
-                  .pipe(Effect.catch(() => Effect.void)),
-              { concurrency: "unbounded" },
-            );
-          } else {
-            yield* this.agents.deleteAgent(agent.id).pipe(Effect.catch(() => Effect.void));
+      const outcome = yield* Effect.result(
+        Effect.gen({ self: this }, function* () {
+          for (const skill of detail.skills) {
+            if (modified.has(skill.skillId)) continue;
+            yield* this.skills
+              .installVersion({ agentId: agent.id, skillId: skill.skillId, versionId: skill.versionId })
+              .pipe(toAgentMarketplaceFailure);
           }
-          return yield* new AgentMarketplaceFailure({ cause: error });
+          for (const routine of detail.routines) {
+            const keptIndex = unmatchedOwnedRoutines.findIndex((owned) => owned.name === routine.name);
+            if (keptIndex >= 0) {
+              nextRoutineIds.push(...unmatchedOwnedRoutines.splice(keptIndex, 1).map((owned) => owned.id));
+              continue;
+            }
+            if (userRoutineNames.has(routine.name)) continue;
+            const created = yield* marketplaceSync(() =>
+              this.agents.createRoutine(
+                {
+                  agentId: agent.id,
+                  name: routine.name,
+                  instruction: routine.instruction,
+                  active: routine.active,
+                  timezone: input.timezone,
+                  schedule: localSchedule(routine.schedule),
+                },
+                { recordConversationEvent: false },
+              ),
+            );
+            createdRoutineIds.push(created.id);
+            nextRoutineIds.push(created.id);
+          }
+          if (existing) {
+            agent = yield* this.agents
+              .updateAgent({
+                agentId: agent.id,
+                name: detail.name,
+                title: detail.title,
+                description: detail.description,
+                avatarSeed: detail.avatarSeed,
+                avatarHue: detail.avatarHue,
+              })
+              .pipe(toAgentMarketplaceFailure);
+          }
+          agent = yield* this.agents.setAvatar(agent.id, avatar).pipe(toAgentMarketplaceFailure);
+          const nextSkillIds = new Set(detail.skills.map((skill) => skill.skillId));
+          for (const skillId of existing?.marketplaceSource?.skillIds ?? []) {
+            if (!nextSkillIds.has(skillId) && !modified.has(skillId))
+              yield* this.skills.uninstall({ agentId: agent.id, skillId }).pipe(toAgentMarketplaceFailure);
+          }
+          agent = yield* marketplaceSync(() =>
+            this.agents.setMarketplaceSource(agent.id, {
+              listingId: detail.id,
+              versionId: detail.versionId,
+              version: detail.version,
+              skillIds: [...nextSkillIds],
+              routineIds: nextRoutineIds,
+            }),
+          );
+          const nextRoutineNames = new Set(detail.routines.map((routine) => routine.name));
+          for (const { id: routineId } of unmatchedOwnedRoutines.filter(
+            (owned) => !nextRoutineNames.has(owned.name) && owned.updatedAt === owned.createdAt,
+          )) {
+            yield* this.agents
+              .deleteRoutine({ agentId: agent.id, routineId }, { recordConversationEvent: false })
+              .pipe(Effect.catch(() => Effect.void));
+          }
+        }),
+      );
+      if (Result.isFailure(outcome)) {
+        const error = outcome.failure.cause;
+        if (existing) {
+          yield* Effect.forEach(
+            createdRoutineIds,
+            (routineId) =>
+              this.agents
+                .deleteRoutine({ agentId: agent.id, routineId }, { recordConversationEvent: false })
+                .pipe(Effect.catch(() => Effect.void)),
+            { concurrency: "unbounded" },
+          );
+        } else {
+          yield* this.agents.deleteAgent(agent.id).pipe(Effect.catch(() => Effect.void));
         }
+        return yield* new AgentMarketplaceFailure({ cause: error });
       }
       if (!existing) {
         if (this.skills.installForNewAgent) yield* Effect.forkDetach(this.skills.installForNewAgent(agent.id));

@@ -1,6 +1,5 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
+import { outcomeOf, waitForFlag } from "../permission-replies";
 
 const MODELS = { availableModels: [{ modelId: "fake", name: "Fake" }], currentModelId: "fake" };
 const PLAN_CHOICES = [
@@ -17,37 +16,11 @@ const PERMISSION_OPTIONS = [
 let sessions = 0;
 let checks = 0;
 
-function promptText(request: AcpRequest): string {
-  return (
-    (request.params.prompt ?? [])
-      .map((block) => block.text ?? "")
-      .join("")
-      .replace(/^[\s\S]*<\/openbot-developer-instructions>/u, "")
-      .trim()
-      .split("\n")
-      .at(-1)
-      ?.trim() ?? ""
-  );
-}
-
 function resultText(outcome: string) {
   if (outcome === "option_0") return "Plan approved — exited plan mode, now in auto-accept mode.";
   if (outcome === "allow_once") return "Permission granted.";
   if (outcome === "reject_once") return "Permission refused.";
   return "Plan not approved — staying in plan mode.";
-}
-
-async function waitForFlag(name: string): Promise<void> {
-  const flag = join(process.env.FAKE_FLAGS ?? "", name);
-  while (!existsSync(flag)) await new Promise((settle) => setTimeout(settle, 20));
-}
-
-function outcomeOf(reply: unknown): string {
-  if (typeof reply !== "object" || reply === null) return "none";
-  if ("error" in reply) return "error";
-  const outcome = "outcome" in reply ? reply.outcome : null;
-  if (typeof outcome !== "object" || outcome === null) return "none";
-  return "optionId" in outcome && typeof outcome.optionId === "string" ? outcome.optionId : "cancelled";
 }
 
 function planQuestion(sessionId: string, toolCallId: string) {
@@ -127,7 +100,7 @@ serveFakeAcpAgent({
   },
   "session/prompt": async (request, peer) => {
     const sessionId = request.params.sessionId ?? "";
-    const mode = promptText(request);
+    const mode = promptText(request).split("\n").at(-1)?.trim() ?? "";
     checks += 1;
     const toolCallId = `question-check-${checks}`;
     const requestId = `question-${checks}`;

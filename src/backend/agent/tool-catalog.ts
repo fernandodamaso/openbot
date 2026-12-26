@@ -9,6 +9,7 @@ import { OPENBOT_DYNAMIC_TOOLS, OPENBOT_TOOL_DEFINITIONS } from "../openbot-tool
 import { type DynamicToolCallParams, isRecord, qualifiedToolName } from "../protocol";
 import { advertisedJsonSchema } from "./advertised-json-schema";
 import { nullStructuredItemPaths, withSchemaTypes } from "./schema-typed-arguments";
+import { DOWNLOAD_FILE_TOOL } from "./sound-files";
 import { toolGuidance } from "./tool-guidance";
 
 export const BUILTIN_TOOL_CATALOG = [OPENBOT_DYNAMIC_TOOLS, ...BROWSER_DYNAMIC_TOOLS].flatMap((namespace) =>
@@ -101,6 +102,13 @@ const CODEX_CATALOG = [
       "Wait for all commands or a message. In the same response as exec_command, set new_commands to the number started. Otherwise use session_id or session_ids. Use write_stdin only for check_output.",
     inputSchema: advertisedJsonSchema(commandWaitInput),
   },
+  {
+    namespace: "openbot",
+    tool: DOWNLOAD_FILE_TOOL.name,
+    name: `openbot.${DOWNLOAD_FILE_TOOL.name}`,
+    description: DOWNLOAD_FILE_TOOL.description,
+    inputSchema: advertisedJsonSchema(z.strictObject(DOWNLOAD_FILE_TOOL.shape)),
+  },
 ];
 
 function catalogFor(provider: AgentProviderId) {
@@ -190,6 +198,7 @@ const ALL_TOOL_DEFINITIONS = toolDefinitions(BUILTIN_TOOL_CATALOG);
 const OWN_WEB_SEARCH_TOOL_DEFINITIONS = toolDefinitions(OWN_WEB_SEARCH_CATALOG);
 const ALL_DYNAMIC_TOOLS = dynamicTools(ALL_TOOL_DEFINITIONS);
 const OWN_WEB_SEARCH_DYNAMIC_TOOLS = dynamicTools(OWN_WEB_SEARCH_TOOL_DEFINITIONS);
+const CODEX_DYNAMIC_TOOLS = dynamicTools([...OWN_WEB_SEARCH_TOOL_DEFINITIONS, DOWNLOAD_FILE_TOOL]);
 const KIMI_DYNAMIC_TOOLS = dynamicTools(
   visibleToolDefinitions("kimi").map((definition) =>
     definition.name === "tool_call" ? { ...definition, shape: kimiCallShape } : definition,
@@ -253,6 +262,7 @@ export function visibleToolDefinitions(provider: AgentProviderId) {
 }
 
 export function visibleDynamicTools(provider: AgentProviderId) {
+  if (provider === "codex") return CODEX_DYNAMIC_TOOLS;
   if (provider === "kimi") return KIMI_DYNAMIC_TOOLS;
   if (provider === "antigravity") return ANTIGRAVITY_DYNAMIC_TOOLS;
   return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_DYNAMIC_TOOLS : ALL_DYNAMIC_TOOLS;
@@ -431,7 +441,7 @@ const WORKFLOW_TOOLS = BUILTIN_TOOL_CATALOG.filter(
     entry.namespace === OPENBOT_DYNAMIC_TOOLS.name && words(entry.tool).some((word) => WORKFLOW_WORDS.has(word)),
 );
 
-const BROWSER_PRIMER_TOOLS = ["wait_for"].map((tool) => requireTool(`${OPENBOT_BROWSER_NAMESPACE}.${tool}`));
+const BROWSER_PRIMER_TOOLS = [requireTool(`${OPENBOT_BROWSER_NAMESPACE}.wait_for`)];
 const DIRECT_BROWSER_CATALOG = [...DIRECT_BROWSER_NAMES]
   .filter((tool) => tool !== "list_logins")
   .map((tool) => requireTool(`${OPENBOT_BROWSER_NAMESPACE}.${tool}`));
@@ -448,8 +458,8 @@ export function givesBrowserSchemas(result: ReturnType<typeof discoverTools>): b
   return result.tools.some((tool) => "inputSchema" in tool && tool.name.startsWith(`${OPENBOT_BROWSER_NAMESPACE}.`));
 }
 
-function requireTool(name: string, catalog = BUILTIN_TOOL_CATALOG) {
-  const tool = catalog.find((entry) => entry.name === name);
+function requireTool(name: string) {
+  const tool = BUILTIN_TOOL_CATALOG.find((entry) => entry.name === name);
   if (!tool) throw new Error(sourceText("error.agent.toolRequestInvalid"));
   return tool;
 }

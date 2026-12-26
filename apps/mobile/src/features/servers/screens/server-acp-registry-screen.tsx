@@ -46,7 +46,9 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
   const [query, setQuery] = useState("");
   const [entries, setEntries] = useState<AcpRegistryEntry[] | null>(null);
   const [loading, setLoading] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [installing, setInstalling] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const busy = removing ?? installing;
   const [searchError, setSearchError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const searched = useRef("");
@@ -72,7 +74,7 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
         const [found, operations] = await Promise.all([registry.search(text), registry.status()]);
         if (searchRun.current !== run) return;
         setEntries(found);
-        setBusy(operations.find((operation) => operation.state === "installing")?.registryId ?? null);
+        setInstalling(operations.find((operation) => operation.state === "installing")?.registryId ?? null);
       } catch (cause) {
         if (searchRun.current === run) setSearchError(errorMessage(cause, t("mobile.server.acpRegistry.searchFailed")));
       } finally {
@@ -87,7 +89,7 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
   }, [search]);
 
   useEffect(() => {
-    if (!busy) return;
+    if (!installing) return;
     let current = true;
     let reading = false;
     const timer = setInterval(() => {
@@ -98,9 +100,9 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
         .then((operations) => {
           if (!current) return;
           setStatusError(null);
-          const operation = operations.find((item) => item.registryId === busy);
+          const operation = operations.find((item) => item.registryId === installing);
           if (operation?.state === "installing") return;
-          setBusy(null);
+          setInstalling(null);
           if (operation?.state === "failed") {
             const failed = currentText();
             showFailureAlert(
@@ -124,21 +126,22 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
       current = false;
       clearInterval(timer);
     };
-  }, [busy, registry, search, errorMessage, t, refreshAgents]);
+  }, [installing, registry, search, errorMessage, t, refreshAgents]);
 
   async function change(
     entry: AcpRegistryEntry,
     failure: { title: string; message: string },
+    setChanging: (id: string | null) => void,
     operation: () => Promise<unknown>,
   ) {
-    setBusy(entry.id);
+    setChanging(entry.id);
     try {
       await operation();
       void haptics.notification("success");
       refreshAgents();
       await search(searched.current);
     } catch (cause) {
-      setBusy(null);
+      setChanging(null);
       showFailureAlert(cause, "agent", failure.title, currentText().errorMessage(cause, failure.message));
     }
   }
@@ -155,6 +158,7 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
             title: t("mobile.server.acpRegistry.installFailedTitle"),
             message: t("mobile.server.acpRegistry.installFailed"),
           },
+      setInstalling,
       () =>
         registry.install({
           registryId: entry.id,
@@ -165,12 +169,13 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
     void change(
       entry,
       { title: t("mobile.server.acpRegistry.removeFailedTitle"), message: t("mobile.server.acpRegistry.removeFailed") },
+      setRemoving,
       () => registry.remove(entry.id),
-    );
+    ).finally(() => setRemoving(null));
 
   function open(entry: AcpRegistryEntry) {
     void haptics.selection();
-    if (busy === entry.id) {
+    if (installing === entry.id) {
       showConfirmSheet(t("mobile.server.acpRegistry.cancelTitle", { name: entry.name }), undefined, [
         { text: t("mobile.server.acpRegistry.keepInstalling"), style: "cancel" },
         {
@@ -216,7 +221,8 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
   }
 
   function status(entry: AcpRegistryEntry): string {
-    if (busy === entry.id) return t("mobile.server.acpRegistry.installing");
+    if (removing === entry.id) return t("common.removing");
+    if (installing === entry.id) return t("mobile.server.acpRegistry.installing");
     if (entry.distributions.length === 0) return t("mobile.server.acpRegistry.notAvailable");
     if (!entry.installedVersion) return t("mobile.server.acpRegistry.install");
     if (entry.installedVersion !== entry.version) return t("mobile.server.acpRegistry.update");
@@ -228,7 +234,8 @@ function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: 
   const row = (entry: AcpRegistryEntry) => {
     const label = status(entry);
     const actionable =
-      busy === entry.id || (busy === null && (entry.distributions.length > 0 || entry.installedVersion !== null));
+      (removing === null && installing === entry.id) ||
+      (busy === null && (entry.distributions.length > 0 || entry.installedVersion !== null));
     return (
       <SettingsRow
         key={entry.id}

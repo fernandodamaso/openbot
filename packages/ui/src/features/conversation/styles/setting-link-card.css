@@ -8,7 +8,7 @@
   width: 12px;
   height: 12px;
   flex: none;
-  color: var(--openbot-text-tertiary);
+  color: var(--openbot-text-dim);
 }
 
 .setting-link-card .setting-link-note {

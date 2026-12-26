@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -7,6 +7,7 @@ import { build } from "esbuild";
 import { type Unstable_DevWorker, unstable_dev } from "wrangler";
 import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
 import type { ScaleCounts } from "./scale-step-worker";
+import { quote, ticketKeys } from "./test-keys.ts";
 
 const execute = promisify(execFile);
 export const ROOT = resolve(import.meta.dirname, "../../..");
@@ -29,16 +30,8 @@ export const LOCAL_SECRET_VARS = new Set([
   "STRIPE_SECRET_KEY",
 ]);
 
-export function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
 export function secretToken(): string {
   return randomBytes(32).toString("base64url");
-}
-
-export function quote(value: string | number): string {
-  return typeof value === "number" ? String(value) : `'${value.replaceAll("'", "''")}'`;
 }
 
 export function insert(table: string, columns: string[], rows: (string | number)[][]): string {
@@ -76,21 +69,18 @@ export function neutralVars(vars: Record<string, string>): { vars: Record<string
   return { vars: result, neutralized };
 }
 
-export async function ticketVars(): Promise<Record<string, string>> {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "scale-step" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "scale-step" }] }),
-    REMOTE_TICKET_KEY_ID: "scale-step",
-  };
+export async function localRateLimiters(firstNamespaceId: number) {
+  return (await productionConfig()).ratelimits.map(({ name }, index) => ({
+    name,
+    namespace_id: String(firstNamespaceId + index),
+    simple: { limit: 100_000, period: 60 },
+  }));
 }
 
-export async function bundle(work: string): Promise<string> {
+export async function bundle(work: string, entry = ENTRY, fileRouteShim = FILE_ROUTE_SHIM): Promise<string> {
   const outfile = join(work, "bundle", "worker.js");
   await build({
-    entryPoints: [ENTRY],
+    entryPoints: [entry],
     bundle: true,
     format: "esm",
     platform: "neutral",
@@ -98,7 +88,7 @@ export async function bundle(work: string): Promise<string> {
     conditions: ["workerd", "worker"],
     mainFields: ["module", "main"],
     external: ["node:*", "cloudflare:*"],
-    alias: { "@tanstack/solid-router": FILE_ROUTE_SHIM },
+    alias: { "@tanstack/solid-router": fileRouteShim },
     define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
     loader: { ".webp": "dataurl", ".png": "dataurl", ".jpg": "dataurl", ".svg": "dataurl" },
     plugins: [
@@ -134,7 +124,7 @@ export async function startStack(
   vars: Record<string, string>,
   ratelimits: string[],
   seedSql: string,
-  hostSeedSql: string | null = null,
+  hostSeedSql: string,
 ) {
   const work = join(workRoot, label);
   await rm(work, { recursive: true, force: true });
@@ -164,16 +154,12 @@ export async function startStack(
           database_id: "scale-step-billing",
           migrations_dir: join(APP, "migrations-billing"),
         },
-        ...(hostSeedSql === null
-          ? []
-          : [
-              {
-                binding: "HOST_DB",
-                database_name: "openbot-hosts",
-                database_id: "scale-step-hosts",
-                migrations_dir: join(APP, "migrations-hosts"),
-              },
-            ]),
+        {
+          binding: "HOST_DB",
+          database_name: "openbot-hosts",
+          database_id: "scale-step-hosts",
+          migrations_dir: join(APP, "migrations-hosts"),
+        },
       ],
       durable_objects: {
         bindings: [
@@ -211,11 +197,13 @@ export async function startStack(
   const environment = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false", NO_D1_WARNING: "true" };
   const wrangler = (args: string[]) =>
     execute(WRANGLER, args, { cwd: work, env: environment, maxBuffer: 64 * 1024 * 1024 });
-  for (const database of ["openbot-auth", "openbot-billing", ...(hostSeedSql === null ? [] : ["openbot-hosts"])]) {
+  for (const database of ["openbot-auth", "openbot-billing", "openbot-hosts"]) {
     await applyLocalD1Migrations({ config, persistTo: state, database: database });
   }
-  const seeds: [string, string][] = [["openbot-auth", seedSql]];
-  if (hostSeedSql !== null) seeds.push(["openbot-hosts", hostSeedSql]);
+  const seeds: [string, string][] = [
+    ["openbot-auth", seedSql],
+    ["openbot-hosts", hostSeedSql],
+  ];
   for (const [database, sql] of seeds) {
     const seedFile = join(work, `${database}-seed.sql`);
     await writeFile(seedFile, sql);
@@ -229,15 +217,6 @@ export async function startStack(
     experimental: { disableExperimentalWarning: true },
   });
   return { origin: `http://${worker.address}:${worker.port}`, worker, work } satisfies Stack;
-}
-
-export async function forgetOwners(stack: Stack, tokens: readonly string[]): Promise<void> {
-  const response = await fetch(`${stack.origin}/__scale/forget-owners`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ tokenHashes: tokens.map(tokenHash) }),
-  });
-  if (!response.ok) throw new Error(`The probe answered ${response.status} to forget-owners.`);
 }
 
 export async function control(stack: Stack, path: "counts" | "reset"): Promise<ScaleCounts> {
@@ -264,7 +243,7 @@ export async function settledCounts(stack: Stack): Promise<ScaleCounts> {
 
 export async function localVars(): Promise<Record<string, string>> {
   return {
-    ...(await ticketVars()),
+    ...(await ticketKeys("scale-step")),
     SITE_REPORT_HASH_SECRET: `scale-step-${secretToken()}`,
     EMAIL_SMTP_PASSWORD: `scale-step-${secretToken()}`,
     SKILLS_ADMIN_TOKEN: `scale-step-${secretToken()}`,

@@ -5,8 +5,6 @@ export type UsagePlansByServer = Record<string, UsagePlanChoices>;
 
 const USAGE_PLANS_STORAGE_KEY = "openbot:usage-plans:v1";
 
-type UsagePlansStorage = Pick<Storage, "getItem" | "setItem">;
-
 const plansSchema = z.record(z.string(), z.record(z.string(), z.string()).catch({}));
 
 function validChoices(choices: Record<string, string>): UsagePlanChoices {
@@ -16,9 +14,9 @@ function validChoices(choices: Record<string, string>): UsagePlanChoices {
   return valid;
 }
 
-export function readUsagePlans(storage: UsagePlansStorage = window.localStorage): UsagePlansByServer {
+export function readUsagePlans(): UsagePlansByServer {
   try {
-    const parsed = plansSchema.safeParse(JSON.parse(storage.getItem(USAGE_PLANS_STORAGE_KEY) ?? "{}"));
+    const parsed = plansSchema.safeParse(JSON.parse(window.localStorage.getItem(USAGE_PLANS_STORAGE_KEY) ?? "{}"));
     if (!parsed.success) return {};
     return Object.fromEntries(
       Object.entries(parsed.data).flatMap(([serverId, choices]) =>
@@ -30,24 +28,24 @@ export function readUsagePlans(storage: UsagePlansStorage = window.localStorage)
   }
 }
 
-export function writeUsagePlans(plans: UsagePlansByServer, storage: UsagePlansStorage = window.localStorage): void {
+export function writeUsagePlans(plans: UsagePlansByServer): void {
   try {
-    storage.setItem(USAGE_PLANS_STORAGE_KEY, JSON.stringify(plans));
+    window.localStorage.setItem(USAGE_PLANS_STORAGE_KEY, JSON.stringify(plans));
   } catch {}
 }
 
 const USAGE_SAVINGS_COLLAPSED_STORAGE_KEY = "openbot:usage-savings-collapsed:v1";
 
-export function readUsageSavingsCollapsed(storage: UsagePlansStorage = window.localStorage): boolean {
+export function readUsageSavingsCollapsed(): boolean {
   try {
-    return storage.getItem(USAGE_SAVINGS_COLLAPSED_STORAGE_KEY) === "true";
+    return window.localStorage.getItem(USAGE_SAVINGS_COLLAPSED_STORAGE_KEY) === "true";
   } catch {
     return false;
   }
 }
 
-export function writeUsageSavingsCollapsed(collapsed: boolean, storage: UsagePlansStorage = window.localStorage): void {
+export function writeUsageSavingsCollapsed(collapsed: boolean): void {
   try {
-    storage.setItem(USAGE_SAVINGS_COLLAPSED_STORAGE_KEY, String(collapsed));
+    window.localStorage.setItem(USAGE_SAVINGS_COLLAPSED_STORAGE_KEY, String(collapsed));
   } catch {}
 }

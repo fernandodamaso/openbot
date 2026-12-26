@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import type { DiscordApiRequest } from "@openbot/contracts/signal-protocol/discord-api";
 import { Effect } from "effect";
 import {
@@ -13,23 +13,20 @@ import {
   decodeDiscordApiRequest,
   makeDiscordApi,
 } from "../remote/api/src/discord-api";
-import { DiscordState } from "../remote/api/src/discord-events";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { AgentService } from "../src/backend/agent-service";
-import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
+import type { MailboxStore } from "../src/backend/mailbox-store";
 import { discordDriver } from "../src/backend/messaging/discord/discord-driver";
-import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
-import { type MessagingAnswerFile, MessagingThreads } from "../src/backend/messaging/messaging-threads";
+import type { MessagingAnswerFile, MessagingThreads } from "../src/backend/messaging/messaging-threads";
 import {
   DiscordApiError,
   MessagingAdapterError,
   type MessagingIngress,
 } from "../src/backend/messaging/messaging-types";
 import { slackDriver } from "../src/backend/messaging/slack/slack-driver";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { discordGateway, memoryCredentials, readyDiscordState, withMessaging } from "./messaging-e2e-support";
+import { unusedInCheck } from "./provider-fakes/host";
+import { record } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/messaging-place-history-e2e");
 const REPORT = join(OUT, "report.json");
@@ -44,14 +41,7 @@ const NOTES = "110000000000000003";
 const RUSSIAN = "110000000000000004";
 const HELP = "110000000000000005";
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
+const report: { steps: E2eStep[]; passed: boolean; unverified: string[] } = {
   steps: [],
   passed: false,
   unverified: [
@@ -62,39 +52,7 @@ const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
   ],
 };
 
-async function step(name: string, run: () => Promise<unknown>): Promise<void> {
-  const entry: Step = { name, passed: false };
-  report.steps.push(entry);
-  try {
-    entry.detail = await run();
-    entry.passed = true;
-  } catch (error) {
-    entry.error = error instanceof Error ? error.message : String(error);
-    throw error;
-  }
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
+const step = makeStep(report.steps, { log: false });
 
 const hostRequests: DiscordApiRequest[] = [];
 const reads: string[] = [];
@@ -182,22 +140,9 @@ const rest = {
     }),
 };
 
-const signal = new DiscordState(APP);
-const gateway = (t: string, d: unknown): Parameters<DiscordState["handle"]>[0] =>
-  JSON.parse(JSON.stringify({ op: 0, s: 1, t, d }));
+const signal = readyDiscordState(APP, [GUILD]);
 signal.handle(
-  gateway("READY", {
-    v: 10,
-    user: { id: APP, username: "OpenBot", bot: true },
-    application: { id: APP, flags: 0 },
-    guilds: [{ id: GUILD, unavailable: true }],
-    session_id: "session",
-    resume_gateway_url: "wss://gateway.discord.gg",
-    shard: [0, 1],
-  }),
-);
-signal.handle(
-  gateway("GUILD_CREATE", {
+  discordGateway("GUILD_CREATE", {
     id: GUILD,
     name: "Nightly",
     channels: [
@@ -217,7 +162,7 @@ const ingress: MessagingIngress = {
   state: () => "online",
   onState: () => () => {},
   handle: () => {},
-  telegram: { available: () => false, call: unused, download: unused, upload: unused },
+  telegram: { available: () => false, call: unusedInCheck, download: unusedInCheck, upload: unusedInCheck },
   reconnect: () => {},
   onDiscordRoutes: () => () => {},
   onLinkedRoutes: () => () => {},
@@ -241,70 +186,12 @@ const ingress: MessagingIngress = {
   },
 };
 
-const values = new Map<string, Record<string, string>>();
-const credentials: MessagingCredentials = {
-  keys: () => [...values.keys()],
-  status: (connectionId) => (values.has(connectionId) ? "saved" : "missing"),
-  get: (connectionId) => values.get(connectionId) ?? null,
-  set: (connectionId, value) => Effect.sync(() => void values.set(connectionId, value)),
-  clear: (connectionId) => Effect.sync(() => void values.delete(connectionId)),
-  retain: () => Effect.void,
-};
+const credentials = memoryCredentials();
 
-async function boot<T>(use: (threads: MessagingThreads, mailbox: MailboxStore) => Promise<T>): Promise<T> {
-  const database = new OpenBotDatabase(userData);
-  const store = new AgentStore(userData, home, database);
-  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-  const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
-  await runCauseEffect(sidebar.initialize());
-  await runCauseEffect(store.initialize());
-  await runCauseEffect(mailbox.initialize());
-  const agents = new AgentService({ store, mailbox, browser, sidebarLayout: sidebar });
-  const threads = new MessagingThreads(store.database, mailbox, {
-    schedule: () => {},
-    queueChanged: () => {},
-    busy: () => false,
-    laneBusy: () => false,
-    interrupt: unused,
-    forgetThread: () => Effect.void,
-    ownChat: () => false,
-    appendSystemMessage: () => {},
-    contextSession: () => null,
-    progressUpdates: () => null,
-  });
-  const messaging = new MessagingService({
-    threads,
-    agents: {
-      listAgents: () => agents.listAgents(),
-      respondToApproval: (input) => agents.respondToApproval(input),
-      approvalExecutionThreadId: (requestId) => agents.approvalExecutionThreadId(requestId),
-      onEvent: () => () => {},
-      createAgentProfile: (input) => agents.createAgentProfile(input),
-      createMemory: (input) => agents.createMemory(input),
-      ensureDeletable: (agentId) => agents.ensureAgentDeletable(agentId),
-      deleteAgent: (agentId) => agents.deleteAgent(agentId),
-      sidebarChatIds: () => agents.sidebarChatIds(),
-    },
-    credentials,
-    drivers: [discordDriver({ ingress })],
-    downloadsRoot: join(userData, "messaging-downloads"),
-    ingress,
-    sidebar,
-  });
-  await runCauseEffect(messaging.start());
-  try {
-    return await use(threads, mailbox);
-  } finally {
-    await runCauseEffect(messaging.stop());
-    await runCauseEffect(agents.stop());
-    database.close();
-  }
-}
+const services = () => ({ credentials, drivers: [discordDriver({ ingress })], ingress });
 
-function record(value: unknown): DynamicRecord {
-  assert.ok(isDynamicRecord(value), "The tool result is not an object.");
-  return value;
-}
+const messagesOf = (result: DynamicRecord) =>
+  Array.isArray(result.messages) ? result.messages.map((entry) => record(entry, "The message")) : [];
 
 const AGENT = "agent-place-history-e2e";
 const SECOND_AGENT = "agent-second-e2e";
@@ -323,7 +210,7 @@ async function call(
   const response = await runCauseEffect(threads.outboundTool(agentId, turn, tool, args, () => Effect.succeed(files)));
   return {
     success: response.success,
-    result: record(JSON.parse(response.contentItems[0]?.text ?? "{}")),
+    result: record(JSON.parse(response.contentItems[0]?.text ?? "{}"), "The tool result"),
     requests: hostRequests.slice(before.requests),
     reads: reads.slice(before.reads),
   };
@@ -394,7 +281,7 @@ try {
     return results;
   });
 
-  await boot(async (threads) => {
+  await withMessaging({ userData, home }, services, async ({ threads }) => {
     const connection = threads.store.ensureConnection("discord", GUILD, "Nightly");
     threads.store.updateConnection(connection.connectionId, { enabled: true });
     await runCauseEffect(
@@ -402,7 +289,7 @@ try {
     );
   });
 
-  await boot(async (threads, mailbox) => {
+  await withMessaging({ userData, home }, services, async ({ threads, mailbox }) => {
     const connection = threads.store.connections()[0]?.connectionId ?? "";
     assert.ok(connection, "The Discord connection is missing.");
 
@@ -422,7 +309,7 @@ try {
       const read = await call(threads, "messaging_history", { connection, place: CHANNEL });
       assert.ok(read.success, JSON.stringify(read.result));
       assert.equal(read.result.place, "#general");
-      const messages = Array.isArray(read.result.messages) ? read.result.messages.map(record) : [];
+      const messages = messagesOf(read.result);
       assert.deepEqual(
         messages.map((entry) => [entry.author, entry.text]),
         [
@@ -439,7 +326,7 @@ try {
     await step("limit keeps only the newest messages", async () => {
       const read = await call(threads, "messaging_history", { connection, place: CHANNEL, limit: 1 });
       assert.ok(read.success, JSON.stringify(read.result));
-      const messages = Array.isArray(read.result.messages) ? read.result.messages.map(record) : [];
+      const messages = messagesOf(read.result);
       assert.deepEqual(
         messages.map((entry) => entry.author),
         ["tom"],
@@ -450,7 +337,7 @@ try {
     await step("a page keeps messages sent in the same second together, and names the next before value", async () => {
       const read = await call(threads, "messaging_history", { connection, place: NOTES });
       assert.ok(read.success, JSON.stringify(read.result));
-      const messages = Array.isArray(read.result.messages) ? read.result.messages.map(record) : [];
+      const messages = messagesOf(read.result);
       assert.deepEqual(
         messages.map((entry) => entry.text),
         [GROUP_TEXT(1), GROUP_TEXT(2), GROUP_TEXT(3)],
@@ -459,7 +346,7 @@ try {
       assert.equal(before, messages[0]?.sentAt, "The note does not name the time of the oldest message shown.");
       const older = await call(threads, "messaging_history", { connection, place: NOTES, before });
       assert.ok(older.success, JSON.stringify(older.result));
-      const olderMessages = Array.isArray(older.result.messages) ? older.result.messages.map(record) : [];
+      const olderMessages = messagesOf(older.result);
       assert.deepEqual(
         olderMessages.map((entry) => entry.author),
         ["anna", "tom"],
@@ -490,7 +377,7 @@ try {
         assert.ok(read.success, JSON.stringify(read.result));
         const bytes = Buffer.byteLength(JSON.stringify(read.result));
         assert.ok(bytes <= RESULT_BYTES, `A page has ${bytes} bytes.`);
-        const messages = Array.isArray(read.result.messages) ? read.result.messages.map(record) : [];
+        const messages = messagesOf(read.result);
         assert.ok(messages.length > 0, "A page is empty.");
         seen.unshift(...messages.map((entry) => String(entry.text)));
         pages.push({ messages: messages.length, bytes });
@@ -666,7 +553,7 @@ try {
       async () => {
         const read = await call(threads, "messaging_history", { connection, place: HELP });
         assert.ok(read.success, JSON.stringify(read.result));
-        const messages = Array.isArray(read.result.messages) ? read.result.messages.map(record) : [];
+        const messages = messagesOf(read.result);
         assert.deepEqual(
           messages.map((entry) => [entry.author, entry.text, entry.mentionsOpenBot]),
           [
@@ -685,7 +572,7 @@ try {
       try {
         const read = await call(threads, "messaging_history", { connection, place: HELP });
         assert.ok(read.success, JSON.stringify(read.result));
-        const messages = Array.isArray(read.result.messages) ? read.result.messages.map(record) : [];
+        const messages = messagesOf(read.result);
         assert.deepEqual(
           messages.map((entry) => [entry.author, entry.text, "mentionsOpenBot" in entry]),
           [

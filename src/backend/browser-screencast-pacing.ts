@@ -5,10 +5,7 @@ export interface FramePacer<T> {
   stop: () => void;
 }
 
-export function createFramePacer<T>(
-  emit: (frame: T) => void,
-  minimumIntervalMs: number = SCREENCAST_MINIMUM_FRAME_INTERVAL_MS,
-): FramePacer<T> {
+export function createFramePacer<T>(emit: (frame: T) => void): FramePacer<T> {
   let lastEmittedAt = Number.NEGATIVE_INFINITY;
   let held: T | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -24,7 +21,7 @@ export function createFramePacer<T>(
 
   return {
     offer(frame) {
-      const wait = minimumIntervalMs - (Date.now() - lastEmittedAt);
+      const wait = SCREENCAST_MINIMUM_FRAME_INTERVAL_MS - (Date.now() - lastEmittedAt);
       if (wait <= 0 && timer === undefined) {
         lastEmittedAt = Date.now();
         emit(frame);

@@ -20,9 +20,6 @@ export function useServerPersonality(serverId: string | undefined) {
   const queryClient = useQueryClient();
   const id = serverId ?? "";
   const served = useMobileWorkspaceSelector((workspace) => Boolean(serverId) && workspace.servesServerPersonality(id));
-  const canManage = useMobileWorkspaceSelector(
-    (workspace) => Boolean(serverId) && workspace.canManageServerPersonality(id),
-  );
   const online = useMobileWorkspaceSelector((workspace) =>
     workspace.servers.some((server) => server.id === serverId && server.state === "online"),
   );
@@ -43,7 +40,6 @@ export function useServerPersonality(serverId: string | undefined) {
     wasServed.current = served;
   }, [served, queryClient, queryScope, id]);
   return {
-    canManage,
     query,
     async save(personality: HostPersonality): Promise<HostPersonality> {
       const saved = await setServerPersonality(personality, id);

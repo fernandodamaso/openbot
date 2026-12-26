@@ -32,14 +32,15 @@ class CursorUsageFailed extends Schema.TaggedError<CursorUsageFailed>()("CursorU
   cause: Schema.Defect(),
 }) {}
 
-function cursorAuthFile(env: NodeJS.ProcessEnv = process.env, home = homedir()): string {
+function cursorAuthFile(): string {
+  const home = homedir();
   switch (platform()) {
     case "win32":
-      return join(env.APPDATA || join(home, "AppData", "Roaming"), "Cursor", "auth.json");
+      return join(process.env.APPDATA || join(home, "AppData", "Roaming"), "Cursor", "auth.json");
     case "darwin":
       return join(home, ".cursor", "auth.json");
     default:
-      return join(env.XDG_CONFIG_HOME || join(home, ".config"), "cursor", "auth.json");
+      return join(process.env.XDG_CONFIG_HOME || join(home, ".config"), "cursor", "auth.json");
   }
 }
 
@@ -49,7 +50,8 @@ const CursorAuth = Schema.Struct({
 });
 const decodeCursorAuth = Schema.decodeUnknownOption(Schema.fromJsonString(CursorAuth));
 
-function secretServiceEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+function secretServiceEnvironment(): NodeJS.ProcessEnv {
+  const env = process.env;
   if (env.DBUS_SESSION_BUS_ADDRESS || !env.XDG_RUNTIME_DIR) return env;
   return { ...env, DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(env.XDG_RUNTIME_DIR, "bus")}` };
 }

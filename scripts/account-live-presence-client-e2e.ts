@@ -18,8 +18,11 @@ import {
   type AccountLiveSocket,
   startAccountLiveClient,
 } from "@openbot/team-client/account-live";
-import { plugin, type ServerWebSocket } from "bun";
+import type { ServerWebSocket } from "bun";
 import { Effect } from "effect";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { waitForProvider } from "./provider-fakes/host";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "account-live-presence-client");
@@ -41,42 +44,7 @@ const ACCOUNT_LIVE_RETRY_WAIT_MS = ACCOUNT_LIVE_RETRY_MIN_MS + ACCOUNT_LIVE_RECO
 
 delete process.env.ELECTRON_RENDERER_URL;
 
-plugin({
-  name: "account-live-presence-client-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => "0.0.0-e2e", isPackaged: false, on: () => undefined },
-        BrowserWindow: class extends Inert {
-          static getAllWindows() {
-            return [];
-          }
-        },
-        MessageChannelMain: class extends Inert {},
-        Notification: class extends Inert {
-          static isSupported() {
-            return false;
-          }
-        },
-        clipboard: {},
-        desktopCapturer: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: { getAllDisplays: () => [] },
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("account-live-presence-client-electron-boundary", "0.0.0-e2e");
 
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { createAccountLiveConnection } = await import("../src/main/account-live-connection");
@@ -88,9 +56,10 @@ const { TeamWebRtcClientTransport } = await import("../src/main/team-webrtc-clie
 const { createHostPresenceRouter } = await import("@openbot/team-client/account-live-presence");
 const { createRemoteConnectionRecovery } = await import("@openbot/team-client/remote-recovery");
 
-const steps: { name: string; passed: boolean; detail?: unknown; error?: string }[] = [];
+const steps: E2eStep[] = [];
+const step = makeStep(steps);
 const requests = new Map<string, number>();
-const liveUpgrades: { path: string; caps: string | null; authorization: string | null }[] = [];
+const liveUpgrades: { caps: string | null; authorization: string | null }[] = [];
 const upgradeTimes: number[] = [];
 
 function upgradeDelay(index: number): number {
@@ -104,12 +73,12 @@ let liveSocket: ServerWebSocket<undefined> | null = null;
 let firstOpenAt = 0;
 
 const realSetTimeout = globalThis.setTimeout;
-const slowTimers: { at: number; delay: number }[] = [];
+const slowTimers: number[] = [];
 Reflect.set(
   globalThis,
   "setTimeout",
   Object.assign((handler: (...args: unknown[]) => void, delay?: number, ...rest: unknown[]) => {
-    if ((delay ?? 0) >= SLOW_RETRY_MIN_MS) slowTimers.push({ at: Date.now(), delay: delay ?? 0 });
+    if ((delay ?? 0) >= SLOW_RETRY_MIN_MS) slowTimers.push(delay ?? 0);
     return realSetTimeout(handler, delay, ...rest);
   }, realSetTimeout),
 );
@@ -129,7 +98,6 @@ const server = Bun.serve({
     if (url.pathname === ACCOUNT_LIVE_PATH) {
       upgradeTimes.push(Date.now());
       liveUpgrades.push({
-        path: url.pathname,
         caps: url.searchParams.get(ACCOUNT_LIVE_CAPS_PARAM),
         authorization: request.headers.get("authorization"),
       });
@@ -231,26 +199,8 @@ function sleep(ms: number): Promise<void> {
   return new Promise((done) => realSetTimeout(done, ms));
 }
 
-async function waitFor(read: () => boolean, label: string, limitMs = WAIT_LIMIT_MS): Promise<void> {
-  const deadline = Date.now() + limitMs;
-  while (Date.now() < deadline) {
-    if (read()) return;
-    await sleep(20);
-  }
-  throw new Error(`No ${label} within ${limitMs / 1000} s.`);
-}
-
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  try {
-    const value = await run();
-    steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
-}
+const waitFor = (read: () => boolean, label: string, limitMs = WAIT_LIMIT_MS) =>
+  waitForProvider(label, read, limitMs, 20);
 
 const root = await mkdtemp(join(tmpdir(), "openbot-account-live-presence-"));
 const storagePath = join(root, "session.bin");
@@ -461,10 +411,9 @@ try {
   await step("the desktop account live socket asks for presence", async () => {
     const upgrade = liveUpgrades.at(-1);
     assert.ok(upgrade, "No account live upgrade arrived.");
-    assert.equal(upgrade.path, ACCOUNT_LIVE_PATH);
     assert.equal(upgrade.caps, ACCOUNT_LIVE_PRESENCE_CAP, "The presence cap is missing.");
     assert.equal(upgrade.authorization, `Bearer ${LIVE_BEARER}`);
-    return { path: upgrade.path, caps: upgrade.caps };
+    return { caps: upgrade.caps };
   });
 
   const hostListBefore = requestCount(HOST_LIST);
@@ -480,7 +429,7 @@ try {
     const detail = {
       summary: summary(),
       offlineAfterMs,
-      slowRetryTimers: slowTimers.slice(slowBefore).map((timer) => timer.delay),
+      slowRetryTimers: slowTimers.slice(slowBefore),
       attemptsInQuietWindow: attemptsSince(quietFrom),
       quietWindowMs: QUIET_WINDOW_MS,
     };

@@ -23,9 +23,9 @@ export type ReportTransport = (
   report: Report,
   signal: AbortSignal,
 ) => Effect.Effect<ReportTransportOutcome, TelemetryFailure>;
-export const REPORT_LIMIT = 1_000;
-export const REPORT_BYTES = 1_048_576;
-export const REPORT_TTL = 7 * 24 * 60 * 60 * 1_000;
+const REPORT_LIMIT = 1_000;
+const REPORT_BYTES = 1_048_576;
+const REPORT_TTL = 7 * 24 * 60 * 60 * 1_000;
 const REPORT_FLUSH_BATCH_LIMIT = 10;
 const REPORT_FLUSH_PACE_MS = 1_000;
 const REPORT_PERSIST_DEBOUNCE_MS = 250;

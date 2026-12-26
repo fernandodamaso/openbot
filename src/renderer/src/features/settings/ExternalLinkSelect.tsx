@@ -1,5 +1,4 @@
 import {
-  type ExternalLinkBrowser,
   type ExternalLinkBrowsers,
   type ExternalLinkTarget,
   externalLinkAppName,
@@ -69,7 +68,7 @@ export function ExternalLinkSelect(props: ExternalLinkSelectProps) {
   );
 
   const appLabel = (path: string): string => {
-    const browser = found().browsers.find((item: ExternalLinkBrowser) => item.path === path);
+    const browser = found().browsers.find((item) => item.path === path);
     if (browser) return browser.name;
     return mac() ? externalLinkAppName(path) : path;
   };

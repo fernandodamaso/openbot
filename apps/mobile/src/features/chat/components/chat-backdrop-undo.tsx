@@ -2,6 +2,7 @@ import { Button, Typography } from "heroui-native";
 import { useEffect } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { dismissAgentBackdropUndo, undoAgentBackdrop, useChatBackdrop } from "@/features/settings/model/chat-backdrop";
 import { GlassCapsule } from "@/shared/components/glass-capsule";
 import { haptics } from "@/shared/lib/haptics";
@@ -58,7 +59,9 @@ export function ChatBackdropUndo({
             variant="ghost"
             onPress={() => {
               void haptics.selection();
-              void undoAgentBackdrop().catch(() => undefined);
+              void undoAgentBackdrop().catch((error) =>
+                showFailureAlert(error, "settings", t("mobile.settings.saveFailed")),
+              );
             }}
           >
             <Button.Label>{t("mobile.chat.backdrop.undo")}</Button.Label>

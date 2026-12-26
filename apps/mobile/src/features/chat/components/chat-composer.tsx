@@ -113,8 +113,6 @@ const MAX_INPUT_LINES = 5;
 const ROW_CONTROL_INSET = 48;
 const FIELD_INSET = 16;
 const BAR_INSET = 16;
-const TOOLBAR_HEIGHT = COMPOSER_TOOLBAR_HEIGHT;
-const FIELD_VERTICAL_PADDING = COMPOSER_FIELD_VERTICAL_PADDING;
 const ATTACHMENT_BLOCK_HEIGHT = 120;
 const SHAPE_DURATION = 120;
 const CONTROL_SIZE = 40;
@@ -174,7 +172,7 @@ export interface ChatComposerProps {
   onCancelReply: () => void;
   voice?: ComposerVoice;
   dictation?: ComposerDictation;
-  voiceAccent?: { fill: string; glyph: string; tint: string; lightGlyph?: boolean };
+  voiceAccent?: { fill: string; glyph: string; lightGlyph?: boolean };
   voiceAvatar?: ReactNode;
   voicePalette?: VoicePalette;
   contextMeter?: ComposerContextMeter;
@@ -442,7 +440,7 @@ export const ChatComposer = memo(function ChatComposer({
   const tallField = hasTallScript(displayText);
   const fieldLineHeight = tallField ? undefined : 22;
   const fieldTextHeight = tallField ? wrap.height : Math.min(MAX_INPUT_LINES, wrap.lines) * lineHeight;
-  const fieldHeight = Math.max(TOOLBAR_HEIGHT, fieldTextHeight + FIELD_VERTICAL_PADDING);
+  const fieldHeight = Math.max(COMPOSER_TOOLBAR_HEIGHT, fieldTextHeight + COMPOSER_FIELD_VERTICAL_PADDING);
   const attachmentsOpen = files.length > 0;
   const reducedMotion = useReducedMotion();
   const shapeDuration = reducedMotion ? 0 : SHAPE_DURATION;
@@ -454,7 +452,7 @@ export const ChatComposer = memo(function ChatComposer({
     : (shownSuggestion ?? placeholder ?? t("mobile.chat.composer.ask", { name: agentName }));
   const cardWidth = barWidth - BAR_INSET * 2;
   const restHeight = restingComposerHeight(fontScale);
-  const restControlOffset = (TOOLBAR_HEIGHT - restHeight) / 2;
+  const restControlOffset = (COMPOSER_TOOLBAR_HEIGHT - restHeight) / 2;
   const restControlShift = TOOLBAR_PADDING + (CONTROL_SIZE - restHeight) / 2;
   const restControlDrawn = CONTROL_SIZE * REST_CONTROL_SCALE;
   const restTextInset = (restHeight - restControlDrawn) / 2 + restControlDrawn + REST_TEXT_GAP;
@@ -593,7 +591,7 @@ export const ChatComposer = memo(function ChatComposer({
     return {
       opacity: interpolate(voiced, [0, 0.4], [1, 0], Extrapolation.CLAMP),
       height: height + (VOICE_BUTTON_SIZE - height) * voiced,
-      marginBottom: interpolate(stackedValue.get(), [0, 1], [0, TOOLBAR_HEIGHT]) * (1 - voiced),
+      marginBottom: interpolate(stackedValue.get(), [0, 1], [0, COMPOSER_TOOLBAR_HEIGHT]) * (1 - voiced),
     };
   });
   const openTextOffset = leadingInset - FIELD_INSET;
@@ -666,14 +664,11 @@ export const ChatComposer = memo(function ChatComposer({
     if (announcedSuggestions.current === announcement) return;
     announcedSuggestions.current = announcement;
     if (!suggestionsVisible) return;
-    AccessibilityInfo.announceForAccessibility(
-      suggestionCount === 1 ? "1 teammate suggestion" : `${suggestionCount} teammate suggestions`,
-    );
-  }, [suggestionsVisible, suggestionCount, query?.query]);
+    AccessibilityInfo.announceForAccessibility(t("mobile.chat.composer.suggestionCount", { count: suggestionCount }));
+  }, [suggestionsVisible, suggestionCount, query?.query, t]);
 
   const busy = preparing || sendingDictation || dictation?.phase === "starting";
-  const attachmentsBlocked = disabled || preparing || sendingDictation;
-  const leadingBlocked = attachmentsBlocked;
+  const leadingBlocked = disabled || preparing || sendingDictation;
   const [warningColor, dangerColor] = useCSSVariable(["--openbot-warning", "--openbot-danger"]);
   const contextAlert =
     contextMeter &&
@@ -703,7 +698,7 @@ export const ChatComposer = memo(function ChatComposer({
       composerBottomGap(bottomInset) +
       (restingPlus
         ? restHeight
-        : fieldHeight + (stacked ? TOOLBAR_HEIGHT : 0) + (attachmentsOpen ? ATTACHMENT_BLOCK_HEIGHT : 0)),
+        : fieldHeight + (stacked ? COMPOSER_TOOLBAR_HEIGHT : 0) + (attachmentsOpen ? ATTACHMENT_BLOCK_HEIGHT : 0)),
   };
   const cameraRequest = attachments?.cameraRequest ?? 0;
   const handledCameraRequest = useRef(cameraRequest);
@@ -1131,7 +1126,7 @@ export const ChatComposer = memo(function ChatComposer({
                         minWidth: 0,
                         fontSize: 16,
                         lineHeight: fieldLineHeight,
-                        paddingVertical: FIELD_VERTICAL_PADDING / 2,
+                        paddingVertical: COMPOSER_FIELD_VERTICAL_PADDING / 2,
                         textAlignVertical: "top",
                         ...fieldDirection,
                       }}
@@ -1277,7 +1272,7 @@ export const ChatComposer = memo(function ChatComposer({
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  height: TOOLBAR_HEIGHT,
+                  height: COMPOSER_TOOLBAR_HEIGHT,
                   flexDirection: "row",
                   alignItems: "center",
                   justifyContent: "flex-end",

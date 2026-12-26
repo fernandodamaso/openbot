@@ -12,16 +12,7 @@ import { foldSearchText } from "@openbot/contracts/search-text";
 import { isNextStepContinuationNotice } from "@openbot/team-client/conversation-visibility";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 
-export const MOBILE_SEARCH_FILTERS = [
-  "all",
-  "agents",
-  "channels",
-  "messages",
-  "files",
-  "routines",
-  "settings",
-] as const;
-export type MobileSearchFilter = (typeof MOBILE_SEARCH_FILTERS)[number];
+export type MobileSearchFilter = "all" | "agents" | "channels" | "messages" | "files" | "routines" | "settings";
 type MobileSearchSectionKey = Exclude<MobileSearchFilter, "all">;
 
 export type MobileSearchSettingId =
@@ -82,7 +73,7 @@ export type MobileRemoteSearch<T> =
       status: "loading" | "error" | "ready";
       items: T[];
       hasMore: boolean;
-      pages?: number;
+      pages: number;
     };
 
 interface MobileSearchSection {
@@ -149,7 +140,7 @@ function messageAuthor(message: ConversationMessage, reader: MobileSearchReader)
 
 function remoteState<T>(search: MobileRemoteSearch<T>, rows: number) {
   if (search.status === "idle") return { loading: false, failed: false, hasMore: false, readOn: false };
-  const readOn = search.status === "ready" && search.hasMore && rows === 0 && (search.pages ?? 1) < READ_ON_PAGE_LIMIT;
+  const readOn = search.status === "ready" && search.hasMore && rows === 0 && search.pages < READ_ON_PAGE_LIMIT;
   return {
     loading: search.status === "loading" || readOn,
     failed: search.status === "error",
@@ -365,12 +356,14 @@ export function mobileSearchMatchParts(text: string, query: string): MobileSearc
   return parts;
 }
 
-export function mobileSearchSnippet(text: string, query: string, lead = 40): string {
+const SNIPPET_LEAD = 40;
+
+export function mobileSearchSnippet(text: string, query: string): string {
   const needle = normalizeMobileSearchQuery(query);
   const lowered = text.toLocaleLowerCase();
   const index = needle && lowered.length === text.length ? lowered.indexOf(needle) : -1;
-  if (index <= lead) return text;
-  const start = index - lead;
+  if (index <= SNIPPET_LEAD) return text;
+  const start = index - SNIPPET_LEAD;
   const wordStart = text.indexOf(" ", start);
   return `…${text.slice(wordStart >= 0 && wordStart < index ? wordStart + 1 : start)}`;
 }

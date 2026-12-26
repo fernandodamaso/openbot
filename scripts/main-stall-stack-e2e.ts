@@ -26,7 +26,6 @@ interface Check {
 
 interface ProcessResult {
   blockedMs: number;
-  recorded: boolean;
   ticksAtRecord: number;
   ticksAfter: number;
 }

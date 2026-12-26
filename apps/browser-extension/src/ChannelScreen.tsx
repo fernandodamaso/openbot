@@ -10,7 +10,7 @@ import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { avatarAgent, bubbleColors, composerAgents, lookProfile } from "./agent-look";
 import { ChatComposer } from "./ChatComposer";
-import { stickToBottom } from "./stick-to-bottom";
+import { type BottomStick, stickToBottom } from "./stick-to-bottom";
 import { UserMessageText } from "./UserMessageText";
 import { isChatMessage, type OpenChannel, type Workspace } from "./workspace";
 
@@ -39,6 +39,7 @@ function ChannelView(props: {
 }) {
   const { t } = useText();
   let list: HTMLDivElement | undefined;
+  let stick: BottomStick | undefined;
   const state = () => props.workspace.state;
   const agents = createMemo(() => composerAgents(state().agents, state()));
   const colors = createMemo(() => {
@@ -76,16 +77,24 @@ function ChannelView(props: {
   function openAttachment(attachment: AttachmentSummary) {
     const url = props.workspace.media.url(attachment.id);
     if (url) window.open(url, "_blank", "noopener");
-    else void props.workspace.media.save(attachment).catch(() => undefined);
+    else void props.workspace.saveChannelFile(attachment);
   }
 
   createEffect(
-    () => [entries().length, entries().at(-1)?.message.text.length, workers().length] as const,
-    () => {
-      if (list) list.scrollTop = list.scrollHeight;
+    () => props.channel.id,
+    () => stick?.toEnd(),
+  );
+  createEffect(
+    () => props.open.sending,
+    (sending) => {
+      if (sending) stick?.toEnd();
     },
   );
-  onSettled(() => (list ? stickToBottom(list) : undefined));
+  onSettled(() => {
+    if (!list) return undefined;
+    stick = stickToBottom(list);
+    return stick.stop;
+  });
 
   return (
     <div class="ch-chat" style={colors()}>
@@ -149,7 +158,7 @@ function ChannelView(props: {
                           attachments={files()}
                           mediaSource={props.workspace.media}
                           onPreview={openAttachment}
-                          onAction={(attachment) => void props.workspace.media.save(attachment).catch(() => undefined)}
+                          onAction={(attachment) => void props.workspace.saveChannelFile(attachment)}
                         />
                       </div>
                     )}
@@ -194,8 +203,9 @@ function ChannelView(props: {
       </div>
       <ChatComposer
         placeholder={t("extension.channel.ask", { name: props.channel.name })}
-        error={props.open.error}
+        error={props.open.error ?? props.open.loadError}
         conversationKey={`channel:${props.channel.id}`}
+        drafts={props.workspace.drafts}
         onDismissError={() => props.workspace.clearChannelError()}
         sending={props.open.sending}
         transcribe={props.workspace.transcribe}

@@ -13,6 +13,7 @@ import {
   WORKFLOW_UNLINKED_CONNECTION,
   type WorkflowNode,
 } from "@openbot/contracts/ipc";
+import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { Typography } from "heroui-native";
 import { View } from "react-native";
 import { useUniwind } from "uniwind";
@@ -119,14 +120,12 @@ function TextFilter({ node, limit, editable }: { node: WorkflowNode; limit: numb
   );
 }
 
-type Translate = ReturnType<typeof useText>["t"];
-
-const telegramChatLabel = (t: Translate, connectionId: string) =>
+const telegramChatLabel = (t: MobileTranslate, connectionId: string) =>
   connectionId === WORKFLOW_UNLINKED_CONNECTION
     ? t("mobile.workflow.telegram.chooseChat")
     : t("mobile.workflow.telegram.oneChat");
 
-const slackWorkspaceLabel = (t: Translate, connectionId: string) =>
+const slackWorkspaceLabel = (t: MobileTranslate, connectionId: string) =>
   connectionId === WORKFLOW_UNLINKED_CONNECTION
     ? t("mobile.workflow.slack.chooseWorkspace")
     : t("mobile.workflow.slack.oneWorkspace");

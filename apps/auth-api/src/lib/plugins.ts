@@ -149,15 +149,12 @@ export function pluginExternalHref(url: string | null): string | null {
   }
 }
 
-type PluginTagGroup = "category";
-
 export interface PluginTag {
-  group: PluginTagGroup;
   label: string;
 }
 
 export function pluginTags(plugin: SitePlugin): PluginTag[] {
-  return [{ group: "category", label: pluginCategoryLabel(plugin.category) }];
+  return [{ label: pluginCategoryLabel(plugin.category) }];
 }
 
 export function pluginTagFilters(plugins: readonly SitePlugin[]): PluginTag[] {
@@ -171,13 +168,5 @@ export function pluginTagFilters(plugins: readonly SitePlugin[]): PluginTag[] {
 }
 
 export function matchesPluginTags(plugin: SitePlugin, selected: readonly string[]): boolean {
-  if (selected.length === 0) return true;
-
-  const carried = new Set(pluginTags(plugin).map((tag) => tag.label));
-  const asked = new Map<PluginTagGroup, string[]>();
-  for (const tag of pluginTagFilters(SITE_PLUGINS)) {
-    if (selected.includes(tag.label)) asked.set(tag.group, [...(asked.get(tag.group) ?? []), tag.label]);
-  }
-
-  return [...asked.values()].every((group) => group.some((label) => carried.has(label)));
+  return selected.length === 0 || selected.includes(pluginCategoryLabel(plugin.category));
 }

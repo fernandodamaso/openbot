@@ -34,8 +34,3 @@
 .chat-action-card-error {
   color: var(--openbot-danger-text);
 }
-
-.chat-action-card-removed .ui-block-title {
-  color: var(--openbot-text-muted);
-  text-decoration: line-through;
-}

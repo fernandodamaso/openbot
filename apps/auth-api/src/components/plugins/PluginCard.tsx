@@ -8,20 +8,13 @@ import { hasPluginLogo, PluginLogo } from "./PluginLogo";
 
 export interface PluginCardProps {
   plugin: SitePlugin;
-  index: number;
 }
 
 export function PluginCard(props: PluginCardProps) {
   let root: HTMLAnchorElement | undefined;
 
   return (
-    <Link
-      ref={root}
-      class="plugin-card"
-      to={PLUGIN_DETAIL_ROUTE}
-      params={{ slug: props.plugin.slug }}
-      style={{ "--plugin-card-index": props.index }}
-    >
+    <Link ref={root} class="plugin-card" to={PLUGIN_DETAIL_ROUTE} params={{ slug: props.plugin.slug }}>
       <div class="plugin-card-art">
         <ArticleGradient title={props.plugin.name} mode="hover" hoverTarget={() => root} />
         <Show

@@ -1,4 +1,9 @@
-import { agentProviderName, type ClientAgentModelOption, isAgentProvider } from "@openbot/contracts/ipc";
+import {
+  type AgentProviderId,
+  agentProviderName,
+  type ClientAgentModelOption,
+  isAgentProvider,
+} from "@openbot/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
@@ -18,7 +23,7 @@ export function providerModels(
   models: readonly ClientAgentModelOption[],
   choice: CleanupModelChoice | null,
 ): ProviderModels[] {
-  const grouped = new Map<string, ClientAgentModelOption[]>();
+  const grouped = new Map<AgentProviderId, ClientAgentModelOption[]>();
   for (const model of models) {
     if (!isAgentProvider(model.provider)) continue;
     const listed = model.listing !== "kept" && model.listing !== "older";
@@ -28,7 +33,7 @@ export function providerModels(
     grouped.set(model.provider, group);
   }
   return [...grouped].map(([provider, list]) => ({
-    name: isAgentProvider(provider) ? agentProviderName(provider) : provider,
+    name: agentProviderName(provider),
     models: list,
   }));
 }

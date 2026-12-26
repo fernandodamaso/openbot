@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { WorkflowGraph, WorkflowNode, WorkflowRunDetail } from "@openbot/contracts/ipc";
+import type { WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -20,11 +20,12 @@ import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowEmailFailure, type WorkflowsHandle } from "../src/backend/workflows/workflows";
+import { makeCheck } from "./e2e-report";
+import { ended, newestRun, node, stepOf, workflowWith } from "./workflow-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-email-e2e");
 const MAILBOX = "mailbox-support-e2e";
 const OTHER_MAILBOX = "mailbox-billing-e2e";
-const WAIT_MS = 5_000;
 const ANSWER_TEXT = "Your order ships today.";
 
 interface Report {
@@ -36,41 +37,27 @@ interface Report {
 
 const report: Report = { checks: [], sends: [], passed: false };
 const sends: { accountId: string; send: WorkflowEmailSend }[] = [];
-const check = (name: string, ok: boolean, detail?: unknown) => {
-  assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
-  report.checks.push(name);
-};
+const check = makeCheck(report.checks);
 
 let answer: "posted" | "hang" | "defect" | WorkflowEmailFailure = "posted";
 let textDefect = false;
 
-const node = (id: string, kind: WorkflowNode["kind"], fields: WorkflowNode["fields"], x: number): WorkflowNode => ({
-  id,
-  kind,
-  at: { x, y: 0 },
-  fields,
-});
 const graphOf = (trigger: WorkflowNode): WorkflowGraph => ({
   nodes: [
     trigger,
-    node("answer", "llm", { text: "Answer the email." }, 300),
-    node("reply", "output", { target: "email", connectionId: "trigger", action: "reply", mode: "send" }, 600),
-    node(
-      "brief",
-      "output",
-      {
-        target: "email",
-        connectionId: MAILBOX,
-        action: "send",
-        to: "team@example.com, Boss <boss@example.com>, {{from}}",
-        title: "Order: {{subject}}",
-        message: "{{from_name}} asked: {{text}}",
-        mode: "draft",
-      },
-      600,
-    ),
-    node("raw", "output", { target: "email", connectionId: "trigger", action: "reply", mode: "send" }, 300),
-    node("nobody", "output", { target: "email", connectionId: MAILBOX, action: "send", title: "Hi" }, 600),
+    node("answer", "llm", 300, { text: "Answer the email." }),
+    node("reply", "output", 600, { target: "email", connectionId: "trigger", action: "reply", mode: "send" }),
+    node("brief", "output", 600, {
+      target: "email",
+      connectionId: MAILBOX,
+      action: "send",
+      to: "team@example.com, Boss <boss@example.com>, {{from}}",
+      title: "Order: {{subject}}",
+      message: "{{from_name}} asked: {{text}}",
+      mode: "draft",
+    }),
+    node("raw", "output", 300, { target: "email", connectionId: "trigger", action: "reply", mode: "send" }),
+    node("nobody", "output", 600, { target: "email", connectionId: MAILBOX, action: "send", title: "Hi" }),
   ],
   edges: [
     { id: "to-answer", from: trigger.id, to: "answer", type: "text" },
@@ -81,13 +68,15 @@ const graphOf = (trigger: WorkflowNode): WorkflowGraph => ({
   ],
   strokes: [],
 });
-const emailTrigger = node(
-  "trigger",
-  "trigger",
-  { trigger: "email", connectionId: MAILBOX, folder: "INBOX", from: "@example.com", text: "order", files: "any" },
-  0,
-);
-const webhookTrigger = node("trigger", "trigger", { trigger: "webhook" }, 0);
+const emailTrigger = node("trigger", "trigger", 0, {
+  trigger: "email",
+  connectionId: MAILBOX,
+  folder: "INBOX",
+  from: "@example.com",
+  text: "order",
+  files: "any",
+});
+const webhookTrigger = node("trigger", "trigger", 0, { trigger: "webhook" });
 
 let nextUid = 100;
 const arrivalOf = (
@@ -169,30 +158,6 @@ async function close() {
   database.close();
 }
 
-async function workflowWith(workflows: WorkflowsHandle, title: string, graph: WorkflowGraph) {
-  const created = await runCauseEffect(workflows.create({ title }));
-  const saved = await runCauseEffect(
-    workflows.saveGraph({ workflowId: created.summary.id, baseRevision: created.revision, graph }),
-  );
-  assert.ok(saved.ok);
-  return created.summary.id;
-}
-
-async function newestRun(
-  workflows: WorkflowsHandle,
-  workflowId: string,
-  until: (run: WorkflowRunDetail) => boolean,
-): Promise<WorkflowRunDetail> {
-  const deadline = Date.now() + WAIT_MS;
-  for (;;) {
-    const newest = (await runCauseEffect(workflows.runs({ workflowId, limit: 1 }))).runs[0];
-    if (newest && until(newest)) return newest;
-    if (Date.now() > deadline) throw new Error(`The run did not reach the state: ${JSON.stringify(newest?.run)}`);
-    await new Promise((done) => setImmediate(done));
-  }
-}
-const ended = (detail: WorkflowRunDetail) => detail.run.status !== "running" && detail.run.status !== "stopping";
-const stepOf = (detail: WorkflowRunDetail, nodeId: string) => detail.steps.find((step) => step.nodeId === nodeId);
 const receive = (workflows: WorkflowsHandle, [arrival, mail]: [WorkflowEmailArrival, WorkflowEmailMail]) =>
   runCauseEffect(workflows.receiveEmail(arrival, mail));
 

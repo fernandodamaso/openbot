@@ -74,15 +74,9 @@ export const ValueLabelsStacked: Story = { args: { stacked: true, valueLabels: t
 
 export const HorizontalValueLabels: Story = {
   args: {
-    title: "Tool calls this week",
-    data: toolCalls,
-    x: "tool",
-    xLabel: "Tool",
-    orientation: "horizontal",
-    series: [{ key: "calls", label: "Calls" }],
+    ...Horizontal.args,
     valueLabels: true,
     valueAxis: false,
-    height: 300,
   },
 };
 
@@ -110,16 +104,8 @@ export const LollipopGrouped: Story = { args: { variant: "lollipop" } };
 
 export const LollipopHorizontal: Story = {
   args: {
-    title: "Tool calls this week",
-    data: toolCalls,
-    x: "tool",
-    xLabel: "Tool",
-    orientation: "horizontal",
-    series: [{ key: "calls", label: "Calls" }],
+    ...HorizontalValueLabels.args,
     variant: "lollipop",
-    valueLabels: true,
-    valueAxis: false,
-    height: 300,
   },
 };
 

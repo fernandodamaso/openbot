@@ -174,7 +174,7 @@ export function AgentSearchList(props: {
   const { t } = useText();
   const [search, setSearch] = createSignal("");
   const id = `marketplace-skill-picker-${createUniqueId()}`;
-  const shown = () => props.agents.filter((agent) => matches(search(), `${agent.name} ${agent.title ?? ""}`));
+  const shown = () => props.agents.filter((agent) => matches(search(), `${agent.name} ${agent.title}`));
   const open = () => shown().filter((agent) => !props.blocked(agent));
   const allOn = () => open().length > 0 && open().every((agent) => props.checked(agent.id));
   const someOn = () => !allOn() && open().some((agent) => props.checked(agent.id));

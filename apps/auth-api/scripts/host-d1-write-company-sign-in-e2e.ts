@@ -1,25 +1,25 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import { Effect, Exit, Schema } from "effect";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { CompanySignInError, CompanySignInService } from "../src/server/company-sign-in";
-import { sha256 } from "../src/server/crypto";
 import { HOST_D1_TABLES } from "../src/server/host-d1-tables";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import type { AuthUser } from "../src/server/types";
+import { createChecks } from "./e2e-checks";
+import { runGateModes } from "./gate-modes";
+import { cell, insertUser, jsonRows } from "./host-d1-fixtures";
+import { recordedD1 } from "./host-d1-wiring";
+import { migrate, migrated } from "./migrated-databases";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys, tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "host-d1-write-company-sign-in");
 const BASELINE = join(ROOT, "apps", "auth-api", "scripts", "host-d1-write-company-sign-in.unset.json");
-const MAIN_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const HOST_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations-hosts");
 const WRITE_BASELINE = process.argv.includes("--write-baseline");
-const MODES = ["unset", "on"] as const;
-type Mode = (typeof MODES)[number];
-const MODE_VARIABLE = "HOST_D1_WRITE_COMPANY_SIGN_IN_MODE";
 const HOST = "host-1";
 const ISSUER = "http://127.0.0.1:8788";
 const CLIENT_ID = "company-client";
@@ -34,94 +34,27 @@ const HOST_TABLE_PATTERN = new RegExp(`\\b(${HOST_TABLES.join("|")})\\b`, "u");
 const COMPANY_TABLE_PATTERN =
   /\b(company_sign_in_connections|company_sign_in_domains|company_sign_in_users|remote_hosts)\b/u;
 
-const Part = Schema.Struct({
-  checks: Schema.Array(
-    Schema.Struct({ name: Schema.String, passed: Schema.Boolean, detail: Schema.optional(Schema.Unknown) }),
-  ),
-  results: Schema.Record(Schema.String, Schema.String),
-});
-const decodePart = Schema.decodeUnknownSync(Schema.fromJsonString(Part));
 const decodeBaseline = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 );
-const decodeCell = Schema.decodeUnknownSync(Schema.Union([Schema.Null, Schema.String, Schema.Number]));
 
-interface Check {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-}
-
-const childMode = MODES.find((mode) => mode === process.env[MODE_VARIABLE]);
-
-if (!childMode) {
-  await mkdir(OUT, { recursive: true });
-  const checks: Check[] = [];
-  const results: Partial<Record<Mode, Record<string, string>>> = {};
-  for (const mode of WRITE_BASELINE ? (["unset"] as const) : MODES) {
-    const child = Bun.spawn([process.execPath, import.meta.path, ...process.argv.slice(2)], {
-      env: { ...process.env, [MODE_VARIABLE]: mode },
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-    const exitCode = await child.exited;
-    if (WRITE_BASELINE) process.exit(exitCode);
-    const part = decodePart(
-      await readFile(join(OUT, `${mode}.json`), "utf8").catch(() => JSON.stringify({ checks: [], results: {} })),
-    );
-    checks.push(...part.checks, { name: `${mode}: the scenario process ends with code 0`, passed: exitCode === 0 });
-    results[mode] = part.results;
-  }
-  const unset = results.unset ?? {};
-  const on = results.on ?? {};
-  checks.push({ name: "the gate off run keeps results", passed: Object.keys(unset).length > 0 });
-  for (const name of Object.keys(unset)) {
-    checks.push({
-      name: `the option set gives the same ${name} result as the option not set`,
-      passed: unset[name] === on[name],
-      detail: { unset: unset[name], on: on[name] },
-    });
-  }
-  const passed = checks.length > 0 && checks.every((entry) => entry.passed);
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks, results }, null, 2)}\n`);
-  for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-  if (!passed)
-    console.error(
-      JSON.stringify(
-        checks.filter((entry) => !entry.passed),
-        null,
-        2,
-      ),
-    );
-  console.log(`Report: ${join(OUT, "report.json")}`);
-  process.exit(passed ? 0 : 1);
-}
-
-const MODE: Mode = childMode;
+const MODE = await runGateModes({
+  script: import.meta.path,
+  out: OUT,
+  modeVariable: "HOST_D1_WRITE_COMPANY_SIGN_IN_MODE",
+  writeBaseline: WRITE_BASELINE,
+});
 const OPTION_SET = MODE === "on";
 const NOW = 1_797_000_000_000;
-const checks: Check[] = [];
+const { checks, check } = createChecks(`${MODE}: `);
 const results: Record<string, string> = {};
 function keepResult(name: string, value: unknown) {
   results[name] = String(JSON.stringify(value));
 }
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name: `${MODE}: ${name}`, passed, ...(detail === undefined ? {} : { detail }) });
-}
 
-function migrate(database: DatabaseSync, directory: string) {
-  for (const name of readdirSync(directory).sort()) database.exec(readFileSync(join(directory, name), "utf8"));
-}
-
-function hash(value: string): Promise<string> {
-  return Effect.runPromise(sha256(value));
-}
-
-const main = new DatabaseSync(":memory:");
-main.exec("PRAGMA foreign_keys = ON");
-migrate(main, MAIN_MIGRATIONS);
+const main = migrated("migrations");
 const host = new DatabaseSync(":memory:");
-migrate(host, HOST_MIGRATIONS);
+migrate(host, "migrations-hosts");
 const hostRows = OPTION_SET ? host : main;
 
 const OWNER: AuthUser = {
@@ -132,9 +65,7 @@ const OWNER: AuthUser = {
   analyticsEnabled: null,
   chatColor: null,
 };
-main
-  .prepare("INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)")
-  .run(OWNER.id, `email:${OWNER.email}`, OWNER.email, OWNER.name);
+insertUser(main, OWNER);
 hostRows
   .prepare(
     "INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, created_at, updated_at) VALUES (?, ?, 'Studio', 'machine-hash', 1, 1)",
@@ -147,59 +78,9 @@ hostRows
   .run(HOST, OWNER.id);
 
 const log: string[] = [];
-function recordedD1(database: DatabaseSync, label: string): D1Database {
-  const base = sqliteD1(database);
-  const sources = new WeakMap<D1PreparedStatement, { readonly query: string; readonly source: D1PreparedStatement }>();
-  const record = (route: string, query: string) => {
-    log.push(`${label} ${route}: ${query.replace(/\s+/gu, " ").trim()}`);
-  };
-  const wrap = (route: string, query: string, source: D1PreparedStatement): D1PreparedStatement => {
-    const wrapped: D1PreparedStatement = {
-      bind: (...values: unknown[]) => wrap(route, query, source.bind(...values)),
-      async first<T>(column?: string): Promise<T | null> {
-        record(route, query);
-        return column === undefined ? source.first<T>() : source.first<T>(column);
-      },
-      async all<T>(): Promise<D1Result<T>> {
-        record(route, query);
-        return source.all<T>();
-      },
-      async run<T>(): Promise<D1Result<T>> {
-        record(route, query);
-        return source.run<T>();
-      },
-      raw: () => {
-        throw new Error("Unused raw");
-      },
-    };
-    sources.set(wrapped, { query, source });
-    return wrapped;
-  };
-  const batch = <T>(route: string, statements: D1PreparedStatement[]) =>
-    base.batch<T>(
-      statements.map((statement) => {
-        const entry = sources.get(statement);
-        if (!entry) throw new Error("A batch statement is not from this database.");
-        record(`${route} batch`, entry.query);
-        return entry.source;
-      }),
-    );
-  const routed = (route: string) => ({
-    prepare: (query: string) => wrap(route, query, base.prepare(query)),
-    batch: <T>(statements: D1PreparedStatement[]) => batch<T>(route, statements),
-  });
-  const primary = routed("primary");
-  return {
-    prepare: primary.prepare,
-    batch: primary.batch,
-    exec: (query) => base.exec(query),
-    dump: () => base.dump(),
-    withSession: (constraint) => ({ ...routed(`session ${String(constraint)}`), getBookmark: () => null }),
-  };
-}
 
-const DB = recordedD1(main, "main");
-const HOST_DB = recordedD1(host, "host");
+const DB = recordedD1(main, "main", log);
+const HOST_DB = recordedD1(host, "host", log);
 
 const providerKeys = await generateKeyPair("ES256");
 const providerJwk = { ...(await exportJWK(providerKeys.publicKey)), kid: "provider-1", alg: "ES256" };
@@ -236,21 +117,13 @@ async function providerFetch(input: string | URL | Request): Promise<Response> {
   return new Response(null, { status: 404 });
 }
 
-const ticketKeys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 const plane = new RemoteControlPlane(
   {
     DB,
     REMOTE_AUTH_WEBHOOK_URL: "https://signal.test/internal/auth-events",
     REMOTE_AUTH_WEBHOOK_SECRET: "webhook-secret",
     REMOTE_SIGNAL_URL: "wss://signal.test/v1/signal",
-    REMOTE_TICKET_KEY_ID: "ticket-1",
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({
-      ...(await crypto.subtle.exportKey("jwk", ticketKeys.privateKey)),
-      kid: "ticket-1",
-    }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-      keys: [{ ...(await crypto.subtle.exportKey("jwk", ticketKeys.publicKey)), kid: "ticket-1" }],
-    }),
+    ...(await ticketKeys()),
     TELEGRAM_BOT_ID: "7000000003",
     TELEGRAM_BOT_USERNAME: "openbot_company_sign_in_e2e_bot",
     APPS_DB: sqliteD1(new DatabaseSync(":memory:")),
@@ -300,22 +173,13 @@ async function flow<A>(name: string, operation: () => Effect.Effect<A, unknown>)
   return { ok: false, error: failureOf(failure?._tag === "Fail" ? failure.error : exit.cause) };
 }
 
-function value(database: DatabaseSync, sql: string, ...values: SQLInputValue[]) {
-  const row = database.prepare(sql).get(...values);
-  return row ? decodeCell(Object.values(row)[0]) : null;
-}
-
-function all(database: DatabaseSync, sql: string, ...values: SQLInputValue[]): unknown[] {
-  return JSON.parse(JSON.stringify(database.prepare(sql).all(...values)));
-}
-
 function userId(email: string) {
-  return value(main, "SELECT id FROM users WHERE email = ?", email);
+  return cell(main, "SELECT id FROM users WHERE email = ?", email);
 }
 
 function hostState() {
   const emails = new Map(
-    all(main, "SELECT id, email FROM users").flatMap((row) =>
+    jsonRows(main, "SELECT id, email FROM users").flatMap((row) =>
       typeof row === "object" && row !== null && "id" in row && "email" in row
         ? [[String(row.id), String(row.email)] as const]
         : [],
@@ -328,20 +192,20 @@ function hostState() {
         : row,
     );
   return {
-    connection: all(
+    connection: jsonRows(
       hostRows,
       "SELECT issuer, client_id, enabled, tested_at, scim_token_hash IS NOT NULL AS scim FROM company_sign_in_connections",
     ),
-    domains: all(hostRows, "SELECT domain, host_id FROM company_sign_in_domains ORDER BY domain"),
+    domains: jsonRows(hostRows, "SELECT domain, host_id FROM company_sign_in_domains ORDER BY domain"),
     users: named(
-      all(hostRows, "SELECT user_id, external_id, active FROM company_sign_in_users ORDER BY external_id, active"),
+      jsonRows(hostRows, "SELECT user_id, external_id, active FROM company_sign_in_users ORDER BY external_id, active"),
     ),
-    memberships: named(all(hostRows, "SELECT user_id, role, status FROM remote_memberships ORDER BY user_id")),
+    memberships: named(jsonRows(hostRows, "SELECT user_id, role, status FROM remote_memberships ORDER BY user_id")),
   };
 }
 
 function liveSessions(email: string) {
-  return value(
+  return cell(
     main,
     "SELECT COUNT(*) FROM auth_sessions WHERE user_id = (SELECT id FROM users WHERE email = ?) AND revoked_at IS NULL",
     email,
@@ -429,7 +293,7 @@ async function signInWithChallenge(name: string, email: string, subject: string)
   provider.email = email;
   provider.subject = subject;
   const verifier = `verifier-${subject}-0000000000`;
-  const challenge = await hash(verifier);
+  const challenge = tokenHash(verifier);
   const started = await flow(`${name} start`, () =>
     service.startSignIn(
       {
@@ -590,7 +454,7 @@ if (!OPTION_SET) {
   const afterFailure = {
     result: failedDeactivate.ok,
     liveSessions: liveSessions(SCIM_PERSON),
-    active: value(host, "SELECT active FROM company_sign_in_users WHERE user_id = ?", scimId),
+    active: cell(host, "SELECT active FROM company_sign_in_users WHERE user_id = ?", scimId),
   };
   check(
     "a failed HOST_DB write after the main revoke leaves the sessions revoked and the company user active",
@@ -610,9 +474,9 @@ if (!OPTION_SET) {
   check(
     "the retry writes the inactive company user and keeps the sessions revoked",
     retried.ok &&
-      value(host, "SELECT active FROM company_sign_in_users WHERE user_id = ?", scimId) === 0 &&
+      cell(host, "SELECT active FROM company_sign_in_users WHERE user_id = ?", scimId) === 0 &&
       liveSessions(SCIM_PERSON) === 0,
-    { retried, active: value(host, "SELECT active FROM company_sign_in_users WHERE user_id = ?", scimId) },
+    { retried, active: cell(host, "SELECT active FROM company_sign_in_users WHERE user_id = ?", scimId) },
   );
 
   await flow("SCIM activate before sign-in race", () => service.scimSetActive(connection, scimId, true));
@@ -638,8 +502,8 @@ if (!OPTION_SET) {
   );
   host.exec("DROP TRIGGER sign_in_race");
   const racedMembership = {
-    rows: value(host, "SELECT COUNT(*) FROM remote_memberships WHERE host_id = ? AND user_id = ?", HOST, scimId),
-    active: value(
+    rows: cell(host, "SELECT COUNT(*) FROM remote_memberships WHERE host_id = ? AND user_id = ?", HOST, scimId),
+    active: cell(
       host,
       "SELECT COUNT(*) FROM remote_memberships WHERE host_id = ? AND user_id = ? AND status = 'active'",
       HOST,
@@ -670,7 +534,7 @@ if (!OPTION_SET) {
   provider.email = SCIM_PERSON;
   provider.subject = "scim-subject";
   const lateVerifier = "verifier-scim-subject-0000000000";
-  const lateChallenge = await hash(lateVerifier);
+  const lateChallenge = tokenHash(lateVerifier);
   const lateStarted = await flow("late code sign-in start", () =>
     service.startSignIn(
       {
@@ -695,7 +559,7 @@ if (!OPTION_SET) {
     finish: returnResult(lateFinished),
     exchanged: lateExchanged.ok,
     lateDeactivates,
-    openCodes: value(
+    openCodes: cell(
       main,
       "SELECT COUNT(*) FROM company_sign_in_codes WHERE user_id = ? AND redeemed_at IS NULL",
       scimId,
@@ -724,7 +588,7 @@ if (!OPTION_SET) {
     "a failed HOST_DB write after the main user write keeps the user without a company user",
     !failedCreate.ok &&
       retryId !== null &&
-      value(host, "SELECT COUNT(*) FROM company_sign_in_users WHERE user_id = ?", retryId) === 0,
+      cell(host, "SELECT COUNT(*) FROM company_sign_in_users WHERE user_id = ?", retryId) === 0,
     { failedCreate, retryId },
   );
   host.exec("DROP TRIGGER fail_company_user_insert");
@@ -734,13 +598,13 @@ if (!OPTION_SET) {
   check(
     "the SCIM create retry completes the company user with the same user and no second user",
     retriedCreate.ok &&
-      value(main, "SELECT COUNT(*) FROM users WHERE email = ?", RETRY_PERSON) === 1 &&
+      cell(main, "SELECT COUNT(*) FROM users WHERE email = ?", RETRY_PERSON) === 1 &&
       userId(RETRY_PERSON) === retryId &&
-      value(host, "SELECT external_id FROM company_sign_in_users WHERE user_id = ?", retryId) === "external-retry",
+      cell(host, "SELECT external_id FROM company_sign_in_users WHERE user_id = ?", retryId) === "external-retry",
     { retriedCreate },
   );
 
-  const domainsBefore = all(host, "SELECT domain FROM company_sign_in_domains ORDER BY domain");
+  const domainsBefore = jsonRows(host, "SELECT domain FROM company_sign_in_domains ORDER BY domain");
   host.exec(
     "CREATE TRIGGER fail_domain_insert BEFORE INSERT ON company_sign_in_domains BEGIN SELECT RAISE(ABORT, 'host write failed'); END",
   );
@@ -749,9 +613,9 @@ if (!OPTION_SET) {
     "a failed HOST_DB batch of the tested connection changes no connection or domain row",
     failedSave.ok &&
       failedSave.error === "company_sign_in_failed" &&
-      JSON.stringify(all(host, "SELECT domain FROM company_sign_in_domains ORDER BY domain")) ===
+      JSON.stringify(jsonRows(host, "SELECT domain FROM company_sign_in_domains ORDER BY domain")) ===
         JSON.stringify(domainsBefore) &&
-      value(host, "SELECT COUNT(*) FROM company_sign_in_connections") === 1,
+      cell(host, "SELECT COUNT(*) FROM company_sign_in_connections") === 1,
     { failedSave, domainsBefore },
   );
   host.exec("DROP TRIGGER fail_domain_insert");

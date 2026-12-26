@@ -51,9 +51,7 @@ function systemTranslatedLocale(systemLocale: string): TranslatedLocale {
 }
 
 export function resolveLocale(language: AppLanguage, systemLocale: string): TranslatedLocale {
-  if (language !== "system") {
-    return isTranslatedLocale(language) ? language : "en";
-  }
+  if (language !== "system") return language;
   return systemTranslatedLocale(systemLocale);
 }
 

@@ -2,7 +2,6 @@ import type { BillingPlanId } from "./billing";
 import type { CustomServerPlan } from "./custom-server-plans";
 import { type AvatarColor, isAvatarColor } from "./ipc-agent-identity";
 import type { AvatarImageInput } from "./ipc-agents";
-import type { IceServer } from "./signal-protocol/messages";
 import type { ClientBrowserCommandEvent } from "./team-protocol/client-browser-v1";
 import type { ClientComputerEvent } from "./team-protocol/client-computer-v1";
 import type { GeminiLiveVoiceEvent } from "./team-protocol/gemini-live-voice-v1";
@@ -481,8 +480,6 @@ export interface RemoteDesktopDisplay {
   height: number;
   primary: boolean;
 }
-
-export type RemoteDesktopIceServer = IceServer;
 
 export interface RemoteDesktopCapabilities {
   ready: boolean;

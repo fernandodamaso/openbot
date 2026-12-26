@@ -1,4 +1,3 @@
-import { SPEECH_LIMITS } from "@openbot/contracts/ipc";
 import { joinDottedTokens } from "@openbot/contracts/speech-text";
 
 const FIRST_PART_MINIMUM = 40;
@@ -44,7 +43,7 @@ export class SpeechParts {
     }
     if (!part) return undefined;
     this.#last = part;
-    return part.slice(0, SPEECH_LIMITS.maximumTextLength);
+    return part;
   }
 }
 

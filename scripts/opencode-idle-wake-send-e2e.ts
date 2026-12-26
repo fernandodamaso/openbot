@@ -8,11 +8,10 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol/v1";
 import { TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { HttpError } from "../src/main/team-api/http-error";
 import type { TeamApiRequestContext } from "../src/main/team-api/request-context";
-import { installFakeAgent, readJsonl, waitForProvider } from "./provider-fakes/host";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { idleAgentBrowser as browser, installFakeAgent, readJsonl, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-background-turn-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-idle-wake-"));
@@ -21,11 +20,16 @@ const home = join(root, "home");
 const control = join(root, "control");
 const logPath = join(root, "fake.jsonl");
 const executable = join(root, "opencode", "bin", "opencode");
+const geminiExecutable = join(root, "agy", "1.5.11", "bin", "antigravity");
+const GEMINI = { provider: "antigravity", model: "gemini-4-neon", reasoningEffort: "medium" } as const;
+const OPENCODE = { provider: "opencode", model: "opencode/big-pickle", reasoningEffort: "medium" } as const;
 const IDLE_MS = 1_500;
 const SEND_WAIT_MS = 5_000;
 
 process.env.HOME = home;
 process.env.OPENBOT_OPENCODE_PATH = executable;
+process.env.OPENBOT_ANTIGRAVITY_PATH = geminiExecutable;
+process.env.GEMINI_HOME = join(home, ".gemini");
 mkdirSync(home, { recursive: true });
 mkdirSync(control, { recursive: true });
 
@@ -49,6 +53,14 @@ interface Sent {
   ms: number;
 }
 
+interface ModelChange {
+  savedBeforeStart: boolean;
+  error: string | null;
+  provider: string | undefined;
+  queuedProvider: string | undefined;
+  messageRanOnOpenCode: boolean;
+}
+
 interface Report {
   passed: boolean;
   failures: string[];
@@ -60,6 +72,8 @@ interface Report {
     prompts: string[];
     statuses: string[];
   };
+  changeAfterIdleStop?: ModelChange;
+  changeAfterExit?: ModelChange;
   failedWake?: { send: Sent; status: string | null; error: string | null };
   afterFailure?: { send: Sent; stored: boolean };
   error?: string;
@@ -68,27 +82,6 @@ interface Report {
 }
 
 const report: Report = { passed: false, failures: [] };
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 const member: TeamMemberSummary = {
   id: "member-ada",
@@ -101,20 +94,17 @@ const member: TeamMemberSummary = {
 };
 
 const fakeLines = () => readJsonl<FakeLine>(logPath);
-const running = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
 const setFlag = (name: string, on: boolean) => {
   if (on) writeFileSync(join(control, name), "");
   else rmSync(join(control, name), { force: true });
 };
 
 await installFakeAgent(executable, "opencode-idle-wake", { FAKE_LOG: logPath, FAKE_CONTROL: control });
+await installFakeAgent(geminiExecutable, "provider-switch", {
+  FAKE_FLAVOR: "antigravity",
+  FAKE_LOG: join(root, "gemini.jsonl"),
+  FAKE_CONTROL: control,
+});
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -123,7 +113,7 @@ const agents = new AgentService({
   mailbox,
   browser,
   preferredProvider: "opencode",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
+  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode" && provider !== "antigravity"),
   providerIdleRelease: { afterMs: IDLE_MS, checkMs: 100 },
 });
 
@@ -194,7 +184,55 @@ async function idleStop(): Promise<void> {
   const pids = (await fakeLines()).filter((line) => line.event === "ready").map((line) => line.pid);
   const last = pids.at(-1);
   if (last === undefined) throw new Error("OpenCode never started.");
-  await waitForProvider("OpenCode to stop after the idle time", async () => !running(last));
+  await waitForProvider("OpenCode to stop after the idle time", async () => !isProcessAlive(last));
+}
+
+const agentNow = (agentId: string) => agents.listAgents().find((agent) => agent.id === agentId);
+
+async function changeModelDuringStart(name: string, stopOpenCode: () => Promise<void>): Promise<ModelChange> {
+  const text = `Message during the start of ${name}.`;
+  const { id } = await runCauseEffect(
+    agents.createAgentProfile({ name, description: "", avatarSeed: "model-change", avatarHue: null }),
+  );
+  await runCauseEffect(agents.updateAgent({ agentId: id, ...GEMINI }));
+  await stopOpenCode();
+  setFlag("go", false);
+  setFlag("hold", true);
+  let saved = false;
+  const change = runCauseEffect(agents.updateAgent({ agentId: id, ...OPENCODE })).then(
+    () => {
+      saved = true;
+      return null;
+    },
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  );
+  await waitForProvider("OpenCode to start again", async () => {
+    const last = (await fakeLines()).at(-1);
+    return last?.event === "start" && isProcessAlive(last.pid);
+  });
+  const savedBeforeStart = saved;
+  await runCauseEffect(agents.sendMessage({ agentId: id, text }));
+  setFlag("go", true);
+  const error = await change;
+  const queuedProvider = agentNow(id)?.pendingRuntime?.provider;
+  await waitForProvider(
+    "the message and the model change to end",
+    () => idle(id) && (error !== null || agentNow(id)?.provider === "opencode"),
+  );
+  return {
+    savedBeforeStart,
+    error,
+    provider: agentNow(id)?.provider,
+    queuedProvider,
+    messageRanOnOpenCode: (await fakeLines()).some((line) => line.event === "prompt" && line.text?.includes(text)),
+  };
+}
+
+async function endOpenCode(): Promise<void> {
+  const last = (await fakeLines()).filter((line) => line.event === "ready").at(-1);
+  if (!last) throw new Error("OpenCode never started.");
+  process.kill(last.pid);
+  await waitForProvider("OpenCode to end", () => !isProcessAlive(last.pid));
 }
 
 try {
@@ -255,6 +293,16 @@ try {
     report.failures.push("OpenCode did not get both woken messages.");
   if (!report.slowWake.statuses.every((status) => status === "completed"))
     report.failures.push("A woken message did not complete.");
+
+  const afterIdleStop = await changeModelDuringStart("Idle stop", idleStop);
+  report.changeAfterIdleStop = afterIdleStop;
+  if (!afterIdleStop.savedBeforeStart || afterIdleStop.error || !afterIdleStop.messageRanOnOpenCode)
+    report.failures.push("A model change after the idle stop waited for OpenCode or was lost.");
+  const afterExit = await changeModelDuringStart("Exit", endOpenCode);
+  report.changeAfterExit = afterExit;
+  if (afterExit.savedBeforeStart) report.failures.push("A model change did not wait for an OpenCode that had exited.");
+  if (afterExit.error || afterExit.provider !== "opencode")
+    report.failures.push("A message during the start of OpenCode lost the model change.");
 
   await idleStop();
   setFlag("hold", false);

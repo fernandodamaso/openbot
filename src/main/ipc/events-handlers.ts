@@ -37,7 +37,10 @@ import {
   ROUTINE_RUN_PLACE_CAPABILITY,
   ROUTINE_RUN_PLACE_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-run-place-v1";
-import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
+import {
+  ROUTINES_ONCE_CAPABILITY,
+  ROUTINES_ONCE_TIMEZONE_CAPABILITY,
+} from "@openbot/contracts/team-protocol/routines-once-v1";
 import {
   WEBHOOK_AGENT_SECRET_CAPABILITY,
   WEBHOOK_AGENT_SECRET_ROUTES,
@@ -95,6 +98,7 @@ interface EventsRemoteServers {
       | typeof ROUTINE_END_TIMES_CAPABILITY
       | typeof ROUTINE_RUN_PLACE_CAPABILITY
       | typeof ROUTINES_ONCE_CAPABILITY
+      | typeof ROUTINES_ONCE_TIMEZONE_CAPABILITY
       | typeof WEBHOOK_TESTS_CAPABILITY
       | typeof WEBHOOK_SENDER_SECRET_CAPABILITY
       | typeof WEBHOOK_AGENT_SECRET_CAPABILITY
@@ -194,7 +198,11 @@ export function eventsIpcHandlers({ events, remoteServers }: EventsIpcDependenci
   ): Promise<SaveEventRoutineResult> {
     const send = onceSend(serverId);
     if (send) {
-      const once = await saveOnceEventRoutine(send, input);
+      const once = await saveOnceEventRoutine(
+        send,
+        input,
+        remoteServers.supportsCapability(serverId, ROUTINES_ONCE_TIMEZONE_CAPABILITY),
+      );
       if (once) return once;
     } else if (input.trigger.kind === "schedule") requireReleasedScheduleOn(input.trigger.schedule, false);
     const saved = await remote(

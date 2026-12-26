@@ -1,3 +1,4 @@
+import { Typography } from "heroui-native";
 import { type ReactNode, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -15,6 +16,7 @@ import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
 import { END_X } from "@/shared/lib/text-direction";
+import { clamp } from "@/shared/lib/worklet-math";
 import { FRAME_RADIUS, MAX_FRAME_WIDTH } from "../model/attachment-frame";
 import {
   dragPose,
@@ -31,8 +33,9 @@ import { rubberBandClamp } from "../model/image-viewer-geometry";
 
 const CARD_WIDTH = 196;
 export const STACK_CARD_HEIGHT = 252;
-const SPREAD = 20;
+export const STACK_SPREAD = 20;
 const LIFT = 14;
+const POSITION_INSET = 10;
 const STACK_SPRING = { damping: 30, stiffness: 260, mass: 1, overshootClamping: true } as const;
 const SETTLE_SPRING = { damping: 26, stiffness: 320, mass: 1 } as const;
 
@@ -52,6 +55,7 @@ export function ChatCardStack({
   keys,
   alignment,
   busy = false,
+  showsPosition = false,
   label,
   hiddenSource,
   onTap,
@@ -60,6 +64,7 @@ export function ChatCardStack({
   keys: readonly string[];
   alignment: "left" | "right";
   busy?: boolean;
+  showsPosition?: boolean;
   label: (slot: number) => string;
   hiddenSource: SharedValue<string | null>;
   onTap: (slot: number, point: CardPoint | null) => void;
@@ -68,7 +73,7 @@ export function ChatCardStack({
   const { t } = useText();
   const reduced = useReducedMotion();
   const { width: windowWidth } = useWindowDimensions();
-  const width = Math.min(CARD_WIDTH, Math.min(MAX_FRAME_WIDTH, windowWidth - 80) - SPREAD * 2);
+  const width = Math.min(CARD_WIDTH, Math.min(MAX_FRAME_WIDTH, windowWidth - 80) - STACK_SPREAD * 2);
   const count = keys.length;
   const mirror = (alignment === "right" ? -1 : 1) * END_X;
   const position = useSharedValue(0);
@@ -77,6 +82,11 @@ export function ChatCardStack({
   const target = useSharedValue(0);
   const motion: StackMotion = { position, dragX, direction };
   const [front, setFront] = useState(0);
+  const positionLabel = (slot: number) =>
+    t(showsPosition ? "mobile.chat.fileGallery.position" : "mobile.chat.imageViewer.position", {
+      current: slot + 1,
+      total: count,
+    });
 
   function tick() {
     void haptics.impact("light");
@@ -163,7 +173,7 @@ export function ChatCardStack({
     .maxDistance(10)
     .onEnd((event, success) => {
       if (!success) return;
-      scheduleOnRN(onTap, frontSlot(position.get(), count), { x: event.x - SPREAD, y: event.y - LIFT, width });
+      scheduleOnRN(onTap, frontSlot(position.get(), count), { x: event.x - STACK_SPREAD, y: event.y - LIFT, width });
     });
 
   return (
@@ -174,7 +184,7 @@ export function ChatCardStack({
         accessibilityRole="adjustable"
         accessibilityState={{ busy }}
         accessibilityLabel={label(front)}
-        accessibilityValue={{ text: t("mobile.chat.imageViewer.position", { current: front + 1, total: count }) }}
+        accessibilityValue={{ text: positionLabel(front) }}
         accessibilityActions={[{ name: "activate" }, { name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={(event) => {
           const action = event.nativeEvent.actionName;
@@ -182,7 +192,7 @@ export function ChatCardStack({
           else if (action === "increment") scheduleOnUI(throwFront, mirror, 0, 0);
           else scheduleOnUI(bringBack);
         }}
-        style={{ width: width + SPREAD * 2, height: STACK_CARD_HEIGHT + LIFT * 2 }}
+        style={{ width: width + STACK_SPREAD * 2, height: STACK_CARD_HEIGHT + LIFT * 2 }}
       >
         {keys.map((key, slot) => (
           <StackCard
@@ -195,6 +205,7 @@ export function ChatCardStack({
             mirror={mirror}
             motion={motion}
             hiddenSource={hiddenSource}
+            position={showsPosition ? positionLabel(slot) : null}
           >
             {children}
           </StackCard>
@@ -213,6 +224,7 @@ function StackCard({
   mirror,
   motion,
   hiddenSource,
+  position,
   children,
 }: {
   id: string;
@@ -223,6 +235,7 @@ function StackCard({
   mirror: number;
   motion: StackMotion;
   hiddenSource: SharedValue<string | null>;
+  position: string | null;
   children: (slot: number, held: boolean) => ReactNode;
 }) {
   const [held, setHeld] = useState(() => stackCardHoldsPicture(stackDepth(slot, motion.position.get(), count), count));
@@ -256,7 +269,7 @@ function StackCard({
       style={[
         {
           position: "absolute",
-          left: SPREAD,
+          left: STACK_SPREAD,
           top: LIFT,
           width,
           height: STACK_CARD_HEIGHT,
@@ -268,6 +281,41 @@ function StackCard({
       ]}
     >
       {children(slot, held)}
+      {position !== null && held ? (
+        <CardPosition slot={slot} count={count} position={motion.position} label={position} />
+      ) : null}
+    </Animated.View>
+  );
+}
+
+function CardPosition({
+  slot,
+  count,
+  position,
+  label,
+}: {
+  slot: number;
+  count: number;
+  position: SharedValue<number>;
+  label: string;
+}) {
+  const frontStyle = useAnimatedStyle(() => {
+    const depth = stackDepth(slot, position.get(), count);
+    return { opacity: clamp(1 - Math.min(depth, count - depth) * 2, 0, 1) };
+  });
+  return (
+    <Animated.View
+      className="absolute rounded-full bg-black/55 px-2.5 py-1"
+      style={[{ top: POSITION_INSET, left: POSITION_INSET }, frontStyle]}
+    >
+      <Typography.Paragraph
+        type="body-xs"
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.4}
+        className="font-semibold text-white"
+      >
+        {label}
+      </Typography.Paragraph>
     </Animated.View>
   );
 }

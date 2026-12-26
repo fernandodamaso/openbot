@@ -5,8 +5,6 @@ export interface CustomProvidersPort {
   customProviders: OpenBotDesktopApi["customProviders"];
 }
 
-export type CustomProvidersEndpointApi = CustomProvidersDesktopApi;
-
 export function customProvidersPort(): CustomProvidersPort {
   return window.openbot;
 }
@@ -14,7 +12,7 @@ export function customProvidersPort(): CustomProvidersPort {
 export function hostCustomProvidersApi(
   admin: () => ProviderAdminDesktopApi,
   serverId: string,
-): CustomProvidersEndpointApi {
+): CustomProvidersDesktopApi {
   return {
     list: () => admin().listCustomProviders(serverId),
     save: (input) => admin().saveCustomProvider(input, serverId),

@@ -43,7 +43,7 @@ interface PushNotificationsInput {
   supportsPush(serverId: string): boolean;
   supportsThreads(serverId: string): boolean;
   supportsRules(serverId: string): boolean;
-  onPushPreviews?(previews: readonly PushNotificationPreview[]): void;
+  onPushPreviews(previews: readonly PushNotificationPreview[]): void;
 }
 
 const RETRY_MS = 30_000;
@@ -113,7 +113,7 @@ export function usePushNotifications({
   const readInbox = useEffectEvent((key: Uint8Array) => {
     try {
       const replies = drainPushNotificationInbox(key);
-      if (replies.length > 0) onPushPreviews?.(replies);
+      if (replies.length > 0) onPushPreviews(replies);
     } catch {}
   });
   const queues = useRef(new Map<string, Promise<void>>());

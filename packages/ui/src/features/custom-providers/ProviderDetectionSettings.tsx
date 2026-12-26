@@ -14,7 +14,6 @@ export interface ProviderDetectionSettingsValue {
 interface ProviderDetectionSettingsProps {
   value: ProviderDetectionSettingsValue;
   onChange: (value: ProviderDetectionSettingsValue) => void;
-  busy?: boolean | undefined;
   error?: string | null | undefined;
   onServer?: boolean | undefined;
 }
@@ -85,7 +84,6 @@ export function ProviderDetectionSettings(props: ProviderDetectionSettingsProps)
       <ItemGroup class="settings-modal-card">
         <SwitchField
           checked={props.value.enabled}
-          disabled={props.busy === true}
           onChange={(enabled) => props.onChange({ ...props.value, enabled })}
           label={t("customProvider.detection.enabled")}
           description={t(
@@ -120,7 +118,7 @@ export function ProviderDetectionSettings(props: ProviderDetectionSettingsProps)
             ]}
             rows={lists.addresses}
             limit={PROVIDER_DETECTION_LIMITS.entries}
-            busy={Boolean(props.busy)}
+            busy={false}
             rowError={addressError}
             onAdd={() => addRow("addresses")}
             onRemove={(index) => removeRow("addresses", index)}
@@ -141,7 +139,7 @@ export function ProviderDetectionSettings(props: ProviderDetectionSettingsProps)
             ]}
             rows={lists.folders}
             limit={PROVIDER_DETECTION_LIMITS.entries}
-            busy={Boolean(props.busy)}
+            busy={false}
             rowError={folderError}
             onAdd={() => addRow("folders")}
             onRemove={(index) => removeRow("folders", index)}

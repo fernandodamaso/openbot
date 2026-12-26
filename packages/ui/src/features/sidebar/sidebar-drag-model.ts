@@ -1,10 +1,8 @@
 import { SIDEBAR_PEOPLE_SECTION_ID } from "@openbot/contracts/ipc";
 
 export interface DragSlot {
-  bottom: number;
   key: string;
   left: number;
-  right: number;
   top: number;
   centerX: number;
   centerY: number;
@@ -42,8 +40,6 @@ export interface ChatDragSlot {
   chatId: string;
   bottom: number;
   centerY: number;
-  element: HTMLElement;
-  height: number;
   sectionId: string;
   top: number;
 }
@@ -75,9 +71,9 @@ export interface PersonDragSlot {
 }
 
 export type SidebarDragSource =
-  | { kind: "chat"; id: string; origin: "section" }
-  | { kind: "pinned"; id: string; key: string; origin: "pinned" }
-  | { kind: "person"; id: string; origin: "people" }
+  | { kind: "chat"; id: string }
+  | { kind: "pinned"; id: string; key: string }
+  | { kind: "person"; id: string }
   | { kind: "section"; id: string };
 
 export type SidebarDropTarget =
@@ -172,7 +168,7 @@ export function pointInRect(point: SidebarDragPoint, rect: DOMRect | null, scrol
   );
 }
 
-export function closestVerticalSlot<T extends { bottom: number; top: number }>(
+function closestVerticalSlot<T extends { bottom: number; top: number }>(
   slots: Iterable<T>,
   clientY: number,
   scrollDelta: number,
@@ -200,13 +196,10 @@ export function closestVerticalSlot<T extends { bottom: number; top: number }>(
 function targetChatAt(
   world: SidebarDragWorld,
   sourceChatId: string,
-  chatId: string,
+  slot: ChatDragSlot,
   clientY: number,
-): ChatDropTarget | null {
-  if (sourceChatId === chatId) return null;
+): ChatDropTarget {
   const sourceSlot = world.chatSlots.get(sourceChatId);
-  const slot = world.chatSlots.get(chatId);
-  if (!slot) return null;
   const scrollDelta = world.chatScrollDelta;
   const placement =
     sourceSlot?.sectionId === slot.sectionId
@@ -216,12 +209,7 @@ function targetChatAt(
       : clientY < slot.centerY - scrollDelta
         ? "before"
         : "after";
-  const nextTarget: ChatDropTarget = {
-    chatId,
-    placement,
-    sectionId: slot.sectionId,
-  };
-  return nextTarget;
+  return { chatId: slot.chatId, placement, sectionId: slot.sectionId };
 }
 
 function sectionAtPoint(world: SidebarDragWorld, point: SidebarDragPoint): SectionDragSlot | null {
@@ -261,7 +249,7 @@ function pinnedTargetAtPoint(world: SidebarDragWorld, point: SidebarDragPoint): 
   const scrollDelta = world.sessionScrollDelta;
   if (!pointInRect(point, world.geometry.pinned, scrollDelta)) return null;
   const source = world.session.source;
-  if (!("origin" in source) || source.origin !== "pinned") {
+  if (source.kind !== "pinned") {
     return world.canPinDraggedItem() ? { kind: "pinned", key: null } : null;
   }
   if (world.pinnedSlots.length === 0) return { kind: "pinned", key: null };
@@ -305,14 +293,13 @@ export function sidebarDropTargetAt(world: SidebarDragWorld, point: SidebarDragP
       kind: "person",
       target: {
         memberId: person.memberId,
-        placement:
-          session.source.origin === "people" && sourceSlot
-            ? sourceSlot.top < person.top
-              ? "after"
-              : "before"
-            : point.clientY < person.centerY
-              ? "before"
-              : "after",
+        placement: sourceSlot
+          ? sourceSlot.top < person.top
+            ? "after"
+            : "before"
+          : point.clientY < person.centerY
+            ? "before"
+            : "after",
       },
     };
   }
@@ -320,14 +307,9 @@ export function sidebarDropTargetAt(world: SidebarDragWorld, point: SidebarDragP
   if (!world.sectionAcceptsChat(section.sectionId)) return null;
   const chat = chatAtPoint(world, point, section.sectionId);
   if (chat?.chatId === session.source.id) return null;
-  if (chat) {
-    const target = targetChatAt(world, session.source.id, chat.chatId, point.clientY);
-    if (target) return { kind: "chat", target };
-  }
-  if (!chat) {
-    const top = ownSectionTopTarget(world, point, session.source.id, section.sectionId);
-    if (top !== undefined) return top;
-  }
+  if (chat) return { kind: "chat", target: targetChatAt(world, session.source.id, chat, point.clientY) };
+  const top = ownSectionTopTarget(world, point, session.source.id, section.sectionId);
+  if (top !== undefined) return top;
   return { kind: "section", sectionId: section.sectionId };
 }
 

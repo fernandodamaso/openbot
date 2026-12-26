@@ -8,6 +8,7 @@ import type {
 import type { AgentStepActivity, AvatarHue, ServerSummary } from "@openbot/contracts/ipc";
 import {
   Alert,
+  AlertActions,
   AlertContent,
   AlertDescription,
   AlertTitle,
@@ -79,12 +80,14 @@ export interface ServerPaywall {
   billingDraft: () => BillingDetailsDraft | null;
   setBillingDraft: (draft: BillingDetailsDraft) => void;
   loadBillingDetails: () => void;
+  billingLoading: () => boolean;
+  billingLoadFailed: () => boolean;
   subscribe: () => Promise<void>;
   dismiss: () => void;
 }
 
 interface MissingBillingDetails {
-  saved: BillingDetails | null;
+  saved: BillingDetails;
   draft: BillingDetailsDraft;
 }
 
@@ -98,6 +101,8 @@ export function createServerPaywall(input: {
   const [failure, setFailure] = createSignal<{ serverId: string; message: string } | null>(null);
   const [pendingFor, setPendingFor] = createSignal<string | null>(null);
   const [billingChecked, setBillingChecked] = createSignal(input.billingDetails === undefined);
+  const [billingLoading, setBillingLoading] = createSignal(false);
+  const [billingLoadFailed, setBillingLoadFailed] = createSignal(false);
   const [missingBilling, setMissingBilling] = createSignal<MissingBillingDetails | null>(null);
   const [savedBilling, setSavedBilling] = createSignal<BillingDetails | null>(null);
   const [earlyStartFor, setEarlyStartFor] = createSignal<string | null>(null);
@@ -114,18 +119,22 @@ export function createServerPaywall(input: {
       );
     },
   );
-  let billingLoad: Promise<void> | null = null;
   const loadBillingDetails = () => {
     const calls = input.billingDetails;
-    if (!calls || billingLoad) return;
-    billingLoad = calls
+    if (!calls || billingLoading() || billingChecked()) return;
+    setBillingLoading(true);
+    void calls
       .getDetails()
-      .catch(() => null)
-      .then((saved) => {
-        setSavedBilling(saved);
-        if (!saved?.country) setMissingBilling({ saved, draft: billingDetailsDraft(saved) });
-        setBillingChecked(true);
-      });
+      .then(
+        (saved) => {
+          setSavedBilling(saved);
+          if (!saved.country) setMissingBilling({ saved, draft: billingDetailsDraft(saved) });
+          setBillingChecked(true);
+          setBillingLoadFailed(false);
+        },
+        () => setBillingLoadFailed(true),
+      )
+      .finally(() => setBillingLoading(false));
   };
   const saveMissingBilling = async () => {
     const missing = missingBilling();
@@ -189,7 +198,10 @@ export function createServerPaywall(input: {
   return {
     server,
     phase,
-    error: () => failure()?.message ?? null,
+    error: () => {
+      const current = failure();
+      return current && current.serverId === server()?.id ? current.message : null;
+    },
     pending: () => pendingFor() !== null,
     canSubscribe: input.subscribe !== undefined,
     readyToSubscribe,
@@ -199,6 +211,8 @@ export function createServerPaywall(input: {
     billingDraft: () => missingBilling()?.draft ?? null,
     setBillingDraft: (draft) => setMissingBilling((missing) => (missing ? { ...missing, draft } : missing)),
     loadBillingDetails,
+    billingLoading,
+    billingLoadFailed,
     subscribe,
     dismiss: () => setCheckout(null),
   };
@@ -302,6 +316,23 @@ function PaywallOffer(props: {
             </AlertContent>
           </Alert>
         )}
+      </Show>
+      <Show when={props.paywall.billingLoadFailed()}>
+        <Alert tone="danger" role="alert" class="server-paywall-alert">
+          <AlertContent>
+            <AlertTitle>{t("billing.loadFailed")}</AlertTitle>
+          </AlertContent>
+          <AlertActions>
+            <Button
+              size="sm"
+              variant="outline"
+              loading={props.paywall.billingLoading()}
+              onClick={() => props.paywall.loadBillingDetails()}
+            >
+              {t("common.tryAgain")}
+            </Button>
+          </AlertActions>
+        </Alert>
       </Show>
       <section class="hosted-pricing-strip server-paywall-strip" aria-labelledby={planId}>
         <div class="server-paywall-plan">

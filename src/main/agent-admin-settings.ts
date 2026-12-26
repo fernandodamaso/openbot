@@ -43,9 +43,7 @@ export function createAgentAdminSettings({
   const writes = Semaphore.makeUnsafe(1);
   return {
     read: (agentId) => settings(requireAgent(agentId)),
-    update(input) {
-      return update(input);
-    },
+    update,
   };
   function update({ agentId, access, autoApprove }: UpdateAgentAdminSettingsInput) {
     return Effect.fn("AgentAdminSettings.update")(function* () {

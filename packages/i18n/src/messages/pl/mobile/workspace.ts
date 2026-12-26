@@ -44,6 +44,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "Nie udało się zapisać kolejności serwerów",
   "mobile.workspace.alert.serverOrderBody": "Poprzednia kolejność została zachowana. Spróbuj ponownie.",
   "mobile.workspace.error.connectFailed": "Połączenie z serwerem nie powiodło się.",
-  "mobile.workspace.error.disconnectFailed": "Serwer nie rozłączył się poprawnie.",
   "mobile.workspace.error.queueEditRejected": "Host nie przyjął tej zmiany.",
 } as const satisfies PartialTranslation<typeof source>;

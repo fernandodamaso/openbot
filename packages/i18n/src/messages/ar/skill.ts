@@ -68,7 +68,6 @@ export const messages = {
   "skill.local.deleteFailed": "تعذّر حذف المهارة. حاول مرة أخرى.",
 
   "skill.preview.label": "معاينة {name}",
-  "skill.preview.creator": "بواسطة {name}",
   "skill.preview.examplePrompt": "ساعدني في استخدام هذه المهارة.",
   "skill.preview.try": "تجربة المهارة",
   "skill.preview.linkFailed": "تعذّر فتح الرابط.",

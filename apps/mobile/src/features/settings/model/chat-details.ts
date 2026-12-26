@@ -1,9 +1,7 @@
 import { useCallback, useState } from "react";
 import type { ChatMessage } from "@/features/chat/model/chat-messages";
 import type { TurnStepsSummary } from "@/features/chat/model/turn-thinking";
-import { type SwitchPreference, switchPreference } from "./secure-preference";
-
-export type ChatDetailPreference = SwitchPreference;
+import { switchPreference } from "./secure-preference";
 
 const thinking = switchPreference("openbot.mobile.showThinking.v1", true);
 const subagents = switchPreference("openbot.mobile.showSubagents.v1", true);

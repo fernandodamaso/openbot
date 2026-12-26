@@ -2,7 +2,6 @@ import type {
   WorkflowGitHubCatalog,
   WorkflowGitHubCloseReason,
   WorkflowGitHubEvent,
-  WorkflowGitHubLabel,
   WorkflowGitHubRepositoryOptions,
 } from "@openbot/contracts/ipc";
 import { WORKFLOW_GITHUB_OPTION_LIMIT } from "@openbot/contracts/ipc";
@@ -188,8 +187,7 @@ export function createGitHubRest(options: GitHubRestOptions): WorkflowGitHubApi 
     const parsed = schema.safeParse(value);
     return parsed.success
       ? Effect.succeed(parsed.data)
-      : // GitHub made the change; only its answer is not as expected.
-        Effect.fail(failure("unreachable", sourceText("error.workflow.githubUnreachable")));
+      : Effect.fail(failure("unreachable", sourceText("error.workflow.githubUnreachable")));
   };
 
   const copyFiles = Effect.fn("GitHubRest.copyFiles")(function* (
@@ -288,7 +286,7 @@ export function createGitHubRest(options: GitHubRestOptions): WorkflowGitHubApi 
     const repo = `/repos/${change.repository}`;
     const item = `${repo}/issues/${change.number ?? 0}`;
     const itemUrl = `https://github.com/${change.repository}/issues/${change.number ?? 0}`;
-    const done = (url: string | null = itemUrl): WorkflowGitHubChangeResult => ({ created: null, url });
+    const done = (): WorkflowGitHubChangeResult => ({ created: null, url: itemUrl });
     switch (change.action) {
       case "comment": {
         const answer = yield* parse(
@@ -362,9 +360,7 @@ export function createGitHubRest(options: GitHubRestOptions): WorkflowGitHubApi 
   ): Effect.fn.Return<WorkflowGitHubRepositoryOptions, Failure> {
     const found = yield* tokens(repository);
     const token = found.bot ?? found.user;
-    const labels: WorkflowGitHubLabel[] = (yield* pages(token, `/repos/${repository}/labels`, labelsSchema)).map(
-      (label) => ({ name: label.name, color: label.color }),
-    );
+    const labels = yield* pages(token, `/repos/${repository}/labels`, labelsSchema);
     const people = (yield* pages(token, `/repos/${repository}/assignees`, assigneesSchema)).map(
       (person) => person.login,
     );

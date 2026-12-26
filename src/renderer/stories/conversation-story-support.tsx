@@ -1,5 +1,4 @@
 import { serializeAttachmentReference } from "@openbot/contracts/attachment-references";
-import type { AvatarImageInput, UpdateAgentInput } from "@openbot/contracts/ipc";
 import type { AgentMessage as RendererAgentMessage } from "@openbot/ui/data";
 import { onCleanup, type ParentProps } from "solid-js";
 import { fn } from "storybook/test";
@@ -12,6 +11,7 @@ import { ServersProvider } from "../src/features/servers/servers-context";
 import { SettingsProvider } from "../src/features/settings/settings-context";
 import { UsageProvider } from "../src/features/usage/usage-context";
 import { PlatformProvider } from "../src/platform";
+import { createMockOpenBot } from "../src/preview/mock-openbot";
 import {
   requireFixture,
   STORY_AGENT_STATUS,
@@ -20,10 +20,8 @@ import {
   STORY_CONVERSATION_MESSAGES,
   STORY_MODELS,
   STORY_PRESENCE,
-  STORY_REMOTE_DESKTOP_SESSION,
   STORY_SERVERS,
 } from "./fixtures";
-import { createMockOpenBot } from "./mock-openbot";
 
 export const CONVERSATION_STORY_ATTACHMENT = requireFixture(STORY_ATTACHMENTS[0], "Story attachment");
 
@@ -35,10 +33,10 @@ export const CONVERSATION_STORY_MESSAGES: RendererAgentMessage[] = STORY_CONVERS
       ? `${message.text}\n\nPlease review ${serializeAttachmentReference(CONVERSATION_STORY_ATTACHMENT.name, CONVERSATION_STORY_ATTACHMENT.id)} before editing the implementation notes.\n\nTransformers scale well with data and compute [1], though attention is quadratic in sequence length [2].`
       : message.text,
   time: "10:00",
-  ...(message.itemType === undefined ? {} : { itemType: message.itemType }),
-  ...(message.senderAgentId === undefined ? {} : { senderAgentId: message.senderAgentId }),
-  ...(message.replyToMessageId === undefined ? {} : { replyToMessageId: message.replyToMessageId }),
-  ...(message.attachments === undefined ? {} : { attachments: message.attachments }),
+  itemType: message.itemType,
+  senderAgentId: message.senderAgentId,
+  replyToMessageId: message.replyToMessageId,
+  attachments: message.attachments,
   ...(message.id === "message-agent-1"
     ? {
         citations: [
@@ -57,8 +55,8 @@ export const CONVERSATION_STORY_MESSAGES: RendererAgentMessage[] = STORY_CONVERS
         ],
       }
     : {}),
-  ...(message.exchange === undefined ? {} : { exchange: message.exchange }),
-  ...(message.reaction === undefined ? {} : { reaction: message.reaction }),
+  exchange: message.exchange,
+  reaction: message.reaction,
   kind: message.exchange ? "exchange" : message.plan ? "plan" : "text",
   ...(message.plan ? { plan: { ...message.plan, stopped: false } } : {}),
 }));
@@ -99,36 +97,30 @@ export const CONVERSATION_STORY_ARGS: Parameters<typeof Conversation>[0] = {
   browserControlState: { sessions: [] },
   server: STORY_SERVERS[0],
   presence: STORY_PRESENCE,
-  currentUserEmail: "person@example.com",
   isOwnSender: (senderId) => senderId === "member-self",
-  remoteDesktopSessionActive: Boolean(STORY_REMOTE_DESKTOP_SESSION),
+  remoteDesktopSessionActive: true,
   remoteDesktopVisible: false,
   prompt: undefined,
   approval: undefined,
   browserTakeover: undefined,
   onSelectAgent: fn(),
-  onUpdateAgent: async (_agentId: string, _updates: Omit<UpdateAgentInput, "agentId">) => undefined,
-  onSetAgentAvatar: async (_agentId: string, _image: AvatarImageInput | null) => undefined,
-  onSendMessage: async (_body: string, _attachmentDraftIds: string[], _replyToMessageId: string | null) => ({
+  onUpdateAgent: async () => undefined,
+  onSetAgentAvatar: async () => undefined,
+  onSendMessage: async () => ({
     messageId: `storybook-sent-${Date.now()}`,
   }),
   onMarkRead: async () => undefined,
   onTypingChange: fn(),
-  onAnswerPrompt: async (_answers: Record<string, string[]>) => true,
-  onRespondToApproval: async (_decision: "accept" | "decline") => true,
-  onRespondToBrowserTakeover: async (_decision: "complete" | "cancel") => true,
+  onAnswerPrompt: async () => true,
+  onRespondToApproval: async () => true,
+  onRespondToBrowserTakeover: async () => true,
   onCancelQueuedMessage: fn(),
   onSteerQueuedMessage: fn(),
-  onUpdateQueuedMessage: async (
-    _deliveryId: string,
-    _text: string,
-    _keepAttachmentIds: string[],
-    _attachmentDraftIds: string[],
-  ) => true,
+  onUpdateQueuedMessage: async () => true,
   onReorderQueue: fn(),
   onActivateBrowserTab: fn(),
   onCloseBrowserTab: fn(),
-  onOpenRemoteDesktop: async (_serverId: string, _trigger: HTMLElement) => undefined,
+  onOpenRemoteDesktop: async () => undefined,
   onStop: fn(),
 };
 

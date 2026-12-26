@@ -11,7 +11,13 @@ import {
 } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { createFormat, TRANSLATED_LOCALES, type TranslatedLocale, translateFor } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
-import { followUpSourceStatus, primaryAgentChoice, primaryAgentUndo } from "@openbot/team-client/follow-ups";
+import {
+  followUpSourceStatus,
+  needsPrimaryAgent,
+  primaryAgentChoice,
+  primaryAgentUndo,
+  proposedPrimarySelection,
+} from "@openbot/team-client/follow-ups";
 import { Effect } from "effect";
 import { proactivityToolSchema, runProactivityTool } from "../src/backend/agent/proactivity-tools";
 import { ProfileGenerationFailed } from "../src/backend/agent/profile-generation";
@@ -257,6 +263,21 @@ function open() {
 }
 
 let service = open();
+async function reopen(path: string) {
+  database.close();
+  database = new OpenBotDatabase(path);
+  await runCauseEffect(database.initialize());
+  service = open();
+}
+function selectMailbox() {
+  const { revision, settings } = service.list(owner);
+  service.change(owner, {
+    kind: "settings",
+    revision,
+    settings: { ...settings, mailAgentId: agent.id, mailboxId: "work" },
+    recent: false,
+  });
+}
 function say(text: string, member = owner, source = agent) {
   assert.ok(source.threadId);
   const message: ConversationMessage = {
@@ -463,10 +484,7 @@ try {
   database.connection
     .prepare("UPDATE proactive_follow_ups SET next_due_at = ? WHERE member_id = ?")
     .run(iso(now), owner);
-  database.close();
-  database = new OpenBotDatabase(folder);
-  await runCauseEffect(database.initialize());
-  service = open();
+  await reopen(folder);
   await fire(0);
   assert.equal(posts.length, 1);
   assert.deepEqual(alerts, []);
@@ -486,13 +504,7 @@ try {
   assert.deepEqual(rated.ratings, [{ kind: "conflict", accepted: false }]);
   assert.deepEqual((await snapshot(owner, { kind: "reset", revision: rated.revision })).ratings, []);
   assert.equal((await snapshot()).offers.length, 0);
-  const old = service.list(owner);
-  service.change(owner, {
-    kind: "settings",
-    revision: old.revision,
-    settings: { ...old.settings, mailAgentId: agent.id, mailboxId: "work" },
-    recent: false,
-  });
+  selectMailbox();
   reply = waiting;
   say(condition);
   await fire();
@@ -700,9 +712,11 @@ try {
   loaded = false;
   service.reconcile();
   assert.equal((await snapshot()).issue, "model");
+  assert.ok(needsPrimaryAgent({ assistance: await snapshot() }));
   assert.equal((await snapshot()).offers.length, 0);
   loaded = true;
   service.reconcile();
+  assert.ok(!needsPrimaryAgent({ assistance: await snapshot() }));
   assert.equal((await snapshot()).offers[0]?.id, offer.id);
   pass("A temporarily unavailable model list cannot erase a prepared draft");
   model = "other-model";
@@ -744,6 +758,7 @@ try {
   hook = () => {};
   assert.equal((await snapshot()).settings.agentId, null);
   assert.equal((await snapshot()).issue, "access");
+  assert.ok(needsPrimaryAgent({ assistance: await snapshot() }));
   assert.equal(await sourceStatus(), translateFor("en")("followUps.modelPause"));
   allowed = true;
   service.reconcile();
@@ -823,13 +838,7 @@ try {
   pass("Partial usage keeps its reservation and a backward clock cannot create a second allowance");
   now = Date.parse("2027-01-20T10:00:00.000Z");
   await choose({ contact: false, dailyLimitCents: null });
-  const enableMail = service.list(owner);
-  service.change(owner, {
-    kind: "settings",
-    revision: enableMail.revision,
-    settings: { ...enableMail.settings, mailAgentId: agent.id, mailboxId: "work" },
-    recent: false,
-  });
+  selectMailbox();
   const waitFor = (number: string) => condition.replace("184", number);
   const mailFor = (number: string) => ({
     ...answer,
@@ -984,10 +993,7 @@ try {
   assert.equal((await snapshot()).issue, "usage");
   assert.equal(starts.length, beforeLate);
   assert.equal((await snapshot()).account?.unknown, 1);
-  database.close();
-  database = new OpenBotDatabase(folder);
-  await runCauseEffect(database.initialize());
-  service = open();
+  await reopen(folder);
   usage = true;
   recordUsage(lateId);
   recordUsage(lateId);
@@ -1287,10 +1293,7 @@ try {
   const settled = await snapshot();
   assert.ok(settled.usage.costMicros > 0);
   assert.equal(settled.usage.tokens, 500);
-  database.close();
-  database = new OpenBotDatabase(checkpoint);
-  await runCauseEffect(database.initialize());
-  service = open();
+  await reopen(checkpoint);
   await fire(0);
   const recovered = await snapshot();
   assert.deepEqual(recovered.usage, settled.usage);
@@ -1588,10 +1591,7 @@ try {
   const twiceIgnored = await scheduled();
   assert.ok(twiceIgnored - onceIgnored > onceIgnored - unseenStart);
   const beforeReopen = starts.length;
-  database.close();
-  database = new OpenBotDatabase(checkpoint);
-  await runCauseEffect(database.initialize());
-  service = open();
+  await reopen(checkpoint);
   assert.equal(await scheduled(), twiceIgnored);
   await fire(twiceIgnored - now - 1);
   assert.equal(posts.length, silentPosts + 2);
@@ -2227,13 +2227,7 @@ try {
 
   now += 3 * DAY;
   await choose({ contact: false, dailyLimitCents: null });
-  const mailSettings = service.list(owner);
-  service.change(owner, {
-    kind: "settings",
-    revision: mailSettings.revision,
-    settings: { ...mailSettings.settings, mailAgentId: agent.id, mailboxId: "work" },
-    recent: false,
-  });
+  selectMailbox();
   reply = () => pendingFor("905");
   say(waitFor("905"));
   await fire();
@@ -2267,10 +2261,7 @@ try {
   assert.equal(layout(), undefined);
   assert.equal((await snapshot()).pending, 1);
   assert.equal((await snapshot()).issue, "mail");
-  database.close();
-  database = new OpenBotDatabase(checkpoint);
-  await runCauseEffect(database.initialize());
-  service = open();
+  await reopen(checkpoint);
   await fire(HOUR);
   assert.equal(layout()?.source, "email");
   assert.equal(starts.length, beforeFailure + 1);
@@ -2375,10 +2366,7 @@ try {
   assert.equal(combined?.draft, usefulReply.draft);
   assert.deepEqual(combined.sources, [{ messageId: jointSource.id, evidence: jointPlan, at: jointSource.createdAt }]);
   assert.equal(starts.length, jointReviews + 1);
-  database.close();
-  database = new OpenBotDatabase(checkpoint);
-  await runCauseEffect(database.initialize());
-  service = open();
+  await reopen(checkpoint);
   assert.deepEqual((await snapshot()).offers, [combined]);
   say(lyonTrip.replace("14:20", "2:20 pm"));
   say(lyonMeeting);
@@ -2749,13 +2737,7 @@ try {
 
   const waitForReply = async (start: string, subject: string, due: string, dateQuote: string) => {
     await freshDay(start);
-    const current = service.list(owner);
-    service.change(owner, {
-      kind: "settings",
-      revision: current.revision,
-      recent: false,
-      settings: { ...current.settings, mailboxId: "work", mailAgentId: agent.id },
-    });
+    selectMailbox();
     const evidence = `I'm waiting for Maya to approve the ${subject} before ${dateQuote}.`;
     const draft = `Hi Maya, any news on the ${subject}?`;
     reply = () => ({
@@ -3176,6 +3158,29 @@ try {
   assert.deepEqual(undone.settings, { ...beforePrimary.settings, reservePercent: reserve });
   assert.equal(primaryAgentUndo(beforePrimary, undone, second.id), null);
   pass("Undo of the primary agent keeps a later settings change and does nothing after another agent change");
+
+  const pricedModel = model;
+  assert.equal(proposedPrimarySelection(undone, second.id), null);
+  model = "other-model";
+  const contacted = await choose({ allowUnpriced: true, contact: true });
+  assert.equal(proposedPrimarySelection(contacted, contacted.settings.agentId ?? ""), null);
+  assert.equal(proposedPrimarySelection(contacted, "missing-agent"), null);
+  const proposed = proposedPrimarySelection(contacted, second.id);
+  assert.ok(proposed);
+  const propose = (allowUnpriced: boolean) =>
+    snapshot(owner, {
+      kind: "settings",
+      revision: contacted.revision,
+      settings: { ...contacted.settings, ...proposed, allowUnpriced },
+    });
+  assert.equal(proposed.allowUnpriced, false);
+  await assert.rejects(propose(false));
+  const accepted = await propose(true);
+  assert.equal(accepted.settings.agentId, second.id);
+  assert.equal(accepted.settings.contact, true);
+  model = pricedModel;
+  await choose({ ...beforePrimary.settings, reservePercent: reserve, selection: undone.settings.selection });
+  pass("A proposed primary agent with no known price needs consent and keeps the choice to send suggestions");
 
   const goals = (term: string) => service.list(owner).items.filter((item) => item.evidence.includes(term)).length;
   const reviewedText = () => prompts.at(-1) ?? "";

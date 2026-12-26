@@ -39,6 +39,8 @@ export function browserDisplayUrl(url: string): string {
   return url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
 }
 
+const LOOPBACK_HOST = /^(?:(?:.+\.)?localhost|127(?:\.\d+){3}|\[::1\])$/;
+
 export function browserAddressUrl(value: string): string {
   const hasProtocol = /^https?:\/\//i.test(value);
   const candidate = hasProtocol ? value : `https://${value}`;
@@ -48,7 +50,7 @@ export function browserAddressUrl(value: string): string {
       !/\s/.test(value) &&
       (hasProtocol || url.hostname.includes(".") || url.hostname === "localhost" || url.hostname.startsWith("["))
     ) {
-      return candidate;
+      return !hasProtocol && LOOPBACK_HOST.test(url.hostname) ? `http://${value}` : candidate;
     }
   } catch {}
   return browserSearchUrl(value.replace(/^https?:\/\//i, ""));

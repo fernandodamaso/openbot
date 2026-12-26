@@ -66,14 +66,12 @@ const InboundMessage = Schema.Struct({
   id: Schema.String,
   timestamp: Schema.String,
   type: Schema.String,
-  context: Schema.optional(Schema.Struct({ id: Schema.String, from: Schema.String })),
   text: Schema.optional(Schema.Struct({ body: Schema.String })),
   image: Schema.optional(MediaPayload),
   audio: Schema.optional(MediaPayload),
   video: Schema.optional(MediaPayload),
   document: Schema.optional(MediaPayload),
   sticker: Schema.optional(MediaPayload),
-  reaction: Schema.optional(Schema.Struct({ message_id: Schema.String, emoji: Schema.String })),
 });
 
 const Contact = Schema.Struct({
@@ -168,12 +166,7 @@ export class WhatsAppAgentApi {
     return updates;
   });
 
-  readonly send = Effect.fnUntraced(function* (
-    this: WhatsAppAgentApi,
-    to: string,
-    message: WhatsAppAgentOutbound,
-    quoteId: string | null,
-  ) {
+  readonly send = Effect.fnUntraced(function* (this: WhatsAppAgentApi, to: string, message: WhatsAppAgentOutbound) {
     const response = yield* this.#fetch(
       "messages",
       "/agent/v1/messages",
@@ -184,7 +177,6 @@ export class WhatsAppAgentApi {
           messaging_product: "whatsapp",
           to,
           ...message,
-          ...(quoteId ? { context: { message_id: quoteId } } : {}),
         }),
       },
       SEND_TIMEOUT_MS,

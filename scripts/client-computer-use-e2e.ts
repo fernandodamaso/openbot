@@ -385,7 +385,7 @@ async function main() {
         const stopOnCall = runtime.onToolCall(() => Effect.runFork(Fiber.interrupt(call)));
         await Effect.runPromise(Fiber.await(call));
         stopOnCall();
-        if (events.at(-1) !== undefined && "cancel" in (events.at(-1) ?? {})) cancelled++;
+        if ("cancel" in (events.at(-1) ?? {})) cancelled++;
         settings.sharing = false;
         client.reconcile();
         await until(() => !bridge.active() && shared() === null);

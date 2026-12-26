@@ -1,23 +1,22 @@
-import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { plugin } from "bun";
 import { Effect, Exit, Schema } from "effect";
 import type { HostTruthOutboxRow, HostTruthSnapshot, HostTruthStartInput } from "../src/server/host-truth-object";
+import { createChecks } from "./e2e-checks";
+import { runGateModes } from "./gate-modes";
+import { failureOf, owner, type SessionModule } from "./host-d1-wiring";
+import { migrate, migrated } from "./migrated-databases";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys, tokenHash } from "./test-keys";
+import { mockWorkerModules } from "./worker-modules";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "host-d1-write-rcp-wiring");
 const BASELINE = join(ROOT, "apps", "auth-api", "scripts", "host-d1-write-rcp-wiring.unset.json");
-const MAIN_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const HOST_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations-hosts");
 const SRC = join(ROOT, "apps", "auth-api", "src");
 const WRITE_BASELINE = process.argv.includes("--write-baseline");
-const MODES = ["unset", "on"] as const;
-type Mode = (typeof MODES)[number];
-const MODE_VARIABLE = "HOST_D1_RCP_WIRING_MODE";
 const DAY_MS = 86_400_000;
 const HOST = "host-1";
 const MACHINE_TOKEN = "rcp-wiring-machine-token";
@@ -28,94 +27,26 @@ const HOST_RANGE = "0000000a";
 const HOST_TABLE_PATTERN =
   /\b(remote_hosts|remote_memberships|remote_sessions|company_sign_in_connections|company_sign_in_domains|company_sign_in_users|hosted_servers|custom_server_offers|host_auth_events|host_account_revoke_sweep)\b/u;
 
-const Part = Schema.Struct({
-  checks: Schema.Array(
-    Schema.Struct({ name: Schema.String, passed: Schema.Boolean, detail: Schema.optional(Schema.Unknown) }),
-  ),
-  results: Schema.Record(Schema.String, Schema.String),
-});
-const decodePart = Schema.decodeUnknownSync(Schema.fromJsonString(Part));
 const decodeBaseline = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 );
 
-interface Check {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-}
-
-const childMode = MODES.find((mode) => mode === process.env[MODE_VARIABLE]);
-
-if (!childMode) {
-  await mkdir(OUT, { recursive: true });
-  const checks: Check[] = [];
-  const results: Partial<Record<Mode, Record<string, string>>> = {};
-  for (const mode of WRITE_BASELINE ? (["unset"] as const) : MODES) {
-    const child = Bun.spawn([process.execPath, import.meta.path, ...process.argv.slice(2)], {
-      env: { ...process.env, [MODE_VARIABLE]: mode },
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-    const exitCode = await child.exited;
-    if (WRITE_BASELINE) process.exit(exitCode);
-    const part = decodePart(
-      await readFile(join(OUT, `${mode}.json`), "utf8").catch(() => JSON.stringify({ checks: [], results: {} })),
-    );
-    checks.push(...part.checks, { name: `${mode}: the scenario process ends with code 0`, passed: exitCode === 0 });
-    results[mode] = part.results;
-  }
-  const unset = results.unset ?? {};
-  const on = results.on ?? {};
-  for (const name of Object.keys(unset)) {
-    check(`the gate on gives the same ${name} result as the gate off`, unset[name] === on[name], {
-      unset: unset[name],
-      on: on[name],
-    });
-  }
-  function check(name: string, passed: boolean, detail?: unknown) {
-    checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-  }
-  const passed = checks.length > 0 && checks.every((entry) => entry.passed);
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks, results }, null, 2)}\n`);
-  for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-  if (!passed)
-    console.error(
-      JSON.stringify(
-        checks.filter((entry) => !entry.passed),
-        null,
-        2,
-      ),
-    );
-  console.log(`Report: ${join(OUT, "report.json")}`);
-  process.exit(passed ? 0 : 1);
-}
-
-const MODE: Mode = childMode;
+const MODE = await runGateModes({
+  script: import.meta.path,
+  out: OUT,
+  modeVariable: "HOST_D1_RCP_WIRING_MODE",
+  writeBaseline: WRITE_BASELINE,
+});
 const GATE_ON = MODE === "on";
 const NOW = Date.now();
-const checks: Check[] = [];
+const { checks, check } = createChecks(`${MODE}: `);
 const results: Record<string, string> = {};
 function keepResult(name: string, value: unknown) {
   results[name] = String(JSON.stringify(value));
 }
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name: `${MODE}: ${name}`, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
-function migrate(database: DatabaseSync, directory: string) {
-  for (const name of readdirSync(directory).sort()) database.exec(readFileSync(join(directory, name), "utf8"));
-}
-
-const main = new DatabaseSync(":memory:");
-main.exec("PRAGMA foreign_keys = ON");
-migrate(main, MAIN_MIGRATIONS);
+const main = migrated("migrations");
 const host = new DatabaseSync(":memory:");
-migrate(host, HOST_MIGRATIONS);
+migrate(host, "migrations-hosts");
 
 const insertUser = main.prepare(
   "INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)",
@@ -340,7 +271,6 @@ class FakeResponsePair {
 }
 Object.assign(globalThis, { WebSocketRequestResponsePair: FakeResponsePair });
 
-const ticketKeys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 const gate = GATE_ON ? { TRUTH_ADD_BACK_CUTS: "host-d1-write" } : {};
 const env = {
   DB,
@@ -349,32 +279,20 @@ const env = {
   REMOTE_AUTH_WEBHOOK_URL: WEBHOOK_URL,
   REMOTE_AUTH_WEBHOOK_SECRET: "rcp-wiring-webhook-secret",
   REMOTE_SIGNAL_URL: "wss://signal.test/v1/signal",
-  REMOTE_TICKET_KEY_ID: "ticket-1",
-  REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({
-    ...(await crypto.subtle.exportKey("jwk", ticketKeys.privateKey)),
-    kid: "ticket-1",
-  }),
-  REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-    keys: [{ ...(await crypto.subtle.exportKey("jwk", ticketKeys.publicKey)), kid: "ticket-1" }],
-  }),
+  ...(await ticketKeys()),
 };
 
-plugin({
-  name: "host-d1-rcp-wiring-modules",
-  setup(build) {
-    build.module("cloudflare:workers", () => ({
-      exports: {
-        env,
-        waitUntil: (promise: Promise<unknown>) => {
-          scheduled.push(promise.catch(() => undefined));
-        },
-        DurableObject: FakeDurableObject,
-        WorkerEntrypoint: FakeDurableObject,
-      },
-      loader: "object",
-    }));
+mockWorkerModules(
+  {
+    env,
+    waitUntil: (promise: Promise<unknown>) => {
+      scheduled.push(promise.catch(() => undefined));
+    },
+    DurableObject: FakeDurableObject,
+    WorkerEntrypoint: FakeDurableObject,
   },
-});
+  { router: false },
+);
 
 interface Plane {
   setHostHidden(userId: string, hostId: string, hidden: boolean): Effect.Effect<unknown, unknown>;
@@ -397,15 +315,6 @@ interface PlaneModule {
     options: { schedule: (work: Effect.Effect<void, unknown>) => void },
   ) => Plane;
   withRequestAuthEventLeases<T>(run: () => T): T;
-}
-
-interface SessionModule {
-  withD1RequestSession(
-    request: Request,
-    source: D1Database,
-    handle: () => Promise<Response>,
-    host?: D1Database,
-  ): Promise<Response>;
 }
 
 interface TruthApplied {
@@ -437,7 +346,6 @@ interface CopySinkModule {
 interface HostTruthModule {
   hostTruthStore(
     bindings: object,
-    database?: D1Database,
     random?: () => number,
   ): {
     sync(hostIds: readonly string[], now: number, inline?: boolean): Effect.Effect<unknown>;
@@ -460,12 +368,6 @@ const { forgetHostD1Truth }: typeof import("../src/server/host-d1") = await impo
 const truth: HostTruthModule = await import(join(SRC, "server/host-truth.ts"));
 
 type Outcome = { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly error: string };
-
-function failureOf(cause: unknown): string {
-  const text = JSON.stringify(cause);
-  const code = /"code":"([^"]+)"/u.exec(text);
-  return code?.[1] ?? text.slice(0, 300);
-}
 
 const flowLogs: Record<string, string[]> = {};
 const flowObjectStatements: Record<string, string[]> = {};
@@ -556,14 +458,6 @@ keepResult("pushed servers change", {
   webhook: webhooks.length > webhooksBeforePush,
 });
 
-const owner = {
-  id: "owner",
-  email: "owner@owner.test",
-  name: "Owner",
-  avatarUrl: null,
-  analyticsEnabled: null,
-  chatColor: null,
-};
 const memberHosts = await requestFlow("member host list", () => plane.listHosts("member"));
 keepResult(
   "member host list",
@@ -649,11 +543,7 @@ const swept = await flow("truth sweep", async () => {
 });
 keepResult("truth sweep", swept);
 
-const readTruth = truth.hostTruthStore(
-  { ...objectEnv, HOST_TRUTH_MODE: "read", HOST_TRUTH_SAMPLE: "1" },
-  undefined,
-  () => 0,
-);
+const readTruth = truth.hostTruthStore({ ...objectEnv, HOST_TRUTH_MODE: "read", HOST_TRUTH_SAMPLE: "1" }, () => 0);
 const read = await flow("truth read verify", async () => {
   if (!readTruth) return "no truth store";
   const lookup = await Effect.runPromise(readTruth.readHost(HOST, NOW));

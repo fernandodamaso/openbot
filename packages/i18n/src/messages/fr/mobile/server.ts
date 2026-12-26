@@ -339,7 +339,7 @@ export const messages = {
     one: "En attente d’un fil libre. {count} fil est en cours.",
     other: "En attente d’un fil libre. {count} fils sont en cours.",
   },
-  "mobile.server.threads.hold.agentRestarting": "En attente du redémarrage de l’agent.",
+  "mobile.server.threads.hold.agentRestarting": "En attente. L’agent redémarre tout seul à la fin des tâches en cours.",
   "mobile.server.threads.hold.usageLimit":
     "En attente de la réinitialisation de la limite d’utilisation du fournisseur.",
   "mobile.server.threads.hold.serverBusy": "En attente. L’hôte exécute autant de tours que sa mémoire le permet.",
@@ -879,6 +879,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "Expiré",
   "mobile.server.connectors.statusPaused": "En pause",
   "mobile.server.connectors.readFailed": "Impossible de lire l’état de cette connexion.",
+  "mobile.server.connectors.helpReconnecting":
+    "OpenBot se reconnecte tout seul à {app}. En attendant, il n'y répond pas aux messages.",
   "mobile.server.connectors.loadFailedTitle": "Impossible de charger ce connecteur",
   "mobile.server.connectors.actionFailed": "Impossible de modifier la connexion {name}. Réessayez.",
   "mobile.server.connectors.openFailed": "Impossible d’ouvrir la page fournie par le serveur.",
@@ -1191,7 +1193,7 @@ export const messages = {
     "Seules votre discussion « Message à vous-même » et les personnes que vous autorisez peuvent écrire. Les autres ne reçoivent pas de réponse. Désactivé, OpenBot répond aux inconnus avec un code.",
   "mobile.server.connectors.whatsapp.workingMessage": "Message « En cours… »",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot l’envoie pendant que l’agent travaille, puis le remplace par la réponse. Une demande qui attend une demande précédente reçoit aussi un message d’attente. Seule votre discussion « Message à vous-même » reçoit ces messages, pas les autres discussions ni les groupes. Désactivez pour n’envoyer que la réponse.",
+    "OpenBot l’envoie pendant que l’agent travaille, puis le remplace par la réponse. Une demande qui attend une demande précédente reçoit aussi un message d’attente. Seule votre discussion « Message à vous-même » reçoit ces messages, pas les autres discussions ni les groupes. Si « Numéro personnel » est désactivé, une discussion directe reçoit toujours votre propre texte « Demande confiée à un collègue » et un court message quand une demande s’arrête ou se termine sans réponse. Désactivez pour n’envoyer que la réponse.",
   "mobile.server.connectors.whatsapp.statusReactions": "Réactions d’état",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot réagit avec 👀 quand un message arrive et avec ✅ quand la réponse est prête. Désactivez pour n’envoyer aucune réaction.",
@@ -1717,6 +1719,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Aucun fournisseur n’a encore indiqué ses limites.",
   "mobile.server.planLimits.notReported": "Aucune donnée d’utilisation",
   "mobile.server.planLimits.readFailed": "Impossible de lire l’utilisation",
+  "mobile.server.planLimits.sameAccount": "Même compte que {name}",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limite",
   "mobile.server.planLimits.window.weekly": "Hebdomadaire",

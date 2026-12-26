@@ -65,6 +65,7 @@ import {
   routineThreadTurnEvent,
   routineThreadTurnToCurrent,
 } from "./routine-thread-turn-v1";
+import { type RunningTurnStepsEvent, runningTurnStepsEvent } from "./running-turn-steps-v1";
 import { type SidebarFoldersEvent, sidebarFoldersEvent } from "./sidebar-folders-v1";
 import { type SidebarPinsEvent, sidebarPinsEvent } from "./sidebar-pins-v1";
 import { type SkillsEvent, skillsEvent } from "./skills-events-v1";
@@ -99,6 +100,7 @@ export type OptionalTeamEvent =
   | AgentTasksEvent
   | AgentTaskConversationChangeEvent
   | AgentTaskStepEvent
+  | RunningTurnStepsEvent
   | AgentWaitsInvalidatedEvent
   | ChannelEvent
   | DashboardEvent
@@ -171,6 +173,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     browserUserControlEvent(value) ??
     (options?.routineCards ? routineCardTaskEvent(value) : agentTasksEvent(value)) ??
     agentTaskStepEvent(value) ??
+    runningTurnStepsEvent(value) ??
     agentWaitsInvalidatedEvent(value) ??
     channelEvent(value) ??
     dashboardEvent(value) ??

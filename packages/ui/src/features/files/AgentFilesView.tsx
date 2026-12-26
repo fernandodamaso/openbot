@@ -5,7 +5,6 @@ import { createMemo, createUniqueId, For, Show } from "solid-js";
 import { FileList } from "./FileList";
 import {
   type ConversationStorageRow,
-  fileCountLabel,
   type StorageBreakdown,
   type StoredFileAction,
   type StoredFileRow,
@@ -124,7 +123,8 @@ export function AgentFilesView(props: AgentFilesViewProps) {
                           {chat.title}
                         </span>
                         <span class="storage-row-meta">
-                          {fileCountLabel(chat.fileCount, t)} · {t("files.messageCount", { count: chat.messageCount })}
+                          {t("files.count", { count: chat.fileCount })} ·{" "}
+                          {t("files.messageCount", { count: chat.messageCount })}
                         </span>
                       </span>
                       <span class="storage-row-size">{format.fileSize(chat.bytes)}</span>

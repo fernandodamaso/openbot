@@ -1,4 +1,5 @@
 import { type ChatChartPresentation, chatChartPresentation, TRUE_VALUE } from "./chat-chart-presentation";
+import { isNumber } from "./runtime-values";
 
 export const CHAT_CHART_LANGUAGE = "chart";
 
@@ -220,6 +221,26 @@ function daySpan(rows: readonly ChatChartRow[], columns: readonly number[]): num
   return (Math.max(...times) - Math.min(...times)) / DAY_MS;
 }
 
+function hasFlowCycle(rows: readonly ChatChartRow[]): boolean {
+  const targets = new Map<ChatChartCell | undefined, (ChatChartCell | undefined)[]>();
+  const incoming = new Map<ChatChartCell | undefined, number>();
+  for (const [source, target, value] of rows) {
+    if (source === target || !isNumber(value) || value <= 0) continue;
+    targets.set(source, [...(targets.get(source) ?? []), target]);
+    incoming.set(source, incoming.get(source) ?? 0);
+    incoming.set(target, (incoming.get(target) ?? 0) + 1);
+  }
+  const ready = [...incoming].flatMap(([node, count]) => (count === 0 ? [node] : []));
+  for (const node of ready) {
+    for (const target of targets.get(node) ?? []) {
+      const left = (incoming.get(target) ?? 0) - 1;
+      incoming.set(target, left);
+      if (left === 0) ready.push(target);
+    }
+  }
+  return ready.length < incoming.size;
+}
+
 function columnKinds(rule: ColumnRule, count: number): ColumnKind[] | null {
   const required = rule.required.length;
   const optional = rule.optional?.length ?? 0;
@@ -339,6 +360,7 @@ export function parseChatChart(source: string, language?: string): ChatChartSpec
   }
   const dateColumns = DATE_COLUMNS[type];
   if (dateColumns && daySpan(rows, dateColumns) > CHAT_CHART_MAX_DAYS) return null;
+  if (type === "sankey" && hasFlowCycle(rows)) return null;
   return {
     type,
     title: options.title,

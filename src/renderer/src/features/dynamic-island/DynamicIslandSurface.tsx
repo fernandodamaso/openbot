@@ -48,9 +48,7 @@ export function DynamicIslandSurface() {
         };
   const [notchSize, setNotchSize] = createSignal<DynamicIslandNotchSize | undefined>(initialNotchSize);
   const [presentation, setPresentation] = createSignal(IDLE_DYNAMIC_ISLAND_PRESENTATION);
-  const [preference, setPreference] = createSignal<DynamicIslandPreference>({
-    ...DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
-  });
+  const [preference, setPreference] = createSignal<DynamicIslandPreference>(DEFAULT_DYNAMIC_ISLAND_PREFERENCE);
   const [viewState, setViewState] = createSignal<DynamicIslandViewState>("compact");
   const [actionError, setActionError] = createSignal<UserErrorDetails>();
   let actionGeneration = 0;

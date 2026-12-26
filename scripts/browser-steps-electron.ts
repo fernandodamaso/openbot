@@ -11,12 +11,14 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
 import {
   argument,
-  destroyFixture,
+  browserToolParams,
+  closeFixture,
   fixturePaths,
   fixtureProgress,
   hiddenFixtureWindow,
   launchFixture,
   listenOnLoopback,
+  toolText,
   writeFixtureReport,
 } from "./browser-electron-fixture";
 import { parseBrowserToolText } from "./browser-snapshot-text";
@@ -24,7 +26,7 @@ import { parseBrowserToolText } from "./browser-snapshot-text";
 const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure, currentPhase } = fixtureProgress(runId);
 const measurements: Record<string, number | boolean> = {};
 const snapshotSchema = z.object({ tabId: z.string(), revision: z.number(), url: z.string() });
 const scriptSchema = z.object({
@@ -58,7 +60,7 @@ const server = createServer((request, response) => {
 
 let browser: BrowserHost | undefined;
 let window: BrowserWindow | undefined;
-let sequence = 0;
+const toolParams = browserToolParams("steps");
 
 void launchFixture(fixtureRoot, main);
 
@@ -81,34 +83,21 @@ async function main(): Promise<void> {
     });
     const host = browser;
     let turnId = "fixture-turn";
-    const params = (tool: string, args: DynamicToolCallParams["arguments"]): DynamicToolCallParams => ({
-      namespace: "openbot_browser",
-      tool,
-      arguments: args,
-      ownerAgentId: "fixture-agent",
-      threadId: "fixture-thread",
-      turnId,
-      callId: `steps-${++sequence}`,
-    });
+    const params = (tool: string, args: DynamicToolCallParams["arguments"]) => ({ ...toolParams(tool, args), turnId });
     const call = (tool: string, args: DynamicToolCallParams["arguments"]) =>
       runCauseEffect(host.handleDynamicTool(params(tool, args)));
-    const text = (result: DynamicToolResult) => {
-      const item = result.contentItems.find((content) => content.type === "inputText");
-      assert(item?.type === "inputText", "Missing fixture tool text.");
-      return item.text;
-    };
     const open = async (path: string) => {
       const tab = await runCauseEffect(host.open(`${origin}${path}`, "fixture-thread", "fixture-agent"));
       const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
       assert(contents, "Missing owned fixture contents.");
       const first = snapshotSchema.parse(
-        parseBrowserToolText(text(await call("snapshot", { tabId: tab.id, image: "never" }))),
+        parseBrowserToolText(toolText(await call("snapshot", { tabId: tab.id, image: "never" }))),
       );
       return { tab, contents, revision: first.revision };
     };
     const runScript = async (args: DynamicToolCallParams["arguments"]) => {
       const result = await call("run_script", args);
-      return { result, outcome: scriptSchema.parse(parseBrowserToolText(text(result))) };
+      return { result, outcome: scriptSchema.parse(parseBrowserToolText(toolText(result))) };
     };
     const close = (id: string) => runCauseEffect(host.close(id));
 
@@ -121,7 +110,7 @@ async function main(): Promise<void> {
       const { tab, contents } = await open("/form");
       if (wait === "load") {
         const loading = await call("navigate", { tabId: tab.id, url: `${origin}/slow-console`, timeoutMs: 1_000 });
-        assert(loading.success && contents.isLoading(), text(loading));
+        assert(loading.success && contents.isLoading(), toolText(loading));
       }
       const events: NodeJS.EventEmitter = contents;
       const closeWhenWaiting = (event: string | symbol) => {
@@ -133,13 +122,13 @@ async function main(): Promise<void> {
       const condition = wait === "url" ? { url: "/never-commit" } : { state: "load" };
       const result = await call("wait_for", { tabId: tab.id, ...condition });
       assert.equal(result.success, false);
-      assert.match(text(result), /Browser tab was closed\./u);
+      assert.match(toolText(result), /Browser tab was closed\./u);
       recordCases(`closed-tab-ends-${wait}-wait`);
     }
 
     const replacement = await open("/form");
     const ready = await call("wait_for", { tabId: replacement.tab.id, url: "/form", state: "load" });
-    assert.equal(ready.success, true, text(ready));
+    assert.equal(ready.success, true, toolText(ready));
     await close(replacement.tab.id);
     recordCases("wait-succeeds-on-new-tab");
 
@@ -284,7 +273,7 @@ async function main(): Promise<void> {
     );
     const protectedSnapshot = z
       .object({ revision: z.number(), elements: z.array(z.object({ ref: z.string(), name: z.string() })) })
-      .parse(parseBrowserToolText(text(await call("snapshot", { tabId: protectedTab.id, image: "never" }))));
+      .parse(parseBrowserToolText(toolText(await call("snapshot", { tabId: protectedTab.id, image: "never" }))));
     const passwordRef = protectedSnapshot.elements.find((element) => element.name === "Password")?.ref;
     assert(passwordRef, "Protection fixture ref missing.");
     const target = { kind: "ref", revision: protectedSnapshot.revision, ref: passwordRef };
@@ -537,7 +526,7 @@ async function main(): Promise<void> {
     await close(held.tab.id);
 
     phase("open-snapshot");
-    const opened = parseBrowserToolText(text(await call("open", { url: `${origin}/form` })));
+    const opened = parseBrowserToolText(toolText(await call("open", { url: `${origin}/form` })));
     const openedPage = snapshotSchema.extend({ elements: z.array(z.object({ name: z.string() })) }).parse(opened);
     assert(
       openedPage.elements.some((element) => element.name === "Search"),
@@ -557,7 +546,7 @@ async function main(): Promise<void> {
     const readPage = async (tool: string, args: DynamicToolCallParams["arguments"]) => {
       const started = Date.now();
       const result = await call(tool, args);
-      const parsed = parseBrowserToolText(text(result));
+      const parsed = parseBrowserToolText(toolText(result));
       const page = pageSchema.parse(
         tool === "run_script" ? z.object({ snapshot: z.unknown() }).parse(parsed).snapshot : parsed,
       );
@@ -701,8 +690,8 @@ async function main(): Promise<void> {
     });
     const loadingEvaluateMs = Date.now() - loadingEvaluateStarted;
     measurements.loadingEvaluateMs = loadingEvaluateMs;
-    assert.equal(loadingEvaluate.success, true, `The evaluate on a loading page failed: ${text(loadingEvaluate)}`);
-    assert.equal(JSON.parse(text(loadingEvaluate)), "Console");
+    assert.equal(loadingEvaluate.success, true, `The evaluate on a loading page failed: ${toolText(loadingEvaluate)}`);
+    assert.equal(JSON.parse(toolText(loadingEvaluate)), "Console");
     assert(
       loadingEvaluate.contentItems.some((item) => item.type === "inputText" && item.text.includes("still loading")),
       "The evaluate on a loading page did not say that the page still loads.",
@@ -710,7 +699,9 @@ async function main(): Promise<void> {
     assert(loadingEvaluateMs < 8_000, `The evaluate waited for the page: ${loadingEvaluateMs} ms.`);
     const keptStarted = Date.now();
     const kept = JSON.parse(
-      text(await call("evaluate", { tabId: settleTab.id, expression: "[window.evaluations, document.readyState]" })),
+      toolText(
+        await call("evaluate", { tabId: settleTab.id, expression: "[window.evaluations, document.readyState]" }),
+      ),
     );
     const keptEvaluateMs = Date.now() - keptStarted;
     measurements.keptEvaluateMs = keptEvaluateMs;
@@ -739,8 +730,10 @@ async function main(): Promise<void> {
       expression: '(setTimeout(() => (location.href = "/slow-instances"), 1500), document.title)',
       timeoutMs: 6_000,
     });
-    assert.equal(moving.success, true, `An evaluate that starts a slow navigation failed: ${text(moving)}`);
-    const moved = JSON.parse(text(await call("evaluate", { tabId: settleTab.id, expression: "location.pathname" })));
+    assert.equal(moving.success, true, `An evaluate that starts a slow navigation failed: ${toolText(moving)}`);
+    const moved = JSON.parse(
+      toolText(await call("evaluate", { tabId: settleTab.id, expression: "location.pathname" })),
+    );
     assert.equal(moved, "/slow-instances", "The wait for a loading page stopped the navigation that the page started.");
     await readPage("navigate", { tabId: settleTab.id, url: `${origin}/form` });
     const followed = await runScript({
@@ -756,8 +749,12 @@ async function main(): Promise<void> {
       expression: '(location.href = "/never-commit", document.title)',
       timeoutMs: 4_000,
     });
-    assert.equal(leaving.success, false, `A navigation that did not arrive looked like a success: ${text(leaving)}`);
-    assert.match(text(leaving), /the page that it opened did not arrive in time/u);
+    assert.equal(
+      leaving.success,
+      false,
+      `A navigation that did not arrive looked like a success: ${toolText(leaving)}`,
+    );
+    assert.match(toolText(leaving), /the page that it opened did not arrive in time/u);
     const afterLeaving = await readPage("snapshot", { tabId: settleTab.id, image: "never" });
     assert.equal(afterLeaving.page.url, `${origin}/form`, "The stuck navigation left the page.");
     assert.equal(
@@ -842,7 +839,6 @@ async function main(): Promise<void> {
     );
     recordCases("crashed-tab-reloads-on-next-call");
 
-    await crashing.contents.executeJavaScript("delete window.fixtureFinish");
     const crashStarted = Date.now();
     const crashScript = runScript({
       tabId: crashing.tab.id,
@@ -876,7 +872,7 @@ async function main(): Promise<void> {
     const crashedEvaluate = await pendingEvaluate;
     measurements.crashedToolMs = Date.now() - toolCrashStarted;
     assert.equal(crashedEvaluate.success, false, "A tool call on a crashed page did not fail.");
-    assert(text(crashedEvaluate).includes("The page crashed"), text(crashedEvaluate));
+    assert(toolText(crashedEvaluate).includes("The page crashed"), toolText(crashedEvaluate));
     assert(measurements.crashedToolMs < 15_000, "A tool call on a crashed page waited for its deadline.");
     recordCases("crashed-tool-call-stops");
     await close(crashing.tab.id);
@@ -891,7 +887,7 @@ async function main(): Promise<void> {
     });
     measurements.busyNavigateMs = Date.now() - busyStarted;
     assert.equal(busyNavigate.success, false, "A navigation to a page that never answers did not fail.");
-    assert(text(busyNavigate).includes("OpenBot stopped the page"), text(busyNavigate));
+    assert(toolText(busyNavigate).includes("OpenBot stopped the page"), toolText(busyNavigate));
     assert(busy.contents.isCrashed(), "The page that never answers kept its renderer.");
     assert(measurements.busyNavigateMs < 30_000, "Stopping the page that never answers took too long.");
     const afterBusy = await readPage("navigate", { tabId: busy.tab.id, url: `${origin}/form` });
@@ -906,14 +902,14 @@ async function main(): Promise<void> {
       url: `${origin}/slow-console`,
       timeoutMs: 1_000,
     });
-    assert.equal(slowNavigate.success, true, text(slowNavigate));
+    assert.equal(slowNavigate.success, true, toolText(slowNavigate));
     const slowPage = z
       .object({ url: z.string(), loading: z.boolean() })
-      .parse(parseBrowserToolText(text(slowNavigate)));
+      .parse(parseBrowserToolText(toolText(slowNavigate)));
     assert.equal(slowPage.url, `${origin}/slow-console`);
     assert.equal(slowPage.loading, true, "A committed page that still loads did not report loading.");
     const listed = await call("wait_for", { tabId: slow.tab.id, text: "Instances: vm-1", timeoutMs: 10_000 });
-    assert.equal(listed.success, true, text(listed));
+    assert.equal(listed.success, true, toolText(listed));
     recordCases("navigate-keeps-committed-page-loading", "committed-page-finishes-its-requests");
     const neverCommits = await call("navigate", {
       tabId: slow.tab.id,
@@ -947,7 +943,7 @@ async function main(): Promise<void> {
       url: `${origin}/slow-console`,
       timeoutMs: 1_000,
     });
-    assert.equal(loadingPage.success, true, text(loadingPage));
+    assert.equal(loadingPage.success, true, toolText(loadingPage));
     await inPage.contents.mainFrame.executeJavaScript(
       `for (const view of [1, 2, 3]) history.pushState({}, "", "/slow-console?view=" + view)`,
       true,
@@ -957,7 +953,7 @@ async function main(): Promise<void> {
     await runCauseEffect(host.navigate(inPage.tab.id, "back"));
     const afterInPageBack = await call("snapshot", { tabId: inPage.tab.id, image: "never" });
     measurements.inPageBacksMs = Date.now() - inPageStartedAt;
-    assert.equal(afterInPageBack.success, true, text(afterInPageBack));
+    assert.equal(afterInPageBack.success, true, toolText(afterInPageBack));
     assert.equal(inPage.contents.getURL(), `${origin}/slow-console?view=1`);
     assert.equal(inPage.contents.isLoading(), true, "Back inside a page stopped its load.");
     assert(measurements.inPageBacksMs < 5_000, "Back inside a loading page blocked the tab until its load limit.");
@@ -996,7 +992,7 @@ async function main(): Promise<void> {
     const wokenResult = await runCauseEffect(
       sleepy.handleDynamicTool(params("snapshot", { tabId: firstTabId, image: "never" })),
     );
-    const woken = snapshotSchema.parse(parseBrowserToolText(text(wokenResult)));
+    const woken = snapshotSchema.parse(parseBrowserToolText(toolText(wokenResult)));
     assert.equal(woken.url, `${origin}/form?tab=1`, "A slept tab did not load its page again.");
     const unloadNote = (result: DynamicToolResult) =>
       result.contentItems.some((item) => item.type === "inputText" && item.text.includes("unloaded to free memory"));
@@ -1028,13 +1024,13 @@ async function main(): Promise<void> {
         params("type", { tabId: draft.tab.id, target: { kind: "css", selector: "#draft" }, text: "Unsent post" }),
       ),
     );
-    assert.equal(typedDraft.success, true, text(typedDraft));
+    assert.equal(typedDraft.success, true, toolText(typedDraft));
     const typedQuery = await runCauseEffect(
       sleepy.handleDynamicTool(
         params("type", { tabId: draft.tab.id, target: { kind: "css", selector: "#query" }, text: "group rules" }),
       ),
     );
-    assert.equal(typedQuery.success, true, text(typedQuery));
+    assert.equal(typedQuery.success, true, toolText(typedQuery));
     const later: Electron.WebContents[] = [];
     for (const index of [1, 2, 3, 4, 5, 6]) later.push((await openSleepTab(`/form?later=${index}`)).contents);
     const [firstLater, secondLater] = later;
@@ -1059,36 +1055,20 @@ async function main(): Promise<void> {
     await unloaded(draft.contents);
     recordCases("tab-sleeps-after-its-text-is-cleared", "search-text-does-not-keep-a-tab-loaded");
 
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
-      measurements,
-      scope:
-        "Owned hidden native process, temporary profile, and loopback pages. BrowserHost.handleDynamicTool for run_script. No provider calls.",
-    };
-    await writeFixtureReport(reportPath, report);
+    await writeFixtureReport(
+      reportPath,
+      passedReport({
+        measurements,
+        scope:
+          "Owned hidden native process, temporary profile, and loopback pages. BrowserHost.handleDynamicTool for run_script. No provider calls.",
+      }),
+    );
   } catch (error) {
     process.stderr.write(`Browser steps fixture failed in ${currentPhase()}: ${redactText(String(error))}\n`);
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
-    await destroyFixture(browser, window);
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    app.exit(Number(process.exitCode ?? 0));
+    await closeFixture(browser, window, server);
   }
 }
 

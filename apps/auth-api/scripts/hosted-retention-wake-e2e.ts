@@ -1,40 +1,24 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { Effect } from "effect";
 import { createAccountAnalytics } from "../src/server/account-analytics";
 import { HostedServerService } from "../src/server/hosted-server-service";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { HOSTED_TEST_OWNER, insertHostedTestOwner } from "./hosted-test-owner";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "hosted-retention-wake-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const OWNER = {
-  id: "owner",
-  email: "owner@example.test",
-  name: null,
-  avatarUrl: null,
-  analyticsEnabled: null,
-  chatColor: null,
-};
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 async function run() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+  const database = migratedDatabase();
   const t0 = Date.UTC(2026, 9, 23, 12);
   const clock = { now: t0 };
-  database
-    .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
-    .run(OWNER.id, `email:${OWNER.email}`, OWNER.email);
+  insertHostedTestOwner(database);
   const insert = database.prepare(
     `INSERT INTO hosted_servers(
        server_id, owner_user_id, name, provider_sandbox_id, size, plan, billing_interval, currency,
@@ -50,7 +34,7 @@ async function run() {
   ) =>
     insert.run(
       id,
-      OWNER.id,
+      HOSTED_TEST_OWNER.id,
       `bx_${id}`,
       desired,
       `key-${id}`,
@@ -262,7 +246,7 @@ async function run() {
   server("restarted", "running", restartAt);
   database.prepare("UPDATE hosted_servers SET observed_state = 'running' WHERE server_id = 'restarted'").run();
   running.add("bx_restarted");
-  await Effect.runPromise(service.restart(OWNER, "restarted"));
+  await Effect.runPromise(service.restart(HOSTED_TEST_OWNER, "restarted"));
   await Promise.all(work.splice(0));
   check(
     "a restart of a running server stops its sandbox once",
@@ -272,14 +256,12 @@ async function run() {
   database.close();
 }
 
+let completed = false;
 let passed = false;
 try {
   await run();
-  passed = checks.every((item) => item.passed);
+  completed = true;
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  passed = await reportChecks(OUT, checks, { completed });
 }
-for (const item of checks) console.log(`${item.passed ? "ok  " : "FAIL"} ${item.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
 if (!passed) process.exit(1);

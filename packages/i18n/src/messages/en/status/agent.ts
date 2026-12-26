@@ -6,6 +6,12 @@ export const messages = defineMessages("status.agent", {
   "status.agent.followUpsMeetingReason": "With {people}",
   "status.agent.mcpAppSignInPage":
     "{name} on ChatGPT asks you to sign in again. [Reconnect on ChatGPT]({url}), then choose Continue.",
+  "status.agent.mcpAppPermissionsPage":
+    "{name} on ChatGPT needs more permissions for this request. [Reconnect on ChatGPT]({url}), then choose Continue.",
+  "status.agent.mcpAppConnectPage":
+    "{name} is not connected on ChatGPT. [Connect on ChatGPT]({url}), then choose Continue.",
+  "status.agent.mcpAppStillRefused":
+    "ChatGPT still refuses {name} after the last try. {detail} If you already did this, choose Don't sign in.",
   "status.agent.mcpSignInPage": "{name} asks you to sign in on `{address}`. [Sign in]({url}), then choose Continue.",
   "status.agent.mcpSignInPageDoneDetail": "The agent tries the request again.",
   "status.agent.mcpSignInPageDecline": "Don't sign in",
@@ -264,6 +270,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.browserActing": "Using the web page…",
   "status.agent.browserPaying": "Sending the payment…",
   "status.agent.browserReviewing": "Reviewing the web page…",
+  "status.agent.sharedComputerWaiting": "Waiting for {computer}. If it asks, allow the action there.",
   "status.agent.memoriesSearching": "Searching its memories…",
   "status.agent.chatsSearching": "Searching its past chats…",
   "status.agent.memoriesSearched": {
@@ -328,6 +335,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.vaultAdded": "Saved to Vault: {name}",
   "status.agent.vaultUpdated": "Changed in Vault: {name}",
   "status.agent.vaultDeleted": "Deleted from Vault: {name}",
+  "status.agent.vaultPasswordNotSaved": "Password not saved to Vault: {name}",
   "status.agent.vaultSave": "Save to Vault",
   "status.agent.apiKeyScope.label": "Save for",
   "status.agent.apiKeyScope.vault": "All agents (Vault)",

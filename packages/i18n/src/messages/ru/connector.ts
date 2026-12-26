@@ -91,6 +91,9 @@ export const messages = {
   "connector.dangerZone": "Опасные действия",
   "connector.statusUnknown": "Неизвестно",
   "connector.readFailed": "OpenBot не удалось прочитать состояние этого подключения.",
+  "connector.statusReconnecting": "Переподключение",
+  "connector.summaryReconnecting": "OpenBot снова подключается к {app}",
+  "connector.helpReconnecting": "OpenBot сам снова подключается к {app}. До этого он не отвечает там на сообщения.",
   "connector.slack.title": "Slack",
   "connector.slack.description":
     "Люди упоминают @OpenBot в Slack или пишут ему личные сообщения. Slack Orchestrator спрашивает нужного агента и отвечает.",
@@ -403,7 +406,6 @@ export const messages = {
     "Привяжите номер WhatsApp к этому серверу. Оркестратор WhatsApp спрашивает нужного агента и отвечает.",
   "connector.whatsapp.statusConnected": "Подключено",
   "connector.whatsapp.statusAttention": "Требует внимания",
-  "connector.whatsapp.statusReconnecting": "Переподключение",
   "connector.whatsapp.summaryConnected": {
     one: "{count} номер · отвечает Оркестратор WhatsApp",
     few: "{count} номера · отвечает Оркестратор WhatsApp",
@@ -416,7 +418,6 @@ export const messages = {
     many: "{count} номеров · пока никто не отвечает",
     other: "{count} номера · пока никто не отвечает",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot снова подключается к WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} номер требует внимания",
     few: "{count} номера требуют внимания",
@@ -466,7 +467,7 @@ export const messages = {
     "Писать могут только вы в чате «Сообщение себе» и люди, которым вы разрешили. Другие люди не получают ответа. Если выключено, OpenBot отвечает незнакомым людям кодом.",
   "connector.whatsapp.workingMessage": "Сообщение «Уже работаю…»",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot отправляет его, пока агент работает, а затем заменяет ответом. Запрос, который ждёт предыдущий, тоже получает сообщение об ожидании. Эти сообщения получает только чат «Сообщение себе», а не другие чаты и группы. Выключите, чтобы отправлять только ответ.",
+    "OpenBot отправляет его, пока агент работает, а затем заменяет ответом. Запрос, который ждёт предыдущий, тоже получает сообщение об ожидании. Эти сообщения получает только чат «Сообщение себе», а не другие чаты и группы. Если «Личный номер» выключен, личный чат по-прежнему получает ваш собственный текст «Передано коллеге» и короткое сообщение, когда запрос остановлен или завершился без ответа. Выключите, чтобы отправлять только ответ.",
   "connector.whatsapp.statusReactions": "Реакции статуса",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot ставит 👀, когда приходит сообщение, и ✅, когда ответ готов. Выключите, чтобы не отправлять реакции.",

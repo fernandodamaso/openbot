@@ -37,7 +37,7 @@ type Story = StoryObj<typeof meta>;
 export const AgentBlank: Story = {};
 
 export const AgentFilled: Story = {
-  args: { draft: goose, onBack: fn() },
+  args: { draft: goose },
 };
 
 export const AgentEdit: Story = {

@@ -1,17 +1,12 @@
-import { execFile } from "node:child_process";
-import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
+import { createChecks, reportChecks } from "./e2e-checks.ts";
 import type { ListMode, ListProbeRequest, ListProbeResult } from "./extension-sign-in-list-worker";
+import { probeCaller, startProbeWorker } from "./probe-stack.ts";
+import { quote } from "./test-keys.ts";
 
-const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const PROBE_WORKER = join(APP, "scripts", "extension-sign-in-list-worker.ts");
-const MIGRATIONS = join(APP, "migrations");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const OUT = join(ROOT, ".openbot-build", "extension-sign-in-list");
 const USERS = ["legacy", "alice", "bob", "carol", "dave", "erin", "frank", "grace", "hank", "ivan"] as const;
 const FRESH_MS = 60_000;
@@ -19,28 +14,8 @@ const LATER_MS = 10 * 60_000;
 const STORED_MS = 24 * 60 * 60_000;
 const BEFORE_EXPIRY_MS = 20_000;
 const AFTER_EXPIRY_MS = 10_000;
-const RATE_LIMITERS = [
-  "MARKETPLACE_INGRESS_RATE_LIMITER",
-  "MARKETPLACE_MUTATION_RATE_LIMITER",
-  "MARKETPLACE_UPLOAD_RATE_LIMITER",
-  "SITE_REPORT_RATE_LIMITER",
-  "GITHUB_TOKEN_RATE_LIMITER",
-  "LIVE_ACTIVITY_RATE_LIMITER",
-  "FEEDBACK_RATE_LIMITER",
-  "WATCH_TICKET_RATE_LIMITER",
-  "NEAR_RELAY_RATE_LIMITER",
-  "NEAR_CREATE_RATE_LIMITER",
-];
 
-const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  steps.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-  console.log(`${passed ? "ok" : "FAIL"} ${name}${passed ? "" : ` ${JSON.stringify(detail ?? null)}`}`);
-}
-
-function quote(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
-}
+const { checks, check } = createChecks();
 
 function seedSql(): string {
   return USERS.map(
@@ -49,65 +24,24 @@ function seedSql(): string {
   ).join("\n");
 }
 
-async function startProbe(): Promise<Unstable_DevWorker> {
-  const work = join(OUT, "probe");
-  await rm(work, { recursive: true, force: true });
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: "extension-sign-in-list-e2e",
-      main: PROBE_WORKER,
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
-      d1_databases: [
-        {
-          binding: "DB",
-          database_name: "openbot-auth",
-          database_id: "extension-sign-in-list-e2e",
-          migrations_dir: MIGRATIONS,
-        },
-      ],
-      durable_objects: { bindings: [{ name: "ACCOUNT_LIVE", class_name: "MeasuredAccountLive" }] },
-      migrations: [{ tag: "account-live-v1", new_sqlite_classes: ["MeasuredAccountLive"] }],
-      ratelimits: RATE_LIMITERS.map((binding, index) => ({
-        name: binding,
-        namespace_id: String(9_400 + index),
-        simple: { limit: 100_000, period: 60 },
-      })),
-    }),
-  );
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
-  const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth" });
-  const seed = join(work, "seed.sql");
-  await writeFile(seed, seedSql());
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  return unstable_dev(PROBE_WORKER, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
-  });
-}
-
 const transcript: { request: ListProbeRequest; result: ListProbeResult }[] = [];
 let sourceIps = 0;
 
-const worker = await startProbe();
+const worker = await startProbeWorker({
+  work: join(OUT, "probe"),
+  name: "extension-sign-in-list-e2e",
+  main: PROBE_WORKER,
+  seeds: { "openbot-auth": seedSql() },
+  config: {
+    define: undefined,
+    durable_objects: { bindings: [{ name: "ACCOUNT_LIVE", class_name: "MeasuredAccountLive" }] },
+    migrations: [{ tag: "account-live-v1", new_sqlite_classes: ["MeasuredAccountLive"] }],
+  },
+});
+const call = probeCaller<ListProbeRequest, ListProbeResult>(worker, "/__probe");
 
 async function probe(request: ListProbeRequest): Promise<ListProbeResult> {
-  const response = await worker.fetch("http://probe/__probe", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(request),
-  });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`Probe failed with ${response.status}: ${text.slice(0, 2_000)}`);
-  const result: ListProbeResult = JSON.parse(text);
+  const result = await call(request);
   transcript.push({ request, result });
   return result;
 }
@@ -605,10 +539,4 @@ try {
   await worker.stop();
 }
 
-await mkdir(OUT, { recursive: true });
-const passed = steps.every((step) => step.passed);
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, steps, transcript }, null, 2)}\n`);
-console.log(
-  `${passed ? "PASS" : "FAIL"} extension sign-in list (${steps.length} checks), report ${join(OUT, "report.json")}`,
-);
-process.exitCode = passed ? 0 : 1;
+if (!(await reportChecks(OUT, checks, { fields: { transcript } }))) process.exitCode = 1;

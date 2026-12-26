@@ -57,6 +57,10 @@ export const messages = {
     "OpenAI nie mogło uruchomić głosu na żywo. Problem leży po stronie OpenAI. Spróbuj ponownie później.",
   "error.voice.live.refused":
     "OpenAI odmówiło uruchomienia głosu na żywo. Spróbuj ponownie później albo wyłącz głos na żywo w Ustawieniach, aby rozmawiać głosem.",
+  "error.voice.live.signInRefused":
+    "Głos na żywo nie przyjął logowania do Codex. Zaloguj się ponownie do Codex i sprawdź, czy plan ChatGPT obejmuje głos, albo wyłącz głos na żywo w Ustawieniach, aby rozmawiać głosem.",
+  "error.voice.live.limited":
+    "Głos na żywo osiągnął limit. Spróbuj ponownie później albo wyłącz głos na żywo w Ustawieniach, aby rozmawiać głosem.",
   "error.voice.live.off": "Głos na żywo Codex jest wyłączony. Włącz go w Ustawienia → Głos.",
   "error.voice.geminiLive.off": "Głos na żywo Gemini jest wyłączony. Włącz go w Ustawienia → Głos.",
   "error.voice.geminiLive.serverKeyRequired":

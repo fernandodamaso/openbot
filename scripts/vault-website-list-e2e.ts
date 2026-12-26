@@ -6,6 +6,7 @@ import { vaultPrimaryWebsite } from "@openbot/contracts/vault-website";
 import { Effect } from "effect";
 import { VaultService } from "../src/main/vault-service";
 import { VaultStore } from "../src/main/vault-store";
+import { makeResultStep, type ResultStep } from "./e2e-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/vault-website-list-e2e");
 const REVERSING_CIPHER = {
@@ -37,16 +38,8 @@ const WIDER_CSV = [
   `,,login,Single wider,,,0,"https://single.example.ca,https://extra.example.fr",single-user,${SINGLE_PASSWORD},`,
 ].join("\n");
 
-const steps: Array<{ step: string; result: unknown }> = [];
-
-async function step(name: string, run: () => unknown): Promise<void> {
-  try {
-    steps.push({ step: name, result: (await run()) ?? "ok" });
-  } catch (error) {
-    steps.push({ step: name, result: { failed: error instanceof Error ? error.message : String(error) } });
-    throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
+const steps: ResultStep[] = [];
+const step = makeResultStep(steps);
 
 const root = await mkdtemp(join(tmpdir(), "openbot-vault-website-list-"));
 await mkdir(OUT, { recursive: true });

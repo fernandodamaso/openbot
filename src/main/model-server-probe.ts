@@ -8,6 +8,7 @@ import {
   PROVIDER_DETECTION_LIMITS,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { serverAddressHost } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
 import { Clock, Context, Effect, Layer, Schema } from "effect";
 import { readLimitedBody } from "../backend/limited-body";
@@ -21,14 +22,6 @@ interface ModelServerTarget {
   baseUrl: string;
   apiKey: string | null;
   headers: readonly CustomProviderHeader[];
-}
-
-function hostOf(baseUrl: string): string {
-  try {
-    return new URL(baseUrl).host;
-  } catch {
-    return "?";
-  }
 }
 
 function endpointUrl(baseUrl: string, path: "models" | "chat/completions"): URL {
@@ -83,7 +76,7 @@ export const probeModels = Effect.fn("ModelServerProbe.probe")(function* (
   timeoutMs: number,
   wanted?: ReadonlySet<string>,
 ): Effect.fn.Return<DetectedModel[], ProbeError> {
-  const host = hostOf(target.baseUrl);
+  const host = serverAddressHost(target.baseUrl);
   const url = yield* Effect.try({
     try: () => endpointUrl(target.baseUrl, "models"),
     catch: () => new ModelServerRejected({ message: sourceText("error.provider.baseUrlInvalid") }),

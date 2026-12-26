@@ -1,9 +1,9 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { type WebContents, webContents } from "electron";
+import type { WebContents } from "electron";
 import type { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
-import { waitForPresentedFrame } from "./browser-smoke-frames";
+import { presentedContentsAt, secretCall } from "./browser-secret-fixture";
+import { writeJsonReport } from "./electron-fixture";
 
 const PASSWORD = "fixture-hidden-code-password-6120";
 const CODE = "604213";
@@ -66,8 +66,7 @@ export async function runHiddenCodeFieldScenario(browser: BrowserHost, origin: s
     Object.keys(LAYOUTS).map(async (layout) => [layout, await signIn(layout)] as const),
   );
   const report = { layouts: Object.fromEntries(layouts), pages: await runOtherPages(browser, origin) };
-  await mkdir(".openbot-build", { recursive: true });
-  await writeFile(".openbot-build/browser-hidden-code-field.json", JSON.stringify(report, null, 2));
+  await writeJsonReport(".openbot-build/browser-hidden-code-field.json", report);
   if ([...Object.values(report.layouts), report.pages].some((checks) => Object.values(checks).includes(false)))
     throw new Error(`A hidden code field was not handled: ${JSON.stringify(report)}`);
 }
@@ -153,9 +152,7 @@ type Page = ReturnType<typeof pageDriver>;
 async function withPage<T>(browser: BrowserHost, url: string, run: (page: Page) => Promise<T>): Promise<T> {
   const tab = await runCauseEffect(browser.open(url, "secret-thread", "secret-agent"));
   try {
-    const contents = webContents.getAllWebContents().find((item) => item.getURL() === url);
-    if (!contents) throw new Error(`Missing hidden code fixture ${url}.`);
-    await waitForPresentedFrame(contents);
+    const contents = await presentedContentsAt(url);
     return await run(pageDriver(browser, tab.id, contents));
   } finally {
     await runCauseEffect(browser.close(tab.id));
@@ -163,15 +160,8 @@ async function withPage<T>(browser: BrowserHost, url: string, run: (page: Page) 
 }
 
 function pageDriver(browser: BrowserHost, tabId: string, contents: WebContents) {
-  const params = (tool: string, args: FixtureArguments): DynamicToolCallParams => ({
-    namespace: "openbot_browser",
-    tool,
-    threadId: "secret-thread",
-    ownerAgentId: "secret-agent",
-    turnId: "secret-turn",
-    callId: `hidden-code-${crypto.randomUUID()}`,
-    arguments: { tabId, ...args },
-  });
+  const params = (tool: string, args: FixtureArguments): DynamicToolCallParams =>
+    secretCall(tool, `hidden-code-${crypto.randomUUID()}`, { tabId, ...args });
   const prepare = (method: string, target: FixtureTarget, submitTarget: FixtureTarget) =>
     runCauseEffect(
       browser.prepareSecret(params("submit_secret", { method, targets: [target], submission: "click", submitTarget })),

@@ -286,26 +286,16 @@ function BusinessField(props: {
   value: string;
   autocomplete: string;
   class?: string | undefined;
-  disabled: boolean | undefined;
   onChange: (value: string) => void;
 }) {
   return (
     <Field label={props.label} class={props.class}>
-      <Input
-        value={props.value}
-        autocomplete={props.autocomplete}
-        disabled={props.disabled}
-        onValueChange={props.onChange}
-      />
+      <Input value={props.value} autocomplete={props.autocomplete} onValueChange={props.onChange} />
     </Field>
   );
 }
 
-function BusinessFields(props: {
-  value: BillingDetailsDraft;
-  onChange: (value: BillingDetailsDraft) => void;
-  disabled?: boolean | undefined;
-}) {
+function BusinessFields(props: { value: BillingDetailsDraft; onChange: (value: BillingDetailsDraft) => void }) {
   const { t } = useText();
   const address = () => props.value.address ?? EMPTY_ADDRESS;
   const companyName = () => props.value.companyName ?? "";
@@ -318,7 +308,6 @@ function BusinessFields(props: {
         value={companyName()}
         autocomplete="organization"
         class="billing-details-wide"
-        disabled={props.disabled}
         onChange={(name) => props.onChange({ ...props.value, companyName: name })}
       />
       <BusinessField
@@ -326,7 +315,6 @@ function BusinessFields(props: {
         value={address().line1}
         autocomplete="address-line1"
         class="billing-details-wide"
-        disabled={props.disabled}
         onChange={(value) => setAddress("line1", value)}
       />
       <BusinessField
@@ -334,21 +322,18 @@ function BusinessFields(props: {
         value={address().line2}
         autocomplete="address-line2"
         class="billing-details-wide"
-        disabled={props.disabled}
         onChange={(value) => setAddress("line2", value)}
       />
       <BusinessField
         label={t("billing.details.postalCode")}
         value={address().postalCode}
         autocomplete="postal-code"
-        disabled={props.disabled}
         onChange={(value) => setAddress("postalCode", value)}
       />
       <BusinessField
         label={t("billing.details.city")}
         value={address().city}
         autocomplete="address-level2"
-        disabled={props.disabled}
         onChange={(value) => setAddress("city", value)}
       />
     </>

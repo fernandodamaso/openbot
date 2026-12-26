@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentEvent, AgentRuntimeSnapshot, AgentSummary, ConversationMessage } from "@openbot/contracts/ipc";
+import type { AgentEvent, AgentSummary, ConversationMessage } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_PROTOCOL_V1_WEBSOCKET } from "@openbot/contracts/team-protocol";
@@ -12,9 +12,16 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { setPerfProbeSink } from "../src/backend/perf-probe-hooks";
-import type { TeamApiAgents, TeamApiBrowser, TeamApiMailbox } from "../src/main/team-api/dependencies";
+import type { TeamApiAgents } from "../src/main/team-api/dependencies";
 import { TeamApiServer } from "../src/main/team-api-server";
 import { TeamStore } from "../src/main/team-store";
+import {
+  countPerfProbes,
+  eventAgents,
+  eventBrowser,
+  eventMailbox,
+  waitForEvent,
+} from "./provider-fakes/team-api-events";
 
 const APP_VERSION = "0.43.0";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/team-api-broadcast-bench");
@@ -23,7 +30,6 @@ const THREAD_ID = "thread-bench";
 const TURN_ID = "turn-bench";
 const MESSAGE_ID = "message-bench";
 const SEATS = 3;
-const SOCKET_DEADLINE_MS = 60_000;
 const DELTA_WORDS = ["The ", "host ", "streams ", "one ", "reply ", "to ", "each ", "joined ", "client. "];
 
 type Scope = "chat" | "status";
@@ -46,7 +52,6 @@ interface RunResult {
   clients: number;
   sessions: number;
   scope: Scope;
-  includeConversations: boolean;
   events: number;
   deltas: number;
   snapshots: number;
@@ -55,7 +60,6 @@ interface RunResult {
     stringifyBytes: number;
     stringifyPerEvent: number;
     runtimeSnapshots: number;
-    runtimeSnapshotsPerTurn: number;
     listAgentsCalls: number;
     probes: Record<string, number>;
   };
@@ -68,15 +72,9 @@ interface RunResult {
   process: { wallMs: number; cpuUserMs: number; cpuSystemMs: number };
 }
 
-function unused(name: string): () => never {
-  return () => {
-    throw new Error(`${name} is not used by the Team API broadcast bench.`);
-  };
-}
-
 function parseList(value: string, flag: string): number[] {
   const values = value.split(",").map((part) => Number(part.trim()));
-  if (values.length === 0 || values.some((count) => !Number.isInteger(count) || count < 1)) {
+  if (values.some((count) => !Number.isInteger(count) || count < 1)) {
     throw new Error(`${flag} must be a list of positive integers.`);
   }
   return values;
@@ -108,7 +106,7 @@ function parseOptions(argv: readonly string[]): Options {
     else if (flag === "--snapshot-every") options.snapshotEvery = parseList(value, flag)[0] ?? options.snapshotEvery;
     else if (flag === "--scopes") {
       const scopes = value.split(",").map((part) => part.trim());
-      if (scopes.length === 0 || scopes.some((scope) => scope !== "chat" && scope !== "status")) {
+      if (scopes.some((scope) => scope !== "chat" && scope !== "status")) {
         throw new Error("--scopes must be a list of chat and status.");
       }
       options.scopes = scopes.filter((scope): scope is Scope => scope === "chat" || scope === "status");
@@ -141,20 +139,6 @@ function benchAgent(): AgentSummary {
     avatarSeed: AGENT_ID,
     avatarHue: null,
     avatarUrl: null,
-  };
-}
-
-function runtimeSnapshot(): AgentRuntimeSnapshot {
-  return {
-    agents: [],
-    activeTurns: [{ agentId: AGENT_ID, threadId: THREAD_ID, turnId: TURN_ID }],
-    work: [],
-    latestMessages: [],
-    attentionComplete: true,
-    pendingPrompts: [],
-    pendingApprovals: [],
-    pendingBrowserTakeovers: [],
-    failedTurns: [],
   };
 }
 
@@ -195,7 +179,7 @@ function replayEvents(deltas: number, snapshotEvery: number): AgentEvent[] {
       createdAt,
       revision,
     });
-    if (snapshotEvery > 0 && (index + 1) % snapshotEvery === 0) events.push(snapshot("streaming", TURN_ID));
+    if ((index + 1) % snapshotEvery === 0) events.push(snapshot("streaming", TURN_ID));
   }
   revision += 1;
   events.push(snapshot("completed", null));
@@ -222,22 +206,6 @@ function messageType(data: string): string {
   } catch {
     return "unparsed";
   }
-}
-
-function waitFor(client: BenchClient, ready: () => boolean, what: string): Promise<void> {
-  return new Promise((resolveReady, reject) => {
-    if (ready()) return resolveReady();
-    const timer = setTimeout(() => {
-      client.wake = null;
-      reject(new Error(`A client did not get ${what} in ${SOCKET_DEADLINE_MS} ms.`));
-    }, SOCKET_DEADLINE_MS);
-    client.wake = () => {
-      if (!ready()) return;
-      clearTimeout(timer);
-      client.wake = null;
-      resolveReady();
-    };
-  });
 }
 
 async function openClient(port: number, token: string, includeConversations: boolean): Promise<BenchClient> {
@@ -278,9 +246,9 @@ async function openClient(port: number, token: string, includeConversations: boo
   socket.send(
     JSON.stringify({ type: "agent-event-scope", includeConversations, capabilities: [...TEAM_CURRENT_CAPABILITIES] }),
   );
-  await waitFor(client, () => client.runtimeSnapshotsSeen >= 1, "the first runtime snapshot");
+  await waitForEvent(client, () => client.runtimeSnapshotsSeen >= 1, "the first runtime snapshot");
   socket.send(JSON.stringify({ type: "runtime-snapshot-request" }));
-  await waitFor(client, () => client.runtimeSnapshotsSeen >= 2, "the requested runtime snapshot");
+  await waitForEvent(client, () => client.runtimeSnapshotsSeen >= 2, "the requested runtime snapshot");
   return client;
 }
 
@@ -296,177 +264,23 @@ const options = parseOptions(process.argv.slice(2));
 mkdirSync(OUT, { recursive: true });
 const root = mkdtempSync(join(tmpdir(), "openbot-team-api-broadcast-bench-"));
 const logged: string[] = [];
-const agentEventListeners = new Set<(event: AgentEvent, memberId?: string) => void>();
 const counters = { runtimeSnapshots: 0, listAgents: 0 };
 const agents = [benchAgent()];
 
-const fakeAgents: TeamApiAgents = {
-  on: (_event, listener) => {
-    agentEventListeners.add(listener);
-  },
-  off: (_event, listener) => {
-    agentEventListeners.delete(listener);
-  },
-  preferredProvider: () => "codex",
-  newAgentProvider: () => "codex",
-  getStatus: unused("getStatus"),
+const { agents: idleAgents, emit } = eventAgents([{ agentId: AGENT_ID, threadId: THREAD_ID, turnId: TURN_ID }]);
+const countedAgents: TeamApiAgents = {
+  ...idleAgents,
   getRuntimeSnapshot: () => {
     counters.runtimeSnapshots += 1;
-    return runtimeSnapshot();
+    return idleAgents.getRuntimeSnapshot();
   },
-  getUsage: unused("getUsage"),
-  refreshUsage: unused("refreshUsage"),
-  getAnalytics: unused("getAnalytics"),
-  getHostAnalytics: unused("getHostAnalytics"),
-  getMemberMessageStats: unused("getMemberMessageStats"),
-  getServerRecap: unused("getServerRecap"),
-  listModels: unused("listModels"),
   listAgents: () => {
     counters.listAgents += 1;
     return agents;
   },
-  sidebarChatIds: unused("sidebarChatIds"),
-  listConversationReads: unused("listConversationReads"),
-  generateProfile: unused("generateProfile"),
-  askSideQuestion: unused("askSideQuestion"),
-  saveSkillSuggestion: unused("saveSkillSuggestion"),
-  withdrawFeedback: unused("withdrawFeedback"),
-  saveProfile: unused("saveProfile"),
-  createAgent: unused("createAgent"),
-  committedAgentDuplication: unused("committedAgentDuplication"),
-  duplicateAgent: unused("duplicateAgent"),
-  commitAgentDuplication: unused("commitAgentDuplication"),
-  updateAgent: unused("updateAgent"),
-  deleteAgent: unused("deleteAgent"),
-  getMemorySelection: unused("getMemorySelection"),
-  setMemoryInclusion: unused("setMemoryInclusion"),
-  listMemories: unused("listMemories"),
-  createMemory: unused("createMemory"),
-  updateMemory: unused("updateMemory"),
-  deleteMemory: unused("deleteMemory"),
-  clearMemories: unused("clearMemories"),
-  listArchivedMemories: unused("listArchivedMemories"),
-  archiveMemory: unused("archiveMemory"),
-  restoreMemory: unused("restoreMemory"),
-  listRoutines: unused("listRoutines"),
-  listRoutineModels: unused("listRoutineModels"),
-  mainChatRoutineIds: unused("mainChatRoutineIds"),
-  setRoutineModel: unused("setRoutineModel"),
-  createRoutine: unused("createRoutine"),
-  updateRoutine: unused("updateRoutine"),
-  deleteRoutine: unused("deleteRoutine"),
-  testRoutine: unused("testRoutine"),
-  listRoutineRuns: unused("listRoutineRuns"),
-  listChannelMemories: unused("listChannelMemories"),
-  createChannelMemory: unused("createChannelMemory"),
-  updateChannelMemory: unused("updateChannelMemory"),
-  deleteChannelMemory: unused("deleteChannelMemory"),
-  clearChannelMemories: unused("clearChannelMemories"),
-  listChannelRoutines: unused("listChannelRoutines"),
-  createChannelRoutine: unused("createChannelRoutine"),
-  updateChannelRoutine: unused("updateChannelRoutine"),
-  deleteChannelRoutine: unused("deleteChannelRoutine"),
-  testChannelRoutine: unused("testChannelRoutine"),
-  listChannelRoutineRuns: unused("listChannelRoutineRuns"),
-  setAvatar: unused("setAvatar"),
-  resolveAvatar: unused("resolveAvatar"),
-  readConversation: unused("readConversation"),
-  readConversationFor: unused("readConversationFor"),
-  readConversationMetadataFor: unused("readConversationMetadataFor"),
-  readConversationPageFor: unused("readConversationPageFor"),
-  searchConversationMessages: unused("searchConversationMessages"),
-  searchConversationFiles: unused("searchConversationFiles"),
-  markConversationRead: unused("markConversationRead"),
-  markConversationUnread: unused("markConversationUnread"),
-  prepareImportedAttachments: unused("prepareImportedAttachments"),
-  discardDraftAttachment: unused("discardDraftAttachment"),
-  resolveSharedFile: unused("resolveSharedFile"),
-  resolveWorkspaceFile: unused("resolveWorkspaceFile"),
-  resolveLocalWorkspaceFile: unused("resolveLocalWorkspaceFile"),
-  listWorkspaceDirectory: unused("listWorkspaceDirectory"),
-  findWorkspacePath: unused("findWorkspacePath"),
-  sendMessage: unused("sendMessage"),
-  listQueue: unused("listQueue"),
-  queuedDeliveryPositions: unused("queuedDeliveryPositions"),
-  listActiveQueues: unused("listActiveQueues"),
-  acknowledgeFailedTurn: unused("acknowledgeFailedTurn"),
-  setMessageReaction: unused("setMessageReaction"),
-  deleteConversationMessage: unused("deleteConversationMessage"),
-  listPinnedMessages: unused("listPinnedMessages"),
-  setMessagePinned: unused("setMessagePinned"),
-  cancelQueuedMessage: unused("cancelQueuedMessage"),
-  listWaits: unused("listWaits"),
-  cancelWait: unused("cancelWait"),
-  steerQueuedMessage: unused("steerQueuedMessage"),
-  updateQueuedMessage: unused("updateQueuedMessage"),
-  editQueuedMessage: unused("editQueuedMessage"),
-  reorderQueue: unused("reorderQueue"),
-  interrupt: unused("interrupt"),
-  retryTurn: unused("retryTurn"),
-  stopBackgroundWork: unused("stopBackgroundWork"),
-  clearAgentContext: unused("clearAgentContext"),
-  deleteAgentHistory: unused("deleteAgentHistory"),
-  clearChannelContext: unused("clearChannelContext"),
-  compactChannelContext: unused("compactChannelContext"),
-  channelCompactAvailable: unused("channelCompactAvailable"),
-  deleteChannelHistory: unused("deleteChannelHistory"),
-  compactAgentContext: unused("compactAgentContext"),
-  compactTaskContext: unused("compactTaskContext"),
-  agentIdForRequest: unused("agentIdForRequest"),
-  pendingApproval: unused("pendingApproval"),
-  pendingMediaApproval: unused("pendingMediaApproval"),
-  pendingCreditsHold: unused("pendingCreditsHold"),
-  pendingPrompts: unused("pendingPrompts"),
-  attentionQueue: unused("attentionQueue"),
-  respondToPrompt: unused("respondToPrompt"),
-  respondToApproval: unused("respondToApproval"),
-  respondToMediaApproval: unused("respondToMediaApproval"),
-  respondToCreditsHold: unused("respondToCreditsHold"),
-  respondToBrowserSecret: unused("respondToBrowserSecret"),
-  respondToBrowserTakeover: unused("respondToBrowserTakeover"),
 };
 
-const browser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: unused("getControlState"),
-  open: unused("open"),
-  activate: unused("activate"),
-  navigate: unused("navigate"),
-  reload: unused("reload"),
-  stop: unused("stop"),
-  clearSiteData: unused("clearSiteData"),
-  answerPermission: unused("answerPermission"),
-  takeUserControl: unused("takeUserControl"),
-  releaseUserControl: unused("releaseUserControl"),
-  startTeach: unused("startTeach"),
-  stopTeach: unused("stopTeach"),
-  releaseUserControlHeldBy: () => undefined,
-  releaseUserControlRefused: () => undefined,
-  close: unused("close"),
-  capturePreview: unused("capturePreview"),
-  setVisible: unused("setVisible"),
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused("loadUrl"),
-  isPrivate: () => false,
-  startView: unused("startView"),
-  dispatchViewInput: unused("dispatchViewInput"),
-  copyViewSelection: unused("copyViewSelection"),
-  answerViewDialog: unused("answerViewDialog"),
-  answerViewFileChooser: unused("answerViewFileChooser"),
-  importSignIn: unused("importSignIn"),
-  answerHttpSignIn: unused("answerHttpSignIn"),
-  changeElementNotes: unused("changeElementNotes"),
-  takeElementNotes: unused("takeElementNotes"),
-};
-
-const mailbox: TeamApiMailbox = { resolveAttachment: () => Effect.succeed(null) };
-
-const probes = new Map<string, number>();
-setPerfProbeSink({
-  count: (key, amount) => probes.set(key, (probes.get(key) ?? 0) + amount),
-  time: () => undefined,
-  ipcSend: () => undefined,
-});
+const probes = countPerfProbes();
 
 const nativeStringify = JSON.stringify;
 const stringifyCount = { calls: 0, bytes: 0 };
@@ -527,7 +341,7 @@ async function run(port: number, tokens: readonly string[], clientCount: number,
     useStringify(countingStringify);
     try {
       for (const event of events) {
-        for (const listener of agentEventListeners) listener(event);
+        emit(event);
         await new Promise<void>((resolveTick) => setImmediate(resolveTick));
       }
     } finally {
@@ -539,7 +353,7 @@ async function run(port: number, tokens: readonly string[], clientCount: number,
     const hostProbes = Object.fromEntries([...probes].sort(([left], [right]) => left.localeCompare(right)));
     await Promise.all(
       clients.map((client) =>
-        waitFor(
+        waitForEvent(
           client,
           () => client.turnCompleted && (includeConversations || client.completionSnapshot),
           includeConversations ? "turn-completed" : "turn-completed and its runtime snapshot",
@@ -560,7 +374,6 @@ async function run(port: number, tokens: readonly string[], clientCount: number,
       clients: clientCount,
       sessions: Math.min(clientCount, tokens.length),
       scope,
-      includeConversations,
       events: events.length,
       deltas: options.deltas,
       snapshots,
@@ -569,7 +382,6 @@ async function run(port: number, tokens: readonly string[], clientCount: number,
         stringifyBytes: hostStringify.bytes,
         stringifyPerEvent: Math.round((hostStringify.calls / events.length) * 100) / 100,
         runtimeSnapshots: hostRuntimeSnapshots,
-        runtimeSnapshotsPerTurn: hostRuntimeSnapshots,
         listAgentsCalls: hostListAgents,
         probes: hostProbes,
       },
@@ -591,7 +403,7 @@ function budgetValues(result: RunResult): Record<string, number> {
     [`${prefix}.stringifyCalls`]: result.host.stringifyCalls,
     [`${prefix}.stringifyPerEvent`]: result.host.stringifyPerEvent,
     [`${prefix}.stringifyBytes`]: result.host.stringifyBytes,
-    [`${prefix}.runtimeSnapshotsPerTurn`]: result.host.runtimeSnapshotsPerTurn,
+    [`${prefix}.runtimeSnapshotsPerTurn`]: result.host.runtimeSnapshots,
     [`${prefix}.listAgentsCalls`]: result.host.listAgentsCalls,
     [`${prefix}.messagesPerClient`]: result.perClient.messages.max,
     [`${prefix}.bytesPerClient`]: result.perClient.bytes.max,
@@ -604,9 +416,9 @@ try {
   server = new TeamApiServer({
     appVersion: APP_VERSION,
     store,
-    agents: fakeAgents,
-    mailbox,
-    browser,
+    agents: countedAgents,
+    mailbox: eventMailbox,
+    browser: eventBrowser,
     logger: createOpenBotLogger("team-api-broadcast-bench", (line) => logged.push(line)),
   });
   const port = await Effect.runPromise(server.start());

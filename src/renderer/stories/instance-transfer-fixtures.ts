@@ -25,7 +25,7 @@ export const INSTANCE_TRANSFER_SUMMARY: InstanceTransferSummary = {
       routineCount: 2,
       memoryCount: 38,
       fileCount: 312,
-      fileBytes: Math.round(184 * MB),
+      fileBytes: 184 * MB,
     }),
     transferAgent("inbox", "Inbox Triage", "Email assistant", {
       skillCount: 1,
@@ -46,14 +46,14 @@ export const INSTANCE_TRANSFER_SUMMARY: InstanceTransferSummary = {
       routineCount: 4,
       memoryCount: 50,
       fileCount: 96,
-      fileBytes: Math.round(22 * MB),
+      fileBytes: 22 * MB,
     }),
     transferAgent("devops", "DevOps", "Watches deploys and CI", {
       skillCount: 5,
       routineCount: 6,
       memoryCount: 29,
       fileCount: 640,
-      fileBytes: Math.round(71 * MB),
+      fileBytes: 71 * MB,
     }),
   ],
 };

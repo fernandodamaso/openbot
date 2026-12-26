@@ -239,7 +239,8 @@ error. A failure before replacement uses `aborted`: the old bundle stays in plac
 can still start it manually. If shutdown was partial, the host verifies the unchanged installed
 bundle and records its version in `aborted`. Aqua agents can then restart stopped tenants after
 their own signature/version check. If verification fails, the version is null and no automatic
-restart occurs. A network failure cannot prevent core app use. A failed or interrupted installation
+restart occurs. The host keeps `aborted` for one hour, then goes back to `idle` and checks for a release
+again. A network failure cannot prevent core app use. A failed or interrupted installation
 blocks automatic relaunch and further installation.
 Stop the system job, inspect application-only staging and the installed signature/version, and
 resolve the error. After all tenants are stopped and the bundle is verified, an administrator can

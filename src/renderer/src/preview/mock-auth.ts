@@ -271,7 +271,6 @@ export function createMockAuth(options: MockAuthOptions, { emit }: MockRuntime) 
 
   return {
     auth,
-    emitAuthState,
     dispose: () => authListeners.clear(),
   };
 }

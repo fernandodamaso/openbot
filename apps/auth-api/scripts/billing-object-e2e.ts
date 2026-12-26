@@ -1,10 +1,18 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Option, Schema } from "effect";
 import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
-import { freePort } from "./local-ports";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { objectProbeSource } from "./probe-sources";
+import { request, requestEmailCode, verifyEmailCode } from "./truth-probe-client";
+import {
+  buildWorker,
+  type DevWorker,
+  offlineWorkerVars,
+  run,
+  startDevWorker,
+  stopDevWorker,
+} from "./wrangler-dev-harness";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "billing-object");
@@ -14,31 +22,16 @@ const HOST_ID = "billing-object-host";
 const MINUTE_CRON = "*/1 * * * *";
 const SEED_TENTHS = 5000;
 const STATE_WAIT_MS = 10_000;
+const QUIET_ENV = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
 
 const PROBE_SOURCE = `import worker, { AccountLive } from "./index.js";
 export * from "./index.js";
 
 const emptyCounts = () => ({ d1Reads: 0, d1Writes: 0, walletReads: 0, objectCalls: {}, objectErrors: [] });
 let counts = emptyCounts();
-const pending = new Set();
-const statements = new WeakMap();
-const cursors = new Map();
-const down = new Set();
-let depth = 0;
-let patched = false;
-const directFetch = globalThis.fetch;
-globalThis.fetch = (input, init) => {
-  const url = new URL(input instanceof Request ? input.url : String(input));
-  if (url.hostname === "127.0.0.1" || url.hostname === "localhost") return directFetch(input, init);
-  return Promise.resolve(Response.json({ error: { code: "blocked", message: "blocked" } }, { status: 503 }));
-};
-
-function track(value) {
-  if (!value || typeof value.then !== "function") return value;
-  const settled = Promise.resolve(value).then(() => undefined, () => undefined);
-  pending.add(settled);
-  settled.then(() => pending.delete(settled));
-  return value;
+${objectProbeSource({ methods: "billingCopy", tables: "billing_copy", settlePauseMs: 20 })}
+function countObjectCall(property) {
+  counts.objectCalls[property] = (counts.objectCalls[property] ?? 0) + 1;
 }
 
 function countStatement(statement) {
@@ -48,116 +41,19 @@ function countStatement(statement) {
   else counts.d1Writes += 1;
 }
 
-function guarded(original, before) {
-  return function (...args) {
-    if (depth > 0) return original.apply(this, args);
-    before(this, args);
-    depth += 1;
-    try {
-      return track(original.apply(this, args));
-    } finally {
-      depth -= 1;
-    }
-  };
-}
-
-function trackedStub(stub) {
-  return new Proxy(stub, {
-    get(target, property) {
-      const value = target[property];
-      if (typeof value !== "function" || typeof property !== "string" || !property.startsWith("billingCopy")) return value;
-      return (...args) => {
-        counts.objectCalls[property] = (counts.objectCalls[property] ?? 0) + 1;
-        const result = target[property](...args);
-        Promise.resolve(result).catch((error) => counts.objectErrors.push(property + ": " + String(error)));
-        return track(result);
-      };
-    },
-  });
-}
-
-function patch(env) {
-  if (patched) return;
-  patched = true;
-  const database = env.DB;
-  const databaseProto = Object.getPrototypeOf(database);
-  const sessionProto = Object.getPrototypeOf(database.withSession("first-unconstrained"));
-  const statementProto = Object.getPrototypeOf(database.prepare("SELECT 1"));
-  for (const proto of [databaseProto, sessionProto]) {
-    const prepare = proto.prepare;
-    proto.prepare = function (sql) {
-      const statement = prepare.call(this, sql);
-      statements.set(statement, sql);
-      return statement;
-    };
-    proto.batch = guarded(proto.batch, (_, [list]) => {
-      for (const statement of list) countStatement(statement);
-    });
-  }
-  const bind = statementProto.bind;
-  statementProto.bind = function (...values) {
-    const bound = bind.apply(this, values);
-    statements.set(bound, statements.get(this));
-    return bound;
-  };
-  for (const method of ["first", "all", "run", "raw"]) {
-    statementProto[method] = guarded(statementProto[method], (self) => countStatement(self));
-  }
-  const namespaceProto = Object.getPrototypeOf(env.ACCOUNT_LIVE);
-  const get = namespaceProto.get;
-  namespaceProto.get = function (...args) {
-    return trackedStub(get.apply(this, args));
-  };
-}
-
-async function settle() {
-  let quiet = 0;
-  const deadline = Date.now() + 6000;
-  while (quiet < 3) {
-    if (pending.size > 0 && Date.now() < deadline) {
-      quiet = 0;
-      await Promise.race([Promise.all([...pending]), new Promise((done) => setTimeout(done, 100))]);
-      continue;
-    }
-    pending.clear();
-    quiet += 1;
-    await new Promise((done) => setTimeout(done, 20));
-  }
-}
-
-export class ProbeAccountLive extends AccountLive {
-  constructor(ctx, env) {
-    const sql = ctx.storage.sql;
-    const exec = sql.exec.bind(sql);
-    const key = ctx.id.toString();
-    const opened = cursors.get(key) ?? [];
-    cursors.set(key, opened);
-    sql.exec = (query, ...bindings) => {
-      const cursor = exec(query, ...bindings);
-      if (query.includes("billing_copy")) opened.push(cursor);
-      return cursor;
-    };
-    super(ctx, env);
-    this.probeKey = key;
-    this.probeExec = exec;
-  }
-
-  #stopped() {
-    if (down.has(this.probeKey)) throw new Error("The probe stops this object.");
-  }
-
+export class ProbeAccountLive extends MeasuredAccountLive {
   billingCopySync(snapshot) {
-    this.#stopped();
+    this.probeStopped();
     return super.billingCopySync(snapshot);
   }
 
   billingCopyRead(input) {
-    this.#stopped();
+    this.probeStopped();
     return super.billingCopyRead(input);
   }
 
   billingCopyStale(at) {
-    this.#stopped();
+    this.probeStopped();
     return super.billingCopyStale(at);
   }
 
@@ -168,17 +64,7 @@ export class ProbeAccountLive extends AccountLive {
           "SELECT balance_tenths, welcome_tenths, expiring_tenths, expiring_at, welcome_issued, read_at, stale_at FROM billing_copy WHERE slot = 1",
         ).toArray()[0] ?? null)
       : null;
-    const rowsWritten = (cursors.get(this.probeKey) ?? []).reduce((sum, cursor) => sum + cursor.rowsWritten, 0);
-    return { copy, rowsWritten };
-  }
-
-  probeDown(on) {
-    if (on) down.add(this.probeKey);
-    else down.delete(this.probeKey);
-  }
-
-  probeInject(query, values) {
-    this.probeExec(query, ...values);
+    return { copy, rowsWritten: this.probeRowsWritten() };
   }
 }
 
@@ -208,9 +94,6 @@ async function ageAnswer(key, ms) {
   return true;
 }
 
-function objectOf(env, userId) {
-  return env.ACCOUNT_LIVE.get(env.ACCOUNT_LIVE.idFromName(userId));
-}
 
 export default {
   ...worker,
@@ -260,14 +143,11 @@ function stageVars(stage: Stage): Record<string, string> {
   return { BILLING_D1_MODE: "off", BILLING_OBJECT_MODE: stage, BILLING_OBJECT_COMPARE_SAMPLE: "1" };
 }
 
-interface Worker {
-  process: ChildProcess;
-  origin: string;
+interface Worker extends DevWorker {
   config: string;
   state: string;
   app: string;
   stage: Stage;
-  output: () => string;
 }
 
 type Json = Schema.Json;
@@ -294,11 +174,6 @@ type ObjectState = typeof ObjectStateSchema.Type;
 const decodeSettle = Schema.decodeUnknownSync(Schema.fromJsonString(SettleSchema));
 const decodeObjectState = Schema.decodeUnknownSync(Schema.fromJsonString(ObjectStateSchema));
 const decodeFound = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ found: Schema.Boolean })));
-const decodeEmailStarted = Schema.decodeUnknownSync(
-  Schema.Struct({ challengeId: Schema.NonEmptyString, developmentCode: Schema.NonEmptyString }),
-);
-const decodeSessionToken = Schema.decodeUnknownSync(Schema.Struct({ sessionToken: Schema.NonEmptyString }));
-const decodeMe = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.NonEmptyString }));
 const decodeCredits = Schema.decodeUnknownOption(Schema.Struct({ balance: Schema.Number }));
 const decodeErrorCode = Schema.decodeUnknownOption(Schema.Struct({ error: Schema.Struct({ code: Schema.String }) }));
 const decodeRows = Schema.decodeUnknownSync(
@@ -310,52 +185,10 @@ const decodeCounters = Schema.decodeUnknownSync(
   Schema.Array(Schema.Struct({ kind: Schema.String, count: Schema.Number })),
 );
 const decodeTenths = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ tenths: Schema.Number })));
-const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json));
-
-async function run(command: string, args: readonly string[], cwd: string): Promise<string> {
-  const child = spawn(command, args, {
-    cwd,
-    env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let output = "";
-  child.stdout.on("data", (chunk) => {
-    output += chunk;
-  });
-  child.stderr.on("data", (chunk) => {
-    output += chunk;
-  });
-  const code = await new Promise<number | null>((done) => child.once("exit", done));
-  if (code !== 0) throw new Error(`${command} ${args.join(" ")} failed:\n${output.slice(-4_000)}`);
-  return output;
-}
 
 async function testVars(): Promise<Record<string, string>> {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  const keyId = "billing-object-1";
   return {
-    AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
-    CF_ACCESS_TEAM_DOMAIN: "",
-    CF_ACCESS_ADMIN_AUD: "",
-    EMAIL_SMTP_HOST: "",
-    EMAIL_SMTP_PORT: "",
-    EMAIL_SMTP_USERNAME: "",
-    EMAIL_SMTP_PASSWORD: "",
-    EMAIL_FROM: "",
-    OPENPANEL_CLIENT_ID: "",
-    OPENPANEL_CLIENT_SECRET: "",
-    STRIPE_SECRET_KEY: "sk_test_billing_object_offline",
-    STRIPE_WEBHOOK_SECRET: "whsec_billing_object_offline",
-    SKILLS_ADMIN_TOKEN: crypto.randomUUID(),
-    SITE_REPORT_HASH_SECRET: crypto.randomUUID(),
-    REMOTE_TICKET_KEY_ID: keyId,
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: keyId, alg: "ES256" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: keyId, alg: "ES256", use: "sig" }] }),
-    REMOTE_AUTH_WEBHOOK_SECRET: crypto.randomUUID(),
-    REMOTE_AUTH_WEBHOOK_URL: "",
-    REMOTE_AUTH_WEBHOOK_URLS: "",
+    ...(await offlineWorkerVars("billing-object-1", "billing_object")),
     SESSION_TRUTH_COMPARE_SAMPLE: "0",
     SESSION_TRUTH_SWEEP_USERS: "0",
     TRUTH_COUNTER_SINK: "",
@@ -388,61 +221,9 @@ async function prepareConfig(app: string, directory: string, stage: Stage, vars:
   return config;
 }
 
-async function startWorker(app: string, config: string, state: string, stage: Stage): Promise<Worker> {
-  const port = await freePort();
-  const inspectorPort = await freePort([port]);
-  const child = spawn(
-    "bunx",
-    [
-      "wrangler",
-      "dev",
-      "--config",
-      config,
-      "--local",
-      "--persist-to",
-      state,
-      "--ip",
-      "127.0.0.1",
-      "--port",
-      String(port),
-      "--inspector-port",
-      String(inspectorPort),
-      "--local-upstream",
-      `127.0.0.1:${port}`,
-      "--show-interactive-dev-session=false",
-      "--log-level",
-      "log",
-    ],
-    { cwd: app, env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  let output = "";
-  child.stdout?.on("data", (chunk) => {
-    output += chunk;
-  });
-  child.stderr?.on("data", (chunk) => {
-    output += chunk;
-  });
-  const origin = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 90_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`wrangler dev stopped:\n${output.slice(-4_000)}`);
-    const ready = await fetch(`${origin}/v1/me`).then(
-      (response) => response.status === 401,
-      () => false,
-    );
-    if (ready) return { process: child, origin, config, state, app, stage, output: () => output };
-    await new Promise((done) => setTimeout(done, 250));
-  }
-  child.kill("SIGTERM");
-  throw new Error(`wrangler dev did not answer:\n${output.slice(-4_000)}`);
-}
-
 async function stopWorker(worker: Worker, label: string): Promise<void> {
   await writeFile(join(OUT, `worker-${label}.log`), worker.output());
-  if (worker.process.exitCode !== null) return;
-  const exited = new Promise((done) => worker.process.once("exit", done));
-  worker.process.kill("SIGTERM");
-  await exited;
+  await stopDevWorker(worker);
 }
 
 function jsonArrayIn(output: string): string {
@@ -490,33 +271,9 @@ async function d1Once(worker: Worker, sql: string): Promise<readonly Record<stri
       sql,
     ],
     worker.app,
+    QUIET_ENV,
   );
   return decodedText("wrangler d1 execute", jsonArrayIn(output), decodeRows).flatMap((entry) => entry.results);
-}
-
-function parsedBody(text: string): Json {
-  if (text === "") return null;
-  try {
-    return decodeJson(text);
-  } catch {
-    return text.slice(0, 200);
-  }
-}
-
-async function request(
-  worker: Worker,
-  path: string,
-  init: { method?: string; token?: string; json?: Json } = {},
-): Promise<{ status: number; body: Json }> {
-  const headers = new Headers();
-  if (init.token) headers.set("Authorization", `Bearer ${init.token}`);
-  if (init.json !== undefined) headers.set("Content-Type", "application/json");
-  const response = await fetch(`${worker.origin}${path}`, {
-    method: init.method ?? "GET",
-    headers,
-    ...(init.json !== undefined ? { body: JSON.stringify(init.json) } : {}),
-  });
-  return { status: response.status, body: parsedBody(await response.text()) };
 }
 
 async function probe(worker: Worker, path: string, body?: Json): Promise<string> {
@@ -594,29 +351,11 @@ function grown(before: Record<string, number>, after: Record<string, number>): R
 
 async function startEmail(worker: Worker, email: string) {
   await d1(worker, "UPDATE email_login_challenges SET created_at = created_at - 120000; DELETE FROM auth_rate_limits");
-  const response = await request(worker, "/v1/auth/email/start", { method: "POST", json: { email } });
-  if (response.status !== 200) throw new Error(`The email sign-in did not start: ${JSON.stringify(response)}`);
-  return decodeEmailStarted(response.body);
+  return await requestEmailCode(worker, email);
 }
 
 async function signIn(worker: Worker, email: string): Promise<{ token: string; userId: string }> {
-  const started = await startEmail(worker, email);
-  const verified = decodeSessionToken(
-    (
-      await request(worker, "/v1/auth/email/verify", {
-        method: "POST",
-        json: { challengeId: started.challengeId, code: started.developmentCode },
-      })
-    ).body,
-  );
-  const me = decodeMe((await request(worker, "/v1/me", { token: verified.sessionToken })).body);
-  return { token: verified.sessionToken, userId: me.id };
-}
-
-interface Check {
-  name: string;
-  passed: boolean;
-  detail?: Json;
+  return await verifyEmailCode(worker, await startEmail(worker, email));
 }
 
 interface Action {
@@ -630,12 +369,8 @@ interface Action {
   objectErrors: readonly string[];
 }
 
-const checks: Check[] = [];
+const { checks, check } = createChecks();
 const actions: Action[] = [];
-
-function check(name: string, passed: boolean, detail?: Json) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
 
 async function measure<A>(
   worker: Worker,
@@ -1048,13 +783,9 @@ async function phaseAgedAnswer(worker: Worker, owner: Owner): Promise<void> {
 }
 
 async function main() {
-  const build = !process.argv.includes("--no-build");
   await mkdir(OUT, { recursive: true });
   const app = join(ROOT, "apps", "auth-api");
-  if (build) await run("bun", ["run", "build"], app);
-  if (!existsSync(join(app, "dist", "server", "wrangler.json"))) {
-    throw new Error("Build the Worker first: bun run api:build, or leave out --no-build.");
-  }
+  await buildWorker(app, QUIET_ENV);
   const probeFile = join(app, "dist", "server", PROBE_MODULE);
   await writeFile(probeFile, PROBE_SOURCE);
   const directory = await mkdtemp(join(OUT, "run-"));
@@ -1071,7 +802,7 @@ async function main() {
       await applyLocalD1Migrations({ config, persistTo: state });
       migrated = true;
     }
-    current = await startWorker(app, config, state, stage);
+    current = { ...(await startDevWorker(app, [config], state)), config, state, app, stage };
     currentLabel = label;
     return current;
   };
@@ -1093,11 +824,7 @@ async function main() {
     await rm(directory, { recursive: true, force: true });
   }
   if (failure !== null) check("the scenario ran to the end", false, failure);
-  const passed = checks.every((entry) => entry.passed);
-  const report = { generatedAt: new Date().toISOString(), passed, checks, actions };
-  const reportPath = join(OUT, "report.json");
-  await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);
-  for (const entry of checks) console.log(`${entry.passed ? "ok" : "FAIL"} ${entry.name}`);
+  const passed = await reportChecks(OUT, checks, { fields: { generatedAt: new Date().toISOString(), actions } });
   console.table(
     actions.map(({ objectCalls, objectErrors, ...entry }) => ({
       ...entry,
@@ -1105,7 +832,6 @@ async function main() {
       objectErrors: objectErrors.length,
     })),
   );
-  console.log(`Report: ${reportPath}`);
   if (!passed) process.exitCode = 1;
 }
 

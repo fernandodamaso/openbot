@@ -2,7 +2,7 @@ import { licensePeriodAmount, licensePlanFromPrice } from "@openbot/contracts/li
 import { Effect, Schema } from "effect";
 import { readBillingCohortCounts } from "./billing-cohorts";
 import { BillingUsd, type BillingUsdCurrency } from "./billing-usd";
-import { SalesAnalyticsDelivery, SalesAnalyticsDeliveryError } from "./sales-analytics-delivery";
+import { SalesAnalyticsDelivery } from "./sales-analytics-delivery";
 import { isLicensePrice, STRIPE_API_VERSION } from "./stripe-client";
 
 const STRIPE_API_ORIGIN = "https://api.stripe.com";
@@ -386,13 +386,7 @@ export const captureBillingSnapshot = Effect.fn("captureBillingSnapshot")(functi
       },
       timestamp,
     )
-    .pipe(
-      Effect.mapError((error) =>
-        error instanceof SalesAnalyticsDeliveryError
-          ? new BillingSnapshotError({ code: "delivery" })
-          : snapshotError("delivery"),
-      ),
-    );
+    .pipe(Effect.mapError(() => snapshotError("delivery")));
   yield* deleteSnapshotProgress(bindings.DB, day).pipe(
     Effect.catch(() => Effect.sync(() => console.warn("billing snapshot: progress cleanup failed", { day }))),
   );
@@ -704,11 +698,9 @@ function inferInterval(
   items: readonly StripeSubscriptionItem[],
 ): Effect.Effect<"month" | "year" | null, BillingSnapshotError> {
   let result: "month" | "year" | null = null;
-  let sawRecurring = false;
   for (const item of items) {
     const recurring = item.price.recurring;
     if (!recurring) continue;
-    sawRecurring = true;
     const interval = recurring.interval;
     const count = recurring.interval_count ?? 1;
     if (count !== 1 || (interval !== "month" && interval !== "year"))
@@ -716,7 +708,7 @@ function inferInterval(
     if (result && result !== interval) return Effect.fail(new BillingSnapshotError({ code: "invalid_subscription" }));
     result = interval;
   }
-  return Effect.succeed(sawRecurring ? result : null);
+  return Effect.succeed(result);
 }
 
 function subscriptionAmountAfterDiscount(

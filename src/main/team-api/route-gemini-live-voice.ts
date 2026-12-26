@@ -11,6 +11,7 @@ import {
   decodeGeminiLiveVoiceStart,
   decodeGeminiLiveVoiceStop,
   GEMINI_LIVE_VOICE_CAPABILITY,
+  GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY,
   GEMINI_LIVE_VOICE_EVENT,
   GEMINI_LIVE_VOICE_LIMITS,
   GEMINI_LIVE_VOICE_ROUTES,
@@ -34,6 +35,7 @@ export interface TeamApiGeminiLiveVoice {
   start(
     input: GeminiLiveStart,
     owner: LiveVoiceOwner | null,
+    earlyAnswers?: boolean,
   ): Effect.Effect<GeminiLiveSession, { readonly cause: unknown }>;
   ask(input: GeminiLiveAsk, memberId: string | null): Effect.Effect<void, { readonly cause: unknown }>;
   stop(sessionId: string, memberId: string | null): Effect.Effect<void>;
@@ -51,6 +53,7 @@ export function geminiLiveVoiceWireEvent(event: GeminiLiveEvent): GeminiLiveVoic
         callId: event.callId,
         success: event.success,
         text: event.text.slice(0, GEMINI_LIVE_VOICE_LIMITS.answer),
+        ...(event.more ? { more: true } : {}),
       }
     : {
         type: GEMINI_LIVE_VOICE_EVENT,
@@ -62,7 +65,14 @@ export function geminiLiveVoiceWireEvent(event: GeminiLiveEvent): GeminiLiveVoic
 
 export function geminiLiveEventFromWire(event: GeminiLiveVoiceEvent): GeminiLiveEvent {
   return event.kind === "answer"
-    ? { type: "answer", sessionId: event.sessionId, callId: event.callId, success: event.success, text: event.text }
+    ? {
+        type: "answer",
+        sessionId: event.sessionId,
+        callId: event.callId,
+        success: event.success,
+        text: event.text,
+        ...(event.more ? { more: true } : {}),
+      }
     : { type: "ended", sessionId: event.sessionId, error: event.error };
 }
 
@@ -133,11 +143,11 @@ export async function routeGeminiLiveVoice(
     throw new HttpError(409, sourceText("error.voice.live.disconnected"));
   const session = await userFacing(
     runCauseEffect(
-      geminiLive.start(input, {
-        memberId: member.id,
-        sender: memberSender(member),
-        privileged: canAdministerServer(member.role),
-      }),
+      geminiLive.start(
+        input,
+        { memberId: member.id, sender: memberSender(member), privileged: canAdministerServer(member.role) },
+        capabilities.has(GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY),
+      ),
     ),
   );
   if (!options.hasEventConnection(sessionId, member.id)) {

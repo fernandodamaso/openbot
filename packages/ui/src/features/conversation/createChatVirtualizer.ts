@@ -113,11 +113,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         writeScroll(offset, scroll, instance);
         return;
       }
-      if (options.followLatest) options.followLatest(element);
-      else {
-        const bottom = element.scrollHeight - element.clientHeight;
-        writeScroll(bottom, { ...scroll, adjustments: 0 }, instance);
-      }
+      options.followLatest?.(element);
     },
     overscan: 5,
     anchorTo: "end",
@@ -370,9 +366,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   });
 
   return {
-    getVirtualItems: () => {
-      return virtualItems();
-    },
+    getVirtualItems: virtualItems,
     getTotalSize: totalSize,
     isVirtualized: virtualized,
     measureElement: (element) => {

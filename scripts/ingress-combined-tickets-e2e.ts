@@ -1,7 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -18,6 +17,9 @@ import { Effect, Schema } from "effect";
 import { CentralAuthManager } from "../src/main/central-auth-manager";
 import { RemoteWorkflowError, toRemoteWorkflowError } from "../src/main/remote-service-effects";
 import { SignalIngress } from "../src/main/signal-ingress";
+import { type E2eCheck, makeRecord } from "./e2e-report";
+import { freePort } from "./free-port";
+import { until } from "./signal-e2e-support";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "ingress-combined-tickets-e2e");
@@ -25,15 +27,8 @@ const BOT_ID = "777000222";
 const SLACK_APP_ID = "A0INGRESS1";
 const SLACK_SIGNING_SECRET = randomBytes(24).toString("base64url");
 const TELEGRAM_WEBHOOK_SECRET = randomBytes(32).toString("base64url");
-const WAIT_MS = 20_000;
 const SIGNAL_START_WINDOW_MS = 6_000;
 const QUIET_MS = 8_000;
-
-interface Check {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-}
 
 const ShimStats = Schema.Struct({
   requests: Schema.Array(Schema.String),
@@ -57,30 +52,8 @@ interface ShimRequest {
   failWebhook?: number;
 }
 
-const checks: Check[] = [];
-const check = (name: string, passed: boolean, detail?: unknown) =>
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address ? resolvePort(address.port) : reject(new Error("No port.")),
-      );
-    });
-  });
-}
-
-async function waitFor(condition: () => boolean | Promise<boolean>, label: string, timeoutMs = WAIT_MS) {
-  const deadline = Date.now() + timeoutMs;
-  while (!(await condition())) {
-    if (Date.now() > deadline) throw new Error(`Timed out: ${label}.`);
-    await Bun.sleep(25);
-  }
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 const output: string[] = [];
 const children: ChildProcess[] = [];
@@ -144,7 +117,7 @@ start(
   },
   resolve(ROOT, "remote/api"),
 );
-await waitFor(
+await until(
   () =>
     fetch(`http://127.0.0.1:${signalPort}/health/ready`).then(
       (response) => response.ok,
@@ -282,7 +255,7 @@ async function deliverThroughSignal(entry: Probe) {
     `telegram:${seeded.telegramChatId}`,
     `webhook:${seeded.webhookRouteId}`,
   ];
-  await waitFor(() => expected.every((key) => entry.delivered.includes(key)), "deliveries through Signal", 5_000).catch(
+  await until(() => expected.every((key) => entry.delivered.includes(key)), "deliveries through Signal", 5_000).catch(
     () => undefined,
   );
   return {
@@ -317,12 +290,12 @@ async function openCost(label: string, combined: boolean) {
   await setMode({ combined, telegram: true, failWebhook: 0 });
   await resetStats();
   const entry = probe(`host-${label}`, ALL, true);
-  await waitFor(() => entry.ingress.state() === "online" && entry.ingress.webhookReady(), `${label} first open`);
+  await until(() => entry.ingress.state() === "online" && entry.ingress.webhookReady(), `${label} first open`);
   const first = await stats();
   const firstConnects = entry.connects();
   await resetStats();
   entry.ingress.reconnect();
-  await waitFor(
+  await until(
     () => entry.connects() > firstConnects && entry.ingress.state() === "online" && entry.ingress.webhookReady(),
     `${label} second open`,
   );
@@ -408,9 +381,9 @@ try {
     await setMode({ combined: combinedRoute, telegram: true, failWebhook: 1 });
     await resetStats();
     const entry = probe(`host-${label}`, ["slack"], true);
-    await waitFor(() => entry.ingress.state() === "online", `${label} online`);
+    await until(() => entry.ingress.state() === "online", `${label} online`);
     const webhookAtOnline = entry.ingress.webhookReady();
-    await waitFor(() => entry.ingress.webhookReady(), `${label} webhook added`);
+    await until(() => entry.ingress.webhookReady(), `${label} webhook added`);
     const requests = (await stats()).requests.map(ingressPath);
     const result = {
       requests,
@@ -434,7 +407,7 @@ try {
     await setMode({ combined: combinedRoute, telegram: false, failWebhook: 0 });
     await resetStats();
     const entry = probe(`host-${label}`, ["telegram"], true);
-    await waitFor(() => entry.ingress.state() === "online" && entry.ingress.webhookReady(), `${label} online`);
+    await until(() => entry.ingress.state() === "online" && entry.ingress.webhookReady(), `${label} online`);
     const afterOpen = (await stats()).requests.length;
     await Bun.sleep(QUIET_MS);
     const requests = (await stats()).requests.map(ingressPath);

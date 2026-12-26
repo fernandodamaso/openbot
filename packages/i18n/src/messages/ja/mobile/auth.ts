@@ -13,7 +13,6 @@ export const messages = {
   "mobile.auth.scanner.readingInvitation": "招待を読み込んでいます…",
   "mobile.auth.scanner.scanDesktop": "デスクトップのコードをスキャンしてください",
   "mobile.auth.scanner.scanInvitation": "招待コードをスキャンしてください",
-  "mobile.auth.scanner.verifying": "ワンタイムコードを確認しています。",
   "mobile.auth.scanner.checkingServer": "サーバーの ID を確認しています。",
   "mobile.auth.scanner.keepCentered": "QR コードを枠の中央に合わせてください。",
   "mobile.auth.scanner.connectFallback": "OpenBot はこのスマートフォンを接続できませんでした。",
@@ -21,6 +20,7 @@ export const messages = {
   "mobile.auth.camera.pairingReason":
     "OpenBot はデスクトップアプリに表示されるワンタイム QR コードをスキャンするためにのみカメラを使用します。",
   "mobile.auth.camera.invitationReason": "OpenBot は招待の QR コードをスキャンするためにのみカメラを使用します。",
+  "mobile.auth.camera.qrCodeReason": "OpenBot は QR コードをスキャンするためにのみカメラを使用します。",
   "mobile.auth.signIn.title": "エージェントを、どこでも。",
   "mobile.auth.signIn.subtitle": "コンピューターの OpenBot に接続します。",
   "mobile.auth.signIn.helpTitle": "QR コードはどこにありますか？",

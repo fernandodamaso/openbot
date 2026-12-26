@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "De frontmatter van SKILL.md is geen geldige YAML.",
   "error.skill.descriptionLength": "SKILL.md heeft een beschrijving van 1 tot {limit} tekens nodig.",
   "error.skill.nameMismatch": "SKILL.md heeft “name: {slug}” nodig, gelijk aan de mapnaam.",
-  "error.skill.draftExpired": "Het gekozen vaardigheidspakket is verlopen. Kies het opnieuw.",
   "error.skill.localHasNoVersion": "Een lokale vaardigheid heeft geen gepubliceerde versie.",
   "error.skill.publishLocalFirst": "Publiceer lokale vaardigheden apart voordat je deze agent publiceert.",
   "error.skill.bundleMismatch": "De gedownloade vaardigheid kwam niet overeen met het ondertekende catalogusrecord.",
@@ -63,6 +62,8 @@ export const messages = {
     "Deze lokale vaardigheid bestaat niet. Controleer de ID in de lijst met lokale vaardigheden.",
   "error.skill.localRevisionNotFound":
     "Deze lokale vaardigheid heeft geen revisie {revision}. De nieuwste revisie is {latest}.",
+  "error.skill.localRevisionDamaged":
+    "Revisie {revision} van deze vaardigheid is beschadigd. Sla de vaardigheid opnieuw op vanuit de map. Als dat mislukt, kopieer de map, verwijder de vaardigheid en maak deze opnieuw vanuit de kopie.",
   "error.skill.localRevisionAhead":
     "Revisie {revision} van deze vaardigheid bestaat nog niet. De nieuwste revisie is {latest}. Zet expectedRevision op {latest}.",
   "error.skill.localRevisionChanged":

@@ -1,6 +1,6 @@
 import { setTimeout as setTimeoutAsync } from "node:timers/promises";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
-import { type AcpParams, type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpPeer, type AcpRequest, logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
 
 interface HeldPrompt {
   request: AcpRequest;
@@ -49,13 +49,14 @@ function openStep(
   title: string,
   kind: "execute" | "other",
   status: "pending" | "in_progress" = "in_progress",
-  rawInput: Readonly<Record<string, string>> = {},
+  rawInput: Readonly<Record<string, string | boolean>> = {},
 ): SessionUpdate {
   return { sessionUpdate: "tool_call", toolCallId, title, kind, status, rawInput };
 }
 
 const OPEN_STEPS: Readonly<Record<string, SessionUpdate>> = {
   command: openStep("open-command", "backup.sh", "execute"),
+  daemon: openStep("open-daemon", "dev-server.sh", "execute", "in_progress", { IsDaemon: true }),
   "unstarted-command": openStep("open-unstarted", "shell", "execute", "pending", { command: "backup.sh" }),
   "code-app": openStep("open-code-app", "execute", "other", "in_progress", {
     code: 'return await tools.figma.get_file({ key: "design" })',
@@ -128,11 +129,6 @@ function listSessions(request: AcpRequest, peer: AcpPeer): void {
 
 if (listAnswer === "noisy") setInterval(() => process.stderr.write("working\n"), 100);
 
-function promptText(params: AcpParams): string {
-  const text = (params.prompt ?? []).map((block) => block.text ?? "").join("");
-  return text.replace(/^[\s\S]*<\/openbot-developer-instructions>/u, "");
-}
-
 serveFakeAcpAgent(
   {
     initialize: (request, peer) =>
@@ -158,7 +154,7 @@ serveFakeAcpAgent(
       peer.reply(request, { configOptions: setup(request.params.sessionId ?? "").configOptions }),
     "session/prompt": (request, peer) => {
       const sessionId = request.params.sessionId ?? "";
-      const text = promptText(request.params).trim();
+      const text = promptText(request);
       logEntry({ event: "prompt", sessionId, text });
       if (text === "hang") return;
       if (text === "answer-then-hang") {

@@ -1,26 +1,20 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { Effect } from "effect";
 import { ACCOUNT_ANALYTICS_SCHEMA_VERSION, createAccountAnalytics } from "../src/server/account-analytics";
 import { readServerUsageReport, recordServerUsage, type ServerUsageReport } from "../src/server/server-usage";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "server-usage-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const NOON_25TH = Date.parse("2026-11-25T11:00:00Z");
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
-function migratedDatabase(): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+function seededDatabase(): DatabaseSync {
+  const database = migratedDatabase();
   for (const id of ["owner", "member", "opted-out", "hosted-owner"]) {
     database
       .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
@@ -75,7 +69,7 @@ interface SentBody {
 }
 
 async function main() {
-  const sqlite = migratedDatabase();
+  const sqlite = seededDatabase();
   const database = sqliteD1(sqlite);
   const sent: SentBody[] = [];
   const scheduled: Effect.Effect<void>[] = [];
@@ -208,11 +202,7 @@ async function main() {
       readServerUsageReport({ ...valid, clients: { web: { activeMembers: -1, messages: 0 } } }, NOON_25TH) === null,
   );
 
-  await mkdir(OUT, { recursive: true });
-  const passed = checks.every((entry) => entry.passed);
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
-  for (const entry of checks) process.stdout.write(`${entry.passed ? "ok" : "FAIL"} ${entry.name}\n`);
-  if (!passed) process.exit(1);
+  if (!(await reportChecks(OUT, checks))) process.exit(1);
 }
 
 await main();

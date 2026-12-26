@@ -1,5 +1,5 @@
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
-import { type MemoryProcessKind, type ProcessTableRow, summarizeMemory } from "./cpu-sampling";
+import { type MemoryProcessKind, type ProcessTableRow, round, summarizeMemory } from "./cpu-sampling";
 
 export type MetricValues = Record<string, number>;
 
@@ -42,10 +42,6 @@ export interface BenchReport {
 }
 
 const KB_PER_MB = 1_024;
-
-function round(value: number): number {
-  return Math.round(value * 10) / 10;
-}
 
 export function median(values: readonly number[]): number {
   const sorted = [...values].sort((left, right) => left - right);
@@ -179,10 +175,6 @@ export function summarizeRuns(runs: readonly RunResult[]): Record<string, Metric
     metrics[key] = { peak: spread(peaks), mean: spread(means), settled: spread(settled) };
   }
   return metrics;
-}
-
-export function kilobytesToMegabytes(kilobytes: number): number {
-  return round(kilobytes / KB_PER_MB);
 }
 
 const HEADLINE_METRICS: readonly string[] = [

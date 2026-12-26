@@ -23,7 +23,6 @@ const LoginMessage = Schema.Struct({ message: Schema.String });
 export const startMuseDeviceLogin = Effect.fn("MuseLogin.start")(function* (options: {
   cli: AgentCliInfo;
   timeoutMs: number;
-  spawn?: typeof spawnMspConnection;
 }) {
   const target = cliSpawnTarget(options.cli.executable, ["serve", "--disable-shell", "--disable-write"]);
   if (target.windowsVerbatimArguments) {
@@ -38,7 +37,7 @@ export const startMuseDeviceLogin = Effect.fn("MuseLogin.start")(function* (opti
   const handshake = yield* Effect.acquireRelease(
     Effect.try({
       try: () =>
-        (options.spawn ?? spawnMspConnection)({
+        spawnMspConnection({
           command: target.command,
           args: target.args,
           env: environment,

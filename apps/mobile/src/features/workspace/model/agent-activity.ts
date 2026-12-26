@@ -43,7 +43,6 @@ export const WAIT_RANK = { approval: 0, takeover: 1, question: 2 } as const sati
 function sameActivity(left: MobileAgentActivity | undefined, right: MobileAgentActivity) {
   return (
     left !== undefined &&
-    left.agentId === right.agentId &&
     left.turnId === right.turnId &&
     left.threadId === right.threadId &&
     left.phase === right.phase &&
@@ -227,7 +226,6 @@ export function reduceAgentActivity(
     const activity = current[event.agentId];
     if (activity) {
       return withActivity(current, event.agentId, {
-        ...(activity.agentId ? { agentId: activity.agentId } : {}),
         turnId: activity.turnId,
         ...(activity.threadId ? { threadId: activity.threadId } : {}),
         phase: "working",

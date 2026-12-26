@@ -1,4 +1,4 @@
-import { X_EXTENSION_URL } from "@openbot/contracts/browser-extension-x";
+import { CHROME_EXTENSION_URL } from "@openbot/contracts/browser-extension";
 import { OPENBOT_X_HANDLE, type PageSocialImage, pageSocialImageMeta, siteUrlForPage } from "../lib/site-metadata";
 
 const EXTENSION_TITLE = "OpenBot for Chrome";
@@ -30,7 +30,7 @@ export function extensionLinkResponse(request: Request): Response {
   const siteUrl = siteUrlForPage(new URL(request.url));
   const pageUrl = new URL("/chrome-extension", siteUrl).toString();
   const imageTags = socialImageTags(siteUrl);
-  const storeUrl = escapeAttribute(X_EXTENSION_URL);
+  const storeUrl = escapeAttribute(CHROME_EXTENSION_URL);
   const html = [
     "<!doctype html>",
     '<html lang="en">',

@@ -8,12 +8,15 @@ import {
   decodeDashboardCardBody,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Result, Semaphore } from "effect";
 import type { LoginPathCaller } from "./cli";
 import type { DashboardStore } from "./dashboard-store";
 import { limitProcessOutputDrain, releaseProcessOutput } from "./process-launch";
 import { PROVIDER_PROCESS_GROUP, readProcessGroupOutput } from "./provider-process-group";
 import { stopWindowsProcessTree } from "./windows-process-tree";
+
+const logger = createOpenBotLogger("dashboard-refresher");
 
 const RUN_TIMEOUT_MS = 20_000;
 const OUTPUT_LIMIT = 64 * 1024;
@@ -224,7 +227,13 @@ export class DashboardRefresher {
       this.#timer = null;
       for (const slot of this.#slots.values()) slot.controller?.abort();
       this.#slots.clear();
-      return this.#sources.store.flush().pipe(Effect.ignore);
+      return this.#sources.store
+        .flush()
+        .pipe(
+          Effect.catch(({ cause }) =>
+            Effect.sync(() => logger.warn("Could not save the dashboard at stop.", { error: toLogValue(cause) })),
+          ),
+        );
     });
   }
 

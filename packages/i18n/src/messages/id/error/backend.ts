@@ -79,6 +79,8 @@ export const messages = {
     "Situs ini tidak lagi meminta Anda masuk. Muat ulang halaman untuk mencoba lagi.",
   "error.backend.browserHttpSignInUnsupported": "Host jarak jauh ini tidak dapat menerima data masuk situs.",
   "error.backend.browserElementNotesUnavailable": "Catatan pada elemen halaman tidak tersedia di tab atau host ini.",
+  "error.backend.browserElementNotesLimit":
+    "Tab ini dapat memiliki maksimal {limit} catatan. Kirim atau hapus catatan untuk menambahkan lagi.",
   "error.backend.sharedDataLocalOnly": "Data bersama dikelola di komputer yang menjalankan agen ini.",
   "error.backend.browserUrlProtocol": "Hanya URL browser HTTP(S) yang diizinkan.",
   "error.backend.sunshineNotReady": "Sunshine gagal disiapkan.",

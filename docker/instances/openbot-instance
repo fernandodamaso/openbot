@@ -132,7 +132,6 @@ setup() {
   install -d -m 0755 /var/lib/openbot-docker "$(dirname "$LOG_SOCKET")"
   install -d -o syslog -g adm -m 0750 /var/log/openbot
   install -m 0644 "$HERE/openbot-logrotate" /etc/openbot-docker/logrotate.conf
-  rm -f /etc/logrotate.d/openbot-docker /etc/systemd/system/docker.service.d/openbot-rsyslog.conf
   install -m 0644 "$HERE/openbot-logrotate.service" "$HERE/openbot-logrotate.timer" /etc/systemd/system/
   install -d -m 0755 /etc/systemd/system/docker.service.d
   install -m 0644 "$HERE/docker-openbot.conf" /etc/systemd/system/docker.service.d/openbot.conf

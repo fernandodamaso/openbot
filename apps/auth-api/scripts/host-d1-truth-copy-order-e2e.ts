@@ -1,16 +1,15 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { Schema } from "effect";
 import type { HostTruthOutboxRow } from "../src/server/host-truth-object";
 import { copyHostTruthGroups, flushHostTruthOutbox, type OutboxFlush } from "../src/server/host-truth-outbox";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { failOn, jsonRows, same } from "./host-d1-fixtures";
+import { migrated } from "./migrated-databases";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "host-d1-truth-copy-order");
-const MAIN_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const HOST_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations-hosts");
 const NOW = 1_800_000_000_000;
 const RETRY = NOW + 2_000;
 const LATER = NOW + 86_400_000;
@@ -18,31 +17,7 @@ const QUEUED = NOW - 1_000;
 
 const decodeEventIds = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ event_id: Schema.String })));
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function migrated(directory: string): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(directory).sort()) database.exec(readFileSync(join(directory, name), "utf8"));
-  return database;
-}
-
-function rows(database: DatabaseSync, sql: string): unknown[] {
-  return JSON.parse(JSON.stringify(database.prepare(sql).all()));
-}
-
-function same(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
-}
-
-function failInserts(database: DatabaseSync, table: string): () => void {
-  const trigger = `fail_${table}`;
-  database.exec(`CREATE TRIGGER ${trigger} BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'write failed'); END`);
-  return () => database.exec(`DROP TRIGGER ${trigger}`);
-}
+const { checks, check } = createChecks();
 
 function failingQuery(database: D1Database, marker: string): D1Database {
   const failed = new WeakSet<D1PreparedStatement>();
@@ -127,8 +102,8 @@ function hostRows(database: DatabaseSync, userActive: boolean, otherActive: bool
 }
 
 function pair(ordered: boolean): Pair {
-  const main = migrated(MAIN_MIGRATIONS);
-  const host = ordered ? migrated(HOST_MIGRATIONS) : main;
+  const main = migrated("migrations");
+  const host = ordered ? migrated("migrations-hosts") : main;
   main.exec(`
     INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES ('user', 'email:user', 'user@example.test', 1, 1);
     INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES ('other', 'email:other', 'other@example.test', 1, 1);
@@ -158,11 +133,11 @@ function copyGroups(target: Pair, now = NOW): Promise<OutboxFlush[]> {
 
 function state(target: Pair) {
   return {
-    sessions: rows(
+    sessions: jsonRows(
       target.host,
       "SELECT session_id, host_id, user_id, membership_id, started_at, expires_at, ended_at, auth_session_hash FROM remote_sessions ORDER BY session_id",
     ),
-    events: rows(
+    events: jsonRows(
       target.main,
       "SELECT event_id, payload, created_at, attempts, next_attempt_at FROM remote_auth_events ORDER BY event_id",
     ),
@@ -170,7 +145,7 @@ function state(target: Pair) {
 }
 
 function mainSessions(target: Pair): unknown[] {
-  return target.ordered ? rows(target.main, "SELECT session_id FROM remote_sessions") : [];
+  return target.ordered ? jsonRows(target.main, "SELECT session_id FROM remote_sessions") : [];
 }
 
 function eventsAt(events: readonly unknown[], sessionIds: ReadonlySet<string>, from: number, to: number) {
@@ -253,7 +228,7 @@ async function authReadFails(reference: Awaited<ReturnType<typeof batchReference
 async function hostCopyFails(reference: Awaited<ReturnType<typeof batchReference>>) {
   const target = pair(true);
   const before = state(target);
-  const restore = failInserts(target.host, "remote_sessions");
+  const restore = failOn(target.host, "remote_sessions", "INSERT");
   const failed = await copyGroups(target);
   const after = state(target);
   restore();
@@ -274,7 +249,7 @@ async function hostCopyFails(reference: Awaited<ReturnType<typeof batchReference
 
 async function eventWriteFails(reference: Awaited<ReturnType<typeof batchReference>>) {
   const target = pair(true);
-  const restore = failInserts(target.main, "remote_auth_events");
+  const restore = failOn(target.main, "remote_auth_events", "INSERT");
   const failed = await copyGroups(target);
   const after = state(target);
   restore();
@@ -339,11 +314,4 @@ await hostCopyFails(reference);
 await eventWriteFails(reference);
 await stopAfterHostCopy(reference);
 
-await mkdir(OUT, { recursive: true });
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks }, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-const failed = checks.filter((entry) => !entry.passed);
-if (failed.length > 0) {
-  console.error(JSON.stringify(failed, null, 2));
-  process.exit(1);
-}
+if (!(await reportChecks(OUT, checks))) process.exit(1);

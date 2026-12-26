@@ -5,11 +5,12 @@ import {
   type MessagingConnection,
 } from "@openbot/contracts/ipc";
 import type { ConnectorDetail } from "@openbot/ui/features/connectors/ConnectorDetailPanel";
-import type { SlackIntegrationAgent } from "@openbot/ui/features/settings/SlackIntegrationPanel";
+import type { ChannelAgent } from "@openbot/ui/features/settings/ChannelParts";
 import { WHATSAPP_LINK_IDLE } from "@openbot/ui/features/settings/WhatsAppIntegrationPanel";
 import { fn } from "storybook/test";
 import type { ConnectorController } from "../src/features/connectors/connector-controller";
 import type { ConnectorSet } from "../src/features/connectors/connector-registry";
+import { whatsAppHandlers } from "./whatsapp-handlers";
 
 const workspace = {
   agents: [],
@@ -48,23 +49,7 @@ export const STORY_CONNECTOR_DETAILS: readonly ConnectorDetail[] = [
       accounts: [],
       busy: false,
       link: WHATSAPP_LINK_IDLE,
-      onStartLink: fn(),
-      onEndLink: fn(),
-      onDisconnectNumber: fn(),
-      onDisconnectAll: fn(),
-      onReconnect: fn(),
-      onSetEnabled: fn(),
-      onSetOwnNumber: fn(),
-      onSetWorkingMessage: fn(),
-      onSetStatusReactions: fn(),
-      onSetFailureNotices: fn(),
-      onAddOrchestrator: fn(),
-      loadGroups: fn(async () => []),
-      onAddSender: fn(),
-      onRemoveSender: fn(),
-      onSetSenderReadOnly: fn(),
-      onSetGroupEveryMessage: fn(),
-      onAnswerRequest: fn(),
+      ...whatsAppHandlers(),
     },
   },
   {
@@ -134,7 +119,7 @@ export const STORY_CONNECTOR_DETAILS: readonly ConnectorDetail[] = [
   },
 ];
 
-const ORCHESTRATOR: SlackIntegrationAgent = {
+const ORCHESTRATOR: ChannelAgent = {
   id: "agent-orchestrator",
   name: "Orchestrator",
   title: "Answers in the channel and asks the team",

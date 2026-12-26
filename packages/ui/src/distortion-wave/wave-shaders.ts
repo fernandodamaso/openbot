@@ -65,9 +65,7 @@ uniform sampler2D uR2;
 uniform int uContent;
 uniform int uRevealed;
 uniform int uLens;
-uniform int uLive;
 uniform int uSame;
-uniform int uRound;
 uniform float uFloor;
 uniform float uAmplitude;
 uniform float uLensWidth;
@@ -157,19 +155,7 @@ vec3 lensed(int which, vec2 s, vec2 split, float tn, float tf) {
   return o;
 }
 
-float continuousRectSDF(vec2 p, vec2 halfSize, float radius) {
-  float a = min(radius * 1.528665, min(halfSize.x, halfSize.y));
-  vec2 q = abs(p) - (halfSize - a);
-  if (q.x <= 0.0 || q.y <= 0.0) return max(abs(p.x) - halfSize.x, abs(p.y) - halfSize.y);
-  const float n = 3.26;
-  vec2 u = q / a;
-  float norm = pow(pow(u.x, n) + pow(u.y, n), 1.0 / n);
-  vec2 gg = pow(u / max(norm, 1e-4), vec2(n - 1.0));
-  return (norm - 1.0) * a / max(length(gg), 1e-3);
-}
-
 float edgeSDF(vec2 p, vec2 halfSize, float radius) {
-  if (uRound == 0) return continuousRectSDF(p, halfSize, radius);
   float r = min(radius, min(halfSize.x, halfSize.y));
   vec2 q = abs(p) - (halfSize - r);
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -232,11 +218,6 @@ vec3 oklabToSRGB(vec3 c) {
 
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uPx.y - gl_FragCoord.y) * (uSize.x / uPx.x);
-
-  if (uLive == 0) {
-    outColor = vec4(uRevealed == 1 ? textureLod(uR0, p / uSize, 0.0).rgb : textureLod(uC0, p / uSize, 0.0).rgb, 1.0);
-    return;
-  }
 
   Field w = fieldAt(p);
   float energy = uF[6], gravity = uF[10];

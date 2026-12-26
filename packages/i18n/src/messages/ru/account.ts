@@ -13,6 +13,7 @@ export const messages = {
   "account.usage.refreshTitle": "Обновить данные о расходе",
   "account.usage.poolOn": "Пул включён",
   "account.usage.poolOff": "Пул выключен",
+  "account.usage.sameAccount": "Тот же аккаунт, что и {name}",
   "account.usage.session": "Сеанс",
   "account.usage.windowLeft": "Остаток · {window}",
   "account.usage.resetsIn": "Сброс через",

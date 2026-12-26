@@ -9,12 +9,6 @@ import { type DevelopmentStateOutcome, ensureDevelopmentState } from "./developm
 const scriptsRoot = dirname(fileURLToPath(import.meta.url));
 export const developmentProjectRoot = dirname(scriptsRoot);
 
-export type DevelopmentCommandRunner = (
-  executable: string,
-  args: string[],
-  options: { cwd: string; stdio: "inherit"; env?: NodeJS.ProcessEnv },
-) => void;
-
 export const supportedBunVersion = "1.4.2";
 
 const INSTALL_STAMP = join("node_modules", ".openbot-install-stamp");
@@ -28,34 +22,23 @@ const MIGRATIONS_DIRECTORIES = [
   "migrations-signin",
 ].map((name) => join("apps", "auth-api", name));
 
-export interface DevelopmentPreparationInput {
-  projectRoot?: string;
-  mainCheckoutRoot?: string;
-  executable?: string;
-  bunVersion?: string;
-  run?: DevelopmentCommandRunner;
-}
-
-export function prepareDevelopmentEnvironment(input: DevelopmentPreparationInput = {}): DevelopmentStateOutcome {
-  const projectRoot = input.projectRoot ?? developmentProjectRoot;
-  assertSupportedBunVersion(input.bunVersion ?? process.versions.bun ?? "unknown");
-  const copied = copyWorktreeIncludes(projectRoot, input.mainCheckoutRoot ?? findMainCheckoutRoot(projectRoot));
+export function prepareDevelopmentEnvironment(): DevelopmentStateOutcome {
+  const projectRoot = developmentProjectRoot;
+  assertSupportedBunVersion(process.versions.bun ?? "unknown");
+  const copied = copyWorktreeIncludes(projectRoot, findMainCheckoutRoot(projectRoot));
   for (const path of copied) process.stdout.write(`Copied ${path} from the main checkout.\n`);
   const stateOutcome = ensureDevelopmentState(projectRoot);
-
-  const executable = input.executable ?? process.execPath;
-  const run = input.run ?? execDevelopmentCommand;
   const options = { cwd: projectRoot, stdio: "inherit" as const };
 
   runUnlessStamped(
     join(projectRoot, INSTALL_STAMP),
     () => installFingerprint(projectRoot),
-    () => run(executable, ["install", "--frozen-lockfile"], options),
+    () => execFileSync(process.execPath, ["install", "--frozen-lockfile"], options),
   );
   runUnlessStamped(
     join(projectRoot, MIGRATION_STAMP),
     () => (existsSync(join(projectRoot, LOCAL_D1_STATE)) ? migrationFingerprint(projectRoot) : null),
-    () => run(executable, ["run", "api:migrate:local"], options),
+    () => execFileSync(process.execPath, ["run", "api:migrate:local"], options),
   );
   return stateOutcome;
 }
@@ -140,19 +123,16 @@ function fingerprintFiles(projectRoot: string, files: string[], extra: string[])
   return hash.digest("hex");
 }
 
-export function prepareDevelopmentWorktree(input: DevelopmentPreparationInput = {}): DevelopmentStateOutcome {
-  const projectRoot = input.projectRoot ?? developmentProjectRoot;
-  const stateOutcome = prepareDevelopmentEnvironment({ ...input, projectRoot });
-  const executable = input.executable ?? process.execPath;
-  const run = input.run ?? execDevelopmentCommand;
-  const options = { cwd: projectRoot, stdio: "inherit" as const };
-  const instanceId = developmentInstanceIdForWorktree(projectRoot);
+export function prepareDevelopmentWorktree(): DevelopmentStateOutcome {
+  const stateOutcome = prepareDevelopmentEnvironment();
+  const options = { cwd: developmentProjectRoot, stdio: "inherit" as const };
+  const instanceId = developmentInstanceIdForWorktree(developmentProjectRoot);
 
-  run(executable, ["run", "dev:seed", "--if-missing"], {
+  execFileSync(process.execPath, ["run", "dev:seed", "--if-missing"], {
     ...options,
     env: { ...process.env, OPENBOT_DEV_INSTANCE_ID: instanceId },
   });
-  run(executable, ["run", "marketplace:seed:local"], options);
+  execFileSync(process.execPath, ["run", "marketplace:seed:local"], options);
   return stateOutcome;
 }
 
@@ -198,14 +178,6 @@ export function assertSupportedBunVersion(version: string): void {
   throw new Error(
     `Unsupported Bun ${version}. OpenBot development requires stable Bun ${supportedBunVersion}. Install the exact version with the command in https://github.com/openbot-hub/openbot#development, then retry.`,
   );
-}
-
-function execDevelopmentCommand(
-  executable: string,
-  args: string[],
-  options: { cwd: string; stdio: "inherit"; env?: NodeJS.ProcessEnv },
-): void {
-  execFileSync(executable, args, options);
 }
 
 if (import.meta.main) {

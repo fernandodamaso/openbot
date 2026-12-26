@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, type Page } from "playwright-core";
+import { argument } from "./script-arguments";
 import { updateStoryArgs } from "./storybook-args";
 
 const out = resolve(import.meta.dirname, "../.openbot-build/chat-length-hold-e2e");
-const option = (name: string) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(`--${name}=`.length);
-const storybook = option("storybook");
+const storybook = argument("storybook");
 assert.ok(storybook, "Pass --storybook=<url> with the URL that bun run storybook:static reports.");
 const CHAT = "conversation-conversation--thinking";
 const THREAD = "conversation-agent-thread-steps--steps-become-answer";
@@ -571,10 +571,11 @@ async function checkThread(page: Page): Promise<void> {
     await page.waitForTimeout(FRAME_WAIT_MS);
   }
   const samples = await recorded(page);
-  check("Side thread: the text stays while steps and answers replace each other", movedDown(samples) <= 1, {
+  const seen = samples.some(({ top }) => top !== null);
+  check("Side thread: the text stays while steps and answers replace each other", movedDown(samples) <= 1 && seen, {
     movedDown: movedDown(samples),
     frames: samples.length,
-    seen: samples.some(({ top }) => top !== null),
+    seen,
   });
 
   const approval = {
@@ -607,6 +608,70 @@ async function checkThread(page: Page): Promise<void> {
     movedDown(answeredSamples) <= 1 && last(answeredSamples).room > 0 && last(answeredSamples).top !== null,
     { movedDown: movedDown(answeredSamples), after: last(answeredSamples) },
   );
+}
+
+async function checkThreadReader(page: Page): Promise<void> {
+  await openStory(page, THREAD, THREAD_AREA);
+  const show = async (status: "running" | "completed") => {
+    const subagents = {
+      id: "subagents",
+      turnId: "subagents",
+      author: "agent",
+      kind: "subagents",
+      time: "10:00",
+      body: "Subagents",
+      subagents: Array.from({ length: 3 }, (_, index) => ({
+        id: `subagent-${index}`,
+        title: `Check part ${index + 1}`,
+        agentType: null,
+        prompt: null,
+        status,
+        startedAt: "2026-08-19T10:00:00.000Z",
+        endedAt: status === "running" ? null : "2026-08-19T10:01:00.000Z",
+        steps: [],
+        error: null,
+      })),
+    };
+    await updateStoryArgs(page, THREAD, {
+      messages: [...history.slice(0, 10), subagents, ...history.slice(10)],
+      steps: [],
+      answerId: null,
+      running: false,
+    });
+    await page.waitForTimeout(FRAME_WAIT_MS);
+  };
+  const list = page.locator(".subagents-group-header");
+  const listBottom = () =>
+    page.locator(".subagents-group").evaluate((group) => Math.round(group.getBoundingClientRect().bottom));
+  for (const place of ["below the list", "near the end"]) {
+    do {
+      await show("running");
+    } while ((await list.count()) === 0);
+    await scrollToLatest(page, THREAD_AREA);
+    if (place === "near the end") await page.mouse.wheel(0, -100);
+    else
+      while ((await listBottom()) < -300) {
+        await page.mouse.wheel(0, -100);
+        await page.waitForTimeout(100);
+      }
+    await page.waitForTimeout(FRAME_WAIT_MS);
+    const read = await page.evaluate((area) => {
+      const top = document.querySelector(area)?.getBoundingClientRect().top ?? 0;
+      const messages = document.querySelectorAll<HTMLElement>(`${area} [data-chat-search-message]`);
+      return [...messages].find((message) => message.getBoundingClientRect().top > top)?.dataset.chatSearchMessage;
+    }, THREAD_AREA);
+    assert.ok(read, "No message is in view.");
+    await record(page, read, THREAD_AREA);
+    await show("completed");
+    const samples = await recorded(page);
+    const tops = new Set(samples.map(({ top }) => top));
+    const closed = (await list.getAttribute("aria-expanded")) === "false";
+    check(
+      `Side thread: a reader ${place} keeps the place when the subagent list closes`,
+      closed && tops.size === 1 && !tops.has(null),
+      { closed, tops: [...tops] },
+    );
+  }
 }
 
 async function checkThreadQuestion(page: Page): Promise<void> {
@@ -714,10 +779,10 @@ async function checkThreadQuestion(page: Page): Promise<void> {
 const browser = await chromium.launch({ channel: "chrome", args: ["--disable-smooth-scrolling"] });
 try {
   const size = { viewport: { width: 1100, height: 820 } };
-  const pages = await Promise.all(Array.from({ length: 6 + LATE_RECORDS.length }, () => browser.newPage(size)));
+  const pages = await Promise.all(Array.from({ length: 7 + LATE_RECORDS.length }, () => browser.newPage(size)));
   for (const page of pages) page.setDefaultTimeout(120_000);
-  const [classic, natural, thread, loaded, cards, threadQuestion, ...late] = pages;
-  assert.ok(classic && natural && thread && loaded && cards && threadQuestion, "A page is missing.");
+  const [classic, natural, thread, loaded, cards, threadQuestion, threadReader, ...late] = pages;
+  assert.ok(classic && natural && thread && loaded && cards && threadQuestion && threadReader, "A page is missing.");
   await Promise.all([
     checkChat(classic, "classic"),
     checkChat(natural, "natural"),
@@ -725,13 +790,14 @@ try {
     checkPages(loaded),
     checkCards(cards),
     checkThreadQuestion(threadQuestion),
+    checkThreadReader(threadReader),
     ...late.map((page, index) => {
       const record = LATE_RECORDS[index];
       assert.ok(record, "A late record is missing.");
       return checkLateRecord(page, record);
     }),
   ]);
-  report.passed = report.checks.length === 27 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 29 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });

@@ -18,10 +18,10 @@ import { PROVIDERS_ADMIN_CAPABILITY, PROVIDERS_ADMIN_ROUTES } from "@openbot/con
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { sourceText } from "@openbot/i18n/source";
 import { userErrorMessage } from "@openbot/user-errors";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { completeLines, readJsonLines } from "./complete-lines";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-ended-sign-in-e2e");
 const KEY = "sk-ant-e2e-ended-sign-in-6b20";
@@ -44,33 +44,7 @@ process.env.OPENBOT_CLAUDE_PATH = executable;
 mkdirSync(home, { recursive: true });
 mkdirSync(claudeHome, { recursive: true });
 
-plugin({
-  name: "claude-ended-sign-in-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => "0.0.0-e2e", isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("claude-ended-sign-in-electron-boundary", "0.0.0-e2e");
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -202,49 +176,7 @@ const OWNER = {
   createdAt: "2026-01-01T00:00:00.000Z",
   disabled: false,
 };
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 15_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function turnsWith(text: string): TurnLog[] {
-  let log = "";
-  try {
-    log = readFileSync(startLog, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(log)
-    .filter(Boolean)
-    .map((line): TurnLog => JSON.parse(line))
-    .filter((turn) => turn.text.includes(text));
-}
+const turnsWith = (text: string) => readJsonLines<TurnLog>(startLog).filter((turn) => turn.text.includes(text));
 
 function writeSignIn(refreshToken: string, folder = claudeHome) {
   mkdirSync(folder, { recursive: true });
@@ -474,18 +406,7 @@ async function endedPlan() {
     await runCauseEffect(service.agents.initialize());
     const own = await service.create("Own", "OWN-FIRST");
     const onKey = await service.create("Keyed", "KEYED-FIRST");
-    await waitFor(
-      "the API key account to connect",
-      () => service.account(CLAUDE_API_KEY_ACCOUNT_ID)?.state === "connected",
-    );
-    await runCauseEffect(
-      service.agents.updateAgent({
-        agentId: onKey,
-        providerAccountId: CLAUDE_API_KEY_ACCOUNT_ID,
-        provider: "claude",
-        model: MODEL,
-      }),
-    );
+    await useApiKeyAccount(service, onKey);
     const planTurn = await service.send(own, "OWN-ON-PLAN");
     pass(
       "With a plan sign-in, the default account runs without the saved key",

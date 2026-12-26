@@ -50,7 +50,6 @@ export const messages = {
   "island.takeover.title": "שלב בדפדפן דורש את התערבותך",
   "island.takeover.detail": "יש להשלים בדפדפן את ההתחברות, האימות או ההסכמה.",
   "island.approval.fallback": "יש לסקור את הפעולה המבוקשת לפני שהיא תופעל.",
-  "island.approval.openOnDesktop": "יש לפתוח את הבקשה באפליקציית שולחן העבודה כדי לראות את כל הפרטים לפני האישור.",
   "island.approval.command": "פקודה",
   "island.approval.files": "קבצים",
   "island.approval.workspace": "סביבת העבודה של הסוכן",

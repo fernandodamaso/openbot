@@ -8,7 +8,7 @@ const FEATURES_CACHE_CONTROL = "public, max-age=300";
 export const Route = createFileRoute("/v1/mobile/features")({
   server: {
     handlers: {
-      GET: async ({ request }) => {
+      GET: ({ request }) => {
         const query = new URL(request.url).searchParams;
         const platform = query.get("platform");
         return Response.json(

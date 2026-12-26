@@ -1,5 +1,5 @@
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { joinSegments } from "@/features/chat/model/voice-dictation";
+import { joinTranscriptSegments } from "@openbot/contracts/transcript-text";
 
 const SCRIBE_REALTIME_URL = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
 const SAMPLE_RATE = 16_000;
@@ -59,7 +59,7 @@ export class ScribeRealtimeSession {
   }
 
   get text(): string {
-    return joinSegments([...this.#committed, this.#partial]);
+    return joinTranscriptSegments([...this.#committed, this.#partial]);
   }
 
   append(pcm: string): void {

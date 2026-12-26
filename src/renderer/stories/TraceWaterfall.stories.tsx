@@ -1,5 +1,5 @@
+import type { AgentStep } from "@openbot/ui/data";
 import {
-  type AgentStep,
   AgentStepsDisclosure,
   createAgentStepsControl,
   MessageAgentSteps,

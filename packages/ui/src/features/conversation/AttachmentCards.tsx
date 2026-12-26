@@ -1,3 +1,4 @@
+import { fileReferenceTone } from "@openbot/brand/file-reference";
 import { attachmentMimeTypeForName, playableMediaKind } from "@openbot/contracts/attachment-files";
 import { type AttachmentSummary, canPreviewAttachment } from "@openbot/contracts/ipc";
 import {
@@ -17,7 +18,6 @@ import {
 } from "@openbot/ui";
 import { createEffect, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 import { useText } from "../../text";
-import { attachmentReferenceTone } from "./AttachmentReference";
 import { MediaFilePreview } from "./MediaFilePreview";
 import type { VideoStageMenu } from "./VideoStage";
 
@@ -200,7 +200,7 @@ export function AttachmentCards(props: {
                   fallback={
                     <span
                       class="attachment-file-visual"
-                      data-file-tone={attachmentReferenceTone(attachment().name)}
+                      data-file-tone={fileReferenceTone(attachment().name)}
                       aria-hidden="true"
                     >
                       <Show when={mediaKind(attachment())} fallback={<FileText />}>
@@ -213,7 +213,7 @@ export function AttachmentCards(props: {
                 >
                   <span
                     class="attachment-file-visual attachment-file-image"
-                    data-file-tone={attachmentReferenceTone(attachment().name)}
+                    data-file-tone={fileReferenceTone(attachment().name)}
                   >
                     <img
                       src={imageUrl(attachment()) ?? ""}

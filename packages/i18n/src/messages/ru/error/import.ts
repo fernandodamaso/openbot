@@ -15,8 +15,9 @@ export const messages = {
   "error.import.routineLimit": "{name}: импортируются только первые регулярные задачи, не больше {limit}.",
   "error.import.routineInvalid":
     "{name}: регулярная задача «{routine}» пропущена, потому что её имя, текст или расписание недопустимы.",
-  "error.import.memoriesSkipped":
-    "{name}: пропущено записей памяти: {skipped}, потому что они пусты или длиннее {limit} символов.",
+  "error.import.memoriesSkipped": {
+    other: "{name}: пропущено записей памяти: {count}, потому что они пусты или длиннее {limit} символов.",
+  },
   "error.import.memoryLimit": "{name}: импортируются только первые записи памяти, не больше {limit}.",
   "error.import.memoryInclusionReset":
     "{name}: OpenBot не смог восстановить, какие воспоминания используются в каждом чате, и выбрал их заново.",
@@ -43,8 +44,9 @@ export const messages = {
   "error.import.zipInvalid":
     "Выбранный файл не является корректным .zip. Если Grok Bot ещё сохраняет его, подождите и выберите его снова.",
   "error.import.entryDamaged": "Файл в экспорте повреждён.",
-  "error.import.foldersSkipped":
-    "Файлы в папках .git и node_modules не импортируются: {number}. Инструмент может создать их снова.",
+  "error.import.foldersSkipped": {
+    other: "Файлы в папках .git и node_modules не импортируются: {count}. Инструмент может создать их снова.",
+  },
   "error.import.fullPathsSkipped": {
     one: "{count} файл пропущен, потому что его имя — полный путь на компьютере.",
     few: "{count} файла пропущены, потому что их имена — полные пути на компьютере.",
@@ -119,7 +121,9 @@ export const messages = {
     "Более старая версия OpenBot импортирует только первые {limit} навыков каждого агента.",
   "error.import.transferSkillLimit":
     "{name}: в файле только первые {limit} из {total} навыков, потому что у агента может быть не больше {limit} навыков.",
-  "error.import.transferFilesGone": "Файлы ({number}) были удалены во время экспорта, поэтому их нет в файле.",
+  "error.import.transferFilesGone": {
+    other: "Файлы ({count}) были удалены во время экспорта, поэтому их нет в файле.",
+  },
   "error.import.transferFileBusy":
     "Другая программа использует «{item}», поэтому экспорт не может это прочитать. Закройте эту программу и повторите попытку.",
   "error.import.transferFileNoAccess":
@@ -136,8 +140,9 @@ export const messages = {
     "{name}: приложение добавлено выключенным. Подключите его снова и включите в разделе Каталог, Приложения.",
   "error.import.transferValuesCleared":
     "{name}: значения, которые могут содержать секрет, удалены из аргументов или адреса. Снова введите их в настройках.",
-  "error.import.transferSharedKept":
-    "Файлы в общей папке ({number}) уже есть здесь, поэтому они оставлены без изменений.",
+  "error.import.transferSharedKept": {
+    other: "Файлы в общей папке ({count}) уже есть здесь, поэтому они оставлены без изменений.",
+  },
   "error.import.transferPartSkipped":
     "Некоторые части файла не удалось импортировать. Остальные части уже на этом сервере, поэтому не импортируйте файл повторно.",
   "error.import.transferStalled":

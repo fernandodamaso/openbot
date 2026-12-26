@@ -7,7 +7,7 @@ const COMMAND = "tool-build";
 const TEST_COMMAND = "tool-test";
 const silentWake = process.env.FAKE_SILENT_WAKE === "1";
 const chain = process.env.FAKE_CHAIN === "1";
-const wakeAfterMs = Number(process.env.FAKE_WAKE_MS ?? 3000);
+const wakeAfterMs = 3000;
 let sessions = 0;
 let updatedAt = Date.now();
 

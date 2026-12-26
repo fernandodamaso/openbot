@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { McpServerConfig, McpSignInState } from "@openbot/contracts/ipc";
+import type { McpSignInState } from "@openbot/contracts/ipc";
 import { OUTLOOK_CALENDAR_MCP_URL } from "@openbot/contracts/outlook-mcp";
 import { Effect, Result } from "effect";
 import { ImapFlow } from "imapflow";
 import { type CalendarServers, calendarApps } from "../src/backend/follow-ups/calendar-apps";
 import { createEmailService } from "../src/main/email/email-service";
 import { createGitHubRest } from "../src/main/github-rest";
+import { mcpServerConfig } from "./mcp-e2e-support";
 
 const output = resolve(import.meta.dirname, "../.openbot-build/follow-up-sources-e2e");
 mkdirSync(output, { recursive: true });
@@ -369,19 +370,7 @@ await assert.rejects(Effect.runPromise(github.checkPull("example/..", 24)));
 await assert.rejects(Effect.runPromise(github.checkPull(repo, 0)));
 assert.equal(calls.length, 13);
 pass("Closed requests need no checks. Access errors and malformed links do not trigger extra requests");
-const calendarConfig = (id: string, url: string): McpServerConfig => ({
-  id,
-  name: id,
-  transport: "http",
-  enabled: true,
-  command: "",
-  args: [],
-  env: [],
-  envPassthrough: [],
-  workingDirectory: "",
-  url,
-  headers: [],
-});
+const calendarConfig = (id: string, url: string) => mcpServerConfig({ id, name: id, url });
 const google = calendarConfig("google", "https://calendarmcp.googleapis.com/mcp/v1");
 const outlook = calendarConfig("outlook", OUTLOOK_CALENDAR_MCP_URL);
 let signIns: McpSignInState[] = [google, outlook].map(({ id }) => ({ mcpServerId: id, signedIn: true }));

@@ -42,6 +42,13 @@ export function UsageReadingCard(props: {
               <strong class="account-usage-provider-name" title={row().name}>
                 {row().name}
               </strong>
+              <Show when={row().sameAccountAs}>
+                {(earlier) => (
+                  <span class="account-usage-provider-meta usage-reading-same-account">
+                    {t("account.usage.sameAccount", { name: earlier() })}
+                  </span>
+                )}
+              </Show>
               <Show
                 when={row().windows.length > 0}
                 fallback={

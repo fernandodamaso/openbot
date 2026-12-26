@@ -969,6 +969,17 @@ textarea:focus-visible {
   color: var(--openbot-text-muted);
 }
 
+.ph-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--openbot-space-2);
+}
+
+.ph-failed p {
+  margin: 0;
+}
+
 .ext-field.ph-search {
   flex-direction: row;
   align-items: center;

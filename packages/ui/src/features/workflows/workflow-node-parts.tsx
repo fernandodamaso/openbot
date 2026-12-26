@@ -75,16 +75,14 @@ export type CanvasColor = "ink" | NoteTone;
 export type ShapeKind = "rectangle" | "circle" | "diamond" | "triangle" | "inverted" | "oval" | "star";
 type BlockKind = "trigger" | "condition" | "output" | "approval" | "note" | "shape";
 
-const readClock = () => ({ wall: Date.now() });
-
 function createSharedClock(intervalMs: number) {
-  const [now, setNow] = createSignal(readClock());
+  const [now, setNow] = createSignal(Date.now());
   let users = 0;
   let timer: ReturnType<typeof setInterval> | undefined;
   const subscribe = () => {
     users += 1;
-    setNow(readClock());
-    if (users === 1) timer = setInterval(() => setNow(readClock()), intervalMs);
+    setNow(Date.now());
+    if (users === 1) timer = setInterval(() => setNow(Date.now()), intervalMs);
     return () => {
       users -= 1;
       if (users !== 0 || timer === undefined) return;
@@ -94,7 +92,7 @@ function createSharedClock(intervalMs: number) {
   };
   const read = () => {
     const value = now();
-    return users === 0 ? readClock() : value;
+    return users === 0 ? Date.now() : value;
   };
   return { now: read, subscribe };
 }
@@ -248,7 +246,7 @@ export function ToolAction(props: {
   );
 }
 
-export function download(url: string, name: string) {
+function download(url: string, name: string) {
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -609,7 +607,7 @@ function RunTime(props: { id: string }) {
   const elapsedMs = () => {
     if (clock.done) return clock.finishedMs;
     const startMs = clock.startMs;
-    return startMs === undefined ? 0 : Math.max(0, runTimeClock.now().wall - startMs);
+    return startMs === undefined ? 0 : Math.max(0, runTimeClock.now() - startMs);
   };
   return (
     <Show
@@ -1007,7 +1005,7 @@ export function useElapsed(running: () => boolean, since: () => string | undefin
   const savedStart = () => savedTime(since());
   createEffect(running, (on) => {
     if (!on) {
-      setSpan((current) => current && { start: current.start, end: untrack(() => workflowClock.now().wall) });
+      setSpan((current) => current && { start: current.start, end: untrack(() => workflowClock.now()) });
       return;
     }
     setSpan({ start: untrack(savedStart) ?? Date.now(), end: undefined });
@@ -1020,7 +1018,7 @@ export function useElapsed(running: () => boolean, since: () => string | undefin
   return () => {
     const current = span();
     if (!current) return 0;
-    const end = current.end ?? workflowClock.now().wall;
+    const end = current.end ?? workflowClock.now();
     return Math.max(0, Math.floor((end - current.start) / 1000));
   };
 }
@@ -1032,7 +1030,7 @@ export function useSince(since: () => string | undefined) {
   });
   return () => {
     const at = since();
-    return at === undefined ? undefined : Math.max(0, Math.floor((workflowClock.now().wall - Date.parse(at)) / 1000));
+    return at === undefined ? undefined : Math.max(0, Math.floor((workflowClock.now() - Date.parse(at)) / 1000));
   };
 }
 
@@ -1061,7 +1059,7 @@ export function RunReason(props: { reason: AppTextKey | undefined; children: JSX
   );
 }
 
-export function stopOf(board: WfnBoard, id: string) {
+function stopOf(board: WfnBoard, id: string) {
   return board.status(id) === "running" && !board.running() ? board.stopStep : undefined;
 }
 
@@ -1181,22 +1179,19 @@ export function ToolbarChoice<T extends string>(props: {
 
 export const placeKey = (connectionId: string, placeId: string) => JSON.stringify([connectionId, placeId]);
 
-export function usePlace(
-  id: () => string,
-  initial: { connectionId?: string | undefined; placeId?: string | undefined },
-) {
+export function usePlace(id: () => string) {
   const board = useBoard();
   const first = untrack(() => board.catalogs().places[0]);
   const [connectionId] = useField(
     id,
     "connectionId",
-    untrack(() => initial.connectionId ?? first?.connectionId ?? ""),
+    untrack(() => first?.connectionId ?? ""),
     asString,
   );
   const [placeId] = useField(
     id,
     "placeId",
-    untrack(() => initial.placeId ?? first?.placeId ?? ""),
+    untrack(() => first?.placeId ?? ""),
     asString,
   );
   return {

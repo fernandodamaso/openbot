@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Argumen pencarian alat tidak valid. Gunakan skema yang ditetapkan dan nama lengkap asli alat.",
   "error.agent.mcpTaskToolsOff":
-    "Alat tidak dijalankan. Alat OpenBot nonaktif dalam tugas yang dikirim oleh server lain atau aplikasi. Hanya delegasi yang berjalan, jika akses pengirim mengizinkannya. Jangan mencoba alat OpenBot lain dalam tugas ini. Berikan jawaban Anda sebagai teks. Jika alat dari server yang mengirim tugas menerima file, Anda dapat mengirim file dengan alat itu.",
+    "Alat tidak dijalankan. Alat OpenBot nonaktif dalam tugas yang dikirim oleh server lain atau aplikasi. Hanya delegasi yang berjalan, jika akses pengirim mengizinkannya. Jangan mencoba alat OpenBot lain dalam tugas ini. Berikan jawaban Anda sebagai teks.",
   "error.agent.toolCallArgumentsNotObject":
     "Alat tidak dijalankan. Dalam tool_call, nilai arguments harus berupa objek JSON, bukan teks. Kirim ulang panggilan dengan objek sebagai nilai arguments.",
   "error.agent.toolCallDiscoveryTool":
@@ -229,6 +229,19 @@ export const messages = {
     "Belum ada model cadangan yang dapat mengambil alih. Di Windows dan Linux, model cadangan agen ini tidak berfungsi dengan izin Hanya ruang kerja. Untuk langsung melanjutkan, ubah Izin menjadi Akses penuh di pengaturan agen, tambahkan model cadangan dari Claude atau ChatGPT, atau tunggu hingga batas direset.",
   "error.agent.backupModelsProviderPaused":
     "Belum ada model cadangan yang dapat mengambil alih: penyedia model cadangan gagal dimulai beberapa kali berturut-turut. OpenBot mencoba memulainya lagi. Setelah dimulai, kirim ulang pesan Anda. Jika gagal, segarkan daftar penyedia atau tunggu hingga batas direset.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: semuanya sedang mencapai batas atau baru saja gagal. Tambahkan satu dari penyedia lain di pengaturan agen.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: model cadangan tidak berfungsi di sini dengan izin Hanya ruang kerja. Tambahkan model cadangan dari Claude atau ChatGPT di pengaturan agen.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: penyedia model cadangan gagal dimulai beberapa kali berturut-turut. OpenBot mencoba memulainya lagi.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: penyedia model cadangan masih dalam proses mulai. Coba lagi sebentar lagi.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: Anda perlu masuk ke penyedia model cadangan. Masuk dahulu, lalu coba lagi.",
+  "error.agent.backupNoteShort": "{detail}\n\nTidak ada model cadangan yang siap.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nTidak ada model cadangan yang mengambil alih: tidak ada yang tersedia saat ini. Periksa Model cadangan di pengaturan agen.",
   "error.agent.taskLimitLocalOnly": "Batas tugas hanya dapat diatur di komputer yang menjalankan agen.",
   "error.agent.localScriptsOff": "Agen ini tidak mengizinkan skrip lokal.",
   "error.agent.localScriptsRateLimited":

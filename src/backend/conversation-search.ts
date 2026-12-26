@@ -71,7 +71,7 @@ export interface ConversationSearchDatabase {
 
 export interface ConversationSearchOptions {
   readonly database: ConversationSearchDatabase;
-  readonly workerPath: string | null;
+  readonly workerPath: string;
   readonly deadlineMs?: number;
   readonly queueLimitMs?: number;
   readonly startRetryDelaysMs?: readonly number[];
@@ -254,7 +254,7 @@ class ConversationSearch extends Context.Service<ConversationSearch, Conversatio
         const scope = yield* Effect.scope;
         const permit = Semaphore.makeUnsafe(1);
         let current: SearchWorker | null = null;
-        let workerUnavailable = workerPath === null;
+        let workerUnavailable = false;
         let startFailures = 0;
         let nextStartAt = 0;
         let closed = false;
@@ -305,7 +305,7 @@ class ConversationSearch extends Context.Service<ConversationSearch, Conversatio
 
         const readyWorker = Effect.gen(function* () {
           if (closed) return yield* Effect.fail(requestFailed());
-          if (workerUnavailable || workerPath === null) return null;
+          if (workerUnavailable) return null;
           if (current?.alive) return current;
           current = null;
           if ((yield* Clock.currentTimeMillis) < nextStartAt) return null;

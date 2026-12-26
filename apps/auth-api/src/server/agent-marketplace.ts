@@ -40,8 +40,6 @@ interface AgentRow {
   show_creator_avatar: number;
   creator_avatar_url: string | null;
   id: string;
-  agent_id?: string;
-  version_id?: string;
   version: number;
   name: string;
   title: string;
@@ -49,17 +47,25 @@ interface AgentRow {
   avatar_seed: string;
   avatar_hue: number | null;
   avatar_key: string | null;
-  card_key?: string | null;
   skills_json: string;
   routines_json: string;
   creator_name: string | null;
   installs: number;
   featured: number;
-  verified?: number;
   updated_at: number;
+}
+
+interface ListingRow extends AgentRow {
+  version_id: string;
+  card_key?: string | null;
+  verified: number;
+}
+
+interface SubmissionRow extends AgentRow {
+  agent_id: string;
   created_at: number;
-  status?: string;
-  rejection_note?: string | null;
+  status: string;
+  rejection_note: string | null;
 }
 
 export class AgentMarketplaceError extends Schema.TaggedError<AgentMarketplaceError>()("AgentMarketplaceError", {
@@ -115,47 +121,44 @@ export class AgentMarketplace {
   }
 
   list(input: MarketplaceAgentQuery = {}) {
-    return Effect.fn("AgentMarketplace.list")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentMarketplace.list")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        const limit = normalizeMarketplaceLimit(input.limit);
-        const clauses = ["agents.approved_version_id = versions.id"];
-        const values: Array<string | number> = [];
-        const queryInput = normalizeMarketplaceQuery(input.query);
-        if (queryInput) {
-          clauses.push(
-            "(lower(versions.name) LIKE ? ESCAPE '\\' OR lower(versions.title) LIKE ? ESCAPE '\\' OR lower(versions.description) LIKE ? ESCAPE '\\' OR lower(coalesce(users.name, '')) LIKE ? ESCAPE '\\')",
-          );
-          const query = marketplaceLikePattern(queryInput);
-          values.push(query, query, query, query);
-        }
-        if (input.category !== undefined) {
-          if (!isSkillCategory(input.category))
-            return yield* Effect.fail(
-              marketplaceError(new AgentMarketplaceError(400, "invalid_category", "Unknown agent category.")),
-            );
-          clauses.push("versions.category = ?");
-          values.push(input.category);
-        }
-        if (input.featured) clauses.push("agents.featured = 1");
-        if (input.verified !== undefined) clauses.push(`agents.verified = ${input.verified ? 1 : 0}`);
-        const sort: MarketplaceSort = input.sort === "installs" ? "installs" : "updated";
-        const cursor = decodeMarketplaceCursor(input.cursor, sort);
-        if (cursor && !("legacyUpdatedAt" in cursor)) {
-          const primary = sort === "installs" ? "agents.installs" : "agents.featured";
-          clauses.push(
-            `(${primary} < ? OR (${primary} = ? AND (agents.updated_at < ? OR (agents.updated_at = ? AND agents.id < ?))))`,
-          );
-          values.push(cursor.primary, cursor.primary, cursor.updatedAt, cursor.updatedAt, cursor.id);
-        }
-        const order =
-          sort === "installs"
-            ? "agents.installs DESC, agents.updated_at DESC, agents.id DESC"
-            : "agents.featured DESC, agents.updated_at DESC, agents.id DESC";
-        const result = yield* marketplaceCall(() =>
-          bindings.DB.prepare(
-            `SELECT agents.id, agents.installs, agents.featured, agents.verified, agents.updated_at,
+      const limit = normalizeMarketplaceLimit(input.limit);
+      const clauses = ["agents.approved_version_id = versions.id"];
+      const values: Array<string | number> = [];
+      const queryInput = normalizeMarketplaceQuery(input.query);
+      if (queryInput) {
+        clauses.push(
+          "(lower(versions.name) LIKE ? ESCAPE '\\' OR lower(versions.title) LIKE ? ESCAPE '\\' OR lower(versions.description) LIKE ? ESCAPE '\\' OR lower(coalesce(users.name, '')) LIKE ? ESCAPE '\\')",
+        );
+        const query = marketplaceLikePattern(queryInput);
+        values.push(query, query, query, query);
+      }
+      if (input.category !== undefined) {
+        if (!isSkillCategory(input.category))
+          return yield* new AgentMarketplaceError(400, "invalid_category", "Unknown agent category.");
+        clauses.push("versions.category = ?");
+        values.push(input.category);
+      }
+      if (input.featured) clauses.push("agents.featured = 1");
+      if (input.verified !== undefined) clauses.push(`agents.verified = ${input.verified ? 1 : 0}`);
+      const sort: MarketplaceSort = input.sort === "installs" ? "installs" : "updated";
+      const cursor = decodeMarketplaceCursor(input.cursor, sort);
+      if (cursor) {
+        const primary = sort === "installs" ? "agents.installs" : "agents.featured";
+        clauses.push(
+          `(${primary} < ? OR (${primary} = ? AND (agents.updated_at < ? OR (agents.updated_at = ? AND agents.id < ?))))`,
+        );
+        values.push(cursor.primary, cursor.primary, cursor.updatedAt, cursor.updatedAt, cursor.id);
+      }
+      const order =
+        sort === "installs"
+          ? "agents.installs DESC, agents.updated_at DESC, agents.id DESC"
+          : "agents.featured DESC, agents.updated_at DESC, agents.id DESC";
+      const result = yield* marketplaceCall(() =>
+        bindings.DB.prepare(
+          `SELECT agents.id, agents.installs, agents.featured, agents.verified, agents.updated_at,
               versions.id AS version_id, versions.version, versions.name, versions.title, versions.description,
               versions.avatar_seed, versions.avatar_hue, versions.avatar_key,
               versions.skills_json, versions.routines_json, versions.category, agents.show_creator_avatar, users.avatar_url AS creator_avatar_url, users.name AS creator_name
@@ -163,26 +166,25 @@ export class AgentMarketplace {
        JOIN marketplace_agent_versions versions ON ${clauses.join(" AND ")}
        JOIN apps_user_profiles users ON users.user_id = agents.owner_user_id
        ORDER BY ${order} LIMIT ?`,
-          )
-            .bind(...values, limit + 1)
-            .all<AgentRow>(),
-        );
-        const rows = result.results ?? [];
-        const page = rows.slice(0, limit);
-        const last = page.at(-1);
-        return {
-          agents: yield* marketplaceDecode(() => page.map((row) => publicSummary(row))),
-          nextCursor:
-            rows.length > limit && last
-              ? encodeMarketplaceCursor(sort, {
-                  primary: sort === "installs" ? last.installs : last.featured,
-                  updatedAt: last.updated_at,
-                  id: last.id,
-                })
-              : null,
-        };
-      }),
-    )().pipe(Effect.provide(MarketplaceStorage.layer(this.catalogBindings)), (read) =>
+        )
+          .bind(...values, limit + 1)
+          .all<ListingRow>(),
+      );
+      const rows = result.results;
+      const page = rows.slice(0, limit);
+      const last = page.at(-1);
+      return {
+        agents: yield* marketplaceDecode(() => page.map((row) => publicSummary(row))),
+        nextCursor:
+          rows.length > limit && last
+            ? encodeMarketplaceCursor(sort, {
+                primary: sort === "installs" ? last.installs : last.featured,
+                updatedAt: last.updated_at,
+                id: last.id,
+              })
+            : null,
+      };
+    })().pipe(Effect.provide(MarketplaceStorage.layer(this.catalogBindings)), (read) =>
       cachedCatalogAnswer(this.cache, "agents", listCacheKey(input), read),
     );
   }
@@ -191,10 +193,7 @@ export class AgentMarketplace {
     return Effect.fn("AgentMarketplace.get")(() =>
       Effect.gen({ self: this }, function* () {
         const row = yield* this.approvedRowEffect(agentId);
-        if (!row)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "agent_not_found", "The agent was not found.")),
-          );
+        if (!row) return yield* new AgentMarketplaceError(404, "agent_not_found", "The agent was not found.");
         return yield* marketplaceDecode(() => publicDetail(row));
       }),
     )().pipe(Effect.provide(MarketplaceStorage.layer(this.catalogBindings)), (read) =>
@@ -208,10 +207,7 @@ export class AgentMarketplace {
         const approved = yield* this.approvedRowEffect(agentId);
         if (approved) return yield* marketplaceDecode(() => publicDetail(approved));
         const pending = yield* this.firstPendingRowEffect(agentId);
-        if (!pending)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "agent_not_found", "The agent was not found.")),
-          );
+        if (!pending) return yield* new AgentMarketplaceError(404, "agent_not_found", "The agent was not found.");
         return yield* marketplaceDecode((): MarketplaceAgentDetail => ({ ...publicDetail(pending), pending: true }));
       }),
     )().pipe(Effect.provide(MarketplaceStorage.layer(this.catalogBindings)), (read) =>
@@ -220,36 +216,31 @@ export class AgentMarketplace {
   }
 
   setCreatorAvatar(userId: string, listingId: string, show: boolean) {
-    return Effect.fn("AgentMarketplace.setCreatorAvatar")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentMarketplace.setCreatorAvatar")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        const result = yield* marketplaceCall(() =>
-          bindings.DB.prepare(
-            "UPDATE marketplace_agents SET show_creator_avatar = ? WHERE id = ? AND owner_user_id = ? RETURNING 1 AS changed",
-          )
-            .bind(show ? 1 : 0, listingId, userId)
-            .all(),
-        );
-        if (!result.results.length)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "agent_not_found", "The owned agent was not found.")),
-          );
-      }),
-    )().pipe(
+      const result = yield* marketplaceCall(() =>
+        bindings.DB.prepare(
+          "UPDATE marketplace_agents SET show_creator_avatar = ? WHERE id = ? AND owner_user_id = ? RETURNING 1 AS changed",
+        )
+          .bind(show ? 1 : 0, listingId, userId)
+          .all(),
+      );
+      if (!result.results.length)
+        return yield* new AgentMarketplaceError(404, "agent_not_found", "The owned agent was not found.");
+    })().pipe(
       Effect.provide(MarketplaceStorage.layer(this.bindings)),
       Effect.ensuring(purgeCatalog(this.cache, "agents")),
     );
   }
 
   listMine(userId: string) {
-    return Effect.fn("AgentMarketplace.listMine")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentMarketplace.listMine")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        const result = yield* marketplaceCall(() =>
-          bindings.DB.prepare(
-            `SELECT versions.id, versions.agent_id, versions.version, versions.name, versions.title, versions.description,
+      const result = yield* marketplaceCall(() =>
+        bindings.DB.prepare(
+          `SELECT versions.id, versions.agent_id, versions.version, versions.name, versions.title, versions.description,
               versions.avatar_seed, versions.avatar_hue, versions.avatar_key, versions.skills_json,
               versions.routines_json, versions.status, versions.rejection_note, versions.created_at,
               agents.installs, agents.featured, agents.updated_at, versions.category, agents.show_creator_avatar, users.avatar_url AS creator_avatar_url, users.name AS creator_name
@@ -257,13 +248,12 @@ export class AgentMarketplace {
        JOIN marketplace_agents agents ON agents.id = versions.agent_id
        JOIN apps_user_profiles users ON users.user_id = agents.owner_user_id
        WHERE agents.owner_user_id = ? ORDER BY versions.created_at DESC`,
-          )
-            .bind(userId)
-            .all<AgentRow>(),
-        );
-        return yield* marketplaceDecode(() => (result.results ?? []).map(submission));
-      }),
-    )().pipe(Effect.provide(MarketplaceStorage.layer(this.bindings)));
+        )
+          .bind(userId)
+          .all<SubmissionRow>(),
+      );
+      return yield* marketplaceDecode(() => result.results.map(submission));
+    })().pipe(Effect.provide(MarketplaceStorage.layer(this.bindings)));
   }
 
   submit(input: {
@@ -280,9 +270,7 @@ export class AgentMarketplace {
 
         const snapshot = yield* marketplaceDecode(() => validateSnapshot(input.snapshot));
         if (input.category !== undefined && !isSkillCategory(input.category))
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(400, "invalid_category", "Unknown agent category.")),
-          );
+          return yield* new AgentMarketplaceError(400, "invalid_category", "Unknown agent category.");
         const recent = yield* marketplaceCall(() =>
           bindings.DB.prepare(
             `SELECT count(*) AS count FROM marketplace_agent_versions versions
@@ -293,10 +281,10 @@ export class AgentMarketplace {
             .first<{ count: number }>(),
         );
         if ((recent?.count ?? 0) >= MAX_SUBMISSIONS_PER_DAY)
-          return yield* Effect.fail(
-            marketplaceError(
-              new AgentMarketplaceError(429, "submission_limit", "You can submit up to 10 agent versions per day."),
-            ),
+          return yield* new AgentMarketplaceError(
+            429,
+            "submission_limit",
+            "You can submit up to 10 agent versions per day.",
           );
 
         const agentId = input.agentId ?? crypto.randomUUID();
@@ -307,10 +295,7 @@ export class AgentMarketplace {
               .bind(input.agentId, input.user.id)
               .first(),
           );
-          if (!owned)
-            return yield* Effect.fail(
-              marketplaceError(new AgentMarketplaceError(404, "agent_not_found", "The owned agent was not found.")),
-            );
+          if (!owned) return yield* new AgentMarketplaceError(404, "agent_not_found", "The owned agent was not found.");
           const latest = yield* marketplaceCall(() =>
             bindings.DB.prepare("SELECT max(version) AS version FROM marketplace_agent_versions WHERE agent_id = ?")
               .bind(agentId)
@@ -318,14 +303,10 @@ export class AgentMarketplace {
           );
           version = (latest?.version ?? 0) + 1;
           if (version > MAX_VERSIONS_PER_AGENT)
-            return yield* Effect.fail(
-              marketplaceError(
-                new AgentMarketplaceError(
-                  409,
-                  "agent_version_limit",
-                  "Each agent can have up to 5 submitted versions.",
-                ),
-              ),
+            return yield* new AgentMarketplaceError(
+              409,
+              "agent_version_limit",
+              "Each agent can have up to 5 submitted versions.",
             );
         } else {
           const count = yield* marketplaceCall(() =>
@@ -334,9 +315,7 @@ export class AgentMarketplace {
               .first<{ count: number }>(),
           );
           if ((count?.count ?? 0) >= MAX_AGENTS_PER_USER)
-            return yield* Effect.fail(
-              marketplaceError(new AgentMarketplaceError(409, "agent_limit", "You can submit up to 5 agents.")),
-            );
+            return yield* new AgentMarketplaceError(409, "agent_limit", "You can submit up to 5 agents.");
         }
 
         yield* this.validateSkillsEffect(snapshot.skills);
@@ -346,11 +325,7 @@ export class AgentMarketplace {
         const avatar = input.avatar;
         if (avatar) {
           if (!isValidAvatarImage(avatar.mimeType, avatar.bytes))
-            return yield* Effect.fail(
-              marketplaceError(
-                new AgentMarketplaceError(400, "invalid_avatar", "Choose a valid PNG, JPEG, or WebP avatar."),
-              ),
-            );
+            return yield* new AgentMarketplaceError(400, "invalid_avatar", "Choose a valid PNG, JPEG, or WebP avatar.");
           avatarKey = `agents/${agentId}/versions/${versionId}.avatar`;
           const key = avatarKey;
           yield* marketplaceCall(() =>
@@ -418,15 +393,11 @@ export class AgentMarketplace {
           ).pipe(Effect.result);
           if (avatarKey && Result.isSuccess(cleanup) && cleanup.success[1]?.results?.length === 0)
             yield* marketplaceCall(() => bindings.SKILLS.delete(avatarKey)).pipe(Effect.result);
-          return yield* Effect.fail(marketplaceError(error));
+          return yield* Effect.fail(error);
         }
         const row = yield* this.versionRowEffect(versionId);
         if (!row)
-          return yield* Effect.fail(
-            marketplaceError(
-              new AgentMarketplaceError(500, "submission_failed", "The agent submission could not be read."),
-            ),
-          );
+          return yield* new AgentMarketplaceError(500, "submission_failed", "The agent submission could not be read.");
         return yield* marketplaceDecode(() => submission(row));
       }),
     )().pipe(
@@ -442,15 +413,10 @@ export class AgentMarketplace {
 
         const row = (yield* this.approvedRowEffect(agentId)) ?? (yield* this.firstPendingRowEffect(agentId));
         if (!row?.avatar_key)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "avatar_not_found", "The avatar was not found.")),
-          );
+          return yield* new AgentMarketplaceError(404, "avatar_not_found", "The avatar was not found.");
         const key = row.avatar_key;
         const object = yield* marketplaceCall(() => bindings.SKILLS.get(key));
-        if (!object)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "avatar_not_found", "The avatar was not found.")),
-          );
+        if (!object) return yield* new AgentMarketplaceError(404, "avatar_not_found", "The avatar was not found.");
         return object;
       }),
     )().pipe(Effect.provide(MarketplaceStorage.layer(this.bindings)));
@@ -463,53 +429,37 @@ export class AgentMarketplace {
 
         const row = (yield* this.approvedRowEffect(agentId)) ?? (yield* this.firstPendingRowEffect(agentId));
         const key = row?.card_key;
-        if (!key)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "card_not_found", "The share card was not found.")),
-          );
+        if (!key) return yield* new AgentMarketplaceError(404, "card_not_found", "The share card was not found.");
         const object = yield* marketplaceCall(() =>
           bindings.SKILLS.get(key, conditions ? { onlyIf: conditions } : undefined),
         );
-        if (!object)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "card_not_found", "The share card was not found.")),
-          );
+        if (!object) return yield* new AgentMarketplaceError(404, "card_not_found", "The share card was not found.");
         return object;
       }),
     )().pipe(Effect.provide(MarketplaceStorage.layer(this.catalogBindings)));
   }
 
   setCard(versionId: string, card: Uint8Array) {
-    return Effect.fn("AgentMarketplace.setCard")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentMarketplace.setCard")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        if (!isAgentTemplateCardPng(card))
-          return yield* Effect.fail(
-            marketplaceError(
-              new AgentMarketplaceError(400, "invalid_card", "The share card must be a 1200 × 630 PNG."),
-            ),
-          );
-        const row = yield* marketplaceCall(() =>
-          bindings.DB.prepare("SELECT agent_id FROM marketplace_agent_versions WHERE id = ? AND status = 'approved'")
-            .bind(versionId)
-            .first<{ agent_id: string }>(),
-        );
-        if (!row)
-          return yield* Effect.fail(
-            marketplaceError(
-              new AgentMarketplaceError(404, "submission_not_found", "The approved version was not found."),
-            ),
-          );
-        const key = `agents/${row.agent_id}/versions/${versionId}.card.png`;
-        yield* marketplaceCall(() => bindings.SKILLS.put(key, card, { httpMetadata: { contentType: "image/png" } }));
-        yield* marketplaceCall(() =>
-          bindings.DB.prepare("UPDATE marketplace_agent_versions SET card_key = ? WHERE id = ?")
-            .bind(key, versionId)
-            .run(),
-        );
-      }),
-    )().pipe(
+      if (!isAgentTemplateCardPng(card))
+        return yield* new AgentMarketplaceError(400, "invalid_card", "The share card must be a 1200 × 630 PNG.");
+      const row = yield* marketplaceCall(() =>
+        bindings.DB.prepare("SELECT agent_id FROM marketplace_agent_versions WHERE id = ? AND status = 'approved'")
+          .bind(versionId)
+          .first<{ agent_id: string }>(),
+      );
+      if (!row)
+        return yield* new AgentMarketplaceError(404, "submission_not_found", "The approved version was not found.");
+      const key = `agents/${row.agent_id}/versions/${versionId}.card.png`;
+      yield* marketplaceCall(() => bindings.SKILLS.put(key, card, { httpMetadata: { contentType: "image/png" } }));
+      yield* marketplaceCall(() =>
+        bindings.DB.prepare("UPDATE marketplace_agent_versions SET card_key = ? WHERE id = ?")
+          .bind(key, versionId)
+          .run(),
+      );
+    })().pipe(
       Effect.provide(MarketplaceStorage.layer(this.bindings)),
       Effect.ensuring(purgeCatalog(this.cache, "agents")),
     );
@@ -521,10 +471,7 @@ export class AgentMarketplace {
         const bindings = yield* MarketplaceStorage;
 
         const listed = (yield* this.approvedRowEffect(agentId)) ?? (yield* this.firstPendingRowEffect(agentId));
-        if (!listed)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "agent_not_found", "The agent was not found.")),
-          );
+        if (!listed) return yield* new AgentMarketplaceError(404, "agent_not_found", "The agent was not found.");
         yield* marketplaceCall(() =>
           bindings.DB.batch([
             bindings.DB.prepare(
@@ -541,117 +488,94 @@ export class AgentMarketplace {
   }
 
   listPending() {
-    return Effect.fn("AgentMarketplace.listPending")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentMarketplace.listPending")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        const result = yield* marketplaceCall(() =>
-          bindings.DB.prepare(
-            `SELECT versions.id, versions.agent_id, versions.version, versions.name, versions.title, versions.description,
+      const result = yield* marketplaceCall(() =>
+        bindings.DB.prepare(
+          `SELECT versions.id, versions.agent_id, versions.version, versions.name, versions.title, versions.description,
               versions.avatar_seed, versions.avatar_hue, versions.avatar_key, versions.skills_json,
               versions.routines_json, versions.status, versions.rejection_note, versions.created_at,
               agents.installs, agents.featured, agents.updated_at, versions.category, agents.show_creator_avatar, users.avatar_url AS creator_avatar_url, users.name AS creator_name
        FROM marketplace_agent_versions versions JOIN marketplace_agents agents ON agents.id = versions.agent_id
        JOIN apps_user_profiles users ON users.user_id = agents.owner_user_id WHERE versions.status = 'pending' ORDER BY versions.created_at`,
-          ).all<AgentRow>(),
-        );
-        return yield* marketplaceDecode(() => (result.results ?? []).map(submission));
-      }),
-    )().pipe(Effect.provide(MarketplaceStorage.layer(this.bindings)));
+        ).all<SubmissionRow>(),
+      );
+      return yield* marketplaceDecode(() => result.results.map(submission));
+    })().pipe(Effect.provide(MarketplaceStorage.layer(this.bindings)));
   }
 
   review(versionId: string, status: "approved" | "rejected", note: string | null) {
-    return Effect.fn("AgentMarketplace.review")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentMarketplace.review")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        const row = yield* marketplaceCall(() =>
-          bindings.DB.prepare("SELECT agent_id, status FROM marketplace_agent_versions WHERE id = ?")
-            .bind(versionId)
-            .first<{ agent_id: string; status: string }>(),
-        );
-        if (!row)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "submission_not_found", "The submission was not found.")),
-          );
-        if (row.status !== "pending")
-          return yield* Effect.fail(
-            marketplaceError(
-              new AgentMarketplaceError(409, "already_reviewed", "The submission was already reviewed."),
-            ),
-          );
-        const now = Date.now();
-        const reviewed = yield* marketplaceCall(() =>
-          bindings.DB.batch<{ id: string }>([
-            bindings.DB.prepare(
-              "UPDATE marketplace_agent_versions SET status = ?, rejection_note = ?, reviewed_at = ? WHERE id = ? AND status = 'pending' RETURNING id",
-            ).bind(status, status === "rejected" ? note : null, now, versionId),
-            ...(status === "approved"
-              ? [
-                  bindings.DB.prepare(
-                    `UPDATE marketplace_agents SET approved_version_id = ?1, updated_at = ?2
+      const row = yield* marketplaceCall(() =>
+        bindings.DB.prepare("SELECT agent_id, status FROM marketplace_agent_versions WHERE id = ?")
+          .bind(versionId)
+          .first<{ agent_id: string; status: string }>(),
+      );
+      if (!row) return yield* new AgentMarketplaceError(404, "submission_not_found", "The submission was not found.");
+      if (row.status !== "pending")
+        return yield* new AgentMarketplaceError(409, "already_reviewed", "The submission was already reviewed.");
+      const now = Date.now();
+      const reviewed = yield* marketplaceCall(() =>
+        bindings.DB.batch<{ id: string }>([
+          bindings.DB.prepare(
+            "UPDATE marketplace_agent_versions SET status = ?, rejection_note = ?, reviewed_at = ? WHERE id = ? AND status = 'pending' RETURNING id",
+          ).bind(status, status === "rejected" ? note : null, now, versionId),
+          ...(status === "approved"
+            ? [
+                bindings.DB.prepare(
+                  `UPDATE marketplace_agents SET approved_version_id = ?1, updated_at = ?2
            WHERE id = ?3 AND EXISTS (
              SELECT 1 FROM marketplace_agent_versions WHERE id = ?1 AND status = 'approved' AND reviewed_at = ?2
            )`,
-                  ).bind(versionId, now, row.agent_id),
-                ]
-              : []),
-          ]),
-        );
-        if (!reviewed[0]?.results?.[0])
-          return yield* Effect.fail(
-            marketplaceError(
-              new AgentMarketplaceError(409, "already_reviewed", "The submission was already reviewed."),
-            ),
-          );
-      }),
-    )().pipe(
+                ).bind(versionId, now, row.agent_id),
+              ]
+            : []),
+        ]),
+      );
+      if (!reviewed[0]?.results?.[0])
+        return yield* new AgentMarketplaceError(409, "already_reviewed", "The submission was already reviewed.");
+    })().pipe(
       Effect.provide(MarketplaceStorage.layer(this.bindings)),
       Effect.ensuring(purgeCatalog(this.cache, "agents")),
     );
   }
 
   setFeatured(agentId: string, featured: boolean) {
-    return Effect.fn("AgentMarketplace.setFeatured")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentMarketplace.setFeatured")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        const result = yield* marketplaceCall(() =>
-          bindings.DB.prepare(
-            "UPDATE marketplace_agents SET featured = ?, updated_at = ? WHERE id = ? AND approved_version_id IS NOT NULL RETURNING 1 AS changed",
-          )
-            .bind(featured ? 1 : 0, Date.now(), agentId)
-            .all(),
-        );
-        if (result.results.length !== 1)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "agent_not_found", "The agent was not found.")),
-          );
-      }),
-    )().pipe(
+      const result = yield* marketplaceCall(() =>
+        bindings.DB.prepare(
+          "UPDATE marketplace_agents SET featured = ?, updated_at = ? WHERE id = ? AND approved_version_id IS NOT NULL RETURNING 1 AS changed",
+        )
+          .bind(featured ? 1 : 0, Date.now(), agentId)
+          .all(),
+      );
+      if (result.results.length !== 1)
+        return yield* new AgentMarketplaceError(404, "agent_not_found", "The agent was not found.");
+    })().pipe(
       Effect.provide(MarketplaceStorage.layer(this.bindings)),
       Effect.ensuring(purgeCatalog(this.cache, "agents")),
     );
   }
 
   setVerified(agentId: string, verified: boolean) {
-    return Effect.fn("AgentMarketplace.setVerified")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentMarketplace.setVerified")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        const result = yield* marketplaceCall(() =>
-          bindings.DB.prepare(
-            "UPDATE marketplace_agents SET verified = ? WHERE id = ? AND approved_version_id IS NOT NULL RETURNING 1 AS changed",
-          )
-            .bind(verified ? 1 : 0, agentId)
-            .all(),
-        );
-        if (result.results.length !== 1)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "agent_not_found", "The agent was not found.")),
-          );
-      }),
-    )().pipe(
+      const result = yield* marketplaceCall(() =>
+        bindings.DB.prepare(
+          "UPDATE marketplace_agents SET verified = ? WHERE id = ? AND approved_version_id IS NOT NULL RETURNING 1 AS changed",
+        )
+          .bind(verified ? 1 : 0, agentId)
+          .all(),
+      );
+      if (result.results.length !== 1)
+        return yield* new AgentMarketplaceError(404, "agent_not_found", "The agent was not found.");
+    })().pipe(
       Effect.provide(MarketplaceStorage.layer(this.bindings)),
       Effect.ensuring(purgeCatalog(this.cache, "agents")),
     );
@@ -660,53 +584,48 @@ export class AgentMarketplace {
   private validateSkillsEffect(
     skills: MarketplaceAgentSkill[],
   ): Effect.Effect<void, AgentMarketplaceError | AgentMarketplaceStorageError, MarketplaceStorage> {
-    return Effect.fn("AgentMarketplace.validateSkills")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentMarketplace.validateSkills")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        const approved = yield* marketplaceCall(() => approvedSkillVersions(bindings.DB, skills));
-        for (const skill of skills) {
-          const row = approved.get(skill.versionId);
-          if (!row || !isSameSkillVersion(row, skill) || row.name !== skill.name)
-            return yield* Effect.fail(
-              marketplaceError(
-                new AgentMarketplaceError(400, "invalid_skill", `The skill ${skill.name} is not an approved version.`),
-              ),
-            );
-        }
-      }),
-    )();
+      const approved = yield* marketplaceCall(() => approvedSkillVersions(bindings.DB, skills));
+      for (const skill of skills) {
+        const row = approved.get(skill.versionId);
+        if (!row || !isSameSkillVersion(row, skill) || row.name !== skill.name)
+          return yield* new AgentMarketplaceError(
+            400,
+            "invalid_skill",
+            `The skill ${skill.name} is not an approved version.`,
+          );
+      }
+    })();
   }
 
   private approvedRowEffect(agentId: string) {
-    return Effect.fn("AgentMarketplace.approvedRow")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentMarketplace.approvedRow")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        return yield* marketplaceCall(() =>
-          bindings.DB.prepare(
-            `SELECT agents.id, agents.installs, agents.featured, agents.verified, agents.updated_at,
+      return yield* marketplaceCall(() =>
+        bindings.DB.prepare(
+          `SELECT agents.id, agents.installs, agents.featured, agents.verified, agents.updated_at,
               versions.id AS version_id, versions.version, versions.name, versions.title, versions.description,
               versions.avatar_seed, versions.avatar_hue, versions.avatar_key, versions.card_key, versions.skills_json,
               versions.routines_json, versions.category, agents.show_creator_avatar, users.avatar_url AS creator_avatar_url, users.name AS creator_name
        FROM marketplace_agents agents JOIN marketplace_agent_versions versions ON versions.id = agents.approved_version_id
        JOIN apps_user_profiles users ON users.user_id = agents.owner_user_id WHERE agents.id = ?`,
-          )
-            .bind(agentId)
-            .first<AgentRow>(),
-        );
-      }),
-    )();
+        )
+          .bind(agentId)
+          .first<ListingRow>(),
+      );
+    })();
   }
 
   private firstPendingRowEffect(agentId: string) {
-    return Effect.fn("AgentMarketplace.firstPendingRow")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentMarketplace.firstPendingRow")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        return yield* marketplaceCall(() =>
-          bindings.DB.prepare(
-            `SELECT agents.id, agents.installs, agents.featured, agents.verified, agents.updated_at,
+      return yield* marketplaceCall(() =>
+        bindings.DB.prepare(
+          `SELECT agents.id, agents.installs, agents.featured, agents.verified, agents.updated_at,
               versions.id AS version_id, versions.version, versions.name, versions.title, versions.description,
               versions.avatar_seed, versions.avatar_hue, versions.avatar_key, versions.card_key, versions.skills_json,
               versions.routines_json, versions.category, agents.show_creator_avatar, users.avatar_url AS creator_avatar_url, users.name AS creator_name
@@ -715,33 +634,30 @@ export class AgentMarketplace {
        JOIN apps_user_profiles users ON users.user_id = agents.owner_user_id
        WHERE agents.id = ? AND agents.approved_version_id IS NULL
        ORDER BY versions.created_at DESC, versions.id DESC LIMIT 1`,
-          )
-            .bind(agentId)
-            .first<AgentRow>(),
-        );
-      }),
-    )();
+        )
+          .bind(agentId)
+          .first<ListingRow>(),
+      );
+    })();
   }
 
   private versionRowEffect(versionId: string) {
-    return Effect.fn("AgentMarketplace.versionRow")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentMarketplace.versionRow")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        return yield* marketplaceCall(() =>
-          bindings.DB.prepare(
-            `SELECT versions.id, versions.agent_id, versions.version, versions.name, versions.title, versions.description,
+      return yield* marketplaceCall(() =>
+        bindings.DB.prepare(
+          `SELECT versions.id, versions.agent_id, versions.version, versions.name, versions.title, versions.description,
               versions.avatar_seed, versions.avatar_hue, versions.avatar_key, versions.skills_json,
               versions.routines_json, versions.status, versions.rejection_note, versions.created_at,
               agents.installs, agents.featured, agents.updated_at, versions.category, agents.show_creator_avatar, users.avatar_url AS creator_avatar_url, users.name AS creator_name
        FROM marketplace_agent_versions versions JOIN marketplace_agents agents ON agents.id = versions.agent_id
        JOIN apps_user_profiles users ON users.user_id = agents.owner_user_id WHERE versions.id = ?`,
-          )
-            .bind(versionId)
-            .first<AgentRow>(),
-        );
-      }),
-    )();
+        )
+          .bind(versionId)
+          .first<SubmissionRow>(),
+      );
+    })();
   }
 }
 
@@ -819,16 +735,14 @@ function dependencies(row: AgentRow) {
   return { skills, routines };
 }
 
-function avatarUrl(row: AgentRow): string | null {
-  const agentId = row.agent_id ?? row.id;
-  const versionId = row.version_id ?? (row.agent_id ? row.id : undefined);
-  return row.avatar_key ? `/v1/marketplace/agents/${agentId}/avatar${versionId ? `?v=${versionId}` : ""}` : null;
+function avatarUrl(avatarKey: string | null, agentId: string, versionId: string): string | null {
+  return avatarKey ? `/v1/marketplace/agents/${agentId}/avatar?v=${versionId}` : null;
 }
 
-function publicSummary(row: AgentRow): MarketplaceAgentSummary {
+function publicSummary(row: ListingRow): MarketplaceAgentSummary {
   const { skills, routines } = dependencies(row);
   return {
-    id: row.agent_id ?? row.id,
+    id: row.id,
     name: row.name,
     title: row.title,
     description: row.description,
@@ -841,7 +755,7 @@ function publicSummary(row: AgentRow): MarketplaceAgentSummary {
     verified: row.verified === 1,
     avatarSeed: row.avatar_seed,
     avatarHue: row.avatar_hue !== null && isAvatarHue(row.avatar_hue) ? row.avatar_hue : null,
-    avatarUrl: avatarUrl(row),
+    avatarUrl: avatarUrl(row.avatar_key, row.id, row.version_id),
     skillCount: skills.length,
     routineCount: routines.length,
     activeRoutineCount: routines.filter((routine) => routine.active).length,
@@ -849,26 +763,24 @@ function publicSummary(row: AgentRow): MarketplaceAgentSummary {
   };
 }
 
-function publicDetail(row: AgentRow): MarketplaceAgentDetail {
-  const agentId = row.agent_id ?? row.id;
-  const versionId = row.version_id ?? row.id;
+function publicDetail(row: ListingRow): MarketplaceAgentDetail {
   return {
     ...publicSummary(row),
-    versionId,
-    cardUrl: row.card_key ? `/v1/marketplace/agents/${agentId}/card?v=${versionId}` : null,
+    versionId: row.version_id,
+    cardUrl: row.card_key ? `/v1/marketplace/agents/${row.id}/card?v=${row.version_id}` : null,
     ...dependencies(row),
   };
 }
 
 type AgentSubmissionWire = Omit<AgentSubmission, "listingId"> & { agentId: string };
 
-function submission(row: AgentRow): AgentSubmissionWire {
+function submission(row: SubmissionRow): AgentSubmissionWire {
   const { skills, routines } = dependencies(row);
   if (!isOneOf(["pending", "approved", "rejected"], row.status))
     throw new AgentMarketplaceError(500, "invalid_submission", "The stored agent submission is invalid.");
   return {
     id: row.id,
-    agentId: row.agent_id ?? row.id,
+    agentId: row.agent_id,
     category: isSkillCategory(row.category) ? row.category : "other",
     showCreatorAvatar: row.show_creator_avatar === 1,
     name: row.name,
@@ -876,10 +788,10 @@ function submission(row: AgentRow): AgentSubmissionWire {
     description: row.description,
     version: row.version,
     status: row.status,
-    rejectionNote: row.rejection_note ?? null,
+    rejectionNote: row.rejection_note,
     avatarSeed: row.avatar_seed,
     avatarHue: row.avatar_hue !== null && isAvatarHue(row.avatar_hue) ? row.avatar_hue : null,
-    avatarUrl: avatarUrl(row),
+    avatarUrl: avatarUrl(row.avatar_key, row.agent_id, row.id),
     skillCount: skills.length,
     routineCount: routines.length,
     activeRoutineCount: routines.filter((routine) => routine.active).length,

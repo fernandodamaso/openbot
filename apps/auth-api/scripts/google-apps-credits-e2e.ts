@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { CREDIT_MEDIA_HOST_HEADER, CREDIT_MEDIA_HOST_TOKEN_HEADER } from "@openbot/contracts/credit-media";
 import { parseCreditActivity } from "@openbot/contracts/credits";
@@ -29,7 +27,9 @@ import {
 import { HostCredentialCache } from "../src/server/host-credential-cache";
 import { RemoteControlPlane, RemoteControlPlaneError } from "../src/server/remote-control-plane";
 import { migratedBillingDatabase, migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys, tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "google-apps-credits-e2e");
@@ -58,28 +58,7 @@ interface Outcome {
   body: unknown;
 }
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
-async function ticketKeys() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = JSON.stringify({ ...(await crypto.subtle.exportKey("jwk", pair.privateKey)), kid: "ticket-1" });
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: privateJwk,
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-      keys: [{ ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "ticket-1" }],
-    }),
-    REMOTE_TICKET_KEY_ID: "ticket-1",
-    SLACK_ROUTE_PRIVATE_JWK: privateJwk,
-    SLACK_ROUTE_KEY_ID: "ticket-1",
-  };
-}
+const { checks, check } = createChecks();
 
 async function rig() {
   const main = migratedDatabase();
@@ -111,7 +90,12 @@ async function rig() {
   `);
   const database = sqliteD1(main);
   const billingD1 = sqliteD1(billing);
-  const keys = await ticketKeys();
+  const ticket = await ticketKeys();
+  const keys = {
+    ...ticket,
+    SLACK_ROUTE_PRIVATE_JWK: ticket.REMOTE_TICKET_PRIVATE_JWK,
+    SLACK_ROUTE_KEY_ID: ticket.REMOTE_TICKET_KEY_ID,
+  };
   const plane = new RemoteControlPlane({ DB: database, ...keys }, { hostCredentials: new HostCredentialCache() });
   const authenticateHost: GoogleAppsCreditsRoute["authenticateHost"] = (hostId, machineToken) =>
     plane.authenticateHost(hostId, machineToken);
@@ -413,14 +397,12 @@ async function scenario() {
   billing.close();
 }
 
+let completed = false;
 let passed = false;
 try {
   await scenario();
-  passed = checks.length > 0 && checks.every((item) => item.passed);
+  completed = true;
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  passed = await reportChecks(OUT, checks, { completed });
 }
-for (const item of checks) process.stdout.write(`${item.passed ? "ok  " : "FAIL"} ${item.name}\n`);
-process.stdout.write(`Report: ${join(OUT, "report.json")}\n`);
 if (!passed) process.exit(1);

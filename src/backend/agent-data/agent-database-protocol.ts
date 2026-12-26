@@ -94,8 +94,6 @@ export const AGENT_DATABASE_LIMITS = {
   busyTimeoutMs: 2_000,
 } as const;
 
-export const AGENT_DATABASE_SCHEMA_VERSION = 1;
-
 export const AGENT_DATABASE_METADATA_TABLE = "openbot_metadata";
 
 export interface AgentDatabaseHostProcess {

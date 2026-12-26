@@ -67,7 +67,6 @@ export const messages = {
   "skill.local.deleteFailed": "ลบสกิลไม่ได้ ลองอีกครั้ง",
 
   "skill.preview.label": "ตัวอย่าง {name}",
-  "skill.preview.creator": "โดย {name}",
   "skill.preview.examplePrompt": "ช่วยฉันใช้สกิลนี้",
   "skill.preview.try": "ลองสกิล",
   "skill.preview.linkFailed": "เปิดลิงก์ไม่ได้",

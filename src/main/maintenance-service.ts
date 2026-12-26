@@ -24,7 +24,6 @@ const execFileAsync = promisify(execFile);
 interface MaintenanceContext {
   service: AgentService;
   browser: BrowserHost;
-  mailbox: MailboxStore;
   updater: UpdateService;
   trace: TraceFile;
   resources: ResourceMonitor;
@@ -147,10 +146,7 @@ function powerShellLiteral(value: string): string {
 }
 
 export const exportDiagnostics = Effect.fn("Archive.exportDiagnostics")(function* (
-  context: Pick<
-    MaintenanceContext,
-    "service" | "browser" | "updater" | "trace" | "resources" | "parentWindow" | "translate"
-  >,
+  context: MaintenanceContext,
 ): Effect.fn.Return<ExportResult, ArchiveOperationError> {
   const destination = yield* chooseExportDestinationEffect(
     context.parentWindow,

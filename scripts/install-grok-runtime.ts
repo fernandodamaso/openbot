@@ -6,51 +6,46 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { z } from "zod";
 import { type AgentRuntimeLock, loadAgentRuntimeLock } from "./agent-runtime-lock";
 import { sha256 } from "./remote-desktop-runtime-release";
-import { download, escapeRegExp, installValidatedTree, isCurrentInstallation } from "./runtime-install";
+import {
+  bundledRuntimeTarget,
+  download,
+  installValidatedTree,
+  isCurrentInstallation,
+  RUNTIME_TARGETS,
+  type RuntimeTarget,
+  runtimePath,
+} from "./runtime-install";
 
 const logger = createOpenBotLogger("install-grok-runtime");
-
-export type GrokRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
 
 const installedManifestSchema = z.object({
   layoutVersion: z.literal(1),
   version: z.string(),
-  target: z.enum(["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"]),
+  target: z.enum(RUNTIME_TARGETS),
   executable: z.string(),
 });
 
-export async function installGrokRuntime(
-  input: {
-    sourceRoot?: string;
-    outputRoot?: string;
-    target?: GrokRuntimeTarget;
-    fetchImpl?: typeof fetch;
-    lock?: AgentRuntimeLock;
-  } = {},
-): Promise<"installed" | "current"> {
-  const sourceRoot = input.sourceRoot ?? process.cwd();
-  const outputRoot = input.outputRoot ?? resolve(sourceRoot, "build/grok");
-  const target = input.target ?? grokRuntimeTarget();
-  const fetchImpl = input.fetchImpl ?? fetch;
-  const lock = input.lock ?? (await loadAgentRuntimeLock(sourceRoot));
+async function installGrokRuntime(target: RuntimeTarget): Promise<void> {
+  const outputRoot = resolve("build/grok");
+  const lock = await loadAgentRuntimeLock(process.cwd());
   const artifact = lock.grok.artifacts[target];
-  const targetRoot = grokRuntimePath(outputRoot, target);
+  const targetRoot = runtimePath(outputRoot, target);
 
   if (await isCurrentInstallation(() => verifyGrokRuntime(targetRoot, target, lock))) {
     await writeMetadata(outputRoot, targetRoot, lock);
     logger.info(`Using verified bundled Grok CLI ${lock.grok.version} for ${target}.`);
-    return "current";
+    return;
   }
 
   const [binary, license, notices] = await Promise.all([
-    download(fetchImpl, `${lock.grok.distribution}/${artifact.asset}`, "Grok runtime"),
+    download(fetch, `${lock.grok.distribution}/${artifact.asset}`, "Grok runtime"),
     download(
-      fetchImpl,
+      fetch,
       `${lock.grok.repository.replace("github.com", "raw.githubusercontent.com")}/${lock.grok.sourceCommit}/LICENSE`,
       "Grok license",
     ),
     download(
-      fetchImpl,
+      fetch,
       `${lock.grok.repository.replace("github.com", "raw.githubusercontent.com")}/${lock.grok.sourceCommit}/THIRD-PARTY-NOTICES`,
       "Grok third-party notices",
     ),
@@ -85,38 +80,9 @@ export async function installGrokRuntime(
 
   await writeMetadata(outputRoot, targetRoot, lock);
   logger.info(`Installed bundled Grok CLI ${lock.grok.version} for ${target}.`);
-  return "installed";
 }
 
-export function grokRuntimeTarget(
-  platform: string = process.platform,
-  architecture: string = process.arch,
-): GrokRuntimeTarget {
-  const target = `${platform}-${architecture}`;
-  if (
-    target === "darwin-arm64" ||
-    target === "darwin-x64" ||
-    target === "linux-x64" ||
-    target === "linux-arm64" ||
-    target === "win32-x64"
-  )
-    return target;
-  throw new Error(`Unsupported bundled Grok target: ${target}`);
-}
-
-export function grokRuntimePath(root: string, target: GrokRuntimeTarget): string {
-  if (target === "darwin-arm64") return join(root, "mac", "arm64");
-  if (target === "darwin-x64") return join(root, "mac", "x64");
-  if (target === "linux-x64") return join(root, "linux", "x64");
-  if (target === "linux-arm64") return join(root, "linux", "arm64");
-  return join(root, "win", "x64");
-}
-
-export async function verifyGrokRuntime(
-  root: string,
-  target: GrokRuntimeTarget,
-  lock: AgentRuntimeLock,
-): Promise<void> {
+export async function verifyGrokRuntime(root: string, target: RuntimeTarget, lock: AgentRuntimeLock): Promise<void> {
   const artifact = lock.grok.artifacts[target];
   const manifest = installedManifestSchema.parse(JSON.parse(await readFile(join(root, "grok-package.json"), "utf8")));
   if (
@@ -138,7 +104,7 @@ export async function verifyGrokRuntime(
   }
   if (target !== "win32-x64") await chmod(executable, 0o755);
   const output = execFileSync(executable, ["--version"], { encoding: "utf8", windowsHide: true }).trim();
-  if (!new RegExp(`(?:^|\\s)${escapeRegExp(lock.grok.version)}(?:\\s|$)`, "u").test(output)) {
+  if (!new RegExp(`(?:^|\\s)${RegExp.escape(lock.grok.version)}(?:\\s|$)`, "u").test(output)) {
     throw new Error(`Unexpected bundled Grok version: ${output}`);
   }
 }
@@ -161,7 +127,7 @@ async function writeMetadata(outputRoot: string, targetRoot: string, lock: Agent
 }
 
 if (import.meta.main) {
-  await installGrokRuntime({
-    target: grokRuntimeTarget(process.argv[2] ?? process.platform, process.argv[3] ?? process.arch),
-  });
+  await installGrokRuntime(
+    bundledRuntimeTarget(process.argv[2] ?? process.platform, process.argv[3] ?? process.arch, "Grok"),
+  );
 }

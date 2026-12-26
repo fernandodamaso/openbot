@@ -25,12 +25,13 @@ import {
 } from "@openbot/contracts/watch-protocol";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";
+import { approvalIsCut } from "@openbot/team-client/runtime-attention";
 import { Platform } from "react-native";
 import { approvalCommandText, approvalTitle, shortPath } from "@/features/chat/model/approval-text";
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import type { MobileConversation } from "@/features/workspace/model/conversation-store";
 import type { LiveWorkspaceState } from "@/features/workspace/model/live-workspace-store";
-import { approvalIsPartial, type PendingApproval } from "@/features/workspace/model/pending-approvals";
+import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { mobileSidebarItems } from "@/features/workspace/model/sidebar-layout";
 import type { MobileThreadWait } from "@/features/workspace/model/thread-waits";
 import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
@@ -65,6 +66,7 @@ const WATCH_TEXT_KEYS = [
   "mobile.watch.done.stopped",
   "mobile.watch.done.onPhone",
   "mobile.watch.listen.reading",
+  "mobile.chat.liveVoice.speakFailed",
   "mobile.watch.reply.none",
   "mobile.watch.offline.title",
   "mobile.watch.offline.detail",
@@ -197,7 +199,7 @@ function approvalWait(approval: PendingApproval, t: MobileText["t"], sourceText:
     body,
     where: approval.command && approval.cwd ? shortPath(approval.cwd) : null,
     why: watchText(approval.reason ? sourceText(approval.reason) : null),
-    whole: !approvalIsPartial(approval) && whole.length <= WATCH_APPROVAL_LIMIT,
+    whole: !approvalIsCut(approval) && whole.length <= WATCH_APPROVAL_LIMIT,
   };
 }
 
@@ -313,7 +315,6 @@ function appOrder(
     input.layout(server.id),
     visible.filter((agent) => !pinnedAgents.has(agent.id)),
     open.filter((channel) => !pinnedChannels.has(channel.id)),
-    undefined,
     input.text.t,
     { folderPins: input.folderPins(server.id) },
   )) {

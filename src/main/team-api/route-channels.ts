@@ -46,12 +46,11 @@ import { sourceText } from "@openbot/i18n/source";
 import { type ChannelService, descendants } from "../../backend/channel-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import {
+  parseChannelRoutineTarget,
   parseCreateChannelMemory,
   parseCreateChannelRoutine,
   parseDeleteChannelMemory,
-  parseDeleteChannelRoutine,
   parseListChannelRoutineRuns,
-  parseTestChannelRoutine,
   parseUpdateChannelMemory,
   parseUpdateChannelRoutine,
 } from "../ipc/agent-inputs";
@@ -103,7 +102,7 @@ export async function routeChannels(
   context: TeamApiRequestContext,
   channels: ChannelService | undefined,
   agents: ChannelSettingsAgents,
-  hiddenAgentIds: ReadonlySet<string> = NO_HIDDEN_AGENTS,
+  hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, member, request, json, empty } = context;
   const list = method === "GET" && url.pathname === CHANNEL_ROUTES.list;
@@ -457,7 +456,7 @@ function restoreOmittedMembers(
     hiddenAgentIds: ReadonlySet<string>;
     channelHiddenAgentIds: ReadonlySet<string>;
   },
-): ChannelCommand {
+): Extract<ChannelCommand, { type: "save" }> {
   if (!hiddenAgentIds.size || !store.exists(input.channelId)) return input;
   const stored = store.get(input.channelId);
   const omitted = new Set(hiddenAgentIds);
@@ -489,8 +488,11 @@ export function peerChannel<T extends { instructions: string }>(channel: T): T {
   return instructions === channel.instructions ? channel : { ...channel, instructions };
 }
 
-function keepLongInstructions(input: ChannelCommand, channels: ChannelService): ChannelCommand {
-  if (input.type !== "save" || !channels.store.exists(input.channelId)) return input;
+function keepLongInstructions(
+  input: Extract<ChannelCommand, { type: "save" }>,
+  channels: ChannelService,
+): ChannelCommand {
+  if (!channels.store.exists(input.channelId)) return input;
   const stored = channels.store.get(input.channelId).instructions;
   if (stored.length <= INPUT_LIMITS.agentDescription || input.draft.instructions !== peerInstructions(stored))
     return input;
@@ -640,10 +642,10 @@ async function routeChannelSettings(
       return json(200, agents.updateChannelRoutine(input));
     }
     case CHANNEL_ROUTES.routineDelete:
-      agents.deleteChannelRoutine(parseDeleteChannelRoutine(body));
+      agents.deleteChannelRoutine(parseChannelRoutineTarget(body));
       return empty(204);
     case CHANNEL_ROUTES.routineTest: {
-      const input = parseTestChannelRoutine(body);
+      const input = parseChannelRoutineTarget(body);
       requireChatLead(context, channels, input.channelId, hiddenAgentIds);
       return json(201, await runCauseEffect(agents.testChannelRoutine(input)));
     }

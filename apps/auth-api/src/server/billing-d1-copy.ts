@@ -1,7 +1,8 @@
 import { Effect } from "effect";
-import { billingD1Mode, positiveSetting } from "./billing-d1";
+import { billingD1Mode } from "./billing-d1";
 import { BILLING_D1 } from "./billing-d1-tables";
 import { tickD1Split } from "./d1-split-copy";
+import { positiveSetting } from "./d1-split-mode";
 import type { WorkerBindings } from "./types";
 
 export type BillingD1CopyBindings = Pick<WorkerBindings, "DB"> &

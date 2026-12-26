@@ -6,8 +6,8 @@ import { CLAUDE_HOST_TOOLS, CLAUDE_UNFIT_SKILLS } from "../src/backend/claude-cl
 import { resolveClaudeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { makeGitWorkspace, messageNames, observedQuery, removeRun, startClaudeAgent } from "./claude-agent-harness";
+import { argument } from "./script-arguments";
 
-const argument = (name: string) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(`--${name}=`.length);
 const userSetup = argument("setup") === "on";
 const MODEL = argument("model") ?? "claude-haiku-5-5";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-agent-smoke");

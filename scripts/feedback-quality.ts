@@ -57,15 +57,8 @@ const q = `repo:${FEEDBACK_REPOSITORY} is:issue label:from-app label:agent-repor
 do {
   const args = ["api", "graphql", "-f", `query=${query}`, "-f", `q=${q}`];
   if (cursor) args.push("-f", `cursor=${cursor}`);
-  const read = () => {
-    try {
-      const result = execFileSync("gh", args, { encoding: "utf8", maxBuffer: 8 * 1024 * 1024, stdio: "pipe" });
-      return decode(JSON.parse(result)).data.search;
-    } catch {
-      throw new Error("GitHub did not return a complete issue page.");
-    }
-  };
-  const page = read();
+  const result = execFileSync("gh", args, { encoding: "utf8", maxBuffer: 8 * 1024 * 1024, stdio: "pipe" });
+  const page = decode(JSON.parse(result)).data.search;
   if (page.issueCount > 1000) throw new Error("This week exceeds the GitHub Search limit.");
   for (const issue of page.nodes) {
     if (seen.has(issue.number)) continue;

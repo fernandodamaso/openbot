@@ -132,7 +132,7 @@ export class ThreadFileHistory {
     this.#store = store;
   }
 
-  record(agentId: string, threadId: string, paths: unknown, folders: unknown = []): void {
+  record(agentId: string, threadId: string, paths: readonly unknown[], folders: readonly unknown[]): void {
     this.#load(agentId);
     const history = this.#threads.get(threadId) ?? { agentId, paths: [], folders: [] };
     const recordedPaths = append(history.paths, paths, FILE_LIMIT);
@@ -206,8 +206,7 @@ export class ThreadFileHistory {
   }
 }
 
-function append(list: string[], paths: unknown, limit: number): boolean {
-  if (!Array.isArray(paths)) return false;
+function append(list: string[], paths: readonly unknown[], limit: number): boolean {
   const before = list.join("\0");
   for (const path of paths) {
     if (typeof path !== "string" || !isAbsolute(path)) continue;

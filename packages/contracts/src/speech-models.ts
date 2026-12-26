@@ -5,7 +5,7 @@ export interface SpeechModelFile {
   sha256: string;
 }
 
-const PARAKEET_MODEL_REVISION = "2bda32ec70b097a55adaa07d9a7173915b43cc78";
+const PARAKEET_MODEL_REVISION = "1b9656b62082e659d631466eedad15e7fa75b2e0";
 const PARAKEET_MODEL_BASE_URL = `https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/${PARAKEET_MODEL_REVISION}`;
 
 export const PARAKEET_MODEL_DIRECTORY = "parakeet-tdt-0.6b-v3-int8";
@@ -14,20 +14,20 @@ export const PARAKEET_MODEL_FILES: readonly SpeechModelFile[] = [
   {
     name: "encoder.int8.onnx",
     url: `${PARAKEET_MODEL_BASE_URL}/encoder.int8.onnx`,
-    bytes: 652_184_281,
-    sha256: "acfc2b4456377e15d04f0243af540b7fe7c992f8d898d751cf134c3a55fd2247",
+    bytes: 653_312_901,
+    sha256: "75746d7d8c3c386eb12e4a853f97bc821c577f2635aba078777ed3466c5dfd2f",
   },
   {
     name: "decoder.int8.onnx",
     url: `${PARAKEET_MODEL_BASE_URL}/decoder.int8.onnx`,
-    bytes: 11_845_275,
-    sha256: "179e50c43d1a9de79c8a24149a2f9bac6eb5981823f2a2ed88d655b24248db4e",
+    bytes: 11_845_274,
+    sha256: "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5",
   },
   {
     name: "joiner.int8.onnx",
     url: `${PARAKEET_MODEL_BASE_URL}/joiner.int8.onnx`,
     bytes: 6_355_277,
-    sha256: "3164c13fc2821009440d20fcb5fdc78bff28b4db2f8d0f0b329101719c0948b3",
+    sha256: "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98",
   },
   {
     name: "tokens.txt",

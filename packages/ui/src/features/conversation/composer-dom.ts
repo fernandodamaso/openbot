@@ -139,7 +139,6 @@ export function insertPlainText(editor: HTMLDivElement, text: string): void {
     }
   }
   const caretRange = rangeFromTextOffsets(editor, caretOffset, caretOffset);
-  if (!caretRange) return;
   selection?.removeAllRanges();
   selection?.addRange(caretRange);
 }
@@ -154,7 +153,6 @@ function applyListEdit(
   if (!changes.length) return false;
   const end = changes.reduce((last, change) => Math.max(last, change.end), start);
   const range = rangeFromTextOffsets(editor, start, end);
-  if (!range) return false;
   const fragment = range.cloneContents();
   if (fragment.querySelector('[contenteditable="false"]')) return false;
   const doc = editor.ownerDocument;
@@ -164,7 +162,6 @@ function applyListEdit(
     const change = changes[index];
     if (!change) continue;
     const marker = rangeFromTextOffsets(block, change.start - start, change.end - start);
-    if (!marker) return false;
     marker.deleteContents();
     marker.insertNode(doc.createTextNode(change.text));
   }
@@ -220,18 +217,15 @@ function replaceTextRanges(
 ): void {
   for (let index = replacements.length; index > 0; index--) {
     const change = replacements[index - 1];
-    if (change && selectOffsets(editor, selection, offset + change.start, offset + change.end)) {
-      insertPlainText(editor, change.text);
-    }
+    if (!change) continue;
+    selectOffsets(editor, selection, offset + change.start, offset + change.end);
+    insertPlainText(editor, change.text);
   }
 }
 
-function selectOffsets(editor: HTMLDivElement, selection: Selection, start: number, end = start): boolean {
-  const range = rangeFromTextOffsets(editor, start, end);
-  if (!range) return false;
+function selectOffsets(editor: HTMLDivElement, selection: Selection, start: number, end = start): void {
   selection.removeAllRanges();
-  selection.addRange(range);
-  return true;
+  selection.addRange(rangeFromTextOffsets(editor, start, end));
 }
 
 function replaceIndentSpan(
@@ -245,7 +239,7 @@ function replaceIndentSpan(
   if (!first || !last) return false;
   const span = text.slice(first.start, last.end);
   if (span.includes(EDITOR_TOKEN)) return false;
-  if (!selectOffsets(editor, selection, first.start, last.end)) return false;
+  selectOffsets(editor, selection, first.start, last.end);
   const indented = replacements.reduceRight(
     (result, replacement) =>
       result.slice(0, replacement.start - first.start) + replacement.text + result.slice(replacement.end - first.start),
@@ -278,7 +272,6 @@ function isTrailingPlaceholder(node: HTMLElement): boolean {
 export function placeCaretAtEnd(editor: HTMLDivElement): void {
   const end = editorText(editor).length;
   const range = rangeFromTextOffsets(editor, end, end);
-  if (!range) return;
   const selection = window.getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
@@ -442,7 +435,6 @@ export function readEditorSelection(editor: HTMLElement): EditorSelection | null
 export function restoreEditorSelection(editor: HTMLElement, saved: EditorSelection): void {
   const anchor = rangeFromTextOffsets(editor, saved.anchor, saved.anchor);
   const focus = rangeFromTextOffsets(editor, saved.focus, saved.focus);
-  if (!anchor || !focus) return;
   editor.ownerDocument
     .getSelection()
     ?.setBaseAndExtent(anchor.startContainer, anchor.startOffset, focus.startContainer, focus.startOffset);
@@ -459,7 +451,7 @@ export function moveRangeOutOfText(range: Range): void {
   range.collapse(true);
 }
 
-export function rangeFromTextOffsets(root: HTMLElement, start: number, end: number): Range | null {
+export function rangeFromTextOffsets(root: HTMLElement, start: number, end: number): Range {
   const range = document.createRange();
   const segments = editorSegments(root);
   function pointAt(position: number): { node: Node; offset: number } {

@@ -85,7 +85,9 @@ OpenBot tools are off in the task and that it must give its answer as text.
 
 OpenBot also gives an incoming task no MCP servers, with every provider and also after its session opens
 again. So **Computer Use** and the agent's apps are not available in it, also when they are on and ready
-for the agent and when you write in the task yourself. Use the agent's own chat for them. The agent's instructions say this and do not send the user to Settings.
+for the agent and when you write in the task yourself. Use the agent's own chat for them. The agent's
+instructions say this and do not send the user to Settings. In such a task, `test_mcp_server` also says
+it when the server works.
 
 ## Link your own servers
 

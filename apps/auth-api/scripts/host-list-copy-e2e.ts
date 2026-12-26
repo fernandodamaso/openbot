@@ -1,41 +1,26 @@
-import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { isDeepStrictEqual, promisify } from "node:util";
+import { isDeepStrictEqual } from "node:util";
 import type { HostKeyHandover } from "@openbot/contracts/host-key-handover";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
+import type { Unstable_DevWorker } from "wrangler";
 import type { AuthUser } from "../src/server/types";
+import { type HostKey, hostKey, sign } from "./host-keys.ts";
 import type { ProbeRequest, ProbeResult } from "./host-list-copy-worker";
+import { probeCaller, startProbeWorker } from "./probe-stack.ts";
+import { localRateLimiters } from "./scale-step-stack.ts";
+import { quote, ticketKeys, tokenHash } from "./test-keys.ts";
 
-const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const PROBE_WORKER = join(APP, "scripts", "host-list-copy-worker.ts");
-const MIGRATIONS = join(APP, "migrations");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const OUT = join(ROOT, ".openbot-build", "host-list-copy-e2e");
 const FAR_FUTURE = 4_102_444_800_000;
 const REVOKE_LIMIT_MS = 130_000;
 const COPY_KEPT_MS = 100_000;
 const REVOKE_POLL_MS = 2_000;
-const TICKET_KEY_ID = "ticket-copy-1";
 const HOST_A = "host-copy-a";
 const HOST_B = "host-copy-b";
 const LIST_TABLES = /\b(remote_hosts|remote_memberships|remote_owner_transfers|remote_host_key_handovers)\b/u;
-const RATE_LIMITERS = [
-  "MARKETPLACE_INGRESS_RATE_LIMITER",
-  "MARKETPLACE_MUTATION_RATE_LIMITER",
-  "MARKETPLACE_UPLOAD_RATE_LIMITER",
-  "SITE_REPORT_RATE_LIMITER",
-  "GITHUB_TOKEN_RATE_LIMITER",
-  "LIVE_ACTIVITY_RATE_LIMITER",
-  "FEEDBACK_RATE_LIMITER",
-  "WATCH_TICKET_RATE_LIMITER",
-  "NEAR_RELAY_RATE_LIMITER",
-  "NEAR_CREATE_RATE_LIMITER",
-];
 const USERS = ["alice", "bob", "carol", "dave"] as const;
 type UserId = (typeof USERS)[number];
 
@@ -49,14 +34,6 @@ function check(name: string, passed: boolean, detail?: unknown) {
 }
 
 const sessionToken = (userId: string) => `copy-session-token-${userId}-0123456789`;
-
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
-function quote(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
-}
 
 function authUser(id: UserId): AuthUser {
   return { id, email: `${id}@example.test`, name: id, avatarUrl: null, analyticsEnabled: null, chatColor: null };
@@ -81,37 +58,6 @@ function seedSql(): string {
   ].join("\n");
 }
 
-async function ticketVars() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: TICKET_KEY_ID }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: TICKET_KEY_ID }] }),
-    REMOTE_TICKET_KEY_ID: TICKET_KEY_ID,
-  };
-}
-
-interface HostKey {
-  pem: string;
-  privateKey: CryptoKey;
-}
-
-async function hostKey(): Promise<HostKey> {
-  const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-  const spki = new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey));
-  const base64 = Buffer.from(spki).toString("base64");
-  const lines = base64.match(/.{1,64}/gu) ?? [base64];
-  return {
-    pem: `-----BEGIN PUBLIC KEY-----\n${lines.join("\n")}\n-----END PUBLIC KEY-----`,
-    privateKey: pair.privateKey,
-  };
-}
-
-async function sign(key: CryptoKey, message: Uint8Array<ArrayBuffer>): Promise<string> {
-  return Buffer.from(await crypto.subtle.sign({ name: "Ed25519" }, key, message)).toString("base64url");
-}
-
 async function handover(probe: Probe, previous: HostKey, next: HostKey): Promise<HostKeyHandover> {
   const fields = { hostId: HOST_B, issuedAt: Date.now(), previousPublicKey: previous.pem, publicKey: next.pem };
   const text = await probe.mutate({ op: "handover-statement", handover: fields });
@@ -124,28 +70,19 @@ async function handover(probe: Probe, previous: HostKey, next: HostKey): Promise
   };
 }
 
-const vars = await ticketVars();
+const vars = await ticketKeys("ticket-copy-1");
+const ratelimits = await localRateLimiters(9_400);
 
-async function startProbe(mode: "on" | "off"): Promise<Unstable_DevWorker> {
-  const work = join(OUT, mode);
-  await rm(work, { recursive: true, force: true });
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: `host-list-copy-e2e-${mode}`,
-      main: PROBE_WORKER,
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
-      define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
+function startProbe(mode: "on" | "off"): Promise<Unstable_DevWorker> {
+  return startProbeWorker({
+    work: join(OUT, mode),
+    name: `host-list-copy-e2e-${mode}`,
+    main: PROBE_WORKER,
+    seeds: { "openbot-auth": seedSql() },
+    config: {
       rules: [
         { type: "Text", globs: ["**/*.md?raw"], fallthrough: true },
         { type: "Data", globs: ["**/*.webp"], fallthrough: true },
-      ],
-      d1_databases: [
-        { binding: "DB", database_name: "openbot-auth", database_id: "host-list-copy-e2e", migrations_dir: MIGRATIONS },
       ],
       durable_objects: {
         bindings: [
@@ -158,30 +95,13 @@ async function startProbe(mode: "on" | "off"): Promise<Unstable_DevWorker> {
         binding,
         bucket_name: `host-list-copy-e2e-${binding.toLowerCase()}`,
       })),
-      ratelimits: RATE_LIMITERS.map((binding, index) => ({
-        name: binding,
-        namespace_id: String(9_400 + index),
-        simple: { limit: 100_000, period: 60 },
-      })),
+      ratelimits,
       vars: {
         HOST_LIST_COPY_MODE: mode,
         ...vars,
         SITE_REPORT_HASH_SECRET: "host-list-copy-e2e-secret-not-for-production",
       },
-    }),
-  );
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
-  const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth" });
-  const seed = join(work, "seed.sql");
-  await writeFile(seed, seedSql());
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  return unstable_dev(PROBE_WORKER, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
+    },
   });
 }
 
@@ -219,22 +139,11 @@ interface Queries {
 
 class Probe {
   readonly worker: Unstable_DevWorker;
-  readonly origin: string;
+  readonly call: (request: ProbeRequest) => Promise<ProbeResult>;
 
   constructor(worker: Unstable_DevWorker) {
     this.worker = worker;
-    this.origin = `http://${worker.address}:${worker.port}`;
-  }
-
-  async call(request: ProbeRequest): Promise<ProbeResult> {
-    const response = await this.worker.fetch(`${this.origin}/__probe`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(request),
-    });
-    const text = await response.text();
-    if (!response.ok) throw new Error(`Probe failed with ${response.status}: ${text.slice(0, 2_000)}`);
-    return JSON.parse(text);
+    this.call = probeCaller(worker, "/__probe");
   }
 
   async mutate(request: ProbeRequest): Promise<unknown> {
@@ -244,7 +153,7 @@ class Probe {
   }
 
   async list(userId: UserId): Promise<Listed> {
-    const response = await this.worker.fetch(`${this.origin}/v2/remote/hosts/`, {
+    const response = await this.worker.fetch("http://probe.test/v2/remote/hosts/", {
       headers: { Authorization: `Bearer ${sessionToken(userId)}` },
     });
     const text = await response.text();

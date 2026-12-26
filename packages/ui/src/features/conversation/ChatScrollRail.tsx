@@ -48,7 +48,7 @@ export function unloadedHistory(
 export function chatScrollQuestions<Row extends ChatScrollRow>(
   rows: readonly Row[],
   question: (row: Row) => string | undefined,
-  labels: Map<string, string> = new Map(),
+  labels: Map<string, string>,
   reply?: (row: Row) => string | undefined,
 ): { questions: ChatScrollQuestion[]; labels: Map<string, string> } {
   const questions: ChatScrollQuestion[] = [];

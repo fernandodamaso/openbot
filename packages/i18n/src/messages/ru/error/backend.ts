@@ -76,6 +76,8 @@ export const messages = {
   "error.backend.browserHttpSignInUnsupported": "Этот удалённый хост не может принять вход на сайт.",
   "error.backend.browserElementNotesUnavailable":
     "Заметки к элементам страницы недоступны на этой вкладке или этом хосте.",
+  "error.backend.browserElementNotesLimit":
+    "На этой вкладке может быть не больше заметок: {limit}. Отправьте или удалите заметки, чтобы добавить новые.",
   "error.backend.sharedDataLocalOnly": "Общими данными управляют на компьютере, где запущены эти агенты.",
   "error.backend.browserUrlProtocol": "В браузере разрешены только URL с HTTP(S).",
   "error.backend.sunshineNotReady": "Sunshine не стал готов к работе.",

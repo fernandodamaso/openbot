@@ -26,7 +26,7 @@ import {
 import { isBoolean, isDynamicRecord, isFunction, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { normalizeEmailAddress } from "@openbot/contracts/validation";
 import { ANALYTICS_GENERATIONS } from "@openbot/telemetry";
-import { OpenPanelBase, type OpenPanelOptions } from "@openpanel/web";
+import { OpenPanelBase } from "@openpanel/web";
 import {
   ANALYTICS_SCHEMA_VERSION,
   configureDesktopReports,
@@ -448,7 +448,6 @@ type AnalyticsEventName = keyof DesktopAnalyticsEvents;
 export type DesktopAnalyticsProperties<Name extends AnalyticsEventName> = DesktopAnalyticsEvents[Name];
 type OpenPanelClient = Pick<OpenPanelBase, "setGlobalProperties" | "track" | "identify" | "clear">;
 
-type ClientFactory = (options: OpenPanelOptions) => OpenPanelClient;
 type AnalyticsIdentity = Pick<CentralAuthUser, "id" | "email">;
 type AnalyticsOperationKind = "clear" | "identify" | "track";
 type AnalyticsOperation = { kind: AnalyticsOperationKind; run: () => unknown };
@@ -608,6 +607,7 @@ const SAFE_FAILURE_CODES = new Set([
   "send_failed",
   "send_now_failed",
   "server_select_failed",
+  "server_leave_failed",
   "sign_in_code_expired",
   "sign_out_failed",
   "speech_failed",
@@ -653,6 +653,7 @@ const SAFE_FAILURE_CODES = new Set([
   "program_refused",
   "program_not_allowed",
   "runtime_install_failed",
+  "runtime_start_timed_out",
   "runtime_setup_failed",
   "cli_update_failed",
   "cli_activate_failed",
@@ -664,7 +665,6 @@ const SAFE_FAILURE_CODES = new Set([
 
 const EVENT_ACTIONS: Partial<Record<AnalyticsEventName, readonly string[]>> = {
   agent_action: ["create", "update", "delete", "duplicate", "branch"],
-  agent_input_action: ["prompt", "approval"],
   queue_action: ["cancel", "steer", "send_now", "edit", "reorder", "interrupt"],
   credits_card_action: CREDITS_CARD_ACTIONS,
   routine_action: ["create", "update", "delete", "test"],
@@ -781,7 +781,7 @@ const PROPERTY_ENUMS: Readonly<Record<string, readonly string[]>> = {
   server_kind: ["local", "remote", "unknown"],
   transport: ["unknown", "p2p", "relay"],
   transcription: ["local", "cloud", "server"],
-  trigger: ["voice_conversation", "dictation", "read_aloud"],
+  trigger: ["voice_conversation", "dictation", "read_aloud", "progress_update"],
   voice: SPEECH_VOICES,
   plan: BILLING_PLAN_IDS,
   interval: BILLING_INTERVALS,
@@ -947,8 +947,6 @@ function safeNumber(value: unknown, minimum: number, maximum: number): number | 
 }
 
 class DesktopAnalytics {
-  readonly #createClient: ClientFactory;
-  readonly #productionBuild: boolean;
   #client: OpenPanelClient | null = null;
   #anonymousClient: OpenPanelClient | null = null;
   #disabled = false;
@@ -961,19 +959,11 @@ class DesktopAnalytics {
   readonly #clientQueue: AnalyticsOperationQueue = { active: false, operations: [] };
   readonly #anonymousQueue: AnalyticsOperationQueue = { active: false, operations: [] };
 
-  constructor(
-    createClient: ClientFactory = (options) => new OpenPanelBase(options),
-    productionBuild = import.meta.env.PROD,
-  ) {
-    this.#createClient = createClient;
-    this.#productionBuild = productionBuild;
-  }
-
   configure(appInfo: AppInfo): boolean {
     if (!this.#telemetryKnown) this.setTelemetryOff(appInfo.telemetryOff === true, appInfo.analyticsInstallId ?? null);
     configureDesktopReports(appInfo, this.#trackingEnabled, this.#identity);
     if (this.#client) return true;
-    if (!shouldEnableDesktopAnalytics(appInfo, this.#productionBuild)) {
+    if (!shouldEnableDesktopAnalytics(appInfo, import.meta.env.PROD)) {
       this.#disabled = true;
       this.#pending = [];
       return false;
@@ -983,8 +973,8 @@ class DesktopAnalytics {
         apiUrl: appInfo.analyticsCaptureUrl ?? OPENPANEL_API_URL,
         clientId: OPENPANEL_CLIENT_ID,
       };
-      const client = this.#createClient(clientOptions);
-      const anonymousClient = this.#createClient(clientOptions);
+      const client = new OpenPanelBase(clientOptions);
+      const anonymousClient = new OpenPanelBase(clientOptions);
       const globalProperties = {
         __referrer: "",
         surface: "desktop",
@@ -1006,7 +996,7 @@ class DesktopAnalytics {
   }
 
   configureWeb(options: { version: string; user: AnalyticsIdentity | null; enabled: boolean }): boolean {
-    if (!this.#client && (!this.#productionBuild || window.location.origin !== "https://openbot.run")) {
+    if (!this.#client && (!import.meta.env.PROD || window.location.origin !== "https://openbot.run")) {
       this.#disabled = true;
       this.#pending = [];
       return false;
@@ -1015,8 +1005,8 @@ class DesktopAnalytics {
     if (!this.#client) {
       try {
         const clientOptions = { apiUrl: OPENPANEL_API_URL, clientId: OPENPANEL_CLIENT_ID };
-        const client = this.#createClient(clientOptions);
-        const anonymousClient = this.#createClient(clientOptions);
+        const client = new OpenPanelBase(clientOptions);
+        const anonymousClient = new OpenPanelBase(clientOptions);
         this.#installId = webAnalyticsInstallId();
         const globalProperties = {
           __referrer: "",
@@ -1047,20 +1037,10 @@ class DesktopAnalytics {
     this.#identity = normalized;
     configureErrorReports(this.#trackingEnabled, normalized?.id ?? null);
     if (!this.#client || !this.#trackingEnabled) return;
-    if (previous && (!normalized || previous.id !== normalized.id || previous.email !== normalized.email)) {
-      if (!normalized || previous.id !== normalized.id) {
-        this.#enqueue(this.#clientQueue, "clear", () => this.#client?.clear());
-      }
+    if (previous && previous.id !== normalized?.id) {
+      this.#enqueue(this.#clientQueue, "clear", () => this.#client?.clear());
     }
     if (normalized) this.#identifyClient(normalized);
-  }
-
-  identify(user: AnalyticsIdentity): void {
-    this.setUser(user);
-  }
-
-  clear(): void {
-    this.setUser(null);
   }
 
   setTelemetryOff(off: boolean, installId: string | null): void {

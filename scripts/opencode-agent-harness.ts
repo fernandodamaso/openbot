@@ -1,16 +1,17 @@
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { createServer as createTcpServer } from "node:net";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { text } from "node:stream/consumers";
 import { promisify } from "node:util";
 import type { AgentClient } from "../src/backend/agent-client";
 import { type AgentCliInfo, resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { CustomProviderConfig } from "../src/backend/opencode-config";
-import { getArray, getString, isRecord } from "../src/backend/protocol";
+import { getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
+import { freePort } from "./free-port";
 import { stopClients } from "./provider-fakes/host";
 
 const NL = "\n";
@@ -69,69 +70,34 @@ function readModelRequest(value: unknown): ModelRequest {
   };
 }
 
-function chunk(delta: { readonly [key: string]: Json }, finish: string | null): string {
-  const value = {
-    id: "chatcmpl-e2e",
-    object: "chat.completion.chunk",
-    created: 0,
-    model: MODEL,
-    choices: [{ index: 0, delta, finish_reason: finish }],
+export function sendModelDelta(
+  response: ServerResponse,
+  delta: { readonly [key: string]: Json },
+  finish: string,
+): void {
+  const chunk = (value: { readonly [key: string]: Json }, reason: string | null) => {
+    const choices = [{ index: 0, delta: value, finish_reason: reason }];
+    return `data: ${JSON.stringify({ id: "chatcmpl-e2e", object: "chat.completion.chunk", created: 0, model: MODEL, choices })}${NL}${NL}`;
   };
-  return `data: ${JSON.stringify(value)}${NL}${NL}`;
+  response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+  response.write(chunk(delta, null));
+  response.write(chunk({}, finish));
+  response.end(`data: [DONE]${NL}${NL}`);
 }
 
-async function readBody(request: IncomingMessage): Promise<Json> {
-  const chunks: Buffer[] = [];
-  for await (const part of request) chunks.push(Buffer.from(part));
-  const text = Buffer.concat(chunks).toString("utf8");
-  return text ? JSON.parse(text) : null;
+export function modelToolCall(id: string, name: string, input: { readonly [key: string]: Json }) {
+  return {
+    role: "assistant",
+    tool_calls: [{ index: 0, id, type: "function", function: { name, arguments: JSON.stringify(input) } }],
+  };
 }
 
-async function freePort(): Promise<number> {
-  const probe = createTcpServer();
-  await new Promise<void>((listening) => probe.listen(0, "127.0.0.1", listening));
-  const address = probe.address();
-  await new Promise<void>((closed) => probe.close(() => closed()));
-  if (!address || typeof address === "string") throw new Error("The port probe has no port.");
-  return address.port;
+export async function readJsonBody(request: IncomingMessage): Promise<Json> {
+  const body = await text(request);
+  return body ? JSON.parse(body) : null;
 }
 
-export async function startOpenCodeHarness(name: string): Promise<OpenCodeHarness> {
-  const root = await mkdtemp(join(tmpdir(), `openbot-${name}-`));
-  const requests: ModelRequest[] = [];
-  const clients: AgentClient[] = [];
-  let calls = 0;
-  let script: ModelScript = () => ({ text: "OK" });
-  const server = createServer((request: IncomingMessage, response: ServerResponse) => {
-    void (async () => {
-      const modelRequest = readModelRequest(await readBody(request));
-      requests.push(modelRequest);
-      const answer = script(modelRequest);
-      response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
-      if ("text" in answer) {
-        response.write(chunk({ role: "assistant", content: answer.text }, null));
-        response.write(chunk({}, "stop"));
-      } else {
-        calls += 1;
-        const call = {
-          index: 0,
-          id: `call-${calls}`,
-          type: "function",
-          function: { name: answer.tool, arguments: JSON.stringify(answer.arguments) },
-        };
-        response.write(chunk({ role: "assistant", tool_calls: [call] }, null));
-        response.write(chunk({}, "tool_calls"));
-      }
-      response.end(`data: [DONE]${NL}${NL}`);
-    })().catch((error: unknown) => {
-      response.writeHead(500);
-      response.end(String(error));
-    });
-  });
-  await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("The fake model has no port.");
-
+export async function isolateOpenCodeHome(root: string): Promise<void> {
   for (const [variable, folder] of [
     ["HOME", "home"],
     ["XDG_CONFIG_HOME", "config"],
@@ -142,6 +108,74 @@ export async function startOpenCodeHarness(name: string): Promise<OpenCodeHarnes
     process.env[variable] = join(root, folder);
     await mkdir(join(root, folder), { recursive: true });
   }
+}
+
+export const sparkEndpoint = (baseUrl: string): CustomProviderConfig => ({
+  id: ENDPOINT,
+  name: "Spark",
+  baseUrl,
+  apiKey: null,
+  headers: [],
+  models: [{ id: MODEL, name: "Agent model" }],
+});
+
+export function createExecuteModel(options: {
+  code: () => string;
+  onToolResult: (result: string) => void;
+  finalText?: (result: string) => string;
+}): Server {
+  let calls = 0;
+  return createServer((request, response) => {
+    void (async () => {
+      const body = await readJsonBody(request);
+      const last = getArray(body, "messages").at(-1);
+      const tools = getArray(body, "tools").flatMap((tool) => getString(getRecord(tool, "function"), "name") ?? []);
+      if (getString(last, "role") === "tool") {
+        const result = messageText(last);
+        options.onToolResult(result);
+        sendModelDelta(response, { role: "assistant", content: options.finalText?.(result) ?? "done" }, "stop");
+        return;
+      }
+      if (!tools.includes("execute")) {
+        sendModelDelta(response, { role: "assistant", content: "Title" }, "stop");
+        return;
+      }
+      calls += 1;
+      sendModelDelta(response, modelToolCall(`call_${calls}`, "execute", { code: options.code() }), "tool_calls");
+    })().catch((error: unknown) => {
+      response.writeHead(500);
+      response.end(String(error));
+    });
+  });
+}
+
+export async function startOpenCodeHarness(name: string): Promise<OpenCodeHarness> {
+  const root = await mkdtemp(join(tmpdir(), `openbot-${name}-`));
+  const requests: ModelRequest[] = [];
+  const clients: AgentClient[] = [];
+  let calls = 0;
+  let script: ModelScript = () => ({ text: "OK" });
+  const server = createServer((request: IncomingMessage, response: ServerResponse) => {
+    void (async () => {
+      const modelRequest = readModelRequest(await readJsonBody(request));
+      requests.push(modelRequest);
+      const answer = script(modelRequest);
+      if ("text" in answer) {
+        sendModelDelta(response, { role: "assistant", content: answer.text }, "stop");
+        return;
+      }
+      calls += 1;
+      sendModelDelta(response, modelToolCall(`call-${calls}`, answer.tool, answer.arguments), "tool_calls");
+    })().catch((error: unknown) => {
+      response.writeHead(500);
+      response.end(String(error));
+    });
+  });
+  await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("The fake model has no port.");
+
+  await isolateOpenCodeHome(root);
   delete process.env.OPENCODE_CONFIG;
   delete process.env.OPENCODE_CONFIG_DIR;
   await mkdir(join(root, "config", "opencode"), { recursive: true });
@@ -149,14 +183,7 @@ export async function startOpenCodeHarness(name: string): Promise<OpenCodeHarnes
   await mkdir(workspace, { recursive: true });
 
   const modelUrl = `http://127.0.0.1:${address.port}/v1`;
-  const endpoint: CustomProviderConfig = {
-    id: ENDPOINT,
-    name: "Spark",
-    baseUrl: modelUrl,
-    apiKey: null,
-    headers: [],
-    models: [{ id: MODEL, name: "Agent model" }],
-  };
+  const endpoint = sparkEndpoint(modelUrl);
   const cli = await runCauseEffect(resolveOpencodeCli({ bundledExecutable: process.env.OPENCODE_CLI }));
   await run(cli.executable, ["service", "set", "port", String(await freePort())], { env: process.env });
 

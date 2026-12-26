@@ -1,7 +1,6 @@
-// @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
+import { CRM_TABLES_AFTER_MIGRATION } from "./crm-migration-tables";
 import { schemaVersionsThatChange } from "./migration-harness";
 import { CRM_SCHEMA_SQL } from "./migrations/0063-crm";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
@@ -172,6 +171,7 @@ describe("CRM migration", () => {
       proactive_assistance: [],
       agent_routine_models: [],
       agent_thread_models: [],
+      thread_context_usage: [],
       proactive_assistance_accounts: [],
       sync_message_changes: [],
 
@@ -204,6 +204,7 @@ describe("CRM migration", () => {
       proactive_assistance: [],
       agent_routine_models: [],
       agent_thread_models: [],
+      thread_context_usage: [],
       proactive_assistance_accounts: [],
       sync_message_changes: [],
 

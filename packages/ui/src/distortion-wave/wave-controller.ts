@@ -58,7 +58,6 @@ export interface WaveOptions {
   scale?: number | "auto" | undefined;
   cornerRadius?: number | undefined;
   capture?: boolean | CaptureFunction | undefined;
-  prewarm?: boolean | undefined;
   resolution?: number | undefined;
   reducedMotion?: "system" | "always" | "never" | undefined;
   onFinish?: ((revealed: boolean) => void) | undefined;
@@ -80,7 +79,6 @@ export interface WaveGeometry {
   pixelWidth: number;
   pixelHeight: number;
   radius: number;
-  radii: string;
 }
 
 interface SlotState {
@@ -230,7 +228,7 @@ export class WaveController {
   private readonly front = newFront();
   private readonly probe = newFront();
   private readonly spot: Spot = { x: 0, y: 0, a: 0 };
-  private readonly frame: Required<FrameOptions> = { floor: 0, gain: 0, round: true, same: true };
+  private readonly frame: FrameOptions = { floor: 0, gain: 0, same: true };
   private primed = false;
   private slots: Record<ScreenSlot, SlotState> = { content: newSlot(), revealed: newSlot() };
   private readonly waiting: Record<ScreenSlot, boolean> = { content: false, revealed: false };
@@ -336,14 +334,12 @@ export class WaveController {
       this.p = revealed ? 1 : 0;
       this.held = false;
       this.show(this.p);
-      if (next.prewarm !== false) this.warm();
       return;
     }
     if (changed) {
       this.go(revealed ? 1 : 0);
       return;
     }
-    if ((this.styleDirty || this.geomDirty) && !this.run && this.p > 0 && this.p < 1) this.invalidate();
   }
 
   setScreen(picture: HTMLCanvasElement, slot: ScreenSlot): boolean {
@@ -445,7 +441,6 @@ export class WaveController {
       pixelWidth,
       pixelHeight,
       radius,
-      radii,
     };
     this.geom = geometry;
     const canvas = this.canvas;
@@ -626,7 +621,7 @@ export class WaveController {
     }
     this.fading = false;
     this.measure();
-    if (atRest || this.geomDirty) {
+    if (atRest) {
       this.aim(to);
       this.mode = null;
     }
@@ -679,10 +674,6 @@ export class WaveController {
       return;
     }
     this.draw(time, renderer);
-  }
-
-  private invalidate() {
-    if (!this.raf && !this.destroyed) this.raf = requestAnimationFrame(this.tick);
   }
 
   private finish() {
@@ -814,7 +805,7 @@ export class WaveController {
     style.pointerEvents = "none";
     style.zIndex = "1";
     style.display = "none";
-    const renderer = new WaveRenderer(canvas, { alpha: true });
+    const renderer = new WaveRenderer(canvas);
     if (!renderer.ok) {
       this.failed = true;
       return null;
@@ -834,7 +825,7 @@ export class WaveController {
       "webglcontextrestored",
       () => {
         if (this.destroyed || this.canvas !== canvas) return;
-        this.renderer = new WaveRenderer(canvas, { alpha: true });
+        this.renderer = new WaveRenderer(canvas);
         this.primed = false;
         this.slots.content.stale = true;
         this.slots.revealed.stale = true;
@@ -991,7 +982,6 @@ export class WaveController {
     renderer.prime(front, style, rimLumps(0, geometry.vw, geometry.vh, style.cornerRadius, style.rimPulse), dots, {
       floor: 0,
       gain: 1,
-      round: true,
       same: !this.revealedLayer,
     });
     if (dots) dots.count = 0;

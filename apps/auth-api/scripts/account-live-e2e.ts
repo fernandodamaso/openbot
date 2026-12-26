@@ -1,21 +1,17 @@
-import { execFile, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { decodeProtectedHeader, importJWK, jwtVerify } from "jose";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
 import WebSocket from "ws";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
 import type { ProbeRequest, ProbeResult } from "./account-live-worker";
+import { createChecks, reportChecks } from "./e2e-checks.ts";
+import { jsonOrText, type LiveClient, liveClient, upgradeReply, upgradeStatus } from "./live-socket-client.ts";
+import { probeCaller, startProbeWorker } from "./probe-stack.ts";
+import { localRateLimiters } from "./scale-step-stack.ts";
+import { quote, ticketKeys, tokenHash } from "./test-keys.ts";
 
-const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
-const APP = join(ROOT, "apps", "auth-api");
-const PROBE_WORKER = join(APP, "scripts", "account-live-worker.ts");
+const PROBE_WORKER = join(import.meta.dirname, "account-live-worker.ts");
 const CLIENT_PROBE = join(ROOT, "scripts", "account-live-client-probe.ts");
-const MIGRATIONS = join(APP, "migrations");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const OUT = join(ROOT, ".openbot-build", "account-live");
 const FAR_FUTURE = 4_102_444_800_000;
 const MESSAGE_LIMIT_MS = 10_000;
@@ -23,18 +19,6 @@ const SOCKETS_PER_USER = 32;
 const CLOSE_HANDSHAKE_MS = 1_000;
 const ACCESS_TOKEN_TEST_MS = 3_000;
 const CLOCK_SLACK_MS = 1_000;
-const RATE_LIMITERS = [
-  "MARKETPLACE_INGRESS_RATE_LIMITER",
-  "MARKETPLACE_MUTATION_RATE_LIMITER",
-  "MARKETPLACE_UPLOAD_RATE_LIMITER",
-  "SITE_REPORT_RATE_LIMITER",
-  "GITHUB_TOKEN_RATE_LIMITER",
-  "LIVE_ACTIVITY_RATE_LIMITER",
-  "FEEDBACK_RATE_LIMITER",
-  "WATCH_TICKET_RATE_LIMITER",
-  "NEAR_RELAY_RATE_LIMITER",
-  "NEAR_CREATE_RATE_LIMITER",
-];
 const USERS = ["alice", "bob", "carol", "dave", "erin", "frank", "gina", "hana", "ivan"] as const;
 const LARGE_HOST_COUNT = 1_500;
 const LARGE_NAME_LENGTH = 40;
@@ -48,21 +32,9 @@ const SIGNAL_URL = "wss://signal.account-live.test";
 const CLIENT_PUBLIC_KEY = "client-public-key-0123456789";
 const TICKET_KEY_ID = "ticket-live-1";
 
-const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  steps.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-  console.log(`${passed ? "ok" : "FAIL"} ${name}${passed ? "" : ` ${JSON.stringify(detail ?? null)}`}`);
-}
+const { checks, check } = createChecks();
 
 const sessionToken = (userId: string) => `live-session-token-${userId}-0123456789`;
-
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
-function quote(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
-}
 
 function remoteSessionSql(sessionId: string, userId: string, endedAt: number | null, authSessionHash?: string): string {
   return `INSERT INTO remote_sessions(session_id, host_id, user_id, membership_id, started_at, ended_at, expires_at, auth_session_hash) VALUES (${quote(sessionId)}, ${quote(HOST_ID)}, ${quote(userId)}, ${quote(`${HOST_ID}:${userId}`)}, 1, ${endedAt ?? "NULL"}, ${FAR_FUTURE}, ${authSessionHash ? quote(authSessionHash) : "NULL"});`;
@@ -90,106 +62,63 @@ function seedSql(): string {
   ].join("\n");
 }
 
-async function ticketKeys() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    publicJwk,
-    vars: {
-      REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: TICKET_KEY_ID }),
-      REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: TICKET_KEY_ID }] }),
-      REMOTE_TICKET_KEY_ID: TICKET_KEY_ID,
+const keys = await ticketKeys(TICKET_KEY_ID);
+
+const worker = await startProbeWorker({
+  work: join(OUT, "probe"),
+  name: "account-live-e2e",
+  main: PROBE_WORKER,
+  seeds: { "openbot-auth": seedSql() },
+  config: {
+    rules: [
+      { type: "Text", globs: ["**/*.md?raw"], fallthrough: true },
+      { type: "Data", globs: ["**/*.webp"], fallthrough: true },
+    ],
+    durable_objects: {
+      bindings: [
+        { name: "ACCOUNT_LIVE", class_name: "MeasuredAccountLive" },
+        { name: "ACCOUNT_LIVE_WRITES", class_name: "MeasuredAccountLive" },
+        { name: "ACCOUNT_LIVE_TICKETS_OFF", class_name: "TicketsOffAccountLive" },
+        { name: "ACCOUNT_LIVE_HOSTS_OFF", class_name: "HostsOffAccountLive" },
+        { name: "ACCOUNT_LIVE_SIGN_IN", class_name: "SignInStateAccountLive" },
+        { name: "ACCOUNT_LIVE_TRUTH", class_name: "TruthAccountLive" },
+        { name: "ACCOUNT_LIVE_TRUTH_DOWN", class_name: "DownTruthAccountLive" },
+        { name: "ACCOUNT_LIVE_THROWS", class_name: "ThrowingAccountLive" },
+        { name: "HOST_STATE_TRUTH", class_name: "SourceHostState" },
+        { name: "HOST_STATE_DOWN", class_name: "DownHostState" },
+      ],
     },
-  };
-}
-
-const keys = await ticketKeys();
-
-async function startProbe(): Promise<Unstable_DevWorker> {
-  const work = join(OUT, "probe");
-  await rm(work, { recursive: true, force: true });
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: "account-live-e2e",
-      main: PROBE_WORKER,
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
-      define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
-      rules: [
-        { type: "Text", globs: ["**/*.md?raw"], fallthrough: true },
-        { type: "Data", globs: ["**/*.webp"], fallthrough: true },
-      ],
-      d1_databases: [
-        { binding: "DB", database_name: "openbot-auth", database_id: "account-live-e2e", migrations_dir: MIGRATIONS },
-      ],
-      durable_objects: {
-        bindings: [
-          { name: "ACCOUNT_LIVE", class_name: "MeasuredAccountLive" },
-          { name: "ACCOUNT_LIVE_WRITES", class_name: "MeasuredAccountLive" },
-          { name: "ACCOUNT_LIVE_TICKETS_OFF", class_name: "TicketsOffAccountLive" },
-          { name: "ACCOUNT_LIVE_HOSTS_OFF", class_name: "HostsOffAccountLive" },
-          { name: "ACCOUNT_LIVE_SIGN_IN", class_name: "SignInStateAccountLive" },
-          { name: "ACCOUNT_LIVE_TRUTH", class_name: "TruthAccountLive" },
-          { name: "ACCOUNT_LIVE_TRUTH_DOWN", class_name: "DownTruthAccountLive" },
-          { name: "ACCOUNT_LIVE_THROWS", class_name: "ThrowingAccountLive" },
-          { name: "HOST_STATE_TRUTH", class_name: "SourceHostState" },
-          { name: "HOST_STATE_DOWN", class_name: "DownHostState" },
+    migrations: [
+      {
+        tag: "account-live-v1",
+        new_sqlite_classes: [
+          "MeasuredAccountLive",
+          "TicketsOffAccountLive",
+          "HostsOffAccountLive",
+          "SignInStateAccountLive",
+          "TruthAccountLive",
+          "DownTruthAccountLive",
+          "ThrowingAccountLive",
+          "SourceHostState",
+          "DownHostState",
         ],
       },
-      migrations: [
-        {
-          tag: "account-live-v1",
-          new_sqlite_classes: [
-            "MeasuredAccountLive",
-            "TicketsOffAccountLive",
-            "HostsOffAccountLive",
-            "SignInStateAccountLive",
-            "TruthAccountLive",
-            "DownTruthAccountLive",
-            "ThrowingAccountLive",
-            "SourceHostState",
-            "DownHostState",
-          ],
-        },
-      ],
-      r2_buckets: ["AVATARS", "SKILLS", "SITES"].map((binding) => ({
-        binding,
-        bucket_name: `account-live-e2e-${binding.toLowerCase()}`,
-      })),
-      ratelimits: RATE_LIMITERS.map((binding, index) => ({
-        name: binding,
-        namespace_id: String(9_300 + index),
-        simple: { limit: 100_000, period: 60 },
-      })),
-      vars: {
-        ACCOUNT_LIVE_TICKETS: "on",
-        ACCOUNT_LIVE_HOSTS: "on",
-        REMOTE_SIGNAL_URL: SIGNAL_URL,
-        ...keys.vars,
-        SITE_REPORT_HASH_SECRET: "account-live-e2e-secret-not-for-production",
-        AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
-      },
-    }),
-  );
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
-  const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth" });
-  const seed = join(work, "seed.sql");
-  await writeFile(seed, seedSql());
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  return unstable_dev(PROBE_WORKER, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
-  });
-}
+    ],
+    r2_buckets: ["AVATARS", "SKILLS", "SITES"].map((binding) => ({
+      binding,
+      bucket_name: `account-live-e2e-${binding.toLowerCase()}`,
+    })),
+    ratelimits: await localRateLimiters(9_300),
+    vars: {
+      ACCOUNT_LIVE_TICKETS: "on",
+      ACCOUNT_LIVE_HOSTS: "on",
+      REMOTE_SIGNAL_URL: SIGNAL_URL,
+      ...keys,
+      SITE_REPORT_HASH_SECRET: "account-live-e2e-secret-not-for-production",
+      AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
+    },
+  },
+});
 
 interface LiveMessage {
   type: string;
@@ -206,74 +135,7 @@ interface LiveMessage {
   body?: unknown;
 }
 
-interface LiveClient {
-  socket: WebSocket;
-  next(): Promise<LiveMessage | string>;
-  closed: Promise<{ code: number; reason: string }>;
-}
-
-function liveClient(url: string, headers: Record<string, string>): Promise<LiveClient> {
-  return new Promise((resolveOpen, rejectOpen) => {
-    const options = { headers, closeTimeout: CLOSE_HANDSHAKE_MS };
-    const socket = new WebSocket(url, options);
-    const queue: (LiveMessage | string)[] = [];
-    const waiters: ((message: LiveMessage | string) => void)[] = [];
-    socket.on("message", (data) => {
-      const text = data.toString();
-      let message: LiveMessage | string = text;
-      try {
-        message = JSON.parse(text);
-      } catch {}
-      const waiter = waiters.shift();
-      if (waiter) waiter(message);
-      else queue.push(message);
-    });
-    const closed = new Promise<{ code: number; reason: string }>((resolveClose) => {
-      socket.on("close", (code, reason) => resolveClose({ code, reason: reason.toString() }));
-    });
-    socket.on("unexpected-response", (_request, response) => {
-      rejectOpen(new Error(`status ${response.statusCode}`));
-    });
-    socket.on("error", rejectOpen);
-    socket.on("open", () =>
-      resolveOpen({
-        socket,
-        closed,
-        next: () => {
-          const queued = queue.shift();
-          if (queued !== undefined) return Promise.resolve(queued);
-          return new Promise((resolveMessage, rejectMessage) => {
-            const timer = setTimeout(() => rejectMessage(new Error("No message.")), MESSAGE_LIMIT_MS);
-            waiters.push((message) => {
-              clearTimeout(timer);
-              resolveMessage(message);
-            });
-          });
-        },
-      }),
-    );
-  });
-}
-
-async function upgradeStatus(url: string, headers: Record<string, string>): Promise<number> {
-  return (await upgradeReply(url, headers)).status;
-}
-
-function upgradeReply(url: string, headers: Record<string, string>): Promise<{ status: number; retryAfter?: string }> {
-  return new Promise((resolveStatus) => {
-    const socket = new WebSocket(url, { headers });
-    socket.on("unexpected-response", (_request, response) => {
-      const retryAfter = response.headers["retry-after"];
-      resolveStatus({ status: response.statusCode ?? 0, ...(retryAfter === undefined ? {} : { retryAfter }) });
-      socket.terminate();
-    });
-    socket.on("open", () => {
-      resolveStatus({ status: 101 });
-      socket.close();
-    });
-    socket.on("error", () => resolveStatus({ status: 0 }));
-  });
-}
+type Client = LiveClient<LiveMessage | string>;
 
 interface ClientProbeStep {
   name: string;
@@ -301,7 +163,6 @@ function bearer(userId: string): Record<string, string> {
   return { Authorization: `Bearer ${sessionToken(userId)}` };
 }
 
-const worker = await startProbe();
 const origin = `http://${worker.address}:${worker.port}`;
 const liveUrl = `ws://${worker.address}:${worker.port}/v1/live`;
 const browserUrl = `ws://${worker.address}:${worker.port}/api/browser/live`;
@@ -310,18 +171,9 @@ const browserHeaders = (userId: string, from = origin) => ({
   Cookie: `__Host-openbot-web=${sessionToken(userId)}`,
 });
 
-async function probe(request: ProbeRequest): Promise<ProbeResult> {
-  const response = await worker.fetch(`${origin}/__probe`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(request),
-  });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`Probe failed with ${response.status}: ${text.slice(0, 2_000)}`);
-  return JSON.parse(text);
-}
+const probe = probeCaller<ProbeRequest, ProbeResult>(worker, "/__probe");
 
-const opened: LiveClient[] = [];
+const opened: Client[] = [];
 const listRequests = { socket: 0, http: 0 };
 interface HostListSize {
   hosts: number;
@@ -334,8 +186,8 @@ const hostList: {
   tooLarge?: HostListSize;
   burst?: { requests: number; listed: number; rateLimited: number };
 } = {};
-async function open(url: string, headers: Record<string, string>): Promise<LiveClient> {
-  const client = await liveClient(url, headers);
+async function open(url: string, headers: Record<string, string>): Promise<Client> {
+  const client = await liveClient(url, headers, jsonOrText<LiveMessage>, CLOSE_HANDSHAKE_MS);
   opened.push(client);
   return client;
 }
@@ -444,7 +296,7 @@ try {
     againState,
   );
 
-  const carol: LiveClient[] = [];
+  const carol: Client[] = [];
   for (let index = 0; index < SOCKETS_PER_USER; index += 1) {
     const client = await open(liveUrl, bearer("carol"));
     await client.next();
@@ -576,9 +428,9 @@ try {
   const otherUserNext = await otherUser.next();
   check("a notice of one user is not sent to another user", otherUserNext === "pong", otherUserNext);
 
-  const ticketKey = await importJWK(keys.publicJwk, "ES256");
+  const ticketKey = await importJWK(JSON.parse(keys.REMOTE_TICKET_PUBLIC_JWKS).keys[0], "ES256");
   let requestCount = 0;
-  const requestTicket = async (client: LiveClient, sessionId: string) => {
+  const requestTicket = async (client: Client, sessionId: string) => {
     requestCount += 1;
     const id = `ticket-${requestCount}`;
     client.socket.send(JSON.stringify({ type: "ticket-request", id, sessionId, clientPublicKey: CLIENT_PUBLIC_KEY }));
@@ -690,7 +542,7 @@ try {
   );
 
   let hostsRequestCount = 0;
-  const requestHosts = async (client: LiveClient, bookmark: string | null = null) => {
+  const requestHosts = async (client: Client, bookmark: string | null = null) => {
     hostsRequestCount += 1;
     listRequests.socket += 1;
     const id = `hosts-${hostsRequestCount}`;
@@ -962,8 +814,5 @@ try {
   await worker.stop();
 }
 
-await mkdir(OUT, { recursive: true });
-const passed = steps.every((step) => step.passed);
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, listRequests, hostList, steps }, null, 2)}\n`);
-console.log(`${passed ? "PASS" : "FAIL"} account live (${steps.length} checks), report ${join(OUT, "report.json")}`);
+const passed = await reportChecks(OUT, checks, { fields: { listRequests, hostList } });
 process.exitCode = passed ? 0 : 1;

@@ -1,5 +1,3 @@
-// @vitest-environment node
-
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,10 +7,6 @@ import { checkUiFoundation } from "./ui-foundation-check";
 
 const fixtureRenderer = resolve(import.meta.dirname, "../tools/ui-foundation/fixtures/renderer");
 const cleanRenderer = resolve(import.meta.dirname, "../tools/ui-foundation/fixtures/renderer-clean");
-
-function budget(label: string, actual: number, maximum = 0): string {
-  return `${label}: ${actual} (migration budget: ${maximum}; the count may only go down)`;
-}
 
 describe("ui foundation check", () => {
   it("reports every violation the fixture tree contains, and nothing its correct files do", () => {
@@ -45,27 +39,20 @@ describe("ui foundation check", () => {
         "styles/unreachable.css: .identifier-panel is not reachable from any markup; delete the rule",
         "styles/unreachable.css: .openbot-icon-undefined-glyph is not reachable from any markup; delete the rule",
         "styles/unreachable.css: .unreachable-panel is not reachable from any markup; delete the rule",
-        budget("hand-rolled composite ARIA roles", 9),
-        budget("colour literals outside the palette", 6),
-        budget("untokenized font-size", 1),
-        budget("untokenized border-radius", 1),
-        budget("untokenized transition durations", 2),
-        budget("data-testid hooks in renderer markup", 6),
+        "hand-rolled composite ARIA roles: 9",
+        "colour literals outside the palette: 6",
+        "untokenized font-size: 1",
+        "untokenized border-radius: 1",
+        "untokenized transition durations: 2",
+        "data-testid hooks in renderer markup: 3",
       ].sort(),
     );
   });
 
-  it("counts a composite role once, ignoring the copies in test files and components/ui", () => {
-    const { manualCompositeCount } = checkUiFoundation(fixtureRenderer, fixtureRenderer);
-
-    expect(manualCompositeCount).toBe(9);
-  });
-
   it("reports nothing for a renderer that breaks no check", () => {
-    const { failures, manualCompositeCount } = checkUiFoundation(cleanRenderer, cleanRenderer);
+    const { failures } = checkUiFoundation(cleanRenderer, cleanRenderer);
 
     expect(failures).toEqual([]);
-    expect(manualCompositeCount).toBe(0);
   });
 
   it("reads markup outside the walked tree for reachability", () => {

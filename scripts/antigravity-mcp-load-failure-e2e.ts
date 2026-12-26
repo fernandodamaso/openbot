@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { GITHUB_CONNECTOR_MCP_SERVER_ID, type McpServerConfig } from "@openbot/contracts/ipc";
+import { GITHUB_CONNECTOR_MCP_SERVER_ID } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { isCauseCode } from "@openbot/telemetry";
 import { visibleDynamicTools } from "../src/backend/agent/tool-catalog";
@@ -16,6 +16,7 @@ import { GITHUB_TOOL_SERVER_NETWORK_FAILURE } from "../src/backend/mcp-probe";
 import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
 import { type AppServerRequest, getRecord, getString } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
+import { mcpServerConfig } from "./mcp-e2e-support";
 import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, type TurnResult } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-mcp-load-failure-e2e");
@@ -62,21 +63,7 @@ const report: Report = { passed: false, turns: {} };
 const clients: AgentClient[] = [];
 process.env.GEMINI_HOME = join(root, "gemini");
 
-function httpServer(id: string, name: string, url: string): McpServerConfig {
-  return {
-    id,
-    name,
-    transport: "http",
-    enabled: true,
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url,
-    headers: [],
-  };
-}
+const httpServer = (id: string, name: string, url: string) => mcpServerConfig({ id, name, url });
 
 try {
   const executable = join(root, "agy", "bin", "antigravity");
@@ -344,22 +331,26 @@ try {
   const googleLog = join(root, "google.jsonl");
   const googleExecutable = join(root, "agy-google", "bin", "antigravity");
   await installFakeAgent(googleExecutable, "antigravity-refused-tool", { FAKE_LOG: googleLog });
+  const googleRefusalClient = (server: string, drops: McpServerDrop[]) => {
+    const client = requireProviderDriver("antigravity").createClient(
+      { executable: googleExecutable, version: "1.5.6", source: "managed" },
+      20_000,
+      {
+        apiKey: () => null,
+        customProviders: () => [],
+        mcpServers: () => [
+          httpServer("atlas", "atlas", "https://atlas.example/mcp"),
+          httpServer(server, server, `https://${server}.example/mcp`),
+        ],
+        reportMcpDrops: (_provider, dropped) => drops.push(...dropped),
+      },
+    );
+    clients.push(client);
+    client.start();
+    return client;
+  };
   const googleDrops: McpServerDrop[] = [];
-  const googleClient = requireProviderDriver("antigravity").createClient(
-    { executable: googleExecutable, version: "1.5.6", source: "managed" },
-    20_000,
-    {
-      apiKey: () => null,
-      customProviders: () => [],
-      mcpServers: () => [
-        httpServer("atlas", "atlas", "https://atlas.example/mcp"),
-        httpServer("ticktick", "ticktick", "https://ticktick.example/mcp"),
-      ],
-      reportMcpDrops: (_provider, dropped) => googleDrops.push(...dropped),
-    },
-  );
-  clients.push(googleClient);
-  googleClient.start();
+  const googleClient = googleRefusalClient("ticktick", googleDrops);
   const googleWorkspace = join(root, "google-workspace");
   await mkdir(googleWorkspace, { recursive: true });
   const googleThread = await startThread(googleClient, { cwd: googleWorkspace });
@@ -395,21 +386,7 @@ try {
   );
 
   const blingDrops: McpServerDrop[] = [];
-  const blingClient = requireProviderDriver("antigravity").createClient(
-    { executable: googleExecutable, version: "1.5.6", source: "managed" },
-    20_000,
-    {
-      apiKey: () => null,
-      customProviders: () => [],
-      mcpServers: () => [
-        httpServer("atlas", "atlas", "https://atlas.example/mcp"),
-        httpServer("bling", "bling", "https://bling.example/mcp"),
-      ],
-      reportMcpDrops: (_provider, dropped) => blingDrops.push(...dropped),
-    },
-  );
-  clients.push(blingClient);
-  blingClient.start();
+  const blingClient = googleRefusalClient("bling", blingDrops);
   const blingWorkspace = join(root, "bling-workspace");
   await mkdir(blingWorkspace, { recursive: true });
   const blingThread = await startThread(blingClient, { cwd: blingWorkspace });
@@ -434,21 +411,7 @@ try {
   );
 
   const aaveDrops: McpServerDrop[] = [];
-  const aaveClient = requireProviderDriver("antigravity").createClient(
-    { executable: googleExecutable, version: "1.5.6", source: "managed" },
-    20_000,
-    {
-      apiKey: () => null,
-      customProviders: () => [],
-      mcpServers: () => [
-        httpServer("atlas", "atlas", "https://atlas.example/mcp"),
-        httpServer("aave", "aave", "https://aave.example/mcp"),
-      ],
-      reportMcpDrops: (_provider, dropped) => aaveDrops.push(...dropped),
-    },
-  );
-  clients.push(aaveClient);
-  aaveClient.start();
+  const aaveClient = googleRefusalClient("aave", aaveDrops);
   const aaveWorkspace = join(root, "aave-workspace");
   await mkdir(aaveWorkspace, { recursive: true });
   const aaveThread = await startThread(aaveClient, { cwd: aaveWorkspace });
@@ -465,21 +428,7 @@ try {
   assert.match(aaveDrops[0]?.detail ?? "", /get_reserve_holders/u, "The report names the tool.");
 
   const openmotionDrops: McpServerDrop[] = [];
-  const openmotionClient = requireProviderDriver("antigravity").createClient(
-    { executable: googleExecutable, version: "1.5.6", source: "managed" },
-    20_000,
-    {
-      apiKey: () => null,
-      customProviders: () => [],
-      mcpServers: () => [
-        httpServer("atlas", "atlas", "https://atlas.example/mcp"),
-        httpServer("openmotion", "openmotion", "https://openmotion.example/mcp"),
-      ],
-      reportMcpDrops: (_provider, dropped) => openmotionDrops.push(...dropped),
-    },
-  );
-  clients.push(openmotionClient);
-  openmotionClient.start();
+  const openmotionClient = googleRefusalClient("openmotion", openmotionDrops);
   const openmotionWorkspace = join(root, "openmotion-workspace");
   await mkdir(openmotionWorkspace, { recursive: true });
   report.openmotionDrops = openmotionDrops;
@@ -509,30 +458,12 @@ try {
     );
   }
 
-  const coordinateClient = (server: string, drops: McpServerDrop[]) => {
-    const client = requireProviderDriver("antigravity").createClient(
-      { executable: googleExecutable, version: "1.5.6", source: "managed" },
-      20_000,
-      {
-        apiKey: () => null,
-        customProviders: () => [],
-        mcpServers: () => [
-          httpServer("atlas", "atlas", "https://atlas.example/mcp"),
-          httpServer(server, server, `https://${server}.example/mcp`),
-        ],
-        reportMcpDrops: (_provider, dropped) => drops.push(...dropped),
-      },
-    );
-    clients.push(client);
-    client.start();
-    return client;
-  };
   for (const [name, server, text, tool] of [
     ["googleRefusedTupleItems", "desktop", "CODE_400 Reply with OK only.", /computer/u],
     ["googleRefusedUnionItems", "pointer", "Reply with OK only.", /move_pointer/u],
   ] as const) {
     const drops: McpServerDrop[] = [];
-    const client = coordinateClient(server, drops);
+    const client = googleRefusalClient(server, drops);
     const workspace = join(root, `${server}-workspace`);
     await mkdir(workspace, { recursive: true });
     const thread = await startThread(client, { cwd: workspace });
@@ -548,7 +479,7 @@ try {
     assert.match(drops[0]?.detail ?? "", tool, "The report names the tool.");
   }
   const blankDrops: McpServerDrop[] = [];
-  const blankClient = coordinateClient("blank", blankDrops);
+  const blankClient = googleRefusalClient("blank", blankDrops);
   const blankDiagnostics: string[] = [];
   blankClient.on("diagnostic", (message: string) => blankDiagnostics.push(message));
   const blankWorkspace = join(root, "blank-workspace");

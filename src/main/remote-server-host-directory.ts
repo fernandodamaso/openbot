@@ -103,9 +103,9 @@ export interface WebRtcHostReconciliationInput {
   readonly isHiddenHost: (hostId: string) => boolean;
   readonly username: string;
   readonly keepOtherTransports: boolean;
-  readonly isThisComputer?: (serverId: string) => boolean;
+  readonly isThisComputer: (serverId: string) => boolean;
   readonly isConnected: (hostId: string) => boolean;
-  readonly followedHandovers?: ReadonlySet<string>;
+  readonly followedHandovers: ReadonlySet<string>;
 }
 
 export const verifyHostKeySignature: HostKeySignatureCheck = (signature, message, publicKeyPem) =>
@@ -162,12 +162,10 @@ export function reconcileWebRtcHosts(input: WebRtcHostReconciliationInput): WebR
   const listed = input.hosts
     .filter(
       (host) =>
-        host.hostId !== input.localHostId &&
-        !input.isHiddenHost(host.hostId) &&
-        input.isThisComputer?.(host.hostId) !== true,
+        host.hostId !== input.localHostId && !input.isHiddenHost(host.hostId) && !input.isThisComputer(host.hostId),
     )
     .map<StoredRemoteServer>((host) => {
-      const handedOver = input.followedHandovers?.has(host.hostId) === true;
+      const handedOver = input.followedHandovers.has(host.hostId);
       const existing = handedOver ? undefined : pinnedIdentity(input, host.hostId);
       const publicKey = resolveHostKey(existing, host.devicePublicKey);
       if (publicKey) pinnedKeys.push({ hostId: host.hostId, publicKey });
@@ -203,7 +201,7 @@ export function reconcileWebRtcHosts(input: WebRtcHostReconciliationInput): WebR
   const staleTransportHostIds: string[] = [];
   const servers = input.servers.flatMap((server) => {
     if (server.transport !== "webrtc-v2") {
-      if ((input.keepOtherTransports || input.isThisComputer?.(server.id)) && !listedById.has(server.id))
+      if ((input.keepOtherTransports || input.isThisComputer(server.id)) && !listedById.has(server.id))
         return [{ ...server }];
       staleTransportHostIds.push(server.id);
       return [];

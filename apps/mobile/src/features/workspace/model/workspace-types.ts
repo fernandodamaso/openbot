@@ -67,6 +67,7 @@ import type {
   BrowserProfileSummary,
   BrowserProxyList,
   BrowserProxySummary,
+  BrowsingMemoryPreference,
   ChannelFolderChange,
   ChannelFolderInput,
   ChannelFolderList,
@@ -99,7 +100,6 @@ import type {
   HostAgentSkillLimit,
   HostAnalytics,
   HostAnalyticsInput,
-  HostBrowsingMemory,
   HostedSiteList,
   HostGitHubConnectorStatus,
   HostMemoryReview,
@@ -109,7 +109,6 @@ import type {
   HostPersonality,
   HostProviderAccounts,
   HostReleaseStatus,
-  HostRemoteChatContent,
   HostSetMessagingEnabledInput,
   HostSharedInstructions,
   HostSignalHomeSettings,
@@ -157,6 +156,7 @@ import type {
   QueueSnapshot,
   ReadAgentTaskPageInput,
   RemoteAgentImportResult,
+  RemoteChatContentPreference,
   RemoteInstanceTransferResult,
   RemoveNotificationExceptionInput,
   RemoveWhatsAppSenderInput,
@@ -347,8 +347,6 @@ export interface MobileServer {
   connectionFailure?: RemoteConnectionFailure | null;
   recoveryStatus?: RemoteRecoveryStatus;
   resuming?: boolean;
-  address: string | null;
-  accent: string;
   publicKey: string;
   membershipId: string;
   role: "owner" | "admin" | "member";
@@ -588,13 +586,13 @@ export interface MobileWorkspaceContextValue {
   setSkillLearning: (mode: string, serverId: string) => Promise<HostSkillLearning>;
   saveSkillSuggestion: (input: SaveSkillSuggestionInput, serverId: string) => Promise<SaveSkillSuggestionResult>;
   canManageBrowsingMemory: (serverId: string) => boolean;
-  loadBrowsingMemory: (serverId: string) => Promise<HostBrowsingMemory>;
-  setBrowsingMemory: (enabled: boolean, serverId: string) => Promise<HostBrowsingMemory>;
+  loadBrowsingMemory: (serverId: string) => Promise<BrowsingMemoryPreference>;
+  setBrowsingMemory: (enabled: boolean, serverId: string) => Promise<BrowsingMemoryPreference>;
   canManageRemoteChatContent: (serverId: string) => boolean;
   servesRemoteChatContent: (serverId: string) => boolean;
   predatesRemoteChatContent: (serverId: string) => boolean;
-  loadRemoteChatContent: (serverId: string) => Promise<HostRemoteChatContent>;
-  setRemoteChatContent: (enabled: boolean, serverId: string) => Promise<HostRemoteChatContent>;
+  loadRemoteChatContent: (serverId: string) => Promise<RemoteChatContentPreference>;
+  setRemoteChatContent: (enabled: boolean, serverId: string) => Promise<RemoteChatContentPreference>;
   canManageServerPersonality: (serverId: string) => boolean;
   servesServerPersonality: (serverId: string) => boolean;
   loadServerPersonality: (serverId: string) => Promise<HostPersonality>;
@@ -850,6 +848,7 @@ export interface MobileWorkspaceContextValue {
   canOrderEmail: (serverId: string) => boolean;
   canFollowEmailSync: (serverId: string) => boolean;
   canSendEmailBcc: (serverId: string) => boolean;
+  canOpenEmailLinks: (serverId: string) => boolean;
   canUseEmailSignatureCards: (serverId: string) => boolean;
   canReadMachineMetrics: (serverId: string) => boolean;
   loadMachineMetrics: (serverId: string) => Promise<MachineMetrics>;
@@ -1200,6 +1199,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canOrderEmail"
   | "canFollowEmailSync"
   | "canSendEmailBcc"
+  | "canOpenEmailLinks"
   | "canUseEmailSignatureCards"
   | "canOrganizeLibrary"
   | "canUseDashboard"

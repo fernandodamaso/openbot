@@ -30,7 +30,7 @@ const RESOLVED_ENDINGS = ["", ".ts", ".tsx", ".mts", ".js", ".mjs", "/index.ts",
 
 export class ImportGraph {
   readonly #sources: SourceFiles;
-  readonly #cachePath: string;
+  readonly #cachePath = defaultCachePath();
   readonly #cache: Map<string, string[]>;
   readonly #used = new Map<string, string[]>();
   readonly #imports = new Map<string, readonly string[]>();
@@ -41,10 +41,9 @@ export class ImportGraph {
   };
   #cacheChanged = false;
 
-  constructor(sources: SourceFiles, cachePath = defaultCachePath()) {
+  constructor(sources: SourceFiles) {
     this.#sources = sources;
-    this.#cachePath = cachePath;
-    this.#cache = readCache(cachePath);
+    this.#cache = readCache(this.#cachePath);
   }
 
   reachableFrom(file: string): ReadonlySet<string> {

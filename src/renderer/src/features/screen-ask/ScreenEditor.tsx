@@ -164,7 +164,6 @@ export function ScreenEditor(props: {
           {(entry) => (
             <IconButton
               label={t(entry.label)}
-              tooltip={t(entry.label)}
               variant="ghost"
               data-tool={entry.id}
               aria-pressed={props.markup.tool() === entry.id ? "true" : "false"}
@@ -177,7 +176,6 @@ export function ScreenEditor(props: {
         <Separator orientation="vertical" />
         <IconButton
           label={t("menu.undo")}
-          tooltip={t("menu.undo")}
           variant="ghost"
           disabled={!props.markup.marks().length}
           onClick={props.markup.undo}
@@ -186,7 +184,6 @@ export function ScreenEditor(props: {
         </IconButton>
         <IconButton
           label={t("menu.redo")}
-          tooltip={t("menu.redo")}
           variant="ghost"
           disabled={!props.markup.undone().length}
           onClick={props.markup.redo}
@@ -194,7 +191,7 @@ export function ScreenEditor(props: {
           <Redo2 aria-hidden="true" />
         </IconButton>
         <Separator orientation="vertical" />
-        <IconButton label={t("common.done")} tooltip={t("common.done")} variant="ghost" onClick={props.onDone}>
+        <IconButton label={t("common.done")} variant="ghost" onClick={props.onDone}>
           <Check aria-hidden="true" />
         </IconButton>
       </div>

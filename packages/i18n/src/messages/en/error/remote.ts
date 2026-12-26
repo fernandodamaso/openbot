@@ -236,7 +236,6 @@ export const messages = defineMessages("error.remote", {
   "error.remote.ownerTransferInvalid":
     "This ownership transfer is no longer available. Ask the owner to send it again.",
   "error.remote.channelsUnsupported": "Update this desktop server to use channels.",
-  "error.remote.channelDeleteUnsupported": "Update this desktop server to delete channels.",
   "error.remote.historyRefreshFailed": "The message was sent, but chat history could not refresh.",
   "error.remote.taskHistoryRefreshFailed": "The task was changed, but chat history could not refresh.",
   "error.remote.serverNotLoaded": "OpenBot could not load the server. Try again.",

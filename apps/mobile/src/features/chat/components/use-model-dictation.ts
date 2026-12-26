@@ -84,9 +84,9 @@ const SCRIBE_NOTICES: Record<ScribeFailure | ElevenLabsError["code"], DictationN
 
 const SPEECH_CAPTURE_ERRORS = ["service-not-allowed", "audio-capture", "busy", "network", "not-allowed"] as const;
 
-function speechCaptureNotice(error: string): DictationNotice | null {
+function speechCaptureNotice(error: string): DictationNotice {
   const code = SPEECH_CAPTURE_ERRORS.find((item) => item === error);
-  return code ? dictationNotice(code) : dictationFailedNotice;
+  return (code && dictationNotice(code)) ?? dictationFailedNotice;
 }
 
 const modelLoadNotice: DictationNotice = {
@@ -187,8 +187,7 @@ export function trackTurn(
   });
 }
 
-export const modelCaptureAvailable = (): boolean =>
-  typeof speechNative?.startCapture === "function" && speechRecognition !== null;
+export const modelCaptureAvailable = (): boolean => speechNative !== null && speechRecognition !== null;
 
 export const speechCaptureAvailable = (): boolean =>
   modelCaptureAvailable() && typeof speechNative?.keepMicrophone === "function";
@@ -276,7 +275,7 @@ export function useModelDictation({
     (current: CaptureSession, notice: DictationNotice, error?: unknown) => {
       if (owner !== id || session.current !== current) return;
       current.ending = "operation_failed";
-      speechNative?.cancelCapture?.();
+      speechNative?.cancelCapture();
       current.scribe?.cancel();
       settle();
       showNotice(notice, error);
@@ -322,7 +321,7 @@ export function useModelDictation({
 
   useEffect(() => {
     const module = speechNative;
-    if (!module || typeof module.startCapture !== "function") return;
+    if (!module) return;
     const subscriptions = [
       module.addListener("onCaptureLevel", ({ level: value, speaking }) => {
         const current = session.current;
@@ -368,8 +367,7 @@ export function useModelDictation({
               : error === "permission"
                 ? microphoneOffNotice
                 : dictationFailedNotice;
-          if (notice) fail(current, notice, { reference: referenceFrom("speech", error) });
-          else settle(false);
+          fail(current, notice, { reference: referenceFrom("speech", error) });
           return;
         }
         if (error) current.cutShort = true;
@@ -402,7 +400,7 @@ export function useModelDictation({
     (base: string): boolean => {
       const module = speechNative;
       const recognizer = speechRecognition;
-      if (!module?.startCapture || !recognizer || !engine || owner || phaseRef.current !== "idle") return false;
+      if (!module || !recognizer || !engine || owner || phaseRef.current !== "idle") return false;
       owner = id;
       const current: CaptureSession = {
         engine,
@@ -476,7 +474,7 @@ export function useModelDictation({
           }
           current.native = true;
           const mode = captureMode(engine);
-          await (locale === undefined ? module.startCapture?.(mode) : module.startCapture?.(mode, locale));
+          await (locale === undefined ? module.startCapture(mode) : module.startCapture(mode, locale));
           if (!stillCurrent()) return;
           current.listeningAt = performance.now();
           update("listening");
@@ -504,7 +502,7 @@ export function useModelDictation({
 
   const cancelNative = useCallback((current: CaptureSession) => {
     current.abort.abort();
-    if (current.native) speechNative?.cancelCapture?.();
+    if (current.native) speechNative?.cancelCapture();
     current.native = false;
     current.scribe?.cancel();
   }, []);
@@ -566,7 +564,7 @@ export function useModelDictation({
       current.stoppingAt = performance.now();
       update("stopping");
       void haptics.selection();
-      speechNative?.finishCapture?.();
+      speechNative?.finishCapture();
       limitStop(current);
     });
   }, [cancelNative, id, limitStop, settle, update]);

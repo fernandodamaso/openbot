@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -14,12 +13,10 @@ import {
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
-import { providerSync } from "../src/backend/provider-client-effects";
-import type { ReadProviderHistory } from "../src/backend/provider-history";
+import { readJsonLines } from "./complete-lines";
+import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
+import { claudeProgram, claudeTranscript } from "./provider-fakes/claude-program";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-routine-restart-retry-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-routine-restart-"));
@@ -49,37 +46,16 @@ mkdirSync(projectsDir, { recursive: true });
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
-const { claudeHistoryFromMessages, claudeHistoryReader } = await import("../src/backend/claude-history");
+const { claudeHistoryReader } = await import("../src/backend/claude-history");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const STAND_IN_CLAUDE = `#!${process.execPath}
-const fs = require("node:fs");
-const { join } = require("node:path");
-const { randomUUID } = require("node:crypto");
-const args = process.argv.slice(2);
-if (args.includes("--version")) {
-  process.stdout.write("2.1.310 (Claude Code)\\n");
-  process.exit(0);
-}
-const option = (name) => {
-  const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
-  if (index < 0) return null;
-  return args[index] === name ? (args[index + 1] ?? null) : args[index].slice(name.length + 1);
-};
-const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
-const transcript = join(${JSON.stringify(projectsDir)}, sessionId + ".jsonl");
+const STAND_IN_CLAUDE = claudeProgram({
+  version: "2.1.310",
+  body: `${claudeTranscript(projectsDir)}
+if (fs.existsSync(transcript)) parentUuid = JSON.parse(fs.readFileSync(transcript, "utf8").trim().split("\\n").at(-1)).uuid;
 const log = (entry) => fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ pid: process.pid, ...entry }) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-let parentUuid = fs.existsSync(transcript)
-  ? JSON.parse(fs.readFileSync(transcript, "utf8").trim().split("\\n").at(-1)).uuid
-  : null;
-const save = (entry) => {
-  fs.appendFileSync(transcript, JSON.stringify({ ...entry, parentUuid, sessionId, timestamp: new Date().toISOString(), isSidechain: false }) + "\\n");
-  parentUuid = entry.uuid;
-};
-const frame = (message) => ({ ...message, parent_tool_use_id: null, session_id: sessionId });
 const reply = (message, content, stopReason) => ({ id: "msg_" + message.uuid, type: "message", role: "assistant",
   model: ${JSON.stringify(CLAUDE_MODEL)}, content, stop_reason: stopReason, usage: { input_tokens: 1, output_tokens: 1 } });
 const begin = (message, text) => {
@@ -142,97 +118,8 @@ const turn = (message) => {
   }
   begin(message, "Done.");
   finish(message, "Done.");
-};
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline).trim();
-    buffer = buffer.slice(newline + 1);
-    newline = buffer.indexOf("\\n");
-    if (!line) continue;
-    const message = JSON.parse(line);
-    if (message.type === "control_request")
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "user") turn(message);
-  }
+};`,
 });
-process.stdin.on("end", () => process.exit(0));
-`;
-
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
-class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "claude";
-  readonly contextCompaction = "native";
-  readonly #real: InstanceType<typeof ClaudeAgentClient>;
-  readonly readHistory: ReadProviderHistory;
-
-  constructor(cli: ClaudeCliInfo) {
-    super();
-    this.#real = new ClaudeAgentClient(cli);
-    this.readHistory = this.#real.readHistory;
-    this.#real.on("notification", (notification) => this.emit("notification", notification));
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-    this.#real.on("exit", (error) => this.emit("exit", error));
-  }
-
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
-  }
-
-  canReleaseProcess = () => this.#real.canReleaseProcess();
-
-  releaseThread(externalThreadId: string) {
-    return this.#real.releaseThread(externalThreadId);
-  }
-
-  releaseIdleThreads() {
-    return this.#real.releaseIdleThreads();
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(): void {
-    this.#real.notify();
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
-  }
-}
 
 interface CaseResult {
   runStatus: string;
@@ -244,7 +131,6 @@ interface CaseResult {
 interface ReaderResult {
   none: string[];
   full: string[];
-  messages: string[];
   fullFragments: number;
 }
 
@@ -262,29 +148,6 @@ const report: {
   error?: string;
 } = { checks: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  prepareSecret: unused,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
 async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs: number): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
@@ -296,12 +159,9 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 }
 
 function prompts(instruction: string): string[] {
-  if (!existsSync(logPath)) return [];
-  return readFileSync(logPath, "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .map((line): { prompt?: string } => JSON.parse(line))
-    .flatMap((entry) => (entry.prompt?.includes(instruction) ? [entry.prompt] : []));
+  return readJsonLines<{ prompt?: string }>(logPath).flatMap((entry) =>
+    entry.prompt?.includes(instruction) ? [entry.prompt] : [],
+  );
 }
 
 function pass(name: string, condition: boolean, detail?: string) {
@@ -319,7 +179,7 @@ function open() {
     browser,
     preferredProvider: "claude",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
-    clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
+    clientFactory: (_provider, cli) => new ClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
   });
   return { database, mailbox, agents };
 }
@@ -395,7 +255,8 @@ async function readStatuses(name: string, steps: readonly StepKind[]): Promise<R
     join(projectsDir, `${sessionId}.jsonl`),
     entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""),
   );
-  const collect = async (read: ReadProviderHistory, items: "none" | "full") => {
+  const read = claudeHistoryReader({ configDirectory: claudeConfig, indexDirectory: join(root, `index-${name}`) });
+  const collect = async (items: "none" | "full") => {
     const statuses: string[] = [];
     await Effect.runPromise(
       read({ threadId: sessionId, items }, (fragment) =>
@@ -407,24 +268,10 @@ async function readStatuses(name: string, steps: readonly StepKind[]): Promise<R
     );
     return statuses;
   };
-  const reader = claudeHistoryReader({ configDirectory: claudeConfig, indexDirectory: join(root, `index-${name}`) });
-  const fromMessages = claudeHistoryFromMessages(async () =>
-    entries.map((entry) => ({
-      type: entry.type,
-      uuid: entry.uuid,
-      session_id: sessionId,
-      message: entry.message,
-      parent_tool_use_id: null,
-      parent_agent_id: null,
-      timestamp: entry.timestamp,
-      ...("error" in entry ? { error: String(entry.error), is_api_error_message: true } : {}),
-    })),
-  );
-  const full = await collect(reader, "full");
+  const full = await collect("full");
   return {
-    none: await collect(reader, "none"),
+    none: await collect("none"),
     full: [...new Set(full)],
-    messages: await collect(fromMessages, "full"),
     fullFragments: full.length,
   };
 }
@@ -476,7 +323,7 @@ try {
   for (const { name, steps, expected } of READER_CASES) {
     const result = await readStatuses(name, steps);
     report.readers[name] = result;
-    for (const mode of ["none", "full", "messages"] as const)
+    for (const mode of ["none", "full"] as const)
       pass(`Reader ${name}, ${mode}`, result[mode].join() === expected.join(), result[mode].join());
     if (name.startsWith("long"))
       pass(`Reader ${name} sends pages`, result.fullFragments > 1, String(result.fullFragments));

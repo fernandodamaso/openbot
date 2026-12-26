@@ -97,6 +97,8 @@ function disabledRefusal(tool: string, token: string): DynamicRecord {
   };
 }
 
+const OPEN_AGAIN = "open it again while OpenBot stays open";
+const NO_WINDOW = "No windows found for pid 7. Provide window_id.";
 const TOGGLE_BUTTON_CLICK = "click the toggle button once";
 const POSITION_CLICK = "call click once with the x,y of the control in that picture";
 
@@ -113,6 +115,48 @@ function failedElementClick(tool: string, failure: string): DynamicRecord {
     };
   }
   return { content: [text(line)], isError: true };
+}
+
+const MENU_STOP = "input interrupted: target opened a menu";
+const SECOND_PRESS_STOP = `double_click failed: ${MENU_STOP}`;
+const PLACED_CLICK_STOP = `${MENU_STOP} [window_point=(240, 246) screen_point=(340, 306)]`;
+const MODAL_STOP = "input interrupted: target opened a modal window";
+const MENU_ADVICE = "choose the item in a separate call";
+
+function interruptedInput(tool: string, reason: string, caught: boolean): DynamicRecord {
+  if (tool === "run_steps") {
+    const steps = [
+      { index: 0, tool: "right_click", ok: true, message: "Sent" },
+      { index: 1, tool: "click", ok: false, phase: "action", code: "input_interrupted", message: reason },
+    ];
+    return {
+      content: [text(`${EARLIER_STEP}\n1. right_click ok: Sent\n2. click ERROR (action): ${reason}`), text(TREE)],
+      structuredContent: { code: "tool_invocation_failed", ok: false, executed: 2, failed_step: 1, steps },
+      isError: true,
+    };
+  }
+  const calls = [
+    { call: 1, op: "right_click", line: 1, ok: true, ms: 122, detail: "Sent" },
+    { call: 2, op: "click", line: 1, ok: false, ms: 0, detail: reason },
+  ];
+  const log = `calls:\n  1. line 1 right_click ok (122 ms): Sent\n  2. line 1 click ERROR (0 ms): ${reason}`;
+  if (caught)
+    return {
+      content: [text(`run_script: ok in 125 ms, 2 driver call(s)\nreturn value: 3\n${log}`)],
+      structuredContent: { ok: true, value: 3, driver_calls: 2, calls },
+    };
+  const error = {
+    kind: "exception",
+    message: `click failed: ${reason}`,
+    call: 2,
+    op: "click",
+    code: "input_interrupted",
+  };
+  return {
+    content: [text(`run_script: ERROR (exception) at line 1, call 2 (click): click failed: ${reason}\n${log}`)],
+    structuredContent: { code: "tool_invocation_failed", ok: false, driver_calls: 2, calls, error },
+    isError: true,
+  };
 }
 
 const NO_BACKGROUND_INPUT =
@@ -362,7 +406,15 @@ async function checkWindowControls(client: LineClient, otherClient: LineClient):
   return results;
 }
 
+function windowSearch(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (tool !== "list_windows")
+    return { content: [text(NO_WINDOW)], isError: true, structuredContent: { code: "tool_invocation_failed" } };
+  const windows = args.app === "Orders" ? [APP_WINDOW] : [];
+  return { content: [text(`Found ${windows.length} windows:`)], structuredContent: { windows } };
+}
+
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (args.window_search === true) return windowSearch(tool, args);
   if (args.linux_windows === "untitled")
     return { content: [text("1 window")], structuredContent: { windows: [{ ...SAVE_WINDOW, title: "" }] } };
   if (args.linux_windows === true)
@@ -374,6 +426,8 @@ function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
   if (typeof tool === "string" && typeof args.disabled === "string") return disabledRefusal(tool, args.disabled);
   if (typeof tool === "string" && typeof args.failed_click === "string")
     return failedElementClick(tool, args.failed_click);
+  if (typeof tool === "string" && typeof args.interrupted === "string")
+    return interruptedInput(tool, args.interrupted, args.caught === true);
   if (typeof tool === "string" && typeof args.wayland_refusal === "string") return refusedWaylandInput(tool, args);
   if (tool === "get_window_state") return windowRead(args);
   if (tool === "zoom")
@@ -591,6 +645,30 @@ async function checkRefusedWaylandInput(client: LineClient): Promise<DynamicReco
   return results;
 }
 
+async function checkUnlistedApps(gnome: LineClient, other: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, LineClient, string, DynamicRecord, boolean]> = [
+    ["an empty window list on GNOME Wayland says to open the app again", gnome, "list_windows", { app: "none" }, true],
+    ["a window list with a window on GNOME Wayland stays the same", gnome, "list_windows", { app: "Orders" }, false],
+    ["a process with no window on GNOME Wayland says to open the app again", gnome, "press_key", { pid: 7 }, true],
+    ["an empty window list on another desktop stays the same", other, "list_windows", { app: "none" }, false],
+    ["a process with no window on another desktop stays the same", other, "press_key", { pid: 7 }, false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, client, tool, args, advised] of cases) {
+    const answer = read(await client.call(tool, { ...args, window_search: true }));
+    const [first = ""] = answer.texts;
+    const failed = tool !== "list_windows";
+    const driverText = failed ? NO_WINDOW : args.app === "none" ? "Found 0 windows:" : "Found 1 windows:";
+    assert.equal(answer.isError, failed, `${name}: result kind`);
+    assert.equal(first.includes(OPEN_AGAIN), advised, `${name}: advice`);
+    assert.ok(advised ? first.endsWith(`\nDriver message: ${driverText}`) : first === driverText, `${name}: text`);
+    assert.equal(String(answer.structured.message).includes(OPEN_AGAIN), advised, `${name}: structured message`);
+    if (!failed) assert.ok(Array.isArray(answer.structured.windows), `${name}: keeps the window list`);
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
 async function checkUnsentClicks(client: LineClient): Promise<DynamicRecord[]> {
   const cases: Array<[string, string, string, boolean]> = [
     ["a click that X11 refused names the toggle button", "click", "first request", true],
@@ -618,6 +696,34 @@ async function checkUnsentClicks(client: LineClient): Promise<DynamicRecord[]> {
       assert.equal(said.startsWith("The driver sent no pointer click"), advised, `${name}: step message`);
       assert.ok(answer.texts.includes(TREE), `${name}: keeps the window text`);
     }
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkMenuStops(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, DynamicRecord, boolean]> = [
+    ["a script that a menu stopped says how to continue", "run_script", { interrupted: MENU_STOP }, true],
+    ["a step list that a menu stopped says how to continue", "run_steps", { interrupted: MENU_STOP }, true],
+    ["a script that caught the menu stop says it too", "run_script", { interrupted: MENU_STOP, caught: true }, true],
+    ["a second press that a menu stopped says it too", "run_steps", { interrupted: SECOND_PRESS_STOP }, true],
+    ["a click by position that a menu stopped says it too", "run_steps", { interrupted: PLACED_CLICK_STOP }, true],
+    ["a script click by position that a menu stopped says it", "run_script", { interrupted: PLACED_CLICK_STOP }, true],
+    ["a script that a dialog stopped keeps the driver answer", "run_script", { interrupted: MODAL_STOP }, false],
+    ["a step list that a dialog stopped keeps the driver answer", "run_steps", { interrupted: MODAL_STOP }, false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, args, advised] of cases) {
+    const caught = args.caught === true;
+    const answer = read(await client.call(tool, args));
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, !caught, `${name}: result kind`);
+    assert.equal(first.startsWith("The app opened a menu"), advised, `${name}: first words`);
+    assert.equal(first.includes(MENU_ADVICE), advised, `${name}: advice`);
+    assert.ok(first.includes(String(args.interrupted)), `${name}: keeps the driver text`);
+    assert.equal(String(answer.structured.message).includes(MENU_ADVICE), advised, `${name}: structured message`);
+    if (caught) assert.equal(answer.structured.value, 3, `${name}: keeps the script result`);
+    if (tool === "run_steps") assert.ok(answer.texts.includes(TREE), `${name}: keeps the window text`);
     results.push({ name, text: first });
   }
   return results;
@@ -704,12 +810,11 @@ async function checkLateReadAfterStop(
   return { name };
 }
 
-const READ = { ...APP_WINDOW };
 const CASES: Case[] = [
   {
     name: "unlocked read keeps a screen copy",
     tool: "get_window_state",
-    args: READ,
+    args: APP_WINDOW,
     lock: "unlocked",
     pictures: [SCREEN_PNG],
     notes: 0,
@@ -718,7 +823,7 @@ const CASES: Case[] = [
   {
     name: "locked read drops a screen copy",
     tool: "get_window_state",
-    args: READ,
+    args: APP_WINDOW,
     lock: "locked",
     pictures: [],
     notes: 1,
@@ -727,7 +832,7 @@ const CASES: Case[] = [
   {
     name: "lock that starts during the read",
     tool: "get_window_state",
-    args: READ,
+    args: APP_WINDOW,
     lock: "locks",
     pictures: [],
     notes: 1,
@@ -736,7 +841,7 @@ const CASES: Case[] = [
   {
     name: "lock that ends during the read",
     tool: "get_window_state",
-    args: READ,
+    args: APP_WINDOW,
     lock: "unlocks",
     pictures: [],
     notes: 1,
@@ -745,7 +850,7 @@ const CASES: Case[] = [
   {
     name: "locked read keeps the app's own pixels",
     tool: "get_window_state",
-    args: { ...READ, own_pixels: true },
+    args: { ...APP_WINDOW, own_pixels: true },
     lock: "locked",
     pictures: [APP_PNG],
     notes: 0,
@@ -754,7 +859,7 @@ const CASES: Case[] = [
   {
     name: "locked picture-only read is an error",
     tool: "get_window_state",
-    args: { ...READ, include_accessibility_tree: false },
+    args: { ...APP_WINDOW, include_accessibility_tree: false },
     lock: "locked",
     pictures: [],
     notes: 1,
@@ -763,7 +868,7 @@ const CASES: Case[] = [
   {
     name: "locked read to a file names no file",
     tool: "get_window_state",
-    args: { ...READ, screenshot_out_file: FILE },
+    args: { ...APP_WINDOW, screenshot_out_file: FILE },
     lock: "locked",
     pictures: [],
     notes: 1,
@@ -772,7 +877,7 @@ const CASES: Case[] = [
   {
     name: "locked picture-only read to a file is an error",
     tool: "get_window_state",
-    args: { ...READ, include_accessibility_tree: false, screenshot_out_file: FILE },
+    args: { ...APP_WINDOW, include_accessibility_tree: false, screenshot_out_file: FILE },
     lock: "locked",
     pictures: [],
     notes: 1,
@@ -781,7 +886,7 @@ const CASES: Case[] = [
   {
     name: "locked batch drops the end read and the zoom only",
     tool: "run_steps",
-    args: { ...READ, steps: [], observe: {} },
+    args: { ...APP_WINDOW, steps: [], observe: {} },
     lock: "locked",
     pictures: [DESKTOP_PNG],
     notes: 1,
@@ -790,7 +895,7 @@ const CASES: Case[] = [
   {
     name: "locked batch keeps the app's own pixels and drops the zoom",
     tool: "run_steps",
-    args: { ...READ, steps: [], observe: { own_pixels: true } },
+    args: { ...APP_WINDOW, steps: [], observe: { own_pixels: true } },
     lock: "locked",
     pictures: [APP_PNG, DESKTOP_PNG],
     notes: 1,
@@ -799,7 +904,7 @@ const CASES: Case[] = [
   {
     name: "unlocked batch keeps all pictures",
     tool: "run_steps",
-    args: { ...READ, steps: [], observe: {} },
+    args: { ...APP_WINDOW, steps: [], observe: {} },
     lock: "unlocked",
     pictures: [SCREEN_PNG, ZOOM_JPEG, DESKTOP_PNG],
     notes: 0,
@@ -808,7 +913,7 @@ const CASES: Case[] = [
   {
     name: "locked zoom is refused",
     tool: "zoom",
-    args: READ,
+    args: APP_WINDOW,
     lock: "locked",
     pictures: [],
     notes: 1,
@@ -817,7 +922,7 @@ const CASES: Case[] = [
   {
     name: "unlocked zoom passes",
     tool: "zoom",
-    args: READ,
+    args: APP_WINDOW,
     lock: "unlocked",
     pictures: [ZOOM_JPEG],
     notes: 0,
@@ -826,7 +931,7 @@ const CASES: Case[] = [
   {
     name: "locked check with a picture keeps its result only",
     tool: "verify_state",
-    args: { ...READ, expect: [], include_screenshot: true },
+    args: { ...APP_WINDOW, expect: [], include_screenshot: true },
     lock: "locked",
     pictures: [],
     notes: 1,
@@ -835,7 +940,7 @@ const CASES: Case[] = [
   {
     name: "locked check with no picture has no note",
     tool: "verify_state",
-    args: { ...READ, expect: [] },
+    args: { ...APP_WINDOW, expect: [] },
     lock: "locked",
     pictures: [],
     notes: 0,
@@ -844,7 +949,7 @@ const CASES: Case[] = [
   {
     name: "unlocked check keeps its picture",
     tool: "verify_state",
-    args: { ...READ, expect: [], include_screenshot: true },
+    args: { ...APP_WINDOW, expect: [], include_screenshot: true },
     lock: "unlocked",
     pictures: [SCREEN_PNG],
     notes: 0,
@@ -898,7 +1003,7 @@ const CASES: Case[] = [
   {
     name: "locked click passes",
     tool: "click",
-    args: { ...READ, x: 10, y: 10 },
+    args: { ...APP_WINDOW, x: 10, y: 10 },
     lock: "locked",
     pictures: [],
     notes: 0,
@@ -955,10 +1060,11 @@ async function main(): Promise<void> {
       } else answer();
     });
   });
-  const guarded = new CuaDriverActionTap(Date.now, undefined, null, false, process.platform, () => locked);
+  const guarded = new CuaDriverActionTap(Date.now, null, false, process.platform, () => locked);
   const unguarded = new CuaDriverActionTap();
-  const windowsTap = new CuaDriverActionTap(Date.now, undefined, null, false, "win32");
-  const linuxTap = new CuaDriverActionTap(Date.now, undefined, null, false, "linux");
+  const windowsTap = new CuaDriverActionTap(Date.now, null, false, "win32");
+  const linuxTap = new CuaDriverActionTap(Date.now, null, false, "linux");
+  const gnomeTap = new CuaDriverActionTap(Date.now, null, false, "linux", undefined, null, true);
   const opened: string[][] = [];
   let openFails = false;
   const recordOpen: OpenFinderFolders = (folders) => {
@@ -970,7 +1076,7 @@ async function main(): Promise<void> {
       opened.push([...folders]);
     });
   };
-  const macTap = new CuaDriverActionTap(Date.now, undefined, null, false, "darwin", undefined, recordOpen);
+  const macTap = new CuaDriverActionTap(Date.now, null, false, "darwin", undefined, recordOpen);
   const clients: LineClient[] = [];
   const results: DynamicRecord[] = [];
   let passed = false;
@@ -982,9 +1088,12 @@ async function main(): Promise<void> {
       windowsTap.listen({ upstream: address("driver"), tap: address("windows-tap"), agentAddress: address }),
     );
     await Effect.runPromise(linuxTap.listen({ upstream: address("driver"), tap: address("linux-tap") }));
+    await Effect.runPromise(gnomeTap.listen({ upstream: address("driver"), tap: address("gnome-tap") }));
+    const gnomeClient = new LineClient(address("gnome-tap"));
     const windowsClient = new LineClient(address("windows-tap"));
     const linuxClient = new LineClient(address("linux-tap"));
-    clients.push(windowsClient, linuxClient);
+    clients.push(gnomeClient, windowsClient, linuxClient);
+    results.push(...(await checkUnlistedApps(gnomeClient, linuxClient)));
     results.push(...(await checkRecoveryReads(windowsClient, linuxClient, batches)));
     results.push(...(await checkWindowControls(linuxClient, windowsClient)));
     await Effect.runPromise(macTap.listen({ upstream: address("driver"), tap: address("mac-tap") }));
@@ -1007,12 +1116,13 @@ async function main(): Promise<void> {
     clients.push(client, plainClient);
     results.push(...(await checkDisabledControls(plainClient)));
     results.push(...(await checkUnsentClicks(plainClient)));
+    results.push(...(await checkMenuStops(plainClient)));
     results.push(...(await checkRefusedWaylandInput(plainClient)));
     results.push(...(await checkIncompleteTyping(plainClient)));
 
     locked = true;
     lockAtAnswer = true;
-    const before = read(await plainClient.call("get_window_state", READ));
+    const before = read(await plainClient.call("get_window_state", APP_WINDOW));
     assert.deepEqual(before.pictures, [SCREEN_PNG], "without the lock check the wrong picture reaches the agent");
     results.push({ name: "no lock check: the screen copy reaches the agent", pictures: before.pictures.length });
 
@@ -1059,6 +1169,7 @@ async function main(): Promise<void> {
     await Effect.runPromise(unguarded.close());
     await Effect.runPromise(windowsTap.close());
     await Effect.runPromise(linuxTap.close());
+    await Effect.runPromise(gnomeTap.close());
     await Effect.runPromise(macTap.close());
     await new Promise<void>((closed) => driver.close(() => closed()));
     await rm(work, { recursive: true, force: true });

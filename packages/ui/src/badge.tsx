@@ -8,27 +8,15 @@ import { cx } from "./utils";
 export const badgeVariants = cva("z-badge", {
   variants: {
     variant: {
-      default: "z-badge-variant-default",
       secondary: "z-badge-variant-secondary",
-      destructive: "z-badge-variant-destructive",
       outline: "z-badge-variant-outline",
       ghost: "z-badge-variant-ghost",
-      link: "z-badge-variant-link",
       "primary-light": "z-badge-variant-primary-light",
       "destructive-light": "z-badge-variant-destructive-light",
       "success-light": "z-badge-variant-success-light",
       "warning-light": "z-badge-variant-warning-light",
       "info-light": "z-badge-variant-info-light",
-      new: "z-badge-variant-new",
-      "primary-outline": "z-badge-variant-primary-outline",
-      "destructive-outline": "z-badge-variant-destructive-outline",
-      "success-outline": "z-badge-variant-success-outline",
-      "warning-outline": "z-badge-variant-warning-outline",
-      "info-outline": "z-badge-variant-info-outline",
     },
-  },
-  defaultVariants: {
-    variant: "default",
   },
 });
 

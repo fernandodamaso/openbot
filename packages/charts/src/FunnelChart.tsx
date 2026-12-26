@@ -1,7 +1,7 @@
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { formatValue as defaultFormatValue } from "./chart-format";
+import { useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
 import { createSpring } from "./chart-motion";
 import {
@@ -27,41 +27,20 @@ const RING_OPACITY_RANGE = 0.65;
 const HOVER_GROW = 0.12;
 const STAGGER_MS = 120;
 const LABEL_DELAY_MS = 250;
-const DEFAULT_LAYERS = 3;
-const HORIZONTAL_ASPECT = "2.2 / 1";
-const VERTICAL_ASPECT = "1 / 1.8";
-
-const percentFormat = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 });
-const precisePercentFormat = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
+const LAYERS = 3;
+const COLOR = "var(--chart-1)";
+const DEFAULT_ASPECT = "2.2 / 1";
 
 export type FunnelStage = Readonly<{
   label: string;
   value: number;
-  displayValue?: string;
-  color?: string;
 }>;
 
-export type FunnelOrientation = "horizontal" | "vertical";
-
-export type FunnelEdges = "curved" | "straight";
-
-export type FunnelLabelLayout = "spread" | "grouped";
-
-export type FunnelConversion = "first" | "previous";
+type FunnelConversion = "first" | "previous";
 
 export type FunnelChartProps = Readonly<{
   data: readonly FunnelStage[];
   title: string;
-  orientation?: FunnelOrientation;
-  color?: string;
-  layers?: number;
-  edges?: FunnelEdges;
-  labelLayout?: FunnelLabelLayout;
-  conversion?: FunnelConversion;
-  grid?: boolean;
-  showValues?: boolean;
-  showPercentage?: boolean;
-  showLabels?: boolean;
   valueLabel?: string;
   height?: number;
   aspectRatio?: string;
@@ -77,23 +56,15 @@ type Segment = Readonly<{
   label: string;
   value: string;
   percent: string;
-  color: string;
   box: JSX.CSSProperties;
-  left: number;
-  top: number;
   width: number;
   height: number;
-  center: number;
   rings: readonly Ring[];
   enterStyle: JSX.CSSProperties;
   labelStyle: JSX.CSSProperties;
   centerX: number;
   centerY: number;
 }>;
-
-type Line = Readonly<{ x1: number; x2: number; y1: number; y2: number }>;
-
-type Band = Readonly<{ x: number; y: number; width: number; height: number }>;
 
 type Pointer = Readonly<{ x: number; y: number }>;
 
@@ -102,7 +73,7 @@ export function FunnelChart(props: FunnelChartProps) {
   const [size, measure] = createElementSize();
   const hover = createChartHover(() => ({ start: 0, end: props.data.length - 1 }));
   const [pointer, setPointer] = createSignal<Pointer | null>(null);
-  const vertical = () => props.orientation === "vertical";
+  const { formatValue: defaultFormatValue, formatPreciseShare, formatShare } = useChartFormat();
   const formatValue = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
   const ready = () => size().width > 0 && size().height > 0 && props.data.length > 0;
 
@@ -111,65 +82,32 @@ export function FunnelChart(props: FunnelChartProps) {
     const stages = props.data;
     const count = stages.length;
     const first = Math.max(0, stages[0]?.value ?? 0);
-    const isVertical = vertical();
-    const straight = props.edges === "straight";
-    const layers = Math.max(1, Math.round(props.layers ?? DEFAULT_LAYERS));
-    const segWidth = isVertical ? width : segmentLength(width, count);
-    const segHeight = isVertical ? segmentLength(height, count) : height;
+    const segWidth = segmentLength(width, count);
     const share = (value: number) => (first > 0 ? Math.max(0, value) / first : 0);
     return stages.map((stage, index) => {
       const start = share(stage.value);
       const end = share(stages[Math.min(index + 1, count - 1)]?.value ?? 0);
-      const left = isVertical ? 0 : (segWidth + GAP) * index;
-      const top = isVertical ? (segHeight + GAP) * index : 0;
-      const rings = Array.from({ length: layers }, (_, ring) => ({
-        d: segmentPath(isVertical, start, end, segWidth, segHeight, 1 - (ring / layers) * RING_SHRINK, straight),
-        opacity: RING_MIN_OPACITY + (layers === 1 ? 1 : ring / (layers - 1)) * RING_OPACITY_RANGE,
+      const left = (segWidth + GAP) * index;
+      const rings = Array.from({ length: LAYERS }, (_, ring) => ({
+        d: segmentPath(start, end, segWidth, height, 1 - (ring / LAYERS) * RING_SHRINK),
+        opacity: RING_MIN_OPACITY + (ring / (LAYERS - 1)) * RING_OPACITY_RANGE,
       }));
       const delay = index * STAGGER_MS;
       return {
         index,
         label: stage.label,
-        value: stage.displayValue ?? formatValue(stage.value),
-        percent: percentFormat.format(conversionShare(stages, index, props.conversion ?? "first")),
-        color: stage.color ?? props.color ?? "var(--chart-1)",
-        box: { left: `${left}px`, top: `${top}px`, width: `${segWidth}px`, height: `${segHeight}px` },
-        left,
-        top,
+        value: formatValue(stage.value),
+        percent: formatShare(conversionShare(stages, index, "first")),
+        box: { left: `${left}px`, top: "0px", width: `${segWidth}px`, height: `${height}px` },
         width: segWidth,
-        height: segHeight,
-        center: isVertical ? segWidth / 2 : segHeight / 2,
+        height,
         rings,
-        enterStyle: { "animation-delay": `${delay}ms`, "transform-origin": isVertical ? "center top" : "left center" },
+        enterStyle: { "animation-delay": `${delay}ms`, "transform-origin": "left center" },
         labelStyle: { "animation-delay": `${delay + LABEL_DELAY_MS}ms` },
         centerX: left + segWidth / 2,
-        centerY: top + segHeight / 2,
+        centerY: height / 2,
       };
     });
-  });
-
-  const bands = createMemo((): Band[] => {
-    if (props.grid !== true) return [];
-    return segments().flatMap((segment) =>
-      segment.index % 2 === 0
-        ? [{ x: segment.left, y: segment.top, width: segment.width, height: segment.height }]
-        : [],
-    );
-  });
-
-  const gridLines = createMemo((): Line[] => {
-    if (props.grid !== true) return [];
-    const { width, height } = size();
-    return segments()
-      .slice(1)
-      .map((segment) => {
-        if (vertical()) {
-          const y = segment.top - GAP / 2;
-          return { x1: 0, x2: width, y1: y, y2: y };
-        }
-        const x = segment.left - GAP / 2;
-        return { x1: x, x2: x, y1: 0, y2: height };
-      });
   });
 
   const activeIndex = () => hover.hover.index;
@@ -198,21 +136,21 @@ export function FunnelChart(props: FunnelChartProps) {
       rows.push({
         key: "value",
         label: props.valueLabel ?? t("chart.flow.value"),
-        color: segment.color,
+        color: COLOR,
         value: segment.value,
       });
       rows.push({
         key: "first",
         label: t("chart.funnel.ofFirst"),
 
-        value: precisePercentFormat.format(conversionShare(props.data, index, "first")),
+        value: formatPreciseShare(conversionShare(props.data, index, "first")),
       });
       if (index > 0) {
         rows.push({
           key: "previous",
           label: t("chart.funnel.fromPrevious"),
 
-          value: precisePercentFormat.format(conversionShare(props.data, index, "previous")),
+          value: formatPreciseShare(conversionShare(props.data, index, "previous")),
         });
       }
     }
@@ -227,19 +165,16 @@ export function FunnelChart(props: FunnelChartProps) {
     };
   });
 
-  const showValues = () => props.showValues !== false;
-  const showPercentage = () => props.showPercentage !== false;
-  const showLabels = () => props.showLabels !== false;
   const grows = () => props.animate !== false;
 
   return (
     <figure class="openbot-chart openbot-chart-funnel" aria-busy={ariaFlag(props.loading === true)}>
       <div
         ref={measure}
-        class={["openbot-chart-plot openbot-chart-funnel-plot", { "is-vertical": vertical() }]}
+        class="openbot-chart-plot openbot-chart-funnel-plot"
         style={plotStyle({
           height: props.height,
-          aspectRatio: props.aspectRatio ?? (vertical() ? VERTICAL_ASPECT : HORIZONTAL_ASPECT),
+          aspectRatio: props.aspectRatio ?? DEFAULT_ASPECT,
         })}
         role="img"
         aria-label={props.title}
@@ -260,21 +195,6 @@ export function FunnelChart(props: FunnelChartProps) {
       >
         <Show when={props.loading !== true} fallback={<ChartSkeleton kind="bars-vertical" />}>
           <Show when={ready()}>
-            <Show when={props.grid === true}>
-              <svg class="openbot-chart-svg" width={size().width} height={size().height} aria-hidden="true">
-                <For each={bands()} keyed={false}>
-                  {(band) => (
-                    <rect
-                      class="openbot-chart-funnel-band"
-                      x={band().x}
-                      y={band().y}
-                      width={band().width}
-                      height={band().height}
-                    />
-                  )}
-                </For>
-              </svg>
-            </Show>
             <For each={segments()} keyed={false}>
               {(segment) => (
                 <div
@@ -297,19 +217,16 @@ export function FunnelChart(props: FunnelChartProps) {
                       <For each={segment().rings} keyed={false}>
                         {(ring, ringIndex) => {
                           const scale = createSpring(
-                            () =>
-                              activeIndex() === segment().index
-                                ? 1 + (ringIndex / Math.max(1, segment().rings.length - 1)) * HOVER_GROW
-                                : 1,
+                            () => (activeIndex() === segment().index ? 1 + (ringIndex / (LAYERS - 1)) * HOVER_GROW : 1),
                             () => true,
-                            { stiffness: Math.max(60, 300 - ringIndex * 60), damping: Math.max(6, 24 - ringIndex * 3) },
+                            { stiffness: 300 - ringIndex * 60, damping: 24 - ringIndex * 3 },
                           );
                           return (
                             <path
                               d={ring().d}
-                              fill={segment().color}
+                              fill={COLOR}
                               opacity={ring().opacity}
-                              transform={ringTransform(vertical(), segment().center, scale())}
+                              transform={ringTransform(segment().height / 2, scale())}
                             />
                           );
                         }}
@@ -319,15 +236,6 @@ export function FunnelChart(props: FunnelChartProps) {
                 </div>
               )}
             </For>
-            <Show when={props.grid === true}>
-              <svg class="openbot-chart-svg" width={size().width} height={size().height} aria-hidden="true">
-                <For each={gridLines()} keyed={false}>
-                  {(line) => (
-                    <line class="openbot-chart-grid-line" x1={line().x1} x2={line().x2} y1={line().y1} y2={line().y2} />
-                  )}
-                </For>
-              </svg>
-            </Show>
             <For each={segments()} keyed={false}>
               {(segment) => (
                 <div
@@ -338,27 +246,17 @@ export function FunnelChart(props: FunnelChartProps) {
                   onPointerLeave={() => hover.clear()}
                 >
                   <div
-                    class={[
-                      "openbot-chart-funnel-label",
-                      props.labelLayout === "grouped" ? "is-grouped" : "is-spread",
-                      { "openbot-chart-funnel-label-intro": grows() },
-                    ]}
+                    class={["openbot-chart-funnel-label", { "openbot-chart-funnel-label-intro": grows() }]}
                     style={segment().labelStyle}
                   >
                     <span class="openbot-chart-funnel-slot is-value">
-                      <Show when={showValues()}>
-                        <span class="openbot-chart-funnel-value">{segment().value}</span>
-                      </Show>
+                      <span class="openbot-chart-funnel-value">{segment().value}</span>
                     </span>
                     <span class="openbot-chart-funnel-slot is-percent">
-                      <Show when={showPercentage()}>
-                        <span class="openbot-chart-funnel-percent">{segment().percent}</span>
-                      </Show>
+                      <span class="openbot-chart-funnel-percent">{segment().percent}</span>
                     </span>
                     <span class="openbot-chart-funnel-slot is-name">
-                      <Show when={showLabels()}>
-                        <span class="openbot-chart-funnel-name">{segment().label}</span>
-                      </Show>
+                      <span class="openbot-chart-funnel-name">{segment().label}</span>
                     </span>
                   </div>
                 </div>
@@ -377,6 +275,7 @@ export function FunnelChart(props: FunnelChartProps) {
 
 function FunnelDataTable(props: FunnelChartProps) {
   const { t } = useText();
+  const { formatValue: defaultFormatValue, formatPreciseShare } = useChartFormat();
   const formatValue = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
   return (
     <div class="openbot-chart-sr-only">
@@ -395,9 +294,9 @@ function FunnelDataTable(props: FunnelChartProps) {
             {(stage, index) => (
               <tr>
                 <th scope="row">{stage().label}</th>
-                <td>{stage().displayValue ?? formatValue(stage().value)}</td>
-                <td>{precisePercentFormat.format(conversionShare(props.data, index, "first"))}</td>
-                <td>{precisePercentFormat.format(conversionShare(props.data, index, "previous"))}</td>
+                <td>{formatValue(stage().value)}</td>
+                <td>{formatPreciseShare(conversionShare(props.data, index, "first"))}</td>
+                <td>{formatPreciseShare(conversionShare(props.data, index, "previous"))}</td>
               </tr>
             )}
           </For>
@@ -417,44 +316,15 @@ function segmentLength(length: number, count: number): number {
   return Math.max(0, (length - GAP * (count - 1)) / Math.max(1, count));
 }
 
-function ringTransform(vertical: boolean, center: number, scale: number): string {
+function ringTransform(center: number, scale: number): string {
   if (scale === 1) return "";
-  return vertical
-    ? `translate(${center} 0) scale(${scale} 1) translate(${-center} 0)`
-    : `translate(0 ${center}) scale(1 ${scale}) translate(0 ${-center})`;
+  return `translate(0 ${center}) scale(1 ${scale}) translate(0 ${-center})`;
 }
 
-function segmentPath(
-  vertical: boolean,
-  start: number,
-  end: number,
-  width: number,
-  height: number,
-  layerScale: number,
-  straight: boolean,
-): string {
-  if (vertical) {
-    const middle = width / 2;
-    const top = start * width * SPREAD * layerScale;
-    const bottom = end * width * SPREAD * layerScale;
-    if (straight) {
-      return `M ${middle - top} 0 L ${middle - bottom} ${height} L ${middle + bottom} ${height} L ${middle + top} 0 Z`;
-    }
-    const control = height * CURVE;
-    return [
-      `M ${middle - top} 0`,
-      `C ${middle - top} ${control}, ${middle - bottom} ${height - control}, ${middle - bottom} ${height}`,
-      `L ${middle + bottom} ${height}`,
-      `C ${middle + bottom} ${height - control}, ${middle + top} ${control}, ${middle + top} 0`,
-      "Z",
-    ].join(" ");
-  }
+function segmentPath(start: number, end: number, width: number, height: number, layerScale: number): string {
   const middle = height / 2;
   const left = start * height * SPREAD * layerScale;
   const right = end * height * SPREAD * layerScale;
-  if (straight) {
-    return `M 0 ${middle - left} L ${width} ${middle - right} L ${width} ${middle + right} L 0 ${middle + left} Z`;
-  }
   const control = width * CURVE;
   return [
     `M 0 ${middle - left}`,

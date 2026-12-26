@@ -86,8 +86,6 @@ export function measureSidebarDragSlots(
       bottom: bounds.bottom,
       centerY: bounds.top + bounds.height / 2,
       chatId,
-      element: row,
-      height: bounds.height,
       sectionId: assignedSectionId(chatId),
       top: bounds.top,
     });
@@ -109,12 +107,10 @@ export function measureSidebarDragSlots(
     if (!key) continue;
     const bounds = layoutBounds(item);
     pinned.push({
-      bottom: bounds.bottom,
       centerX: bounds.left + bounds.width / 2,
       centerY: bounds.top + bounds.height / 2,
       key,
       left: bounds.left,
-      right: bounds.right,
       top: bounds.top,
     });
   }

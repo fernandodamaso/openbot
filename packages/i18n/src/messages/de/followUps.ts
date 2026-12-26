@@ -161,6 +161,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Der Anbieter meldet kein Restkontingent. Setze die Reserve auf 0 %, um Prüfungen zuzulassen.",
   "followUps.modelPause": "Wähle Agent und Modell erneut, um die Prüfungen fortzusetzen.",
+  "followUps.selectAgain": "Neu auswählen",
   "followUps.reviewFailed": "Das Modell konnte diese Prüfung nicht abschließen.",
   "followUps.conflict": "Terminkonflikt",
   "followUps.conflictTiming": "Dein Treffen beginnt um {meeting} Uhr. Du kommst um {arrival} Uhr an.",

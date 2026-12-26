@@ -1,20 +1,33 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
-import { createSocket, type Socket } from "node:dgram";
+import type { ChildProcess } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage, type Server } from "node:http";
-import { createServer as createNetServer } from "node:net";
+import { createServer, type Server } from "node:http";
 import { networkInterfaces } from "node:os";
 import { resolve } from "node:path";
+import { text } from "node:stream/consumers";
+import type { RemoteAuthEvent } from "@openbot/contracts/signal-protocol/auth-events";
 import { decodeSignalServerMessage } from "@openbot/contracts/signal-protocol/decode";
 import {
   SIGNAL_GO_AWAY_CAPABILITY,
   SIGNAL_RESUME_FROM_CAPABILITY,
   type SignalServerMessage,
 } from "@openbot/contracts/signal-protocol/messages";
-import { REMOTE_TICKET_AUDIENCE, REMOTE_TICKET_PROTOCOL_VERSION } from "@openbot/contracts/signal-protocol/ticket";
+import { REMOTE_TICKET_AUDIENCE } from "@openbot/contracts/signal-protocol/ticket";
 import { createOpenBotLogger } from "@openbot/logging";
-import { exportJWK, SignJWT } from "jose";
+import { freePort } from "./free-port";
+import {
+  expect,
+  hmac,
+  type SignalCheck,
+  type SignalSession,
+  sessionClaims,
+  signalChecks,
+  spawnSignal,
+  startTurnServer,
+  ticketSigner,
+  waitForSignalReady,
+  until as waitUntil,
+} from "./signal-e2e-support";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build/signal-cross-home");
@@ -30,88 +43,15 @@ const TURN_SECRET = randomBytes(32).toString("base64url");
 const METRICS_TOKEN = randomBytes(32).toString("base64url");
 const ADMIN_TOKEN = randomBytes(32).toString("base64url");
 
-interface Check {
-  name: string;
-  passed: boolean;
-  evidence: string;
-}
-const checks: Check[] = [];
+const checks: SignalCheck[] = [];
+const { record, check } = signalChecks(checks, logger);
+const until = (condition: () => boolean, label: string, limit = WAIT_MS) => waitUntil(condition, label, limit);
 
-function record(name: string, passed: boolean, evidence: string) {
-  checks.push({ name, passed, evidence });
-  if (passed) logger.info(`PASS ${name}`);
-  else logger.error(`FAIL ${name}: ${evidence}`);
-}
-
-async function check(name: string, run: () => Promise<string>) {
-  try {
-    record(name, true, await run());
-  } catch (error) {
-    record(name, false, error instanceof Error ? error.message : String(error));
-  }
-}
-
-function expect(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new Error(message);
-}
-
-async function until(predicate: () => boolean, label: string, limit = WAIT_MS): Promise<void> {
-  const deadline = Date.now() + limit;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error(`Timed out: ${label}.`);
-    await new Promise((wake) => setTimeout(wake, 25));
-  }
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createNetServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address ? resolvePort(address.port) : reject(new Error("No port.")),
-      );
-    });
-  });
-}
-
-function hmac(secret: string, text: string) {
-  return createHmac("sha256", secret).update(text).digest("base64url");
-}
-
-function readBody(request: IncomingMessage): Promise<string> {
-  return new Promise((resolveBody, reject) => {
-    const chunks: Buffer[] = [];
-    request.on("data", (chunk: Buffer) => chunks.push(chunk));
-    request.on("end", () => resolveBody(Buffer.concat(chunks).toString()));
-    request.on("error", reject);
-  });
-}
-
-function startTurnServer(): Promise<Socket> {
-  const socket = createSocket("udp4");
-  socket.on("message", (request, sender) => {
-    if (request.length < 20 || request.readUInt32BE(4) !== 0x2112a442) return;
-    const header = Buffer.alloc(20);
-    header.writeUInt16BE(request.readUInt16BE(0) | 0x0100, 0);
-    request.copy(header, 4, 4, 20);
-    socket.send(header, sender.port, sender.address);
-  });
-  return new Promise((resolveSocket) => socket.bind(0, "127.0.0.1", () => resolveSocket(socket)));
-}
-
-const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-const publicJwk = { ...(await exportJWK(publicKey)), kid: "cross-home-1", alg: "ES256", use: "sig" };
+const { publicJwk, sign } = await ticketSigner("cross-home-1");
 
 type HomeId = "a" | "b";
 
-interface SessionRecord {
-  hostId: string;
-  userId: string;
-  membershipId: string;
-  role: "host" | "member";
-  clientPublicKey?: string;
+interface SessionRecord extends SignalSession {
   revoked: boolean;
 }
 
@@ -129,26 +69,8 @@ function homeOf(url: string): HomeId | null {
 async function ticketFor(sessionId: string, home: HomeId, issuedAt?: number): Promise<string> {
   const session = sessions.get(sessionId);
   if (!session) throw new Error("Unknown session.");
-  const now = Math.floor(Date.now() / 1_000);
-  return new SignJWT({
-    jti: randomUUID(),
-    sessionId,
-    hostId: session.hostId,
-    userId: session.userId,
-    membershipId: session.membershipId,
-    role: session.role,
-    authEpoch: 1,
-    protocolMinimum: REMOTE_TICKET_PROTOCOL_VERSION,
-    protocolMaximum: REMOTE_TICKET_PROTOCOL_VERSION,
-    sessionExpiresAt: now + 86_400,
-    signal: home,
-    ...(session.clientPublicKey ? { clientPublicKey: session.clientPublicKey } : {}),
-  })
-    .setProtectedHeader({ alg: "ES256", kid: "cross-home-1" })
-    .setAudience(REMOTE_TICKET_AUDIENCE)
-    .setIssuedAt(issuedAt ?? now - 1)
-    .setExpirationTime(now + 300)
-    .sign(privateKey);
+  const claims = { ...sessionClaims(sessionId, session), signal: home };
+  return sign(claims, REMOTE_TICKET_AUDIENCE, issuedAt ?? Math.floor(Date.now() / 1_000) - 1);
 }
 
 const controlPlane = {
@@ -171,7 +93,7 @@ const controlPlane = {
 const validateCalls: string[] = [];
 function startControlPlane(port: number): Promise<Server> {
   const server = createServer(async (request, response) => {
-    const body = await readBody(request);
+    const body = await text(request);
     const timestamp = String(request.headers["openbot-timestamp"] ?? "");
     const signed =
       String(request.headers["openbot-signature"] ?? "") === hmac(AUTH_WEBHOOK_SECRET, `${timestamp}.${body}`);
@@ -207,47 +129,27 @@ interface Home {
 const serviceOutput: string[] = [];
 
 function spawnHome(id: HomeId, signalPort: number, healthPort: number, controlPlanePort: number, turnPort: number) {
-  const child = spawn("bun", [resolve(ROOT, "remote/api/src/index.ts")], {
-    cwd: resolve(ROOT, "remote/api"),
-    env: {
-      PATH: process.env.PATH ?? "",
-      HOME: process.env.HOME ?? "",
-      REMOTE_SIGNAL_HOST: "127.0.0.1",
+  return spawnSignal(
+    {
       REMOTE_SIGNAL_PORT: String(signalPort),
       REMOTE_HEALTH_HOST: "0.0.0.0",
       REMOTE_HEALTH_PORT: String(healthPort),
-      REMOTE_TLS_DISABLED: "true",
       REMOTE_TICKET_PUBLIC_KEYS: JSON.stringify({ keys: [publicJwk] }),
       REMOTE_CONTROL_PLANE_URL: `http://127.0.0.1:${controlPlanePort}`,
       REMOTE_SESSION_SECRET: SESSION_SECRET,
       REMOTE_AUTH_WEBHOOK_SECRET: AUTH_WEBHOOK_SECRET,
       TURN_SHARED_SECRET: TURN_SECRET,
-      TURN_HOST: "127.0.0.1",
       TURN_PORT: String(turnPort),
       REMOTE_METRICS_TOKEN: METRICS_TOKEN,
       REMOTE_ADMIN_TOKEN: ADMIN_TOKEN,
       SIGNAL_ID: id,
     },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  child.stdout?.on("data", (chunk: Buffer) => serviceOutput.push(chunk.toString()));
-  child.stderr?.on("data", (chunk: Buffer) => serviceOutput.push(chunk.toString()));
-  return child;
+    (output) => serviceOutput.push(output),
+  );
 }
 
-async function waitForReady(home: Home) {
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline) {
-    if (home.child.exitCode !== null) throw new Error(`Signal ${home.id} exited with code ${home.child.exitCode}.`);
-    const ready = await fetch(`http://127.0.0.1:${home.signalPort}/health/ready`).then(
-      (response) => response.ok,
-      () => false,
-    );
-    if (ready) return;
-    await new Promise((wake) => setTimeout(wake, RETRY_MS));
-  }
-  throw new Error(`Signal ${home.id} did not become ready.`);
-}
+const waitForReady = ({ id, signalPort, child }: Home) =>
+  waitForSignalReady({ name: `Signal ${id}`, url: `http://127.0.0.1:${signalPort}/health/ready`, child }, RETRY_MS);
 
 async function metric(home: Home, name: string): Promise<number> {
   const page = await fetch(`http://127.0.0.1:${home.healthPort}/metrics`, {
@@ -265,19 +167,6 @@ interface Hello {
   multiplex?: boolean;
   goAway?: boolean;
   resumeFrom?: string;
-}
-
-interface SessionEndedEvent {
-  type: "remote-session-ended";
-  hostId: string;
-  sessionId: string;
-}
-
-interface MembershipRevokedEvent {
-  type: "remote-membership-revoked";
-  hostId: string;
-  membershipId: string;
-  revokedAt: number;
 }
 
 interface GoAwaySummary {
@@ -613,7 +502,7 @@ function peerReadyOn(host: HostActor, client: ClientActor, home: HomeId, from = 
   return host.peerReady.slice(from).filter((entry) => entry.sessionId === client.sessionId && entry.home === home);
 }
 
-async function postAuthEvent(home: Home, event: SessionEndedEvent | MembershipRevokedEvent) {
+async function postAuthEvent(home: Home, event: RemoteAuthEvent) {
   const body = JSON.stringify(event);
   const timestamp = String(Math.floor(Date.now() / 1_000));
   return fetch(`http://127.0.0.1:${home.signalPort}/internal/auth-events`, {
@@ -903,7 +792,7 @@ try {
     expect(session !== undefined, "No session.");
     const preparedTicket = await ticketFor(drainClient.sessionId, "b");
     session.revoked = true;
-    const event: SessionEndedEvent = {
+    const event: RemoteAuthEvent = {
       type: "remote-session-ended",
       hostId: drainClient.hostId,
       sessionId: drainClient.sessionId,
@@ -955,7 +844,7 @@ try {
       const preparedTicket = await ticketFor(removed.sessionId, "a", Math.floor(Date.now() / 1_000) - 5);
       removedSession.revoked = true;
       const revokedAt = Math.floor(Date.now() / 1_000);
-      const event: MembershipRevokedEvent = {
+      const event: RemoteAuthEvent = {
         type: "remote-membership-revoked",
         hostId: memberHost.hostId,
         membershipId: removedSession.membershipId,

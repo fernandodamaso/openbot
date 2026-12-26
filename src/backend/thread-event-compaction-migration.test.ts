@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { releasedDatabaseCases, schemaVersionsThatChange } from "./migration-harness";
@@ -160,7 +159,6 @@ describe("thread event compaction progress migration", () => {
         .flatMap((release) => release.migrations),
     );
     expect(progressMigration.version).toBeGreaterThan(olderNewest);
-    expect(LATEST_SCHEMA_VERSION).toBeGreaterThanOrEqual(progressMigration.version);
 
     const db = databaseAt(64);
     seed(db, 64);

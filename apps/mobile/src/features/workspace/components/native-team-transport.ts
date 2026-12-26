@@ -248,14 +248,6 @@ export function createNativeTeamTransport(
         );
       return { kept: result.kept === true };
     },
-    async disconnect() {
-      const result = await run({ type: "disconnect" });
-      if (!result.ok)
-        throw referencedError(
-          result.error ?? currentText().t("mobile.workspace.error.disconnectFailed"),
-          result.reference,
-        );
-    },
     networkChanged(change) {
       if (closed) return;
       if (change === "changed") peer.networkChanged();

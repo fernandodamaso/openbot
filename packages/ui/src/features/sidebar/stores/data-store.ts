@@ -437,10 +437,6 @@ export function createSidebarDataStore(deps: {
     return collapsedSectionIds().has(sectionId);
   }
 
-  function sectionPosition(sectionId: string): number {
-    return visibleSectionIds().indexOf(sectionId);
-  }
-
   function sectionAcceptsChat(sectionId: string): boolean {
     return sectionId === SIDEBAR_UNASSIGNED_SECTION_ID || customSectionById().has(sectionId);
   }
@@ -521,8 +517,6 @@ export function createSidebarDataStore(deps: {
 
   return {
     assignedSectionId,
-    agentById,
-    channelById,
     chatIsFolderPinned,
     chatIsUnread,
     chatKind,
@@ -531,8 +525,6 @@ export function createSidebarDataStore(deps: {
     customSectionById,
     directThreadByMember,
     filterFolders,
-    filteredAgents,
-    filteredChannels,
     filteredChats,
     filteredChatsBySection,
     listFilter,
@@ -549,7 +541,6 @@ export function createSidebarDataStore(deps: {
     sectionIsInside,
     sectionParent,
     sectionLabel,
-    sectionPosition,
     sectionUnreadCount,
     setListFilter,
     shownPeople,

@@ -27,8 +27,6 @@ export const messages = {
   "mobile.liveActivity.confirm.cancel": "Annuler",
   "mobile.liveActivity.confirm.approve": "Approuver",
   "mobile.liveActivity.requestChanged": "La demande a changé. Ouvrez la discussion pour la vérifier.",
-  "mobile.liveActivity.error.openChat": "Impossible d’ouvrir la discussion",
-  "mobile.liveActivity.error.openChatFallback": "Réessayez.",
   "mobile.liveActivity.error.clearFailure": "Impossible d’effacer la tâche en échec",
   "mobile.liveActivity.error.clearFailureFallback": "Ouvrez la discussion et réessayez.",
   "mobile.liveActivity.error.answer": "Impossible d’envoyer la réponse",

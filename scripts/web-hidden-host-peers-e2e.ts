@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { RemoteTeamHost } from "../packages/team-client/src/remote-directory";
 import { createRemoteTeamPeer, type RemoteTeamPeerActions } from "../packages/team-client/src/remote-peer";
+import { type E2eCheck, makeRecord } from "./e2e-report";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "web-hidden-host-peers-e2e");
@@ -27,18 +28,10 @@ interface WebHostConnectionsModule {
   };
 }
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+type Gate = ReturnType<typeof Promise.withResolvers<void>>;
 
-function settled<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve: (value: T) => void = () => {};
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 function host(hostId: string, hidden = false): RemoteTeamHost {
   return {
@@ -72,10 +65,10 @@ async function run() {
   const { createWebHostConnections }: WebHostConnectionsModule = await import(pathToFileURL(WEB_HOST_CONNECTIONS).href);
   const lockRequests: string[] = [];
   const tickets: string[] = [];
-  const released = new Map<string, ReturnType<typeof settled<void>>>();
-  const ticketAsked = new Map<string, ReturnType<typeof settled<void>>>();
-  const waiter = (map: Map<string, ReturnType<typeof settled<void>>>, hostId: string) => {
-    const existing = map.get(hostId) ?? settled<void>();
+  const released = new Map<string, Gate>();
+  const ticketAsked = new Map<string, Gate>();
+  const waiter = (map: Map<string, Gate>, hostId: string) => {
+    const existing = map.get(hostId) ?? Promise.withResolvers<void>();
     map.set(hostId, existing);
     return existing;
   };

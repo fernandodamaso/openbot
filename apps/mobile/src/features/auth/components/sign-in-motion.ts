@@ -10,10 +10,7 @@ const EXIT_MS = 120;
 const RISE = 8;
 
 export function signInMotion(reduced: boolean) {
-  const fadeIn = (delay = 0) =>
-    FadeIn.duration(ENTER_MS)
-      .delay(reduced ? 0 : delay)
-      .easing(SIGN_IN_EASE_OUT);
+  const fadeIn = () => FadeIn.duration(ENTER_MS).easing(SIGN_IN_EASE_OUT);
   return {
     enter: (delay = 0) =>
       reduced

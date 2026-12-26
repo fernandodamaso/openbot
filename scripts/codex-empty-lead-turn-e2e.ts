@@ -17,10 +17,12 @@ import {
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
 import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { makeRunCheck } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-empty-lead-turn-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-codex-empty-lead-"));
@@ -68,27 +70,13 @@ type FakeCall =
 
 const calls = (...items: FakeCall[]) => `<<CALLS${JSON.stringify(items)}CALLS>>`;
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  setup: `const { appendFileSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
 if (existsSync(${JSON.stringify(codexGoneFile)})) process.exit(1);
-const LOG = ${JSON.stringify(fakeLog)};
 const COUNTS = ${JSON.stringify(countsFile)};
 const RELEASE = ${JSON.stringify(releaseFile)};
 const PRIMARY = ${JSON.stringify(PRIMARY)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-const waiting = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const nextRun = (mode) => {
   const counts = existsSync(COUNTS) ? JSON.parse(readFileSync(COUNTS, "utf8")) : {};
   const run = (counts[mode] ?? 0) + 1;
@@ -102,9 +90,9 @@ const narrate = (threadId, turnId, id, text) => {
   write({ method: "item/agentMessage/delta", params: { threadId, turnId, itemId: id, delta: text } });
   write({ method: "item/completed", params: { threadId, turnId, item: { ...item, text } } });
 };
-const finish = (turn) => {
+const endTurn = (turn) => {
   const { threadId, turnId } = turn;
-  if (turn.hold && !existsSync(turn.hold)) return setTimeout(() => finish(turn), 25);
+  if (turn.hold && !existsSync(turn.hold)) return setTimeout(() => endTurn(turn), 25);
   if (turn.hook) {
     const run = { eventName: "userPromptSubmit", status: turn.hook, entries: [{ kind: "warning", text: "Notice" }, { kind: "feedback", text: "Request refused." }] };
     if (turn.noReason) run.entries = [];
@@ -170,11 +158,11 @@ const finish = (turn) => {
 };
 const startOwnTurn = (threadId, mode) => {
   const turnId = "turn-" + process.pid + "-" + (++turns);
-  appendFileSync(LOG, JSON.stringify({ turnId, model: PRIMARY, kind: "self-started", mode, empty: true }) + "\\n");
+  log({ turnId, model: PRIMARY, kind: "self-started", mode, empty: true });
   write({ method: "turn/started", params: { threadId, unprompted: true, turn: { id: turnId } } });
-  if (mode === "narration") finish({ threadId, turnId, kind: "narration", after: true, calls: [], empty: false, reply: "" });
-  else if (mode === "placeholder") finish({ threadId, turnId, kind: "chat", calls: [], empty: false, reply: "No response requested." });
-  else finish({ threadId, turnId, kind: "step-empty", calls: [], empty: true, step: true, reply: "" });
+  if (mode === "narration") endTurn({ threadId, turnId, kind: "narration", after: true, calls: [], empty: false, reply: "" });
+  else if (mode === "placeholder") endTurn({ threadId, turnId, kind: "chat", calls: [], empty: false, reply: "No response requested." });
+  else endTurn({ threadId, turnId, kind: "step-empty", calls: [], empty: true, step: true, reply: "" });
 };
 const toolItem = (turn, item) => {
   for (const [method, status] of [["item/started", "inProgress"], ["item/completed", "completed"]])
@@ -190,7 +178,7 @@ const noteThenStep = (turn) => {
 const callNext = (turn) => {
   if (turn.note) noteThenStep(turn);
   const call = turn.calls.shift();
-  if (!call) return setTimeout(() => finish(turn), 20);
+  if (!call) return setTimeout(() => endTurn(turn), 20);
   const id = "tool-" + turn.turnId + "-" + turn.calls.length;
   waiting.set(id, turn);
   if (turn.kind === "report" || turn.kind === "wake") {
@@ -281,6 +269,8 @@ const decide = (text, model) => {
   const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(text);
   if (named) return { kind: "calls", calls: JSON.parse(named[1]), empty: false, reply: "Asked." };
   const question = /TEAM-QUESTION mode:([a-z-]+)/.exec(text);
+  const file = /FILE:(\\S+)/.exec(text);
+  if (question && file) return { kind: "question", mode: question[1], calls: [], empty: false, hold: RELEASE + "-" + question[1], reply: "TEAM-RESULT mode:" + question[1] + " " + file[1] };
   if (question) return { kind: "question", mode: question[1], calls: [], empty: false, hold: question[1] === "pending-hold" ? RELEASE : ["late-quiet", "late-user", "chat-late-quiet", "chat-late-quiet-text", "chat-late-quiet-answer", "late-steer", "late-steer-third"].includes(question[1]) ? RELEASE + "-" + question[1] : null, reply: "TEAM-RESULT mode:" + question[1] };
   const narration = /NARRATION-(AFTER|BEFORE)-STEP/.exec(text);
   if (narration) return { kind: "narration", after: narration[1] === "AFTER", calls: [], empty: false, reply: "" };
@@ -297,30 +287,15 @@ const decide = (text, model) => {
   if (text.includes("STEP-THEN-EMPTY")) return { kind: "step-empty", calls: [], empty: true, step: true, reply: "" };
   if (text.includes("EMPTY-TURN")) return { kind: "empty", calls: [], empty: true, reply: "" };
   return { kind: "chat", calls: [], empty: false, reply: "All good." };
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: PRIMARY, displayName: "Primary" }, { model: ${JSON.stringify(BACKUP)}, displayName: "Backup" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+};`,
+  cases: `    case "model/list": return reply(message, { data: [{ model: PRIMARY, displayName: "Primary" }, { model: ${JSON.stringify(BACKUP)}, displayName: "Backup" }] });
+    case "thread/start": return reply(message, { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } });
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
+      const text = inputText(message);
       const turn = { threadId: params.threadId, turnId, ...decide(text, params.model) };
-      if (turn.kind !== "title") appendFileSync(LOG, JSON.stringify({ turnId, model: params.model, kind: turn.kind, mode: turn.mode ?? null, empty: turn.empty, repeatFraming: text.includes("already sent you a result for it"), emptyNote: text.includes(EMPTY_NOTE), quietHint: turn.quietHint, shownHint: turn.shownHint, shownNote: turn.shownNote }) + "\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      if (turn.kind !== "title") log({ turnId, model: params.model, kind: turn.kind, mode: turn.mode ?? null, empty: turn.empty, repeatFraming: text.includes("already sent you a result for it"), emptyNote: text.includes(EMPTY_NOTE), quietHint: turn.quietHint, shownHint: turn.shownHint, shownNote: turn.shownNote });
+      startTurn(message, turnId);
       if (turn.plan) write({ method: "turn/plan/updated", params: { threadId: params.threadId, turnId, explanation: null, plan: [{ step: "Start the tasks", status: "completed" }, { step: "Wait for the results", status: "inProgress" }] } });
       if (turn.crash) {
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: { type: "commandExecution", id: "command-" + turnId, command: "ls", cwd: "/", status: "completed", aggregatedOutput: "", exitCode: 0 } } });
@@ -334,48 +309,26 @@ const answer = (message) => {
       return callNext(turn);
     }
     case "turn/steer": {
-      appendFileSync(LOG + ".steers", JSON.stringify((params.input || []).map((item) => item.text || "").join("\\n")) + "\\n");
-      write({ id: message.id, result: { turnId: params.expectedTurnId } });
+      appendFileSync(LOG + ".steers", JSON.stringify(inputText(message)) + "\\n");
+      reply(message, { turnId: params.expectedTurnId });
       const item = { type: "userMessage", id: "steer-" + params.clientUserMessageId, clientId: params.clientUserMessageId, content: params.input };
       write({ method: "item/started", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
       return write({ method: "item/completed", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
-        const turn = waiting.get(message.id);
-        waiting.delete(message.id);
-        if (turn.mode === "late-steer") writeFileSync(LOG + ".answered-" + turn.turnId, "");
-        if (turn.toolItem) {
-          write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: { ...turn.toolItem, status: "completed", contentItems: message.result?.contentItems ?? null, success: message.result?.success ?? false } } });
-          turn.toolItem = null;
-          const answer = JSON.stringify(message.result ?? message.error ?? null);
-          appendFileSync(LOG + ".tools", JSON.stringify({ turnId: turn.turnId, answer }) + "\\n");
-          if (turn.kind === "report" && !answer.includes("quiet")) Object.assign(turn, { empty: false, reply: "The tool asked for this answer." });
-        }
-        callNext(turn);
+    }`,
+  onMessage: `if (!message.method && waiting.has(message.id)) {
+      const turn = waiting.get(message.id);
+      waiting.delete(message.id);
+      if (turn.mode === "late-steer") writeFileSync(LOG + ".answered-" + turn.turnId, "");
+      if (turn.toolItem) {
+        write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: { ...turn.toolItem, status: "completed", contentItems: message.result?.contentItems ?? null, success: message.result?.success ?? false } } });
+        turn.toolItem = null;
+        const answer = JSON.stringify(message.result ?? message.error ?? null);
+        appendFileSync(LOG + ".tools", JSON.stringify({ turnId: turn.turnId, answer }) + "\\n");
+        if (turn.kind === "report" && !answer.includes("quiet")) Object.assign(turn, { empty: false, reply: "The tool asked for this answer." });
       }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+      callNext(turn);
+    }`,
 });
-`;
 
 interface FakeTurn {
   turnId: string;
@@ -412,54 +365,12 @@ const report: {
   error?: string;
 } = { primary: PRIMARY, backup: BACKUP, checks: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 function fakeTurns(): FakeTurn[] {
-  let text = "";
-  try {
-    text = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
+  return readJsonLines(fakeLog);
 }
 
 function reportToolAnswer(turnId: string): string {
-  const calls: { turnId: string; answer: string }[] = completeLines(readFileSync(`${fakeLog}.tools`, "utf8"))
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
+  const calls: { turnId: string; answer: string }[] = readJsonLines(`${fakeLog}.tools`);
   const call = calls.find((entry) => entry.turnId === turnId);
   assert.ok(call, "The report turn called a tool.");
   return call.answer;
@@ -468,10 +379,7 @@ function reportToolAnswer(turnId: string): string {
 const ended = (status: string | undefined) =>
   status === "completed" || status === "failed" || status === "interrupted" || status === "cancelled";
 
-async function check(name: string, run: () => Promise<unknown>) {
-  const detail = await run();
-  report.checks.push({ name, passed: true, detail });
-}
+const check = makeRunCheck(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
@@ -1042,7 +950,7 @@ async function wakeBehindBusyTurn(mode: string, withBackup = false) {
   };
 }
 
-async function askChannelFromChat(leadId: string, memberId: string, mode: string) {
+async function saveChannel(memberId: string, name: string) {
   const channelId = randomUUID();
   await runCauseEffect(
     agents.channels.command(
@@ -1050,11 +958,80 @@ async function askChannelFromChat(leadId: string, memberId: string, mode: string
         type: "save",
         operationId: randomUUID(),
         channelId,
-        draft: { name: mode, title: "", instructions: "", members: [{ agentId: memberId }], leadAgentId: memberId },
+        draft: { name, title: "", instructions: "", members: [{ agentId: memberId }], leadAgentId: memberId },
       },
       { id: "local", name: "Alex" },
     ),
   );
+  return channelId;
+}
+
+async function askChannelFromRoutine(
+  leadId: string,
+  member: { id: string; workspacePath: string },
+  runIn: "chat" | "thread",
+) {
+  const mode = `channel-routine-${runIn}`;
+  const channelId = await saveChannel(member.id, mode);
+  const file = join(member.workspacePath, "routine-result.txt");
+  await writeFile(file, "The routine result.");
+  const since = events.length;
+  const routine = agents.createRoutine({
+    agentId: leadId,
+    name: "Ask the channel",
+    instruction: `Ask the channel. ${calls({
+      tool: "send_to_channel",
+      arguments: { channelId, text: `TEAM-QUESTION mode:${mode} FILE:${file}`, recipientAgentIds: [member.id] },
+    })}`,
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+    runIn,
+  });
+  await runCauseEffect(agents.testRoutine({ agentId: leadId, routineId: routine.id }));
+  await waitFor("the routine run to succeed", () =>
+    agents.listRoutineRuns({ agentId: leadId, routineId: routine.id }).some((run) => run.status === "succeeded"),
+  );
+  await waitFor("the channel member to work", () =>
+    fakeTurns().some((turn) => turn.kind === "question" && turn.mode === mode),
+  );
+  const thread = () => {
+    const task = agents.listTasks(leadId).tasks.find((entry) => entry.routineId === routine.id);
+    assert.ok(task, "The routine has a thread.");
+    return task;
+  };
+  const stateWhileMemberWorks = thread().state;
+  writeFileSync(`${releaseFile}-${mode}`, "");
+  const resultTurn = await waitFor("the result turn", () =>
+    fakeTurns().find((turn) => turn.kind === "result" && turn.mode === mode),
+  );
+  await waitFor(
+    "the thread to close after the result",
+    () =>
+      events
+        .slice(since)
+        .some(
+          (event) =>
+            (event.type === "turn-completed" && event.turnId === resultTurn.turnId) ||
+            (event.type === "thread-turn-completed" && event.turn.turnId === resultTurn.turnId),
+        ) && thread().state === "closed",
+  );
+  const results = (messages: readonly ConversationMessage[]) =>
+    messages.filter((message) => message.text.includes(`TEAM-RESULT mode:${mode}`));
+  const inThread = results(agents.readTask(leadId, thread().id).messages);
+  const mainChat = (await runCauseEffect(agents.readConversation(leadId))).messages;
+  return {
+    stateWhileMemberWorks,
+    inMainChat: results(mainChat).length,
+    reports: mainChat.filter((message) => message.author === "assistant" && message.text === "Team done.").length,
+    inThread: inThread.length,
+    files: inThread.flatMap((message) => message.attachments?.map((attachment) => attachment.name) ?? []),
+    errors: errorsFor(leadId, since),
+  };
+}
+
+async function askChannelFromChat(leadId: string, memberId: string, mode: string) {
+  const channelId = await saveChannel(memberId, mode);
   const before = new Set(agents.listQueue(leadId).deliveries.map((delivery) => delivery.id));
   const since = events.length;
   await runCauseEffect(
@@ -1086,7 +1063,17 @@ async function askChannelFromChat(leadId: string, memberId: string, mode: string
   };
 }
 
-async function skipTwoTaskReports(leadId: string, mode: string) {
+async function sendAndWait(agentId: string, text: string) {
+  const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
+  const deliveryId = receipt.deliveries[0]?.id;
+  assert.ok(deliveryId);
+  return waitFor("the message to end", () => {
+    const found = mailbox.getDelivery(deliveryId)?.delivery;
+    return ended(found?.status) ? found : null;
+  });
+}
+
+async function twoTaskReports(leadId: string, mode: string, waitForStatus?: string) {
   const before = new Set(agents.listQueue(leadId).deliveries.map((delivery) => delivery.id));
   const reports = () =>
     agents
@@ -1097,9 +1084,17 @@ async function skipTwoTaskReports(leadId: string, mode: string) {
       );
   const outcome = await taskReportTurn(leadId, mode, async () => {
     await runCauseEffect(agents.sendMessage({ agentId: leadId, text: `ASK-LEAD-TASKS mode:${mode}` }));
-    await waitFor("both task reports to wait for the lead", () => reports().length === 2);
+    await waitFor("both task reports to wait for the lead", () => {
+      const waiting = reports();
+      return waiting.length === 2 && (!waitForStatus || waiting.every((delivery) => delivery.status === waitForStatus));
+    });
     writeFileSync(`${releaseFile}-${mode}`, "");
   });
+  return { outcome, reports };
+}
+
+async function skipTwoTaskReports(leadId: string, mode: string) {
+  const { outcome, reports } = await twoTaskReports(leadId, mode);
   const { messages } = await runCauseEffect(agents.readConversation(leadId));
   return {
     ...outcome,
@@ -1285,13 +1280,7 @@ try {
   await check("a person's message that gets an empty turn shows the error and does not run again", async () => {
     const since = events.length;
     const before = fakeTurns().filter((turn) => turn.kind === "empty").length;
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "EMPTY-TURN" }));
-    const deliveryId = receipt.deliveries[0]?.id;
-    assert.ok(deliveryId);
-    const delivery = await waitFor("the message to end", () => {
-      const found = mailbox.getDelivery(deliveryId)?.delivery;
-      return ended(found?.status) ? found : null;
-    });
+    const delivery = await sendAndWait(lead.id, "EMPTY-TURN");
     assert.equal(delivery.status, "failed");
     assert.equal(fakeTurns().filter((turn) => turn.kind === "empty").length, before + 1);
     assert.deepEqual(errorsFor(lead.id, since), [NO_ANSWER]);
@@ -1301,13 +1290,7 @@ try {
   await check("a person's message that gets a step and no answer completes and shows a notice", async () => {
     const since = events.length;
     const before = fakeTurns().filter((turn) => turn.kind === "step-empty").length;
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "STEP-THEN-EMPTY" }));
-    const deliveryId = receipt.deliveries[0]?.id;
-    assert.ok(deliveryId);
-    const delivery = await waitFor("the message to end", () => {
-      const found = mailbox.getDelivery(deliveryId)?.delivery;
-      return ended(found?.status) ? found : null;
-    });
+    const delivery = await sendAndWait(lead.id, "STEP-THEN-EMPTY");
     assert.equal(delivery.status, "completed", "The turn keeps its work.");
     assert.equal(fakeTurns().filter((turn) => turn.kind === "step-empty").length, before + 1, "It does not run again.");
     assert.deepEqual(errorsFor(lead.id, since), [NO_ANSWER_AFTER_STEPS]);
@@ -1316,13 +1299,7 @@ try {
 
   await check("a person's message that gets an empty turn after a compaction shows the error", async () => {
     const since = events.length;
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "COMPACT-THEN-EMPTY" }));
-    const deliveryId = receipt.deliveries[0]?.id;
-    assert.ok(deliveryId);
-    const delivery = await waitFor("the message to end", () => {
-      const found = mailbox.getDelivery(deliveryId)?.delivery;
-      return ended(found?.status) ? found : null;
-    });
+    const delivery = await sendAndWait(lead.id, "COMPACT-THEN-EMPTY");
     assert.equal(delivery.status, "failed");
     assert.deepEqual(errorsFor(lead.id, since), [NO_ANSWER]);
     return { status: delivery.status, error: delivery.error };
@@ -1330,13 +1307,7 @@ try {
 
   await check("a typed /compact that compacts with no answer ends quietly", async () => {
     const since = events.length;
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "/compact" }));
-    const deliveryId = receipt.deliveries[0]?.id;
-    assert.ok(deliveryId);
-    const delivery = await waitFor("the message to end", () => {
-      const found = mailbox.getDelivery(deliveryId)?.delivery;
-      return ended(found?.status) ? found : null;
-    });
+    const delivery = await sendAndWait(lead.id, "/compact");
     assert.equal(delivery.status, "completed");
     assert.deepEqual(errorsFor(lead.id, since), []);
     return { status: delivery.status };
@@ -1663,6 +1634,27 @@ try {
     return outcome;
   });
 
+  for (const [runIn, reports] of [
+    ["thread", 0],
+    ["chat", 1],
+  ] as const)
+    await check(
+      `a channel result comes back to the routine that asked, with its report in "${runIn}" (#41498)`,
+      async () => {
+        const requester = await createAgent(`Quarry ${runIn}`);
+        const outcome = await askChannelFromRoutine(requester.id, alpha, runIn);
+        assert.deepEqual(outcome, {
+          stateWhileMemberWorks: "idle",
+          inMainChat: 0,
+          reports,
+          inThread: 1,
+          files: ["routine-result.txt"],
+          errors: [],
+        });
+        return outcome;
+      },
+    );
+
   await check("the result of an agent's own channel work can stay in the channel (#39570)", async () => {
     const outcome = await askChannelFromChat(lead.id, lead.id, "channel-return-own");
     assert.deepEqual(outcome.senders, [lead.id]);
@@ -1882,13 +1874,7 @@ try {
   await check("in the agent's own chat, narration after the last step becomes the stored answer", async () => {
     const since = events.length;
     const before = fakeTurns().length;
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "NARRATION-AFTER-STEP" }));
-    const deliveryId = receipt.deliveries[0]?.id;
-    assert.ok(deliveryId);
-    const delivery = await waitFor("the message to end", () => {
-      const found = mailbox.getDelivery(deliveryId)?.delivery;
-      return ended(found?.status) ? found : null;
-    });
+    const delivery = await sendAndWait(lead.id, "NARRATION-AFTER-STEP");
     const turnRows = (messages: readonly ConversationMessage[]) =>
       messages
         .filter((message) => message.author === "assistant" && message.turnId === delivery.turnId)
@@ -2334,9 +2320,7 @@ try {
     );
     writeFileSync(`${releaseFile}-${mode}`, "");
     await waitFor("the lead to be idle", () => agents.listQueue(lead.id).deliveries.every((d) => ended(d.status)));
-    const steers: string[] = completeLines(readFileSync(`${fakeLog}.steers`, "utf8"))
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
+    const steers: string[] = readJsonLines(`${fakeLog}.steers`);
     assert.equal(steers.length, 1);
     assert.ok(steers[0]?.includes("OpenBot already showed this answer to the user"), JSON.stringify(steers));
     assert.ok(!steers[0]?.includes("give all results together after the last report"), JSON.stringify(steers));
@@ -2370,24 +2354,8 @@ try {
   });
 
   await check("two task reports that wait for the busy lead start one quiet turn", async () => {
-    const mode = "report-batch";
-    const before = new Set(agents.listQueue(lead.id).deliveries.map((delivery) => delivery.id));
-    const waitingReports = () =>
-      agents
-        .listQueue(lead.id)
-        .deliveries.filter(
-          (delivery) =>
-            delivery.sender.kind === "agent" && delivery.sender.agentId === lead.id && !before.has(delivery.id),
-        );
-    const outcome = await taskReportTurn(lead.id, mode, async () => {
-      await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: `ASK-LEAD-TASKS mode:${mode}` }));
-      await waitFor("both task reports to wait for the lead", () => {
-        const reports = waitingReports();
-        return reports.length === 2 && reports.every((delivery) => delivery.status === "queued");
-      });
-      writeFileSync(`${releaseFile}-${mode}`, "");
-    });
-    const reports = waitingReports();
+    const { outcome, reports: leadReports } = await twoTaskReports(lead.id, "report-batch", "queued");
+    const reports = leadReports();
     assert.equal(outcome.turns.length, 1, `One turn reads both reports: ${JSON.stringify(outcome)}`);
     assert.deepEqual(
       reports.map((delivery) => [delivery.status, delivery.turnId]),

@@ -86,25 +86,13 @@ export function PluginLogo(props: PluginLogoProps) {
       }
     >
       <Match when={props.slug === "aave"}>
-        <svg
-          class={cx("plugin-logo", props.class)}
-          viewBox="28 31 197 103"
-          fill="currentColor"
-          aria-hidden="true"
-          data-plugin="aave"
-        >
+        <svg class={cx("plugin-logo", props.class)} viewBox="28 31 197 103" fill="currentColor" aria-hidden="true">
           <path d={AAVE_ARC_PATH} />
           <path d={AAVE_EYES_PATH} />
         </svg>
       </Match>
       <Match when={props.slug === "canva"}>
-        <svg
-          class={cx("plugin-logo", props.class)}
-          viewBox="0 0.5 80 25.7"
-          fill="currentColor"
-          aria-hidden="true"
-          data-plugin="canva"
-        >
+        <svg class={cx("plugin-logo", props.class)} viewBox="0 0.5 80 25.7" fill="currentColor" aria-hidden="true">
           <path d={CANVA_PATH} />
         </svg>
       </Match>
@@ -115,7 +103,6 @@ export function PluginLogo(props: PluginLogoProps) {
             viewBox={mark().viewBox}
             fill="currentColor"
             aria-hidden="true"
-            data-plugin={props.slug}
           >
             <path d={mark().d} />
           </svg>

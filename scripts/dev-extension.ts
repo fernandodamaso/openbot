@@ -70,20 +70,20 @@ async function openChrome(): Promise<string | null> {
   );
   return reachable ? `http://127.0.0.1:${port}` : null;
 }
+const downloads = resolve(PROFILE, "downloads");
 let endpoint = await openChrome();
 const reused = endpoint !== null;
 if (reused) assert.ok(!process.argv.includes("--fresh"), "Close the dev extension's Chrome before --fresh.");
 else {
   if (process.argv.includes("--fresh")) rmSync(PROFILE, { recursive: true, force: true });
-  const downloadsDirectory = resolve(PROFILE, "downloads");
   mkdirSync(resolve(PROFILE, "Default"), { recursive: true });
-  mkdirSync(downloadsDirectory, { recursive: true });
+  mkdirSync(downloads, { recursive: true });
   const preferences = resolve(PROFILE, "Default", "Preferences");
   if (!existsSync(preferences))
     writeFileSync(
       preferences,
       JSON.stringify({
-        download: { default_directory: downloadsDirectory, prompt_for_download: false },
+        download: { default_directory: downloads, prompt_for_download: false },
         extensions: { ui: { developer_mode: true } },
       }),
     );
@@ -110,7 +110,6 @@ else {
     endpoint = await openChrome();
   }
 }
-const downloads = resolve(PROFILE, "downloads");
 assert.ok(endpoint, "Chrome did not start.");
 if (reused) {
   const targets = await (await fetch(`${endpoint}/json/list`)).text();
@@ -127,20 +126,18 @@ try {
     return installed.find(entry => entry.path === ${JSON.stringify(dist)})?.id;
   })()`);
   assert.ok(extensionId, "Chrome did not load the development extension from this worktree.");
-  {
-    await context.newPage();
-    const restarted = context.waitForEvent("serviceworker", {
-      predicate: (next) => next.url() === `chrome-extension://${extensionId}/background.js`,
-      timeout: WAIT_MS,
-    });
-    await extensions.evaluate(`(async () => {
-      await chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true });
-      await chrome.management.setEnabled(${JSON.stringify(extensionId)}, true);
-      await chrome.developerPrivate.reload(${JSON.stringify(extensionId)}, { failQuietly: false });
-    })()`);
-    await extensions.close();
-    await restarted;
-  }
+  await context.newPage();
+  const restarted = context.waitForEvent("serviceworker", {
+    predicate: (next) => next.url() === `chrome-extension://${extensionId}/background.js`,
+    timeout: WAIT_MS,
+  });
+  await extensions.evaluate(`(async () => {
+    await chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true });
+    await chrome.management.setEnabled(${JSON.stringify(extensionId)}, true);
+    await chrome.developerPrivate.reload(${JSON.stringify(extensionId)}, { failQuietly: false });
+  })()`);
+  await extensions.close();
+  await restarted;
 
   const panel =
     context.pages().find((page) => page.url() === "about:blank" || page.url().endsWith("/sidepanel.html")) ??

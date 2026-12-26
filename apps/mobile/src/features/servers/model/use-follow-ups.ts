@@ -53,8 +53,7 @@ export function useFollowUpServers() {
           entry.server === after[i]?.server &&
           entry.hasAssistance === after[i]?.hasAssistance &&
           entry.hasControls === after[i]?.hasControls &&
-          entry.unavailable === after[i]?.unavailable &&
-          entry.online === after[i]?.online,
+          entry.unavailable === after[i]?.unavailable,
       ),
   );
 }

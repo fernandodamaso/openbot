@@ -34,12 +34,7 @@ import {
 import { type FooterAction, OnboardingFooter } from "@/features/onboarding/components/onboarding-parts";
 import { ReadyStep } from "@/features/onboarding/components/ready-step";
 import { ServerStep } from "@/features/onboarding/components/server-step";
-import {
-  CHOICE_SWATCHES,
-  CUSTOM_AGENT_IDEAS,
-  CUSTOM_CHOICE,
-  ONBOARDING_ROLES,
-} from "@/features/onboarding/model/onboarding-roles";
+import { CHOICE_SWATCHES, CUSTOM_AGENT_IDEAS, ONBOARDING_ROLES } from "@/features/onboarding/model/onboarding-roles";
 import { hostedServerCalls } from "@/features/servers/api/hosted-servers";
 import { useAppDrawer } from "@/features/servers/components/app-drawer-shell";
 import {
@@ -225,7 +220,7 @@ export function OnboardingFlow({ onFinish }: { onFinish: (welcome?: WelcomeHandO
     return () => setOpeningBlocked(false);
   }, [setOpeningBlocked]);
 
-  const role = choice === CUSTOM_CHOICE ? null : (ONBOARDING_ROLES[choice] ?? null);
+  const role = ONBOARDING_ROLES[choice] ?? null;
   const custom = role === null;
   const draft = role
     ? {
@@ -476,8 +471,7 @@ export function OnboardingFlow({ onFinish }: { onFinish: (welcome?: WelcomeHandO
           showsPlans ? () => router.push({ pathname: "/hosted-server", params: { entryPoint: "onboarding" } }) : null
         }
         onInvitation={() => router.push("/add-server")}
-        onBack={previous !== null ? back : null}
-        onSkip={skip}
+        onBack={back}
       />
     ) : step === "agent" ? (
       <AgentStep

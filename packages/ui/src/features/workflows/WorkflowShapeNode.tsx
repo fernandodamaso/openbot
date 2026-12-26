@@ -1,6 +1,6 @@
 import type { AppTextKey } from "@openbot/i18n";
 import { Shapes, Textarea } from "@openbot/ui";
-import { Show, untrack } from "solid-js";
+import { Show } from "solid-js";
 import { useText } from "../../text";
 import {
   type CanvasColor,
@@ -105,26 +105,12 @@ export function ShapeIcon(props: { shape: ShapeKind }) {
   );
 }
 
-export function ShapeNode(props: { id: string; shape?: ShapeKind; color?: CanvasColor; text?: string }) {
+export function ShapeNode(props: { id: string }) {
   const { t } = useText();
   const id = () => props.id;
-  const [shape, setShape] = useField<ShapeKind>(
-    id,
-    "shape",
-    untrack(() => props.shape ?? "rectangle"),
-    oneOf(SHAPES.map((choice) => choice.value)),
-  );
-  const [color, setColor] = useField<CanvasColor>(
-    id,
-    "color",
-    untrack(() => props.color ?? "ink"),
-    isColor,
-  );
-  const [text, setText] = useTextField(
-    id,
-    "text",
-    untrack(() => props.text ?? ""),
-  );
+  const [shape, setShape] = useField<ShapeKind>(id, "shape", "rectangle", oneOf(SHAPES.map((choice) => choice.value)));
+  const [color, setColor] = useField<CanvasColor>(id, "color", "ink", isColor);
+  const [text, setText] = useTextField(id, "text", "");
   const [locked, setLocked] = useLocked(() => props.id);
   return (
     <NodeShell

@@ -7,15 +7,15 @@ import type { TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
 
 const CONDITIONAL_READ_CACHE_ENTRIES = 128;
 
-export interface ConditionalReadEntry<Body> {
+export interface ConditionalReadEntry {
   readonly revision: string;
-  readonly body: Body;
+  readonly body: TeamProtocolV2Json;
 }
 
-export class ConditionalReadCache<Body = TeamProtocolV2Json> {
-  readonly #entries = new Map<string, ConditionalReadEntry<Body>>();
+export class ConditionalReadCache {
+  readonly #entries = new Map<string, ConditionalReadEntry>();
 
-  held(key: string): ConditionalReadEntry<Body> | undefined {
+  held(key: string): ConditionalReadEntry | undefined {
     const entry = this.#entries.get(key);
     if (!entry) return undefined;
     this.#entries.delete(key);
@@ -23,7 +23,7 @@ export class ConditionalReadCache<Body = TeamProtocolV2Json> {
     return entry;
   }
 
-  store(key: string, revision: string, body: Body): void {
+  store(key: string, revision: string, body: TeamProtocolV2Json): void {
     this.#entries.delete(key);
     this.#entries.set(key, { revision, body: structuredClone(body) });
     while (this.#entries.size > CONDITIONAL_READ_CACHE_ENTRIES) {
@@ -35,14 +35,6 @@ export class ConditionalReadCache<Body = TeamProtocolV2Json> {
 
   forget(key: string): void {
     this.#entries.delete(key);
-  }
-
-  clear(): void {
-    this.#entries.clear();
-  }
-
-  get size(): number {
-    return this.#entries.size;
   }
 }
 
@@ -62,7 +54,7 @@ export function conditionalReadCacheFor<Owner>(
   return cache;
 }
 
-export function conditionalReadBody<Body>(entry: ConditionalReadEntry<Body>): Body {
+export function conditionalReadBody(entry: ConditionalReadEntry): TeamProtocolV2Json {
   return structuredClone(entry.body);
 }
 
@@ -73,7 +65,7 @@ export function conditionalReadKey(method: string, path: string, body: string): 
 export interface ConditionalRead {
   readonly cache: ConditionalReadCache;
   readonly key: string;
-  readonly held: ConditionalReadEntry<TeamProtocolV2Json> | undefined;
+  readonly held: ConditionalReadEntry | undefined;
 }
 
 export function startConditionalRead(

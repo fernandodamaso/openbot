@@ -52,6 +52,10 @@ export const messages = {
   "error.voice.live.unavailable": "تعذّر على OpenAI بدء الصوت المباشر. المشكلة من جهة OpenAI. حاول مرة أخرى لاحقًا.",
   "error.voice.live.refused":
     "رفضت OpenAI بدء الصوت المباشر. حاول مرة أخرى لاحقًا، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
+  "error.voice.live.signInRefused":
+    "لم يقبل الصوت المباشر تسجيل الدخول إلى Codex. سجّل الدخول إلى Codex مرة أخرى وتأكد من أن خطة ChatGPT تتضمن الصوت، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
+  "error.voice.live.limited":
+    "وصل الصوت المباشر إلى حد الاستخدام. حاول مرة أخرى لاحقًا، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
   "error.voice.live.off": "صوت Codex المباشر متوقف. شغّله من الإعدادات ← الصوت.",
   "error.voice.geminiLive.off": "صوت Gemini المباشر متوقف. شغّله من الإعدادات ← الصوت.",
   "error.voice.geminiLive.serverKeyRequired":

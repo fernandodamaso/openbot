@@ -67,7 +67,6 @@ interface LeaseRow {
   epoch: number;
   truth: string;
   closed: number;
-  reverse: number;
   hold: string | null;
 }
 
@@ -346,7 +345,7 @@ class D1SplitCopy {
         .prepare(
           `UPDATE ${this.#prefix}_d1_state SET lease_owner = ?1, lease_until = ?2, updated_at = ?3
             WHERE id = 1 AND lease_until <= ?3
-           RETURNING epoch, truth, closed, reverse, hold`,
+           RETURNING epoch, truth, closed, hold`,
         )
         .bind(this.#owner, this.#now + LEASE_MS, this.#now)
         .first<LeaseRow>(),

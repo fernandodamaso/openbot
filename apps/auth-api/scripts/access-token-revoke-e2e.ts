@@ -1,21 +1,17 @@
-import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { promisify } from "node:util";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
-import WebSocket from "ws";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
 import type { RevokeProbeRequest, RevokeProbeResult } from "./access-token-revoke-worker";
+import { createChecks, reportChecks } from "./e2e-checks.ts";
+import { jsonOrText, type LiveClient, type LiveClose, liveClient, upgradeStatus } from "./live-socket-client.ts";
+import { probeCaller, startProbeWorker } from "./probe-stack.ts";
+import { localRateLimiters } from "./scale-step-stack.ts";
+import { quote, ticketKeys, tokenHash } from "./test-keys.ts";
 
-const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const PROBE_WORKER = join(APP, "scripts", "access-token-revoke-worker.ts");
 const FILE_ROUTE_SHIM = join(APP, "scripts", "file-route-shim.ts");
-const MIGRATIONS = join(APP, "migrations");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const OUT = join(ROOT, ".openbot-build", "access-token-revoke");
 const FAR_FUTURE = 4_102_444_800_000;
 const LIFETIME_MINUTES = 60;
@@ -31,22 +27,6 @@ const MINUTE_CRON = "*/1 * * * *";
 const HOST_ID = "host-revoke";
 const SIGNAL_URL = "wss://signal.access-token-revoke.test";
 const CLIENT_PUBLIC_KEY = "client-public-key-0123456789";
-const TICKET_KEY_ID = "ticket-revoke-1";
-const RATE_LIMITERS = [
-  "MARKETPLACE_INGRESS_RATE_LIMITER",
-  "MARKETPLACE_MUTATION_RATE_LIMITER",
-  "MARKETPLACE_UPLOAD_RATE_LIMITER",
-  "SITE_REPORT_RATE_LIMITER",
-  "GITHUB_TOKEN_RATE_LIMITER",
-  "LIVE_ACTIVITY_RATE_LIMITER",
-  "FEEDBACK_RATE_LIMITER",
-  "WATCH_TICKET_RATE_LIMITER",
-  "NEAR_RELAY_RATE_LIMITER",
-  "NEAR_CREATE_RATE_LIMITER",
-  "AUTH_IP_RATE_LIMITER",
-  "AUTH_TICKET_IP_RATE_LIMITER",
-  "CONTACT_IP_RATE_LIMITER",
-];
 const SESSIONS = [
   { id: "auth-alice", userId: "alice" },
   { id: "auth-alice-2", userId: "alice" },
@@ -55,24 +35,12 @@ const SESSIONS = [
 ] as const;
 const USERS = ["alice", "bob", "carol"] as const;
 
-const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
+const { checks, check } = createChecks();
 const timings: Record<string, number | null> = {};
-function check(name: string, passed: boolean, detail?: unknown) {
-  steps.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-  console.log(`${passed ? "ok" : "FAIL"} ${name}${passed ? "" : ` ${JSON.stringify(detail ?? null)}`}`);
-}
 
 const sessionToken = (sessionId: string) => `revoke-session-token-${sessionId}-0123456789`;
 
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
 const remoteSession = (authSessionId: string) => `remote-${authSessionId}`;
-
-function quote(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
-}
 
 function seedSql(): string {
   const now = Date.now();
@@ -99,76 +67,33 @@ function seedSql(): string {
   ].join("\n");
 }
 
-async function ticketVars() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: TICKET_KEY_ID }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: TICKET_KEY_ID }] }),
-    REMOTE_TICKET_KEY_ID: TICKET_KEY_ID,
-  };
-}
-
-async function startWorker(): Promise<Unstable_DevWorker> {
-  const work = join(OUT, "worker");
-  await rm(work, { recursive: true, force: true });
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: "access-token-revoke-e2e",
-      main: PROBE_WORKER,
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
+async function startWorker() {
+  await mkdir(join(APP, "node_modules"), { recursive: true });
+  return startProbeWorker({
+    work: join(OUT, "worker"),
+    name: "access-token-revoke-e2e",
+    main: PROBE_WORKER,
+    seeds: { "openbot-auth": seedSql() },
+    testScheduled: true,
+    config: {
       alias: { "@tanstack/solid-router": FILE_ROUTE_SHIM },
-      define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
-      d1_databases: [
-        {
-          binding: "DB",
-          database_name: "openbot-auth",
-          database_id: "access-token-revoke-e2e",
-          migrations_dir: MIGRATIONS,
-        },
-      ],
       durable_objects: { bindings: [{ name: "ACCOUNT_LIVE", class_name: "MeasuredAccountLive" }] },
       migrations: [{ tag: "access-token-revoke-v1", new_sqlite_classes: ["MeasuredAccountLive"] }],
       r2_buckets: ["AVATARS", "SKILLS", "SITES"].map((binding) => ({
         binding,
         bucket_name: `access-token-revoke-e2e-${binding.toLowerCase()}`,
       })),
-      ratelimits: RATE_LIMITERS.map((binding, index) => ({
-        name: binding,
-        namespace_id: String(9_400 + index),
-        simple: { limit: 100_000, period: 60 },
-      })),
+      ratelimits: await localRateLimiters(9_400),
       triggers: { crons: [MINUTE_CRON] },
       vars: {
         ACCOUNT_LIVE_TICKETS: "on",
         SESSION_TRUTH_MODE: "read",
         REMOTE_SIGNAL_URL: SIGNAL_URL,
-        ...(await ticketVars()),
+        ...(await ticketKeys("ticket-revoke-1")),
         SITE_REPORT_HASH_SECRET: "access-token-revoke-e2e-secret-not-for-production",
         AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
       },
-    }),
-  );
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
-  const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth" });
-  const seed = join(work, "seed.sql");
-  await writeFile(seed, seedSql());
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  const foldersThatReloadTheWorkerWhenCreated = [join(APP, "node_modules")];
-  for (const folder of foldersThatReloadTheWorkerWhenCreated) await mkdir(folder, { recursive: true });
-  return unstable_dev(PROBE_WORKER, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true, testScheduled: true },
+    },
   });
 }
 
@@ -179,75 +104,11 @@ interface LiveMessage {
   code?: string;
 }
 
-interface LiveClient {
-  socket: WebSocket;
-  next(): Promise<LiveMessage | string>;
-  closed: Promise<{ code: number; at: number }>;
-  closedAt(): number | null;
-}
+type Client = LiveClient<LiveMessage | string>;
 
-function liveClient(url: string, credential: string): Promise<LiveClient> {
-  return new Promise((resolveOpen, rejectOpen) => {
-    const options = { headers: { Authorization: `Bearer ${credential}` }, closeTimeout: CLOSE_HANDSHAKE_MS };
-    const socket = new WebSocket(url, options);
-    const queue: (LiveMessage | string)[] = [];
-    const waiters: ((message: LiveMessage | string) => void)[] = [];
-    let closedAt: number | null = null;
-    socket.on("message", (data) => {
-      const text = data.toString();
-      let message: LiveMessage | string = text;
-      try {
-        message = JSON.parse(text);
-      } catch {}
-      const waiter = waiters.shift();
-      if (waiter) waiter(message);
-      else queue.push(message);
-    });
-    const closed = new Promise<{ code: number; at: number }>((resolveClose) => {
-      socket.on("close", (code) => {
-        closedAt = Date.now();
-        resolveClose({ code, at: closedAt });
-      });
-    });
-    socket.on("unexpected-response", (_request, response) => rejectOpen(new Error(`status ${response.statusCode}`)));
-    socket.on("error", rejectOpen);
-    socket.on("open", () =>
-      resolveOpen({
-        socket,
-        closed,
-        closedAt: () => closedAt,
-        next: () => {
-          const queued = queue.shift();
-          if (queued !== undefined) return Promise.resolve(queued);
-          return new Promise((resolveMessage, rejectMessage) => {
-            const timer = setTimeout(() => rejectMessage(new Error("No message.")), MESSAGE_LIMIT_MS);
-            waiters.push((message) => {
-              clearTimeout(timer);
-              resolveMessage(message);
-            });
-          });
-        },
-      }),
-    );
-  });
-}
+const bearer = (credential: string) => ({ Authorization: `Bearer ${credential}` });
 
-function upgradeStatus(url: string, credential: string): Promise<number> {
-  return new Promise((resolveStatus) => {
-    const socket = new WebSocket(url, { headers: { Authorization: `Bearer ${credential}` } });
-    socket.on("unexpected-response", (_request, response) => {
-      resolveStatus(response.statusCode ?? 0);
-      socket.terminate();
-    });
-    socket.on("open", () => {
-      resolveStatus(101);
-      socket.close();
-    });
-    socket.on("error", () => resolveStatus(0));
-  });
-}
-
-function closedWithin(client: LiveClient, limitMs: number): Promise<{ code: number; at: number } | null> {
+function closedWithin(client: Client, limitMs: number): Promise<LiveClose | null> {
   const timeout = new AbortController();
   return Promise.race([client.closed, delay(limitMs, null, { signal: timeout.signal })]).finally(() => timeout.abort());
 }
@@ -264,24 +125,15 @@ async function waitFor(probe: () => Promise<boolean>, limitMs: number): Promise<
 const worker = await startWorker();
 const origin = `http://${worker.address}:${worker.port}`;
 const liveUrl = `ws://${worker.address}:${worker.port}/v1/live`;
-const opened: LiveClient[] = [];
+const opened: Client[] = [];
 
-async function probe(request: RevokeProbeRequest): Promise<RevokeProbeResult> {
-  const response = await worker.fetch(`${origin}/__probe`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(request),
-  });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`Probe failed with ${response.status}: ${text.slice(0, 2_000)}`);
-  return JSON.parse(text);
-}
+const probe = probeCaller<RevokeProbeRequest, RevokeProbeResult>(worker, "/__probe");
 
 async function issue(sessionId: string): Promise<{ accessToken: string; expiresAt: number; requestedAt: number }> {
   const requestedAt = Date.now();
   const response = await worker.fetch(`${origin}/v1/auth/access-token`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${sessionToken(sessionId)}` },
+    headers: bearer(sessionToken(sessionId)),
   });
   const text = await response.text();
   if (response.status !== 200) throw new Error(`Access token failed with ${response.status}: ${text.slice(0, 500)}`);
@@ -294,7 +146,7 @@ async function runMinuteJob(): Promise<void> {
 }
 
 async function meStatus(credential: string): Promise<number> {
-  const response = await worker.fetch(`${origin}/v1/me`, { headers: { Authorization: `Bearer ${credential}` } });
+  const response = await worker.fetch(`${origin}/v1/me`, { headers: bearer(credential) });
   await response.arrayBuffer();
   return response.status;
 }
@@ -302,7 +154,7 @@ async function meStatus(credential: string): Promise<number> {
 async function ticketRouteStatus(credential: string, remoteSessionId: string): Promise<number> {
   const response = await worker.fetch(`${origin}/v2/remote/sessions/${remoteSessionId}/ticket`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${credential}`, "content-type": "application/json" },
+    headers: { ...bearer(credential), "content-type": "application/json" },
     body: JSON.stringify({ clientPublicKey: CLIENT_PUBLIC_KEY }),
   });
   await response.arrayBuffer();
@@ -312,22 +164,22 @@ async function ticketRouteStatus(credential: string, remoteSessionId: string): P
 async function activityStatus(credential: string): Promise<number> {
   const response = await worker.fetch(`${origin}/v2/hosting/servers/${HOST_ID}/activity`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${credential}`, "content-type": "application/json" },
+    headers: { ...bearer(credential), "content-type": "application/json" },
     body: JSON.stringify({ inUse: true, nextRunAt: null }),
   });
   await response.arrayBuffer();
   return response.status;
 }
 
-async function open(credential: string): Promise<LiveClient> {
-  const client = await liveClient(liveUrl, credential);
+async function open(credential: string): Promise<Client> {
+  const client = await liveClient(liveUrl, bearer(credential), jsonOrText<LiveMessage>, CLOSE_HANDSHAKE_MS);
   opened.push(client);
   await client.next();
   return client;
 }
 
 let ticketCount = 0;
-async function liveTicket(client: LiveClient, remoteSessionId: string): Promise<LiveMessage | string> {
+async function liveTicket(client: Client, remoteSessionId: string): Promise<LiveMessage | string> {
   ticketCount += 1;
   const id = `ticket-${ticketCount}`;
   client.socket.send(
@@ -409,7 +261,7 @@ try {
     "before the revoke the access token works on /v1/me, the ticket route and the live upgrade",
     (await meStatus(aliceAccess.accessToken)) === 200 &&
       (await ticketRouteStatus(aliceAccess.accessToken, remoteSession("auth-alice"))) === 200 &&
-      (await upgradeStatus(liveUrl, aliceAccess.accessToken)) === 101,
+      (await upgradeStatus(liveUrl, bearer(aliceAccess.accessToken))) === 101,
   );
 
   const aliceAccessSocket = await open(aliceAccess.accessToken);
@@ -433,7 +285,7 @@ try {
   const logoutAt = Date.now();
   const logout = await worker.fetch(`${origin}/v1/auth/logout`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${sessionToken("auth-alice")}` },
+    headers: bearer(sessionToken("auth-alice")),
   });
   await logout.arrayBuffer();
   check("sign-out answers 204", logout.status === 204, logout.status);
@@ -444,7 +296,7 @@ try {
   check("sign-out stops activity reports from that session", activityAfterLogout === 404, activityAfterLogout);
   const ticketAfterLogout = await ticketRouteStatus(aliceAccess.accessToken, remoteSession("auth-alice"));
   check("after sign-out the ticket route refuses the old access token", ticketAfterLogout === 401, ticketAfterLogout);
-  const upgradeAfterLogout = await upgradeStatus(liveUrl, aliceAccess.accessToken);
+  const upgradeAfterLogout = await upgradeStatus(liveUrl, bearer(aliceAccess.accessToken));
   check("after sign-out the live upgrade refuses the old access token", upgradeAfterLogout === 401, upgradeAfterLogout);
   const [accessClosed, sessionClosed] = await Promise.all([
     closedWithin(aliceAccessSocket, REVOKE_LIMIT_MS),
@@ -496,7 +348,7 @@ try {
     timings.foreignMeRefusedMs,
   );
   timings.foreignUpgradeRefusedMs = await waitFor(
-    async () => (await upgradeStatus(liveUrl, bobAccess.accessToken)) === 401,
+    async () => (await upgradeStatus(liveUrl, bearer(bobAccess.accessToken))) === 401,
     REVOKE_LIMIT_MS,
   );
   check(
@@ -541,22 +393,16 @@ try {
   await worker.stop();
 }
 
-await mkdir(OUT, { recursive: true });
-const passed = steps.every((step) => step.passed);
-const report = {
-  passed,
-  setup: {
-    worker:
-      "wrangler unstable_dev (workerd) with the real routes, the real live route, the real AccountLive object and the real minute job",
-    accessTokenLifetimeMinutes: LIFETIME_MINUTES,
-    sessionTruthMode: "read",
-    revokeLimitMs: REVOKE_LIMIT_MS,
+const passed = await reportChecks(OUT, checks, {
+  fields: {
+    setup: {
+      worker:
+        "wrangler unstable_dev (workerd) with the real routes, the real live route, the real AccountLive object and the real minute job",
+      accessTokenLifetimeMinutes: LIFETIME_MINUTES,
+      sessionTruthMode: "read",
+      revokeLimitMs: REVOKE_LIMIT_MS,
+    },
+    timings,
   },
-  timings,
-  steps,
-};
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-console.log(
-  `${passed ? "PASS" : "FAIL"} access token revoke (${steps.length} checks), report ${join(OUT, "report.json")}`,
-);
+});
 process.exitCode = passed ? 0 : 1;

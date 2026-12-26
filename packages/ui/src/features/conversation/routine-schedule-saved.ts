@@ -13,8 +13,6 @@ export { routineScheduleFromDraft, routineScheduleToDraft } from "@openbot/team-
 
 export const ROUTINE_SAVED_DRAFT_KINDS = ROUTINE_DRAFT_KINDS.filter((option) => option.value !== "once");
 
-export const ROUTINE_LOCAL_DRAFT_KINDS = ROUTINE_DRAFT_KINDS;
-
 const PROBLEM_TEXT = {
   invalidDate: "routine.problem.invalidDate",
   cronRequired: "routine.problem.cronRequired",

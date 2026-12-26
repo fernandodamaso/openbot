@@ -31,6 +31,7 @@ import { ConversationView } from "../src/features/conversation/ConversationView"
 import { ConversationControllerProvider } from "../src/features/conversation/conversation-controller-context";
 import { composerDraftKey } from "../src/features/conversation/conversation-keys";
 import type { ConversationThreads } from "../src/features/conversation/conversation-types";
+import { createMockOpenBot } from "../src/preview/mock-openbot";
 import browserTakeoverPreviewUrl from "./assets/browser-takeover-preview.svg";
 import {
   CONVERSATION_STORY_ARGS,
@@ -47,11 +48,6 @@ import {
   STORY_QUEUES,
   STORY_REPLY_QUOTE_BODY,
 } from "./fixtures";
-import { createMockOpenBot } from "./mock-openbot";
-
-const storyAttachment = CONVERSATION_STORY_ATTACHMENT;
-const messages = CONVERSATION_STORY_MESSAGES;
-const args = CONVERSATION_STORY_ARGS;
 
 const unreadStoryMessages: RendererAgentMessage[] = [
   ...Array.from(
@@ -80,7 +76,7 @@ const unreadStoryMessages: RendererAgentMessage[] = [
 ];
 
 const imageGenerationMessages: RendererAgentMessage[] = [
-  ...messages,
+  ...CONVERSATION_STORY_MESSAGES,
   {
     id: "image-generation-user",
     author: "you",
@@ -234,7 +230,6 @@ const agentMessageGalleryMessages: RendererAgentMessage[] = [
     time: "10:01",
     kind: "text",
     reaction: "👍",
-    reactionSummary: { emojis: ["👍", "🚀"], overflowCount: 2 },
   },
   {
     id: "agent-gallery-links",
@@ -246,13 +241,13 @@ const agentMessageGalleryMessages: RendererAgentMessage[] = [
       "",
       "You can also open [ConversationView.tsx](/Users/test/OpenBot/src/renderer/src/features/conversation/ConversationView.tsx), ask @Research, or inspect the attached source file below.",
       "",
-      `Attachment reference: ${serializeAttachmentReference(storyAttachment.name, storyAttachment.id)}.`,
+      `Attachment reference: ${serializeAttachmentReference(CONVERSATION_STORY_ATTACHMENT.name, CONVERSATION_STORY_ATTACHMENT.id)}.`,
       "",
       "The implementation follows the component source [1] and the accessibility guidance [2].",
     ].join("\n"),
     time: "10:02",
     kind: "text",
-    attachments: [storyAttachment],
+    attachments: [CONVERSATION_STORY_ATTACHMENT],
     citations: [
       {
         number: 1,
@@ -268,7 +263,6 @@ const agentMessageGalleryMessages: RendererAgentMessage[] = [
       },
     ],
     reaction: "👀",
-    reactionSummary: { emojis: ["👀", "🔥", "✅"], overflowCount: 1 },
   },
   {
     id: "agent-gallery-reply",
@@ -309,7 +303,6 @@ const agentMessageGalleryMessages: RendererAgentMessage[] = [
     time: "10:05",
     kind: "text",
     reaction: "✅",
-    reactionSummary: { emojis: ["✅", "🚀"] },
   },
   {
     id: "agent-gallery-data-table",
@@ -359,7 +352,7 @@ const agentMessageGalleryMessages: RendererAgentMessage[] = [
     body: "",
     time: "10:09",
     kind: "text",
-    attachments: [storyAttachment],
+    attachments: [CONVERSATION_STORY_ATTACHMENT],
     reaction: "🔥",
   },
   {
@@ -376,7 +369,6 @@ const agentMessageGalleryMessages: RendererAgentMessage[] = [
       aspectRatio: "square",
     },
     reaction: "😮",
-    reactionSummary: { emojis: ["😮", "🎉"], overflowCount: 3 },
   },
   {
     id: "agent-gallery-failed",
@@ -644,9 +636,7 @@ const streamingMarkdownChunks = [
   ].join("\n"),
 ] as const;
 
-function streamingMarkdownMessages(chunkIndex: number): RendererAgentMessage[] {
-  const body = streamingMarkdownChunks[chunkIndex];
-  if (body === undefined) throw new Error(`Streaming Markdown chunk ${chunkIndex} is missing.`);
+function streamingMarkdownMessages(): RendererAgentMessage[] {
   return [
     {
       id: "streaming-markdown-user",
@@ -658,10 +648,10 @@ function streamingMarkdownMessages(chunkIndex: number): RendererAgentMessage[] {
     {
       id: "streaming-markdown-agent",
       author: "agent",
-      body,
+      body: streamingMarkdownChunks[0],
       time: "10:03",
       kind: "text",
-      streaming: chunkIndex < streamingMarkdownChunks.length - 1,
+      streaming: true,
     },
     {
       id: "streaming-markdown-follow-up",
@@ -675,7 +665,7 @@ function streamingMarkdownMessages(chunkIndex: number): RendererAgentMessage[] {
 
 function StreamingMarkdownConversation(props: { args: Parameters<typeof Conversation>[0] }) {
   const [chunkIndex, setChunkIndex] = createSignal(0);
-  const stableMessages = streamingMarkdownMessages(0);
+  const stableMessages = streamingMarkdownMessages();
   const streamingMessage = stableMessages[1];
   if (streamingMessage) {
     Object.defineProperties(streamingMessage, {
@@ -985,7 +975,8 @@ const queue: QueueSnapshot = {
   deliveries: [queuedDelivery, runningDelivery],
 };
 
-function queueWithItems(count: number, text = "Add the final checklist and verify the rollout notes"): QueueSnapshot {
+function queueWithItems(count: number): QueueSnapshot {
+  const text = "Add the final checklist and verify the rollout notes";
   return {
     ...queue,
     deliveries: [
@@ -1274,7 +1265,7 @@ function RecordingConversation(props: { args: Parameters<typeof Conversation>[0]
 const meta = {
   title: "Conversation/Conversation",
   component: Conversation,
-  args,
+  args: CONVERSATION_STORY_ARGS,
   parameters: { layout: "fullscreen" },
   render: (storyArgs) => <MockedConversation args={storyArgs} />,
 } satisfies Meta<typeof Conversation>;
@@ -1284,7 +1275,7 @@ type Story = StoryObj<typeof meta>;
 
 export const RichConversation: Story = {};
 
-const contextStoryAgent = requireFixture(args.agent, "Context story agent");
+const contextStoryAgent = requireFixture(CONVERSATION_STORY_ARGS.agent, "Context story agent");
 
 export const ContextIndication: Story = {
   args: {
@@ -1414,7 +1405,10 @@ export const MixedAttachmentsInNarrowComposer: Story = {
   name: "Mixed attachments in narrow composer",
   render: (storyArgs) => (
     <section style={{ width: "360px", height: "820px", overflow: "hidden" }}>
-      <MockedConversation args={storyArgs} initialAttachments={[...queuePreviewAttachments, storyAttachment]} />
+      <MockedConversation
+        args={storyArgs}
+        initialAttachments={[...queuePreviewAttachments, CONVERSATION_STORY_ATTACHMENT]}
+      />
     </section>
   ),
 };
@@ -1449,8 +1443,6 @@ export const UnreadMessages: Story = {
 export const ScrollToLatest: Story = {
   args: {
     messages: unreadStoryMessages,
-    unreadCount: 0,
-    firstUnreadMessageId: null,
   },
 };
 
@@ -1470,8 +1462,6 @@ export const LongHistory: Story = {
         kind: "text",
       };
     }),
-    unreadCount: 0,
-    firstUnreadMessageId: null,
   },
 };
 
@@ -1524,10 +1514,6 @@ export const SeveralPeople: Story = {
       },
     ],
   },
-};
-
-export const CitationsInChat: Story = {
-  name: "Citations in chat",
 };
 
 export const ImageGenerationInChat: Story = {
@@ -1628,34 +1614,18 @@ export const MarkdownReplyQuote: Story = {
 
 export const StreamingMarkdownInChat: Story = {
   name: "Streaming Markdown in chat",
-  args: {
-    messages: streamingMarkdownMessages(0),
-    activeTurnId: "streaming-markdown",
-  },
   render: (storyArgs) => <StreamingMarkdownConversation args={storyArgs} />,
 };
 
 const shortReadingHistory = readingHistoryMessages(40);
 
 export const StreamingWhileReadingHistory: Story = {
-  args: {
-    messages: shortReadingHistory,
-    activeTurnId: "reading-history-turn",
-    unreadCount: 0,
-    firstUnreadMessageId: null,
-  },
   render: (storyArgs) => <StreamingWhileReadingHistoryConversation args={storyArgs} history={shortReadingHistory} />,
 };
 
 const longReadingHistory = readingHistoryMessages(120);
 
 export const StreamingWhileReadingLongHistory: Story = {
-  args: {
-    messages: longReadingHistory,
-    activeTurnId: "reading-history-turn",
-    unreadCount: 0,
-    firstUnreadMessageId: null,
-  },
   render: (storyArgs) => <StreamingWhileReadingHistoryConversation args={storyArgs} history={longReadingHistory} />,
 };
 
@@ -1685,22 +1655,10 @@ function ReplyBurstConversation(props: { args: Parameters<typeof Conversation>[0
 }
 
 export const ReplyBurstWhileReadingHistory: Story = {
-  args: {
-    messages: shortReadingHistory,
-    activeTurnId: "reply-burst-turn",
-    unreadCount: 0,
-    firstUnreadMessageId: null,
-  },
   render: (storyArgs) => <ReplyBurstConversation args={storyArgs} history={shortReadingHistory} />,
 };
 
 export const ReplyBurstWhileReadingLongHistory: Story = {
-  args: {
-    messages: longReadingHistory,
-    activeTurnId: "reply-burst-turn",
-    unreadCount: 0,
-    firstUnreadMessageId: null,
-  },
   render: (storyArgs) => <ReplyBurstConversation args={storyArgs} history={longReadingHistory} />,
 };
 
@@ -1879,10 +1837,6 @@ export const QuestionInThread: Story = {
 const liveVoiceCallArgs: Partial<Parameters<typeof Conversation>[0]> = {
   presence: { ...STORY_PRESENCE, serverId: null },
   isOwnSender: (senderId) => senderId === STORY_PRESENCE.members[0]?.id,
-  messages: longReadingHistory,
-  activeTurnId: null,
-  unreadCount: 0,
-  firstUnreadMessageId: null,
 };
 
 export const GptLiveVoiceCall: Story = {
@@ -1962,12 +1916,6 @@ function ProgressReplyWhileReadingHistoryConversation(props: {
 }
 
 export const ProgressReplyWhileReadingLongHistory: Story = {
-  args: {
-    messages: longReadingHistory,
-    activeTurnId: null,
-    unreadCount: 0,
-    firstUnreadMessageId: null,
-  },
   render: (storyArgs) => <ProgressReplyWhileReadingHistoryConversation args={storyArgs} history={longReadingHistory} />,
 };
 
@@ -1990,7 +1938,7 @@ export const Thinking: Story = {
   args: {
     activeTurnId: "turn-thinking",
     messages: [
-      ...messages,
+      ...CONVERSATION_STORY_MESSAGES,
       {
         id: "thinking-1",
         author: "agent",
@@ -2007,7 +1955,7 @@ export const Thinking: Story = {
 export const ThinkingSettled: Story = {
   args: {
     messages: [
-      ...messages,
+      ...CONVERSATION_STORY_MESSAGES,
       {
         id: "thinking-2",
         author: "agent",
@@ -2246,7 +2194,7 @@ export const PlanInProgress: Story = {
   args: {
     activeTurnId: "turn-plan-live",
     messages: [
-      ...messages.filter((message) => message.kind !== "plan"),
+      ...CONVERSATION_STORY_MESSAGES.filter((message) => message.kind !== "plan"),
       {
         id: "turn-plan-live:plan",
         author: "agent",
@@ -2501,7 +2449,7 @@ const actionMarkerMessages: RendererAgentMessage[] = [
     body: "",
     time: "22:49",
     kind: "exchange",
-    attachments: [storyAttachment],
+    attachments: [CONVERSATION_STORY_ATTACHMENT],
     exchange: {
       direction: "incoming",
       messageId: "spacing-marker-incoming",
@@ -2887,16 +2835,13 @@ function NaturalSendLoopConversation(props: { args: Parameters<typeof Conversati
 }
 
 export const NaturalSendLoop: Story = {
-  args: { messages: [], activeTurnId: null, queue: undefined, unreadCount: 0, firstUnreadMessageId: null },
   render: (storyArgs) => <NaturalSendLoopConversation args={storyArgs} historyRows={20} />,
 };
 
 export const NaturalSendLoopAtRowLimit: Story = {
-  args: NaturalSendLoop.args,
   render: (storyArgs) => <NaturalSendLoopConversation args={storyArgs} historyRows={99} />,
 };
 
 export const NaturalSendLoopLongHistory: Story = {
-  args: NaturalSendLoop.args,
   render: (storyArgs) => <NaturalSendLoopConversation args={storyArgs} historyRows={300} />,
 };

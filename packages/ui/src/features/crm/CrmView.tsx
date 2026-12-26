@@ -54,7 +54,7 @@ export function CrmView(props: CrmViewProps) {
     (requested) => {
       if (!requested) return;
       props.connectors?.taken();
-      crm.openForm({ kind: "source", source: null });
+      crm.openForm({ kind: "source" });
     },
   );
   const late = createMemo(() => crm.data().open.filter((payment) => payState(payment, crm.today()) === "late").length);
@@ -120,7 +120,7 @@ export function CrmView(props: CrmViewProps) {
           <IconButton
             variant="ghost"
             label={t("crm.connectors.title")}
-            onClick={() => crm.openForm({ kind: "source", source: null })}
+            onClick={() => crm.openForm({ kind: "source" })}
           >
             <Plug aria-hidden="true" />
           </IconButton>

@@ -22,9 +22,9 @@ type HostEvents = (listener: (event: AgentEvent | TeamRealtimeEvent) => void) =>
 
 export function webMemorySourceApi(
   request: () => TeamApiRequest,
-  onHostEvent?: HostEvents,
-  hostedReturn?: () => boolean,
-  selfHosted?: () => boolean,
+  onHostEvent: HostEvents,
+  hostedReturn: () => boolean,
+  selfHosted: () => boolean,
 ): AgentMemorySourceApi {
   const run = <T>(effect: Effect.Effect<T, TeamAdminRequestError>) =>
     runTeamEffect(effect.pipe(Effect.mapError((error) => error.cause)));
@@ -76,18 +76,14 @@ export function webMemorySourceApi(
       return config.id;
     },
     get connectSelfHosted() {
-      return selfHosted?.() === true ? connectSelfHosted : undefined;
+      return selfHosted() ? connectSelfHosted : undefined;
     },
     cancelSignIn: (app, agentId) => relay.cancel(agentMemoryAppConfig(app, agentId).url),
-    ...(onHostEvent
-      ? {
-          subscribe: (agentId: string, listener: () => void) => {
-            const changed = memorySourceChanges(agentId, listener);
-            return onHostEvent((event) => {
-              if (event.type === "agents-changed") changed(event.agents);
-            });
-          },
-        }
-      : {}),
+    subscribe: (agentId, listener) => {
+      const changed = memorySourceChanges(agentId, listener);
+      return onHostEvent((event) => {
+        if (event.type === "agents-changed") changed(event.agents);
+      });
+    },
   };
 }

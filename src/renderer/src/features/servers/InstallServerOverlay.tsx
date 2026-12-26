@@ -1,7 +1,8 @@
 import type { ServerClaim } from "@openbot/contracts/hosted-servers";
 import type { ServerSummary } from "@openbot/contracts/ipc";
 import type { InstallServerStep } from "@openbot/ui/features/servers/InstallServerDialog";
-import { createMemo, createStore, Loading, onCleanup, onSettled, Show, untrack } from "solid-js";
+import { createMemo, createStore, onCleanup, onSettled, Show, untrack } from "solid-js";
+import { LateWindow } from "../../LateScreen";
 import { InstallServerDialog } from "../../lazy-views";
 import { retryNewServer } from "./new-server-retry";
 
@@ -18,9 +19,9 @@ export interface InstallServerOverlayProps {
 export function InstallServerOverlay(props: InstallServerOverlayProps) {
   return (
     <Show when={props.open}>
-      <Loading>
+      <LateWindow onClose={props.onClose}>
         <InstallServerSession {...props} />
-      </Loading>
+      </LateWindow>
     </Show>
   );
 }
@@ -65,7 +66,6 @@ function InstallServerSession(props: InstallServerOverlayProps) {
       });
       expiry = window.setTimeout(
         () => {
-          if (current !== request) return;
           setState((draft) => {
             draft.step = "expired";
           });

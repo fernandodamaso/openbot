@@ -27,53 +27,26 @@ export const dailyRuns: readonly ChartRow[] = Array.from({ length: DAY_COUNT }, 
 export const recentRuns: readonly ChartRow[] = dailyRuns.slice(-91);
 
 const agents = [
-  { key: "research", runs: 26, duration: 95, tokens: 52, credits: 8 },
-  { key: "support", runs: 30, duration: 28, tokens: 14, credits: 2 },
-  { key: "coder", runs: 22, duration: 210, tokens: 118, credits: 18 },
-  { key: "ops", runs: 18, duration: 55, tokens: 30, credits: 4 },
+  { key: "research", label: "Research", runs: 26, duration: 95, tokens: 52 },
+  { key: "support", label: "Support", runs: 30, duration: 28, tokens: 14 },
+  { key: "coder", label: "Coder", runs: 22, duration: 210, tokens: 118 },
+  { key: "ops", label: "Ops", runs: 18, duration: 55, tokens: 30 },
 ];
-
-const runLabels = new Map([
-  ["research", "Research"],
-  ["support", "Support"],
-  ["coder", "Coder"],
-  ["ops", "Ops"],
-]);
 
 export const agentRuns: readonly ChartRow[] = agents.flatMap((agent, agentIndex) =>
   Array.from({ length: agent.runs }, (_, run) => {
     const seed = agentIndex * 100 + run;
     const duration = Math.round(agent.duration * (0.35 + unit(seed + 7) * 1.3));
     const tokens = Math.round(agent.tokens * (0.4 + (duration / agent.duration) * 0.55 + unit(seed + 13) * 0.35));
-    const credits = Math.max(1, Math.round(agent.credits * (0.5 + unit(seed + 29))));
     return {
-      run: `${runLabels.get(agent.key) ?? agent.key} run ${run + 1}`,
       agent: agent.key,
       duration,
       tokens: tokens * 1000,
-      credits,
     };
   }),
 );
 
-export const toolRetries: readonly ChartRow[] = agents.flatMap((agent, agentIndex) =>
-  Array.from({ length: 16 }, (_, run) => {
-    const seed = agentIndex * 50 + run + 500;
-    return {
-      run: `${runLabels.get(agent.key) ?? agent.key} run ${run + 1}`,
-      agent: agent.key,
-      retries: Math.floor(unit(seed) * 5),
-      minutes: Math.round(4 + unit(seed + 3) * 20 + agentIndex * 3),
-    };
-  }),
-);
-
-export const agentSeries = [
-  { key: "research", label: "Research" },
-  { key: "support", label: "Support" },
-  { key: "coder", label: "Coder" },
-  { key: "ops", label: "Ops" },
-];
+export const agentSeries = agents.map(({ key, label }) => ({ key, label }));
 
 export const agentScores: readonly ChartRow[] = [
   { metric: "Speed", research: 62, support: 91, coder: 48 },
@@ -83,11 +56,7 @@ export const agentScores: readonly ChartRow[] = [
   { metric: "Context use", research: 90, support: 45, coder: 72 },
 ];
 
-export const scoreSeries = [
-  { key: "research", label: "Research" },
-  { key: "support", label: "Support" },
-  { key: "coder", label: "Coder" },
-];
+export const scoreSeries = agentSeries.slice(0, 3);
 
 export const weeklyTokens: readonly ChartRow[] = [
   { metric: "Monday", tokens: 182 },

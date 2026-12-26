@@ -413,7 +413,6 @@ export function EmailPane({
           invalid={signIn.emailIssue?.code === "invalid_email"}
           rejection={inviteRejected ? 0 : signIn.rejection}
           editable={!sending}
-          visible
           reduced={reduced}
         />
         <View className="mt-2">
@@ -427,7 +426,6 @@ export function EmailPane({
             invalid={inviteRejected}
             rejection={inviteRejected ? signIn.rejection : 0}
             editable={!sending}
-            visible
             reduced={reduced}
           />
         </View>

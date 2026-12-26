@@ -60,7 +60,7 @@ async function checkDiscoveryFolder(): Promise<void> {
 
   try {
     await mkdir(temp, { recursive: true });
-    await installFakeAgent(executable, "cursor-workspace-trust", { FAKE_CURSOR_SESSION_LOG: sessionLog });
+    await installFakeAgent(executable, "cursor-workspace-trust", { FAKE_LOG: sessionLog });
 
     const first = await startOpenBot();
     const second = await startOpenBot();

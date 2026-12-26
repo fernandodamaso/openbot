@@ -22,9 +22,9 @@ export interface AttachmentPreview {
 
 export interface AttachmentPreviewAction {
   label: string;
-  icon?: OpenBotIcon;
+  icon: OpenBotIcon;
   onPress: () => void;
-  variant?: "secondary" | "danger-soft";
+  variant?: "danger-soft";
   disabled?: boolean;
 }
 
@@ -179,7 +179,7 @@ export function AttachmentPreviewSheet({
                     liquidGlassAvailable={liquidGlassAvailable}
                     onPress={() => run(action)}
                   >
-                    {Icon ? <Icon size={19} color={color} /> : null}
+                    <Icon size={19} color={color} />
                     <Typography.Paragraph numberOfLines={1} className="font-semibold" style={{ color }}>
                       {action.label}
                     </Typography.Paragraph>

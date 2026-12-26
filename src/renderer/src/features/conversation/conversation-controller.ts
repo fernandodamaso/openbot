@@ -13,6 +13,7 @@ import type { UserErrorDetails } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { readSidePanelWidth } from "../../components/side-panel-width";
+import { saveLocalStorageToDisk } from "../../local-storage-save";
 import {
   BROWSER_PIP_STORAGE_KEY,
   BROWSER_WINDOW_STORAGE_KEY,
@@ -238,6 +239,7 @@ export function createStableConversationState(
         };
         try {
           window.localStorage.setItem(QUEUE_EDIT_STORAGE_KEY, JSON.stringify(current));
+          saveLocalStorageToDisk();
         } catch {
           setConversationErrors((currentErrors) => ({
             ...currentErrors,

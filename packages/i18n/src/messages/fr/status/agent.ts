@@ -178,6 +178,8 @@ export const messages = {
   "status.agent.browserActing": "Utilisation de la page web…",
   "status.agent.browserPaying": "Envoi du paiement…",
   "status.agent.browserReviewing": "Analyse de la page web…",
+  "status.agent.sharedComputerWaiting":
+    "En attente de {computer}. Si une demande s’y affiche, autorisez l’action là-bas.",
   "status.agent.memoriesSearching": "Recherche dans ses souvenirs…",
   "status.agent.chatsSearching": "Recherche dans ses anciennes discussions…",
   "status.agent.memoriesSearched": {
@@ -231,6 +233,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} a répondu à cette question.",
   "status.agent.uiBlockClosedByMessage": "Fermé par un nouveau message",
   "status.agent.emailClosedByMessage": "L'e-mail n'a pas été envoyé. Fermé par un nouveau message.",
+  "status.agent.vaultPasswordNotSaved": "Mot de passe non enregistré dans le Vault : {name}",
   "status.agent.apiKeyScope.label": "Enregistrer pour",
   "status.agent.apiKeyScope.vault": "Tous les agents (Vault)",
   "status.agent.apiKeyScope.agent": "Cet agent seulement",

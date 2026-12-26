@@ -1,9 +1,8 @@
 import type { AgentTemplateDetail } from "@openbot/contracts/ipc";
-import type { JSX } from "@solidjs/web";
-import { createRootRoute, createRoute, createRouter, RouterContextProvider } from "@tanstack/solid-router";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import "../../styles.css";
 import samplePhoto from "../../../public/icon-512x512.png";
+import { WithRouter } from "../story-router";
 import { AgentTemplateNotSharedPage } from "./AgentTemplateNotSharedPage";
 import { AgentTemplatePage } from "./AgentTemplatePage";
 
@@ -50,21 +49,6 @@ const TEMPLATE: AgentTemplateDetail = {
     },
   ],
 };
-
-const rootRoute = createRootRoute();
-rootRoute.addChildren([
-  createRoute({ getParentRoute: () => rootRoute, path: "/" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/news" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/guides" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/marketplace" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/marketplace/apps" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/download" }),
-]);
-const router = createRouter({ routeTree: rootRoute });
-
-function WithRouter(props: { children: () => JSX.Element }) {
-  return <RouterContextProvider router={router}>{props.children}</RouterContextProvider>;
-}
 
 const meta = {
   title: "Site/Agent template page",

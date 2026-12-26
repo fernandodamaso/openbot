@@ -1,5 +1,6 @@
 import type { WorkflowNode } from "@openbot/contracts/ipc";
 import { router } from "expo-router";
+import { showWarningAlert } from "@/features/analytics/failure-reports";
 import { useWorkflowDraft, type WorkflowDraft } from "@/features/workflows/model/workflow-draft";
 import { type GraphPlace, placeParams } from "@/features/workflows/model/workflow-graph-edit";
 import { canMove, type FlowList, outlineListOf } from "@/features/workflows/model/workflow-outline";
@@ -41,9 +42,19 @@ export function confirmRemove(node: WorkflowNode, draft: WorkflowDraft, remove: 
   );
 }
 
+export function connectLooseStep(nodeId: string): boolean {
+  if (useWorkflowDraft.getState().connect(nodeId)) {
+    void haptics.selection();
+    return true;
+  }
+  const { t } = currentText();
+  showWarningAlert("routine", t("mobile.workflow.editor.loose"), t("mobile.workflow.problem.port"));
+  return false;
+}
+
 export function useWorkflowStepMenu(node: WorkflowNode, draft: WorkflowDraft) {
   const { t } = useText();
-  const { move, duplicate, remove, connect } = useWorkflowDraft.getState();
+  const { move, duplicate, remove } = useWorkflowDraft.getState();
   const outline = draft.mode === "outline" ? draft.outline : null;
   const list = outline ? outlineListOf(outline, node.id) : null;
   const loose = list === "loose";
@@ -88,10 +99,8 @@ export function useWorkflowStepMenu(node: WorkflowNode, draft: WorkflowDraft) {
     if (id === "up") move(node.id, -1);
     else if (id === "down") move(node.id, 1);
     else if (id === "copy") duplicate(node.id);
-    else if (id === "connect") {
-      void haptics.selection();
-      connect(node.id);
-    } else if (id === "delete") confirmRemove(node, draft, remove);
+    else if (id === "connect") connectLooseStep(node.id);
+    else if (id === "delete") confirmRemove(node, draft, remove);
     else if (id === "add" && flowList && outline) openAddStep(flowList, outline[flowList].indexOf(node.id) + 1);
   };
   return { structural, actions, onAction };

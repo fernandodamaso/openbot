@@ -1,7 +1,7 @@
 import { logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const MODEL = "opencode/big-pickle";
-const version = process.env.FAKE_OPENCODE_VERSION ?? "2.3.2";
+const version = "2.3.2";
 const activationFailures = Number(process.env.FAKE_OPENCODE_ACTIVATION_FAILURES ?? "0");
 const activationDelayMs = Number(process.env.FAKE_OPENCODE_ACTIVATION_DELAY_MS ?? "0");
 const activationFailure =

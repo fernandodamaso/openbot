@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type Server } from "node:http";
+import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { text } from "node:stream/consumers";
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { GoogleAppsStopEvent } from "@openbot/contracts/google-apps-stop-events";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { GOOGLE_MCP_FREE_DAILY_UNITS } from "@openbot/contracts/signal-protocol/google-oauth";
 import { sourceText } from "@openbot/i18n/source";
@@ -16,10 +14,12 @@ import { Effect } from "effect";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type GoogleAppsRefusal, GoogleMcpUsage } from "../src/backend/google-mcp-usage";
-import type { McpOAuthAuthority } from "../src/backend/mcp-oauth-provider";
 import { McpServerStore } from "../src/backend/mcp-server-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
+import { type EvidenceStep, makeEvidenceStep } from "./e2e-report";
+import { mcpServerConfig, redirectFetch, signedInMcpOAuth } from "./mcp-e2e-support";
+import { answerGoogleMcp, connectProxiedClient } from "./mcp-google-e2e-support";
 
 const OUTPUT = resolve(import.meta.dirname, "../.openbot-build/mcp-google-usage-limit-e2e");
 const GMAIL = "https://gmailmcp.googleapis.com/mcp/v1";
@@ -39,11 +39,6 @@ const DAILY_LIMIT = sourceText("error.backend.googleMcpDailyLimit", { service: "
 const GOOGLE_LIMITED = sourceText("error.backend.googleMcpLimited", { service: "Gmail" });
 const CALENDAR_WITHHELD = sourceText("error.backend.googleCalendarWithheld");
 
-interface Step {
-  name: string;
-  evidence: string;
-}
-
 interface FakeGoogleState {
   toolCalls: string[];
   exhausted: boolean;
@@ -51,22 +46,6 @@ interface FakeGoogleState {
   failsToolCalls: boolean;
   refusesByPolicy: boolean;
   streams: boolean;
-}
-
-type FakeResult =
-  | {
-      protocolVersion: string;
-      capabilities: { tools: Record<string, never> };
-      serverInfo: { name: string; version: string };
-    }
-  | { content: Array<{ type: "text"; text: string }>; isError?: true }
-  | { tools: never[] }
-  | Record<string, never>;
-
-interface JsonRpcAnswer {
-  jsonrpc: "2.0";
-  id: string | number | null;
-  result: FakeResult;
 }
 
 const upstream: FakeGoogleState = {
@@ -78,37 +57,12 @@ const upstream: FakeGoogleState = {
   streams: false,
 };
 
-function readBody(request: IncomingMessage): Promise<string> {
-  return new Promise((resolveBody, reject) => {
-    const chunks: Buffer[] = [];
-    request.on("data", (chunk: Buffer) => chunks.push(chunk));
-    request.on("end", () => resolveBody(Buffer.concat(chunks).toString("utf8")));
-    request.on("error", reject);
+const answer = (message: DynamicRecord) =>
+  answerGoogleMcp(message, (name) => {
+    upstream.toolCalls.push(name);
+    if (upstream.refusesByPolicy) return { content: [{ type: "text", text: GOOGLE_POLICY_TEXT }], isError: true };
+    return { content: [{ type: "text", text: `done ${name}` }] };
   });
-}
-
-function answer(message: DynamicRecord): JsonRpcAnswer {
-  const { method } = message;
-  const id = typeof message.id === "string" || typeof message.id === "number" ? message.id : null;
-  const params = isDynamicRecord(message.params) ? message.params : {};
-  if (method === "initialize")
-    return {
-      jsonrpc: "2.0",
-      id,
-      result: {
-        protocolVersion: String(params.protocolVersion),
-        capabilities: { tools: {} },
-        serverInfo: { name: "fake-gmail", version: "1" },
-      },
-    };
-  if (method === "tools/call") {
-    upstream.toolCalls.push(String(params.name));
-    if (upstream.refusesByPolicy)
-      return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: GOOGLE_POLICY_TEXT }], isError: true } };
-    return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: `done ${String(params.name)}` }] } };
-  }
-  return { jsonrpc: "2.0", id, result: method === "tools/list" ? { tools: [] } : {} };
-}
 
 function startFakeGoogle(): Promise<Server> {
   const server = createServer(async (request, response) => {
@@ -117,7 +71,7 @@ function startFakeGoogle(): Promise<Server> {
       response.end();
       return;
     }
-    const parsed = JSON.parse(await readBody(request));
+    const parsed = JSON.parse(await text(request));
     const messages = (Array.isArray(parsed) ? parsed : [parsed]).filter(isDynamicRecord);
     if (upstream.failsToolCalls && messages.some((message) => message.method === "tools/call")) {
       upstream.toolCalls.push("failed");
@@ -151,78 +105,17 @@ function startFakeGoogle(): Promise<Server> {
   return new Promise((resolveServer) => server.listen(0, "127.0.0.1", () => resolveServer(server)));
 }
 
-function httpRow(name: string, url: string): McpServerConfig {
-  return {
-    id: "",
-    name,
-    transport: "http",
-    enabled: true,
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url,
-    headers: [],
-  };
-}
-
 const googleUsage = new GoogleMcpUsage(() => new Date("2027-04-09T12:00:00Z"));
 
 const tokenReads: string[] = [];
-const oauth: McpOAuthAuthority = {
+const oauth = signedInMcpOAuth({
   googleMcpUsage: googleUsage,
   accessToken: (url) => {
     tokenReads.push(url);
     return Effect.succeed("ya29.e2e-access");
   },
-  refreshAccessToken: () => Effect.succeed(null),
-  endRefusedSignIn: () => Effect.succeed(false),
-  recordScopeRefusal: () => Effect.succeed("sign-in"),
-  signIn: () => null,
-  cancelSignIn: () => false,
-  signInLink: () => null,
-  receiveSignInAddress: () => "ended",
-  finishSignInAddress: () => Effect.succeed("ended"),
-  signedIn: () => true,
-  needsSignIn: () => false,
-  additionalScopes: () => undefined,
-  hasSignIn: () => true,
-  asksForSignIn: () => false,
-  recordSignInAsked: () => Effect.void,
-  signInOffer: () => Effect.succeed("none"),
-  signOut: () => Effect.void,
-  forget: () => Effect.void,
-  dropUnfinishedSignIn: () => Effect.void,
-  redirectUrl: "http://127.0.0.1:28417/mcp-auth",
-  signInAppRedirectUrl: () => "http://127.0.0.1:28417/mcp-auth",
   signInApp: (url) => (url === OWN_ROW ? { clientId: "own-client", secretSaved: true, scope: "" } : null),
-  saveSignInApp: () => Effect.succeed(false),
-  removeSignInApp: () => Effect.succeed(false),
-};
-
-function asTransport(inner: {
-  start(): Promise<void>;
-  send: Transport["send"];
-  close(): Promise<void>;
-  onclose?: (() => void) | undefined;
-  onerror?: ((error: Error) => void) | undefined;
-  onmessage?: Transport["onmessage"] | undefined;
-  setProtocolVersion?: ((version: string) => void) | undefined;
-}): Transport {
-  const transport: Transport = {
-    start: () => {
-      inner.onclose = () => transport.onclose?.();
-      inner.onerror = (error) => transport.onerror?.(error);
-      inner.onmessage = (message, extra) => transport.onmessage?.(message, extra);
-      return inner.start();
-    },
-    send: (message, options) => inner.send(message, options),
-    close: () => inner.close(),
-    setProtocolVersion: (version) => inner.setProtocolVersion?.(version),
-  };
-  return transport;
-}
+});
 
 function toolText(result: Awaited<ReturnType<Client["callTool"]>>): string {
   const content = Array.isArray(result.content) ? result.content : [];
@@ -234,33 +127,19 @@ const address = fakeGoogle.address();
 assert.ok(address && typeof address === "object");
 const fakeBase = `http://127.0.0.1:${address.port}`;
 
-const realFetch = globalThis.fetch;
-globalThis.fetch = Object.assign(
-  async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    if (!GOOGLE_HOSTS.has(url.hostname)) return realFetch(input, init);
-    const moved = new URL(`${url.pathname}${url.search}`, fakeBase);
-    return realFetch(input instanceof Request ? new Request(moved, input) : moved, init);
-  },
-  { preconnect: realFetch.preconnect },
+const restoreFetch = redirectFetch((url) =>
+  GOOGLE_HOSTS.has(url.hostname) ? new URL(`${url.pathname}${url.search}`, fakeBase) : null,
 );
 
 const folder = await mkdtemp(join(tmpdir(), "openbot-mcp-google-usage-"));
 const database = new OpenBotDatabase(folder);
-const steps: Step[] = [];
+const steps: EvidenceStep[] = [];
 const failures: string[] = [];
+const step = makeEvidenceStep(steps, failures);
 const clients: Client[] = [];
 let gateway: McpGateway | undefined;
 const E2E_AGENT_ID = "agent-google-apps-e2e";
 const appsStops: Array<[string, GoogleAppsStopEvent]> = [];
-
-async function step(name: string, run: () => Promise<string>) {
-  try {
-    steps.push({ name, evidence: await run() });
-  } catch (error) {
-    failures.push(`${name}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
-  }
-}
 
 try {
   await runCauseEffect(database.initialize());
@@ -281,13 +160,14 @@ try {
     },
   });
   gateway = opened;
-  store.save(httpRow("Gmail shared", SHARED_ROW));
-  store.save(httpRow("Gmail own", OWN_ROW));
-  store.save(httpRow("Gmail refund", REFUND_ROW));
-  store.save(httpRow("Gmail dropped", DROPPED_ROW));
-  store.save(httpRow("Gmail failed", FAILED_ROW));
-  store.save(httpRow("Google Calendar", CALENDAR_ROW));
-  store.save({ ...httpRow("Gmail header", HEADER_ROW), headers: [{ key: "Authorization", value: "Bearer own-e2e" }] });
+  store.save(mcpServerConfig({ name: "Gmail shared", url: SHARED_ROW }));
+  store.save(mcpServerConfig({ name: "Gmail own", url: OWN_ROW }));
+  store.save(mcpServerConfig({ name: "Gmail refund", url: REFUND_ROW }));
+  store.save(mcpServerConfig({ name: "Gmail dropped", url: DROPPED_ROW }));
+  store.save(mcpServerConfig({ name: "Gmail failed", url: FAILED_ROW }));
+  store.save(mcpServerConfig({ name: "Google Calendar", url: CALENDAR_ROW }));
+  const headers = [{ key: "Authorization", value: "Bearer own-e2e" }];
+  store.save(mcpServerConfig({ name: "Gmail header", url: HEADER_ROW, headers }));
   const row = (url: string) => {
     const found = store.list().find((candidate) => candidate.url === url);
     assert.ok(found, `the row for ${url} is saved`);
@@ -306,16 +186,7 @@ try {
     return "One permitted account, then no access. Only the permitted token was read.";
   });
   const connect = async (url: string, agentId: string | null = null) => {
-    const endpoint = await runCauseEffect(opened.endpoint(row(url), agentId));
-    assert.ok("proxied" in endpoint && endpoint.proxied, "the Google server goes through the sign-in proxy");
-    const client = new Client({ name: "provider-e2e", version: "1" }, { capabilities: {} });
-    await client.connect(
-      asTransport(
-        new StreamableHTTPClientTransport(new URL(endpoint.url), {
-          requestInit: { headers: { authorization: `Bearer ${endpoint.authorization}` } },
-        }),
-      ),
-    );
+    const client = await connectProxiedClient(opened, row(url), agentId);
     clients.push(client);
     return client;
   };
@@ -593,7 +464,7 @@ try {
   if (gateway) await runCauseEffect(gateway.close());
   database.close();
   fakeGoogle.close();
-  globalThis.fetch = realFetch;
+  restoreFetch();
   await rm(folder, { recursive: true, force: true });
   await mkdir(OUTPUT, { recursive: true });
   await writeFile(

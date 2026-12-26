@@ -48,8 +48,9 @@ function perFrame(total: number | null, before: number | null, seconds: number, 
   return ((total - before) * 1000) / (fps * seconds);
 }
 
-export function receiveRemoteDesktopStats(value: unknown, now = Date.now()): void {
+export function receiveRemoteDesktopStats(value: unknown): void {
   if (!open || !isDynamicRecord(value)) return;
+  const now = Date.now();
   const transport = value.transport;
   const fps = numberAt(transport, "webrtcFps");
   const decode = numberAt(transport, "webrtcTotalDecodeTimeMs");

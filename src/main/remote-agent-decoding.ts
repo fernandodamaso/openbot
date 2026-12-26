@@ -207,7 +207,8 @@ export function decodeRemoteAgentFolderChange(value: unknown): AgentFolderChange
 }
 
 export function decodeRemoteAgentExclusionChange(value: unknown): AgentExclusionChange {
-  if (!isDynamicRecord(value) || !isAgentExclusionChange(value)) throw new Error("Invalid remote agent folder change.");
+  if (!isDynamicRecord(value) || !isAgentExclusionChange(value))
+    throw new Error("Invalid remote agent exclusion change.");
   return value;
 }
 

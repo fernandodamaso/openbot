@@ -1,7 +1,9 @@
 import { execFile } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import type { Logger } from "@openbot/logging";
 import type { Browser, CDPSession, Page } from "playwright-core";
+import { devBrowserPages } from "./cdp-client";
 import {
   type ChromiumProcessType,
   type CpuReport,
@@ -10,6 +12,7 @@ import {
   PROCESS_TABLE_PS_ARGS,
   type ProcessSnapshot,
   parseProcessTable,
+  round,
   snapshotProcesses,
   summarize,
 } from "./cpu-sampling";
@@ -144,13 +147,9 @@ async function closePageProbes(probes: PageProbe[], wallMs: number): Promise<Pag
   return measured;
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 export async function profileCpu(options: CpuProfileOptions): Promise<CpuProfile> {
   const { browser, rootPid, durationMs, intervalMs, label, logger } = options;
-  const pages = browser.contexts().flatMap((context) => context.pages());
+  const pages = devBrowserPages(browser);
   const probes = await openPageProbes(pages, logger);
   const browserSession = await browser.newBrowserCDPSession();
   const cdpSamples: CpuSample[] = [];
@@ -204,10 +203,6 @@ export async function profileCpu(options: CpuProfileOptions): Promise<CpuProfile
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function round(value: number): number {
-  return Math.round(value * 10) / 10;
 }
 
 export interface CpuComparison {

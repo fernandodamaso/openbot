@@ -13,6 +13,7 @@ export const messages = {
   "account.usage.refreshTitle": "사용량 새로 고침",
   "account.usage.poolOn": "풀 사용",
   "account.usage.poolOff": "풀 사용 안 함",
+  "account.usage.sameAccount": "{name}과(와) 같은 계정",
   "account.usage.session": "세션",
   "account.usage.windowLeft": "{window} 잔여량",
   "account.usage.resetsIn": "초기화까지",

@@ -92,6 +92,7 @@ export const messages = {
   "conversation.threads.waitingCount": "Attendent votre réponse : {count}",
   "conversation.threads.allUnread": "Tous les fils, nouvelles réponses",
   "conversation.threads.notShownCount": { one: "{count} fil", other: "{count} fils" },
+  "conversation.threads.hiddenStatus": "{title} : {status}",
   "conversation.threads.open": "Fils ouverts",
   "conversation.threads.current": "Fil : {title}",
   "conversation.threads.actions": "Actions du fil",
@@ -143,7 +144,7 @@ export const messages = {
   "conversation.threads.error.delete": "Impossible de supprimer le fil.",
   "conversation.threads.state.queued": "En attente",
   "conversation.threads.state.failed": "Échouée",
-  "conversation.threads.hold.agentRestarting": "En attente du redémarrage de l’agent.",
+  "conversation.threads.hold.agentRestarting": "En attente. L’agent redémarre tout seul à la fin des tâches en cours.",
   "conversation.threads.hold.usageLimit":
     "En attente de la réinitialisation de la limite d’utilisation du fournisseur.",
   "conversation.threads.hold.serverBusy":
@@ -257,8 +258,6 @@ export const messages = {
   "conversation.tasks.panel.resize": "Redimensionner le panneau du fil",
   "conversation.tasks.section.needsYou": "À traiter",
   "conversation.tasks.section.waiting": "En attente",
-  "conversation.tasks.section.unread": "Non lus",
-  "conversation.tasks.section.read": "Lus",
   "conversation.tasks.section.working": "En cours",
   "conversation.tasks.showAll": { one: "Tout afficher ({count})", other: "Tout afficher ({count})" },
   "conversation.tasks.showLess": "Afficher moins",

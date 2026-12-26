@@ -514,7 +514,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .speaking-bar {
+  .speaking-bar,
+  .covered-voice-recording {
     animation: none;
   }
 

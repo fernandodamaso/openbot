@@ -1,4 +1,4 @@
-import { fileReferenceName, isFileReference } from "@openbot/brand/file-reference";
+import { fileReferenceName, fileReferenceTone, isFileReference } from "@openbot/brand/file-reference";
 import { attachmentReferenceAt } from "@openbot/contracts/attachment-references";
 import { nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
 import { type ChatLink, parseChatLinkUrl } from "@openbot/contracts/chat-links";
@@ -29,7 +29,7 @@ import { blockDirectionOverride, textDirection } from "../../content-direction";
 import type { ComposerAgent } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { AttachmentReferenceVisual, attachmentReferenceTone } from "./AttachmentReference";
+import { AttachmentReferenceVisual } from "./AttachmentReference";
 import { CodeBlock, type MessageCodeBlock } from "./CodeBlock";
 import { CodePreview } from "./CodePreview";
 import { ComparisonTable } from "./ComparisonTable";
@@ -347,26 +347,13 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
 }
 
 export function MarkdownInlineText(
-  props: Omit<MarkdownMessageTextProps, "showCitationFooter" | "streaming" | "streamingTailAfter" | "math">,
+  props: Pick<MarkdownMessageTextProps, "body" | "agents" | "onSelectAgent" | "onOpenLink">,
 ) {
   const tokens = createMemo(() => lexInlineTokens(props.body));
   const contentProps = (): MarkdownContentProps => ({
-    imagesAsLinks: props.imagesAsLinks,
-    onOpenImage: props.onOpenImage,
     agents: props.agents,
-    skills: props.skills,
-    attachments: props.attachments,
-    citations: props.citations,
     onSelectAgent: props.onSelectAgent,
     onOpenLink: props.onOpenLink,
-    onOpenAttachment: props.onOpenAttachment,
-    onOpenSharedFile: props.onOpenSharedFile,
-    onOpenWorkspaceFile: props.onOpenWorkspaceFile,
-    onOpenQuote: props.onOpenQuote,
-    onOpenTag: props.onOpenTag,
-    linkFavicons: props.linkFavicons,
-    remoteContent: props.remoteContent,
-    mailLinks: props.mailLinks,
     fileDirectory: messageFileDirectory(tokens()),
   });
   return <MarkdownInline tokens={tokens()} content={contentProps()} />;
@@ -1454,9 +1441,13 @@ function LocalFileLink(props: {
       variant="ghost"
       type="button"
       class="message-file-reference"
+<<<<<<< HEAD
       data-file-tone={attachmentReferenceTone(name)}
       data-file-path={props.path}
       data-file-kind={props.kind}
+=======
+      data-file-tone={fileReferenceTone(name)}
+>>>>>>> v0.96.6
       aria-label={label()}
       title={props.path}
       data-cuelume-tap="open"
@@ -1551,7 +1542,7 @@ function updateOpenHtmlElements(elements: string[], raw: string): void {
   }
 }
 
-function normalizeEscapedLocalFileLinkCandidate(value: string, maskedValue = value): string {
+function normalizeEscapedLocalFileLinkCandidate(value: string, maskedValue: string): string {
   const pattern = /(?<!!)(\[[^\]\r\n]+\])\\\(<([^<>\r\n]+)>(\\?\))/gu;
   let result = "";
   let cursor = 0;

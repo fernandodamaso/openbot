@@ -1,5 +1,9 @@
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
+<<<<<<< HEAD
 import { Button, Check, Copy } from "@openbot/ui";
+=======
+import { Button, Check, Copy, LabelTooltip, LabelTooltipTrigger, toast, WrapText } from "@openbot/ui";
+>>>>>>> v0.96.6
 import type { JSX } from "@solidjs/web";
 import { type ShjBuiltinLanguage, type ShjToken, tokenize } from "@speed-highlight/core";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
@@ -252,6 +256,7 @@ export function CodeBlock(props: {
       copiedTimer = setTimeout(() => setCopied(false), 1_500);
     } catch {
       setCopied(false);
+      toast.error(t("app.clipboard.copyFailed"));
     }
   };
 

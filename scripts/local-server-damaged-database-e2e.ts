@@ -3,18 +3,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { OpenBotDesktopApi, ServerSummary } from "@openbot/contracts/ipc";
+import type { ServerSummary } from "@openbot/contracts/ipc";
 import { en } from "@openbot/i18n";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { Page } from "playwright-core";
-import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
-import { readDevInstanceRecords } from "./dev-automation/instance-registry";
-
-declare global {
-  interface Window {
-    openbot: OpenBotDesktopApi;
-  }
-}
+import { connectChannelE2e } from "./channel-e2e-support";
+import { type E2eStep, makeStep } from "./e2e-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/local-server-damaged-database-e2e");
 const NAME = "E2E damaged database";
@@ -23,14 +17,7 @@ const STOPPED_API_URL = "http://127.0.0.1:0";
 const RESTART_OBSERVATION_MS = 20_000;
 const DAMAGED_TEXT = en["error.remote.localServerDatabaseDamaged"];
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; steps: Step[]; unverified: string[] } = {
+const report: { passed: boolean; steps: E2eStep[]; unverified: string[] } = {
   passed: false,
   steps: [],
   unverified: [
@@ -38,17 +25,7 @@ const report: { passed: boolean; steps: Step[]; unverified: string[] } = {
   ],
 };
 
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  try {
-    const value = await run();
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
-}
+const step = makeStep(report.steps);
 
 interface ProcessLine {
   pid: number;
@@ -146,24 +123,8 @@ async function stopUncleanly(pid: number, userData: string): Promise<void> {
   if (!existsSync(wal)) writeFileSync(wal, "");
 }
 
-const instances = readDevInstanceRecords().filter(
-  (record) => record.service === "app" && resolve(record.projectRoot) === resolve(process.cwd()),
-);
-assert.equal(instances.length, 1, "Start one dev app for this worktree first.");
-const instance = instances[0];
-assert.ok(instance);
-assertMutationAllowed({
-  command: "local-server-damaged-database-e2e",
-  allowMutations: process.argv.includes("--allow-mutations"),
-  instanceNamed: true,
-  target: instance.instanceId,
-});
 const logger = createOpenBotLogger("local-server-damaged-database-e2e");
-const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
-  expectedRendererPort: instance.rendererPort,
-  ownerPid: instance.pid,
-});
-const page = session.page;
+const { page, close } = await connectChannelE2e("local-server-damaged-database-e2e");
 mkdirSync(OUT, { recursive: true });
 
 let createdId: string | null = null;
@@ -247,6 +208,6 @@ try {
   if (local) await page.evaluate((id) => window.openbot.servers.select(id), local.id).catch(() => undefined);
   if (createdId) await page.evaluate((id) => window.openbot.localServers.delete(id), createdId).catch(() => undefined);
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  await session.close();
+  await close();
 }
 logger.info(`Checked a server on this computer with a damaged database. Wrote ${resolve(OUT, "report.json")}.`);

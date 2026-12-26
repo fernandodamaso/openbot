@@ -1,29 +1,25 @@
 import { z } from "zod";
 
-type ServerOrderStorage = Pick<Storage, "getItem" | "setItem">;
-
 const serverOrderSchema = z.array(z.string().trim().min(1));
 
 function serverOrderKey(accountId: string): string {
   return `openbot.web.server-order:${accountId}`;
 }
 
-export function readWebServerOrder(accountId: string, storage: ServerOrderStorage = window.localStorage): string[] {
+export function readWebServerOrder(accountId: string): string[] {
   try {
-    const parsed = serverOrderSchema.safeParse(JSON.parse(storage.getItem(serverOrderKey(accountId)) ?? "[]"));
+    const parsed = serverOrderSchema.safeParse(
+      JSON.parse(window.localStorage.getItem(serverOrderKey(accountId)) ?? "[]"),
+    );
     return parsed.success ? parsed.data : [];
   } catch {
     return [];
   }
 }
 
-export function writeWebServerOrder(
-  accountId: string,
-  hostIds: readonly string[],
-  storage: ServerOrderStorage = window.localStorage,
-): void {
+export function writeWebServerOrder(accountId: string, hostIds: readonly string[]): void {
   try {
-    storage.setItem(serverOrderKey(accountId), JSON.stringify(hostIds));
+    window.localStorage.setItem(serverOrderKey(accountId), JSON.stringify(hostIds));
   } catch {}
 }
 

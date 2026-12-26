@@ -65,7 +65,10 @@ export async function routeRoutinesOnce(
         requireOnce(input.schedule);
         return json(201, { routine: agents.createRoutine(input, cards ? undefined : { legacyChat: true }) });
       }
-      const input = parseUpdateRoutine({ ...fieldsOf(body), agentId, routineId: owner.routineId });
+      const input = {
+        ...parseUpdateRoutine({ ...fieldsOf(body), agentId, routineId: owner.routineId }),
+        ...timezoneOf(body),
+      };
       const routine = agents.updateRoutine(input, !cards && input.runIn === "chat" ? { legacyChat: true } : undefined);
       if (cards || input.runIn !== undefined) return json(200, { routine });
       const runIn = agents.mainChatRoutineIds(agentId).has(routine.id) ? "chat" : "thread";
@@ -83,9 +86,10 @@ export async function routeRoutinesOnce(
       return json(201, { routine: agents.createChannelRoutine(input) });
     }
     return json(200, {
-      routine: agents.updateChannelRoutine(
-        parseUpdateChannelRoutine({ ...fieldsOf(body), channelId, routineId: owner.routineId }),
-      ),
+      routine: agents.updateChannelRoutine({
+        ...parseUpdateChannelRoutine({ ...fieldsOf(body), channelId, routineId: owner.routineId }),
+        ...timezoneOf(body),
+      }),
     });
   } catch (error) {
     if (error instanceof RoutineInputError) throw new HttpError(400, error.message);
@@ -102,6 +106,10 @@ function ownerOf(body: DynamicRecord): { kind: "agent" | "channel"; id: string; 
 
 function fieldsOf(body: DynamicRecord): DynamicRecord {
   return Object.fromEntries(Object.entries(body).filter(([key]) => key !== "owner" && key !== "id"));
+}
+
+function timezoneOf({ timezone }: DynamicRecord): { timezone?: string } {
+  return isString(timezone) ? { timezone } : {};
 }
 
 function isReleased(routine: { trigger: { schedule: unknown } }): boolean {

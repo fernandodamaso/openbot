@@ -1,4 +1,4 @@
-import type { SkillCategory } from "@openbot/contracts/ipc";
+import type { ConnectorId, SkillCategory } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import type { JSX } from "@solidjs/web";
 import {
@@ -11,7 +11,6 @@ import {
   TelegramTile,
   WhatsAppTile,
 } from "../settings/brand-marks";
-import type { ConnectorId } from "./connectors";
 
 export interface ConnectorListing {
   title: AppTextKey;

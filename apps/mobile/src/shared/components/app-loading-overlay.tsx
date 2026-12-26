@@ -2,7 +2,6 @@ import { useIsFocused, usePathname } from "expo-router";
 import {
   createContext,
   type PropsWithChildren,
-  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -22,14 +21,13 @@ interface AppLoadingOverlayContextValue {
 const AppLoadingOverlayContext = createContext<AppLoadingOverlayContextValue | null>(null);
 
 export function AppLoadingOverlayProvider({ children }: PropsWithChildren) {
-  const [label, setLabel] = useState<string | null>(null);
-  const setLoadingLabel = useCallback((next: string | null) => setLabel(next), []);
+  const [label, setLoadingLabel] = useState<string | null>(null);
   const present = label !== null;
   useBloubStageRequest(
     label !== null ? { shape: { kind: "cover" }, mood: "think", caption: { text: label }, loader: true } : null,
     BLOUB_PRIORITY.loader,
   );
-  const value = useMemo(() => ({ setLoadingLabel, isLoaderPresent: present }), [present, setLoadingLabel]);
+  const value = useMemo(() => ({ setLoadingLabel, isLoaderPresent: present }), [present]);
 
   useEffect(() => {
     if (!present) return;

@@ -2814,13 +2814,6 @@ textarea {
   overflow-y: auto;
 }
 
-@keyframes agent-context-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(-3px);
-  }
-}
-
 .agent-avatar {
   display: grid;
   width: 32px;
@@ -2840,7 +2833,7 @@ textarea {
   width: 128%;
   height: 128%;
   overflow: visible;
-  translate: var(--agent-avatar-optical-offset-x, 0) var(--agent-avatar-optical-offset, 0);
+  translate: 0 var(--agent-avatar-optical-offset, 0);
   pointer-events: none;
 }
 
@@ -3623,4 +3616,23 @@ textarea {
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   line-height: var(--openbot-leading-sm);
+}
+
+.late-page-failed {
+  height: 100%;
+  color: var(--openbot-text-primary);
+  pointer-events: auto;
+}
+
+.late-page-failed-hint {
+  max-width: 360px;
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.late-page-failed-actions {
+  display: flex;
+  gap: var(--openbot-space-2);
+  margin-block-start: var(--openbot-space-2);
 }

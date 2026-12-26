@@ -1,11 +1,9 @@
 import type { FollowUpPreferences } from "@openbot/contracts/follow-up-preferences";
 import type { AvatarColor } from "@openbot/contracts/ipc";
-import type { AccountSession } from "@openbot/contracts/mobile-connect";
 import { isDynamicRecord, isFunction } from "@openbot/contracts/runtime-values";
 import type { Effect } from "effect";
 import type { AccountLive } from "./account-live-object";
 import type { ApnsProviderToken } from "./apns-provider-token-object";
-import type { AuthStoreError } from "./d1-auth-repository";
 import type { EmailDeliveryError } from "./email-delivery";
 import type { HostCopySink } from "./host-copy-sink-object";
 import { hostD1Main } from "./host-d1";
@@ -28,7 +26,6 @@ export interface WorkerBindings {
   APPS_D1_MODE?: string;
   APPS_D1_COMPARE_SAMPLE?: string;
   APPS_D1_BACKFILL_ROWS?: string;
-  APPS_D1_REPLICA_READS?: string;
   HOST_DB?: D1Database;
   HOST_D1_MODE?: string;
   HOST_D1_COMPARE_SAMPLE?: string;
@@ -78,7 +75,6 @@ export interface WorkerBindings {
   SKILLS_ADMIN_TOKEN?: string;
   MEDIA_GATEWAY?: Fetcher;
   NEAR_INTENTS_PARTNER_KEY?: string;
-  NEAR_INTENTS_AGENT_API_URL?: string;
   SITE_OPERATIONS_ADMIN_TOKEN?: string;
   SERVER_CLAIMS_ADMIN_TOKEN?: string;
   CF_ACCESS_TEAM_DOMAIN?: string;
@@ -143,7 +139,6 @@ export interface WorkerBindings {
   TRUTH_LOCAL_CACHE?: string;
   TRUTH_LOCAL_CACHE_TTL_S?: string;
   SIGNAL_ROUTE_CACHE?: string;
-  SIGNAL_ROUTE_CACHE_TTL_S?: string;
   SERVER_WALLET_CACHE?: string;
   TOKEN_OWNER_READS?: string;
   CATALOG_CACHE?: string;
@@ -165,7 +160,6 @@ export interface WorkerBindings {
   DISCORD_CLIENT_ID?: string;
   DISCORD_CLIENT_SECRET?: string;
   DISCORD_STATE_SECRET?: string;
-  DISCORD_DEV_PUBLIC_ORIGIN?: string;
   TELEGRAM_BOT_ID?: string;
   TELEGRAM_BOT_USERNAME?: string;
   STRIPE_SECRET_KEY?: string;
@@ -346,169 +340,3 @@ export interface EmailChallengeRecord {
 }
 
 export type SessionReads = "replica" | "primary" | "fresh" | "strict";
-
-export interface AuthRepository {
-  listAccountSessions(
-    userId: string,
-    currentToken: string,
-    now: number,
-  ): Effect.Effect<AccountSession[], AuthStoreError>;
-  isPoolServerSession(userId: string, sessionId: string): Effect.Effect<boolean, AuthStoreError>;
-  revokeAccountSession(userId: string, sessionId: string, now: number): Effect.Effect<boolean, AuthStoreError>;
-  latestEmailChallengeAt(email: string): Effect.Effect<number | null, AuthStoreError>;
-  findEmailChallenge(idHash: string): Effect.Effect<EmailChallengeRecord | null, AuthStoreError>;
-  createEmailChallenge(input: {
-    idHash: string;
-    email: string;
-    codeHash: string;
-    sourceIpHash: string;
-    createdAt: number;
-    expiresAt: number;
-    maxAttempts: number;
-  }): Effect.Effect<boolean, AuthStoreError>;
-  completeEmailChallengeDelivery(
-    idHash: string,
-    state: "sent" | "failed",
-    now: number,
-  ): Effect.Effect<void, AuthStoreError>;
-  verifyEmailChallenge(input: {
-    idHash: string;
-    codeHash: string;
-    now: number;
-    session: { id: string; token: string; expiresAt: number };
-    device?: MobileAuthDeviceIdentity;
-  }): Effect.Effect<EmailVerificationResult, AuthStoreError>;
-  incrementRateLimit(
-    keyHash: string,
-    windowStart: number,
-    limit: number,
-  ): Effect.Effect<{ allowed: boolean; count: number; windowStart: number }, AuthStoreError>;
-  authenticate(sessionToken: string, now: number, reads?: SessionReads): Effect.Effect<AuthUser | null, AuthStoreError>;
-  authenticateDesktopSession(
-    sessionToken: string,
-    now: number,
-    reads?: SessionReads,
-  ): Effect.Effect<AuthUser | null, AuthStoreError>;
-  authenticateSessionId(
-    sessionId: string,
-    userId: string,
-    now: number,
-    reads?: SessionReads,
-  ): Effect.Effect<AuthUser | null, AuthStoreError>;
-  sessionForId(
-    sessionId: string,
-    userId: string,
-    now: number,
-    reads?: SessionReads,
-  ): Effect.Effect<{ user: AuthUser; authSessionHash: string } | null, AuthStoreError>;
-  sessionForToken(
-    sessionToken: string,
-    now: number,
-  ): Effect.Effect<{ sessionId: string; user: AuthUser; expiresAt: number } | null, AuthStoreError>;
-  revokeSession(sessionToken: string, now: number): Effect.Effect<void, AuthStoreError>;
-  forgetSessionToken(sessionToken: string, now: number): Effect.Effect<void, AuthStoreError>;
-  revokeMobileSession(sessionToken: string, now: number): Effect.Effect<boolean, AuthStoreError>;
-  updateUserName(userId: string, name: string, now: number): Effect.Effect<AuthUser, AuthStoreError>;
-  updateUserAnalytics(
-    userId: string,
-    enabled: boolean,
-    answeredAt: number,
-    now: number,
-  ): Effect.Effect<AuthUser, AuthStoreError>;
-  readUserAnalytics(
-    userId: string,
-    reads?: "primary" | "replica",
-  ): Effect.Effect<AnalyticsSetting | null, AuthStoreError>;
-  recordUserAnalyticsRegion(userId: string, onByDefault: boolean): Effect.Effect<void, AuthStoreError>;
-  updateUserChatColor(
-    userId: string,
-    chatColor: AvatarColor | null,
-    now: number,
-  ): Effect.Effect<AuthUser, AuthStoreError>;
-  updateUserFollowUpPreferences(
-    userId: string,
-    preferences: FollowUpPreferences,
-    now: number,
-  ): Effect.Effect<AuthUser | null, AuthStoreError>;
-  updateUserAvatar(
-    userId: string,
-    avatarUrl: string | null,
-    expectedAvatarUrl: string | null,
-    now: number,
-  ): Effect.Effect<AuthUser | null, AuthStoreError>;
-  createTeamAuthTicket(input: {
-    ticketHash: string;
-    userId: string;
-    serverId: string;
-    createdAt: number;
-    expiresAt: number;
-  }): Effect.Effect<void, AuthStoreError>;
-  replaceMobileAuthTicket(input: {
-    host?: import("@openbot/contracts/mobile-connect").MobileConnectHostBinding | undefined;
-    ticketHash: string;
-    userId: string;
-    serverId: string;
-    createdAt: number;
-    expiresAt: number;
-  }): Effect.Effect<void, AuthStoreError>;
-  cancelMobileAuthTickets(input: {
-    userId: string;
-    serverId: string;
-    hostId: string;
-    now: number;
-  }): Effect.Effect<void, AuthStoreError>;
-  redeemTeamAuthTicket(input: {
-    ticketHash: string;
-    serverId: string;
-    now: number;
-  }): Effect.Effect<AuthUser | null, AuthStoreError>;
-  redeemMobileAuthTicket(input: {
-    ticketHash: string;
-    serverId: string;
-    now: number;
-    session: { id: string; token: string; expiresAt: number };
-    device: MobileAuthDeviceIdentity;
-  }): Effect.Effect<MobileAuthSessionResult | null, AuthStoreError>;
-  replaceMobileConnectLink(input: {
-    linkHash: string;
-    desktopSessionToken: string;
-    userId: string;
-    host: import("@openbot/contracts/mobile-connect").MobileConnectHostBinding;
-    createdAt: number;
-  }): Effect.Effect<boolean, AuthStoreError>;
-  revokeMobileConnectLink(input: { userId: string; hostId: string; now: number }): Effect.Effect<void, AuthStoreError>;
-  redeemMobileConnectLink(input: {
-    linkHash: string;
-    now: number;
-    session: { id: string; token: string; expiresAt: number };
-    device: MobileAuthDeviceIdentity;
-  }): Effect.Effect<MobileAuthSessionResult | null, AuthStoreError>;
-  authenticateMobileSession(
-    sessionToken: string,
-    now: number,
-    reads?: SessionReads,
-  ): Effect.Effect<AuthUser | null, AuthStoreError>;
-  listMobileAuthDevices(
-    userId: string,
-    now: number,
-    hostId: string | null,
-  ): Effect.Effect<MobileAuthDevice[], AuthStoreError>;
-  revokeMobileAuthDevice(userId: string, sessionId: string, now: number): Effect.Effect<boolean, AuthStoreError>;
-  createServerClaim(input: {
-    claimHash: string;
-    email: string;
-    createdAt: number;
-    expiresAt: number;
-  }): Effect.Effect<void, AuthStoreError>;
-  createServerClaimForUser(input: {
-    claimHash: string;
-    userId: string;
-    createdAt: number;
-    expiresAt: number;
-  }): Effect.Effect<void, AuthStoreError>;
-  redeemServerClaim(input: {
-    claimHash: string;
-    now: number;
-    session: { id: string; token: string; expiresAt: number };
-  }): Effect.Effect<{ sessionToken: string; user: AuthUser } | null, AuthStoreError>;
-}

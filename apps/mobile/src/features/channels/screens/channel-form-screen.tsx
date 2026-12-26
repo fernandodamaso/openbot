@@ -42,7 +42,7 @@ import { haptics } from "@/shared/lib/haptics";
 import { useSaveFailure } from "@/shared/lib/save-failure";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
-import { BookBookmark, CalendarClock, Crown, Pencil, Trash2, Users } from "@/shared/ui/icons";
+import { BookBookmark, CalendarClock, Crown, Pencil, Trash2, UsersRound } from "@/shared/ui/icons";
 import { useChannelAgentPicker } from "../model/channel-agent-picker";
 import { toggleChannelMember } from "../model/channel-draft";
 import type { MobileChannelStore } from "../model/channel-store";
@@ -352,7 +352,7 @@ function ChannelForm({
       ) : null}
       <SettingsSection>
         <SettingsRow
-          leading={<RowIcon icon={Users} />}
+          leading={<RowIcon icon={UsersRound} />}
           value={String(draft.members.length)}
           disabled={disabled}
           onPress={() => {

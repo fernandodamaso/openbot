@@ -112,11 +112,7 @@ export function MarketplaceListingScreen() {
     body = <SkillPage serverId={serverId} listing={skillListing(apiUrl, skill.data)} detail={skill.data} />;
 
   return (
-    <SheetScrollView
-      className="bg-sheet"
-      contentContainerClassName="gap-6 px-5 pb-safe-offset-5 pt-5"
-      contentInsetAdjustmentBehavior="automatic"
-    >
+    <SheetScrollView className="bg-sheet" contentContainerClassName="gap-6 px-5 pb-safe-offset-5 pt-5">
       <Stack.Screen options={{ title: name ?? "" }} />
       <SheetCloseAction disabled={busy} onPress={close} />
       {body}

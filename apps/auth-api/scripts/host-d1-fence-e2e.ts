@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Effect, Exit, Schema } from "effect";
@@ -7,38 +5,16 @@ import { pruneExpiredAuthData } from "../src/server/auth-data-retention";
 import { tickD1Split } from "../src/server/d1-split-copy";
 import { d1SplitBlockingRows } from "../src/server/d1-split-tables";
 import { HOST_D1, HOST_D1_TABLES } from "../src/server/host-d1-tables";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { migrate, migrated } from "./migrated-databases";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
-const MAIN_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const HOST_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations-hosts");
 const OUT = join(ROOT, ".openbot-build", "host-d1-fence");
 const NOW = Date.UTC(2026, 11, 18, 12, 0, 0);
 const DAY_MS = 24 * 60 * 60_000;
 
-interface Check {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-}
-
-const checks: Check[] = [];
-
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-  console.log(`${passed ? "PASS" : "FAIL"} ${name}`);
-  if (!passed && detail !== undefined) console.error(JSON.stringify(detail, null, 2));
-}
-
-function migratedDatabase(directory: string, foreignKeys: boolean): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec(`PRAGMA foreign_keys = ${foreignKeys ? "ON" : "OFF"};`);
-  for (const file of readdirSync(directory).sort()) {
-    if (!file.endsWith(".sql")) continue;
-    database.exec(readFileSync(join(directory, file), "utf8"));
-  }
-  return database;
-}
+const { checks, check } = createChecks();
 
 const NameRows = Schema.Array(Schema.Struct({ name: Schema.String }));
 const ReverseRows = Schema.Array(Schema.Struct({ table_name: Schema.String, row_key: Schema.String }));
@@ -164,8 +140,10 @@ function seedBaseRows(main: DatabaseSync) {
     .run(NOW - DAY_MS);
 }
 
-const main = migratedDatabase(MAIN_MIGRATIONS, true);
-const host = migratedDatabase(HOST_MIGRATIONS, false);
+const main = migrated("migrations");
+const host = new DatabaseSync(":memory:");
+host.exec("PRAGMA foreign_keys = OFF");
+migrate(host, "migrations-hosts");
 
 const mainTriggers = triggersOf(main);
 const hostTriggers = triggersOf(host);
@@ -583,12 +561,4 @@ check(
   },
 );
 
-await mkdir(OUT, { recursive: true });
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks }, null, 2)}\n`);
-console.log(`Report: ${join(OUT, "report.json")}`);
-
-const failed = checks.filter((item) => !item.passed);
-if (failed.length > 0) {
-  console.error(`${failed.length} check(s) failed.`);
-  process.exit(1);
-}
+if (!(await reportChecks(OUT, checks))) process.exit(1);

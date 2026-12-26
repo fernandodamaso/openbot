@@ -1,4 +1,3 @@
-import { hostBrowsingMemory } from "@openbot/contracts/ipc";
 import {
   BROWSING_MEMORY_CAPABILITY,
   BROWSING_MEMORY_ROUTES,
@@ -25,7 +24,7 @@ export async function routeBrowsingMemory(
     throw new HttpError(400, sourceText("error.team.browsingMemoryUnsupported"));
   requireAdmin(member);
   const body = await readJson(request);
-  if (url.pathname === BROWSING_MEMORY_ROUTES.settings) return json(200, hostBrowsingMemory(setting.get()));
+  if (url.pathname === BROWSING_MEMORY_ROUTES.settings) return json(200, setting.get());
   if (typeof body.enabled !== "boolean") throw new HttpError(400, "Browsing memory setting is required.");
-  return json(200, hostBrowsingMemory(await runCauseEffect(setting.set({ enabled: body.enabled }))));
+  return json(200, await runCauseEffect(setting.set({ enabled: body.enabled })));
 }

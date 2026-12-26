@@ -244,6 +244,9 @@ this change deletes the agent with the last number, and the dialog says so.
   later, the answer is a new message. ✅ (done), ❌ (failed) or 🫡 (stopped) on your message shows the end.
 - An answer or a post that mentions a person as `@<user ID>` (the phone number) pings that person. An
   edit pings nobody, so an answer with a mention is a new message, and "Working on it…" is deleted.
+  In a group, OpenBot finds the person in the member list, also when a Brazilian or Mexican number is
+  written in its other form. A tag that does not match exactly one member is plain text and pings nobody. The
+  result of `messaging_post` names these tags, so the agent can tell you.
 - Personal WhatsApp has no buttons. An approval ends with "Reply 1 to approve or 2 to deny." Only the
   person who wrote the request can answer it. `stop` stops the request.
 - Short messages that one person sends within 1.5 seconds become one request.
@@ -329,11 +332,13 @@ reads that place in the user's own chat or in a routine, for example a routine t
 chat each morning. It reads only a place that the list shows. A turn that answers an external chat,
 or a teammate's turn on a request from it, cannot read a different place: a person there is not the
 OpenBot user. Slack can limit it to one read a minute; it
-then fails at once, and the agent can try again. Discord gives the text only of messages that
+then fails at once, and the agent can try again. When Slack stops the read of a long thread before its
+end, the result has a note that newer messages are missing. Discord gives the text only of messages that
 mention OpenBot, and of bot posts. Discord messages name their files. Telegram gives the messages
 that this computer saw in the last 90 days. A Telegram file has only its name until an agent asks for
 it: with `filesOf` and the ID of a message, the tool downloads the files of that message (up to 20 MB
-each) and gives their paths. The copies follow the same limits as the WhatsApp copies below. WhatsApp keeps the messages of the allowed chats for 90 days, also
+each) and gives their paths. It does not download a file that OpenBot sent: the `Files:` line in the text
+of that message names the files that Telegram accepted. The copies follow the same limits as the WhatsApp copies below. WhatsApp keeps the messages of the allowed chats for 90 days, also
 after a restart and also those that do not mention the number. It also keeps the messages that the
 user sends to an allowed chat from the phone or another linked device. Each WhatsApp message has a
 `direction`: `outgoing` when it is from the linked number (the user or OpenBot), `incoming` when it is

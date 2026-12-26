@@ -18,12 +18,12 @@ import { useAppActive } from "@/shared/lib/use-app-active";
 interface Playback {
   frames: PlushFrame[];
   index: number;
-  loopStart: number | null;
+  loop: boolean;
 }
 
 export function usePlushFrame(geometry: PlushGeometry, animate: boolean) {
   const still = useMemo(() => plushStillSequence(geometry), [geometry]);
-  const playback = useSharedValue<Playback>({ frames: still.frames, index: 0, loopStart: null });
+  const playback = useSharedValue<Playback>({ frames: still.frames, index: 0, loop: false });
   const cursor = useSharedValue(0);
   const elapsed = useSharedValue(0);
   const shown = useRef<{ geometry: PlushGeometry; sequence: PlushSequence; loop: boolean }>({
@@ -44,7 +44,7 @@ export function usePlushFrame(geometry: PlushGeometry, animate: boolean) {
       shownCount.set(shownCountOnJs.current);
       elapsed.set(0);
       cursor.set(start);
-      playback.set({ frames: sequence.frames, index: start, loopStart: loop ? 0 : null });
+      playback.set({ frames: sequence.frames, index: start, loop });
       setPlaying(sequence.frames.length > 1);
     },
     [cursor, elapsed, playback, shownCount],
@@ -60,21 +60,19 @@ export function usePlushFrame(geometry: PlushGeometry, animate: boolean) {
     if (isAndroid && drawerShown.get()) return;
     const current = playback.get();
     const last = current.frames.length - 1;
-    if (current.loopStart === null && current.index >= last) return;
+    if (!current.loop && current.index >= last) return;
     const accumulated = elapsed.get() + Math.min(timeSincePreviousFrame ?? 0, 64);
     const advance = Math.floor((accumulated * PLUSH_FPS) / 1000);
     elapsed.set(accumulated - (advance * 1000) / PLUSH_FPS);
     if (advance === 0) return;
-    let index = current.index + advance;
-    if (current.loopStart !== null && index > last) {
-      index = current.loopStart + ((index - current.loopStart) % (current.frames.length - current.loopStart));
-    } else if (current.loopStart === null) index = Math.min(index, last);
+    const next = current.index + advance;
+    const index = current.loop ? next % current.frames.length : Math.min(next, last);
     playback.modify((value) => {
       value.index = index;
       return value;
     });
     cursor.set(index);
-    if (current.loopStart === null && index >= last) scheduleOnRN(ended, shownCount.get());
+    if (!current.loop && index >= last) scheduleOnRN(ended, shownCount.get());
   }, false);
 
   const appActive = useAppActive();

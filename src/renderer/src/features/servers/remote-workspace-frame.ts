@@ -24,8 +24,6 @@ export interface RemoteWorkspaceFrame {
   unreadCounts: Record<string, number>;
 }
 
-type FrameStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
-
 const FRAME_KEY_PREFIX = "openbot:remote-frame:v1:";
 const RECENT_AGENTS = 4;
 const FRAME_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -73,13 +71,9 @@ function unreadCounts(counts: unknown): Record<string, number> {
   );
 }
 
-export function readRemoteWorkspaceFrame(
-  accountId: string,
-  serverId: string,
-  storage: FrameStorage = window.localStorage,
-): RemoteWorkspaceFrame | null {
+export function readRemoteWorkspaceFrame(accountId: string, serverId: string): RemoteWorkspaceFrame | null {
   try {
-    const raw = storage.getItem(frameKey(accountId, serverId));
+    const raw = window.localStorage.getItem(frameKey(accountId, serverId));
     return raw ? decodeFrame(JSON.parse(raw)) : null;
   } catch {
     return null;
@@ -90,9 +84,8 @@ export function saveRemoteWorkspaceFrame(
   accountId: string,
   serverId: string,
   update: Partial<Omit<RemoteWorkspaceFrame, "recentAgentIds">>,
-  storage: FrameStorage = window.localStorage,
 ): void {
-  const current = readRemoteWorkspaceFrame(accountId, serverId, storage);
+  const current = readRemoteWorkspaceFrame(accountId, serverId);
   const agents = update.agents ?? current?.agents ?? [];
   const recent = current?.recentAgentIds ?? [];
   const selected = update.selectedAgentId;
@@ -108,7 +101,7 @@ export function saveRemoteWorkspaceFrame(
     unreadCounts: unreadCounts(update.unreadCounts ?? current?.unreadCounts ?? {}),
   };
   try {
-    storage.setItem(frameKey(accountId, serverId), JSON.stringify(frame));
+    window.localStorage.setItem(frameKey(accountId, serverId), JSON.stringify(frame));
   } catch {}
 }
 
@@ -141,37 +134,29 @@ export function saveRemoteFrameUnreadCounts(
   saveRemoteWorkspaceFrame(accountId, serverId, { unreadCounts: { ...counts } });
 }
 
-function frameKeys(storage: FrameStorage, prefix: string): string[] {
+function frameKeys(prefix: string): string[] {
   const keys: string[] = [];
-  for (let index = 0; index < storage.length; index += 1) {
-    const key = storage.key(index);
+  for (let index = 0; index < window.localStorage.length; index += 1) {
+    const key = window.localStorage.key(index);
     if (key?.startsWith(prefix)) keys.push(key);
   }
   return keys;
 }
 
-export function deleteRemoteWorkspaceFrames(
-  accountId: string | null,
-  keepServerIds: readonly string[] = [],
-  storage: FrameStorage = window.localStorage,
-): void {
+export function deleteRemoteWorkspaceFrames(accountId: string | null, keepServerIds: readonly string[] = []): void {
   savedChannelRows.clear();
   savedUnreadCounts.clear();
   try {
     const prefix = accountId === null ? FRAME_KEY_PREFIX : `${FRAME_KEY_PREFIX}${encodeURIComponent(accountId)}:`;
     const kept = new Set(accountId === null ? [] : keepServerIds.map((serverId) => frameKey(accountId, serverId)));
-    for (const key of frameKeys(storage, prefix)) if (!kept.has(key)) storage.removeItem(key);
+    for (const key of frameKeys(prefix)) if (!kept.has(key)) window.localStorage.removeItem(key);
   } catch {}
 }
 
-export function deleteRemoteWorkspaceFrame(
-  accountId: string,
-  serverId: string,
-  storage: FrameStorage = window.localStorage,
-): void {
+export function deleteRemoteWorkspaceFrame(accountId: string, serverId: string): void {
   savedChannelRows.delete(frameKey(accountId, serverId));
   savedUnreadCounts.delete(frameKey(accountId, serverId));
   try {
-    storage.removeItem(frameKey(accountId, serverId));
+    window.localStorage.removeItem(frameKey(accountId, serverId));
   } catch {}
 }

@@ -15,6 +15,7 @@ import { type JSX, Portal } from "@solidjs/web";
 import { createSignal, createStore, For, onSettled, Show } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import type { MockOpenBotControls } from "../src/preview/mock-openbot";
+import { USAGE_RESETS_AT } from "./fixtures";
 import { openChat, PrototypeApp } from "./prototype-support";
 
 const meta = {
@@ -53,7 +54,6 @@ const QUEUE: QueueDelivery[] = [
   queued("send", 3, "Then send the plan to Sales Outbound."),
 ];
 
-const USAGE_RESETS_AT = Date.UTC(2026, 8, 21, 9, 0) / 1_000;
 const WAITS: OpenWaitItem[] = [
   {
     id: "wait-release",
@@ -176,7 +176,7 @@ function CaseCard(props: { name: Case; onClose: () => void }): JSX.Element {
     case "Usage limit":
       return <ComposerUsageLimitNotice provider="codex" resetsAt={USAGE_RESETS_AT} onDismiss={props.onClose} />;
     case "Compaction":
-      return <ComposerCompactionNotice startedAt={Date.now()} expectedMs={600_000} />;
+      return <ComposerCompactionNotice startedAt={Date.now()} status="running" expectedMs={600_000} />;
     case "Open waits":
       return <OpenWaits items={WAITS} onCancel={props.onClose} />;
   }

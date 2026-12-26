@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, realpath } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
@@ -16,7 +16,6 @@ import {
   type PromptContents,
   promptContents,
   type RequestUsage,
-  removeRun,
   startCodexAgent,
 } from "./codex-agent-harness";
 
@@ -220,7 +219,7 @@ try {
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
 } finally {
-  await removeRun(root);
+  await rm(root, { recursive: true, force: true });
 }
 
 process.stdout.write("\nMedians (input tokens):\n");

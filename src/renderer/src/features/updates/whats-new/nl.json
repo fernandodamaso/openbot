@@ -1,5 +1,36 @@
 [
   {
+    "version": "0.96.6",
+    "date": "2026-12-26",
+    "notices": ["Werk je aangesloten server bij naar 0.96.6 om de nieuwe serverfuncties en oplossingen te gebruiken."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Lokale scripts kunnen zien wat elke agent doet. De opdracht “openbot-cli list --json” laat zien of een agent klaar is, bezig is, in de wachtrij staat of op een persoon wacht."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Elke server krijgt nu 50.000 gratis Gmail-, Google Calendar- en Google Drive-aanroepen per maand. Eerder waren dat er 5.000.",
+          "De Computerweergave van een aangesloten server opent sneller. Dat helpt vooral bij een trage verbinding."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Een Claude-agent blijft na afloop niet meer op “Bezig” staan. Hij neemt je volgende berichten aan.",
+          "Niet-verzonden tekst komt terug na een crash of een geforceerd afsluiten. Alleen de laatste een of twee seconden kunnen verloren gaan.",
+          "Modellen die je hebt uitgezet, blijven uit wanneer het bestand met je keuzes beschadigd is. OpenBot gebruikt de keuzes van de laatste normale start.",
+          "Een wachtwoord dat je typt met “Opslaan in de kluis” aan, wordt ook opgeslagen wanneer OpenBot het formulier niet kan afronden.",
+          "De desktopapp maakt zelf weer verbinding met een aangesloten server wanneer die server niet meer antwoordt.",
+          "Agents van OpenRouter, DeepSeek en Inception blijven werken nadat OpenBot Pi heeft bijgewerkt."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.5",
     "date": "2026-12-25",
     "notices": ["Werk je aangesloten server bij naar 0.96.5 om de nieuwe serverfuncties en oplossingen te gebruiken."],

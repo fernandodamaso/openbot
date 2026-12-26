@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -10,6 +9,7 @@ import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
 import { getRecord, getString } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
+import { mcpServerConfig } from "./mcp-e2e-support";
 import { installFakeAgent, readJsonl, runTurn, stopClients, xorCipher } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-refused-mcp-servers-e2e");
@@ -23,19 +23,13 @@ const DYNAMIC_TOOLS = [
   },
 ];
 
-const USER_SERVER: McpServerConfig = {
+const USER_SERVER = mcpServerConfig({
   id: "user-server",
   name: "user_server",
   transport: "stdio",
-  enabled: true,
   command: "/bin/sh",
   args: ["-c", "sleep 120"],
-  env: [],
-  envPassthrough: [],
-  workingDirectory: "",
-  url: "",
-  headers: [],
-};
+});
 
 interface LogLine {
   event: "open" | "prompt";
@@ -229,10 +223,7 @@ try {
 
   const forgetful = await agentClient("refused", "false", "refusal", "lost");
   const [lost] = await phase(forgetful.log, (await readJsonl<LogLine>(forgetful.log)).length, async () => {
-    const failed = await openThread(forgetful.client, "thread/resume", { threadId, model }).then(
-      () => null,
-      (error: unknown) => String(error),
-    );
+    const failed = await startFailure(openThread(forgetful.client, "thread/resume", { threadId, model }));
     assert.ok(failed, "A session that the agent lost does not open again.");
     return { startError: failed };
   });
@@ -245,10 +236,7 @@ try {
 
   const unchanged = await agentClient("unchanged", "omit");
   const [control] = await phase(unchanged.log, 0, async () => {
-    const failed = await openThread(unchanged.client, "thread/start", { model: "unchanged/default" }).then(
-      () => null,
-      (error: unknown) => String(error),
-    );
+    const failed = await startFailure(openThread(unchanged.client, "thread/start", { model: "unchanged/default" }));
     assert.ok(failed, "An agent that does not say that it refuses HTTP servers keeps the error.");
     return { startError: failed };
   });
@@ -261,10 +249,7 @@ try {
 
   const otherError = await agentClient("other", "false", "other");
   const [other] = await phase(otherError.log, 0, async () => {
-    const failed = await openThread(otherError.client, "thread/start", { model: "other/default" }).then(
-      () => null,
-      (error: unknown) => String(error),
-    );
+    const failed = await startFailure(openThread(otherError.client, "thread/start", { model: "other/default" }));
     assert.ok(failed, "An error that does not name MCP servers stays an error.");
     return { startError: failed };
   });

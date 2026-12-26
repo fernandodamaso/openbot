@@ -3,7 +3,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import {
   TELEGRAM_FILE_BYTES_LIMIT,
   type TelegramCallMethod,
@@ -11,21 +10,18 @@ import {
   type TelegramCallResult,
 } from "@openbot/contracts/signal-protocol/telegram-route";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { AgentService } from "../src/backend/agent-service";
-import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
-import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
-import { MessagingThreads } from "../src/backend/messaging/messaging-threads";
+import type { MessagingThreads } from "../src/backend/messaging/messaging-threads";
 import {
   MessagingAdapterError,
   type MessagingIngress,
   TelegramCallError,
 } from "../src/backend/messaging/messaging-types";
 import { telegramDriver } from "../src/backend/messaging/telegram/telegram-driver";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { memoryCredentials, withMessaging } from "./messaging-e2e-support";
+import { unusedInCheck } from "./provider-fakes/host";
+import { record } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/messaging-telegram-upload-reasons-e2e");
 const REPORT = join(OUT, "report.json");
@@ -37,14 +33,7 @@ const BOT = "7000000001";
 const CHAT = "424242424";
 const TELEGRAM_DESCRIPTION = "Bad Request: wrong file identifier/HTTP URL specified";
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
+const report: { steps: E2eStep[]; passed: boolean; unverified: string[] } = {
   steps: [],
   passed: false,
   unverified: [
@@ -54,39 +43,7 @@ const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
   ],
 };
 
-async function step(name: string, run: () => Promise<unknown>): Promise<void> {
-  const entry: Step = { name, passed: false };
-  report.steps.push(entry);
-  try {
-    entry.detail = await run();
-    entry.passed = true;
-  } catch (error) {
-    entry.error = error instanceof Error ? error.message : String(error);
-    throw error;
-  }
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
+const step = makeStep(report.steps, { log: false });
 
 const tickets: string[] = [];
 const texts: string[] = [];
@@ -109,7 +66,7 @@ const ingress: MessagingIngress = {
   onState: () => () => {},
   handle: () => {},
   reconnect: () => {},
-  discord: unused,
+  discord: unusedInCheck,
   onDiscordRoutes: () => () => {},
   onLinkedRoutes: () => () => {},
   telegram: {
@@ -127,75 +84,14 @@ const ingress: MessagingIngress = {
       if ("text" in params && params.text) texts.push(params.text);
       return Effect.succeed(method === "sendMessage" ? { messageId: ++nextMessageId } : {});
     },
-    download: unused,
+    download: unusedInCheck,
     upload: (uploadToken) => UPLOAD_ANSWERS[uploadToken]?.() ?? Effect.die(new Error(`No answer for ${uploadToken}`)),
   },
 };
 
-const values = new Map<string, Record<string, string>>();
-const credentials: MessagingCredentials = {
-  keys: () => [...values.keys()],
-  status: (connectionId) => (values.has(connectionId) ? "saved" : "missing"),
-  get: (connectionId) => values.get(connectionId) ?? null,
-  set: (connectionId, value) => Effect.sync(() => void values.set(connectionId, value)),
-  clear: (connectionId) => Effect.sync(() => void values.delete(connectionId)),
-  retain: () => Effect.void,
-};
+const credentials = memoryCredentials();
 
-async function boot<T>(use: (threads: MessagingThreads) => Promise<T>): Promise<T> {
-  const database = new OpenBotDatabase(userData);
-  const store = new AgentStore(userData, home, database);
-  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-  const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
-  await runCauseEffect(sidebar.initialize());
-  await runCauseEffect(store.initialize());
-  await runCauseEffect(mailbox.initialize());
-  const agents = new AgentService({ store, mailbox, browser, sidebarLayout: sidebar });
-  const threads = new MessagingThreads(store.database, mailbox, {
-    schedule: () => {},
-    queueChanged: () => {},
-    busy: () => false,
-    laneBusy: () => false,
-    interrupt: unused,
-    forgetThread: () => Effect.void,
-    ownChat: () => false,
-    appendSystemMessage: () => {},
-    contextSession: () => null,
-    progressUpdates: () => null,
-  });
-  const messaging = new MessagingService({
-    threads,
-    agents: {
-      listAgents: () => agents.listAgents(),
-      respondToApproval: (input) => agents.respondToApproval(input),
-      approvalExecutionThreadId: (requestId) => agents.approvalExecutionThreadId(requestId),
-      onEvent: () => () => {},
-      createAgentProfile: (input) => agents.createAgentProfile(input),
-      createMemory: (input) => agents.createMemory(input),
-      ensureDeletable: (agentId) => agents.ensureAgentDeletable(agentId),
-      deleteAgent: (agentId) => agents.deleteAgent(agentId),
-      sidebarChatIds: () => agents.sidebarChatIds(),
-    },
-    credentials,
-    drivers: [telegramDriver({ ingress })],
-    downloadsRoot: join(userData, "messaging-downloads"),
-    ingress,
-    sidebar,
-  });
-  await runCauseEffect(messaging.start());
-  try {
-    return await use(threads);
-  } finally {
-    await runCauseEffect(messaging.stop());
-    await runCauseEffect(agents.stop());
-    database.close();
-  }
-}
-
-function record(value: unknown): DynamicRecord {
-  assert.ok(isDynamicRecord(value), "The tool result is not an object.");
-  return value;
-}
+const services = () => ({ credentials, drivers: [telegramDriver({ ingress })], ingress });
 
 async function post(threads: MessagingThreads, connection: string, names: string[], text?: string) {
   const before = { tickets: tickets.length, texts: texts.length };
@@ -210,7 +106,7 @@ async function post(threads: MessagingThreads, connection: string, names: string
   );
   return {
     success: response.success,
-    result: record(JSON.parse(response.contentItems[0]?.text ?? "{}")),
+    result: record(JSON.parse(response.contentItems[0]?.text ?? "{}"), "The tool result"),
     tickets: tickets.slice(before.tickets),
     texts: texts.slice(before.texts),
   };
@@ -225,7 +121,7 @@ try {
   for (const name of ["lost.mp4", "sent.mp4"]) await writeFile(join(files, "copy", name), "");
   await truncate(join(files, "big.mp4"), TELEGRAM_FILE_BYTES_LIMIT + 1);
 
-  await boot(async (threads) => {
+  await withMessaging({ userData, home }, services, async ({ threads }) => {
     const connection = threads.store.ensureConnection("telegram", CHAT, "Owner");
     threads.store.updateConnection(connection.connectionId, { enabled: true });
     await runCauseEffect(
@@ -238,7 +134,7 @@ try {
     );
   });
 
-  await boot(async (threads) => {
+  await withMessaging({ userData, home }, services, async ({ threads }) => {
     const connection = threads.store.connections()[0]?.connectionId ?? "";
     assert.ok(connection, "The Telegram connection is missing.");
 
@@ -294,7 +190,7 @@ try {
       assert.ok(sent.success, JSON.stringify(sent.result));
       assert.equal(sent.texts.length, 1, "The text was not posted once.");
       assert.deepEqual(sent.result.skippedFiles, ["empty.mp4", "lost.mp4"]);
-      const reasons = record(sent.result.skippedReasons);
+      const reasons = record(sent.result.skippedReasons, "The skipped reasons");
       assert.equal(reasons["empty.mp4"], "The file is empty.");
       assert.match(String(reasons["lost.mp4"]), /do not post it again only because of this/u);
       return sent.result;

@@ -12,16 +12,16 @@ import {
   verify,
 } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { NEAR_WALLET_SIGNING_PAGE_PATH } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { z } from "zod";
 import type { NearGatewayOwner, NearIntentsGateway } from "../src/main/near-intents-gateway";
-import { NEAR_SIGNING_PATH } from "../src/main/near-wallet-signing";
 import type { SecretCipher } from "../src/main/provider-credential-store";
 
 export const PAGE_ORIGIN = "https://accounts.e2e.invalid";
 export const PARTNER_KEY = `nia_e2e_${randomBytes(24).toString("hex")}`;
 export const USDC = "nep141:usdc.e2e.near";
 export const USDC_DECIMALS = 6;
-export const WAIT_MS = 20_000;
+const WAIT_MS = 20_000;
 
 export class KeyedNearGateway implements NearIntentsGateway {
   signedIn = true;
@@ -47,9 +47,9 @@ export class KeyedNearGateway implements NearIntentsGateway {
   }
 }
 
-export const jsonSchema = z.json();
+const jsonSchema = z.json();
 export type Json = z.infer<typeof jsonSchema>;
-export type JsonObject = { [key: string]: Json };
+type JsonObject = { [key: string]: Json };
 export const jsonObjectSchema = z.record(z.string(), jsonSchema);
 
 export function toJson(value: unknown): Json {
@@ -57,23 +57,23 @@ export function toJson(value: unknown): Json {
   return text === undefined ? null : jsonSchema.parse(JSON.parse(text));
 }
 
-export const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
+const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 export const base64url = (value: string) => Buffer.from(value, "utf8").toString("base64url");
 export const sha256Hex = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
 
-export const webAuthnPayloadSchema = z.object({
+const webAuthnPayloadSchema = z.object({
   challenge: z.string(),
   rpId: z.string(),
   allowCredentials: z.array(z.object({ id: z.string(), type: z.literal("public-key") })),
   userVerification: z.literal("required"),
   timeout: z.number().int().positive(),
 });
-export type WebAuthnPayload = z.infer<typeof webAuthnPayloadSchema>;
+type WebAuthnPayload = z.infer<typeof webAuthnPayloadSchema>;
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest();
 const PASSKEY_FLAGS = 0x01 | 0x04 | 0x08 | 0x10;
 
-export function passkeyAuthenticatorData(rpId: string): Buffer {
+function passkeyAuthenticatorData(rpId: string): Buffer {
   return Buffer.concat([sha256(Buffer.from(rpId)), Buffer.from([PASSKEY_FLAGS]), Buffer.alloc(4)]);
 }
 
@@ -97,7 +97,7 @@ function ownerSigned(agent: FakeAgent, payload: WebAuthnPayload, credential: Sig
   return verify("sha256", signed, agent.ownerKey, Buffer.from(credential.response.signature, "base64url"));
 }
 
-export const writtenRecordSchema = z.object({ payments: z.array(z.object({ idempotencyKey: z.string() })) });
+const writtenRecordSchema = z.object({ payments: z.array(z.object({ idempotencyKey: z.string() })) });
 
 export class RecordingCipher implements SecretCipher {
   readonly #key = randomBytes(32);
@@ -146,14 +146,14 @@ export interface RecordedRequest {
   answered: number | "dropped";
 }
 
-export type Answered = "answered";
+type Answered = "answered";
 
-export const policySchema = z.object({
+const policySchema = z.object({
   frozen: z.boolean(),
   owner_approval: z.boolean(),
   budget: z.object({ daily_usd: z.string().nullable() }),
 });
-export const generateSchema = z.object({
+const generateSchema = z.object({
   type: z.string(),
   agent_id: z.string().optional(),
   owner: z
@@ -161,7 +161,7 @@ export const generateSchema = z.object({
     .optional(),
   policy: z.object({ confidential: z.boolean() }).optional(),
 });
-export const submitSchema = z.object({
+const submitSchema = z.object({
   type: z.string(),
   correlation_id: z.string(),
   signed_data: z.object({
@@ -173,17 +173,17 @@ export const submitSchema = z.object({
     }),
   }),
 });
-export const grantIssueSchema = z.object({ credential: z.string(), expires_at: z.string(), label: z.string() });
+const grantIssueSchema = z.object({ credential: z.string(), expires_at: z.string(), label: z.string() });
 export const policyUpdateSchema = z.object({ policy: jsonObjectSchema, expected_revision: z.number() });
-export const approvalVoteSchema = z.object({ approval_id: z.string(), verdict: z.string() });
-export const executionSchema = z.object({
+const approvalVoteSchema = z.object({ approval_id: z.string(), verdict: z.string() });
+const executionSchema = z.object({
   asset: z.string(),
   amount: z.string().regex(/^[1-9]\d*$/u),
   recipient: z.string(),
   chain: z.string().optional(),
 });
 
-export interface FakeIntent {
+interface FakeIntent {
   correlationId: string;
   type: string;
   agentId: string;
@@ -195,7 +195,7 @@ export interface FakeIntent {
   updatedAt: string;
 }
 
-export interface FakeAgent {
+interface FakeAgent {
   id: string;
   ownerKey: KeyObject;
   credentialId: string;
@@ -209,7 +209,7 @@ export interface FakeAgent {
   createdAt: string;
 }
 
-export interface FakeExecution {
+interface FakeExecution {
   correlationId: string;
   type: "transfer" | "withdraw";
   agentId: string;
@@ -285,10 +285,6 @@ export class FakeAgentApi {
     return ((this.agents.get(agentId)?.spentCents ?? 0) / 100).toFixed(2);
   }
 
-  #knownGrant(token: string): boolean {
-    return this.#grantOf(token) !== null;
-  }
-
   async #handle(request: IncomingMessage, response: ServerResponse): Promise<Answered> {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
@@ -308,7 +304,7 @@ export class FakeAgentApi {
       path: url.pathname,
       query: Object.fromEntries(url.searchParams),
       apiKey: apiKey === null ? null : apiKey === PARTNER_KEY ? "<partner-key>" : "<other>",
-      grantToken: grantToken === null ? null : this.#knownGrant(grantToken) ? "<grant-token>" : "<other>",
+      grantToken: grantToken === null ? null : this.#grantOf(grantToken) !== null ? "<grant-token>" : "<other>",
       idempotencyKey: header("idempotency-key"),
       body: bodyText ? jsonSchema.parse(JSON.parse(bodyText)) : null,
       answered: 0,
@@ -718,7 +714,7 @@ export class FakeAgentApi {
 
 const PRODUCTION_TOKEN_COUNT = 240;
 
-export function tokenView(): JsonObject {
+function tokenView(): JsonObject {
   return {
     asset_id: USDC,
     symbol: "USDC",
@@ -730,7 +726,7 @@ export function tokenView(): JsonObject {
   };
 }
 
-export function tokenList(): JsonObject[] {
+function tokenList(): JsonObject[] {
   const others = Array.from({ length: PRODUCTION_TOKEN_COUNT - 1 }, (_, index) => ({
     ...tokenView(),
     asset_id: `nep141:token-${index}.e2e.near`,
@@ -739,11 +735,11 @@ export function tokenList(): JsonObject[] {
   return [tokenView(), ...others];
 }
 
-export function errorDocument(code: string, layer: string, detail: string, retryable: boolean): JsonObject {
+function errorDocument(code: string, layer: string, detail: string, retryable: boolean): JsonObject {
   return { errors: [{ code, layer, title: code, detail, meta: { retryable } }], meta: { request_id: randomUUID() } };
 }
 
-export function agentView(agent: FakeAgent): JsonObject {
+function agentView(agent: FakeAgent): JsonObject {
   return {
     id: agent.id,
     name: "OpenBot",
@@ -767,7 +763,7 @@ export function agentView(agent: FakeAgent): JsonObject {
   };
 }
 
-export function atomicToDecimal(raw: bigint): string {
+function atomicToDecimal(raw: bigint): string {
   const scale = 10n ** BigInt(USDC_DECIMALS);
   const fraction = (raw % scale).toString().padStart(USDC_DECIMALS, "0").replace(/0+$/u, "");
   return fraction ? `${raw / scale}.${fraction}` : `${raw / scale}`;
@@ -787,16 +783,16 @@ export const fragmentSchema = z.object({
 });
 export type Fragment = z.infer<typeof fragmentSchema>;
 
-export type PageMode = { kind: "honest" } | { kind: "other-key" } | { kind: "wrong-nonce" };
+type PageMode = { kind: "honest" } | { kind: "other-key" } | { kind: "wrong-nonce" };
 
-export interface PageReturn {
+interface PageReturn {
   nonce: "right" | "wrong";
   status: number | null;
   text: string | null;
   error: string | null;
 }
 
-export interface PageVisit {
+interface PageVisit {
   fragment: Fragment;
   returns: PageReturn[];
 }
@@ -811,7 +807,7 @@ export class SigningPage {
   readonly #pending = new Set<Promise<void>>();
 
   readonly openExternal = async (url: string): Promise<void> => {
-    const prefix = `${PAGE_ORIGIN}${NEAR_SIGNING_PATH}#`;
+    const prefix = `${PAGE_ORIGIN}${NEAR_WALLET_SIGNING_PAGE_PATH}#`;
     assert.ok(url.startsWith(prefix), `the signing page URL starts with ${prefix}`);
     const fragment = fragmentSchema.parse(
       JSON.parse(Buffer.from(url.slice(prefix.length), "base64url").toString("utf8")),

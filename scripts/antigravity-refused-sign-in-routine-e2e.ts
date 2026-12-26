@@ -231,9 +231,12 @@ try {
     20_000,
   );
   await rm(refused);
-  await waitForProvider("the reply to finish", () => ended(returned.replyId) === "completed", 60_000);
+  await waitForProvider(
+    "a teammate's reply to wake the agent when the network returns",
+    () => ended(returned.replyId) === "completed",
+    60_000,
+  );
   const networkReturns = delivery(returned.replyId)?.status ?? "missing";
-  assert.equal(networkReturns, "completed", "A teammate's reply wakes the agent when the network returns.");
 
   const beforeMissed = await refusals();
   const missed = await replyWhileRefused("the missed result");

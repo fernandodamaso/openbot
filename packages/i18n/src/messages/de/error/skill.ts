@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "Das Frontmatter von SKILL.md ist kein gültiges YAML.",
   "error.skill.descriptionLength": "SKILL.md benötigt eine Beschreibung mit 1 bis {limit} Zeichen.",
   "error.skill.nameMismatch": "SKILL.md benötigt „name: {slug}“, passend zum Ordnernamen.",
-  "error.skill.draftExpired": "Das gewählte Fähigkeitspaket ist abgelaufen. Wähle es erneut.",
   "error.skill.localHasNoVersion": "Eine lokale Fähigkeit hat keine veröffentlichte Version.",
   "error.skill.publishLocalFirst":
     "Veröffentliche lokale Fähigkeiten einzeln, bevor du diesen Agenten veröffentlichst.",
@@ -66,6 +65,8 @@ export const messages = {
     "Diese lokale Fähigkeit gibt es nicht. Prüfe ihre ID in der Liste der lokalen Fähigkeiten.",
   "error.skill.localRevisionNotFound":
     "Diese lokale Fähigkeit hat keine Überarbeitung {revision}. Die neueste Überarbeitung ist {latest}.",
+  "error.skill.localRevisionDamaged":
+    "Überarbeitung {revision} dieser Fähigkeit ist beschädigt. Speichere die Fähigkeit noch einmal aus ihrem Ordner. Wenn das nicht klappt, kopiere ihren Ordner, deinstalliere die Fähigkeit und erstelle sie aus der Kopie neu.",
   "error.skill.localRevisionAhead":
     "Die Überarbeitung {revision} dieser Fähigkeit gibt es noch nicht. Die neueste Überarbeitung ist {latest}. Setze expectedRevision auf {latest}.",
   "error.skill.localRevisionChanged":

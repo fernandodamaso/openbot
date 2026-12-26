@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import variant from "@jitl/quickjs-wasmfile-release-sync";
@@ -8,7 +8,7 @@ import { z } from "zod";
 import { estimateUsageCost } from "../src/backend/agent/usage-pricing";
 import { resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { makeCodexHome, type RequestUsage, removeRun } from "./codex-agent-harness";
+import { makeCodexHome, type RequestUsage } from "./codex-agent-harness";
 import { apiBenchConfig, openbotAttempt } from "./codex-api-openbot";
 import { holdoutTasks, tasks as originalTasks, unseenTasks } from "./codex-api-tasks";
 import { LIVE_MODELS } from "./provider-live/targets";
@@ -233,7 +233,7 @@ async function runOpenBot(report: Report) {
       );
     }
   } finally {
-    await removeRun(temp);
+    await rm(temp, { recursive: true, force: true });
   }
 }
 

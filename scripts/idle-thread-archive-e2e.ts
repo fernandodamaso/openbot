@@ -15,31 +15,15 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { agentThreadModels } from "./agent-thread-models";
+import { type E2eStep, makeStep } from "./e2e-report";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "idle-thread-archive-e2e");
 const DAY_MS = 24 * 60 * 60_000;
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
 
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
-
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  try {
-    const value = await run();
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
-}
+const step = makeStep(report.steps);
 
 const root = await mkdtemp(join(tmpdir(), "openbot-idle-thread-archive-"));
 const database = new OpenBotDatabase(join(root, "state"));
@@ -195,6 +179,31 @@ try {
     assert.ok(open.every(isOpen), "No thread that waits for the user is archived.");
     threadsWaitingForUser.clear();
     return { open: openOrdinary(agent.id) };
+  });
+
+  await step("A thread that a teammate starts keeps a started thread that waits for the user", async () => {
+    const agent = await newAgent("Helper");
+    const open = Array.from({ length: INPUT_LIMITS.agentTasks - 1 }, (_, index) => {
+      const task = tasks.create(agent.id, `Job ${index}`, "agent");
+      lastActivity(task, now - (INPUT_LIMITS.agentTasks - index) * 60_000);
+      return task;
+    });
+    const [oldest, secondOldest] = open;
+    assert.ok(oldest && secondOldest);
+    threadsWaitingForUser.add(oldest.threadId);
+    const started = await Effect.runPromise(
+      tasks.startForTeammate(
+        agent.id,
+        "One more job",
+        () => null,
+        () => Effect.void,
+      ),
+    );
+    assert.equal(started.status, "started");
+    assert.equal(isOpen(oldest), true, "A started thread that waits for the user is not archived.");
+    assert.equal(isOpen(secondOldest), false, "The next oldest finished thread is archived.");
+    threadsWaitingForUser.clear();
+    return { kept: oldest.title, archived: secondOldest.title };
   });
 
   await step(

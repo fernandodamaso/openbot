@@ -18,7 +18,11 @@ import { Effect } from "effect";
 import type { LearnedSkillDraft, SkillInstallSource, SkillLearner } from "../src/backend/agent/skill-learning";
 import type { LocalSkillTools } from "../src/backend/agent/skill-tools";
 import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { readJsonLines } from "./complete-lines";
+import { makeRunCheck } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser, unusedInCheck } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/memory-review-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-memory-review-"));
@@ -67,71 +71,42 @@ type FakeCall =
 
 const calls = (...items: FakeCall[]) => `<<CALLS${JSON.stringify(items)}CALLS>>`;
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
-const CONTROL = ${JSON.stringify(controlPath)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let readOnlyProfile = false;
-const efforts = { defaultReasoningEffort: "medium", supportedReasoningEfforts: ["none", "low", "medium"].map((reasoningEffort) => ({ reasoningEffort })) };
-let turns = 0;
-const waiting = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const log = (entry) => fs.appendFileSync(LOG, JSON.stringify(entry) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const finish = (turn, text) => {
-  const item = { type: "agentMessage", id: "message-" + turn.turnId, text, phase: "final_answer" };
-  write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item } });
-  write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turn.turnId, status: "completed" } } });
+const efforts = {
+  defaultReasoningEffort: "medium",
+  supportedReasoningEfforts: ["none", "low", "medium"].map((reasoningEffort) => ({ reasoningEffort })),
 };
+const CODEX_MODELS = [
+  { model: "gpt-6-luna", displayName: "GPT-6 Luna", ...efforts },
+  { model: "gpt-6.3-astra", displayName: "GPT-6.3 Astra", ...efforts },
+  { model: "gpt-6-unpriced", displayName: "GPT-6 Unpriced" },
+];
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  models: CODEX_MODELS,
+  setup: `
+const fs = require("node:fs");
+const CONTROL = ${JSON.stringify(controlPath)};
+let readOnlyProfile = false;
+const finishTurn = (turn, text) => finish(turn.threadId, turn.turnId, text);
 const callNext = (turn) => {
   const call = turn.calls.shift();
-  if (!call) return setTimeout(() => finish(turn, turn.reply || "Done."), 5);
+  if (!call) return setTimeout(() => finishTurn(turn, turn.reply), 5);
   const id = "tool-" + turn.turnId + "-" + turn.calls.length;
   waiting.set(id, turn);
   write({ id, method: "item/tool/call", params: { threadId: turn.threadId, turnId: turn.turnId, callId: "call-" + id, namespace: "openbot", tool: call.tool, arguments: call.arguments } });
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [
-      { model: "gpt-6-luna", displayName: "GPT-6 Luna", ...efforts },
-      { model: "gpt-6.3-astra", displayName: "GPT-6.3 Astra", ...efforts },
-      { model: "gpt-6-unpriced", displayName: "GPT-6 Unpriced" },
-    ] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
+};`,
+  cases: `
     case "thread/start":
       readOnlyProfile = params.ephemeral === true && params.persistSession === false && params.sandbox === "read-only" && params.dynamicTools?.length === 0;
-      return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+      return reply(message, { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } });
     case "thread/sample":
       log({method:"suggestion",text:params.expectedTurnId});
-      return write({id:message.id,result:{text:"Continue"}});
+      return reply(message, {text:"Continue"});
     case "turn/start": {
-      const turnId = "turn-" + process.pid + "-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      const turnId = startTurn(message, "turn-" + process.pid + "-" + (++turns));
+      const text = inputText(message);
       const turn = { threadId: params.threadId, turnId, calls: [] };
-      if (text.startsWith(${JSON.stringify(THREAD_TITLE_MARKER)})) return finish(turn, '{"title":"Work"}');
+      if (text.startsWith(${JSON.stringify(THREAD_TITLE_MARKER)})) return finishTurn(turn, '{"title":"Work"}');
       if (text.includes("OpenBot note, not a message from the user.")) {
         log({method:"check-in",text,result:turnId});
         if (text.includes("Visit the venue by taxi")) {
@@ -151,7 +126,7 @@ const answer = (message) => {
           log({method:"primary",text,model:params.model,result:{readOnlyProfile,effort:params.effort}});
           const usage = {inputTokens:300,cachedInputTokens:20,cacheWriteInputTokens:0,outputTokens:75,reasoningOutputTokens:5};
           write({method:"thread/tokenUsage/updated",params:{threadId:turn.threadId,turnId,tokenUsage:{last:usage,total:usage}}});
-          return finish(turn,JSON.stringify({
+          return finishTurn(turn,JSON.stringify({
             items:[{source:request,topic:"goal",title:"Request the specification",reason:"The specification is missing.",evidence,draft:null,due:null,replaces:null}],
             resolved:[],
             offer:{source:request,kind:"nextStep",evidence,earlier:null,message:"I drafted a request for P-901.",draft:"Could you share the specification for P-901?"}
@@ -161,57 +136,39 @@ const answer = (message) => {
         if (visit >= 0) {
           const evidence = data.sources[visit].text;
           const dateQuote = evidence.slice(-16);
-          return finish(turn,JSON.stringify({items:[{
+          return finishTurn(turn,JSON.stringify({items:[{
             source:visit,topic:"commitment",title:evidence.includes("by taxi") ? "Visit the venue by taxi" : "Visit the venue",reason:"The visit is planned.",
             evidence,draft:null,due:dateQuote.replace(" ","T"),dateQuote,replaces:null,
           }],resolved:[]}));
         }
         const approval = data.sources.findIndex(item => item.text.includes("Maya must approve"));
-        if (approval >= 0 && data.open[0]) return finish(turn, JSON.stringify({
+        if (approval >= 0 && data.open[0]) return finishTurn(turn, JSON.stringify({
           items:[{source:approval, topic:"waiting",title:"Waiting for Maya’s approval",reason:"Approval comes first.",
             evidence:data.sources[approval].text,draft:null,due:null,change:"handoff",replaces:data.open[0].id}],resolved:[]}));
         const approved = data.sources.findIndex(item => item.text.includes("Maya approved"));
-        if (approved >= 0 && data.open[0]) return finish(turn,JSON.stringify({
+        if (approved >= 0 && data.open[0]) return finishTurn(turn,JSON.stringify({
           items:[],resolved:[{source:approved,id:data.open[0].id,evidence:"Maya approved it.",outcome:"done"}]}));
-        if (source < 0) return finish(turn, JSON.stringify({items:[], resolved:[]}));
-        return finish(turn,JSON.stringify({items:[{
+        if (source < 0) return finishTurn(turn, JSON.stringify({items:[], resolved:[]}));
+        return finishTurn(turn,JSON.stringify({items:[{
           source,topic:"commitment",title:"Send the release notes",reason:"You offered to send them.",
           evidence:"I will send the release notes.",draft:"Here are the release notes.",due:null,replaces:null,
         }],resolved:[]}));
       }
       if (text.includes(${JSON.stringify(WRITER_MARKER)})) {
         log({ method: "writer", text, model: params.model });
-        return setTimeout(() => finish(turn, JSON.parse(fs.readFileSync(${JSON.stringify(writerPath)}, "utf8")).answer), 5);
+        return setTimeout(() => finishTurn(turn, JSON.parse(fs.readFileSync(${JSON.stringify(writerPath)}, "utf8")).answer), 5);
       }
       if (text.includes(${JSON.stringify(REVIEW_MARKER)})) {
         const control = JSON.parse(fs.readFileSync(CONTROL, "utf8"));
         log({ method: "review", text, model: params.model });
-        return setTimeout(() => finish(turn, control.answer), control.delayMs || 5);
+        return setTimeout(() => finishTurn(turn, control.answer), control.delayMs || 5);
       }
       const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(text.split("--- current message ---").at(-1));
       turn.calls = named ? JSON.parse(named[1]) : [];
       log({ method: "turn", text });
       return callNext(turn);
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
+    }`,
+  onMessage: `if (!message.method && waiting.has(message.id)) {
         const turn = waiting.get(message.id);
         waiting.delete(message.id);
         log({ method: "toolResult", result: message.result });
@@ -219,12 +176,9 @@ process.stdin.on("data", (chunk) => {
           turn.reply = "You could text Sam:\\n\\n> Use the west entrance. I’ll call the front desk now.";
         }
         callNext(turn);
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+        continue;
+      }`,
 });
-`;
 
 const report: {
   checks: { name: string; passed: boolean; detail?: unknown }[];
@@ -233,9 +187,8 @@ const report: {
   error?: string;
 } = { checks: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
 const LOCAL_SKILL_TOOLS: LocalSkillTools = {
-  create: unused,
+  create: unusedInCheck,
   revise: () =>
     Effect.succeed({
       id: LOCAL_SKILL_ID,
@@ -255,13 +208,13 @@ const LOCAL_SKILL_TOOLS: LocalSkillTools = {
       instructions: "How the user wants release notes.",
     }),
   staleOwnFolders: () => Effect.succeed({ older: [], changed: [] }),
-  list: unused,
-  get: unused,
-  install: unused,
-  edits: unused,
-  listInstalled: unused,
-  setEnabled: unused,
-  uninstall: unused,
+  list: unusedInCheck,
+  get: unusedInCheck,
+  install: unusedInCheck,
+  edits: unusedInCheck,
+  listInstalled: unusedInCheck,
+  setEnabled: unusedInCheck,
+  uninstall: unusedInCheck,
 };
 
 const LEARNED_SKILL_ID = "local-skill-00000000-0000-4000-8000-000000000002";
@@ -288,50 +241,10 @@ const SKILL_LEARNER: SkillLearner = {
         }),
 };
 
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 function logged(method: string): { text: string; model: string; result: unknown }[] {
-  let text = "";
-  try {
-    text = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return text
-    .split("\n")
-    .slice(0, -1)
-    .filter(Boolean)
-    .map((line): { method: string; text: string; model: string; result: unknown } => JSON.parse(line))
-    .filter((entry) => entry.method === method);
+  return readJsonLines<{ method: string; text: string; model: string; result: unknown }>(fakeLog).filter(
+    (entry) => entry.method === method,
+  );
 }
 
 function writers(): string[] {
@@ -353,10 +266,7 @@ function control(answer: unknown, delayMs = 5) {
   );
 }
 
-async function check(name: string, run: () => Promise<unknown>) {
-  const detail = await run();
-  report.checks.push({ name, passed: true, detail });
-}
+const check = makeRunCheck(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 control({ operations: [] });
@@ -376,7 +286,7 @@ function open() {
   const service = new AgentService({
     store,
     mailbox,
-    browser,
+    browser: idleAgentBrowser,
     preferredProvider: "codex",
     followUpSources: {
       active: (member) => [SIGNED_OUT_CHANNEL_MEMBER_ID, "private", "sharing"].includes(member),
@@ -1717,6 +1627,98 @@ try {
     assert.ok((reviews().at(-1) ?? "").includes('"site":"docs.example.org"'), "The review shows the site.");
     control({ operations: [] });
     return { memories: memories.length };
+  });
+
+  await check("a review promotes a saved memory with an update, and a choice of the user stays", async () => {
+    const promoter = await createAgent("Promoter");
+    const count = reviews().length;
+    const facts = ["The shop is called Baan Suan.", "The shop uses Loyverse.", "The user likes jazz."];
+    for (const text of facts) await send(promoter.id, `Save it. ${calls({ tool: "remember", arguments: { text } })}`);
+    const idOf = (text: string) => service.listMemories(promoter.id).find((memory) => memory.text === text)?.id ?? "";
+    const [same = "", changed = "", chosen = ""] = facts.map(idOf);
+    const selectionOf = (memoryId: string) =>
+      service.getMemorySelection(promoter.id).selections.find((entry) => entry.memoryId === memoryId);
+    service.setMemoryInclusion({
+      agentId: promoter.id,
+      changes: [
+        { memoryId: chosen, inclusion: "searchable", expectedRevision: selectionOf(chosen)?.revision ?? Number.NaN },
+      ],
+    });
+    control({
+      operations: [
+        { type: "update", memoryId: same, text: facts[0], inclusion: "essential" },
+        {
+          type: "update",
+          memoryId: changed,
+          text: "The shop uses Loyverse and exports CSV files.",
+          inclusion: "essential",
+        },
+        { type: "update", memoryId: chosen, text: facts[2], inclusion: "essential" },
+      ],
+    });
+    await runCauseEffect(service.clearAgentContext(promoter.id));
+    await reviewed(count + 1);
+    await waitFor("the promoted memories", () =>
+      [same, changed].every((memoryId) => selectionOf(memoryId)?.inclusion === "essential"),
+    );
+    assert.equal(selectionOf(chosen)?.inclusion, "searchable", "The user's choice stays.");
+    control({ operations: [{ type: "update", memoryId: same, text: "The shop is Baan Suan.", inclusion: null }] });
+    await send(promoter.id, "The shop is Baan Suan.");
+    await runCauseEffect(service.clearAgentContext(promoter.id));
+    await reviewed(count + 2);
+    await waitFor("the corrected memory", () => idOf("The shop is Baan Suan."));
+    assert.equal(selectionOf(same)?.inclusion, "essential", "An update without a choice keeps the memory essential.");
+    control({ operations: [] });
+    return { promoted: 2 };
+  });
+
+  await check("a review shows the related memory of a chat in a language without spaces between words", async () => {
+    const cafe = await createAgent("Cafe");
+    const count = reviews().length;
+    const old = "ร้านเปิดเวลาแปดโมงเช้าทุกวัน และปิดเวลาห้าโมงเย็น";
+    await send(cafe.id, `Save it. ${calls({ tool: "remember", arguments: { text: old } })}`);
+    const filler = "เมนูเครื่องดื่มฤดูหนาวใช้พื้นหลังสีเขียวและตัวอักษรขนาดใหญ่ ".repeat(6);
+    for (let index = 1; index <= 40; index += 1)
+      service.createMemory({ agentId: cafe.id, text: `${index}: ${filler}` });
+    await runCauseEffect(service.clearAgentContext(cafe.id));
+    await reviewed(count + 1);
+    await send(cafe.id, "ตอนนี้ร้านเปิดเวลาเก้าโมงเช้าทุกวันแล้วนะ");
+    await runCauseEffect(service.clearAgentContext(cafe.id));
+    await reviewed(count + 2);
+    const prompt = reviews().at(-1) ?? "";
+    const notShown = Number(/"notShown":\s*(\d+)/.exec(prompt)?.[1]);
+    assert.ok(notShown > 0, "Some searchable memories are not shown.");
+    assert.ok(prompt.includes(old), "The related memory is shown.");
+    return { notShown };
+  });
+
+  await check("a review leaves out a text with letters that it did not get, and deletes nothing with it", async () => {
+    const drift = await createAgent("Drift");
+    const count = reviews().length;
+    const old = "ผู้ใช้ทำร้านกาแฟที่เชียงใหม่";
+    await send(drift.id, `Save it. ${calls({ tool: "remember", arguments: { text: old } })}`);
+    const memoryId = service.listMemories(drift.id)[0]?.id ?? "";
+    const names = "ผู้ใช้เรียนภาษาเกาหลี (한국어)";
+    const hindi = "उपयोगकर्ता को छोटे जवाब पसंद हैं";
+    control({
+      operations: [
+        { type: "add", text: "ร้านกาแฟที่ الشركة ต้องการ 보고서 ทุกเช้า", inclusion: "searchable" },
+        { type: "add", text: names, inclusion: "searchable" },
+        { type: "add", text: hindi, inclusion: "searchable" },
+        { type: "forget", memoryId },
+      ],
+    });
+    await send(drift.id, "ฉันเรียนภาษาเกาหลี 한국어 อยู่");
+    await runCauseEffect(service.clearAgentContext(drift.id));
+    await reviewed(count + 1);
+    await waitFor("the readable memory", () => service.listMemories(drift.id).some((memory) => memory.text === names));
+    assert.deepEqual(
+      new Set(service.listMemories(drift.id).map((memory) => memory.text)),
+      new Set([old, names, hindi]),
+      "The damaged text is not saved and the old memory stays.",
+    );
+    control({ operations: [] });
+    return { memories: 3 };
   });
 
   await check("a review learns from the user's browsing steps, redacted, and deletes them", async () => {

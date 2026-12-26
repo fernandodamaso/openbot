@@ -169,6 +169,7 @@ export const messages = {
   "status.agent.browserActing": "Web sayfası kullanılıyor…",
   "status.agent.browserPaying": "Ödeme gönderiliyor…",
   "status.agent.browserReviewing": "Web sayfası inceleniyor…",
+  "status.agent.sharedComputerWaiting": "{computer} bekleniyor. Orada bir istek görünürse işleme orada izin ver.",
   "status.agent.memoriesSearching": "Belleklerinde arıyor…",
   "status.agent.chatsSearching": "Önceki sohbetlerinde arıyor…",
   "status.agent.memoriesSearched": {
@@ -222,6 +223,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} bu soruyu yanıtladı.",
   "status.agent.uiBlockClosedByMessage": "Yeni bir mesajla kapatıldı",
   "status.agent.emailClosedByMessage": "E-posta gönderilmedi. Yeni bir mesajla kapatıldı.",
+  "status.agent.vaultPasswordNotSaved": "Parola Vault’a kaydedilmedi: {name}",
   "status.agent.apiKeyScope.label": "Şunun için kaydet",
   "status.agent.apiKeyScope.vault": "Tüm ajanlar (Vault)",
   "status.agent.apiKeyScope.agent": "Yalnızca bu ajan",

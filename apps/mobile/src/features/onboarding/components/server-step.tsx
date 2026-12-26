@@ -24,27 +24,25 @@ function OptionRow({ option, index }: { option: ServerOption; index: number }) {
   const [foreground, muted] = useThemeColor(["foreground", "muted"]);
   const Icon = option.icon;
   return (
-    <View>
-      <GlassChoice
-        label={option.title}
-        hint={option.description}
-        appearDelay={glassAfter(STAGGER_MS * (3 + index))}
-        onPress={option.onPress}
-      >
-        <View className="flex-row items-center gap-3 py-3.5 pr-3 pl-3.5">
-          <View className="size-10 items-center justify-center rounded-full bg-background">
-            <Icon size={20} color={String(foreground)} />
-          </View>
-          <View className="min-w-0 flex-1 gap-0.5">
-            <Typography.Paragraph className="font-medium">{option.title}</Typography.Paragraph>
-            <Typography.Paragraph type="body-sm" className="text-grouped-secondary">
-              {option.description}
-            </Typography.Paragraph>
-          </View>
-          <ChevronRight size={18} color={String(muted)} style={MIRROR_IN_RTL} />
+    <GlassChoice
+      label={option.title}
+      hint={option.description}
+      appearDelay={glassAfter(STAGGER_MS * (3 + index))}
+      onPress={option.onPress}
+    >
+      <View className="flex-row items-center gap-3 py-3.5 pr-3 pl-3.5">
+        <View className="size-10 items-center justify-center rounded-full bg-background">
+          <Icon size={20} color={String(foreground)} />
         </View>
-      </GlassChoice>
-    </View>
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Typography.Paragraph className="font-medium">{option.title}</Typography.Paragraph>
+          <Typography.Paragraph type="body-sm" className="text-grouped-secondary">
+            {option.description}
+          </Typography.Paragraph>
+        </View>
+        <ChevronRight size={18} color={String(muted)} style={MIRROR_IN_RTL} />
+      </View>
+    </GlassChoice>
   );
 }
 
@@ -55,15 +53,13 @@ export function ServerStep({
   onCloud,
   onInvitation,
   onBack,
-  onSkip,
 }: {
   motion: OnboardingMotion;
   connecting: MobileServer | null;
   onComputer: () => void;
   onCloud: (() => void) | null;
   onInvitation: () => void;
-  onBack: (() => void) | null;
-  onSkip: (() => void) | null;
+  onBack: () => void;
 }) {
   const { t } = useText();
   const focused = useIsFocused();
@@ -74,11 +70,7 @@ export function ServerStep({
           mood: "think",
           caption: { text: t("mobile.onboarding.server.connecting", { name: connecting.name }) },
           loader: true,
-          back: onBack
-            ? { icon: "back", label: t("common.back"), onPress: onBack }
-            : onSkip
-              ? { icon: "close", label: t("mobile.onboarding.skip"), onPress: onSkip }
-              : undefined,
+          back: { icon: "back", label: t("common.back"), onPress: onBack },
         }
       : null,
     BLOUB_PRIORITY.loader,

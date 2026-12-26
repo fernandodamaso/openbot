@@ -9,7 +9,6 @@ import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   type AgentEvent,
-  type ChannelSummary,
   type ConversationMessage,
   type ConversationPage,
   type ConversationSnapshot,
@@ -20,6 +19,7 @@ import {
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import type { AgentTaskConversationChangeEvent } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
+import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CAPABILITIES_REQUIRED_CODE } from "@openbot/contracts/team-protocol/capability-session-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CLIENT_BROWSER_CAPABILITY, CLIENT_BROWSER_ROUTES } from "@openbot/contracts/team-protocol/client-browser-v1";
@@ -39,11 +39,9 @@ import {
 } from "@openbot/contracts/team-protocol/webrtc-framing";
 import { reconcilePendingRequests } from "@openbot/team-client/runtime-attention";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "@openbot/team-client/webrtc-framing";
-import { plugin } from "bun";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import type Ws from "ws";
 import { runClientBrowserTool, withClientTabs } from "../src/backend/agent/client-browser-tools";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -52,8 +50,20 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { ClientBrowserHub } from "../src/main/client-browser-hub";
 import { ClientComputerHub } from "../src/main/client-computer-hub";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import type { TeamWebRtcLinkReading } from "../src/main/team-webrtc-bridge";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
+import {
+  channelUpserts,
+  conversationMessages,
+  countHttpCall,
+  httpCallCount,
+  ids,
+  openWaits,
+  recordSync,
+  until,
+} from "./remote-sync-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/remote-server-sync-webrtc-e2e");
 const APP_VERSION = "0.0.0-e2e";
@@ -65,60 +75,13 @@ const HOST_FINGERPRINTS = { localFingerprint: "host-fingerprint", remoteFingerpr
 
 delete process.env.ELECTRON_RENDERER_URL;
 
-plugin({
-  name: "remote-server-sync-webrtc-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => APP_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: class extends Inert {
-          static getAllWindows() {
-            return [];
-          }
-        },
-        MessageChannelMain: class extends Inert {},
-        Notification: class extends Inert {
-          static isSupported() {
-            return false;
-          }
-        },
-        clipboard: {},
-        desktopCapturer: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: { getAllDisplays: () => [] },
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("remote-server-sync-webrtc-electron-boundary", APP_VERSION);
 
 const realFetch = globalThis.fetch;
-const httpCalls = new Map<string, number>();
-
-function callKey(port: string | number, method: string, path: string): string {
-  return `${port} ${method} ${path}`;
-}
-
-function httpCallCount(port: string | number, method: string, path: string): number {
-  return httpCalls.get(callKey(port, method, path)) ?? 0;
-}
 
 globalThis.fetch = Object.assign(
   (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
-    const call = callKey(url.port, method, url.pathname);
-    httpCalls.set(call, (httpCalls.get(call) ?? 0) + 1);
+    countHttpCall(input, init);
     return realFetch(input, init);
   },
   { preconnect: realFetch.preconnect },
@@ -137,14 +100,7 @@ type Manager = InstanceType<typeof RemoteServerManager>;
 type HostPeer = InstanceType<typeof TeamWebRtcHostPeer>;
 type Channel = "rpc" | "events" | "files" | "desktop";
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "The RTCPeerConnection, ICE, DTLS and Signal. Two loopback bridges carry the data channel frames in memory; the frames, the end-to-end authentication, the host peer and the client transport are the production code.",
@@ -154,29 +110,7 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(
-  name: string,
-  run: () => Promise<T>,
-  describe: (value: T) => unknown = (value) => value,
-): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: describe(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 function eventFrame(data: string | ArrayBuffer): TeamProtocolV2EventFrame | null {
   if (!isString(data)) return null;
@@ -334,7 +268,19 @@ class ClientLoopbackBridge extends TeamWebRtcBridge {
   override readonly send = (hostId: string, channel: Channel, data: string | ArrayBuffer, deflate = false) =>
     this.link.fromClient(hostId, channel, data, deflate);
 
-  override readonly readLink = () => Effect.sync(() => this.link.linkReading());
+  #reading = false;
+
+  override readonly readLink = () =>
+    Effect.suspend(() => {
+      const overlaps = this.#reading;
+      this.#reading = true;
+      return Effect.sleep(20).pipe(
+        Effect.map(() => {
+          this.#reading = false;
+          return overlaps ? null : this.link.linkReading();
+        }),
+      );
+    });
 }
 
 function stripInlineAuthComplete(data: string | ArrayBuffer): string | ArrayBuffer {
@@ -437,7 +383,11 @@ class LoopbackLink {
     if (message) this.counts.syncEvents[message.type] = (this.counts.syncEvents[message.type] ?? 0) + 1;
     if (frame?.type === "event-reset") this.counts.eventResets += 1;
     if (channel === "files") this.counts.filesFrames += 1;
-    const deliver = Effect.sync(() => queueMicrotask(() => this.client.emit("data", this.hostId, channel, data)));
+    const deliver = Effect.sync(() =>
+      queueMicrotask(() => {
+        if (peerId === this.peerId) this.client.emit("data", this.hostId, channel, data);
+      }),
+    );
     const receipt = this.resetReceipt;
     if (frame?.type === "event-reset" && receipt) return deliver.pipe(Effect.andThen(Effect.promise(() => receipt)));
     const gate = channel === "events" ? this.eventGate : channel === "rpc" ? this.answerGate : null;
@@ -564,115 +514,15 @@ class LoopbackLink {
   }
 }
 
-function recordSync(manager: Manager): SyncServerMessage[] {
-  const received: SyncServerMessage[] = [];
-  const receive = manager.sync.receive.bind(manager.sync);
-  manager.sync.receive = (serverId, message) => {
-    received.push(message);
-    receive(serverId, message);
-  };
-  return received;
-}
-
 function payloadType(frame: TeamProtocolV2EventFrame): string | null {
   return frame.type === "event" && isDynamicRecord(frame.payload) && isString(frame.payload.type)
     ? frame.payload.type
     : null;
 }
 
-const openWaits = new Set<() => void>();
-
-function until<T>(manager: Manager, read: () => T | null | undefined): Promise<T> {
-  return new Promise((resolveValue) => {
-    const stop = () => {
-      manager.off("changed", check);
-      manager.off("syncChanged", check);
-      clearInterval(poll);
-      openWaits.delete(stop);
-    };
-    const check = () => {
-      const value = read();
-      if (value === null || value === undefined) return;
-      stop();
-      resolveValue(value);
-    };
-    manager.on("changed", check);
-    manager.on("syncChanged", check);
-    const poll = setInterval(check, 25);
-    openWaits.add(stop);
-    check();
-  });
-}
-
-function ids(channels: readonly ChannelSummary[]): string[] {
-  return channels.map((channel) => channel.id).sort();
-}
-
-function channelUpserts(messages: readonly SyncServerMessage[]): { keys: string[]; deletes: string[] } {
-  const changes = messages.flatMap((message) =>
-    message.type === "sync-changes" && message.collection === CHANNELS ? [message] : [],
-  );
-  return {
-    keys: changes.flatMap((message) => message.upserts.map((upsert) => upsert.key)).sort(),
-    deletes: changes.flatMap((message) => message.deletes),
-  };
-}
-
 const root = await mkdtemp(join(tmpdir(), "openbot-remote-sync-webrtc-"));
 const userData = join(root, "user-data");
 const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
 const cipher = {
   encrypt: (value: string) => Buffer.from(value, "utf8"),
   decrypt: (value: Buffer) => value.toString("utf8"),
@@ -758,7 +608,12 @@ try {
           avatarHue: null,
         }),
       );
-      const service = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+      const service = new AgentService({
+        store: agentStore,
+        mailbox,
+        browser: idleAgentBrowser,
+        sidebarLayout: sidebar,
+      });
       agents = service;
       await runCauseEffect(team.configure("E2E WebRTC Host", OWNER.username, OWNER.password));
       const ownerId = team.getOwnerMemberId();
@@ -784,7 +639,7 @@ try {
         store: team,
         agents: service,
         mailbox,
-        browser: teamBrowser,
+        browser: idleTeamBrowser,
         agentTasks: service,
         sidebarLayout: sidebar,
         appVersion: APP_VERSION,
@@ -1052,19 +907,7 @@ try {
   const hostService = agents;
   assert.ok(hostService, "The host has no agent service.");
   const baseTime = Date.now();
-  let messageClock = 0;
-  const conversationMessage = (id: string, author: "user" | "assistant", text: string): ConversationMessage => {
-    messageClock += 1;
-    return {
-      id,
-      author,
-      text,
-      createdAt: new Date(baseTime + messageClock * 1000).toISOString(),
-      status: "completed",
-      reactions: [],
-      reaction: null,
-    };
-  };
+  const conversationMessage = conversationMessages(baseTime);
   const writeAgentMessages = (changedMessages: ConversationMessage[]) => {
     const threadId = agentStore.ensureThreadIdNow(agentId);
     database.persistConversationChanges({
@@ -1164,9 +1007,11 @@ try {
     return { messages: page.messages.length, logChanges: changes.length, rows };
   });
 
-  const wakeWithBusyHost = async (linkReading: () => TeamWebRtcLinkReading | null, holdMs: number | null) => {
-    const transport = clientTransport;
-    assert.ok(transport);
+  const checkBusyHost = async (
+    linkReading: () => TeamWebRtcLinkReading | null,
+    holdMs: number | null,
+    startCheck: () => Promise<unknown> = () => runCauseEffect(client.wake()),
+  ) => {
     const answers = Promise.withResolvers<void>();
     const dialsBefore = loopback.counts.dials;
     loopback.answerGate = answers.promise;
@@ -1180,7 +1025,7 @@ try {
       transport.once("disconnected", () => resolve(Math.round(performance.now() - startedAt)));
     });
     try {
-      await runCauseEffect(client.wake());
+      await startCheck();
       const droppedAfterMs = await (holdMs === null
         ? dropped
         : Promise.race([dropped, new Promise<null>((resolve) => setTimeout(() => resolve(null), holdMs))]));
@@ -1195,7 +1040,7 @@ try {
 
   await step("A wake keeps a link that still receives packets while the host does not answer", async () => {
     let received = 100;
-    const outcome = await wakeWithBusyHost(() => {
+    const outcome = await checkBusyHost(() => {
       received += 40;
       return { pairId: "pair", received };
     }, 7_500);
@@ -1204,8 +1049,8 @@ try {
   });
 
   await step("A wake replaces a link after 3 s when no packet arrives, or when the link cannot be read", async () => {
-    const silent = await wakeWithBusyHost(() => ({ pairId: "pair", received: 100 }), null);
-    const unreadable = await wakeWithBusyHost(() => null, null);
+    const silent = await checkBusyHost(() => ({ pairId: "pair", received: 100 }), null);
+    const unreadable = await checkBusyHost(() => null, null);
     for (const outcome of [silent, unreadable]) {
       assert.equal(outcome.dials, 1);
       assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs < 5_500);
@@ -1215,7 +1060,7 @@ try {
 
   await step("A link that goes silent during the longer wait is replaced in the next round", async () => {
     let reads = 0;
-    const outcome = await wakeWithBusyHost(() => ({ pairId: "pair", received: ++reads === 1 ? 100 : 140 }), null);
+    const outcome = await checkBusyHost(() => ({ pairId: "pair", received: ++reads === 1 ? 100 : 140 }), null);
     assert.equal(outcome.dials, 1);
     assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs >= 5_900 && outcome.droppedAfterMs < 8_500);
     return outcome;
@@ -1223,17 +1068,56 @@ try {
 
   await step("A link that moves to a new candidate pair after a wake stays for one more round", async () => {
     let reads = 0;
-    const outcome = await wakeWithBusyHost(() => ({ pairId: ++reads === 1 ? "old" : "new", received: 100 }), null);
+    const outcome = await checkBusyHost(() => ({ pairId: ++reads === 1 ? "old" : "new", received: 100 }), null);
     assert.equal(outcome.dials, 1);
     assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs >= 5_900 && outcome.droppedAfterMs < 8_500);
+    return outcome;
+  });
+
+  await step("A request timeout replaces a silent link and ends the requests that still wait", async () => {
+    const readTasks = () =>
+      runCauseEffect(
+        transport.request(serverId, AGENT_TASKS_ROUTES.list, { method: "POST", body: { agentId } }).pipe(Effect.result),
+      );
+    let waiting: ReturnType<typeof readTasks> | undefined;
+    const outcome = await checkBusyHost(
+      () => ({ pairId: "pair", received: 100 }),
+      null,
+      async () => {
+        waiting = readTasks();
+        const read = () =>
+          runCauseEffect(transport.request(serverId, CHANNEL_ROUTES.list, { timeoutMs: 500 }).pipe(Effect.result));
+        const reads = await Promise.all([read(), read()]);
+        assert.ok(reads.every(Result.isFailure), "A read got an answer on a link that gives none.");
+      },
+    );
+    assert.equal(outcome.dials, 1);
+    assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs < 6_000);
+    assert.ok(waiting && Result.isFailure(await waiting), "The waiting task list did not end with its link.");
+    assert.ok(Result.isSuccess(await readTasks()), "The new link gave no task list.");
+    return outcome;
+  });
+
+  await step("A request timeout and a wake at the same time keep a link that still receives packets", async () => {
+    let received = 100;
+    const outcome = await checkBusyHost(
+      () => {
+        received += 40;
+        return { pairId: "pair", received };
+      },
+      7_500,
+      async () => {
+        await runCauseEffect(transport.request(serverId, CHANNEL_ROUTES.list, { timeoutMs: 500 }).pipe(Effect.result));
+        await runCauseEffect(client.wake());
+      },
+    );
+    assert.deepEqual(outcome, { droppedAfterMs: null, dials: 0 });
     return outcome;
   });
 
   await step(
     "A session that ended during the sleep connects again, however long the new connection takes",
     async () => {
-      const transport = clientTransport;
-      assert.ok(transport);
       const realNow = Date.now;
       const dialsBefore = loopback.counts.dials;
       let failures = 0;
@@ -1356,11 +1240,10 @@ try {
   await step(
     "A small attachment comes back in the rpc answer, and a large one still uses the files channel",
     async () => {
-      assert.ok(agents, "The host agent service is not running.");
       const small = randomBytes(64 * 1024);
       const large = randomBytes(INLINE_FILE_BODY_MAX_BYTES + 1);
       const [smallDraft, largeDraft] = await runCauseEffect(
-        agents.prepareImportedAttachments(
+        hostService.prepareImportedAttachments(
           [],
           [
             { name: "small.bin", mimeType: "application/octet-stream", bytes: small },

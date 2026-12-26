@@ -10,10 +10,6 @@ const meta = {
   argTypes: {
     data: { control: false },
     formatValue: { control: false },
-    orientation: { control: "inline-radio", options: ["horizontal", "vertical"] },
-    edges: { control: "inline-radio", options: ["curved", "straight"] },
-    labelLayout: { control: "inline-radio", options: ["spread", "grouped"] },
-    conversion: { control: "inline-radio", options: ["first", "previous"] },
   },
   args: {
     title: "New user onboarding",
@@ -27,29 +23,12 @@ type Story = StoryObj<typeof meta>;
 
 export const Horizontal: Story = {};
 
-export const Vertical: Story = {
-  args: { orientation: "vertical", height: 460 },
-};
-
-export const StraightEdges: Story = {
-  args: { edges: "straight" },
-};
-
-export const GroupedLabels: Story = {
-  args: { labelLayout: "grouped" },
-};
-
-export const PreviousStep: Story = {
+export const Invitations: Story = {
   args: {
     title: "Server invitations",
     data: invitationFunnel,
     valueLabel: "Members",
-    conversion: "previous",
   },
-};
-
-export const Grid: Story = {
-  args: { grid: true, layers: 1 },
 };
 
 export const Loading: Story = {

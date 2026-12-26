@@ -51,28 +51,24 @@ const TILE_REVEAL_STYLE = { width: "100%", alignItems: "center" } as const;
 
 const PinnedRevealContext = createContext<{ reveal: AgentListRevealState; index: number } | null>(null);
 
-function PinnedReveal({
-  reveal,
-  index,
-  children,
-}: PropsWithChildren<{ reveal: AgentListRevealState | undefined; index: number }>) {
-  const value = useMemo(() => (reveal ? { reveal, index } : null), [reveal, index]);
+function PinnedReveal({ reveal, index, children }: PropsWithChildren<{ reveal: AgentListRevealState; index: number }>) {
+  const value = useMemo(() => ({ reveal, index }), [reveal, index]);
   return <PinnedRevealContext.Provider value={value}>{children}</PinnedRevealContext.Provider>;
 }
 
+const REVEAL_OFFSET = 1;
+
 export function PinnedAgentsGrid({
   agents,
-  animateLayout = true,
-  dropZone = false,
+  animateLayout,
+  dropZone,
   reveal,
-  revealOffset = 0,
   children,
 }: PropsWithChildren<{
   agents: MobileAgent[];
-  animateLayout?: boolean;
-  dropZone?: boolean;
-  reveal?: AgentListRevealState;
-  revealOffset?: number;
+  animateLayout: boolean;
+  dropZone: boolean;
+  reveal: AgentListRevealState;
 }>) {
   const dropTarget = useChatDropTarget(PIN_AREA_KEY);
   return (
@@ -92,12 +88,12 @@ export function PinnedAgentsGrid({
             }}
           >
             {agents.map((agent, index) => (
-              <PinnedReveal key={agent.id} reveal={reveal} index={revealOffset + index}>
+              <PinnedReveal key={agent.id} reveal={reveal} index={REVEAL_OFFSET + index}>
                 <PinnedAgentItem agent={agent} />
               </PinnedReveal>
             ))}
             {Children.map(children, (child, index) => (
-              <PinnedReveal reveal={reveal} index={revealOffset + agents.length + index}>
+              <PinnedReveal reveal={reveal} index={REVEAL_OFFSET + agents.length + index}>
                 {child}
               </PinnedReveal>
             ))}

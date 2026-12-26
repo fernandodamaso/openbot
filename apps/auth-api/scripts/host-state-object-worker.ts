@@ -13,6 +13,7 @@ import {
 } from "../src/server/remote-control-plane";
 import type { AuthUser } from "../src/server/types";
 import { measuredRowsWritten, measureRows } from "./measured-account-live";
+import { compactSql, outcome } from "./probe-outcome";
 
 export { HostState };
 
@@ -77,7 +78,6 @@ export type ProbeRequest =
   | { op: "state"; hostId: string }
   | { op: "writes"; hostId: string }
   | { op: "host-state-retry" }
-  | { op: "minute-cron" }
   | { op: "session-start"; userId: string; hostId: string; authSessionHash: string }
   | { op: "session-ticket"; sessionId: string; signedInTokenHash: string }
   | { op: "end-session"; userId: string; sessionId: string }
@@ -101,10 +101,6 @@ interface ProbeOptions {
 const listingCalls = { reads: 0, fills: 0 };
 
 const HOST_STATE_RETRY_TARGETS = JSON.stringify(["host-state:"]);
-
-function compactSql(sql: string): string {
-  return sql.replace(/\s+/g, " ").trim();
-}
 
 class CountedStatement implements D1PreparedStatement {
   constructor(
@@ -279,18 +275,7 @@ async function pendingRetries(env: ProbeEnv, hostId?: string): Promise<number> {
   return row?.pending ?? 0;
 }
 
-async function outcome<A>(operation: Effect.Effect<A, object>) {
-  const result = await Effect.runPromise(Effect.result(operation));
-  if (result._tag === "Success") return { ok: true as const, value: result.success };
-  const failure = result.failure;
-  return {
-    ok: false as const,
-    code: "code" in failure ? String(failure.code) : failure.constructor.name,
-    status: "status" in failure ? Number(failure.status) : null,
-  };
-}
-
-function ticketEpoch(ticket: string): number | null {
+export function ticketEpoch(ticket: string): number | null {
   const epoch = decodeJwt(ticket).authEpoch;
   return typeof epoch === "number" ? epoch : null;
 }
@@ -418,15 +403,6 @@ async function run(
         .run();
       const result = await outcome(plane.licenseChanged(request.ownerUserId));
       return result.ok ? { ok: true } : result;
-    }
-    case "minute-cron": {
-      const result = await outcome(
-        retryPendingHostStateInvalidations(
-          { DB: database, ...(env.HOST_STATE ? { HOST_STATE: env.HOST_STATE } : {}), HOST_STATE_MODE: options.mode },
-          options.clock,
-        ),
-      );
-      return result.ok ? { ok: true, pending: await pendingRetries(env) } : result;
     }
     case "host-state-retry": {
       const result = await outcome(

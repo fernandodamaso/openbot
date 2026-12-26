@@ -490,8 +490,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "כיבוי",
   "settings.tab.general.title": "כללי",
   "settings.tab.general.description": "בחירה איך צ'אטים פועלים ומה OpenBot משתף.",
-  "settings.tab.agents.title": "סוכנים",
-  "settings.tab.agents.description": "בחירת מה הסוכנים במחשב הזה יכולים לעשות כשלא הוגדר דבר לסוכן.",
   "settings.tab.notifications.title": "התראות",
   "settings.tab.notifications.description": "בחירת האופן ש-OpenBot מתריע.",
   "settings.tab.voice.title": "קול",
@@ -526,8 +524,6 @@ export const messages = {
   "settings.preferences.loadFailed": "לא ניתן לטעון את ההגדרות שלך.",
   "settings.preferences.saveFailed": "לא ניתן לשמור את ההגדרה הזו. יש לנסות שוב.",
   "settings.agentSelect.placeholder": "בחירת סוכן",
-  "settings.agentSelect.empty": "אין סוכנים מקומיים",
-  "settings.agentSelect.label": "התקנה אצל",
   "settings.disconnect.action": "ניתוק",
   "settings.disconnect.pending": "מתנתק…",
   "settings.mobileConnect.phones.title": "הטלפונים שלך",
@@ -817,9 +813,6 @@ export const messages = {
   "settings.hostedSites.deleting": "מוחק…",
   "settings.hostedSites.loadFailed": "לא ניתן לטעון אתרים מתארחים.",
   "settings.hostedSites.deleteFailed": "לא ניתן למחוק את האתר.",
-  "settings.hostedSites.reloadFailed": "לא ניתן לטעון מחדש אתרים מתארחים.",
-  "settings.hostedServers.title": "השרתים שלך",
-  "settings.hostedServers.description": "לכל שרת יש סוכנים, קבצים ושגרות משלו.",
   "settings.hostedServers.add": "הוספת שרת",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, {memory} GB זיכרון, {disk} GB אחסון",
   "settings.hostedServers.creating": "יוצר…",
@@ -907,11 +900,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "השפה שבה מדברים. המודל הזה מכיר רק את השפות האלה ואינו מזהה את השפה בעצמו.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet מזהה בעצמו את השפה המדוברת. אם הוא כותב בשפה הלא נכונה, יש לבחור כאן את השפה שלך. ההכתבה תשתמש אז ב-Whisper large-v3 turbo ({size}), והטקסט יופיע רק אחרי שעוצרים.",
+    "Parakeet מזהה בעצמו את השפה המדוברת. אם הוא כותב בשפה הלא נכונה, יש לבחור כאן את השפה שלך. אנגלית משתמשת ב-Parakeet Unified EN ({englishSize}). שפות אחרות משתמשות ב-Whisper large-v3 turbo ({size}), שמציג את הטקסט רק אחרי שעוצרים.",
   "settings.voice.language.englishOnly":
     "Bark מזהה אנגלית בלבד. כדי להגדיר שפה, יש להשתמש ב-Whisper, ב-Cohere או ב-ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified מזהה אנגלית בלבד. כדי להגדיר שפה, יש להשתמש ב-Whisper, ב-Cohere או ב-ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified מזהה אנגלית בלבד. הבחירה האוטומטית משתמשת ב-Parakeet TDT ({automaticSize}). שפות אחרות משתמשות ב-Whisper large-v3 turbo ({size}), שמציג את הטקסט רק אחרי שעוצרים.",
   "settings.voice.language.automatic": "אוטומטי",
   "settings.voice.pause.title": "השהיה לפני שליחה",
   "settings.voice.pause.description":

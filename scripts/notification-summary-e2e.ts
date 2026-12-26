@@ -24,6 +24,7 @@ import { Effect } from "effect";
 import { openSealedLiveActivity } from "../apps/mobile/src/features/live-activity/model/live-activity-open";
 import { LiveActivityPushService } from "../src/main/live-activity-push";
 import { type NotificationRelayRequest, PushNotificationService } from "../src/main/push-notifications";
+import { type E2eStep, makeStep } from "./e2e-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/notification-summary-e2e");
 const STEP_DEADLINE_MS = 10_000;
@@ -345,15 +346,8 @@ function activityProps(from: number, accept: (props: OpenedSend) => boolean) {
   });
 }
 
-const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
-async function step(name: string, run: () => Promise<unknown>): Promise<void> {
-  try {
-    steps.push({ name, passed: true, detail: await run() });
-  } catch (error) {
-    steps.push({ name, passed: false, detail: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
-}
+const steps: E2eStep[] = [];
+const step = makeStep(steps, { log: false });
 
 function assertReadable(text: string): void {
   assert.ok(!text.includes("[redacted"), "A redaction mark shows.");

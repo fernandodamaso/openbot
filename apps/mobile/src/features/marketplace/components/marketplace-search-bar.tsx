@@ -1,3 +1,4 @@
+import { SKILL_CATEGORIES } from "@openbot/contracts/ipc";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useRef } from "react";
@@ -22,7 +23,6 @@ import {
   CATEGORY_LABELS,
   isMarketplaceFiltered,
   KIND_LABELS,
-  MARKETPLACE_CATEGORIES,
   MARKETPLACE_KINDS,
   type MarketplaceFilter,
   marketplaceFilterTokens,
@@ -74,7 +74,7 @@ export function MarketplaceSearchBar({
     const [part, value] = event.split(":");
     if (part === "kind") onFilterChange({ ...filter, kind: MARKETPLACE_KINDS.find((kind) => kind === value) ?? null });
     if (part === "category")
-      onFilterChange({ ...filter, category: MARKETPLACE_CATEGORIES.find((category) => category === value) ?? null });
+      onFilterChange({ ...filter, category: SKILL_CATEGORIES.find((category) => category === value) ?? null });
     if (part === "installed") onFilterChange({ ...filter, installed: !filter.installed });
   }
 
@@ -105,7 +105,7 @@ export function MarketplaceSearchBar({
           title: t("mobile.marketplace.filter.allCategories"),
           state: filter.category === null ? "on" : "off",
         },
-        ...MARKETPLACE_CATEGORIES.map(
+        ...SKILL_CATEGORIES.map(
           (category): MenuAction => ({
             id: `category:${category}`,
             title: t(CATEGORY_LABELS[category]),

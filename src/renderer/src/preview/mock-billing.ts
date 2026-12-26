@@ -72,7 +72,8 @@ function previewPlanChange(server: BillingServerPlan, target: BillingPlanId, now
   };
 }
 
-export function previewBillingServers(now = Date.now()): BillingServerPlan[] {
+export function previewBillingServers(): BillingServerPlan[] {
+  const now = Date.now();
   return [
     {
       subscriptionId: "sub_preview_office",

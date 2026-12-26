@@ -60,7 +60,7 @@ export const messages = {
   "channel.conversation.askSomeoneElse": "Спросить другого",
   "channel.conversation.waitWork": "Ожидание — {name} начнёт, когда закончит текущую работу",
   "channel.conversation.waitStart": "Ожидание — {name}: работа ещё не началась",
-  "channel.conversation.waitRestart": "Ожидание — {name} начнёт после перезапуска",
+  "channel.conversation.waitRestart": "Ожидание — {name} перезапустится после завершения текущих задач",
   "channel.conversation.waitServerBusy":
     "Ожидание — {name} начнёт, когда этот компьютер сможет запустить ещё одну ветку",
   "channel.conversation.waitOneTurn": "Ожидание — провайдер агента {name} выполняет один ход за раз",
@@ -78,7 +78,7 @@ export const messages = {
   "channel.conversation.waitReasonBrowser": "Сначала браузер использует {holder}",
   "channel.conversation.waitReasonWork": "Начнёт, когда закончит текущую работу",
   "channel.conversation.waitReasonStart": "Работа ещё не началась",
-  "channel.conversation.waitReasonRestart": "Начнёт после перезапуска",
+  "channel.conversation.waitReasonRestart": "Перезапустится после завершения текущих задач",
   "channel.conversation.waitReasonServerBusy": "Начнёт, когда компьютер сможет запустить ещё одну ветку",
   "channel.conversation.waitReasonOneTurn": "Провайдер выполняет один ход за раз",
   "channel.conversation.waitReasonLimit": "Достиг лимита использования",

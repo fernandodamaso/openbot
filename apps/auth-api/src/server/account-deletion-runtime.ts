@@ -21,7 +21,7 @@ function accountDeletionRemote(database: D1Database, remote: DeletionControlPlan
         .prepare("SELECT membership_id, host_id, role FROM remote_memberships WHERE user_id = ? AND status = 'active'")
         .bind(userId)
         .all<{ membership_id: string; host_id: string; role: string }>(),
-    ).pipe(Effect.map((result) => result.results ?? []));
+    ).pipe(Effect.map((result) => result.results));
   return {
     ownedHosts: (userId) =>
       memberRows(userId).pipe(
@@ -54,7 +54,6 @@ export function createAccountDeletion(input: {
   return new AccountDeletion({
     database: input.database,
     hosts: input.hosts,
-    now: Date.now,
     remote: () => accountDeletionRemote(input.hosts, input.remote()),
     closeAccount: (userId, at) => input.repository.closeAccount(userId, at),
     removeAvatar: (userId, avatarUrl) => (avatars ? deleteStoredAvatar(avatars, userId, avatarUrl) : Effect.void),

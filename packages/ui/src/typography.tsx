@@ -17,14 +17,13 @@ export interface TextProps extends JSX.HTMLAttributes<HTMLElement> {
 }
 
 export function Text(props: TextProps): JSX.Element {
-  const local = props;
   const others = omit(props, "as", "variant", "tone", "truncate", "class");
   return (
     <Dynamic
-      component={local.as ?? "span"}
-      class={cx("ui-text", local.truncate && "ui-text-truncate", local.class)}
-      data-variant={local.variant ?? "body-sm"}
-      data-tone={local.tone ?? "primary"}
+      component={props.as ?? "span"}
+      class={cx("ui-text", props.truncate && "ui-text-truncate", props.class)}
+      data-variant={props.variant ?? "body-sm"}
+      data-tone={props.tone ?? "primary"}
       {...others}
     />
   );
@@ -252,18 +251,16 @@ export interface HeadingProps extends JSX.HTMLAttributes<HTMLHeadingElement> {
   as?: HeadingElement;
   size?: HeadingSize;
   tone?: TextTone;
-  truncate?: boolean;
 }
 
 export function Heading(props: HeadingProps): JSX.Element {
-  const local = props;
-  const others = omit(props, "as", "size", "tone", "truncate", "class");
+  const others = omit(props, "as", "size", "tone", "class");
   return (
     <Dynamic
-      component={local.as ?? "h2"}
-      class={cx("ui-heading", local.truncate && "ui-text-truncate", local.class)}
-      data-size={local.size ?? "md"}
-      data-tone={local.tone ?? "primary"}
+      component={props.as ?? "h2"}
+      class={cx("ui-heading", props.class)}
+      data-size={props.size ?? "md"}
+      data-tone={props.tone ?? "primary"}
       {...others}
     />
   );

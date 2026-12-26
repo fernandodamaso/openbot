@@ -55,8 +55,7 @@ function managedCliPath(directory: string, target: RuntimeTarget): string {
 export const installOnePasswordCli = Effect.fn("OnePasswordCli.install")(function* (options: {
   directory: string;
   target: RuntimeTarget;
-  signal?: AbortSignal;
-  fetch?: Fetch;
+  signal: AbortSignal;
 }): Effect.fn.Return<string, OnePasswordOperationError> {
   const { directory, target } = options;
   const failed = sourceText("error.connector.onePasswordCliInstallFailed");
@@ -70,8 +69,8 @@ export const installOnePasswordCli = Effect.fn("OnePasswordCli.install")(functio
         url: archiveUrl(target),
         archive,
         failed,
-        signal: options.signal ? AbortSignal.any([options.signal, interrupted]) : interrupted,
-        fetch: options.fetch ?? ((input, init) => fetch(input, init)),
+        signal: AbortSignal.any([options.signal, interrupted]),
+        fetch: (input, init) => fetch(input, init),
       }),
     );
     if (digest !== ARCHIVES[target].sha256) return yield* new OnePasswordOperationError({ cause: new Error(failed) });

@@ -167,8 +167,7 @@ export function markedUnreadState<Message extends { id: string }>(
   };
 }
 
-export function retainedAutoReadState(entry: AgentAutoReadEntry | undefined): ConversationReadState | null {
-  if (!entry) return null;
+export function retainedAutoReadState(entry: AgentAutoReadEntry): ConversationReadState | null {
   return entry.status === "succeeded" ? entry.state : entry.optimisticState;
 }
 

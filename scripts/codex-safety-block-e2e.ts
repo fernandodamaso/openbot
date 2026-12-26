@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { userErrorMessage } from "@openbot/user-errors";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { getString, isRecord } from "../src/backend/protocol";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-safety-block-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-codex-safety-block-"));
@@ -22,7 +22,6 @@ const fakeCodex = join(root, "codex");
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
-process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
 process.env.OPENBOT_FAKE_CODEX_CONTROL = controlPath;
 mkdirSync(home, { recursive: true });
 
@@ -32,47 +31,20 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.177.4\\n");
-  process.exit(0);
-}
-const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify(entry) + "\\n");
-const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8"));
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6.3-astra", displayName: "GPT-6.3 Astra" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+const FAKE_CODEX = fakeCodexProgram({
+  version: "0.177.4",
+  models: [{ model: "gpt-6.3-astra", displayName: "GPT-6.3 Astra" }],
+  logPath,
+  setup: `const fs = require("node:fs");
+const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8"));`,
+  cases: `    case "thread/start": return reply(message, { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } });
     case "thread/revert":
-      if (control().revert) return write({ id: message.id, result: {} });
+      if (control().revert) return reply(message, {});
       return write({ id: message.id, error: { code: -32601, message: "Method not found: thread/revert" } });
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
       const { block = null, info = "cyberPolicy", tool = false, onlyCompleted = false, retryFirst = false } = control();
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      startTurn(message, turnId);
       setTimeout(() => {
         if (block !== null) {
           if (tool) {
@@ -86,35 +58,12 @@ const answer = (message) => {
           write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
           return;
         }
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
+        finish(params.threadId, turnId);
       }, 50);
       return;
-    }
-    case "turn/interrupt":
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      log({ method: message.method ?? null, params: message.params ?? null });
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `log({ method: message.method ?? null, params: message.params ?? null });`,
 });
-`;
 
 interface Control {
   block?: string;
@@ -137,47 +86,9 @@ interface StepReport {
 
 const report: { steps: StepReport[]; passed: boolean; error?: string } = { steps: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
 function requestCount(method: string): number {
-  try {
-    return completeLines(readFileSync(logPath, "utf8"))
-      .filter(Boolean)
-      .map((line) => JSON.parse(line))
-      .filter((entry) => isRecord(entry) && getString(entry, "method") === method).length;
-  } catch {
-    return 0;
-  }
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
+  return readJsonLines<unknown>(logPath).filter((entry) => isRecord(entry) && getString(entry, "method") === method)
+    .length;
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
@@ -201,7 +112,6 @@ const SHORT = "This content was flagged for possible cybersecurity risk.";
 const LONG =
   "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request. To get authorized for security work, join the Trusted Access for Cyber program: https://chatgpt.com/cyber. Learn more about how cyber safety checks work and what you can do next at https://developers.openai.com/codex/concepts/cyber-safety";
 const PHONE_FALLBACK = "The phone shows its generic failure text.";
-const HISTORY_FALLBACK = sourceText("error.provider.acpRefusedNoReason", { provider: "ChatGPT" });
 const SAFETY = "blocked this message because of its safety rules";
 const UNINTENDED = "This request was blocked by our safety systems. Reason: Potentially unintended activity.";
 const COMPACTION_UNINTENDED = `Error running remote compact task: ${UNINTENDED}`;
@@ -285,13 +195,11 @@ try {
     assert.ok((result.deliveryError?.length ?? 0) <= 400, `${result.name}: the failure text is too long to show`);
     assert.equal(result.deliveryStatus, "failed", `${result.name}: the turn did not fail`);
     assert.ok(result.phoneText.includes(expected), `${result.name}: the phone shows ${result.phoneText}`);
-    assert.notEqual(result.phoneText, PHONE_FALLBACK, `${result.name}: the phone shows the generic text`);
   };
 
   const expectSafetyText = (result: StepReport, expected = SAFETY) => {
     expectDeliveryText(result, expected);
     assert.ok(result.historyText?.includes(expected), `${result.name}: the history shows ${result.historyText}`);
-    assert.notEqual(result.historyText, HISTORY_FALLBACK, `${result.name}: the history shows the generic text`);
     result.passed = true;
   };
 

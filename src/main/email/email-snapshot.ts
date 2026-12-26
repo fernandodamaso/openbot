@@ -12,8 +12,6 @@ import type { ListedMessage } from "./email-threads";
 
 const SNAPSHOT_FORMAT = 1;
 
-type MailSnapshot = EmailSyncSnapshot<ListedPage>;
-
 function listOf<A>(value: unknown, item: (entry: unknown) => entry is A): value is A[] {
   return Array.isArray(value) && value.every(item);
 }
@@ -58,11 +56,11 @@ function isFolderList(value: unknown): value is FolderList {
   );
 }
 
-function isSnapshotFolders(value: unknown): value is MailSnapshot["folders"][number] {
+function isSnapshotFolders(value: unknown): value is EmailSyncSnapshot["folders"][number] {
   return isDynamicRecord(value) && isString(value.accountId) && isFolderList(value.list);
 }
 
-function isSnapshotPage(value: unknown): value is MailSnapshot["pages"][number] {
+function isSnapshotPage(value: unknown): value is EmailSyncSnapshot["pages"][number] {
   return (
     isDynamicRecord(value) &&
     isEmailListInput(value.input) &&
@@ -71,7 +69,7 @@ function isSnapshotPage(value: unknown): value is MailSnapshot["pages"][number] 
   );
 }
 
-function decodeSnapshot(value: unknown): MailSnapshot | null {
+function decodeSnapshot(value: unknown): EmailSyncSnapshot | null {
   if (!isDynamicRecord(value) || value.format !== SNAPSHOT_FORMAT) return null;
   const { folders, pages } = value;
   if (!listOf(folders, isSnapshotFolders) || !listOf(pages, isSnapshotPage)) return null;
@@ -88,7 +86,7 @@ export class EmailSnapshotFile {
     this.#cipher = options.cipher;
   }
 
-  read(): Effect.Effect<MailSnapshot | null> {
+  read(): Effect.Effect<EmailSyncSnapshot | null> {
     return Effect.tryPromise(() => readFile(this.#path)).pipe(
       Effect.flatMap((sealed) =>
         Effect.try((): unknown => JSON.parse(this.#cipher.decrypt(sealed))).pipe(Effect.map(decodeSnapshot)),
@@ -97,7 +95,7 @@ export class EmailSnapshotFile {
     );
   }
 
-  write(snapshot: MailSnapshot): Effect.Effect<void> {
+  write(snapshot: EmailSyncSnapshot): Effect.Effect<void> {
     const remove = Effect.ignore(Effect.tryPromise(() => rm(this.#path, { force: true })));
     const save = Effect.suspend(() => {
       if (snapshot.folders.length === 0 || !this.#cipher.canPersist()) return remove;

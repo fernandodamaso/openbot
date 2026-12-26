@@ -21,6 +21,7 @@ import { errorReference, type UserErrorDetails } from "@openbot/user-errors";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, flush, onCleanup, Show, untrack } from "solid-js";
 import { useText } from "../../text";
+import { motionDuration } from "../../utils";
 import { HumanCheckFrame } from "./HumanCheckFrame";
 import { InviteCorner } from "./InviteCorner";
 import { OtpInput, type OtpInputStatus } from "./OtpInput";
@@ -269,11 +270,6 @@ export function AccountLogin(props: AccountLoginProps) {
     emailShakeTimer = undefined;
     emailRevertTimer = undefined;
     emailMessageTimer = undefined;
-  }
-
-  function motionDuration(name: string, fallback: number): number {
-    const value = Number.parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue(name));
-    return Number.isFinite(value) ? value : fallback;
   }
 
   function hideEmailError(): void {

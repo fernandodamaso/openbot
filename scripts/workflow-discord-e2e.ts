@@ -1,9 +1,8 @@
-import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { WorkflowGraph, WorkflowNode, WorkflowRunDetail } from "@openbot/contracts/ipc";
+import type { WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -15,12 +14,12 @@ import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
+import { makeCheck } from "./e2e-report";
+import { ended, newestRun, node, stepOf, workflowWith } from "./workflow-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-discord-e2e");
 const CONNECTION = "messaging-discord-e2e";
 const CHANNEL = "110000000000000001";
-const WAIT_MS = 5_000;
-
 interface Report {
   checks: string[];
   sends: { connectionId: string; action: string; channelId: string; messageId: string | null }[];
@@ -30,24 +29,15 @@ interface Report {
 
 const report: Report = { checks: [], sends: [], passed: false };
 const sends: MessagingDiscordSend[] = [];
-const check = (name: string, ok: boolean, detail?: unknown) => {
-  assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
-  report.checks.push(name);
-};
+const check = makeCheck(report.checks);
 
 let answer: "posted" | "hang" = "posted";
 
-const node = (id: string, kind: WorkflowNode["kind"], fields: WorkflowNode["fields"], x: number): WorkflowNode => ({
-  id,
-  kind,
-  at: { x, y: 0 },
-  fields,
-});
 const graphOf = (trigger: WorkflowNode): WorkflowGraph => ({
   nodes: [
     trigger,
-    node("reply", "output", { target: "discord", connectionId: "trigger", action: "reply" }, 300),
-    node("react", "output", { target: "discord", connectionId: "trigger", action: "react", emoji: "✅" }, 300),
+    node("reply", "output", 300, { target: "discord", connectionId: "trigger", action: "reply" }),
+    node("react", "output", 300, { target: "discord", connectionId: "trigger", action: "react", emoji: "✅" }),
   ],
   edges: [
     { id: "to-reply", from: trigger.id, to: "reply", type: "text" },
@@ -55,13 +45,14 @@ const graphOf = (trigger: WorkflowNode): WorkflowGraph => ({
   ],
   strokes: [],
 });
-const discordTrigger = node(
-  "trigger",
-  "trigger",
-  { trigger: "discord", event: "mention", connectionId: CONNECTION, placeId: "", text: "deploy" },
-  0,
-);
-const webhookTrigger = node("trigger", "trigger", { trigger: "webhook" }, 0);
+const discordTrigger = node("trigger", "trigger", 0, {
+  trigger: "discord",
+  event: "mention",
+  connectionId: CONNECTION,
+  placeId: "",
+  text: "deploy",
+});
+const webhookTrigger = node("trigger", "trigger", 0, { trigger: "webhook" });
 
 let nextMessage = 700000000000000000n;
 const mentionOf = (text: string): MessagingDiscordMention => {
@@ -128,31 +119,6 @@ async function close() {
   service = null;
   database.close();
 }
-
-async function workflowWith(workflows: WorkflowsHandle, title: string, graph: WorkflowGraph) {
-  const created = await runCauseEffect(workflows.create({ title }));
-  const saved = await runCauseEffect(
-    workflows.saveGraph({ workflowId: created.summary.id, baseRevision: created.revision, graph }),
-  );
-  assert.ok(saved.ok);
-  return created.summary.id;
-}
-
-async function newestRun(
-  workflows: WorkflowsHandle,
-  workflowId: string,
-  until: (run: WorkflowRunDetail) => boolean,
-): Promise<WorkflowRunDetail> {
-  const deadline = Date.now() + WAIT_MS;
-  for (;;) {
-    const newest = (await runCauseEffect(workflows.runs({ workflowId, limit: 1 }))).runs[0];
-    if (newest && until(newest)) return newest;
-    if (Date.now() > deadline) throw new Error(`The run did not reach the state: ${JSON.stringify(newest?.run)}`);
-    await new Promise((done) => setImmediate(done));
-  }
-}
-const ended = (detail: WorkflowRunDetail) => detail.run.status !== "running" && detail.run.status !== "stopping";
-const stepOf = (detail: WorkflowRunDetail, nodeId: string) => detail.steps.find((step) => step.nodeId === nodeId);
 
 try {
   const workflows = await open();

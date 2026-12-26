@@ -3,10 +3,10 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import type { RuntimeTarget } from "../src/main/provider-runtime-descriptors";
 import { type AgentRuntimeLock, loadAgentRuntimeLock } from "./agent-runtime-lock";
 import { sha256, sha256File } from "./remote-desktop-runtime-release";
-
-export type BunRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
+import { noteUnassertedTargets } from "./unasserted-runtime-targets";
 
 const TARGETS = {
   "darwin-arm64": { package: "@oven/bun-darwin-aarch64", executable: "bun" },
@@ -14,9 +14,7 @@ const TARGETS = {
   "linux-x64": { package: "@oven/bun-linux-x64-baseline", executable: "bun" },
   "linux-arm64": { package: "@oven/bun-linux-aarch64", executable: "bun" },
   "win32-x64": { package: "@oven/bun-windows-x64-baseline", executable: "bun.exe" },
-} as const satisfies Record<BunRuntimeTarget, { package: string; executable: string }>;
-
-const TARGET_IDS: readonly BunRuntimeTarget[] = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"];
+} as const satisfies Record<RuntimeTarget, { package: string; executable: string }>;
 
 const REGISTRY = "https://registry.npmjs.org";
 const REPOSITORY = "https://github.com/oven-sh/bun";
@@ -42,7 +40,7 @@ export interface BunRuntimePin {
   tag: string;
   license: "MIT";
   licenseSha256: string;
-  artifacts: Record<BunRuntimeTarget, BunArtifactPin>;
+  artifacts: Record<RuntimeTarget, BunArtifactPin>;
 }
 
 interface BunArtifactPin {
@@ -55,15 +53,12 @@ interface BunArtifactPin {
   executable: string;
 }
 
-export async function pinBunRuntime(
-  input: { version?: string | undefined; fetchImpl?: typeof fetch; runBinary?: boolean } = {},
-): Promise<BunRuntimePin> {
-  const fetchImpl = input.fetchImpl ?? fetch;
-  const umbrella = await fetchParsed(fetchImpl, `${REGISTRY}/bun/${input.version ?? "latest"}`, umbrellaSchema);
+async function pinBunRuntime(requestedVersion = "latest"): Promise<BunRuntimePin> {
+  const umbrella = await fetchParsed(`${REGISTRY}/bun/${requestedVersion}`, umbrellaSchema);
   const version = umbrella.version;
 
-  const pinTarget = (target: BunRuntimeTarget) => pinArtifact(fetchImpl, target, version, input.runBinary);
-  const artifacts: Record<BunRuntimeTarget, BunArtifactPin> = {
+  const pinTarget = (target: RuntimeTarget) => pinArtifact(target, version);
+  const artifacts: Record<RuntimeTarget, BunArtifactPin> = {
     "darwin-arm64": await pinTarget("darwin-arm64"),
     "darwin-x64": await pinTarget("darwin-x64"),
     "linux-x64": await pinTarget("linux-x64"),
@@ -72,7 +67,7 @@ export async function pinBunRuntime(
   };
 
   const tag = `bun-v${version}`;
-  const license = await fetchBytes(fetchImpl, `${REPOSITORY}/raw/${tag}/LICENSE.md`);
+  const license = await fetchBytes(`${REPOSITORY}/raw/${tag}/LICENSE.md`);
   return {
     registry: REGISTRY,
     repository: REPOSITORY,
@@ -84,14 +79,9 @@ export async function pinBunRuntime(
   };
 }
 
-async function pinArtifact(
-  fetchImpl: typeof fetch,
-  target: BunRuntimeTarget,
-  version: string,
-  runBinary = true,
-): Promise<BunArtifactPin> {
+async function pinArtifact(target: RuntimeTarget, version: string): Promise<BunArtifactPin> {
   const descriptor = TARGETS[target];
-  const platform = await fetchParsed(fetchImpl, `${REGISTRY}/${descriptor.package}/${version}`, platformSchema);
+  const platform = await fetchParsed(`${REGISTRY}/${descriptor.package}/${version}`, platformSchema);
   if (platform.name !== descriptor.package || platform.version !== version) {
     throw new Error(`The registry served the wrong package for ${target}.`);
   }
@@ -100,7 +90,7 @@ async function pinArtifact(
     throw new Error(`Unexpected tarball URL for ${target}: ${platform.dist.tarball}`);
   }
 
-  const archiveBytes = await fetchBytes(fetchImpl, platform.dist.tarball);
+  const archiveBytes = await fetchBytes(platform.dist.tarball);
   const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-bun-pin-"));
   try {
     const archive = join(temporaryRoot, asset);
@@ -115,7 +105,7 @@ async function pinArtifact(
       throw new Error(`The ${target} package manifest does not match the registry metadata.`);
     }
     const binary = join(packageRoot, "bin", descriptor.executable);
-    if (runBinary && target === `${process.platform}-${process.arch}`) {
+    if (target === `${process.platform}-${process.arch}`) {
       await chmod(binary, 0o755);
       const printed = execFileSync(binary, ["--version"], { encoding: "utf8", windowsHide: true }).trim();
       if (printed !== version) {
@@ -156,16 +146,12 @@ export function validateBunArchive(archive: string, executable: string): string[
   return names;
 }
 
-async function fetchParsed<Schema extends z.ZodType>(
-  fetchImpl: typeof fetch,
-  url: string,
-  schema: Schema,
-): Promise<z.output<Schema>> {
-  return schema.parse(JSON.parse(Buffer.from(await fetchBytes(fetchImpl, url)).toString("utf8")));
+async function fetchParsed<Schema extends z.ZodType>(url: string, schema: Schema): Promise<z.output<Schema>> {
+  return schema.parse(JSON.parse(Buffer.from(await fetchBytes(url)).toString("utf8")));
 }
 
-async function fetchBytes(fetchImpl: typeof fetch, url: string): Promise<Buffer> {
-  const response = await fetchImpl(url, {
+async function fetchBytes(url: string): Promise<Buffer> {
+  const response = await fetch(url, {
     headers: { "User-Agent": "OpenBot-runtime-pin" },
     redirect: "follow",
   });
@@ -178,14 +164,10 @@ export function isPinnedAlready(pin: BunRuntimePin, lock: AgentRuntimeLock): boo
 }
 
 if (import.meta.main) {
-  const pin = await pinBunRuntime({ version: process.argv[2] });
+  const pin = await pinBunRuntime(process.argv[2]);
   const lock = await loadAgentRuntimeLock().catch(() => null);
   process.stdout.write(`${JSON.stringify({ bun: pin }, null, 2)}\n`);
-  for (const target of TARGET_IDS) {
-    if (target !== `${process.platform}-${process.arch}`) {
-      process.stdout.write(`This host cannot run the ${target} binary, so its version is not asserted.\n`);
-    }
-  }
+  noteUnassertedTargets();
   if (lock && isPinnedAlready(pin, lock)) {
     process.stdout.write(`native-runtime.lock.json already pins Bun ${pin.version}.\n`);
   } else {

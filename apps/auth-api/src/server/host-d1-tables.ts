@@ -189,6 +189,7 @@ const HOST_D1_TABLE_SPECS: readonly D1SplitTable[] = [
       "restore_failures",
       "configuration",
       "delivery_host",
+      "move_due_at",
     ],
   ),
   d1SplitTable("hosting_webhook_deliveries", ["delivery_id"], ["delivery_id", "received_at"]),

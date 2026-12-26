@@ -1,24 +1,22 @@
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import type { ClientBrowserCommand } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { chromium, type Dialog, type Worker } from "playwright-core";
+import { buildTestExtension, extensionFlags, extensionTabId, htmlPage } from "./browser-extension-fixture";
 
 const NAME = "browser-extension-dialog-e2e";
 const OUT = resolve(import.meta.dirname, `../.openbot-build/${NAME}`);
-const EXTENSION = resolve(OUT, "extension");
 const EXECUTOR = resolve(import.meta.dirname, "../apps/browser-extension/src/client-browser-executor.ts");
 const FAST_MS = 8_000;
 const IDLE_DETACH_MS = 30_000;
 const run = crypto.randomUUID().slice(0, 6);
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(EXTENSION, { recursive: true });
 
-const entry = resolve(OUT, "entry.ts");
-writeFileSync(
-  entry,
+const EXTENSION = await buildTestExtension(
+  OUT,
+  "OpenBot dialog test",
   `import { installExecutor, runCommand } from ${JSON.stringify(EXECUTOR)};
 installExecutor();
 Object.assign(globalThis, {
@@ -36,21 +34,7 @@ Object.assign(globalThis, {
 });
 `,
 );
-const built = await Bun.build({ entrypoints: [entry], outdir: EXTENSION, naming: "background.js", target: "browser" });
-assert.ok(built.success, built.logs.map(String).join("\n"));
-writeFileSync(
-  resolve(EXTENSION, "manifest.json"),
-  JSON.stringify({
-    manifest_version: 3,
-    name: "OpenBot dialog test",
-    version: "1.0.0",
-    permissions: ["debugger", "tabs", "tabGroups"],
-    background: { service_worker: "background.js", type: "module" },
-  }),
-);
 
-const html = (body: string) =>
-  new Response(`<!doctype html><meta charset="utf-8">${body}`, { headers: { "content-type": "text/html" } });
 const question = `Closing the dialog will discard your unsaved changes ${run}. Would you like to proceed?`;
 const notice = `Saved ${run}`;
 const later = `Leave this page ${run}?`;
@@ -58,7 +42,7 @@ const framed = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
   fetch: () =>
-    html(`<title>Editor</title>
+    htmlPage(`<title>Editor</title>
 <button type="button">Close</button>
 <script>document.querySelector("button").addEventListener("click", () => {
   document.body.dataset.answer = String(confirm(${JSON.stringify(question)}));
@@ -69,7 +53,7 @@ const top = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
   fetch: () =>
-    html(`<title>Outer ${run}</title><h1>Outer page ${run}</h1>
+    htmlPage(`<title>Outer ${run}</title><h1>Outer page ${run}</h1>
 <button type="button" id="save">Save</button>
 <button type="button" id="later">Later</button>
 <script>document.querySelector("#save").addEventListener("click", () => {
@@ -87,7 +71,7 @@ const profile = resolve(tmpdir(), `${NAME}-${run}`);
 const context = await chromium.launchPersistentContext(profile, {
   channel: "chromium",
   headless: true,
-  args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`, "--site-per-process"],
+  args: [...extensionFlags(EXTENSION), "--site-per-process"],
 });
 interface Step {
   ok: boolean;
@@ -128,10 +112,7 @@ try {
   const editorFrame = page.frames().find((frame) => frame.url().startsWith(framedOrigin));
   assert.ok(editorFrame, "The page has the cross-origin frame.");
   await editorFrame.getByText("Close").waitFor();
-  const tabId = await worker.evaluate<unknown>(
-    `chrome.tabs.query({ url: ${JSON.stringify(topUrl)} }).then(([tab]) => String(tab?.id))`,
-  );
-  assert.ok(isString(tabId));
+  const tabId = await extensionTabId(worker, topUrl);
   const command = async (value: ClientBrowserCommand): Promise<Step> => {
     const started = performance.now();
     const answer = await worker.evaluate<unknown>(`globalThis.run(${JSON.stringify(value)})`);

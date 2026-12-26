@@ -19,8 +19,10 @@ import {
   followUpDateFormat,
   followUpSnoozeText,
   formatAlertHour,
+  needsPrimaryAgent,
   offerLabel,
   primarySelection,
+  proposedPrimarySelection,
 } from "@openbot/team-client/follow-ups";
 import {
   ArrowUpRight,
@@ -171,12 +173,20 @@ export function AssistancePanel(props: PanelProps) {
 function PrimaryAgents(props: PanelProps & { multipleServers: boolean }) {
   const { t } = useText();
   const [open, setOpen] = createSignal(false);
+  let details: HTMLDetailsElement | undefined;
   createEffect(
     () => props.viewDetails,
     (view) => view?.("settings"),
   );
+  createEffect(
+    () => props.proposedPrimary,
+    (proposal) => {
+      if (proposal && details) details.open = true;
+    },
+  );
   const chosen = createMemo(() => {
     const loaded = props.groups.filter((group) => group.assistance && group.snapshot);
+    if (loaded.some(needsPrimaryAgent)) return t("followUps.selectAgain");
     const names = loaded.flatMap(({ assistance, snapshot }) => {
       const id = assistance?.settings.agentId;
       return snapshot?.agents.find((agent) => agent.id === id)?.name ?? [];
@@ -186,6 +196,7 @@ function PrimaryAgents(props: PanelProps & { multipleServers: boolean }) {
   });
   return (
     <details
+      ref={details}
       class="follow-up-data"
       aria-label={t("followUps.primary")}
       onToggle={(event) => {
@@ -223,7 +234,10 @@ function PrimaryAgents(props: PanelProps & { multipleServers: boolean }) {
 
 type AccountDraft = { revision: number; accountRevision: number; value: string };
 
-function PrimaryForm(props: ServerControls & Pick<PanelProps, "selectMount"> & { multipleServers: boolean }) {
+type PrimaryFormProps = ServerControls &
+  Pick<PanelProps, "selectMount" | "proposedPrimary" | "clearProposedPrimary"> & { multipleServers: boolean };
+
+function PrimaryForm(props: PrimaryFormProps) {
   const { t, format } = useText();
   const prefix = createUniqueId();
   let limits: HTMLDivElement | undefined;
@@ -273,6 +287,22 @@ function PrimaryForm(props: ServerControls & Pick<PanelProps, "selectMount"> & {
   };
   const update = (patch: Partial<AssistanceSettings>) =>
     setDraft({ ...current(), settings: { ...settings(), ...patch } });
+  createEffect(
+    () => {
+      const proposal = props.proposedPrimary;
+      if (proposal?.serverId !== props.group.id) return null;
+      return {
+        selection: proposedPrimarySelection(props.snapshot, proposal.agentId),
+        clear: props.clearProposedPrimary,
+      };
+    },
+    (proposal) => {
+      if (!proposal) return;
+      const { selection, clear } = proposal;
+      clear();
+      if (selection) untrack(() => update(selection));
+    },
+  );
   const command = () => assistanceUpdate(props.snapshot, current());
   const [accountDraft, setAccountDraft] = createSignal<AccountDraft | null>(null);
   const accountEditing = () => !!account() && !!accountDraft();
@@ -537,7 +567,6 @@ function LimitInput(props: { account?: boolean; spent: number; value: string; on
     return format.number(value / 100, { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
   const describedBy = () => (invalid() ? id : undefined);
-  const invalidAttribute = (): "true" | "false" => (invalid() ? "true" : "false");
   return (
     <Item class="settings-modal-row">
       <ItemContent>
@@ -560,7 +589,7 @@ function LimitInput(props: { account?: boolean; spent: number; value: string; on
           size="sm"
           inputmode="decimal"
           placeholder={t("followUps.noLimit")}
-          aria-invalid={invalidAttribute()}
+          aria-invalid={aria(invalid())}
           aria-describedby={describedBy()}
           value={dollars()}
           onValueChange={(value) => {

@@ -49,10 +49,6 @@ on:
         description: The stores of this release.
         type: string
         default: both
-      expect_version:
-        description: Stop when app.json on main has a different version. Empty accepts the version of main.
-        type: string
-        default: ""
       track:
         description: Google Play testing track. Promote to production in Play Console.
         type: string

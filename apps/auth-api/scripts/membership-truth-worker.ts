@@ -3,15 +3,14 @@ import { Effect } from "effect";
 import { HostCredentialCache } from "../src/server/host-credential-cache";
 import type { HostTruthMembershipAnswer } from "../src/server/host-truth-object";
 import { RemoteControlPlane, type RemoteFailure } from "../src/server/remote-control-plane";
-import { remoteControlPlaneErrorResponse } from "../src/server/request-auth";
 import { flushTruthCounts } from "../src/server/truth-counters";
 import type { AuthUser } from "../src/server/types";
+import { controlPlaneOutcome } from "./control-plane-outcome";
 import { countedDatabase, type D1Call, type D1Count, MeasuredHostState } from "./host-state-object-worker";
 
 export interface ProbeObjectState {
   rowsWritten: number;
   membershipReads: number;
-  staleAt: number | null;
 }
 
 export class MembershipHostState extends MeasuredHostState {
@@ -26,7 +25,6 @@ export class MembershipHostState extends MeasuredHostState {
     return {
       rowsWritten: this.rowsWritten(),
       membershipReads: this.#membershipReads,
-      staleAt: this.truthCopy().stale_at,
     };
   }
 }
@@ -80,21 +78,8 @@ function user(id: string): AuthUser {
   return { id, email: `${id}@example.test`, name: id, avatarUrl: null, analyticsEnabled: null, chatColor: null };
 }
 
-async function outcome<A>(operation: Effect.Effect<A, RemoteFailure | object>) {
-  const result = await Effect.runPromise(Effect.result(operation));
-  if (result._tag === "Success") return { ok: true as const, value: result.success };
-  const failure = result.failure;
-  const response = remoteControlPlaneErrorResponse(failure);
-  return {
-    ok: false as const,
-    code: "code" in failure ? String(failure.code) : failure.constructor.name,
-    status: response.status,
-    retryAfter: response.headers.get("Retry-After"),
-  };
-}
-
 async function done<A>(operation: Effect.Effect<A, RemoteFailure | object>) {
-  const result = await outcome(operation);
+  const result = await controlPlaneOutcome(operation);
   return result.ok ? { ok: true } : result;
 }
 
@@ -120,7 +105,7 @@ async function run(plane: RemoteControlPlane, request: ProbeRequest, env: ProbeE
         }),
       );
     case "invite": {
-      const result = await outcome(
+      const result = await controlPlaneOutcome(
         plane.createInvite(user(request.userId), { hostId: request.hostId, role: "member" }),
       );
       return result.ok ? { ok: true, token: result.value.token } : result;
@@ -206,6 +191,6 @@ export default {
     for (let effect = scheduled.shift(); effect; effect = scheduled.shift()) {
       await Effect.runPromise(Effect.exit(effect));
     }
-    return Response.json({ ...result, copied, d1: foreground, backgroundD1: calls });
+    return Response.json({ ...result, copied, d1: foreground });
   },
 };

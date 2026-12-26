@@ -1,5 +1,3 @@
-// @vitest-environment node
-
 import { describe, expect, it } from "vitest";
 import { decodeVaultCodes, decodeVaultImportResult, decodeVaultState } from "./vault-decoding";
 

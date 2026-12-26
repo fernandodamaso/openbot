@@ -25,7 +25,7 @@ import {
 } from "./workflow-node-parts";
 import { StepSettingsAction } from "./workflow-step-settings";
 
-export function LlmNode(props: { id: string; prompt?: string; system?: string }) {
+export function LlmNode(props: { id: string }) {
   const board = useBoard();
   const { t } = useText();
   const models = () => board.catalogs().models;
@@ -38,16 +38,8 @@ export function LlmNode(props: { id: string; prompt?: string; system?: string })
     first?.defaultReasoningEffort ?? "medium",
     oneOf(AGENT_REASONING_EFFORTS),
   );
-  const [prompt, setPrompt] = useTextField(
-    () => props.id,
-    "prompt",
-    untrack(() => props.prompt ?? ""),
-  );
-  const [system, setSystem] = useTextField(
-    () => props.id,
-    "system",
-    untrack(() => props.system ?? ""),
-  );
+  const [prompt, setPrompt] = useTextField(() => props.id, "prompt", "");
+  const [system, setSystem] = useTextField(() => props.id, "system", "");
   const [locked, setLocked] = useLocked(() => props.id);
   const run = useStepRun(untrack(() => props.id));
   const runReason = (): AppTextKey | undefined => {

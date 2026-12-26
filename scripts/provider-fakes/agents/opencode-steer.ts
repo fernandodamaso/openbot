@@ -1,9 +1,15 @@
-import { type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpPeer, type AcpRequest, logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
+
+if (process.argv.includes("--version")) {
+  process.stdout.write("2.3.0\n");
+  process.exit(0);
+}
 
 const MODELS = {
   availableModels: [{ modelId: "opencode/fake-free", name: "Fake Free" }],
   currentModelId: "opencode/fake-free",
 };
+const agentName = process.env.FAKE_AGENT_NAME ?? "OpenCode";
 const steers = process.env.FAKE_NO_STEERING !== "1";
 const neverRunning = process.env.FAKE_NEVER_RUNNING === "1";
 const idleSteer = process.env.FAKE_IDLE_STEER;
@@ -14,14 +20,6 @@ const heldReply = process.env.FAKE_HELD_REPLY === "1";
 const open = new Map<string, AcpRequest>();
 const steered = new Map<string, number>();
 let count = 0;
-
-function text(blocks: AcpRequest["params"]["prompt"]): string {
-  return (blocks ?? [])
-    .map((block) => block.text ?? "")
-    .join("")
-    .replace(/^[\s\S]*<\/openbot-developer-instructions>/u, "")
-    .trim();
-}
 
 function sayInMessage(peer: AcpPeer, sessionId: string, messageId: string, value: string): void {
   peer.update(sessionId, { sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text: value } });
@@ -65,7 +63,7 @@ serveFakeAcpAgent(
     initialize: (request, peer) =>
       peer.reply(request, {
         protocolVersion: 1,
-        agentInfo: { name: "OpenCode", version: steers ? "2.3.0" : "2.2.6" },
+        agentInfo: { name: agentName, version: steers ? "2.3.0" : "2.2.6" },
         agentCapabilities: { loadSession: true, promptCapabilities: { image: true } },
         authMethods: [],
         ...(steers ? { _meta: { steering: { supported: true } } } : {}),
@@ -76,7 +74,7 @@ serveFakeAcpAgent(
     },
     "session/prompt": (request, peer) => {
       const sessionId = request.params.sessionId ?? "";
-      const prompt = text(request.params.prompt);
+      const prompt = promptText(request);
       logEntry({ event: "prompt", sessionId, text: prompt });
       if (replyIds && /(^|>)ask$/u.test(prompt)) {
         open.set(sessionId, request);
@@ -103,12 +101,12 @@ serveFakeAcpAgent(
     },
     "_session/steering": (request, peer) => {
       const sessionId = request.params.sessionId ?? "";
-      const blocks = request.params.prompt ?? [];
+      const text = promptText(request);
       logEntry({
         event: "steering",
         sessionId,
-        text: text(blocks),
-        content: blocks.map((block) => block.type),
+        text,
+        content: (request.params.prompt ?? []).map((block) => block.type),
       });
       if (!steers) {
         peer.fail(request, { code: -32601, message: "Method not found" });
@@ -134,8 +132,8 @@ serveFakeAcpAgent(
         return;
       }
       peer.reply(request, { outcome: "injected" });
-      if (replyIds) answerSteer(peer, sessionId, text(blocks));
-      else finish(peer, sessionId, `steered: ${text(blocks)}`);
+      if (replyIds) answerSteer(peer, sessionId, text);
+      else finish(peer, sessionId, `steered: ${text}`);
     },
   },
   {

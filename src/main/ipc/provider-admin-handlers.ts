@@ -221,7 +221,7 @@ interface ProviderAdminIpcDependencies {
   customProviders: PeerCustomProviderChanges & Pick<CustomProviderChanges, "update">;
   remoteServers: ProviderAdminRemoteServers;
   relay: Pick<SignInRelayClient, "run" | "page" | "open" | "paste">;
-  signInPages: Pick<LocalSignInPages, "paste">;
+  signInPages: LocalSignInPages;
 }
 
 interface RelayedSignIn {

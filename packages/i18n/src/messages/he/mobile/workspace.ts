@@ -40,6 +40,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "לא ניתן לשמור את סדר השרתים",
   "mobile.workspace.alert.serverOrderBody": "הסדר הקודם נשמר. יש לנסות שוב.",
   "mobile.workspace.error.connectFailed": "החיבור לשרת נכשל.",
-  "mobile.workspace.error.disconnectFailed": "השרת לא התנתק כראוי.",
   "mobile.workspace.error.queueEditRejected": "המארח לא קיבל את העריכה הזו.",
 } as const satisfies PartialTranslation<typeof source>;

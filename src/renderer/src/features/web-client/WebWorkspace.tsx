@@ -1,9 +1,10 @@
 import { isKnownAgentProvider, providerDisplayName } from "@openbot/contracts/agent-providers";
+import { agentTemplateShareOrigin } from "@openbot/contracts/agent-template-links";
 import type { AppAppearance } from "@openbot/contracts/app-appearance";
 import type { AppLanguage } from "@openbot/contracts/app-language";
-import { type ChatLink, chatLinkWebOrigin } from "@openbot/contracts/chat-links";
+import type { ChatLink } from "@openbot/contracts/chat-links";
 import type { CreditMediaGenerationKind } from "@openbot/contracts/credit-media";
-import { type EmailLink, emailLinkWebOrigin } from "@openbot/contracts/email-links";
+import type { EmailLink } from "@openbot/contracts/email-links";
 import type { FollowUpPreferences } from "@openbot/contracts/follow-up-preferences";
 import { HOSTED_SERVER_CONTACT_URL } from "@openbot/contracts/hosted-servers";
 import {
@@ -139,7 +140,10 @@ import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/p
 import { REMOTE_CHAT_CONTENT_CAPABILITY } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
 import { ROUTINE_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RUN_PLACE_CAPABILITY } from "@openbot/contracts/team-protocol/routine-run-place-v1";
-import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
+import {
+  ROUTINES_ONCE_CAPABILITY,
+  ROUTINES_ONCE_TIMEZONE_CAPABILITY,
+} from "@openbot/contracts/team-protocol/routines-once-v1";
 import { SERVER_RECAP_CAPABILITY, SERVER_RECAP_ROUTES } from "@openbot/contracts/team-protocol/server-recap-v1";
 import { SHARED_TABLE_ROWS_CAPABILITY } from "@openbot/contracts/team-protocol/shared-table-rows-v1";
 import { SIDE_QUESTION_CAPABILITY } from "@openbot/contracts/team-protocol/side-question-v1";
@@ -157,7 +161,6 @@ import { VAULT_V3_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v3";
 import { VAULT_V4_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v4";
 import { VAULT_V5_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_TRANSCRIPTION_CAPABILITY } from "@openbot/contracts/team-protocol/voice-transcription-v1";
-import { WEBHOOK_AGENT_SECRET_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-domain-v1";
 import { WEBHOOK_SENDER_SECRET_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-sender-secret-v1";
 import { WEBHOOK_TESTS_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-tests-v1";
@@ -318,7 +321,6 @@ import {
   createMemo,
   createRoot,
   createSignal,
-  Loading,
   lazy,
   Match,
   onCleanup,
@@ -331,6 +333,7 @@ import { writeClipboardText } from "../../clipboard";
 import { createGlobalSearchVisibility } from "../../global-search-visibility";
 import { createHostSwitch } from "../../host-switch";
 import { createShortcut } from "../../keyboard-shortcut-preference";
+import { LatePage, LateWindow } from "../../LateScreen";
 import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
 import { createHostCreationDefault } from "../agents/host-creation-default";
 import { backgroundWorkKey } from "../conversation/background-work-key";
@@ -1323,11 +1326,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const webhookTestsEnabled = () => eventsEnabled() && workspace.state.capabilities.includes(WEBHOOK_TESTS_CAPABILITY);
   const webhookSenderSecretEnabled = () =>
     eventsEnabled() && workspace.state.capabilities.includes(WEBHOOK_SENDER_SECRET_CAPABILITY);
-  const webhookAgentSecretEnabled = () =>
-    eventsEnabled() && workspace.state.capabilities.includes(WEBHOOK_AGENT_SECRET_CAPABILITY);
   const webhookDomainEnabled = () =>
     eventsEnabled() && workspace.state.capabilities.includes(WEBHOOK_DOMAIN_CAPABILITY);
   const routinesOnceEnabled = () => workspace.state.capabilities.includes(ROUTINES_ONCE_CAPABILITY);
+  const routinesOnceTimezoneEnabled = () => workspace.state.capabilities.includes(ROUTINES_ONCE_TIMEZONE_CAPABILITY);
   const providerAdmin = createWebProviderSettings({
     server: () => (workspace.runtime.admin ? server() : undefined),
     request: hostRequest,
@@ -1578,9 +1580,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     refreshHosts: () => workspace.refreshHosts(),
     setAppearance: (hostId, appearance) => workspace.setHostAppearance(hostId, appearance),
   });
-  function rotateHostKeyAction() {
-    return serverRotatesHostKey(server()) ? serverSettings.rotateHostKey : undefined;
-  }
   const page = createMemo<WindowPage>(() => {
     if (serverSettings.state.open && server()) return "server-settings";
     if (accountSettingsOpen()) return "settings";
@@ -1793,10 +1792,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   const crmServerId = createMemo(() => (crmAllowed() ? server()?.id : undefined));
   const crmSwitch = createHostSwitch(createMemo(() => (crmServerId() === undefined ? undefined : { ...crmHost })));
-  const crmEnabled = crmSwitch.enabled;
-  const crmSupported = () => crmAllowed() && crmEnabled() === true;
+  const crmSupported = () => crmAllowed() && crmSwitch.enabled() === true;
   createEffect(
-    () => page() === "crm" && workspace.state.status === "online" && (!crmAllowed() || crmEnabled() === false),
+    () => page() === "crm" && workspace.state.status === "online" && (!crmAllowed() || crmSwitch.enabled() === false),
     (unsupported) => {
       if (unsupported) setHostPage(null);
     },
@@ -1829,11 +1827,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (unsupported) setHostPage(null);
     },
   );
-  function openTables(trigger: HTMLElement | null, name?: string): void {
+  function openTables(name: string): void {
     const id = server()?.id;
     if (!id) return;
     setTableRequest(name);
-    void openHostPage(id, "tables", trigger);
+    void openHostPage(id, "tables", null);
   }
   const emailAllowed = () => workspace.state.capabilities.includes(EMAIL_CAPABILITY);
   const emailHost = webEmailHost({
@@ -1963,9 +1961,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       void openHostPage(serverId, "dashboard", trigger);
     };
   };
-  function openDashboardAgentChat(agentId: string): void {
-    void select(agentId);
-  }
   const dashboardAgentName = (agentId: string) => workspace.profiles().find((profile) => profile.id === agentId)?.name;
   const dashboardModelChoice = (agentId: string) =>
     workspace.state.status === "online"
@@ -2023,6 +2018,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       {
         agents: workspace.profiles,
         hostName: () => server()?.name,
+        serverId: () => server()?.id,
         openLink: (url) => void window.open(url, "_blank", "noopener,noreferrer"),
       },
     ),
@@ -2131,7 +2127,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   );
   const chatLinks = createMemo(() => {
     const hostId = workspace.state.host?.hostId;
-    return hostId ? chatLinkCopy(hostId, chatLinkWebOrigin(window.location.origin)) : undefined;
+    return hostId ? chatLinkCopy(hostId, agentTemplateShareOrigin(window.location.origin)) : undefined;
   });
   const [billingOpen, setBillingOpen] = createSignal(false);
   const [licenseStart, setLicenseStart] = createSignal<{ order: PricingOrder | null } | null>(null);
@@ -2889,16 +2885,16 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     webhookSenderSecretEnabled,
     routinesOnceEnabled,
     webhookDomainEnabled,
+    routinesOnceTimezoneEnabled,
   );
   const channelsSupported = () =>
     workspace.state.status === "online" &&
     workspace.state.capabilities.includes(CHANNEL_CHATS_CAPABILITY) &&
     Boolean(workspace.runtime.channels);
-  const channelsListed = () => channelsSupported();
   const sidebarChannels = () =>
     !channels.state.listed && (workspace.state.status !== "online" || channelsSupported())
       ? workspace.state.frameChannels
-      : channelsListed()
+      : channelsSupported()
         ? channels.state.channels
         : [];
   const [sidebarWaitOver, setSidebarWaitOver] = createSignal(false);
@@ -3116,7 +3112,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         return;
       }
       toast.error(t("webClient.error.hostReported"), {
-        ...{ description },
+        description,
         report: { operation: "other", source: "system", cause_code: "unknown" },
       });
     }),
@@ -3165,12 +3161,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const webhookRoutines = webEventRoutinesApi(
     (...args) => hostRequest()(...args),
     routineRecoveryEnabled,
-    webhookTestsEnabled,
-    webhookSenderSecretEnabled,
+    undefined,
+    undefined,
     undefined,
     routinesOnceEnabled,
     undefined,
-    webhookAgentSecretEnabled,
+    undefined,
+    undefined,
+    undefined,
+    routinesOnceTimezoneEnabled,
   );
   createRoutineTimezonePrompt(() => {
     const current = server();
@@ -3306,7 +3305,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   const sidebarChannelWaitStates = createMemo(() =>
     sidebarChannelWaits({
-      channels: channelsListed() ? withThreadActivity(channels.state.channels, channels.state.threads) : [],
+      channels: channelsSupported() ? withThreadActivity(channels.state.channels, channels.state.threads) : [],
       prompts: workspace.state.prompts,
       takeovers: workspace.state.takeovers,
       approvals: workspace.state.approvals,
@@ -3668,6 +3667,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     modelOptions: models,
     providers: () => providerAdmin.status().providers,
     limited: usageLimited,
+    startsOnBackup: (agentId) => hostUsageLimits()?.startsOnBackup(agentId) === true,
     update: async (agentId, updates) => {
       await updateRemoteAgent(remoteAgentAdmin, { agentId, ...updates }, workspace.runtime.updateAgent);
       await workspace.refresh();
@@ -4142,7 +4142,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const current = page();
     if (current === "agents") return "agents";
     if (current === "server-settings") return serverSettingsShownSection() === "providers" ? "providers" : null;
-    return current === "pricing" ? null : current;
+    return current === "pricing" || current === "tables" ? null : current;
   };
   const settingsKind = (): SettingsKind | null =>
     page() === "settings" ? "personal" : page() === "server-settings" ? "server" : null;
@@ -4339,7 +4339,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               onCrm={crmRailAction()}
               onCrmConnectors={crmConnectorsAction()}
               onGameStudio={gameStudioRailAction()}
-              onTables={tablesAllowed() ? (button) => openTables(button) : undefined}
               onEmail={emailRailAction()}
               emailNotice={emailNotice()}
               onDashboard={dashboardRailAction()}
@@ -4589,20 +4588,20 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   {(target) => (
                     <Switch
                       fallback={
-                        <Loading>
+                        <LatePage onClose={closeHostPage}>
                           <AgentUsagePanel
                             port={usageCalls}
                             serverId={target().id}
                             hostName={target().name}
                             onBack={closeHostPage}
                           />
-                        </Loading>
+                        </LatePage>
                       }
                     >
                       <Match when={page() === "workflows"}>
                         <Show when={target().id} keyed>
                           {(serverId) => (
-                            <Loading>
+                            <LatePage onClose={closeHostPage}>
                               <WorkflowsCanvas
                                 host={workflowHost}
                                 serverId={serverId}
@@ -4629,14 +4628,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                   taken: () => setWorkflowRequest(undefined),
                                 }}
                               />
-                            </Loading>
+                            </LatePage>
                           )}
                         </Show>
                       </Match>
                       <Match when={page() === "library"}>
                         <Show when={target().id} keyed>
                           {(serverId) => (
-                            <Loading>
+                            <LatePage onClose={closeHostPage}>
                               <ServerLibrary
                                 serverId={serverId}
                                 server={server()}
@@ -4648,14 +4647,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 opensFiles={false}
                                 onPlayGame={playGameAction()}
                               />
-                            </Loading>
+                            </LatePage>
                           )}
                         </Show>
                       </Match>
                       <Match when={page() === "crm"}>
                         <Show when={target().id} keyed>
                           {(serverId) => (
-                            <Loading>
+                            <LatePage onClose={closeHostPage}>
                               <CrmScreen
                                 serverId={serverId}
                                 host={crmHost}
@@ -4665,28 +4664,28 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                   taken: () => setCrmConnectorsRequest(undefined),
                                 }}
                               />
-                            </Loading>
+                            </LatePage>
                           )}
                         </Show>
                       </Match>
                       <Match when={page() === "tables"}>
                         <Show when={target().id} keyed>
                           {(_serverId) => (
-                            <Loading>
+                            <LatePage onClose={closeHostPage}>
                               <TablesScreen
                                 calls={tablesCalls}
                                 agents={workspace.profiles()}
                                 initialTable={tableRequest()}
                                 onOpenUrl={(url) => void openWebLink(url)}
                               />
-                            </Loading>
+                            </LatePage>
                           )}
                         </Show>
                       </Match>
                       <Match when={page() === "dashboard"}>
                         <Show when={target().id} keyed>
                           {(serverId) => (
-                            <Loading>
+                            <LatePage onClose={closeHostPage}>
                               <DashboardScreen
                                 serverId={serverId}
                                 port={dashboardCalls}
@@ -4701,17 +4700,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 onAskUpdate={(card) => askDashboardUpdate(serverId, card)}
                                 onOpenLink={(url) => void openWebLink(url)}
                                 pagesEnabled={dashboardPagesAllowed()}
-                                onOpenAgentChat={openDashboardAgentChat}
+                                onOpenAgentChat={(agentId) => void select(agentId)}
                                 modelPicker={dashboardModelChoice}
                               />
-                            </Loading>
+                            </LatePage>
                           )}
                         </Show>
                       </Match>
                       <Match when={page() === "game-studio"}>
                         <Show when={target().id} keyed>
                           {(serverId) => (
-                            <Loading>
+                            <LatePage onClose={closeHostPage}>
                               <GameStudioScreen
                                 draft={gameStudioDraft()}
                                 ready={gameStudioReady(serverId)}
@@ -4738,13 +4737,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 server={server()}
                                 onCreated={workspace.rememberStudioProject}
                               />
-                            </Loading>
+                            </LatePage>
                           )}
                         </Show>
                       </Match>
                       <Match when={page() === "email"}>
                         <Show when={target().id} keyed>
-                          <Loading>
+                          <LatePage onClose={closeHostPage}>
                             <EmailScreen
                               host={emailHost}
                               canManage={() => canAdministerServer(workspace.state.host?.role)}
@@ -4772,15 +4771,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                               people={() => workspace.state.presence?.members ?? []}
                               linkTarget={() => ({
                                 serverId: target().id,
-                                webOrigin: emailLinkWebOrigin(window.location.origin),
+                                webOrigin: agentTemplateShareOrigin(window.location.origin),
                                 copy: writeClipboardText,
                               })}
                             />
-                          </Loading>
+                          </LatePage>
                         </Show>
                       </Match>
                       <Match when={page() === "schedule"}>
-                        <Loading>
+                        <LatePage onClose={closeHostPage}>
                           <ScheduleView
                             serverId={target().id}
                             hostName={target().name}
@@ -4798,7 +4797,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             onCreateRoutine={createRoutine}
                             routinePorts={scheduleRoutinePorts(target(), runtime)}
                           />
-                        </Loading>
+                        </LatePage>
                       </Match>
                     </Switch>
                   )}
@@ -4832,9 +4831,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       onEditChannel={(id) => openChannel(id, true)}
                       onDeleteChannel={channels.deletionSupported() ? channels.remove : undefined}
                       onRestoreChannel={channels.deletionSupported() ? channels.restore : undefined}
-                      showingArchivedChannels={channelsListed() && channels.state.archived}
-                      onToggleArchivedChannels={channelsListed() ? channels.toggleArchived : undefined}
-                      onCreateChannel={channelsListed() ? channels.create : undefined}
+                      showingArchivedChannels={channelsSupported() && channels.state.archived}
+                      onToggleArchivedChannels={channelsSupported() ? channels.toggleArchived : undefined}
+                      onCreateChannel={channelsSupported() ? channels.create : undefined}
                       onMarkAllRead={
                         workspace.state.status === "online"
                           ? () => {
@@ -5014,7 +5013,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   <ServerUpdateDialogHost hosts={workspace.hostViews()} />
                   <Show when={wrappedMounted() ? server() : undefined}>
                     {(shown) => (
-                      <Loading>
+                      <LateWindow open={wrapped.open()} onClose={wrapped.close}>
                         <WrappedDialog
                           open={wrapped.open()}
                           recap={wrapped.recap()}
@@ -5030,7 +5029,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             if (first) void select(first.id);
                           }}
                         />
-                      </Loading>
+                      </LateWindow>
                     )}
                   </Show>
                   <Show when={!props.start && !props.billingReturn && !phone()}>
@@ -5120,7 +5119,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   <JoinServerOverlay
                     open={joinOpen()}
                     inviteUrl={props.inviteUrl ?? ""}
-                    accountEmail={props.accountEmail ?? ""}
                     onClose={() => {
                       setJoinOpen(false);
                       props.onInviteClose?.();
@@ -5129,7 +5127,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     onJoin={({ inviteUrl }) => workspace.joinInvite(inviteUrl)}
                   />
                   <Show when={accountSettingsLoaded()}>
-                    <Loading>
+                    <LateWindow open={accountSettingsVisible()} onClose={() => setAccountSettingsOpen(false)}>
                       <WebAccountSettings
                         open={accountSettingsVisible()}
                         page={settingsPlacement("personal")}
@@ -5153,7 +5151,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         server={server()}
                         usage={usageCalls}
                       />
-                    </Loading>
+                    </LateWindow>
                   </Show>
                   <Show when={mcpInstallTargetsKnown() ? props.mcpInstallRequest : null} keyed>
                     {(request) => (
@@ -5186,6 +5184,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     {(target) => (
                       <ServerSettingsOverlay
                         open={serverSettingsVisible()}
+                        onClose={() => serverSettings.setOpen(false)}
                         page={settingsPlacement("server")}
                         sectionQuery={serverSettingsQuery()}
                         openFirstSectionRequest={openFirstServerSectionRequest()}
@@ -5211,7 +5210,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         onSaveIdentity={serverSettings.saveIdentity}
                         onSaveAppearance={serverSettings.saveAppearance}
                         onSetPublished={unavailable}
-                        onRotateHostKey={rotateHostKeyAction()}
+                        onRotateHostKey={serverRotatesHostKey(server()) ? serverSettings.rotateHostKey : undefined}
                         onCreateInvite={serverSettings.createInvite}
                         ownerTransfer={ownerTransferCalls()}
                         license={licenseCalls}
@@ -5223,8 +5222,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         onRevokeInvite={serverSettings.revokeInvite}
                         onLeaveServer={() => leaveFromSettings(target().id, false)}
                         onRemoveServer={removeFromSettings(target().id)}
-                        onOpenScreenRecordingSettings={unavailable}
-                        onRecheckScreenRecording={unavailable}
                         storage={{
                           hostName: target().name,
                           calls: storageCalls,
@@ -5429,7 +5426,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
             >
               <Show when={tasksOpen() ? server() : undefined}>
                 {(target) => (
-                  <Loading>
+                  <LatePage onClose={closeHostPage}>
                     <TasksView
                       serverId={target().id}
                       hostName={target().name}
@@ -5474,12 +5471,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       }}
                       sendShortcut={deviceSendShortcut()}
                     />
-                  </Loading>
+                  </LatePage>
                 )}
               </Show>
               <Show when={tasksOpen() ? undefined : serverOnboarding()}>
                 {(settings) => (
-                  <Loading>
+                  <LatePage>
                     <ServerOnboarding
                       serverName={server()?.name ?? ""}
                       setup={hostSetupProviderProps(settings())}
@@ -5500,7 +5497,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                           : undefined
                       }
                     />
-                  </Loading>
+                  </LatePage>
                 )}
               </Show>
               <Show when={!tasksOpen() && agentFormOpen() && !serverOnboarding()}>
@@ -5560,7 +5557,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         unloadedHistory={channelView.unloadedHistory()}
                         activeTurnId={channelView.activeTurnId()}
                         skillsMarketplaceOpen={marketplaceOpen()}
-                        mcpSettingsOpen={marketplaceOpen()}
                         globalOverlayOpen={joinOpen() || serverSettings.state.open || searchOpen() || marketplaceOpen()}
                         settingsRequest={channelView.settingsRequest()}
                         messageFocusRequest={messageFocusRequest()}
@@ -5575,7 +5571,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         presence={
                           workspace.state.presence ?? { serverId: server()?.id ?? null, members: [], updatedAt: "" }
                         }
-                        currentUserEmail={props.accountEmail ?? ""}
                         isOwnSender={isOwnSender}
                         browserEnabled={browserEnabled()}
                         remoteDesktopEnabled={false}
@@ -5661,7 +5656,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   runtime={runtime}
                   appSettingOpener={webSettingOpener}
                   onOpenMarketplace={openMarketplace}
-                  onOpenTable={(name) => openTables(null, name)}
+                  onOpenTable={openTables}
                   connectors={connectors}
                   onOpenMarketplaceApp={openSuggestedApp}
                   agentStatus={
@@ -5739,7 +5734,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onStopBackgroundWork={stopSelectedBackgroundWork()}
                   turnStepLines={workspace.stepLines()}
                   skillsMarketplaceOpen={marketplaceOpen()}
-                  mcpSettingsOpen={marketplaceOpen()}
                   globalOverlayOpen={joinOpen() || serverSettings.state.open || searchOpen() || marketplaceOpen()}
                   settingsRequest={settingsRequest()}
                   messageFocusRequest={messageFocusRequest()}
@@ -5753,7 +5747,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   server={server()}
                   responseStyle={responseStyle()}
                   presence={workspace.state.presence ?? { serverId: server()?.id ?? null, members: [], updatedAt: "" }}
-                  currentUserEmail={props.accountEmail ?? ""}
                   currentUserChatColor={account().chatColor}
                   isOwnSender={isOwnAgentChatSender}
                   browserEnabled={browserEnabled()}

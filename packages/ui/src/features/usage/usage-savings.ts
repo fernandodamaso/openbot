@@ -65,7 +65,6 @@ export function usageSubscriptionPlan(provider: UsageSavingsProvider, planId: st
 
 export interface UsageProviderSavings {
   provider: UsageSavingsProvider;
-  planId: string;
   plan: UsageSubscriptionPlan | null;
   apiUsd: number;
   paidUsd: number;
@@ -126,7 +125,7 @@ export function usageSavings(result: HostAnalytics, choices: UsagePlanChoices) {
       const plan = usageSubscriptionPlan(row.provider, planId);
       const apiUsd = row.cost;
       const paidUsd = plan ? plan.monthlyUsd * months : apiUsd;
-      return [{ provider: row.provider, planId, plan, apiUsd, paidUsd, savedUsd: plan ? apiUsd - paidUsd : null }];
+      return [{ provider: row.provider, plan, apiUsd, paidUsd, savedUsd: plan ? apiUsd - paidUsd : null }];
     })
     .sort((a, b) => b.apiUsd - a.apiUsd);
   const covered = rows.filter((row) => row.plan !== null);

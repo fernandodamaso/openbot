@@ -15,8 +15,6 @@ import type { BrowserFullViewProps } from "./browser-full-view-types";
 import { BrowserPageCover, menuCoversPage } from "./browser-page-cover";
 import { type BrowserViewCommand, browserAriaShortcut, browserViewCommand } from "./browser-view-shortcuts";
 
-export type { BrowserFullViewProps } from "./browser-full-view-types";
-
 const NARROW_QUERY = "(max-width: 720px)";
 
 function createNarrow() {

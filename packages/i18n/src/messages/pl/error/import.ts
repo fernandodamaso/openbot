@@ -15,8 +15,10 @@ export const messages = {
   "error.import.routineLimit": "{name}: zaimportowano tylko pierwsze rutyny (limit: {limit}).",
   "error.import.routineInvalid":
     "{name}: pominięto rutynę „{routine}”, ponieważ jej nazwa, tekst lub harmonogram są nieprawidłowe.",
-  "error.import.memoriesSkipped":
-    "{name}: pominięto wspomnienia ({skipped}), ponieważ są puste lub dłuższe niż {limit} znaków.",
+  "error.import.memoriesSkipped": {
+    one: "{name}: pominięto {count} wspomnienie, ponieważ jest puste lub dłuższe niż {limit} znaków.",
+    other: "{name}: pominięto wspomnienia ({count}), ponieważ są puste lub dłuższe niż {limit} znaków.",
+  },
   "error.import.memoryLimit": "{name}: zaimportowano tylko pierwsze wspomnienia (limit: {limit}).",
   "error.import.memoryInclusionReset":
     "{name}: OpenBot nie mógł przywrócić wspomnień używanych w każdym czacie, więc wybrał je ponownie.",
@@ -43,8 +45,12 @@ export const messages = {
   "error.import.zipInvalid":
     "Wybrany plik nie jest prawidłowym plikiem .zip. Jeśli Grok Bot nadal go zapisuje, zaczekaj i wybierz go ponownie.",
   "error.import.entryDamaged": "Plik w eksporcie jest uszkodzony.",
-  "error.import.foldersSkipped":
-    "Pominięto {number} plików z folderów .git i node_modules. Narzędzie może je utworzyć ponownie.",
+  "error.import.foldersSkipped": {
+    one: "Pominięto {count} plik z folderów .git i node_modules. Narzędzie może go utworzyć ponownie.",
+    few: "Pominięto {count} pliki z folderów .git i node_modules. Narzędzie może je utworzyć ponownie.",
+    many: "Pominięto {count} plików z folderów .git i node_modules. Narzędzie może je utworzyć ponownie.",
+    other: "Pominięto {count} pliku z folderów .git i node_modules. Narzędzie może je utworzyć ponownie.",
+  },
   "error.import.fullPathsSkipped": {
     one: "Pominięto {count} plik, ponieważ jego nazwa to pełna ścieżka komputera.",
     few: "Pominięto {count} pliki, ponieważ ich nazwy to pełne ścieżki komputera.",
@@ -120,7 +126,10 @@ export const messages = {
     "Starsza wersja OpenBot importuje tylko początkowe umiejętności każdego agenta (maksymalnie {limit}).",
   "error.import.transferSkillLimit":
     "{name}: plik zawiera tylko początkowe umiejętności tego agenta ({limit} z {total}), ponieważ agent może mieć maksymalnie {limit} umiejętności.",
-  "error.import.transferFilesGone": "Liczba plików usuniętych podczas eksportu: {number}. Nie ma ich w pliku.",
+  "error.import.transferFilesGone": {
+    one: "Podczas eksportu usunięto {count} plik. Nie ma go w pliku eksportu.",
+    other: "Liczba plików usuniętych podczas eksportu: {count}. Nie ma ich w pliku.",
+  },
   "error.import.transferFileBusy":
     "Inny program używa „{item}”, więc eksport nie może tego odczytać. Zamknij ten program i spróbuj ponownie.",
   "error.import.transferFileNoAccess":
@@ -137,8 +146,10 @@ export const messages = {
     "{name}: aplikacja została dodana jako wyłączona. Połącz ją ponownie, a potem włącz w Marketplace, Aplikacje.",
   "error.import.transferValuesCleared":
     "{name}: z argumentów lub adresu usunięto wartości, które mogą zawierać sekret. Wpisz je ponownie w Ustawieniach.",
-  "error.import.transferSharedKept":
-    "Liczba plików z folderu współdzielonego, które już tu są: {number}. Zostają bez zmian.",
+  "error.import.transferSharedKept": {
+    one: "{count} plik z folderu współdzielonego już tu jest. Zostaje bez zmian.",
+    other: "Liczba plików z folderu współdzielonego, które już tu są: {count}. Zostają bez zmian.",
+  },
   "error.import.transferPartSkipped":
     "Nie udało się zaimportować części pliku. Pozostałe części są na tym serwerze, więc nie importuj pliku ponownie.",
   "error.import.transferStalled":

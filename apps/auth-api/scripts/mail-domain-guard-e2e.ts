@@ -1,22 +1,16 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Effect, Option } from "effect";
-import { getPlatformProxy } from "wrangler";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
 import { AuthService } from "../src/server/auth-service";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { createMailDomainCheck, type MailDomainCheck } from "../src/server/mail-domain";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { localD1 } from "./local-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
-const SOURCE = join(ROOT, "apps", "auth-api");
 const OUT_DIR = join(ROOT, ".openbot-build", "mail-domain-guard");
 const MISSING_DOMAIN = `openbot-no-such-domain-${crypto.randomUUID().slice(0, 8)}.com`;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-const check = (name: string, passed: boolean, detail?: unknown) => {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-};
+const { checks, check } = createChecks();
 
 type Outcome = { accepted: true } | { accepted: false; code: string };
 
@@ -33,31 +27,7 @@ const outcome = <E>(effect: Effect.Effect<unknown, E>): Promise<Outcome> =>
     ),
   );
 
-const work = await mkdtemp(join(tmpdir(), "mail-domain-guard-e2e-"));
-const state = join(work, "state");
-const config = join(work, "wrangler.jsonc");
-await writeFile(
-  config,
-  JSON.stringify({
-    name: "mail-domain-guard-e2e",
-    compatibility_date: "2026-08-18",
-    compatibility_flags: ["nodejs_compat"],
-    d1_databases: [
-      {
-        binding: "DB",
-        database_name: "openbot-auth-mail-domain",
-        database_id: "mail-domain-e2e",
-        migrations_dir: join(SOURCE, "migrations"),
-      },
-    ],
-  }),
-);
-await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth-mail-domain" });
-const proxy = await getPlatformProxy<{ DB: D1Database }>({
-  configPath: config,
-  persist: { path: join(state, "v3") },
-  envFiles: [],
-});
+const local = await localD1("mail-domain-guard-e2e");
 
 try {
   const sent: string[] = [];
@@ -68,7 +38,7 @@ try {
   };
   const authWith = (receivesMail: MailDomainCheck) =>
     new AuthService({
-      repository: new D1AuthRepository(proxy.env.DB),
+      repository: new D1AuthRepository(local.database),
       delivery: { send: (message) => Effect.sync(() => void sent.push(message.email)) },
       storeReviewSignIn: { email: `review@${MISSING_DOMAIN}`, code: "ABCD-EFGH" },
       receivesMail,
@@ -124,20 +94,13 @@ try {
     failedLookup,
   );
 
-  const refusedChallenges = await proxy.env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM email_login_challenges WHERE email IN (?, ?, ?)",
-  )
+  const refusedChallenges = await local.database
+    .prepare("SELECT COUNT(*) AS n FROM email_login_challenges WHERE email IN (?, ?, ?)")
     .bind("person@gmial.com", `person@${MISSING_DOMAIN}`, "person@example.com")
     .first<{ n: number }>();
   check("a refused address stores no sign-in challenge", refusedChallenges?.n === 0, refusedChallenges);
 } finally {
-  await proxy.dispose();
-  await rm(work, { recursive: true, force: true });
+  await local.dispose();
 }
 
-await mkdir(OUT_DIR, { recursive: true });
-const report = { checkedAt: new Date().toISOString(), passed: checks.every((item) => item.passed), checks };
-await writeFile(join(OUT_DIR, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const item of checks) process.stdout.write(`${item.passed ? "pass" : "FAIL"}  ${item.name}\n`);
-process.stdout.write(`Report: ${join(OUT_DIR, "report.json")}\n`);
-if (!report.passed) process.exitCode = 1;
+if (!(await reportChecks(OUT_DIR, checks, { fields: { checkedAt: new Date().toISOString() } }))) process.exitCode = 1;

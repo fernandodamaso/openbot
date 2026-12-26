@@ -1,16 +1,11 @@
 import { CopyButton, LabelTooltipTrigger, Textarea } from "@openbot/ui";
-import { untrack } from "solid-js";
 import { useText } from "../../text";
 import { Hint } from "./workflow-board";
 import { Field, NodeShell, NodeToolbar, useLocked, useTextField } from "./workflow-node-parts";
 
-export function PromptNode(props: { id: string; text?: string }) {
+export function PromptNode(props: { id: string }) {
   const { t } = useText();
-  const [text, setText] = useTextField(
-    () => props.id,
-    "text",
-    untrack(() => props.text ?? ""),
-  );
+  const [text, setText] = useTextField(() => props.id, "text", "");
   const [locked, setLocked] = useLocked(() => props.id);
   return (
     <NodeShell

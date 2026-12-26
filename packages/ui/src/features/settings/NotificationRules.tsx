@@ -97,9 +97,7 @@ export interface NotificationRulesProps {
   onRemoveException: (serverId: string, scope: NotificationScope, id: string) => Promise<void>;
   onRetry?: ((serverId: string) => void) | undefined;
   focusRequest?: { serverId: string; nonce: number } | null | undefined;
-  openTarget?: NotificationRulesTarget | null | undefined;
   menuMount?: HTMLElement | undefined;
-  now?: number | undefined;
 }
 
 type KindGroup = "needs-me" | "updates";
@@ -401,7 +399,7 @@ export function NotificationRules(props: NotificationRulesProps) {
   const [open, setOpen] = createSignal<NotificationRulesTarget | null>(null);
   let root: HTMLDivElement | undefined;
   let handledFocus = 0;
-  const now = () => props.now ?? Date.now();
+  const now = () => Date.now();
 
   function showFailure(error: unknown): void {
     toast.error(t("server.notifications.changeFailedTitle"), {
@@ -415,10 +413,8 @@ export function NotificationRules(props: NotificationRulesProps) {
     void action().catch(showFailure);
   }
 
-  const shownDefaults = () => props.defaults;
-
   function changeDefaults(change: (defaults: NotificationDefaults) => NotificationDefaults): void {
-    const current = shownDefaults();
+    const current = props.defaults;
     if (!current) return;
     run(() => props.onSetDefaults(change(current)));
   }
@@ -464,13 +460,6 @@ export function NotificationRules(props: NotificationRulesProps) {
     },
   );
 
-  createEffect(
-    () => props.openTarget ?? null,
-    (target) => {
-      if (target) setOpen(target);
-    },
-  );
-
   const awayOptions = NOTIFICATION_AWAY_SECONDS.map(String);
 
   return (
@@ -492,8 +481,8 @@ export function NotificationRules(props: NotificationRulesProps) {
       >
         <div class="notification-rules-stack">
           <KindSwitches
-            kinds={shownDefaults()?.kinds ?? []}
-            disabled={!shownDefaults()}
+            kinds={props.defaults?.kinds ?? []}
+            disabled={!props.defaults}
             onChange={(kind, on) =>
               changeDefaults((defaults) => ({
                 ...defaults,
@@ -506,8 +495,8 @@ export function NotificationRules(props: NotificationRulesProps) {
               <span class="notification-rules-group-label">{t("settings.notificationRules.groupAgents")}</span>
               <ItemGroup class="settings-modal-card">
                 <SwitchField
-                  checked={shownDefaults()?.onlyMyAgents === true}
-                  disabled={!shownDefaults()}
+                  checked={props.defaults?.onlyMyAgents === true}
+                  disabled={!props.defaults}
                   onChange={(checked) => changeDefaults((defaults) => ({ ...defaults, onlyMyAgents: checked }))}
                   label={t("settings.notificationRules.onlyMyAgents")}
                   description={t("settings.notificationRules.onlyMyAgentsDetail")}
@@ -613,8 +602,8 @@ export function NotificationRules(props: NotificationRulesProps) {
       <SettingsSection title={t("settings.notificationRules.betweenDevices")}>
         <ItemGroup class="settings-modal-card">
           <SwitchField
-            checked={shownDefaults()?.phoneOnlyWhenAway ?? false}
-            disabled={!shownDefaults()}
+            checked={props.defaults?.phoneOnlyWhenAway ?? false}
+            disabled={!props.defaults}
             onChange={(checked) => changeDefaults((defaults) => ({ ...defaults, phoneOnlyWhenAway: checked }))}
             label={t("settings.notificationRules.phoneWhenAway")}
             description={t("settings.notificationRules.phoneWhenAwayDetail")}
@@ -628,9 +617,9 @@ export function NotificationRules(props: NotificationRulesProps) {
               <ChoiceSelect
                 label={t("settings.notificationRules.awayAfter")}
                 options={awayOptions}
-                value={String(shownDefaults()?.awayAfterSeconds ?? NOTIFICATION_AWAY_SECONDS[0])}
+                value={String(props.defaults?.awayAfterSeconds ?? NOTIFICATION_AWAY_SECONDS[0])}
                 name={(value) => awayName(text, value)}
-                disabled={!shownDefaults()?.phoneOnlyWhenAway}
+                disabled={!props.defaults?.phoneOnlyWhenAway}
                 mount={props.menuMount}
                 onChange={(value) => changeDefaults((defaults) => ({ ...defaults, awayAfterSeconds: Number(value) }))}
               />
@@ -650,7 +639,7 @@ export function NotificationRules(props: NotificationRulesProps) {
           <ExceptionPanel
             server={panel().server}
             target={panel().target}
-            defaults={shownDefaults()}
+            defaults={props.defaults}
             now={now()}
             onChange={(exception) => run(() => props.onSetException(panel().server.id, exception))}
             onRemove={() => {

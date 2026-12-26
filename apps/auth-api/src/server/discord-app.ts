@@ -56,7 +56,6 @@ export class DiscordAppService {
   readonly #stateSecret: string;
   readonly #fetch: Fetch;
   readonly #now: () => number;
-  readonly #developmentOrigin: string | null;
   readonly #flushAuthEvents: () => Effect.Effect<void, RemoteFailure>;
   readonly #routeWrites: { readonly database: D1Database; readonly outbox: AuthEventOutbox };
   readonly #routeCache: SignalRouteCache | null;
@@ -64,13 +63,7 @@ export class DiscordAppService {
   constructor(
     bindings: Pick<
       WorkerBindings,
-      | "DB"
-      | "DISCORD_CLIENT_ID"
-      | "DISCORD_CLIENT_SECRET"
-      | "DISCORD_STATE_SECRET"
-      | "DISCORD_DEV_PUBLIC_ORIGIN"
-      | "SIGNAL_ROUTE_CACHE"
-      | "SIGNAL_ROUTE_CACHE_TTL_S"
+      "DB" | "DISCORD_CLIENT_ID" | "DISCORD_CLIENT_SECRET" | "DISCORD_STATE_SECRET" | "SIGNAL_ROUTE_CACHE"
     >,
     options: {
       fetch?: Fetch;
@@ -90,7 +83,6 @@ export class DiscordAppService {
     this.#stateSecret = stateSecret;
     this.#fetch = options.fetch ?? ((input, init) => fetch(input, init));
     this.#now = options.now ?? Date.now;
-    this.#developmentOrigin = bindings.DISCORD_DEV_PUBLIC_ORIGIN?.trim() || null;
     this.#flushAuthEvents = options.flushAuthEvents ?? (() => Effect.void);
     this.#routeWrites = options.hostTruth
       ? { database: options.hostTruth, outbox: "host" }
@@ -99,7 +91,7 @@ export class DiscordAppService {
   }
 
   redirectUri(requestUrl: string): string {
-    return new URL("/v2/discord/callback", this.#developmentOrigin ?? requestUrl).toString();
+    return new URL("/v2/discord/callback", requestUrl).toString();
   }
 
   readonly authorizeUrl = Effect.fn("DiscordAppService.authorizeUrl")(function* (

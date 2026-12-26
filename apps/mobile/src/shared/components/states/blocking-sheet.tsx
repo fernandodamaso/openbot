@@ -10,15 +10,9 @@ import type { OpenBotIcon } from "@/shared/ui/icons";
 
 const SHEET_RADIUS = isIOS ? 40 : 28;
 
-export function BlockingOverlay({
-  children,
-  onAndroidBack = () => BackHandler.exitApp(),
-}: {
-  children: ReactNode;
-  onAndroidBack?: () => void;
-}) {
+export function BlockingOverlay({ children }: { children: ReactNode }) {
   if (isIOS) return <FullWindowOverlay>{children}</FullWindowOverlay>;
-  return <OverlayModal onRequestClose={onAndroidBack}>{children}</OverlayModal>;
+  return <OverlayModal onRequestClose={() => BackHandler.exitApp()}>{children}</OverlayModal>;
 }
 
 export function BlockingSheet({

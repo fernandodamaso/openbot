@@ -12,6 +12,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-mcp-cache-ben
 const SERVER = resolve(import.meta.dirname, "claude-mcp-cache-bench-server.ts");
 const PROMPT = "Reply with the single word OK. Do not use any tool.";
 const MODEL = "claude-haiku-5-5";
+const TURNS = 4;
 const argument = (name: string) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(`--${name}=`.length);
 const SLOW_SERVER_DELAY_MS = Number(argument("delay") ?? "3000");
 
@@ -19,7 +20,6 @@ interface Scenario {
   name: string;
   toolSearch: string | undefined;
   resumeAfter: number | undefined;
-  turns: number;
   before: (options: Options) => Options;
 }
 
@@ -32,22 +32,21 @@ function withoutToolSearchOverride(options: Options): Options {
 }
 
 function withoutResumeWait(options: Options): Options {
-  if (!options.env?.MCP_CONNECTION_NONBLOCKING) return options;
-  const { MCP_CONNECTION_NONBLOCKING: _removed, ...env } = options.env;
+  if (!options.env?.CLAUDE_CODE_MCP_STARTUP_WAIT_MS) return options;
+  const { CLAUDE_CODE_MCP_STARTUP_WAIT_MS: _removed, ...env } = options.env;
   return { ...options, env };
 }
 
 const SCENARIOS: Scenario[] = [
-  { name: "tool-search-auto", toolSearch: "auto", resumeAfter: undefined, turns: 4, before: withoutToolSearchOverride },
+  { name: "tool-search-auto", toolSearch: "auto", resumeAfter: undefined, before: withoutToolSearchOverride },
   {
     name: "tool-search-auto-50",
     toolSearch: "auto:50",
     resumeAfter: undefined,
-    turns: 4,
     before: withoutToolSearchOverride,
   },
-  { name: "resume-default", toolSearch: undefined, resumeAfter: 2, turns: 4, before: withoutResumeWait },
-  { name: "resume-standard", toolSearch: "false", resumeAfter: 2, turns: 4, before: withoutResumeWait },
+  { name: "resume-default", toolSearch: undefined, resumeAfter: 2, before: withoutResumeWait },
+  { name: "resume-standard", toolSearch: "false", resumeAfter: 2, before: withoutResumeWait },
 ];
 
 interface RequestUsage {
@@ -160,7 +159,7 @@ async function runOnce(scenario: Scenario, variant: "before" | "after", run: num
   };
   try {
     const threadId = await agent.startThread(threadParams);
-    for (turn = 1; turn <= scenario.turns; turn++) {
+    for (turn = 1; turn <= TURNS; turn++) {
       if (scenario.resumeAfter !== undefined && turn === scenario.resumeAfter + 1) {
         await runCauseEffect(agent.client.releaseThread(threadId, true));
         await runCauseEffect(

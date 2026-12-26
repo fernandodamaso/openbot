@@ -124,6 +124,8 @@ function EnvironmentForm({
 
   const dirty = snapshot(rows) !== snapshot(loaded.variables);
   const names = rows.map((row) => row.name.trim());
+  const hasSavedSecret = (name: string) =>
+    loaded.variables.some((variable) => variable.stored && variable.name === name.trim());
   const problem = (row: Row): string | null => {
     const trimmed = row.name.trim();
     if (trimmed === "" && row.value === "") return null;
@@ -131,6 +133,8 @@ function EnvironmentForm({
     if (found === "name") return t("error.provider.environmentNameInvalid", { name: trimmed || "…" });
     if (found === "reserved") return t("error.provider.environmentNameReserved", { name: trimmed });
     if (found === "duplicate") return t("error.provider.environmentNameDuplicate", { name: trimmed });
+    if (row.sensitive && !row.stored && row.value === "")
+      return t("error.provider.customAgentEnvValueMissing", { name: trimmed });
     return null;
   };
   const invalid = rows.some((row) => problem(row) !== null);
@@ -223,7 +227,7 @@ function EnvironmentForm({
               editable={!saving}
               maxLength={PROVIDER_ENVIRONMENT_LIMITS.name}
               value={row.name}
-              onChangeText={(value) => update(row.id, { name: value, stored: false })}
+              onChangeText={(value) => update(row.id, { name: value, stored: row.sensitive && hasSavedSecret(value) })}
             />
             <SheetFormField
               hideLabel
@@ -246,7 +250,7 @@ function EnvironmentForm({
                 disabled={saving}
                 label={t("mobile.server.environment.sensitive")}
                 dark={theme === "dark"}
-                onValueChange={(on) => update(row.id, { sensitive: on, stored: on && row.stored })}
+                onValueChange={(on) => update(row.id, { sensitive: on, stored: on && hasSavedSecret(row.name) })}
               />
             </SettingsRow>
             <SettingsRow

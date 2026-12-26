@@ -28,7 +28,7 @@ export function SettingsIdentityHeader({
   onPicturePress?: () => void;
   pictureDisabled?: boolean;
   name: string;
-  nameLabel: string;
+  nameLabel?: string;
   namePlaceholder?: string;
   nameMaxLength?: number;
   disabled?: boolean;

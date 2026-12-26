@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent, decodeHostProviderAccounts } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
@@ -15,11 +15,12 @@ import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { TRANSLATED_LOCALES } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { localizeSourceText } from "@openbot/i18n/source-languages";
-import { plugin } from "bun";
+import { sharedLoginAccountId } from "@openbot/team-client/plan-limits";
 import { Effect } from "effect";
 import type { StoredProviderAccount } from "../src/backend/agent/provider-account-store";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser, unusedInCheck } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-account-sign-in-again-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -41,33 +42,7 @@ process.env.CODEX_HOME = codexHome;
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
 mkdirSync(codexHome, { recursive: true });
 
-plugin({
-  name: "provider-account-sign-in-again-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("provider-account-sign-in-again-electron-boundary", HOST_VERSION);
 
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
@@ -189,73 +164,9 @@ function pass(name: string, detail: unknown): void {
   report.checks.push({ name, atMs: Math.round(performance.now()), detail });
 }
 
-const unused = () => Effect.die(new Error("Not used by this check."));
 const notUsed = (): never => {
   throw new Error("Not used by this check.");
 };
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false | Promise<T | null>): Promise<T> {
-  const deadline = Date.now() + 20_000;
-  for (;;) {
-    const value = await read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 writeFileSync(join(codexHome, "auth.json"), JSON.stringify({ email: OWN_LOGIN }));
 const accountStore = new ProviderAccountStore(join(userData, "provider-accounts.json"), accountsRoot);
@@ -271,7 +182,7 @@ await runCauseEffect(team.configure("E2E Host", OWNER.username, OWNER.password))
 const agents = new AgentService({
   store,
   mailbox,
-  browser: agentBrowser,
+  browser: idleAgentBrowser,
   sidebarLayout: sidebar,
   providerAccounts: accountStore,
   preferredProvider: "codex",
@@ -283,13 +194,13 @@ agents.on("event", (event: AgentEvent) => {
 });
 const accountsHost = new ProviderAccountsHost({
   service: agents,
-  browser: { openPrivate: unused, privateTab: notUsed, close: unused },
+  browser: { openPrivate: unusedInCheck, privateTab: notUsed, close: unusedInCheck },
 });
 const server = new TeamApiServer({
   store: team,
   agents,
   mailbox,
-  browser: teamBrowser,
+  browser: idleTeamBrowser,
   sidebarLayout: sidebar,
   appVersion: HOST_VERSION,
   providerAccounts: accountsHost,
@@ -317,6 +228,11 @@ async function call(path: string, body: unknown) {
 
 const rows = () => agents.getStatus().providers?.find((row) => row.id === "codex")?.accounts ?? [];
 const row = (id: string) => rows().find((account) => account.id === id);
+
+async function clientSharedAccount(): Promise<string | null> {
+  const listed = decodeHostProviderAccounts(await call(PROVIDER_ACCOUNTS_ROUTES.list, {}));
+  return sharedLoginAccountId(listed.providers.find((provider) => provider.provider === "codex")?.accounts);
+}
 
 async function endedSignIn(path: string, body: unknown): Promise<string | null> {
   const result = await waitFor("the sign-in to end", async () => {
@@ -575,9 +491,12 @@ try {
   assert.equal(row(expired.id)?.state, "connected");
   assert.equal(store.get(agent.id)?.providerAccountId, expired.id);
   pass("The first account keeps a login that another row has, and names that row", row("default"));
+  assert.equal(await clientSharedAccount(), expired.id);
+  pass("A client of the Team API finds the row that shares the login by its name", expired.id);
 
   await runCauseEffect(agents.renameProviderAccount("codex", expired.id, EXPIRED_LOGIN));
   assert.equal(row("default")?.message, shared("#2"));
+  assert.equal(await clientSharedAccount(), expired.id);
   await runCauseEffect(agents.renameProviderAccount("codex", expired.id, "Work"));
   pass("The status does not name an email address", shared("#2"));
 
@@ -586,6 +505,7 @@ try {
   await waitFor("the different login", () => row("default")?.email === OWN_LOGIN);
   await waitFor("the other row", () => row(expired.id)?.state === "connected");
   assert.equal(row("default")?.message, null);
+  assert.equal(await clientSharedAccount(), null);
   pass("The status goes away when the first account has a different login", row("default"));
 
   await writeFile(join(codexHome, "auth.json"), JSON.stringify({ email: EXPIRED_LOGIN }));

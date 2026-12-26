@@ -22,16 +22,16 @@ const TIER_FADE = 1.25;
 
 const DAY_MS = 86_400_000;
 
+const WEEK_START_DAY = 1;
+
+const HORIZON_CHUNK_DAYS = 14;
+
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const GANTT_SPAN = "(var(--gantt-t1) - var(--gantt-t0))";
 
-function ganttScaleSpan(scale: GanttScale): number {
-  return SPAN_DAYS[scale];
-}
-
 export function ganttHorizonBuffer(scales: readonly GanttScale[]): number {
-  return Math.max(...scales.map(ganttScaleSpan)) + 31;
+  return Math.max(...scales.map((scale) => SPAN_DAYS[scale])) + 31;
 }
 
 export function ganttStartOfDay(date: Date): Date {
@@ -95,7 +95,7 @@ export function ganttTierOpacityCss(tier: GanttTier, min = TIER_LABEL_MIN_PX[tie
   return `clamp(0, calc((${unitPx} - ${min}) / ${min * (TIER_FADE - 1)}), 1)`;
 }
 
-export function ganttTierTicks(tier: GanttTier, start: Date, end: Date, weekStartsOn = 1): Date[] {
+export function ganttTierTicks(tier: GanttTier, start: Date, end: Date): Date[] {
   const ticks: Date[] = [];
   const last = ganttStartOfDay(end).getTime();
   let day = ganttStartOfDay(start);
@@ -107,7 +107,7 @@ export function ganttTierTicks(tier: GanttTier, start: Date, end: Date, weekStar
     }
     return ticks;
   }
-  if (tier === "week") day = ganttAddDays(day, (weekStartsOn - day.getDay() + 7) % 7);
+  if (tier === "week") day = ganttAddDays(day, (WEEK_START_DAY - day.getDay() + 7) % 7);
   const step = tier === "week" ? 7 : 1;
   while (day.getTime() <= last) {
     ticks.push(day);
@@ -116,10 +116,10 @@ export function ganttTierTicks(tier: GanttTier, start: Date, end: Date, weekStar
   return ticks;
 }
 
-export function ganttHorizon(t0: number, t1: number, buffer: number, chunk = 14): GanttRange {
+export function ganttHorizon(t0: number, t1: number, buffer: number): GanttRange {
   return {
-    start: Math.floor((t0 - buffer) / chunk) * chunk,
-    end: Math.ceil((t1 + buffer) / chunk) * chunk,
+    start: Math.floor((t0 - buffer) / HORIZON_CHUNK_DAYS) * HORIZON_CHUNK_DAYS,
+    end: Math.ceil((t1 + buffer) / HORIZON_CHUNK_DAYS) * HORIZON_CHUNK_DAYS,
   };
 }
 

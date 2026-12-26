@@ -113,7 +113,6 @@ async function createRecoveryUpdater(
       listSiblingOpenBotInstances({
         executablePath: app.getPath("exe"),
         currentPid: process.pid,
-        platform: process.platform,
       }),
     ...(typeof process.getuid === "function" ? { currentUid: process.getuid() } : {}),
     platform: process.platform,

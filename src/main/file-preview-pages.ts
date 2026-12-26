@@ -101,10 +101,6 @@ export class FilePreviewPages {
     return url.href;
   }
 
-  get(url: URL) {
-    return this.#page(url)?.bytes;
-  }
-
   #page(url: URL): FilePreviewPage | undefined {
     if (url.username || url.password || (url.search && !staticChatVisualOptions(url))) return undefined;
 

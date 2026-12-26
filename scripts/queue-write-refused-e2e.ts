@@ -62,7 +62,7 @@ const report: {
 
 const log = join(root, "agent.jsonl");
 const opencode = join(root, "opencode", "bin", "opencode");
-await installFakeAgent(opencode, "provider-switch", { FAKE_FLAVOR: "opencode", FAKE_LOG: log });
+await installFakeAgent(opencode, "provider-switch", { FAKE_LOG: log });
 process.env.OPENBOT_OPENCODE_PATH = opencode;
 
 const userData = join(root, "user-data");

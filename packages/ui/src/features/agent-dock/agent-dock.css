@@ -515,6 +515,12 @@
   text-align: center;
 }
 
+.agent-dock-load-failed {
+  display: grid;
+  gap: var(--openbot-space-2);
+  justify-items: center;
+}
+
 .agent-dock-screen-preview {
   display: block;
   max-width: min(176px, 100%);

@@ -13,7 +13,7 @@ import { OfferDivider, useOfferHighlightColor } from "@/features/settings/compon
 import { hexColor, withAlpha } from "@/features/settings/model/credit-pack-look";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { useText } from "@/shared/lib/text";
-import { Cloud, Gauge, HardDrive, type OpenBotIcon, Users } from "@/shared/ui/icons";
+import { Cloud, Gauge, HardDrive, type OpenBotIcon, UsersRound } from "@/shared/ui/icons";
 
 const CARD_RADIUS = 16;
 const CLOUD_SIZE = 150;
@@ -125,7 +125,7 @@ export function CurrentPlanCard({
         </View>
         {facts ? (
           <View className="flex-row flex-wrap gap-2">
-            <FactPill icon={Users} label={t("mobile.server.hosted.members", { count: facts.memberLimit })} />
+            <FactPill icon={UsersRound} label={t("mobile.server.hosted.members", { count: facts.memberLimit })} />
             <FactPill
               icon={HardDrive}
               label={t("mobile.server.hosted.storage", { count: plan.storageGb ?? facts.storageGb })}

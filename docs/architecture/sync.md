@@ -328,12 +328,12 @@ delete and the end of a stream, not for each streaming delta.
 A client rebuilds the HTTP page from a log, its meta collection and the log references, with the
 pure helpers in `packages/team-client/src/sync-pages.ts`:
 
-- `conversationPageFromSync(rows, meta, references, {olderCursor, newerCount})` gives the
+- `conversationPageFromSync(rows, meta, references, {olderCursor})` gives the
   `ConversationPage` of `GET /v1/agents/<id>/conversation-page` after the client HTTP adapter
   (`botId` becomes `agentId`). For the latest page, pass all rows of the handle and the handle
   `olderCursor()`. The page equals the HTTP page with `limit` equal to the number of rows, because
-  the window starts at a turn boundary. For an older page, pass the rows of that page and
-  `newerCount`, the number of rows after it.
+  the window starts at a turn boundary. For an older page, pass the rows of that page and a
+  meta with `messageCount` less the number of rows after it.
 - `channelPageFromSync(rows, meta, {olderCursor})` gives the latest `ChannelPage` of
   `POST /v1/channels/read`. It keeps the rows from `meta.olderCursor`.
 - Each helper returns `null` while the meta and the log do not agree (the two arrive in separate
@@ -382,7 +382,7 @@ does not subscribe to `conversation-meta.v1` or `channel-meta.v1`.
   as the meta collection of that viewer (`readState` is for the viewer).
 - The log gives the meta with its own `meta(viewer, param)` method, not in `latest` or `since`. The
   rows of a `shared: true` log stay shared by `teamSyncSharedKey`. The hub reads the meta for each
-  viewer after the rows and keys its per-flush cache by `teamSyncViewerKey`, so two members with
+  viewer after the rows and keys its per-flush cache by the `key` of `teamSyncViewer`, so two members with
   the same role, capabilities and hidden agents never get the `readState` of the other member. A log
   with `sharedMeta: true` (`channel-messages.v1`) shares the meta by `teamSyncSharedKey`, as
   `channel-meta.v1` does.
@@ -440,9 +440,8 @@ load, so the first load reads the synced handles and does not send the same HTTP
 ### Desktop with a joined server
 
 - Each desktop spec has the same `name` as the shared spec. Its decoder sends the row through the
-  desktop HTTP pipeline: `decodeRemoteResponseBody` with the HTTP method and path, then
-  `addRemoteWireExtensions`, then the decoder of the IPC read. Thus the synced value is the same as
-  the HTTP value.
+  desktop HTTP pipeline: `decodeRemoteBody` with the HTTP method and path, then the decoder of the
+  IPC read. Thus the synced value is the same as the HTTP value.
 - A global collection opens when the server is online and the host has the capability that its
   route needs. A change of these capabilities opens the collections again.
 - `agents.v1`, `channels.v1`, `hidden-agents.v1`, `notification-levels.v1` and
@@ -566,7 +565,7 @@ load, so the first load reads the synced handles and does not send the same HTTP
 2. Add the host reader. `read(viewer)` must apply the same visibility as the HTTP route; share the
    function. Return `null` when the viewer does not have the capability that the route needs.
    Encode the value with `sources.response(...)` and the HTTP method and path, so that the row is
-   the HTTP JSON. The per-flush cache key (`teamSyncViewerKey`) has the member, the role, the
+   the HTTP JSON. The per-flush cache key (the `key` of `teamSyncViewer`) has the member, the role, the
    protocol, all capabilities and the hidden agents, so viewers do not mix. Set `shared: true` only
    when the rows do not depend on the member: the hub then uses `teamSyncSharedKey` (the role, the
    protocol, the capabilities and the hidden agents), and members with the same view share one

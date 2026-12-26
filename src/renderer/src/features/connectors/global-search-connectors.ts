@@ -1,7 +1,7 @@
+import type { ConnectorId } from "@openbot/contracts/ipc";
 import { Store } from "@openbot/ui";
 import type { GlobalSearchAction } from "@openbot/ui/components/GlobalSearch";
 import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
-import type { ConnectorId } from "@openbot/ui/features/connectors/connectors";
 import type { TextValue } from "@openbot/ui/text";
 import type { ConnectorRegistry } from "./connector-registry";
 

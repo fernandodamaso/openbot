@@ -1,7 +1,5 @@
-import { appendFileSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
-import { isDynamicRecord, type DynamicRecord as RpcRecord } from "@openbot/contracts/runtime-values";
+import { answer, log, type RpcRecord, serveFakePi, write } from "../pi-agent";
 
 if (process.argv.includes("--version")) {
   process.stdout.write("1.6.0\n");
@@ -16,23 +14,6 @@ const LOOP_GIVE_UP_CHARACTERS = 400_000;
 const TABLE_ROWS = 1_500;
 
 let streaming: NodeJS.Timeout | null = null;
-
-function log(entry: RpcRecord): void {
-  const path = process.env.FAKE_LOG;
-  if (path) appendFileSync(path, `${JSON.stringify({ ...entry, pid: process.pid })}\n`);
-}
-
-function write(record: RpcRecord): void {
-  process.stdout.write(`${JSON.stringify(record)}\n`);
-}
-
-function answer(command: RpcRecord, data: RpcRecord = {}): void {
-  write({ type: "response", id: command.id, command: command.type, success: true, data });
-}
-
-function refuse(command: RpcRecord, error: string): void {
-  write({ type: "response", id: command.id, command: command.type, success: false, error });
-}
 
 function delta(text: string): void {
   write({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: text } });
@@ -137,21 +118,4 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
   set_thinking_level: (command) => answer(command),
 };
 
-let exited = false;
-function exit(): void {
-  if (exited) return;
-  exited = true;
-  stopStreaming();
-  process.exit(0);
-}
-
-process.on("SIGTERM", exit);
-createInterface({ input: process.stdin })
-  .on("line", (line) => {
-    const command = line.trim() ? JSON.parse(line) : null;
-    if (!isDynamicRecord(command)) return;
-    const handler = handlers[String(command.type)];
-    if (handler) handler(command);
-    else refuse(command, `The fake Pi does not implement ${String(command.type)}.`);
-  })
-  .on("close", exit);
+serveFakePi(handlers, stopStreaming);

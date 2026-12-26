@@ -153,6 +153,7 @@ export const messages = {
   "followUps.reservePause": "為保留方案餘量，已暫停檢查。",
   "followUps.reserveUnknown": "供應商未報告剩餘額度。請將預留比例設為 0% 以允許檢查。",
   "followUps.modelPause": "請重新選擇助手和模型以恢復檢查。",
+  "followUps.selectAgain": "請重新選擇",
   "followUps.reviewFailed": "模型未能完成這次檢查。",
   "followUps.conflict": "日程衝突",
   "followUps.conflictTiming": "你約的見面時間是 {meeting}，但你要到 {arrival} 才能到。",

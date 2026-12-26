@@ -70,14 +70,13 @@ async function store(mode: IDBTransactionMode): Promise<IDBObjectStore> {
 
 function isCustomBackdrop(value: unknown): value is CustomBackdrop {
   if (!isDynamicRecord(value)) return false;
-  const record = value;
   return (
-    typeof record.id === "string" &&
-    typeof record.name === "string" &&
-    (record.kind === "image" || record.kind === "video" || record.kind === "page") &&
-    typeof record.mimeType === "string" &&
-    record.blob instanceof Blob &&
-    typeof record.createdAt === "number"
+    typeof value.id === "string" &&
+    typeof value.name === "string" &&
+    (value.kind === "image" || value.kind === "video" || value.kind === "page") &&
+    typeof value.mimeType === "string" &&
+    value.blob instanceof Blob &&
+    typeof value.createdAt === "number"
   );
 }
 

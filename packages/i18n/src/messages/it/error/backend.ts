@@ -77,6 +77,8 @@ export const messages = {
   "error.backend.browserHttpSignInUnsupported": "Questo host remoto non può ricevere un accesso a un sito.",
   "error.backend.browserElementNotesUnavailable":
     "Le note sugli elementi della pagina non sono disponibili su questa scheda o questo host.",
+  "error.backend.browserElementNotesLimit":
+    "Questa scheda può avere al massimo {limit} note. Invia o rimuovi delle note per aggiungerne altre.",
   "error.backend.sharedDataLocalOnly":
     "I dati condivisi sono gestiti sul computer su cui sono in esecuzione questi agenti.",
   "error.backend.browserUrlProtocol": "Per il browser sono ammessi solo URL HTTP(S).",

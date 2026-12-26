@@ -22,7 +22,7 @@ export const BROWSER_SIGN_IN_ROUTES = {
 
 const TAKEOVER_REASONS = ["sign-in-blocked"] as const;
 const SAME_SITE = ["unspecified", "no_restriction", "lax", "strict"] as const;
-const cookie = fields({
+export const browserSignInCookieCodec = fields({
   name: string(4096),
   value: string(4096),
   domain: string(253),
@@ -35,10 +35,9 @@ const cookie = fields({
 const importRequest: AdminDecoder = (input) => {
   if (!isDynamicRecord(input) || Object.keys(input).some((key) => key !== "tabId" && key !== "cookies"))
     throw new Error("Invalid browser sign-in request.");
-  return fields({ tabId: identifier, cookies: list(cookie, 150) })(input);
+  return fields({ tabId: identifier, cookies: list(browserSignInCookieCodec, 150) })(input);
 };
 const importResponse = fields({ cookies: count });
-export const browserSignInCookieCodec = cookie;
 
 export const BROWSER_SIGN_IN_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [BROWSER_SIGN_IN_ROUTES.import, adminRoute(importRequest, importResponse)],
@@ -70,7 +69,7 @@ function sameSite(value: unknown): BrowserSignInCookie["sameSite"] {
   return match;
 }
 function signInCookie(value: unknown): BrowserSignInCookie {
-  const decoded = cookie(value);
+  const decoded = browserSignInCookieCodec(value);
   if (
     !isDynamicRecord(decoded) ||
     !isString(decoded.name) ||

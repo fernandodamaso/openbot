@@ -3,7 +3,8 @@ import { stillFacesEnabled } from "../../document-rendering";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import type { AppLoadingScreenProps } from "./AppLoadingScreen";
-import { LAND_MS, type LayersMotion, RISE_MS, sameMarks, startLayers } from "./layers-motion";
+import { RISE_MS } from "./layers-frame";
+import { LAND_MS, type LayersMotion, sameMarks, startLayers } from "./layers-motion";
 import { takeLayersSeat } from "./layers-run";
 import type { AppWindowView, FoundWindow, WindowDrawing } from "./window-drawing";
 

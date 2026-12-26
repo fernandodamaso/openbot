@@ -145,6 +145,7 @@ function sameLive(previous: LiveConversation, next: LiveConversation): boolean {
     previous.error === next.error &&
     previous.exit === next.exit &&
     previous.speakerId === next.speakerId &&
+    previous.spoke === next.spoke &&
     previous.available === next.available &&
     previous.micOpen === next.micOpen &&
     previous.level === next.level &&

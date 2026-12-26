@@ -62,7 +62,6 @@ export const messages = {
     "Навык будет удалён из библиотеки навыков и у каждого агента, у которого он есть, вместе с локальными изменениями. Это нельзя отменить.",
   "skill.local.deleteFailed": "Не удалось удалить навык. Попробуйте ещё раз.",
   "skill.preview.label": "Предпросмотр: {name}",
-  "skill.preview.creator": "Автор — {name}",
 
   "skill.preview.examplePrompt": "Помогите мне использовать этот навык.",
   "skill.preview.try": "Опробовать навык",

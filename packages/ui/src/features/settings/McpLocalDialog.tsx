@@ -14,7 +14,7 @@ export function McpLocalDialog(props: McpLocalDialogProps) {
   const { state, busy, attempt } = createConnectRun(props);
   const connect = () => void attempt(async () => props.subject.config);
   onSettled(() => {
-    if (props.connectOnOpen) connect();
+    connect();
   });
   const docs = createMemo(() => {
     const url = props.flow.docsUrl;

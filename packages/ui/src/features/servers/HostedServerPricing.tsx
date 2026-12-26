@@ -79,10 +79,8 @@ const BRAZIL_TIME_ZONES = new Set([
   "Brazil/West",
 ]);
 
-export function guessHostedCurrency(
-  offered: readonly HostedCurrency[] = HOSTED_BASE_CURRENCIES,
-  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
-): HostedCurrency {
+export function guessHostedCurrency(offered: readonly HostedCurrency[] = HOSTED_BASE_CURRENCIES): HostedCurrency {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (timeZone === "Europe/Warsaw") return "PLN";
   if (timeZone.startsWith("Europe/")) return "EUR";
   if (BRAZIL_TIME_ZONES.has(timeZone) && offered.includes("BRL")) return "BRL";

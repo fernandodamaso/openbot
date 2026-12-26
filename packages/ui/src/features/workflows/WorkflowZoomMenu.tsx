@@ -16,7 +16,7 @@ const ZOOM_LABEL = {
   fit: "workflow.canvas.zoom.fit",
 } satisfies Record<ZoomAction, AppTextKey>;
 
-export const ZOOM_KEYS: Record<ZoomAction, readonly string[]> = {
+const ZOOM_KEYS: Record<ZoomAction, readonly string[]> = {
   in: [MOD_KEY, "+"],
   out: [MOD_KEY, "−"],
   reset: [MOD_KEY, "0"],

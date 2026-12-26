@@ -1,4 +1,3 @@
-import { DEFAULT_CRM_SETTINGS } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Context, Effect, Exit, Layer, ManagedRuntime } from "effect";
 import type { OpenBotDatabase } from "../openbot-database";
@@ -10,9 +9,8 @@ import { CrmStore } from "./crm-store";
 export interface CrmDependencies {
   database: OpenBotDatabase;
   changed: (customerIds: readonly string[] | null) => void;
-  now?: () => Date;
   sources?: CrmSourceDependencies;
-  settings?: CrmSettingsStore;
+  settings: CrmSettingsStore;
 }
 
 type CrmShape = CrmPeopleOperations & CrmAgentOperations;
@@ -25,11 +23,6 @@ function attempt<A>(work: () => A): Effect.Effect<A, CrmError> {
   );
 }
 
-const NO_SETTINGS: CrmSettingsStore = {
-  get: () => DEFAULT_CRM_SETTINGS,
-  set: () => Effect.fail(new CrmError({ code: "refused", message: sourceText("error.crm.invalidChange") })),
-};
-
 const NO_KEYS: CrmSourceDependencies["keys"] = {
   get: () => null,
   set: () => Effect.fail(new CrmError({ code: "refused", message: sourceText("error.crm.invalidChange") })),
@@ -40,9 +33,9 @@ class Crm extends Context.Service<Crm, CrmShape>()("openbot/backend/Crm") {
     return Layer.effect(
       Crm,
       Effect.gen(function* () {
-        const now = () => (dependencies.now ?? (() => new Date()))();
+        const now = () => new Date();
         const store = new CrmStore({ database: dependencies.database, now });
-        const settings = dependencies.settings ?? NO_SETTINGS;
+        const { settings } = dependencies;
         const sources = yield* makeCrmSources({
           store,
           dependencies: dependencies.sources ?? { adapters: [], keys: NO_KEYS },

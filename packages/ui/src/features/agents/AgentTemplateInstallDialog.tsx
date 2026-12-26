@@ -32,12 +32,8 @@ export function AgentTemplateInstallDialog(props: AgentTemplateInstallDialogProp
     }
   }
 
-  function changeOpen(open: boolean): void {
-    props.onOpenChange(open);
-  }
-
   return (
-    <Dialog.Root open={props.open} onOpenChange={changeOpen}>
+    <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay class="agent-template-backdrop">
           <Dialog.Content as="section" class="agent-template-dialog" aria-busy={installing() ? "true" : undefined}>
@@ -48,7 +44,7 @@ export function AgentTemplateInstallDialog(props: AgentTemplateInstallDialogProp
             </Dialog.Title>
             <Dialog.Description class="sr-only">{t("agentTemplate.install.description")}</Dialog.Description>
             <div class="agent-template-corner-actions">
-              <IconButton label={t("common.close")} variant="ghost" onClick={() => changeOpen(false)}>
+              <IconButton label={t("common.close")} variant="ghost" onClick={() => props.onOpenChange(false)}>
                 <X />
               </IconButton>
             </div>
@@ -92,7 +88,12 @@ export function AgentTemplateInstallDialog(props: AgentTemplateInstallDialogProp
                     </div>
                   </div>
                   <footer class="agent-template-actions">
-                    <Button type="button" variant="ghost" disabled={installing()} onClick={() => changeOpen(false)}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={installing()}
+                      onClick={() => props.onOpenChange(false)}
+                    >
                       {t("common.cancel")}
                     </Button>
                     <Button type="button" variant="default" disabled={installing()} onClick={() => void install()}>

@@ -24,7 +24,6 @@ export interface ProviderHistorySessionInput {
 }
 
 export interface ProviderHistoryImportState extends ProviderHistorySessionInput {
-  cursor: unknown | null;
   state: "pending" | "active" | "complete" | "failed";
   createdAt: string;
   updatedAt: string;
@@ -47,14 +46,12 @@ export interface ProviderHistoryItemCursor {
   itemKey: string;
 }
 
-export interface ProviderHistoryStagedTurn {
-  sessionId: string;
+interface ProviderHistoryStagedTurn {
   turnId: string;
   status: string | null;
   startedAt: number | null;
   complete: boolean;
   imported: boolean;
-  updatedAt: string;
 }
 
 export interface ProviderHistoryTurnCursor {
@@ -68,13 +65,9 @@ export interface ProviderHistoryStagedTurnPage {
 }
 
 export interface ProviderHistoryStagedItem {
-  sessionId: string;
-  turnId: string;
-  itemKey: string;
   itemIndex: number;
   item: ThreadItem;
   imported: boolean;
-  updatedAt: string;
 }
 
 const COMPACTED_PROVIDERS_SQL = "('codex', 'claude')";
@@ -128,7 +121,6 @@ export class ProviderHistoryStore {
   stageProviderHistoryFragment(input: {
     sessionId: string;
     fragment: ProviderHistoryFragment;
-    cursor?: unknown;
   }): ProviderHistoryStageResult {
     const now = new Date().toISOString();
     return this.#transaction((db) => {
@@ -168,7 +160,6 @@ export class ProviderHistoryStore {
            turn_status = COALESCE(excluded.turn_status, provider_history_turns.turn_status),
            turn_started_at = COALESCE(excluded.turn_started_at, provider_history_turns.turn_started_at),
            complete = MAX(provider_history_turns.complete, excluded.complete),
-           imported = provider_history_turns.imported,
            updated_at = excluded.updated_at
          WHERE provider_history_turns.turn_status IS NOT COALESCE(excluded.turn_status, provider_history_turns.turn_status)
             OR provider_history_turns.turn_started_at
@@ -243,22 +234,13 @@ export class ProviderHistoryStore {
           "UPDATE provider_history_turns SET imported = 0, updated_at = ? WHERE session_id = ? AND turn_id = ?",
         ).run(now, input.sessionId, input.fragment.turnId);
       }
-      if (changed || existing.state !== "complete" || input.cursor !== undefined) {
+      if (changed || existing.state !== "complete") {
         cachedStatement(
           db,
           `UPDATE provider_history_imports
-           SET cursor_json = ?, state = ?, updated_at = ?
+           SET state = ?, updated_at = ?
            WHERE session_id = ?`,
-        ).run(
-          input.cursor === undefined
-            ? existing.cursor === null
-              ? null
-              : JSON.stringify(existing.cursor)
-            : JSON.stringify(input.cursor),
-          changed || existing.state !== "complete" ? "active" : "complete",
-          now,
-          input.sessionId,
-        );
+        ).run(changed || existing.state !== "complete" ? "active" : "complete", now, input.sessionId);
       }
       return {
         ...this.#requireImport(db, input.sessionId),
@@ -269,33 +251,19 @@ export class ProviderHistoryStore {
     });
   }
 
-  markImportState(sessionId: string, state: ProviderHistoryImportState["state"], cursor?: unknown): void {
+  markImportState(sessionId: string, state: ProviderHistoryImportState["state"]): void {
     const now = new Date().toISOString();
     this.#transaction((db) => {
-      const current = this.#readImport(db, sessionId);
-      if (!current) throw new Error(`Unknown provider history session: ${sessionId}`);
+      this.#requireImport(db, sessionId);
       db.prepare(
         `UPDATE provider_history_imports
-         SET cursor_json = ?, state = ?, updated_at = ? WHERE session_id = ?`,
-      ).run(
-        cursor === undefined
-          ? current.cursor === null
-            ? null
-            : JSON.stringify(current.cursor)
-          : JSON.stringify(cursor),
-        state,
-        now,
-        sessionId,
-      );
+         SET state = ?, updated_at = ? WHERE session_id = ?`,
+      ).run(state, now, sessionId);
     });
   }
 
   readImport(sessionId: string): ProviderHistoryImportState | null {
     return this.#readImport(this.#core.connection, sessionId);
-  }
-
-  readStagedTurns(sessionId: string, limit = 50): ProviderHistoryStagedTurn[] {
-    return this.readStagedTurnPage(sessionId, { limit }).turns;
   }
 
   readStagedTurnPage(
@@ -318,7 +286,7 @@ export class ProviderHistoryStore {
     const rows = databaseRows(
       this.#core.connection
         .prepare(
-          `SELECT session_id, turn_id, turn_status, turn_started_at, complete, imported, updated_at
+          `SELECT turn_id, turn_status, turn_started_at, complete, imported
            FROM provider_history_turns
            WHERE ${predicates.join(" AND ")}
            ORDER BY CASE WHEN turn_started_at IS NULL THEN 1 ELSE 0 END,
@@ -329,13 +297,11 @@ export class ProviderHistoryStore {
         .all(...parameters, limit),
     );
     const turns = rows.map((row) => ({
-      sessionId: requiredStringColumn(row, "session_id"),
       turnId: requiredStringColumn(row, "turn_id"),
       status: optionalStringColumn(row, "turn_status"),
       startedAt: optionalNumberColumn(row, "turn_started_at"),
       complete: requiredNumberColumn(row, "complete") === 1,
       imported: requiredNumberColumn(row, "imported") === 1,
-      updatedAt: requiredStringColumn(row, "updated_at"),
     }));
     const last = turns.at(-1);
     return {
@@ -349,15 +315,13 @@ export class ProviderHistoryStore {
     turnId: string;
     afterIndex?: number;
     limit?: number;
-    pendingOnly?: boolean;
   }): ProviderHistoryStagedItem[] {
     const parameters = [input.sessionId, input.turnId, input.afterIndex ?? -1, boundedLimit(input.limit ?? 50)];
-    const pendingFilter = input.pendingOnly ? " AND imported = 0" : "";
     const rows = databaseRows(
       this.#core.connection
         .prepare(
-          `SELECT session_id, turn_id, item_key, item_index, item_json, imported, updated_at
-           FROM provider_history_staging WHERE session_id = ? AND turn_id = ? AND item_index > ?${pendingFilter}
+          `SELECT item_index, item_json, imported
+           FROM provider_history_staging WHERE session_id = ? AND turn_id = ? AND item_index > ?
            ORDER BY turn_id, item_index, item_key LIMIT ?`,
         )
         .all(...parameters),
@@ -366,13 +330,9 @@ export class ProviderHistoryStore {
       const itemJson = requiredStringColumn(row, "item_json");
       if (isCompactedItemJson(itemJson)) throw new Error("A compacted provider history item has no content.");
       return {
-        sessionId: requiredStringColumn(row, "session_id"),
-        turnId: requiredStringColumn(row, "turn_id"),
-        itemKey: requiredStringColumn(row, "item_key"),
         itemIndex: requiredNumberColumn(row, "item_index"),
         item: decodeStoredThreadItem(JSON.parse(itemJson)),
         imported: requiredNumberColumn(row, "imported") === 1,
-        updatedAt: requiredStringColumn(row, "updated_at"),
       };
     });
   }
@@ -521,12 +481,11 @@ export class ProviderHistoryStore {
     const row = databaseRow(
       cachedStatement(
         db,
-        `SELECT session_id, thread_id, provider, external_session_id, cursor_json, state, created_at, updated_at
+        `SELECT session_id, thread_id, provider, external_session_id, state, created_at, updated_at
            FROM provider_history_imports WHERE session_id = ?`,
       ).get(sessionId),
     );
     if (!row) return null;
-    const cursorJson = optionalStringColumn(row, "cursor_json");
     const state = requiredStringColumn(row, "state");
     if (state !== "pending" && state !== "active" && state !== "complete" && state !== "failed") {
       throw new Error(`Invalid provider history import state: ${state}`);
@@ -536,7 +495,6 @@ export class ProviderHistoryStore {
       threadId: requiredStringColumn(row, "thread_id"),
       provider: requiredStringColumn(row, "provider"),
       externalSessionId: requiredStringColumn(row, "external_session_id"),
-      cursor: cursorJson === null ? null : JSON.parse(cursorJson),
       state,
       createdAt: requiredStringColumn(row, "created_at"),
       updatedAt: requiredStringColumn(row, "updated_at"),

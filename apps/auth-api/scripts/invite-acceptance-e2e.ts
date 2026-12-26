@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { Effect } from "effect";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import type { AuthUser } from "../src/server/types";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "invite-acceptance-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const HOST_ID = "host-1";
 const HOUR = 60 * 60 * 1000;
 const OWNER: AuthUser = {
@@ -29,27 +29,12 @@ const MEMBER: AuthUser = {
   chatColor: null,
 };
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
-async function migratedDatabase() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readFile(join(MIGRATIONS, name), "utf8"));
-  return database;
-}
-
-const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-  "sign",
-  "verify",
-]);
-const publicJwk = await crypto.subtle.exportKey("jwk", publicKey);
-const privateJwk = await crypto.subtle.exportKey("jwk", privateKey);
+const keys = await ticketKeys();
 
 async function setup() {
-  const database = await migratedDatabase();
+  const database = migratedDatabase();
   const now = Date.now();
   let clock = now;
   const advance = (ms: number) => {
@@ -73,9 +58,7 @@ async function setup() {
   const plane = new RemoteControlPlane(
     {
       DB: sqliteD1(database),
-      REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "ticket-1" }),
-      REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "ticket-1" }] }),
-      REMOTE_TICKET_KEY_ID: "ticket-1",
+      ...keys,
     },
     { now: () => clock, schedule: () => undefined },
   );
@@ -261,9 +244,4 @@ for (const scenario of scenarios) {
   }
 }
 
-await mkdir(OUT, { recursive: true });
-const report = { passed: checks.every((entry) => entry.passed), checks };
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
-if (!report.passed) process.exitCode = 1;
+if (!(await reportChecks(OUT, checks))) process.exitCode = 1;

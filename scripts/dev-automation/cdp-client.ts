@@ -136,14 +136,7 @@ async function readParentProcessTable(): Promise<ReadonlyMap<number, number>> {
   return table;
 }
 
-interface BrowserOwnershipProbe {
-  newBrowserCDPSession(): Promise<{
-    send(method: "SystemInfo.getProcessInfo"): Promise<{ processInfo: Array<{ type: string; id: number }> }>;
-    detach(): Promise<void>;
-  }>;
-}
-
-export async function verifyBrowserOwnership(browser: BrowserOwnershipProbe, ownerPid: number): Promise<boolean> {
+export async function verifyBrowserOwnership(browser: Browser, ownerPid: number): Promise<boolean> {
   let browserPid: number | null = null;
   try {
     const session = await browser.newBrowserCDPSession();
@@ -164,18 +157,10 @@ export async function verifyBrowserOwnership(browser: BrowserOwnershipProbe, own
   }
 }
 
-export interface RendererCandidate {
-  url: () => string;
-  evaluate: (probe: string) => Promise<unknown>;
-}
-
 const BRIDGE_PROBE = "typeof window.openbot";
 
-export async function findRendererPages<T extends RendererCandidate>(
-  pages: T[],
-  expectedRendererPort: number | null = null,
-): Promise<T[]> {
-  const confirmed: T[] = [];
+export async function findRendererPages(pages: Page[], expectedRendererPort: number | null = null): Promise<Page[]> {
+  const confirmed: Page[] = [];
   for (const candidate of findMainPages(pages, expectedRendererPort)) {
     try {
       if ((await candidate.evaluate(BRIDGE_PROBE)) === "object") confirmed.push(candidate);
@@ -216,9 +201,7 @@ export interface PageChoice {
   target: string;
 }
 
-export type TargetIdReader<T> = (page: T) => Promise<string>;
-
-export async function readTargetId(page: Page): Promise<string> {
+async function readTargetId(page: Page): Promise<string> {
   const session = await page.context().newCDPSession(page);
   try {
     const { targetInfo } = await session.send("Target.getTargetInfo");
@@ -228,27 +211,20 @@ export async function readTargetId(page: Page): Promise<string> {
   }
 }
 
-export async function describeDevPages<T extends { url: () => string }>(
-  pages: T[],
-  readId: TargetIdReader<T>,
-): Promise<PageChoice[]> {
+export async function describeDevPages(pages: Page[]): Promise<PageChoice[]> {
   const choices: PageChoice[] = [];
   for (const page of pages) {
-    choices.push({ targetId: await readId(page), target: describeTarget(page.url()) });
+    choices.push({ targetId: await readTargetId(page), target: describeTarget(page.url()) });
   }
   return choices;
 }
 
-export async function matchPages<T extends { url: () => string }>(
-  pages: T[],
-  selector: string,
-  readId: TargetIdReader<T>,
-): Promise<T[]> {
+export async function matchPages(pages: Page[], selector: string): Promise<Page[]> {
   const needle = selector.trim().toLowerCase();
   for (const page of pages) {
     let id = "";
     try {
-      id = await readId(page);
+      id = await readTargetId(page);
     } catch {
       continue;
     }
@@ -269,8 +245,7 @@ export async function openDevBrowser(
   let described: { targets: string; electron: boolean };
   try {
     described = await describeBrowser(port);
-  } catch (error) {
-    if (error instanceof ForeignBrowserError) throw error;
+  } catch {
     throw new Error(
       `No dev app answers on 127.0.0.1:${port}. Reuse the running instance (` +
         "`bun run dev`) instead of starting a second one; " +
@@ -307,9 +282,7 @@ export async function connectToDevApp(
   const selector = options.pageSelector ?? null;
   const pages = devBrowserPages(browser);
   const [page, ...ambiguous] =
-    selector === null
-      ? await findRendererPages(pages, expectedRendererPort)
-      : await matchPages(pages, selector, readTargetId);
+    selector === null ? await findRendererPages(pages, expectedRendererPort) : await matchPages(pages, selector);
   if (!page) {
     await browser.close();
     if (selector !== null) {
@@ -329,7 +302,7 @@ export async function connectToDevApp(
     );
   }
   if (ambiguous.length > 0) {
-    const choices = await describeDevPages(pages, readTargetId);
+    const choices = await describeDevPages(pages);
     await browser.close();
     throw new Error(
       `Found ${ambiguous.length + 1} matching pages on :${port}, so the target is ambiguous. ` +

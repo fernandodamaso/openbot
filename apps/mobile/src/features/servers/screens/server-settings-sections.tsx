@@ -58,9 +58,9 @@ import {
   Bot,
   Clock,
   Download,
-  Earth,
   Fingerprint,
   FlaskConical,
+  Globe,
   HardDrive,
   KeyRound,
   LayoutGrid,
@@ -691,7 +691,7 @@ function ServerSitesRow({ serverId }: { serverId: string }) {
   const list = query.data;
   return (
     <SettingsRow
-      leading={<RowIcon icon={Earth} />}
+      leading={<RowIcon icon={Globe} />}
       disabled={!online}
       trailing={
         list ? (

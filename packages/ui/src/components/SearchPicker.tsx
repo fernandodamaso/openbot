@@ -39,7 +39,6 @@ export function SearchPicker<Option>(props: SearchPickerProps<Option>) {
   const [query, setQuery] = createSignal("");
   const [side, setSide] = createSignal<PickerSide>("bottom");
   const matches = createMemo(() => matchByName(props.options, props.optionName, query()));
-  const encodedKey = (key: string) => encodeURIComponent(key);
   const isCurrent = (option: Option) => props.optionKey(option) === props.value;
   const fades = createScrollFades();
   let resize: ResizeObserver | undefined;
@@ -101,7 +100,7 @@ export function SearchPicker<Option>(props: SearchPickerProps<Option>) {
           <Combobox.Root<Option>
             class="search-picker"
             options={matches()}
-            optionValue={(option) => encodedKey(props.optionKey(option))}
+            optionValue={(option) => encodeURIComponent(props.optionKey(option))}
             optionTextValue={props.optionName}
             optionLabel={props.optionName}
             open={true}
@@ -156,7 +155,7 @@ export function SearchPicker<Option>(props: SearchPickerProps<Option>) {
                 }}
               />
             </Combobox.Control>
-            <Show when={props.value}>{(value) => <ActiveCurrentRow key={encodedKey(value())} />}</Show>
+            <Show when={props.value}>{(value) => <ActiveCurrentRow key={encodeURIComponent(value())} />}</Show>
             <Combobox.Listbox
               ref={(element: HTMLElement) => {
                 list = element;

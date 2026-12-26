@@ -1,35 +1,16 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createOpenBotLogger } from "@openbot/logging";
-import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
-import { readDevInstanceRecords } from "./dev-automation/instance-registry";
+import { connectChannelE2e } from "./channel-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/marketplace-skills-e2e");
 const SKILL = "Change Review";
 const TOAST_WAIT = 15_000;
 
-const instances = readDevInstanceRecords().filter(
-  (record) => record.service === "app" && resolve(record.projectRoot) === resolve(process.cwd()),
-);
-assert.equal(instances.length, 1, "Start one dev app for this worktree first.");
-const instance = instances[0];
-assert.ok(instance);
-assertMutationAllowed({
-  command: "marketplace-skills-e2e",
-  allowMutations: process.argv.includes("--allow-mutations"),
-  instanceNamed: true,
-  target: instance.instanceId,
-});
-const logger = createOpenBotLogger("marketplace-skills-e2e");
-const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
-  expectedRendererPort: instance.rendererPort,
-  ownerPid: instance.pid,
-});
+const { page, close } = await connectChannelE2e("marketplace-skills-e2e");
 const steps: string[] = [];
 const consoleErrors: string[] = [];
 try {
-  const page = session.page;
   page.on("console", (message) => {
     if (message.type() === "error") consoleErrors.push(message.text().slice(0, 400));
   });
@@ -225,16 +206,6 @@ try {
   steps.push("a remove commits after the Marketplace closes");
 
   await openSkills();
-  const local = marketplace.getByRole("button", { name: "Open smoke-hello", exact: true });
-  if ((await local.count()) > 0) {
-    await local.click();
-    await marketplace.getByRole("heading", { name: "smoke-hello", exact: true }).first().waitFor();
-    await marketplace.getByRole("switch", { name: "smoke-hello for Chief" }).waitFor();
-    steps.push("local skill page opens with its agents");
-  } else {
-    steps.push("no local skill on this profile");
-  }
-
   mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: resolve(OUT, "skills.png") });
   const report = { passed: true, steps, consoleErrors };
@@ -242,10 +213,10 @@ try {
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
 } catch (error) {
   mkdirSync(OUT, { recursive: true });
-  await session.page.screenshot({ path: resolve(OUT, "failure.png") }).catch(() => undefined);
+  await page.screenshot({ path: resolve(OUT, "failure.png") }).catch(() => undefined);
   const report = { passed: false, steps, consoleErrors, error: String(error) };
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   throw error;
 } finally {
-  await session.close();
+  await close();
 }

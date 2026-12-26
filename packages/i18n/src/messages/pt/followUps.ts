@@ -158,6 +158,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "O provedor não informa o saldo restante. Defina a reserva como 0% para permitir as verificações.",
   "followUps.modelPause": "Selecione o agente e o modelo de novo para retomar as análises.",
+  "followUps.selectAgain": "Selecione de novo",
   "followUps.reviewFailed": "O modelo não conseguiu concluir esta análise.",
   "followUps.conflict": "Conflito de horários",
   "followUps.conflictTiming": "Sua reunião começa às {meeting}. Você chega às {arrival}.",

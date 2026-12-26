@@ -1,5 +1,4 @@
 import { FOLLOW_UP_TOPICS } from "@openbot/contracts/follow-up-preferences";
-import { FOLLOW_UP_LIMITS } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import {
   type FollowUpGroup,
   type FollowUpView,
@@ -10,6 +9,7 @@ import {
   followUpDateFormat,
   followUpDescription,
   followUpEventRows,
+  followUpListFull,
   followUpOverview,
   followUpScope,
   followUpSummary,
@@ -438,7 +438,7 @@ function ServerNotes({
         ? t("followUps.off")
         : snapshot.settings.enabled && snapshot.issue
           ? t(issueLabel[snapshot.issue])
-          : snapshot.items.filter((item) => item.state === "open").length >= FOLLOW_UP_LIMITS.items
+          : followUpListFull(server)
             ? t("followUps.full")
             : null;
     return issue ? (

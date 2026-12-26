@@ -134,12 +134,13 @@ export function initials(name: string): string {
 
 const GREETING = /^(hi|hello|hey|dear)\b[^.!?]*,$/iu;
 
-const OUTLOOK_CONDITION =
-  /(?:<!--|<)!?\[if\s+[^\]<>\n]*\bmso\b[^\]<>\n]*\]>(?:<!-->)?|(?:<!--)?(?:<!|<!--)\[endif\](?:--)?>/giu;
+const OUTLOOK_CONDITION = /(?:<!--|<)!?\[if\s([^\]<>\n]*)\]>(?:<!-->)?|(?:<!--)?(?:<!|<!--)\[endif\](?:--)?>/giu;
 
 function paragraphsOf(text: string): string[] {
   return text
-    .replace(OUTLOOK_CONDITION, "")
+    .replace(OUTLOOK_CONDITION, (match, condition?: string) =>
+      condition === undefined || /\bmso\b/iu.test(condition) ? "" : match,
+    )
     .split(/\n\s*\n/u)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean);

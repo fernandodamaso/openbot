@@ -20,7 +20,7 @@ export const messages = {
   "mobile.link.plugin.view": "Lihat plugin",
   "mobile.link.email.title": "Buka email ini di komputer",
   "mobile.link.email.description":
-    "Halaman Email tersedia di OpenBot di komputer Anda. Anda juga dapat membuka email di browser.",
+    "OpenBot tidak dapat membuka email ini di ponsel ini sekarang. Anda dapat membukanya di browser.",
   "mobile.link.email.browser": "Buka di browser",
   "mobile.link.email.openFailed": "Gagal membuka email di browser.",
   "mobile.link.unavailable.title": "Tautan tidak tersedia",

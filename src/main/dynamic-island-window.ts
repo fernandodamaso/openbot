@@ -13,7 +13,7 @@ import {
   IPC_ENDPOINTS,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, type Logger, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Deferred, Effect, Schema, Semaphore } from "effect";
 import type { BrowserWindow, Display, Rectangle } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
@@ -67,7 +67,6 @@ export interface DynamicIslandWindowControllerOptions {
   showContextMenu?: (window: BrowserWindow) => void;
   pointerForwarding?: PointerForwardingGate | null;
   topmost?: WindowsTopmostKeeper | null;
-  logger?: Logger;
 }
 
 export class DynamicIslandWindowController {
@@ -402,10 +401,7 @@ export class DynamicIslandWindowController {
       yield* this.#createDisplayWindow(display, bounds).pipe(
         Effect.catch((error) =>
           Effect.sync(() =>
-            (this.#options.logger ?? logger).error(
-              `Unable to load Dynamic Island on display ${display.id}:`,
-              toLogValue(error.cause),
-            ),
+            logger.error(`Unable to load Dynamic Island on display ${display.id}:`, toLogValue(error.cause)),
           ),
         ),
       );

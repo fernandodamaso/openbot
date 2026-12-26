@@ -617,18 +617,6 @@ export const TimestampLabels: Story = {
   },
 };
 
-export const AgentContextMenu: Story = {
-  args: {
-    people: [],
-    directThreads: [],
-    agentStates: {},
-    agentMoods: {},
-    layout: sectionedLayout,
-    pinnedItems: [],
-  },
-  decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
-};
-
 export const Sections: Story = {
   args: {
     layout: sectionedLayout,
@@ -780,11 +768,6 @@ export const SectionLongLabels: Story = {
   decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
 };
 
-export const SectionRename: Story = {
-  args: { layout: sectionedLayout, pinnedItems: [] },
-  decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
-};
-
 export const Compact: Story = {
   args: { compact: true },
 };
@@ -924,11 +907,6 @@ export const ChannelsWaiting: Story = {
 
 export const ChannelsCompact: Story = {
   args: { ...Channels.args, compact: true },
-};
-
-export const ChannelContextMenu: Story = {
-  args: { ...Channels.args, pinnedItems: [] },
-  decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
 };
 
 export const DeletedChats: Story = {

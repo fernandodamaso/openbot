@@ -46,13 +46,13 @@ const args: FirstRunFlowProps = {
     <InitialSetup
       state={setupState}
       agentStatus={lazyProviderAgentStatus}
-      platform="darwin"
       accountEmail="ada@example.com"
       onSave={fn(async () => undefined)}
       onPreviewInvite={fn(async () => {
         throw new Error("Not available in this story.");
       })}
       onJoinRemote={fn(async () => undefined)}
+      onRestartWhenIdle={fn(async () => undefined)}
       onAddCustomProvider={fn(async () => "restarted" as const)}
       customProviders={[]}
       onBack={onBack}

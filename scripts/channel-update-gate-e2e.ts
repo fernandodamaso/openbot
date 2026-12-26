@@ -7,12 +7,11 @@ import { join, resolve } from "node:path";
 import type { AgentSummary, ChannelTask, ChannelTaskState } from "@openbot/contracts/ipc";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
-import { ChannelImages } from "../src/backend/channel-images";
-import { ChannelService } from "../src/backend/channel-service";
+import type { ChannelService } from "../src/backend/channel-service";
 import type { ChannelAssignment } from "../src/backend/channel-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { agentSummary, channelAssignment, channelTask, createChannelService } from "./channel-service-e2e-support";
 
 const logger = createOpenBotLogger("channel-update-gate-e2e");
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-update-gate-e2e");
@@ -26,25 +25,8 @@ interface CaseReport {
 
 const report: { cases: CaseReport[]; passed: boolean; failure?: string } = { cases: [], passed: false };
 
-const agent = (id: string, name: string): AgentSummary => ({
-  id,
-  name,
-  title: "",
-  description: "",
-  notifications: false,
-  provider: "codex",
-  model: "gpt-5.5",
-  reasoningEffort: "xhigh",
-  threadId: null,
-  workspacePath: "/workspace",
-  preview: "",
-  updatedAt: null,
-  avatarSeed: id,
-  avatarHue: null,
-  avatarUrl: null,
-});
-const lead = agent("agent-lead", "Lead");
-const writer = agent("agent-writer", "Writer");
+const lead = agentSummary({ id: "agent-lead", name: "Lead" });
+const writer = agentSummary({ id: "agent-writer", name: "Writer" });
 const agents = [lead, writer];
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-channel-update-gate-"));
@@ -55,18 +37,10 @@ const failedOver = new Set<string>();
 
 try {
   await Effect.runPromise(database.initialize());
-  const mailbox = new MailboxStore(directory, join(directory, "shared"), database);
-  const service = new ChannelService(database, mailbox, new ChannelImages(join(directory, "channel-images")), {
+  const { service } = createChannelService(database, directory, {
     agents: () => liveAgents,
     failedOver: (agentId) => failedOver.has(agentId),
     generate: () => Effect.never,
-    schedule: () => {},
-    interrupt: () => Effect.void,
-    busy: () => false,
-    changed: () => {},
-    error: (error) => {
-      throw error;
-    },
   });
   channels = service;
 
@@ -92,32 +66,8 @@ try {
     return channelId;
   };
 
-  const task = (
-    channelId: string,
-    state: ChannelTaskState,
-    change: Partial<ChannelTask> = {},
-  ): ChannelTask & { id: string } => {
-    const id = change.id ?? randomUUID();
-    return {
-      id,
-      channelId,
-      parentTaskId: null,
-      rootTaskId: id,
-      ownerAgentId: writer.id,
-      requestMessageId: randomUUID(),
-      instruction: "E2E task",
-      attachmentDraftIds: [],
-      expectedResult: "",
-      sourceMessageIds: [],
-      dependencies: [],
-      resources: [],
-      state,
-      revision: 0,
-      assignmentCount: 0,
-      error: null,
-      ...change,
-    };
-  };
+  const task = (channelId: string, state: ChannelTaskState, change: Partial<ChannelTask> = {}) =>
+    channelTask({ channelId, ownerAgentId: writer.id, state, ...change });
 
   const check = async (
     name: string,
@@ -137,24 +87,7 @@ try {
     const seeded = tasks(channelId);
     const assignments: ChannelAssignment[] = [];
     const [first] = seeded;
-    if (options.assignment && first)
-      assignments.push({
-        id: randomUUID(),
-        channelId,
-        taskId: first.id,
-        agentId: writer.id,
-        taskRevision: first.revision,
-        requestMessageId: first.requestMessageId,
-        resources: [],
-        deliveryId: null,
-        turnId: null,
-        state: "running",
-        throughSequence: 0,
-        summaryVersion: 0,
-        awaitedTaskIds: [],
-        pendingRevision: null,
-        pendingOutcome: null,
-      });
+    if (options.assignment && first) assignments.push(channelAssignment(first, { agentId: writer.id }));
     service.store.update(service.store.get(channelId), { tasks: seeded, assignments });
     if (options.archive)
       await runCauseEffect(service.command({ type: "archive", operationId: randomUUID(), channelId }, PERSON));

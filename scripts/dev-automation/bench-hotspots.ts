@@ -3,6 +3,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { readScriptArguments } from "../script-arguments";
+import { records } from "./bench-probes";
+import { SCENARIOS } from "./bench-scenarios";
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const BENCH_ROOT = join(PROJECT_ROOT, ".openbot-build", "dev-automation", "bench");
@@ -11,10 +13,6 @@ const PROFILE_TOP = 25;
 
 const USAGE = "Usage: bun scripts/dev-automation/bench-hotspots.ts --label=<bench label>";
 const OPTIONS = { label: { type: "string" } } as const;
-
-function records(value: unknown): DynamicRecord[] {
-  return Array.isArray(value) ? value.filter(isDynamicRecord) : [];
-}
 
 function field(record: DynamicRecord, key: string): string {
   const value = record[key];
@@ -159,9 +157,8 @@ async function main(): Promise<void> {
   if (!label || !/^[\w.-]+$/u.test(label)) throw new Error(`--label is required.\n${USAGE}`);
   const probeDirectory = join(BENCH_ROOT, "probes");
   const snapshotDirectory = join(BENCH_ROOT, "snapshots");
-  const probeFiles = (await readdir(probeDirectory).catch(() => []))
-    .filter((name) => name.startsWith(`${label}-`) && name.endsWith("-1-probes.json"))
-    .sort();
+  const scenarioFiles = new Set(SCENARIOS.map((scenario) => `${label}-${scenario.id}-1-probes.json`));
+  const probeFiles = (await readdir(probeDirectory).catch(() => [])).filter((name) => scenarioFiles.has(name)).sort();
   const lines = [`# Hot spots: ${label}`, ""];
   for (const name of probeFiles) {
     const scenario = name.slice(label.length + 1, -"-1-probes.json".length);

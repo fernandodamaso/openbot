@@ -352,7 +352,7 @@ const LATIN_LANGUAGES: readonly {
       "til",
       "af",
     ]),
-    letters: /[æø]/gu,
+    letters: /[æøå]/gu,
   },
   {
     language: "fi",

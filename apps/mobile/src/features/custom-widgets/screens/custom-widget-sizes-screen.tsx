@@ -1,3 +1,4 @@
+import { WIDGET_FAMILY_SIZES, type WidgetDesignFamily } from "@openbot/contracts/custom-widget-design";
 import { useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useState } from "react";
@@ -6,10 +7,10 @@ import { useUniwind } from "uniwind";
 import { UsageSegments } from "@/features/agents/components/usage-segments";
 import { SettingsContent, SettingsNote } from "@/features/settings/components/settings-content";
 import { useText } from "@/shared/lib/text";
-import { CUSTOM_WIDGET_SIZES, CustomWidgetPreview, type CustomWidgetSize } from "../components/custom-widget-preview";
+import { CustomWidgetPreview } from "../components/custom-widget-preview";
 import { useCustomWidgetServers } from "../model/use-custom-widgets";
 
-const SIZES = ["small", "medium", "large", "extraLarge"] as const satisfies readonly CustomWidgetSize[];
+const SIZES = ["small", "medium", "large", "extraLarge"] as const satisfies readonly WidgetDesignFamily[];
 
 const SIZE_LABELS = {
   small: "mobile.widget.custom.size.small",
@@ -60,7 +61,7 @@ export function CustomWidgetSizesScreen() {
                   serverId={serverId}
                   size={size}
                   appearance={appearance}
-                  width={Math.min(CUSTOM_WIDGET_SIZES[size].width, width)}
+                  width={Math.min(WIDGET_FAMILY_SIZES[size].width, width)}
                 />
               </View>
             ))

@@ -50,14 +50,12 @@ const FcmErrorBody = Schema.Struct({
 export class FcmRelaySender {
   readonly #config: FcmConfig;
   readonly #fetch: Fetch;
-  readonly #now: () => number;
   #key: Awaited<ReturnType<typeof importPKCS8>> | null = null;
   #token: { value: string; expiresAt: number } | null = null;
 
-  constructor(config: FcmConfig, fetch: Fetch, now: () => number = Date.now) {
+  constructor(config: FcmConfig, fetch: Fetch) {
     this.#config = config;
     this.#fetch = fetch;
-    this.#now = now;
   }
 
   readonly sendNotification = Effect.fn("FcmRelaySender.sendNotification")(function* (
@@ -123,7 +121,7 @@ export class FcmRelaySender {
   readonly #accessToken = Effect.fn("FcmRelaySender.accessToken")(function* (
     this: FcmRelaySender,
   ): Effect.fn.Return<string, FcmProviderError> {
-    const now = Math.floor(this.#now() / 1000);
+    const now = Math.floor(Date.now() / 1000);
     if (this.#token && now < this.#token.expiresAt - TOKEN_MARGIN_SECONDS) return this.#token.value;
     this.#key ??= yield* Effect.tryPromise({
       try: () => importPKCS8(this.#config.privateKey, "RS256"),

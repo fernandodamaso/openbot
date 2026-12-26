@@ -94,9 +94,8 @@ export function QueuedMessageEditScreen() {
     [queue, exitAfter],
   );
   usePreventRemove(Boolean(edit) && !leaving, ({ repeat }) => {
-    const go = repeat;
     const release = () =>
-      releaseThenExit(go, () => {
+      releaseThenExit(repeat, () => {
         showFailureAlert(
           undefined,
           "queue",
@@ -104,7 +103,7 @@ export function QueuedMessageEditScreen() {
           t("mobile.chat.queue.stillHoldingMessage"),
           [
             { text: t("mobile.chat.queue.keepEditing"), style: "cancel" },
-            { text: t("mobile.chat.queue.leaveAnyway"), onPress: () => exitAfter(null, go) },
+            { text: t("mobile.chat.queue.leaveAnyway"), onPress: () => exitAfter(null, repeat) },
           ],
         );
       });
@@ -258,14 +257,14 @@ function QueuedEditAttachments({
 }: {
   queue: ChatQueueController;
   kept: AttachmentSummary[];
-  onPreparingChange?: (preparing: boolean) => void;
+  onPreparingChange: (preparing: boolean) => void;
 }) {
   const { t } = useText();
   const muted = useThemeColor("muted");
   const attachments = useChatAttachments(queue.attachments, queue.changeAttachments, queue.attachmentSupport);
   const busy = queue.busy || attachments.preparing || Boolean(queue.edit?.pendingSave);
   useEffect(() => {
-    onPreparingChange?.(attachments.preparing);
+    onPreparingChange(attachments.preparing);
   }, [attachments.preparing, onPreparingChange]);
   return (
     <SettingsSection title={t("mobile.chat.queue.attachments")}>

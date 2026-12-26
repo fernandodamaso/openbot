@@ -20,6 +20,10 @@ export interface HostedUpdatePaths {
 
 export const HOSTED_RUNTIME_DIRECTORY = "/run/openbot";
 
+export function usesHostedRuntimeDirectory(environment: NodeJS.ProcessEnv): boolean {
+  return environment.XDG_RUNTIME_DIR?.trim() === HOSTED_RUNTIME_DIRECTORY;
+}
+
 const HOSTED_UPDATE_PATHS: HostedUpdatePaths = {
   requests: HOSTED_RUNTIME_DIRECTORY,
   state: "/run/openbot-update.state",

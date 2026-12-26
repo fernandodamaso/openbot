@@ -20,8 +20,7 @@ const OUTPUT_KINDS: Record<string, GeneratedMediaKind> = {
 };
 
 export function grokMediaToolKind(update: { _meta?: unknown; title?: string | null }): GeneratedMediaKind | null {
-  const tool =
-    (isRecord(update._meta) ? getString(getRecord(update._meta, "x.ai/tool"), "name") : null) ?? update.title ?? null;
+  const tool = getString(getRecord(update._meta, "x.ai/tool"), "name") ?? update.title ?? null;
   return tool && Object.hasOwn(TOOL_KINDS, tool) ? (TOOL_KINDS[tool] ?? null) : null;
 }
 

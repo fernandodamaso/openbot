@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { WorkflowGraph, WorkflowNode, WorkflowRunDetail } from "@openbot/contracts/ipc";
+import type { WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -17,6 +17,8 @@ import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
+import { makeCheck } from "./e2e-report";
+import { ended, newestRun, node, stepOf, workflowWith } from "./workflow-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-slack-e2e");
 const CONNECTION = "messaging-slack-e2e";
@@ -34,10 +36,7 @@ interface Report {
 
 const report: Report = { checks: [], sends: [], passed: false };
 const sends: MessagingSlackSend[] = [];
-const check = (name: string, ok: boolean, detail?: unknown) => {
-  assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
-  report.checks.push(name);
-};
+const check = makeCheck(report.checks);
 
 let answer: "posted" | "hang" = "posted";
 
@@ -46,21 +45,15 @@ const stoppedDeliveries: string[] = [];
 let heldHandoff: { entered: boolean; done: Promise<void> } | null = null;
 let slackGives = true;
 
-const node = (id: string, kind: WorkflowNode["kind"], fields: WorkflowNode["fields"], x: number): WorkflowNode => ({
-  id,
-  kind,
-  at: { x, y: 0 },
-  fields,
-});
 const ANSWER_TEXT = "Deploy started.";
 const graphOf = (trigger: WorkflowNode): WorkflowGraph => ({
   nodes: [
     trigger,
-    node("answer", "llm", { text: "Answer the mention." }, 300),
-    node("reply", "output", { target: "slack", connectionId: "trigger", action: "reply" }, 600),
-    node("raw", "output", { target: "slack", connectionId: "trigger", action: "reply" }, 300),
-    node("react", "output", { target: "slack", connectionId: "trigger", action: "react", emoji: "✅" }, 300),
-    node("post", "output", { target: "slack", connectionId: CONNECTION, action: "post", placeId: ANNOUNCE }, 600),
+    node("answer", "llm", 300, { text: "Answer the mention." }),
+    node("reply", "output", 600, { target: "slack", connectionId: "trigger", action: "reply" }),
+    node("raw", "output", 300, { target: "slack", connectionId: "trigger", action: "reply" }),
+    node("react", "output", 300, { target: "slack", connectionId: "trigger", action: "react", emoji: "✅" }),
+    node("post", "output", 600, { target: "slack", connectionId: CONNECTION, action: "post", placeId: ANNOUNCE }),
   ],
   edges: [
     { id: "to-answer", from: trigger.id, to: "answer", type: "text" },
@@ -71,13 +64,14 @@ const graphOf = (trigger: WorkflowNode): WorkflowGraph => ({
   ],
   strokes: [],
 });
-const slackTrigger = node(
-  "trigger",
-  "trigger",
-  { trigger: "slack", event: "mention", connectionId: CONNECTION, placeId: "", text: "deploy" },
-  0,
-);
-const webhookTrigger = node("trigger", "trigger", { trigger: "webhook" }, 0);
+const slackTrigger = node("trigger", "trigger", 0, {
+  trigger: "slack",
+  event: "mention",
+  connectionId: CONNECTION,
+  placeId: "",
+  text: "deploy",
+});
+const webhookTrigger = node("trigger", "trigger", 0, { trigger: "webhook" });
 
 let nextSecond = 1_760_000_000;
 const mentionOf = (
@@ -140,7 +134,6 @@ async function open() {
           .prepare("SELECT 1 FROM projection_messaging_connections WHERE connection_id = ? AND enabled = 1")
           .get(connectionId) !== undefined,
       post: () => Effect.succeed({ failure: "refused" as const }),
-      discordSend: () => Effect.succeed({ failure: "refused" as const }),
       slackSend: (connectionId, send) =>
         Effect.suspend(() => {
           sends.push(send);
@@ -167,28 +160,6 @@ async function close() {
   database.close();
 }
 
-async function workflowWith(workflows: WorkflowsHandle, title: string, graph: WorkflowGraph) {
-  const created = await runCauseEffect(workflows.create({ title }));
-  const saved = await runCauseEffect(
-    workflows.saveGraph({ workflowId: created.summary.id, baseRevision: created.revision, graph }),
-  );
-  assert.ok(saved.ok);
-  return created.summary.id;
-}
-
-async function newestRun(
-  workflows: WorkflowsHandle,
-  workflowId: string,
-  until: (run: WorkflowRunDetail) => boolean,
-): Promise<WorkflowRunDetail> {
-  const deadline = Date.now() + WAIT_MS;
-  for (;;) {
-    const newest = (await runCauseEffect(workflows.runs({ workflowId, limit: 1 }))).runs[0];
-    if (newest && until(newest)) return newest;
-    if (Date.now() > deadline) throw new Error(`The run did not reach the state: ${JSON.stringify(newest?.run)}`);
-    await new Promise((done) => setImmediate(done));
-  }
-}
 async function until(what: string, ready: () => boolean) {
   const deadline = Date.now() + WAIT_MS;
   while (!ready()) {
@@ -206,8 +177,6 @@ const inboundFiles = (files: unknown[]) =>
     "U0E2E0BOT",
     "B0E2E0BOT",
   )?.files ?? [];
-const ended = (detail: WorkflowRunDetail) => detail.run.status !== "running" && detail.run.status !== "stopping";
-const stepOf = (detail: WorkflowRunDetail, nodeId: string) => detail.steps.find((step) => step.nodeId === nodeId);
 
 try {
   const workflows = await open();
@@ -335,7 +304,7 @@ try {
   const transcribeGraph: WorkflowGraph = {
     nodes: [
       { ...slackTrigger, fields: { ...slackTrigger.fields, text: "transcribe" } },
-      node("transcribe", "agent", { agentId: "agent-e2e", text: "Transcribe the clip." }, 300),
+      node("transcribe", "agent", 300, { agentId: "agent-e2e", text: "Transcribe the clip." }),
     ],
     edges: [{ id: "to-transcribe", from: "trigger", to: "transcribe", type: "text" }],
     strokes: [],
@@ -390,7 +359,7 @@ try {
       baseRevision: beforeEdit.revision,
       graph: {
         ...transcribeGraph,
-        nodes: [...transcribeGraph.nodes, node("summary", "llm", { text: "Shorten the text." }, 600)],
+        nodes: [...transcribeGraph.nodes, node("summary", "llm", 600, { text: "Shorten the text." })],
         edges: [...transcribeGraph.edges, { id: "to-summary", from: "transcribe", to: "summary", type: "text" }],
       },
     }),

@@ -1,20 +1,21 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
-import { app, type BrowserWindow, type WebContents, webContents } from "electron";
+import { app, type BrowserWindow, type WebContents, type WebFrameMain, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
 import {
   argument,
-  destroyFixture,
+  browserToolParams,
+  closeFixture,
   fixturePaths,
   fixtureProgress,
   hiddenFixtureWindow,
   launchFixture,
   listenOnLoopback,
+  toolText,
   writeFixtureReport,
 } from "./browser-electron-fixture";
 import { LESSONS, LessonCalendar, TARGET_LESSON } from "./browser-lesson-calendar-fixture";
@@ -22,22 +23,50 @@ import { LESSONS, LessonCalendar, TARGET_LESSON } from "./browser-lesson-calenda
 const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure, waitUntil } = fixtureProgress(runId);
 const refusals: Record<string, string> = {};
 const THREAD_ID = "fixture-thread";
 const SHARED_LAYOUT_SELECTOR = 'div[data-mh="event-7"]';
 const SHARED_LAYOUT_LESSONS = LESSONS.filter((lesson) => lesson.layout === "event-7");
 const calendar = new LessonCalendar();
 const server = createServer((request, response) => {
-  if (!calendar.handle(request, response)) {
+  const nestedPage = nestedAdPage(request.url, request.socket.localPort);
+  if (nestedPage) {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(nestedPage);
+  } else if (!calendar.handle(request, response)) {
     response.statusCode = 404;
     response.end();
   }
 });
 
+function nestedAdPage(path: string | undefined, port: number | undefined): string | undefined {
+  const button = (name: string) => `<button onclick="this.dataset.clicked = 'true'">${name}</button>`;
+  const frame = (host: string, source: string) =>
+    `<!doctype html><iframe src="http://${host}.localhost:${port}/${source}" width="500" height="200"></iframe>`;
+  if (path === "/nested-ad") return `${frame("slot", "nested-ad-slot")}${button("Close")}`;
+  if (path === "/nested-ad-slot") return frame("creative", "nested-ad-creative");
+  if (path === "/nested-ad-creative")
+    return `<!doctype html>${button("Close")}${button("Shop")}<p></p><script>
+      setInterval(() => { document.querySelector("p").textContent = String(performance.now()); }, 40);
+    </script>`;
+  if (path === "/nested-pair") return frame("slot", "nested-pair-slot");
+  if (path === "/nested-pair-slot")
+    return `${frame("first", "nested-pair-text")}${frame("second", "nested-pair-list")}`;
+  if (path === "/nested-pair-text") return `<!doctype html><p>Pay now</p>${button("Item").repeat(120)}`;
+  if (path === "/nested-pair-list") return `<!doctype html>${button("Pay now")}${button("Item").repeat(120)}`;
+  if (path === "/frozen-ad") return `${frame("slot", "frozen-ad-slot")}${button("Order")}`;
+  if (path === "/frozen-ad-slot") return frame("creative", "frozen-ad-creative");
+  if (path === "/frozen-ad-creative")
+    return `<!doctype html><script>
+      onmessage = () => { for (;;) {} };
+    </script>`;
+  return undefined;
+}
+
 let browser: BrowserHost | undefined;
 let window: BrowserWindow | undefined;
-let sequence = 0;
+const toolParams = browserToolParams("ambiguous");
 
 void launchFixture(fixtureRoot, main);
 
@@ -53,25 +82,10 @@ async function main(): Promise<void> {
     const host = browser;
 
     const call = (tool: string, args: DynamicToolCallParams["arguments"]): Promise<DynamicToolResult> =>
-      Effect.runPromise(
-        host.handleDynamicTool({
-          namespace: "openbot_browser",
-          tool,
-          arguments: args,
-          ownerAgentId: "fixture-agent",
-          threadId: THREAD_ID,
-          turnId: "fixture-turn",
-          callId: `ambiguous-${++sequence}`,
-        } satisfies DynamicToolCallParams),
-      );
-    const text = (result: DynamicToolResult): string => {
-      const item = result.contentItems.find((content) => content.type === "inputText");
-      assert(item?.type === "inputText", "Missing tool result text.");
-      return item.text;
-    };
+      Effect.runPromise(host.handleDynamicTool(toolParams(tool, args)));
     const refusal = (result: DynamicToolResult): string => {
       assert.equal(result.success, false, "The ambiguous target was not refused.");
-      return text(result);
+      return toolText(result);
     };
     const candidateLines = (message: string) => message.split("\n").filter((line) => /^\d+\. /u.test(line));
     const clicks = (contents: WebContents) => contents.executeJavaScript("window.fixtureClicks", true);
@@ -152,7 +166,7 @@ async function main(): Promise<void> {
 
     {
       const snapshot = await call("snapshot", { tabId, image: "never" });
-      assert.equal(snapshot.success, true, text(snapshot));
+      assert.equal(snapshot.success, true, toolText(snapshot));
       const message = refusal(
         await call("click", { tabId, target: { kind: "role", role: "button", name: "Register", exact: true } }),
       );
@@ -192,7 +206,7 @@ async function main(): Promise<void> {
         tabId,
         target: { kind: "ref", ref: `${ref[1]}:${ref[2]}`, revision: Number(ref[1]) },
       });
-      assert.equal(clicked.success, true, text(clicked));
+      assert.equal(clicked.success, true, toolText(clicked));
       await waitUntil(async () => calendar.registrations.length > 0);
       assert.deepEqual(calendar.registrations, [TARGET_LESSON.id]);
       const status = String(await contents.executeJavaScript("document.getElementById('status').textContent", true));
@@ -211,7 +225,7 @@ async function main(): Promise<void> {
         tabId,
         target: { kind: "css", selector: 'div.event[meta\\:id="L-1042"] button' },
       });
-      assert.equal(unique.success, true, text(unique));
+      assert.equal(unique.success, true, toolText(unique));
       await waitUntil(async () => calendar.registrations.length > 1);
       assert.deepEqual(calendar.registrations, [TARGET_LESSON.id, "L-1042"]);
       recordCases("unique-css-target-acts");
@@ -226,13 +240,13 @@ async function main(): Promise<void> {
       recordCases("nth-past-the-last-match-sends-no-input");
 
       const third = await call("click", { tabId, target: { kind: "css", selector: `${buttons} >> nth=2` } });
-      assert.equal(third.success, true, text(third));
+      assert.equal(third.success, true, toolText(third));
       await waitUntil(async () => calendar.registrations.length > 2);
       assert.deepEqual(calendar.registrations.slice(2), ["L-1043"]);
       recordCases("css-nth-suffix-picks-one-match");
 
       const first = await call("click", { tabId, target: { kind: "css", selector: buttons, nth: 0 } });
-      assert.equal(first.success, true, text(first));
+      assert.equal(first.success, true, toolText(first));
       await waitUntil(async () => calendar.registrations.length > 3);
       assert.deepEqual(calendar.registrations.slice(3), ["L-1041"]);
       recordCases("css-nth-picks-one-match");
@@ -242,10 +256,65 @@ async function main(): Promise<void> {
         script: "await click(role('button', 'Register', { exact: true }).nth(1)); return true;",
         finalSnapshot: false,
       });
-      assert.equal(script.success, true, text(script));
+      assert.equal(script.success, true, toolText(script));
       await waitUntil(async () => calendar.registrations.length > 4);
       assert.deepEqual(calendar.registrations.slice(4), ["L-1045"]);
       recordCases("script-role-nth-picks-one-match");
+    }
+
+    {
+      const adTab = await runCauseEffect(host.open(`${origin}/nested-ad`, THREAD_ID, "fixture-agent"));
+      const adContents = webContents.getAllWebContents().find((item) => item.getURL() === adTab.url);
+      assert(adContents, "Missing nested ad contents.");
+      const creative = () =>
+        adContents.mainFrame.framesInSubtree.find((item) => item.url.endsWith("/nested-ad-creative"));
+      await waitUntil(async () => creative() !== undefined);
+      const clicked = (page: WebFrameMain | undefined, index: number) =>
+        page?.executeJavaScript(`document.querySelectorAll("button")[${index}]?.dataset.clicked === "true"`, true);
+      const button = (name: string) => ({ kind: "role", role: "button", name, exact: true });
+      const pageClick = await call("click", { tabId: adTab.id, target: button("Close") });
+      assert.equal(pageClick.success, true, toolText(pageClick));
+      assert.equal(await clicked(adContents.mainFrame, 0), true, "The page button got no click.");
+      assert.equal(await clicked(creative(), 0), false, "The nested ad got the click.");
+      recordCases("page-button-wins-over-a-nested-ad");
+
+      const quiet = await call("wait_for", { tabId: adTab.id, state: "dom-quiet", timeoutMs: 5_000 });
+      assert.equal(quiet.success, true, toolText(quiet));
+      recordCases("nested-ad-does-not-hold-a-quiet-wait");
+
+      const nestedClick = await call("click", { tabId: adTab.id, target: button("Shop") });
+      assert.equal(nestedClick.success, true, toolText(nestedClick));
+      assert.equal(await clicked(creative(), 1), true, "The nested button got no click.");
+      recordCases("nested-button-acts");
+      await runCauseEffect(host.close(adTab.id));
+
+      const pairTab = await runCauseEffect(host.open(`${origin}/nested-pair`, THREAD_ID, "fixture-agent"));
+      const pairContents = webContents.getAllWebContents().find((item) => item.getURL() === pairTab.url);
+      assert(pairContents, "Missing nested pair contents.");
+      const list = () => pairContents.mainFrame.framesInSubtree.find((item) => item.url.endsWith("/nested-pair-list"));
+      await waitUntil(async () => (await list()?.executeJavaScript("document.readyState", true)) === "complete");
+      const cut = await call("snapshot", { tabId: pairTab.id, image: "never" });
+      assert.match(toolText(cut), /"truncated":true/u);
+      recordCases("cut-nested-controls-are-reported");
+      const pay = await call("click", { tabId: pairTab.id, target: { kind: "text", text: "Pay now", exact: true } });
+      assert.equal(pay.success, true, toolText(pay));
+      assert.equal(await clicked(list(), 0), true, "The nested control lost to plain text in another frame.");
+      recordCases("nested-control-wins-over-nested-plain-text");
+      await runCauseEffect(host.close(pairTab.id));
+
+      const frozenTab = await runCauseEffect(host.open(`${origin}/frozen-ad`, THREAD_ID, "fixture-agent"));
+      const frozenContents = webContents.getAllWebContents().find((item) => item.getURL() === frozenTab.url);
+      assert(frozenContents, "Missing frozen ad contents.");
+      const frozenAd = () =>
+        frozenContents.mainFrame.framesInSubtree.find((item) => item.url.endsWith("/frozen-ad-creative"));
+      await waitUntil(async () => frozenAd() !== undefined);
+      frozenAd()
+        ?.executeJavaScript("postMessage(0)", true)
+        .catch(() => undefined);
+      const beside = await call("snapshot", { tabId: frozenTab.id, image: "never" });
+      assert.equal(beside.success, true, toolText(beside));
+      assert.match(toolText(beside), /Order/u);
+      recordCases("frozen-nested-ad-does-not-hold-a-snapshot");
     }
 
     {
@@ -280,13 +349,13 @@ async function main(): Promise<void> {
       const chosen = (): Promise<string[]> => contents.executeJavaScript("window.fixtureChosen", true);
 
       const option = await call("click", { tabId, target: { kind: "text", text: "错误" } });
-      assert.equal(option.success, true, text(option));
+      assert.equal(option.success, true, toolText(option));
       await waitUntil(async () => (await chosen()).length > 0);
       assert.deepEqual(await chosen(), ["错误:1"]);
       recordCases("text-click-reaches-role-less-option");
 
       const control = await call("click", { tabId, target: { kind: "text", text: "全部类型" } });
-      assert.equal(control.success, true, text(control));
+      assert.equal(control.success, true, toolText(control));
       await waitUntil(async () => (await contents.executeJavaScript("window.fixtureTriggerClicks", true)) === 1);
       assert.deepEqual(await chosen(), ["错误:1"], "A role-less option took the click from a matching control.");
       recordCases("text-click-prefers-a-matching-control");
@@ -299,49 +368,25 @@ async function main(): Promise<void> {
       assert(!/ref=|\bref\b|fresh snapshot/u.test(message), message);
       assert.deepEqual(await chosen(), ["错误:1"], "The refused click reached the page.");
       const second = await call("click", { tabId, target: { kind: "text", text: "重复", nth: 1 } });
-      assert.equal(second.success, true, text(second));
+      assert.equal(second.success, true, toolText(second));
       await waitUntil(async () => (await chosen()).length > 1);
       assert.deepEqual(await chosen(), ["错误:1", "重复:3"]);
       recordCases("role-less-text-ambiguity-points-to-nth");
     }
 
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
-      registrations: calendar.registrations,
-      refusals,
-      scope:
-        "Owned hidden native process, temporary profile, and a loopback lesson calendar. BrowserHost tool calls only. No provider calls.",
-    };
-    await writeFixtureReport(reportPath, report);
+    await writeFixtureReport(
+      reportPath,
+      passedReport({
+        registrations: calendar.registrations,
+        refusals,
+        scope:
+          "Owned hidden native process, temporary profile, and a loopback lesson calendar. BrowserHost tool calls only. No provider calls.",
+      }),
+    );
   } catch (error) {
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
-    await destroyFixture(browser, window);
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    app.exit(Number(process.exitCode ?? 0));
-  }
-}
-
-async function waitUntil(check: () => Promise<boolean>): Promise<void> {
-  const deadline = Date.now() + 10_000;
-  while (!(await check())) {
-    if (Date.now() > deadline) throw new Error(`State did not change in phase ${currentPhase()}.`);
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await closeFixture(browser, window, server);
   }
 }

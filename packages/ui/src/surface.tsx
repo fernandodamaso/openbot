@@ -3,9 +3,8 @@ import { omit } from "solid-js";
 import { cx } from "./utils";
 
 export function Card(props: JSX.HTMLAttributes<HTMLDivElement>): JSX.Element {
-  const local = props;
   const others = omit(props, "class");
-  return <div class={cx("ui-card", local.class)} {...others} />;
+  return <div class={cx("ui-card", props.class)} {...others} />;
 }
 
 export interface SeparatorProps extends JSX.HTMLAttributes<HTMLHRElement> {
@@ -13,12 +12,11 @@ export interface SeparatorProps extends JSX.HTMLAttributes<HTMLHRElement> {
 }
 
 export function Separator(props: SeparatorProps): JSX.Element {
-  const local = props;
   const others = omit(props, "class", "orientation");
-  const orientation = local.orientation ?? "horizontal";
+  const orientation = props.orientation ?? "horizontal";
   return (
     <hr
-      class={cx("ui-separator", local.class)}
+      class={cx("ui-separator", props.class)}
       data-orientation={orientation}
       aria-orientation={orientation}
       {...others}
@@ -32,28 +30,25 @@ export interface SpinnerProps extends JSX.HTMLAttributes<HTMLSpanElement> {
 }
 
 export function Spinner(props: SpinnerProps): JSX.Element {
-  const local = props;
   const others = omit(props, "class", "size", "label");
   return (
     <span
-      class={cx("ui-spinner", local.class)}
-      data-size={local.size ?? "md"}
+      class={cx("ui-spinner", props.class)}
+      data-size={props.size ?? "md"}
       role="status"
-      aria-label={local.label}
-      aria-hidden={local.label ? undefined : "true"}
+      aria-label={props.label}
+      aria-hidden={props.label ? undefined : "true"}
       {...others}
     />
   );
 }
 
 export function Skeleton(props: JSX.HTMLAttributes<HTMLDivElement>): JSX.Element {
-  const local = props;
   const others = omit(props, "class");
-  return <div class={cx("ui-skeleton", local.class)} aria-hidden="true" {...others} />;
+  return <div class={cx("ui-skeleton", props.class)} aria-hidden="true" {...others} />;
 }
 
 export function Kbd(props: JSX.HTMLAttributes<HTMLElement>): JSX.Element {
-  const local = props;
   const others = omit(props, "class");
-  return <kbd class={cx("ui-kbd", local.class)} {...others} />;
+  return <kbd class={cx("ui-kbd", props.class)} {...others} />;
 }

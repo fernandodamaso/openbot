@@ -68,7 +68,7 @@ export function addCenterY(seats: number): number {
   return seatViewTop(dockHeight(seats)) + SEAT_VIEW_INSET + seatView(seats) + SEAT / 2;
 }
 
-export function dockBand(height: number, stretch = 0) {
+export function dockBand(height: number, stretch: number) {
   const top = LIQUID_PAD + (PANEL_HEIGHT - height) / 2;
   return { top: top - Math.max(0, stretch), bottom: top + height + Math.max(0, -stretch) };
 }
@@ -84,7 +84,7 @@ function profileFrame(height: number, stretch: number) {
   return { frame, scale, x, up, down };
 }
 
-export function dockPath(height: number, stretch = 0) {
+export function dockPath(height: number, stretch: number) {
   const { frame, x, up, down } = profileFrame(height, stretch);
   const right = LIQUID_WIDTH;
   const point = (place: (distance: number) => number, [width, distance]: ProfilePoint) =>
@@ -112,7 +112,7 @@ export function dockPath(height: number, stretch = 0) {
   ].join(" ");
 }
 
-export function dockHandlePath(height: number, stretch = 0) {
+export function dockHandlePath(height: number, stretch: number) {
   const { scale, x, down } = profileFrame(height, stretch);
   const [width, distance] = HANDLE_CENTER;
   const radius = HANDLE_RADIUS * scale;
@@ -125,10 +125,10 @@ export function dockHandlePath(height: number, stretch = 0) {
 
 const NECK_HALF_HEIGHT = 30;
 
-function neckCenterInBand(centerY: number, size: number, height: number, stretch = 0) {
+function neckCenterInBand(centerY: number, size: number, height: number, stretch: number) {
   const { top, bottom } = dockBand(height, stretch);
   const midline = (bottom + top) / 2 - LIQUID_PAD;
-  const travel = Math.max(0, (bottom - top) / 2 - Math.max(size, 0) * NECK_HALF_HEIGHT);
+  const travel = Math.max(0, (bottom - top) / 2 - size * NECK_HALF_HEIGHT);
   const displacement = centerY - midline;
   if (Math.abs(displacement) <= travel) return centerY;
   return midline + Math.sign(displacement) * travel;
@@ -141,7 +141,6 @@ export function dockConnector(centerY: number, requested: number, available: num
 }
 
 function neckPath(centerY: number, size: number) {
-  if (size <= 0) return "";
   const y = LIQUID_PAD + centerY;
   const panel = LIQUID_PAD + DOCK_LEFT - PANEL_GAP;
   const dock = LIQUID_PAD + DOCK_LEFT;

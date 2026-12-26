@@ -27,8 +27,6 @@ export const messages = {
   "mobile.liveActivity.confirm.cancel": "취소",
   "mobile.liveActivity.confirm.approve": "승인",
   "mobile.liveActivity.requestChanged": "요청이 바뀌었어요. 채팅을 열어 확인해 주세요.",
-  "mobile.liveActivity.error.openChat": "채팅을 열 수 없어요",
-  "mobile.liveActivity.error.openChatFallback": "다시 시도해 주세요.",
   "mobile.liveActivity.error.clearFailure": "실패한 작업을 지울 수 없어요",
   "mobile.liveActivity.error.clearFailureFallback": "채팅을 열어 다시 시도해 주세요.",
   "mobile.liveActivity.error.answer": "답변을 보낼 수 없어요",

@@ -10,6 +10,7 @@ import {
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { decodeQueueEditRequest, type QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import { skillExamplePrompt } from "@openbot/ui/components/SkillPreview";
+import { saveLocalStorageToDisk } from "../../local-storage-save";
 import type { ComposerDraft } from "./conversation-types";
 
 export const EMPTY_DRAFT: ComposerDraft = {
@@ -199,6 +200,7 @@ function decodeStoredThreadQueueEdit(value: unknown): StoredThreadQueueEdit | nu
 
 export function storeThreadQueueEdit(edit: StoredThreadQueueEdit): void {
   window.localStorage.setItem(THREAD_QUEUE_EDIT_STORAGE_KEY, JSON.stringify(edit));
+  saveLocalStorageToDisk();
 }
 
 export function clearStoredThreadQueueEdit(): void {

@@ -278,7 +278,7 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
     followImport(running);
   }
 
-  function importFile(keys: string[], includeSettings: boolean, includeServerPreferences = false): void {
+  function importFile(keys: string[], includeSettings: boolean, includeServerPreferences: boolean): void {
     const token = state.preview?.token;
     if (!token) return;
     setState((draft) => {

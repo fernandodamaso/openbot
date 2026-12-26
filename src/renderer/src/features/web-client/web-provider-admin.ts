@@ -525,7 +525,7 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
   const providerKeys = createMemo(() => {
     const id = serverId();
     if (!id) return undefined;
-    const api = hostProviderKeyApi(() => admin, id, openWebDestination);
+    const api = hostProviderKeyApi(() => admin, id);
     return {
       ...api,
       readsClaudeKey: readsClaudeKey(),
@@ -595,7 +595,9 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     applyStatus: options.setStatus,
     target: () => {
       const id = serverId();
-      const relayed = accountsServerId() ? accountRelayOfServer() : null;
+      const accountsId = accountsServerId();
+      const accountCodeId = accountCodeServerId();
+      const relayed = accountsId ? accountRelayOfServer() : null;
       return {
         start: (provider: AgentProviderId) => admin.startCodeLogin(provider, id ?? ""),
         submit: (provider: AgentProviderId, code: string) => admin.submitCodeLogin({ provider, code }, id ?? ""),
@@ -608,9 +610,9 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
           status: (provider: AgentProviderId) => admin.hostSignInStatus(provider, id ?? ""),
           cancel: (provider: AgentProviderId) => admin.cancelHostSignIn(provider, id ?? ""),
         },
-        ...(accountsServerId() ? { accountSignIn: accountSignIn(accountsServerId() ?? "") } : {}),
-        ...(relayed ? { accountRelay: accountRelay(accountsServerId() ?? "", relayed) } : {}),
-        ...(accountCodeServerId() ? { accountCode: accountCode(accountCodeServerId() ?? "") } : {}),
+        ...(accountsId ? { accountSignIn: accountSignIn(accountsId) } : {}),
+        ...(accountsId && relayed ? { accountRelay: accountRelay(accountsId, relayed) } : {}),
+        ...(accountCodeId ? { accountCode: accountCode(accountCodeId) } : {}),
         ...(id && runtimes.providerRuntimeDownloadsAvailable()
           ? {
               download: async (provider: AgentProviderId) => {

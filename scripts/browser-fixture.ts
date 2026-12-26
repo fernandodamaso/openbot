@@ -41,9 +41,8 @@ export function sourceRevision(message = "Unable to read fixture source SHA.") {
 class DeadlineExceeded extends Error {}
 
 interface ProcessPolicy {
-  timeoutMs?: number;
+  timeoutMs: number;
   timeoutMessage?: string;
-  timeoutSignal?: "SIGTERM" | "SIGKILL";
   failure: (code: number | null, signal: NodeJS.Signals | null, executable: string) => string;
 }
 
@@ -54,11 +53,10 @@ export function browserLauncher(policy: ProcessPolicy) {
     let escalation: NodeJS.Timeout | undefined;
     function terminate() {
       expired = true;
-      const signal = policy.timeoutSignal ?? "SIGTERM";
-      child.kill(signal);
-      if (signal === "SIGTERM") escalation = setTimeout(() => child.kill("SIGKILL"), 3000);
+      child.kill("SIGTERM");
+      escalation = setTimeout(() => child.kill("SIGKILL"), 3000);
     }
-    const deadline = policy.timeoutMs === undefined ? undefined : setTimeout(terminate, policy.timeoutMs);
+    const deadline = setTimeout(terminate, policy.timeoutMs);
     try {
       const [code, signal] = await once(child, "exit");
       if (expired && policy.timeoutMessage) throw new DeadlineExceeded(policy.timeoutMessage);
@@ -84,9 +82,9 @@ export function browserLauncher(policy: ProcessPolicy) {
       const output = join(directory, arm ? "browserPageArm64.cjs" : "browserPage.cjs");
       return bundle("src/preload/browser-page.ts", output, "cjs", arm ? ['--define=process.arch="arm64"'] : []);
     },
-    launch(entry: string, args: string[], linuxFlags: string[] = []) {
+    launch(entry: string, args: string[]) {
       const argv = [entry, ...args];
-      if (process.platform === "linux") argv.unshift("--no-sandbox", ...linuxFlags);
+      if (process.platform === "linux") argv.unshift("--no-sandbox");
       return invoke(join(cwd, "node_modules", ".bin", "electron"), argv, withoutElectronRuntimeFlags(process.env));
     },
   };
@@ -106,39 +104,6 @@ interface BrowserCheck {
 async function readReport<T>(path: string, schema: z.ZodType<T>) {
   const json = await readFile(path, "utf8");
   return schema.parse(JSON.parse(json));
-}
-
-export async function runProxyFixture(name: "github" | "onepassword", title: string, expectedCases: number) {
-  const task = `${name}-proxy`;
-  const runner = browserLauncher({
-    timeoutMs: 120_000,
-    timeoutSignal: "SIGKILL",
-    failure: (code, signal) => `${title} proxy fixture process failed (${code ?? signal}).`,
-  });
-  const out = join(cwd, ".openbot-build", `${task}-e2e`);
-  const report = join(out, "report.json");
-  const runId = randomUUID();
-  const work = await mkdtemp(join(tmpdir(), `openbot-${task}-`));
-  try {
-    await mkdir(out, { recursive: true });
-    await rm(report, { force: true });
-    const entry = await runner.entry(task, work);
-    const revision = await sourceRevision("Unable to read the source SHA.");
-    const args = [`--fixture-root=${work}`, `--report-path=${report}`, `--source-sha=${revision}`, `--run-id=${runId}`];
-    await runner.launch(entry, args, ["--ozone-platform=headless"]);
-    const { status, cases } = await readReport(
-      report,
-      z.object({
-        runId: z.literal(runId),
-        sourceSha: z.literal(revision),
-        status: z.literal("passed"),
-        cases: z.array(z.string()).length(expectedCases),
-      }),
-    );
-    process.stdout.write(JSON.stringify({ status, cases, report }).concat("\n"));
-  } finally {
-    await rm(work, { recursive: true, force: true });
-  }
 }
 
 async function recordFailure(path: string, id: string, revision: string | undefined, error: unknown) {

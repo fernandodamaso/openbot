@@ -504,7 +504,6 @@ const signal = new SignalService(
   config.maximumConnectionsPerUser,
   config.maximumConnectionsPerIp,
   config.maximumMessagesPerMinute,
-  undefined,
   {
     discord: config.discord !== null,
     telegram: config.telegram
@@ -566,7 +565,6 @@ const discordWhileEntry: Effect.Effect<void> = discordConfig
       }),
     )
   : Effect.void;
-const startedAt = Date.now();
 const processLoad = startProcessLoad();
 let lastAuthEventAt: number | null = null;
 const stateDirectory = config.stateDirectory;
@@ -610,7 +608,6 @@ const writeSnapshotWhenIdle = () => {
   if (pendingSnapshotWrite === null && handoff.role === null && handoff.state !== "draining") void writeSnapshot();
 };
 const handoff = new SignalHandoff({
-  healthPort: config.healthPort,
   mainPort: config.port,
   peerPort: config.handoffPeerPort,
   token: config.handoffToken,
@@ -826,7 +823,7 @@ handoff.ready();
 if (entry.isEntry && handoff.role === null) setTelegramWebhooks();
 const snapshotTimer = stateDirectory ? setInterval(writeSnapshotWhenIdle, config.snapshotSeconds * 1_000) : null;
 if (stateDirectory && handoff.role === null) void writeSnapshot();
-console.log(`OpenBot Signal health is at http://${config.healthHost}:${healthServer.port} (${startedAt}).`);
+console.log(`OpenBot Signal health is at http://${config.healthHost}:${healthServer.port}.`);
 
 const protocol = tlsPaths ? "https" : "http";
 console.log(`OpenBot Remote API is ready at ${protocol}://${config.host}:${config.port}`);

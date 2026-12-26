@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { AGENT_PROVIDERS, decodeUsageTokens, type UsageTokens } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { AGENT_PROVIDERS, type UsageTokens } from "@openbot/contracts/ipc";
+import { mcpServerConfig } from "./mcp-e2e-support";
+import { refuseGoogleRequests, writeGeminiSignIn } from "./provider-fakes/gemini-sign-in";
+import { idleAgentBrowser as browser, readJsonl } from "./provider-fakes/host";
+import { createUsageReader } from "./usage-reader";
+import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-usage-metering-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-metering-"));
@@ -26,16 +27,7 @@ process.env.FAKE_AGY_LOG = logPath;
 mkdirSync(home, { recursive: true });
 
 const googleRequests: string[] = [];
-const sendRequest = globalThis.fetch;
-globalThis.fetch = Object.assign(
-  (input: string | URL | Request, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : input);
-    if (!url.hostname.endsWith("googleapis.com")) return sendRequest(input, init);
-    googleRequests.push(url.origin + url.pathname);
-    return Promise.reject(new Error("This check sends nothing to Google."));
-  },
-  { preconnect: sendRequest.preconnect },
-);
+refuseGoogleRequests((url) => googleRequests.push(url.origin + url.pathname));
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -59,7 +51,6 @@ const setup = (sessionId) => ({ sessionId, models: { availableModels: [{ modelId
 let sessions = 0;
 function handle(message) {
   const params = message.params ?? {};
-  if (message.method) log({ method: message.method, sessionId: params.sessionId ?? null });
   if (message.id === undefined) return;
   if (message.method === "initialize")
     return write({ id: message.id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } } } });
@@ -118,75 +109,18 @@ const report: {
   error?: string;
 } = { cases: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 interface LogEntry {
   pid: number;
   start?: boolean;
-  method?: string;
-  sessionId?: string | null;
   prompt?: string;
 }
 
-function protocol(): LogEntry[] {
-  let text = "";
-  try {
-    text = readFileSync(logPath, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
+const protocol = () => readJsonl<LogEntry>(logPath);
 
 await mkdir(join(install, "bin"), { recursive: true });
 await writeFile(fakeAgy, FAKE_AGY, { mode: 0o755 });
 await mkdir(join(geminiHome, "antigravity-acp"), { recursive: true });
-await writeFile(
-  join(geminiHome, "antigravity-acp", "antigravity-oauth-token"),
-  JSON.stringify({
-    token: {
-      access_token: ACCESS_TOKEN,
-      token_type: "Bearer",
-      refresh_token: "fake-refresh",
-      expiry: new Date(Date.now() + 3_600_000).toISOString(),
-    },
-    auth_method: "consumer",
-    id_token_email: "",
-  }),
-  { mode: 0o600 },
-);
+await writeGeminiSignIn(join(geminiHome, "antigravity-acp"), ACCESS_TOKEN);
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -197,29 +131,7 @@ const agents = new AgentService({
   preferredProvider: "antigravity",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
 });
-let connection: DatabaseSync | null = null;
-const sqlite = () => {
-  connection ??= new DatabaseSync(database.path);
-  return connection;
-};
-const closeReader = () => connection?.close();
-
-function records(turnId: string): UsageTokens[] {
-  return sqlite()
-    .prepare("SELECT tokens_json FROM agent_usage_records WHERE turn_id = ? ORDER BY recorded_at, rowid")
-    .all(turnId)
-    .map((row) => decodeUsageTokens(JSON.parse(String(row.tokens_json))));
-}
-
-function turnsOf(threadId: string): string[] {
-  return sqlite()
-    .prepare(
-      `SELECT a.turn_id FROM agent_usage_activity a JOIN projection_provider_sessions s ON s.id = a.session_id
-       WHERE a.kind = 'turn' AND s.thread_id = ? ORDER BY a.occurred_at, a.rowid`,
-    )
-    .all(threadId)
-    .map((row) => String(row.turn_id));
-}
+const { closeReader, tokensOf: records, turnsOf } = createUsageReader(database.path);
 
 const message = (turn: Turn) => `tokens=${turn.input},${turn.cached},${turn.output},${turn.thought}`;
 
@@ -256,29 +168,10 @@ async function send(agentId: string, turn: Turn, label: string): Promise<void> {
   assert.equal(status, "completed", `${label}: ${mailbox.getDelivery(deliveryId)?.delivery.error ?? status}`);
 }
 
-const idle = (agentId: string) =>
-  agents
-    .listQueue(agentId)
-    .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status));
-
 try {
   await runCauseEffect(agents.initialize());
   await runCauseEffect(
-    agents.saveMcpServer({
-      config: {
-        id: "",
-        name: "notes",
-        transport: "http",
-        enabled: true,
-        url: "http://127.0.0.1:1/mcp",
-        headers: [],
-        command: "",
-        args: [],
-        env: [],
-        envPassthrough: [],
-        workingDirectory: "",
-      },
-    }),
+    agents.saveMcpServer({ config: mcpServerConfig({ name: "notes", url: "http://127.0.0.1:1/mcp" }) }),
   );
   const first: Turn = { input: 12_000, cached: 4_000, output: 800, thought: 300 };
   const agent = await runCauseEffect(
@@ -293,7 +186,7 @@ try {
   report.model = agent.model;
   const threadId = await waitFor("the agent's own thread", () => store.list().find((a) => a.id === agent.id)?.threadId);
   await check("first turn", threadId, 0, first);
-  await waitFor("the first turn to end", () => idle(agent.id));
+  await waitFor("the first turn to end", () => isIdle(agents, agent.id));
 
   await send(agent.id, { input: 6_000, cached: 5_000, output: 200, thought: 0 }, "smaller second turn");
   await check("smaller second turn", threadId, 1, { input: 6_000, cached: 5_000, output: 200, thought: 0 });
@@ -307,11 +200,14 @@ try {
 
   const session = store.activeProviderSession(agent.id)?.externalSessionId;
   assert.ok(session, "the agent has a provider session");
-  const killedPid = protocol().find((entry) => entry.start)?.pid ?? 0;
+  const killedPid = (await protocol()).find((entry) => entry.start)?.pid ?? 0;
   assert.ok(killedPid, "the fake server logged its start");
-  const startsBefore = protocol().filter((entry) => entry.start).length;
+  const startsBefore = (await protocol()).filter((entry) => entry.start).length;
   process.kill(killedPid, "SIGTERM");
-  await waitFor("Antigravity to start again", () => protocol().filter((entry) => entry.start).length > startsBefore);
+  await waitFor(
+    "Antigravity to start again",
+    async () => (await protocol()).filter((entry) => entry.start).length > startsBefore,
+  );
   await waitFor("the provider to be ready again", () => agents.getStatus().phase === "ready");
   await send(agent.id, { input: 7_000, cached: 6_500, output: 100, thought: 50 }, "turn after a restart");
   await check("turn after a restart", threadId, 4, { input: 7_000, cached: 6_500, output: 100, thought: 50 });
@@ -321,9 +217,9 @@ try {
     "the turn after a restart resumes the session",
   );
 
-  const promptsBefore = protocol().filter((entry) => entry.prompt !== undefined).length;
+  const promptsBefore = (await protocol()).filter((entry) => entry.prompt !== undefined).length;
   const plan = await runCauseEffect(agents.getUsage(agent.id));
-  const prompts = protocol().flatMap((entry) => (entry.prompt === undefined ? [] : [entry.prompt]));
+  const prompts = (await protocol()).flatMap((entry) => (entry.prompt === undefined ? [] : [entry.prompt]));
   const firstPrompt = prompts[0] ?? "";
   report.externalToolFallback =
     firstPrompt.includes("Your MCP servers: notes") &&

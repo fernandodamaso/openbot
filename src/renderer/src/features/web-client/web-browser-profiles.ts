@@ -17,8 +17,8 @@ const ignoreResponse = (): void => {};
 
 export function webBrowserProfileCalls(
   request: () => TeamApiRequest,
-  onHostEvent?: (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void,
-  proxies: () => boolean = () => false,
+  onHostEvent: (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void,
+  proxies: () => boolean,
 ): BrowserProfileCalls {
   const post = <T>(path: string, decode: (value: unknown) => T, body: Parameters<TeamApiRequest>[3] = {}) =>
     request()("POST", path, decode, body);
@@ -45,13 +45,9 @@ export function webBrowserProfileCalls(
         }),
       setProfileProxy: (input) => post(BROWSER_PROXIES_ROUTES.profile, ignoreResponse, { ...input }),
     },
-    ...(onHostEvent
-      ? {
-          onChanged: (listener: () => void) =>
-            onHostEvent((event) => {
-              if (event.type === "browser-profiles-changed") listener();
-            }),
-        }
-      : {}),
+    onChanged: (listener) =>
+      onHostEvent((event) => {
+        if (event.type === "browser-profiles-changed") listener();
+      }),
   };
 }

@@ -1,92 +1,24 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { AgentEvent, AttachmentSummary, ConversationMessage } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import type { AttachmentSummary, ConversationMessage } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
-import type { OpenBotToolResponse } from "../src/backend/agent/routine-tools";
-import { AgentStore } from "../src/backend/agent-store";
-import { AgentTasks } from "../src/backend/agent-tasks/agent-tasks";
-import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
+import { AttachmentGateway } from "../src/backend/agent/attachment-gateway";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore, SHOWN_TASK_REPORT_KEY_PREFIX } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { agentThreadModels } from "./agent-thread-models";
+import { SHOWN_TASK_REPORT_KEY_PREFIX } from "../src/backend/mailbox-store";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { taskTestBench, toolValue } from "./task-test-bench";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "task-report-files-e2e");
 const LONG_ANSWER = `DONE ${"x".repeat(6100)}`;
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
+const step = makeStep(report.steps);
 
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
-
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  try {
-    const value = await run();
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
-}
-
-function toolValue(response: OpenBotToolResponse | null): DynamicRecord {
-  assert.ok(response?.success, "The task tool succeeds.");
-  const item = response.contentItems[0];
-  assert.ok(item && item.type === "inputText", "The tool answers with text.");
-  const value = JSON.parse(item.text);
-  assert.ok(isDynamicRecord(value), "The tool answers with a JSON object.");
-  return value;
-}
-
-const root = await mkdtemp(join(tmpdir(), "openbot-task-report-files-"));
-const database = new OpenBotDatabase(join(root, "state"));
-const store = new AgentStore(join(root, "state"), join(root, "home"), database);
-const mailbox = new MailboxStore(join(root, "state"), store.sharedRoot, database);
-const conversation = new ConversationRuntime(
-  store,
-  () => {},
-  () => store.list(),
-);
-const threads = new AgentThreadStore(database);
-const answers = new Map<string, string>();
-const reportWork: Promise<void>[] = [];
-const tasks = new AgentTasks({
-  store: threads,
-  mailbox,
-  conversation,
-  models: agentThreadModels(store),
-  hooks: {
-    emit: (_event: AgentEvent) => {},
-    agent: (agentId) => store.list().find((agent) => agent.id === agentId),
-    defaultTaskLimit: () => 4,
-    hold: () => null,
-    queued: () => {},
-    messagedTask: () => {},
-    reportShown: () => Effect.void,
-    turnActive: () => false,
-    backgroundWork: () => false,
-    waitsForUser: () => false,
-    activeRoutineIds: () => new Set<string>(),
-    archived: () => Effect.void,
-    turnAnswer: (_agentId, _threadId, turnId) => answers.get(turnId) ?? null,
-    closeTask: () => Effect.void,
-    fork: (work) => {
-      reportWork.push(Effect.runPromise(work));
-    },
-  },
-});
+const { root, database, store, mailbox, conversation, threads, answers, reportWork, tasks } =
+  await taskTestBench("openbot-task-report-files-");
 
 let call = 0;
 
@@ -219,6 +151,36 @@ try {
   );
   const mainThread = store.ensureThreadIdNow(agent.id);
 
+  await step("A generated file that OpenBot cannot save is a typed failure and leaves no message", async () => {
+    const gateway = new AttachmentGateway({
+      conversation,
+      mailbox,
+      sharedRoot: store.sharedRoot,
+      hooks: { emit: () => {}, emitError: () => {} },
+    });
+    const saved = await Effect.runPromise(
+      Effect.result(
+        gateway.addGeneratedMessage({
+          agentId: agent.id,
+          threadId: mainThread,
+          turnId: "unsaved-turn",
+          messageId: "unsaved-message",
+          file: { bytes: new TextEncoder().encode("unsaved"), name: "unsaved.txt", mimeType: "text/plain" },
+          text: "",
+          itemType: "agent_attachment",
+          eventType: "e2e.unsaved-file",
+          detail: () => {
+            throw new Error("The disk is full.");
+          },
+        }),
+      ),
+    );
+    assert.equal(saved._tag, "Failure", "The caller can handle the failure.");
+    const messages = conversation.ensureSnapshot(agent.id, mainThread).messages;
+    assert.ok(!messages.some((message) => message.id === "unsaved-message"), "The chat has no message for the file.");
+    return { result: saved._tag };
+  });
+
   await step("A task attaches 3 files: all go to the main chat, and the report has the note", async () => {
     const started = await startTask(agent.id, mainThread, "Three files");
     await runCauseEffect(mailbox.markStarting(started.briefId));
@@ -321,4 +283,4 @@ try {
   await rm(root, { recursive: true, force: true });
 }
 
-process.stdout.write(`Task report files E2E ${report.passed ? "passed" : "failed"}: ${join(OUT, "report.json")}\n`);
+process.stdout.write(`Task report files E2E passed: ${join(OUT, "report.json")}\n`);

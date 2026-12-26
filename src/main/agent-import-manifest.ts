@@ -49,7 +49,6 @@ export interface ImportManifest {
 export function decodeImportManifest(
   bytes: Uint8Array,
   agentMemoryLimit: number,
-  now: () => Date = () => new Date(),
 ): { manifest: ImportManifest; warnings: string[] } {
   let value: unknown;
   try {
@@ -71,7 +70,7 @@ export function decodeImportManifest(
   const warnings: string[] = [];
   const keys = new Set<string>();
   const agents = value.agents.map((item, index) => {
-    const agent = decodeAgent(item, index, warnings, now, agentMemoryLimit);
+    const agent = decodeAgent(item, index, warnings, agentMemoryLimit);
     if (keys.has(agent.key)) throw new Error(`Two agents use the key "${agent.key}".`);
     keys.add(agent.key);
     return agent;
@@ -84,7 +83,7 @@ export function decodeImportManifest(
   const channelKeys = new Set<string>();
   const channels: ImportChannel[] = [];
   for (const [index, item] of channelValues.entries()) {
-    const channel = decodeChannel(item, index, keys, warnings, now);
+    const channel = decodeChannel(item, index, keys, warnings);
     if (channelKeys.has(channel.key)) throw new Error(`Two channels use the key "${channel.key}".`);
     channelKeys.add(channel.key);
     if (channel.members.length === 0) {
@@ -104,7 +103,6 @@ function decodeChannel(
   index: number,
   agentKeys: ReadonlySet<string>,
   warnings: string[],
-  now: () => Date,
 ): ImportChannel {
   if (!isDynamicRecord(value)) throw new Error(`Channel ${index + 1} is invalid.`);
   if (!isAgentImportKey(value.key)) throw new Error(`Channel ${index + 1} has an invalid key.`);
@@ -137,18 +135,12 @@ function decodeChannel(
     instructions,
     members: known,
     lead,
-    routines: decodeRoutines(routines, name, warnings, now),
+    routines: decodeRoutines(routines, name, warnings),
     memories: decodeMemories(memories, name, warnings, INPUT_LIMITS.channelMemories),
   };
 }
 
-function decodeAgent(
-  value: unknown,
-  index: number,
-  warnings: string[],
-  now: () => Date,
-  memoryLimit: number,
-): ImportAgent {
+function decodeAgent(value: unknown, index: number, warnings: string[], memoryLimit: number): ImportAgent {
   if (!isDynamicRecord(value)) throw new Error(`Agent ${index + 1} is invalid.`);
   if (!isAgentImportKey(value.key)) throw new Error(`Agent ${index + 1} has an invalid key.`);
   const key = value.key;
@@ -187,7 +179,7 @@ function decodeAgent(
     avatar: path(value.avatar, "avatar path"),
     skills: skills.map(skillPath),
     files: path(value.files, "files path"),
-    routines: decodeRoutines(routines, name, warnings, now),
+    routines: decodeRoutines(routines, name, warnings),
     memories: decodeMemories(memories, name, warnings, memoryLimit),
   };
 }
@@ -204,7 +196,7 @@ function isBoundedString(value: unknown, maximum: number): value is string {
   return isString(value) && value.length <= maximum;
 }
 
-function decodeRoutines(values: unknown[], agent: string, warnings: string[], now: () => Date): ImportRoutine[] {
+function decodeRoutines(values: unknown[], agent: string, warnings: string[]): ImportRoutine[] {
   const routines: ImportRoutine[] = [];
   for (const [index, value] of values.entries()) {
     const label = isDynamicRecord(value) && isString(value.name) ? value.name : `routine ${index + 1}`;
@@ -218,7 +210,7 @@ function decodeRoutines(values: unknown[], agent: string, warnings: string[], no
     }
     const schedule =
       isDynamicRecord(value.schedule) && value.schedule.kind === "interval" && value.schedule.anchorAt === undefined
-        ? { ...value.schedule, anchorAt: now().toISOString() }
+        ? { ...value.schedule, anchorAt: new Date().toISOString() }
         : value.schedule;
     const name = isString(value.name) ? value.name.trim() : "";
     if (
@@ -253,7 +245,7 @@ function decodeMemories(values: unknown[], owner: string, warnings: string[], li
     warnings.push(
       sourceText("error.import.memoriesSkipped", {
         name: owner,
-        skipped: values.length - kept.length,
+        count: values.length - kept.length,
         limit: INPUT_LIMITS.agentMemoryText,
       }),
     );

@@ -27,13 +27,11 @@ export function HeaderChoiceMenu<Value extends string>({
 }) {
   const { theme } = useUniwind();
   const foreground = String(useThemeColor("foreground"));
-  const change = useRef(onChange);
-  change.current = onChange;
   const selected = choices.find((choice) => choice.value === value)?.label ?? value;
   const select = (next: Value) => {
     if (next === value) return;
     void haptics.selection();
-    change.current(next);
+    onChange(next);
   };
   const selectRef = useRef(select);
   selectRef.current = select;

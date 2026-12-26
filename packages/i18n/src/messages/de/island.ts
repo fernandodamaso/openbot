@@ -53,8 +53,6 @@ export const messages = {
   "island.takeover.title": "Browserschritt braucht dich",
   "island.takeover.detail": "Schließe die Anmeldung, Verifizierung oder Zustimmung im Browser ab.",
   "island.approval.fallback": "Prüfe die angeforderte Aktion, bevor sie ausgeführt wird.",
-  "island.approval.openOnDesktop":
-    "Öffne diese Anfrage in der Desktop-App, um vor der Genehmigung alle Details zu sehen.",
   "island.approval.command": "Befehl",
   "island.approval.files": "Dateien",
   "island.approval.workspace": "Arbeitsbereich des Agenten",

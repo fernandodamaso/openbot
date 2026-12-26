@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { For } from "solid-js";
 import {
   BENCHMARK_METHOD_URL,
   BENCHMARK_URL,
@@ -27,7 +27,7 @@ export function CompareBenchmark(props: { benchmark: Benchmark }) {
       <p class="compare-bench-takeaway">{props.benchmark.takeaway}</p>
       <div class="compare-table-frame">
         <table class="compare-table compare-bench-table">
-          <caption class="landing-visually-hidden">
+          <caption class="sr-only">
             Artificial Analysis Coding Agent Index, read on {formatArticleDate(props.benchmark.checkedAt)}
           </caption>
           <thead>
@@ -53,7 +53,6 @@ export function CompareBenchmark(props: { benchmark: Benchmark }) {
                       <span>
                         <span class="compare-bench-name">{row.name}</span>
                         <span class="compare-bench-model">{row.model}</span>
-                        <Show when={row.note}>{(note) => <span class="compare-bench-note">{note()}</span>}</Show>
                       </span>
                     </span>
                   </th>

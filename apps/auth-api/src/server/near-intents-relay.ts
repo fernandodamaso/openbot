@@ -40,17 +40,14 @@ const ROUTES: readonly RelayRoute[] = [
   },
 ];
 
-type RelayFetch = (input: URL, init: RequestInit) => Promise<Response>;
-
 export type NearIntentsOwner = { kind: "server"; serverId: string } | { kind: "user"; userId: string };
 
 export interface NearIntentsRelayConfig {
   database: D1Database;
   partnerKey: string | undefined;
-  upstream: string | undefined;
+  upstream?: string | undefined;
   ownerLimiter?: RateLimit | undefined;
   createLimiter?: RateLimit | undefined;
-  fetch?: RelayFetch;
   now?: () => number;
 }
 
@@ -211,12 +208,10 @@ async function readLimitedText(request: Request): Promise<string | null> {
 
 export class NearIntentsRelay {
   readonly #config: NearIntentsRelayConfig;
-  readonly #fetch: RelayFetch;
   readonly #now: () => number;
 
   constructor(config: NearIntentsRelayConfig) {
     this.#config = config;
-    this.#fetch = config.fetch ?? ((input, init) => fetch(input, init));
     this.#now = config.now ?? Date.now;
   }
 
@@ -412,7 +407,7 @@ export class NearIntentsRelay {
       if (value) headers.set(name, value);
     }
     const upstream = yield* relayIo(() =>
-      this.#fetch(target, {
+      fetch(target, {
         method: request.method,
         headers,
         body,

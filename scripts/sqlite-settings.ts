@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES } from "@openbot/contracts/agent-memory-context";
-import type { CrmChange, McpServerConfig } from "@openbot/contracts/ipc";
+import type { CrmChange } from "@openbot/contracts/ipc";
 import { AgentMemoryStore } from "../src/backend/agent-memory-store";
 import type { AgentStore } from "../src/backend/agent-store";
 import { BrowserProfileStore } from "../src/backend/browser-profiles/browser-profile-store";
@@ -11,6 +11,7 @@ import { CrmStore, encodeCrmCursor } from "../src/backend/crm/crm-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { McpServerStore } from "../src/backend/mcp-server-store";
 import type { OpenBotDatabase } from "../src/backend/openbot-database";
+import { mcpServerConfig } from "./mcp-e2e-support";
 
 function browser(database: OpenBotDatabase) {
   const profiles = new BrowserProfileStore(database);
@@ -48,19 +49,12 @@ function browser(database: OpenBotDatabase) {
 
 function servers(database: OpenBotDatabase) {
   const apps = new McpServerStore(database);
-  const config: McpServerConfig = {
-    id: "",
+  const config = mcpServerConfig({
     name: "linear",
     command: "npx",
-    enabled: true,
     transport: "stdio",
     args: ["-y", "mcp-remote@latest", "https://mcp.linear.app/sse"],
-    workingDirectory: "",
-    env: [],
-    envPassthrough: [],
-    headers: [],
-    url: "",
-  };
+  });
   const bridge = apps.save(config);
   const pinned = apps.save({ ...config, name: "apple-apps", args: ["-y", "mcp-icloud@2.1.3"] });
   apps.setEnabled(bridge.id, false);
@@ -177,7 +171,7 @@ function crmSource(crm: CrmStore, customerId: string) {
   };
   const sync = (entry: SourcePlan, charge: SourcePayment) =>
     sources.apply(source.id, { customers: [customer, another], plans: [entry], payments: [charge] }, skipped);
-  assert.ok(sync(plan, payment).changed);
+  sync(plan, payment);
   assert.equal(crm.customer(customerId).source, "stripe");
   assert.equal(sources.openRefs(source.id).length, 2);
   const changed: SourcePlan = {

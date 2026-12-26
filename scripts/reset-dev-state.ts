@@ -1,15 +1,12 @@
 import { lstat, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, parse, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { isMissingFileError } from "../src/backend/file-errors";
 import { type DevelopmentProfile, developmentUserDataName } from "../src/main/development-profile";
 import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
 import { readScriptArguments } from "./script-arguments";
 import { cleanupSeedOwnedTransfers, isDevelopmentProfileActive } from "./seed-dev-state";
-
-export { resolveDevelopmentAppDataRoot } from "./development-state-paths";
 
 const logger = createOpenBotLogger("reset-dev-state");
 
@@ -23,7 +20,7 @@ const USAGE = [
   "dev app has one of them open. It takes no options.",
 ].join("\n");
 
-export function developmentStatePaths(appDataRoot: string): string[] {
+function developmentStatePaths(appDataRoot: string): string[] {
   const safeRoot = resolve(appDataRoot);
   if (safeRoot === parse(safeRoot).root) {
     throw new Error("The application data root cannot be a filesystem root.");
@@ -41,7 +38,7 @@ export function developmentStatePaths(appDataRoot: string): string[] {
   });
 }
 
-export async function resetDevelopmentState(
+async function resetDevelopmentState(
   appDataRoot: string,
   homeDirectory = homedir(),
   beforeDelete: (statePath: string) => void = () => {},
@@ -92,14 +89,7 @@ async function main(): Promise<void> {
   logger.info("Downloaded provider CLIs were not changed.");
 }
 
-function isMainModule(): boolean {
-  const entryPath = process.argv[1];
-  return entryPath !== undefined && import.meta.url === pathToFileURL(resolve(entryPath)).href;
-}
-
-if (isMainModule()) {
-  main().catch((error: unknown) => {
-    logger.error(toLogValue(error));
-    process.exitCode = 1;
-  });
-}
+main().catch((error: unknown) => {
+  logger.error(toLogValue(error));
+  process.exitCode = 1;
+});

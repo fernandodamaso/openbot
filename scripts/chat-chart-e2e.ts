@@ -11,12 +11,11 @@ import {
 } from "@openbot/contracts/chat-chart";
 import type { ConversationMessage } from "@openbot/contracts/ipc";
 import { mobileTranslateFor } from "@openbot/i18n/mobile";
-import { createOpenBotLogger } from "@openbot/logging";
 import { Schema } from "effect";
 import type { Tokens } from "marked";
 import type { Locator, Page } from "playwright-core";
-import { assertMutationAllowed, connectToDevApp, withNarrowDevWindow } from "./dev-automation/cdp-client";
-import { readDevInstanceRecords } from "./dev-automation/instance-registry";
+import { argument, connectChannelE2e } from "./channel-e2e-support";
+import { withNarrowDevWindow } from "./dev-automation/cdp-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/chat-chart-e2e");
 const SEED_FILE = join(OUT, "seed.json");
@@ -161,10 +160,6 @@ function chartCount(text: string): number {
   return [...text.matchAll(CHART_FENCE)].filter((match) => isChatChartLanguage(match[2])).length;
 }
 
-function argument(name: string): string | undefined {
-  return process.argv.find((value) => value.startsWith(`--${name}=`))?.slice(name.length + 3);
-}
-
 async function seed(): Promise<void> {
   const profile = argument("profile");
   assert.ok(profile && existsSync(profile), "Pass --profile=<userData of this worktree's dev profile>.");
@@ -227,15 +222,19 @@ function checkSamples(check: (name: string, passed: boolean, detail: unknown) =>
     missingValue: parseChatChart("type: line\nday,Runs\n2026-11-01,3\n2026-11-02,n/a")?.rows[1]?.[1],
     spaceDate: parseChatChart("type: heatmap\nday,Runs\n2026-11-01 10:00,3")?.rows[0]?.[0] ?? null,
     wideHeatmap: parseChatChart("type: heatmap\nday,Runs\n0024-01-01,1\n2024-01-01,5"),
+    cyclicFlow: parseChatChart("type: sankey\nFrom,To,Runs\nA,B,3\nB,A,2"),
+    joinedFlow: parseChatChart("type: sankey\nFrom,To,Runs\nA,B,3\nA,C,2\nB,C,1")?.rows.length ?? 0,
   };
   check(
-    "number, missing value, date and date span edges parse safely",
+    "number, missing value, date, date span and flow cycle edges parse safely",
     edges.groupedThousands === 1200 &&
       edges.decimalComma === null &&
       edges.symbolOnly === null &&
       edges.missingValue === null &&
       edges.spaceDate === "2026-11-01T10:00" &&
-      edges.wideHeatmap === null,
+      edges.wideHeatmap === null &&
+      edges.cyclicFlow === null &&
+      edges.joinedFlow === 3,
     edges,
   );
   const agentForms = {
@@ -407,22 +406,7 @@ async function run(): Promise<void> {
   }
   assert.ok(existsSync(SEED_FILE), "Seed first: bun scripts/chat-chart-e2e.ts --seed --profile=<userData>");
   const seedData = decodeSeed(readFileSync(SEED_FILE, "utf8"));
-  const instances = readDevInstanceRecords().filter(
-    (record) => record.service === "app" && resolve(record.projectRoot) === resolve(process.cwd()),
-  );
-  assert.equal(instances.length, 1, "Start one dev app for this worktree first.");
-  const instance = instances[0];
-  assert.ok(instance);
-  assertMutationAllowed({
-    command: "chat-chart-e2e",
-    allowMutations: process.argv.includes("--allow-mutations"),
-    instanceNamed: true,
-    target: instance.instanceId,
-  });
-  const session = await connectToDevApp(instance.remoteDebuggingPort, createOpenBotLogger("chat-chart-e2e"), {
-    expectedRendererPort: instance.rendererPort,
-    ownerPid: instance.pid,
-  });
+  const session = await connectChannelE2e("chat-chart-e2e");
   const page: Page = session.page;
   page.setDefaultTimeout(WAIT_MS);
   const shot = async (label: string, target: Locator) => {

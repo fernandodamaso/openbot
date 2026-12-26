@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentEvent, ChatWindowTarget } from "@openbot/contracts/ipc";
 import { SYNC_SNAPSHOT_KEY } from "@openbot/contracts/team-protocol/sync-collections";
@@ -12,10 +11,10 @@ import {
 } from "@openbot/contracts/team-protocol/sync-logs";
 import { type SyncClientMessage, type SyncServerMessage, syncName } from "@openbot/contracts/team-protocol/sync-v1";
 import { createFormat, translateFor } from "@openbot/i18n";
-import { plugin } from "bun";
 import { Effect } from "effect";
 import type { RemoteEventStreamOptions } from "../src/main/remote-server-event-stream";
 import type { RemoteServerDirectory, StoredRemoteServerView } from "../src/main/remote-server-store";
+import { stubElectron } from "./electron-stub";
 
 type ChannelMetaOrder = "inline" | "log-first" | "meta-first";
 
@@ -41,54 +40,25 @@ delete process.env.ELECTRON_RENDERER_URL;
 const windowSends: { window: number; channel: string }[] = [];
 let nextWindowId = 1;
 
-plugin({
-  name: "multi-instance-sync-bench-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => "0.0.0", isPackaged: false, on: () => undefined },
-        BrowserWindow: class RecordingWindow {
-          static getAllWindows() {
-            return [];
-          }
-          readonly id = nextWindowId++;
-          readonly webContents = {
-            isDestroyed: () => false,
-            isLoadingMainFrame: () => false,
-            getURL: () => "app://openbot/index.html",
-            mainFrame: { isDestroyed: () => false, detached: false },
-            send: (channel: string) => windowSends.push({ window: this.id, channel }),
-          };
-          isDestroyed() {
-            return false;
-          }
-          isFocused() {
-            return false;
-          }
-        },
-        MessageChannelMain: class extends Inert {},
-        Notification: class extends Inert {
-          static isSupported() {
-            return false;
-          }
-        },
-        clipboard: {},
-        desktopCapturer: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: { getAllDisplays: () => [] },
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
+stubElectron("multi-instance-sync-bench-electron-boundary", "0.0.0", {
+  BrowserWindow: class RecordingWindow {
+    static getAllWindows() {
+      return [];
+    }
+    readonly id = nextWindowId++;
+    readonly webContents = {
+      isDestroyed: () => false,
+      isLoadingMainFrame: () => false,
+      getURL: () => "app://openbot/index.html",
+      mainFrame: { isDestroyed: () => false, detached: false },
+      send: (channel: string) => windowSends.push({ window: this.id, channel }),
+    };
+    isDestroyed() {
+      return false;
+    }
+    isFocused() {
+      return false;
+    }
   },
 });
 

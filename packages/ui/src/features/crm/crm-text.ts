@@ -10,7 +10,7 @@ import type {
   CrmSourceKind,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import { CalendarClock, CircleCheck, Pencil, Repeat, Split, Tag, UserRoundPlus, type UsersRound } from "@openbot/ui";
+import { CalendarClock, CircleCheck, Pencil, Repeat, Split, Tag, UserPlus, type UsersRound } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import {
   daysBetween,
@@ -29,7 +29,7 @@ import {
 import type { CrmViewModel } from "./crm-state";
 
 export const PROPOSAL_ICON: Record<CrmProposedChange["kind"], typeof UsersRound> = {
-  "customer-create": UserRoundPlus,
+  "customer-create": UserPlus,
   "customer-update": Pencil,
   "customer-tags": Tag,
   "plan-create": Repeat,
@@ -225,7 +225,7 @@ export function useCrmText(crm: CrmViewModel) {
     if (field === "ownerAgentId") return crm.agentName(value === "" ? null : value);
     if (field === "method") return isMethod(value) ? t(METHOD_KEY[value]) : t("crm.method.none");
     if (field === "amountMinor") return money(Number(value), currency);
-    if (field === "dueOn" || field === "endsOn" || field === "startsOn") return formatDay(format, value);
+    if (field === "dueOn" || field === "startsOn") return formatDay(format, value);
     if (field === "paidAt") return value === "" ? "" : formatDay(format, localDateOf(value));
     if (field === "every") return isEvery(value) ? t(EVERY_KEY[value]) : value;
     return value;
@@ -319,7 +319,7 @@ export function useCrmText(crm: CrmViewModel) {
         return t("crm.activity.paymentSplit", {
           actor: name,
           invoice: invoice(text("number")),
-          count: Number(text("parts")) || 2,
+          count: Number(text("parts")),
         });
       case "payment-deleted":
         return t("crm.activity.paymentDeleted", { actor: name, invoice: invoice(text("number")), amount: amount() });
@@ -332,5 +332,5 @@ export function useCrmText(crm: CrmViewModel) {
     }
   };
 
-  return { money, invoice, customerName, price, method, due, timing, proposal, actor, activity };
+  return { money, invoice, price, method, due, timing, proposal, activity };
 }

@@ -48,6 +48,9 @@ export const messages = {
   "error.voice.live.chooseAccount": "此 ChatGPT 帳號無法使用即時語音。請在「設定 → 語音」中選擇方案包含語音的帳號。",
   "error.voice.live.unavailable": "OpenAI 無法啟動即時語音。問題出在 OpenAI 一方。請稍後重試。",
   "error.voice.live.refused": "OpenAI 拒絕啟動即時語音。請稍後重試，或在 設定 中關閉即時語音以用語音對話。",
+  "error.voice.live.signInRefused":
+    "即時語音未接受 Codex 登入。請重新登入 Codex，並確認 ChatGPT 方案包含語音，或在 設定 中關閉即時語音以用語音對話。",
+  "error.voice.live.limited": "即時語音已達到限制。請稍後重試，或在 設定 中關閉即時語音以用語音對話。",
   "error.voice.live.off": "Codex 即時語音已關閉。請在 設定 → 語音 中開啟。",
   "error.voice.geminiLive.off": "Gemini 即時語音已關閉。請在 設定 → 語音 中開啟。",
   "error.voice.geminiLive.serverKeyRequired":

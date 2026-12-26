@@ -1,6 +1,6 @@
 import { constants } from "node:buffer";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -8,6 +8,7 @@ import type { MailboxProjectionState } from "../src/backend/database/mailbox-pro
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { electronPath } from "./desktop-probe";
 
 const NAME = "mailbox-text-limit-e2e";
 const ROOT = process.env.OPENBOT_E2E_ROOT ?? resolve(import.meta.dirname, "..");
@@ -171,9 +172,7 @@ async function runInElectron(): Promise<void> {
     naming: "[name].mjs",
   });
   if (!built.success) throw new Error(built.logs.map(String).join("\n"));
-  const electronRoot = join(ROOT, "node_modules", "electron");
-  const electron = join(electronRoot, "dist", readFileSync(join(electronRoot, "path.txt"), "utf8").trim());
-  const result = spawnSync(electron, [join(OUT, "bundle", `${NAME}.mjs`)], {
+  const result = spawnSync(electronPath(), [join(OUT, "bundle", `${NAME}.mjs`)], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OPENBOT_E2E_ROOT: ROOT },
     stdio: "inherit",
   });

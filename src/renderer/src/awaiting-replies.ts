@@ -163,15 +163,16 @@ function channelRequestRows(
 ): AwaitingReplyItem[] {
   return (queue?.channelRequests ?? []).flatMap((request) => {
     if (request.taskId !== taskId) return [];
-    const workers = request.agentIds.flatMap((id) => agents.find((agent) => agent.id === id)?.name ?? []);
+    const workers = request.agentIds.flatMap((id) => agents.find((agent) => agent.id === id) ?? []);
     return [
       {
         id: request.id,
+        agent: workers[0],
         name: request.channelName,
         state: request.state,
         channelId: request.channelId,
         stoppable: false,
-        ...(workers.length ? { preview: workers.join(", ") } : {}),
+        ...(workers.length ? { preview: workers.map((worker) => worker.name).join(", ") } : {}),
       },
     ];
   });

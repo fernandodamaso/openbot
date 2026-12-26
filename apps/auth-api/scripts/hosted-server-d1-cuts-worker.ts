@@ -1,11 +1,12 @@
 import { ACCOUNT_BOOKMARK_HEADER } from "@openbot/contracts/account-bookmark";
-import { Effect } from "effect";
 import { withD1RequestSession } from "../src/server/d1-request-session";
 import { HostCredentialCache } from "../src/server/host-credential-cache";
 import { HostedServerService } from "../src/server/hosted-server-service";
 import { observedD1 } from "../src/server/observed-d1";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import type { AuthUser } from "../src/server/types";
+import type { D1Call } from "./host-state-object-worker";
+import { compactSql, outcome } from "./probe-outcome";
 
 export interface ProbeOptions {
   cuts: "on" | "off";
@@ -25,11 +26,6 @@ export type ProbeRequest =
   | { op: "list"; userId: string; bookmark?: string }
   | { op: "delete"; userId: string; serverId: string; confirmName: string };
 
-export interface D1Call {
-  session: string;
-  sql: string;
-}
-
 interface ProbeEnv {
   DB: D1Database;
   REMOTE_TICKET_PRIVATE_JWK: string;
@@ -40,10 +36,6 @@ interface ProbeEnv {
 
 const LAGGING_SESSIONS: readonly string[] = ["first-unconstrained"];
 
-function compact(sql: string): string {
-  return sql.replace(/\s+/gu, " ").trim();
-}
-
 function recorded(
   source: D1Database | D1DatabaseSession,
   session: string,
@@ -51,7 +43,7 @@ function recorded(
   lagging: boolean,
 ): (sql: string) => D1PreparedStatement {
   return (sql) => {
-    calls.push({ session, sql: compact(sql) });
+    calls.push({ session, sql: compactSql(sql) });
     const read = /^\s*SELECT\b/iu.test(sql);
     return source.prepare(lagging && read ? `SELECT * FROM (${sql}) WHERE 0` : sql);
   };
@@ -69,7 +61,7 @@ function countedDatabase(database: D1Database, calls: D1Call[], options: ProbeOp
     prepare: recorded(database, "primary", calls, false),
     batch: (statements) => database.batch(statements),
     exec: (query) => {
-      calls.push({ session: "primary", sql: compact(query) });
+      calls.push({ session: "primary", sql: compactSql(query) });
       return database.exec(query);
     },
     withSession: (constraint) => {
@@ -87,17 +79,6 @@ function countedDatabase(database: D1Database, calls: D1Call[], options: ProbeOp
 
 function user(id: string): AuthUser {
   return { id, email: `${id}@example.test`, name: id, avatarUrl: null, analyticsEnabled: null, chatColor: null };
-}
-
-async function outcome<A>(operation: Effect.Effect<A, object>) {
-  const result = await Effect.runPromise(Effect.result(operation));
-  if (result._tag === "Success") return { ok: true as const, value: result.success };
-  const failure = result.failure;
-  return {
-    ok: false as const,
-    code: "code" in failure ? String(failure.code) : failure.constructor.name,
-    status: "status" in failure ? Number(failure.status) : null,
-  };
 }
 
 async function statusResponse(service: HostedServerService, request: Extract<ProbeRequest, { op: "status" }>) {

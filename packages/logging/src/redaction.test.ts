@@ -8,7 +8,6 @@ import {
   redactSecrets,
   redactText,
   redactTextKeepingUnscanned,
-  redactValue,
   registerPublicValues,
   registerSecretValue,
   replaceSecretValueGroup,
@@ -389,7 +388,7 @@ describe("registerSecretValue", () => {
     expect(redactText(`provider said ${secret} was refused`)).toBe("provider said [redacted] was refused");
     expect(redactText(`body ${JSON.stringify({ note: secret })}`)).toBe('body {"note":"[redacted]"}');
     expect(redactText(`GET /v1?k=${encodeURIComponent(secret)} failed`)).toBe("GET /v1?k=[redacted] failed");
-    expect(redactValue({ detail: [`retry ${secret}`] })).toEqual({ detail: ["retry [redacted]"] });
+    expect(toLogValue({ detail: [`retry ${secret}`] })).toEqual({ detail: ["retry [redacted]"] });
   });
 
   it("does not register a value too short to be a secret", () => {
@@ -697,25 +696,25 @@ describe("containsSecretBesidesSavedValues", () => {
   });
 });
 
-describe("redactValue", () => {
+describe("toLogValue redaction", () => {
   it("redacts secret-valued keys deep inside objects", () => {
-    expect(redactValue({ nested: { machineToken: "abcdef123456", name: "alfred" } })).toEqual({
+    expect(toLogValue({ nested: { machineToken: "abcdef123456", name: "alfred" } })).toEqual({
       nested: { machineToken: "[redacted]", name: "alfred" },
     });
   });
 
   it("redacts every value under a headers object, whatever the header is called", () => {
-    expect(redactValue({ headers: { "X-Api-Token": "abcdef123456", "X-Tenant": "acme" } })).toEqual({
+    expect(toLogValue({ headers: { "X-Api-Token": "abcdef123456", "X-Tenant": "acme" } })).toEqual({
       headers: { "X-Api-Token": "[redacted]", "X-Tenant": "[redacted]" },
     });
-    expect(redactValue({ headers: [{ name: "X-Api-Token", value: "abcdef123456" }] })).toEqual({
+    expect(toLogValue({ headers: [{ name: "X-Api-Token", value: "abcdef123456" }] })).toEqual({
       headers: [{ name: "[redacted]", value: "[redacted]" }],
     });
   });
 
   it("redacts the value of a pair whose name labels a secret", () => {
     expect(
-      redactValue({
+      toLogValue({
         env: [
           { name: "OPENAI_API_KEY", value: "opaque-value-123" },
           { name: "LOG_LEVEL", value: "debug" },
@@ -731,7 +730,7 @@ describe("redactValue", () => {
   });
 
   it("leaves a headers count and the word in prose alone", () => {
-    expect(redactValue({ headers: 3, note: "two headers were rejected" })).toEqual({
+    expect(toLogValue({ headers: 3, note: "two headers were rejected" })).toEqual({
       headers: 3,
       note: "two headers were rejected",
     });

@@ -53,8 +53,6 @@ export const messages = {
   "island.takeover.title": "Serve il tuo intervento nel browser",
   "island.takeover.detail": "Completa nel browser l’accesso, la verifica o il consenso.",
   "island.approval.fallback": "Rivedi l'azione richiesta prima che venga eseguita.",
-  "island.approval.openOnDesktop":
-    "Apri questa richiesta nell’app desktop per vedere tutti i dettagli prima di approvare.",
   "island.approval.command": "Comando",
   "island.approval.files": "File",
   "island.approval.workspace": "Workspace dell'agente",

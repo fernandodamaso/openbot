@@ -251,7 +251,7 @@ export function besideChannelThread(
     conversation: view.loaded()
       ? { agentId: agent.id, threadId: thread.id, activeTurnId, revision: 0, messages: [] }
       : undefined,
-    olderMessages: view.hasOlder() ? { loading: false, onLoad: view.onLoadOlder } : undefined,
+    olderMessages: view.hasOlder() ? { loading: view.olderLoading(), onLoad: view.onLoadOlder } : undefined,
     newerMessages: undefined,
     focusMessage: undefined,
     approval,

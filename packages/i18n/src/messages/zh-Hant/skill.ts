@@ -60,7 +60,6 @@ export const messages = {
   "skill.local.deleteDescription": "此操作會從技能庫和擁有該技能的每個助手中刪除該技能，包括其本機更改，且無法撤銷。",
   "skill.local.deleteFailed": "技能沒能刪除。請重試。",
   "skill.preview.label": "預覽 {name}",
-  "skill.preview.creator": "作者：{name}",
   "skill.preview.examplePrompt": "請教我怎麼用這個技能。",
   "skill.preview.try": "體驗這個技能",
   "skill.preview.linkFailed": "連結沒能開啟。",

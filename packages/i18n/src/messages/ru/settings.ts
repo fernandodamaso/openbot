@@ -511,9 +511,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "Отключить",
   "settings.tab.general.title": "Общие",
   "settings.tab.general.description": "Как работают чаты и чем делится OpenBot.",
-  "settings.tab.agents.title": "Агенты",
-  "settings.tab.agents.description":
-    "Выберите, что могут делать агенты на этом компьютере, если вы не задали это для агента.",
   "settings.tab.notifications.title": "Уведомления",
   "settings.tab.notifications.description": "Выберите, как OpenBot сообщает вам о событиях.",
   "settings.tab.voice.title": "Голос",
@@ -549,8 +546,6 @@ export const messages = {
   "settings.preferences.loadFailed": "Не удалось загрузить настройки.",
   "settings.preferences.saveFailed": "Не удалось сохранить эту настройку. Повторите попытку.",
   "settings.agentSelect.placeholder": "Выбрать агента",
-  "settings.agentSelect.empty": "Локальных агентов нет",
-  "settings.agentSelect.label": "Установить в",
   "settings.disconnect.action": "Отсоединить",
   "settings.disconnect.pending": "Отсоединение…",
   "settings.mobileConnect.phones.title": "Ваши телефоны",
@@ -869,9 +864,6 @@ export const messages = {
   "settings.hostedSites.deleting": "Удаляем…",
   "settings.hostedSites.loadFailed": "Список размещённых сайтов загрузить не удалось.",
   "settings.hostedSites.deleteFailed": "Сайт удалить не удалось.",
-  "settings.hostedSites.reloadFailed": "Не удалось обновить список размещённых сайтов.",
-  "settings.hostedServers.title": "Мои серверы",
-  "settings.hostedServers.description": "Каждый сервер хранит собственных агентов, файлы и регулярные задачи.",
   "settings.hostedServers.add": "Новый сервер",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, память {memory} ГБ, диск {disk} ГБ",
   "settings.hostedServers.creating": "Создаём…",
@@ -968,11 +960,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Язык, на котором вы говорите. Эта модель знает только эти языки и не определяет язык сама.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet сам определяет язык речи. Если он пишет не на том языке, выберите здесь свой язык. Тогда диктовка будет использовать Whisper large-v3 turbo ({size}), и текст появится только после остановки.",
+    "Parakeet сам определяет язык речи. Если он пишет не на том языке, выберите здесь свой. Для английского используется Parakeet Unified EN ({englishSize}). Для других языков — Whisper large-v3 turbo ({size}), который показывает текст только после остановки.",
   "settings.voice.language.englishOnly":
     "Bark распознаёт только английский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified распознаёт только английский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified распознаёт только английский. При автоматическом выборе используется Parakeet TDT ({automaticSize}). Для других языков — Whisper large-v3 turbo ({size}), который показывает текст только после остановки.",
   "settings.voice.language.automatic": "Автоматически",
   "settings.voice.pause.title": "Пауза перед отправкой",
   "settings.voice.pause.description":

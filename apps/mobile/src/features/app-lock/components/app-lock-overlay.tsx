@@ -11,9 +11,9 @@ import { PinDots, PinPad } from "@/features/app-lock/components/pin-pad";
 import {
   cancelOwnerConfirmation,
   forgetAppLockAndSignOut,
+  loadAppLock,
   MAX_PIN_FAILURES,
   pinBlockedUntil,
-  retryAppLockLoad,
   unlockAfterSignIn,
   unlockWithDevice,
   unlockWithPin,
@@ -260,7 +260,7 @@ function LockScreen({ leaving, onHeaderLayout }: { leaving: boolean; onHeaderLay
         message={t("mobile.appLock.lock.loadFailed")}
         detail={<SaveError error={message} className="mt-2" />}
         actionLabel={t("mobile.appLock.lock.retry")}
-        onAction={() => void retryAppLockLoad()}
+        onAction={() => void loadAppLock()}
         busy={busy}
         secondary={
           <Button size="lg" variant="ghost" className="mt-1.5 rounded-full" isDisabled={busy} onPress={confirmSignOut}>
@@ -339,8 +339,8 @@ function LockLayout({
   onHeaderLayout,
   title,
   message,
-  error = false,
-  pad = null,
+  error,
+  pad,
   footer,
   children,
 }: {
@@ -349,8 +349,8 @@ function LockLayout({
   onHeaderLayout: (bottom: number) => void;
   title: string;
   message: string | null;
-  error?: boolean;
-  pad?: ReactNode;
+  error: boolean;
+  pad: ReactNode;
   footer: ReactNode;
   children: ReactNode;
 }) {

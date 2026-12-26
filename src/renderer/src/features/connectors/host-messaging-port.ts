@@ -19,7 +19,7 @@ export type HostMessagingApi = Pick<
 
 export function hostMessagingApi(
   serverId: () => string | undefined,
-  host: () => HostMessagingApi = () => window.openbot.messaging,
+  host: () => HostMessagingApi,
   finishInstall?: MessagingApi["finishInstall"],
 ): MessagingApi {
   const call = <T>(method: (api: HostMessagingApi, serverId: string) => Promise<T>) => {

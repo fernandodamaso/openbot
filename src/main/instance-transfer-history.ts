@@ -44,8 +44,6 @@ export interface TransferHistoryAgents {
   ): Effect.Effect<{ modelKept: boolean }, AgentHistoryTransferFailed>;
 }
 
-export type HistoryEntry = TransferZipEntry;
-
 interface IndexThread {
   main: boolean;
   title: string;
@@ -72,7 +70,7 @@ export const exportHistory = Effect.fn("InstanceTransfer.exportHistory")(functio
   owner: string,
   prefix: string,
   agentKeys: ReadonlyMap<string, string>,
-  entries: HistoryEntry[],
+  entries: TransferZipEntry[],
 ): Effect.fn.Return<{ index: string | null; bytes: number }, ArchiveOperationError> {
   const threads = agents.readTransferHistory(agentId);
   if (threads.length === 0) return { index: null, bytes: 0 };
@@ -207,7 +205,7 @@ const addMessageFiles = Effect.fn("InstanceTransfer.addMessageFiles")(function* 
   owner: string,
   files: IndexFile[],
   fileIds: Set<string>,
-  entries: HistoryEntry[],
+  entries: TransferZipEntry[],
 ): Effect.fn.Return<number> {
   let bytes = 0;
   for (const attachment of messages.flatMap(messageFiles)) {
@@ -344,14 +342,12 @@ export interface TransferChannelHistory {
   >;
 }
 
-export type ChannelFile = IndexFile;
-
 interface ImportChannelInput {
   channelId: string;
   channelName: string;
   warnings: string[];
   parts: readonly string[];
-  files: readonly ChannelFile[];
+  files: readonly IndexFile[];
   prefix: string;
   agentIds: ReadonlyMap<string, string>;
   routineIds: ReadonlyMap<string, string>;
@@ -369,8 +365,8 @@ export const exportChannelMessages = Effect.fn("InstanceTransfer.exportChannelMe
   owner: string,
   prefix: string,
   agentKeys: ReadonlyMap<string, string>,
-  entries: HistoryEntry[],
-): Effect.fn.Return<{ parts: string[]; files: ChannelFile[]; bytes: number }> {
+  entries: TransferZipEntry[],
+): Effect.fn.Return<{ parts: string[]; files: IndexFile[]; bytes: number }> {
   const messages = channels.store.messages(channelId).flatMap((entry): ChannelMessage[] => {
     if (entry.author.kind === "agent") {
       const key = agentKeys.get(entry.author.id);
@@ -379,7 +375,7 @@ export const exportChannelMessages = Effect.fn("InstanceTransfer.exportChannelMe
     }
     return [{ ...entry, taskId: null, message: exportedMessage(entry.message, agentKeys) }];
   });
-  const files: ChannelFile[] = [];
+  const files: IndexFile[] = [];
   const fileIds = new Set<string>();
   let bytes = 0;
   bytes += yield* addMessageFiles(
@@ -531,9 +527,9 @@ function withMessageFiles(
   };
 }
 
-export function decodeChannelFiles(value: unknown, prefix: string): ChannelFile[] {
+export function decodeChannelFiles(value: unknown, prefix: string): IndexFile[] {
   if (!Array.isArray(value)) return [];
-  return value.flatMap((item): ChannelFile[] =>
+  return value.flatMap((item): IndexFile[] =>
     isDynamicRecord(item) &&
     typeof item.id === "string" &&
     typeof item.path === "string" &&

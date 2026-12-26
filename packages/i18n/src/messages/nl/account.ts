@@ -13,6 +13,7 @@ export const messages = {
   "account.usage.refreshTitle": "Gebruik vernieuwen",
   "account.usage.poolOn": "Pool aan",
   "account.usage.poolOff": "Pool uit",
+  "account.usage.sameAccount": "Zelfde account als {name}",
   "account.usage.session": "Sessie",
   "account.usage.windowLeft": "{window} over",
   "account.usage.resetsIn": "Reset over",

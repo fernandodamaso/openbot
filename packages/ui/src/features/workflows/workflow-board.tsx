@@ -286,8 +286,7 @@ export interface WfnBoard {
   newest: (id: string) => WfnResult | undefined;
   picked: (id: string) => string | undefined;
   pick: (id: string, result: string) => void;
-  record: (id: string, value: string, run?: number) => void;
-  recordFailure: (id: string, message: string, run?: number) => void;
+  record: (id: string, value: string) => void;
   viewing: () => number | null;
   view: (run: number | null) => void;
   showLatestRun: () => void;
@@ -867,10 +866,8 @@ export function createBoard(options: BoardOptions) {
     retry(result);
   };
 
-  const add = (id: string, value: string, run: number | undefined, failed: boolean) => {
+  const add = (id: string, value: string) => {
     const result: WfnResult = { id: crypto.randomUUID(), at: new Date().toISOString(), value };
-    if (run !== undefined) result.run = run;
-    if (failed) result.failed = true;
     setState((draft) => {
       draft.results[id] = [...(draft.results[id] ?? []), result];
       delete draft.picked[id];
@@ -1087,8 +1084,7 @@ export function createBoard(options: BoardOptions) {
         draft.picked[id] = { result, newest };
       });
     },
-    record: (id, value, run) => add(id, value, run, false),
-    recordFailure: (id, message, run) => add(id, message, run, true),
+    record: add,
     viewing: () => state.viewing,
     view,
     showLatestRun: () => {
@@ -1242,6 +1238,7 @@ export function createBoard(options: BoardOptions) {
   const splice = (id: string, node: string) => {
     const edge = state.edges.find((entry) => entry.id === id);
     if (!edge) return;
+    const held = heldSlots(edge.to, edge.from, edge.type);
     options.beforeChange?.();
     const into: WfnEdge = {
       id: `${edge.from}${edge.branch ? `.${edge.branch}` : ""}>${node}:${edge.type}`,
@@ -1253,6 +1250,8 @@ export function createBoard(options: BoardOptions) {
     const out: WfnEdge = { id: `${node}>${edge.to}:${edge.type}`, from: node, to: edge.to, type: edge.type };
     setState((draft) => {
       draft.edges = [...draft.edges.filter((entry) => entry.id !== id), into, out];
+      if (held.length > 0)
+        draft.fields[edge.to] = { ...draft.fields[edge.to], ...Object.fromEntries(held.map((key) => [key, node])) };
       draft.edge = null;
       draft.hover = null;
       draft.message = t("workflow.board.live.inserted");
@@ -1743,7 +1742,6 @@ export function createBoard(options: BoardOptions) {
       });
     },
     disconnect,
-    disconnectAll,
     attach,
     cancelDraft,
     selectFrom,

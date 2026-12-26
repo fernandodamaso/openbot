@@ -153,9 +153,7 @@ export function ServerImportPanel(
       await calls.saveSkill(skill);
     } catch (error) {
       actionToast.error(t("server.import.skillSaveFailed"), {
-        ...{
-          description: errorMessage(error, t("server.import.tryAgain")),
-        },
+        description: errorMessage(error, t("server.import.tryAgain")),
         report: { operation: "team", source: "action", cause_code: classifyFailure(error) },
       });
     }
@@ -249,10 +247,7 @@ export function ServerImportPanel(
     }
   };
 
-  const chooseFolder = () => {
-    const choose = chooseHermes;
-    return choose ? () => void readHermes(() => choose(), true) : undefined;
-  };
+  const chooseFolder = () => (chooseHermes ? () => void readHermes(() => chooseHermes(), true) : undefined);
   const openFolder = () => {
     if (!hermesCalls) return;
     setFolder(true);
@@ -309,30 +304,28 @@ export function ServerImportPanel(
       </Match>
       <Match when={source()}>
         {(current) => (
-          <>
-            <AgentImportView
-              source={current()}
-              phase={state.phase}
-              error={state.error}
-              preview={state.preview}
-              result={state.result}
-              setup={setups[current()]}
-              exportSkill={exportSkills[current()]}
-              onSetupChange={(next) => changeSetup(current(), next)}
-              onOpenExportAgent={() => calls.openExportAgent()}
-              onSaveExportSkill={() => void saveSkill(current())}
-              onReadFolder={current() === "hermes-agent" && hermesCalls ? openFolder : undefined}
-              folderOnServer={props.hermes === "server"}
-              onChoose={() => void choose()}
-              onImport={(keys, channelKeys) => void apply(keys, channelKeys)}
-              onCancel={reset}
-              onDone={() => {
-                backToSources();
-                props.onClose();
-              }}
-              onOpenAgent={props.onOpenAgent}
-            />
-          </>
+          <AgentImportView
+            source={current()}
+            phase={state.phase}
+            error={state.error}
+            preview={state.preview}
+            result={state.result}
+            setup={setups[current()]}
+            exportSkill={exportSkills[current()]}
+            onSetupChange={(next) => changeSetup(current(), next)}
+            onOpenExportAgent={() => calls.openExportAgent()}
+            onSaveExportSkill={() => void saveSkill(current())}
+            onReadFolder={current() === "hermes-agent" && hermesCalls ? openFolder : undefined}
+            folderOnServer={props.hermes === "server"}
+            onChoose={() => void choose()}
+            onImport={(keys, channelKeys) => void apply(keys, channelKeys)}
+            onCancel={reset}
+            onDone={() => {
+              backToSources();
+              props.onClose();
+            }}
+            onOpenAgent={props.onOpenAgent}
+          />
         )}
       </Match>
     </Switch>

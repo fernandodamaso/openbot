@@ -67,6 +67,7 @@ export const messages = {
   "error.backend.browserHttpSignInInactive": "此網站不再要求登入。請重新載入頁面後重試。",
   "error.backend.browserHttpSignInUnsupported": "該遠端主機無法接收網站登入。",
   "error.backend.browserElementNotesUnavailable": "此分頁或主機不支援頁面元素備註。",
+  "error.backend.browserElementNotesLimit": "此分頁最多可以有 {limit} 條備註。請傳送或移除備註後再新增。",
   "error.backend.sharedDataLocalOnly": "共享資料由執行這些助手的電腦管理。",
   "error.backend.browserUrlProtocol": "瀏覽器只允許使用 HTTP(S) 網址。",
   "error.backend.sunshineNotReady": "Sunshine 沒有就緒。",

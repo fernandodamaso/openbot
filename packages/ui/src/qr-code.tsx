@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import QRCode from "qrcode";
-import { children, createEffect, createSignal, onCleanup, onSettled, Show } from "solid-js";
+import { children, createEffect, createSignal, onSettled, Show } from "solid-js";
 import { Spinner } from "./surface";
 import { useText } from "./text";
 import { cx } from "./utils";
@@ -54,7 +54,6 @@ export function QrCode(props: QrCodeProps): JSX.Element {
   const mark = children(() => props.children);
   const hasMark = () => mark.toArray().length > 0;
   let markElement: HTMLSpanElement | undefined;
-  let disposed = false;
 
   onSettled(() => {
     const element = markElement;
@@ -73,7 +72,7 @@ export function QrCode(props: QrCodeProps): JSX.Element {
   createEffect(
     () => ({ value: props.value, size: size(), marked: hasMark(), box: markBox() }),
     ({ value, size: requestedSize, marked, box }) => {
-      if (disposed || (marked && !box)) return;
+      if (marked && !box) return;
       try {
         setSource(`data:image/svg+xml,${encodeURIComponent(qrSvg(value, requestedSize, marked ? box : null))}`);
         setError(false);
@@ -83,10 +82,6 @@ export function QrCode(props: QrCodeProps): JSX.Element {
       }
     },
   );
-
-  onCleanup(() => {
-    disposed = true;
-  });
 
   return (
     <div

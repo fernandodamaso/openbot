@@ -47,12 +47,12 @@ export async function writeDirectoryZip(
         throw new Error(`Backup file exceeds the ZIP32 size limit of ${maxBytes} bytes.`);
       }
       const rel = relative(sourceRoot, filePath).split("\\").join("/");
-      const entryName = parentFolderName ? `${parentFolderName}/${rel}` : rel;
+      const entryName = `${parentFolderName}/${rel}`;
       const entry = new ZipDeflate(entryName, { level: 6 });
       zip.add(entry);
       let fileBytes = 0;
       for await (const chunk of createReadStream(filePath)) {
-        const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+        const bytes: Buffer = chunk;
         fileBytes += bytes.byteLength;
         if (fileBytes > maxBytes) {
           throw new Error(`Backup file exceeds the ZIP32 size limit of ${maxBytes} bytes.`);

@@ -78,14 +78,13 @@ class DownloadManifestError extends Schema.TaggedError<DownloadManifestError>()(
 
 const latestDownload = Effect.fn("LatestDownload.resolve")(function* (
   platform: AvailableDownloadPlatform,
-  fetcher: typeof fetch,
   architecture: DownloadArchitecture,
 ) {
   const config = downloadManifest(platform, architecture);
   const manifestUrl = `${RELEASES_BASE_URL}/latest/download/${config.manifest}`;
   const response = yield* Effect.tryPromise({
     try: (signal) =>
-      fetcher(manifestUrl, {
+      fetch(manifestUrl, {
         headers: { accept: "text/yaml, text/plain" },
         signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
       }),
@@ -101,12 +100,8 @@ const latestDownload = Effect.fn("LatestDownload.resolve")(function* (
   return redirect(`${RELEASES_BASE_URL}/latest/download/${encodeURIComponent(installer)}`);
 });
 
-export function latestDownloadResponse(
-  platform: AvailableDownloadPlatform,
-  fetcher: typeof fetch = fetch,
-  architecture: DownloadArchitecture = downloadArchitecture(platform, null),
-) {
-  return latestDownload(platform, fetcher, architecture).pipe(
+export function latestDownloadResponse(platform: AvailableDownloadPlatform, architecture: DownloadArchitecture) {
+  return latestDownload(platform, architecture).pipe(
     Effect.catch(() => Effect.sync(() => fallbackToReleases(platform, "the manifest request failed"))),
   );
 }

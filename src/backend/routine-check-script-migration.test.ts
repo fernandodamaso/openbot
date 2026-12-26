@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { schemaVersionsThatChange } from "./migration-harness";
@@ -84,6 +83,7 @@ function withNoCheckScript(before: Contents): Contents {
     proactive_assistance: [],
     agent_routine_models: [],
     agent_thread_models: [],
+    thread_context_usage: [],
     proactive_assistance_accounts: [],
     projection_agent_routines: (before.projection_agent_routines ?? []).map((row) => ({
       ...row,

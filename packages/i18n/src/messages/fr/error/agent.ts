@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Arguments de découverte d’outils non valides. Utilisez le schéma déclaré et un nom d’outil qualifié d’origine.",
   "error.agent.mcpTaskToolsOff":
-    "L’outil ne s’est pas exécuté. Les outils OpenBot sont désactivés dans une tâche envoyée par un autre serveur ou une application. Seule la délégation fonctionne, quand l’accès de l’expéditeur l’autorise. N’essayez pas d’autres outils OpenBot dans cette tâche. Donnez votre réponse sous forme de texte. Si un outil du serveur qui a envoyé la tâche accepte des fichiers, vous pouvez envoyer des fichiers avec cet outil.",
+    "L’outil ne s’est pas exécuté. Les outils OpenBot sont désactivés dans une tâche envoyée par un autre serveur ou une application. Seule la délégation fonctionne, quand l’accès de l’expéditeur l’autorise. N’essayez pas d’autres outils OpenBot dans cette tâche. Donnez votre réponse sous forme de texte.",
   "error.agent.toolCallArgumentsNotObject":
     "L’outil ne s’est pas exécuté. Dans tool_call, arguments doit être un objet JSON, pas du texte. Renvoyez l’appel avec arguments sous forme d’objet.",
   "error.agent.toolCallDiscoveryTool":
@@ -241,6 +241,19 @@ export const messages = {
     "Aucun modèle de secours ne peut prendre le relais : sous Windows et Linux, ceux de cet agent ne fonctionnent pas avec Espace de travail seul. Passez Accès à Accès complet dans les réglages de l’agent, ajoutez un secours de Claude ou ChatGPT, ou attendez la réinitialisation.",
   "error.agent.backupModelsProviderPaused":
     "Aucun modèle de secours ne peut prendre le relais : le fournisseur d’un modèle de secours n’a pas démarré plusieurs fois de suite. OpenBot essaie de le redémarrer. Dès qu’il démarre, renvoyez votre message. Sinon, actualisez les fournisseurs ou attendez la réinitialisation.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nAucun modèle de secours n’a pris le relais : chacun est à sa limite ou a échoué il y a peu. Ajoutez-en un d’un autre fournisseur dans les réglages de l’agent.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nAucun modèle de secours n’a pris le relais : un modèle de secours ne fonctionne pas ici avec Espace de travail seul. Ajoutez-en un de Claude ou ChatGPT dans les réglages de l’agent.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nAucun modèle de secours n’a pris le relais : le fournisseur d’un modèle de secours n’a pas démarré plusieurs fois de suite. OpenBot essaie de le redémarrer.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nAucun modèle de secours n’a pris le relais : le fournisseur d’un modèle de secours était encore en cours de démarrage. Réessayez dans un instant.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nAucun modèle de secours n’a pris le relais : vous devez vous connecter au fournisseur d’un modèle de secours. Connectez-vous, puis réessayez.",
+  "error.agent.backupNoteShort": "{detail}\n\nAucun modèle de secours n’était prêt.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nAucun modèle de secours n’a pris le relais : aucun n’est disponible pour le moment. Vérifiez Modèles de secours dans les réglages de l’agent.",
   "error.agent.taskLimitLocalOnly": "La limite de tâches se règle uniquement sur l’ordinateur qui exécute l’agent.",
   "error.agent.localScriptsOff": "Cet agent n’autorise pas les scripts locaux.",
   "error.agent.localScriptsRateLimited":

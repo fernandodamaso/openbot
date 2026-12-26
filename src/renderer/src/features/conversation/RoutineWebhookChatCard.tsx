@@ -142,7 +142,10 @@ export function RoutineWebhookChatCard(props: RoutineWebhookChatCardProps) {
     return valid() ? undefined : text.t("routine.card.webhookFiltersInvalid");
   };
 
+  let edits = 0;
+
   function edit(change: (next: { eventType: string; filters: EventFilterDraft[] }) => void): void {
+    edits += 1;
     const base = card.base ?? eventsKey(routine().trigger);
     setCard((next) => {
       change(next);
@@ -154,6 +157,8 @@ export function RoutineWebhookChatCard(props: RoutineWebhookChatCardProps) {
   async function save(): Promise<void> {
     if (card.save.status === "saving" || !valid()) return;
     const current = routine();
+    const sent = draft();
+    const sentEdits = edits;
     setCard((next) => {
       next.save = { status: "saving" };
     });
@@ -165,12 +170,14 @@ export function RoutineWebhookChatCard(props: RoutineWebhookChatCardProps) {
         instruction: current.instruction,
         active: current.active,
         timezone: current.timezone,
-        trigger: { kind: "webhook", ...draft() },
+        trigger: { kind: "webhook", ...sent },
       });
       setCard((next) => {
         if (isWebhookRoutine(result.routine)) next.saved = result.routine;
-        next.base = null;
-        next.save = { status: "saved" };
+        const editedSince = edits !== sentEdits;
+        const { trigger } = result.routine;
+        next.base = editedSince ? eventsKey(trigger.kind === "webhook" ? trigger : sent) : null;
+        next.save = { status: editedSince ? "idle" : "saved" };
       });
     } catch (caught) {
       setCard((next) => {

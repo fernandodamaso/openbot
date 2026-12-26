@@ -69,7 +69,6 @@ export const messages = {
   "skill.local.deleteFailed": "스킬을 삭제할 수 없어요. 다시 시도해 주세요.",
 
   "skill.preview.label": "{name} 미리보기",
-  "skill.preview.creator": "만든 사람: {name}",
   "skill.preview.examplePrompt": "이 스킬을 사용할 수 있게 도와줘.",
   "skill.preview.try": "스킬 사용해 보기",
   "skill.preview.linkFailed": "링크를 열 수 없어요.",

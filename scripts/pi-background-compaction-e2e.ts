@@ -1,15 +1,13 @@
-import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentContextState } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { AgentCliInfo } from "../src/backend/cli";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
-import { providerSync } from "../src/backend/provider-client-effects";
-import { idleAgentBrowser as browser, installFakeAgent, readJsonl } from "./provider-fakes/host";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { AgentStandIn } from "./provider-fakes/agent-stand-in";
+import { idleAgentBrowser as browser, installFakeAgent, readJsonl, waitForProvider } from "./provider-fakes/host";
+import { isIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-background-compaction-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-pi-background-compaction-"));
@@ -34,13 +32,6 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { requireProviderDriver } = await import("../src/backend/provider-drivers");
 
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
 interface HandOff {
   sessionFile?: string;
   model?: string;
@@ -64,91 +55,29 @@ interface LogEntry {
   payload?: HandOff | null;
 }
 
-class PiStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "pi";
-  readonly contextCompaction = "request";
-  readonly #real: AgentClient;
+class PiStandIn extends AgentStandIn {
   readonly #prepareCalls: number[];
 
-  constructor(cli: AgentCliInfo, prepareCalls: number[]) {
-    super();
+  constructor(prepareCalls: number[]) {
+    super(
+      requireProviderDriver("pi").createClient({ executable, version: "1.1.0", source: "managed" }, 10_000, {
+        apiKey: () => null,
+        customProviders: () => [],
+        mcpServers: () => [],
+        promptCacheTtl: () => "5m",
+      }),
+      [{ model: MODEL, displayName: "Fake cache" }],
+    );
     this.#prepareCalls = prepareCalls;
-    this.#real = requireProviderDriver("pi").createClient(cli, 10_000, {
-      apiKey: () => null,
-      customProviders: () => [],
-      mcpServers: () => [],
-      promptCacheTtl: () => "5m",
-    });
-    this.#real.on("notification", (notification) => this.emit("notification", notification));
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-  }
-
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
   }
 
   prepareCompaction(externalThreadId: string, limitTokens: number) {
     this.#prepareCalls.push(limitTokens);
-    return this.#real.prepareCompaction?.(externalThreadId, limitTokens) ?? Effect.succeed(false);
+    return this.real.prepareCompaction?.(externalThreadId, limitTokens) ?? Effect.succeed(false);
   }
 
   discardPreparedCompaction(externalThreadId: string) {
-    return this.#real.discardPreparedCompaction?.(externalThreadId) ?? Effect.void;
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: "pi", email: null } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: MODEL, displayName: "Fake cache" }] }));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(method: string, params?: unknown): void {
-    this.#real.notify(method, params);
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
-  }
-}
-
-type Maybe<T> = T | null | undefined | false;
-
-async function waitFor<T>(label: string, read: () => Maybe<T> | Promise<Maybe<T>>, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function processRuns(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
+    return this.real.discardPreparedCompaction?.(externalThreadId) ?? Effect.void;
   }
 }
 
@@ -182,14 +111,10 @@ async function runCase(enabled: boolean): Promise<CaseReport> {
     browser,
     preferredProvider: "pi",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "pi"),
-    clientFactory: () => new PiStandIn({ executable, version: "1.1.0", source: "managed" }, result.prepareCalls),
+    clientFactory: () => new PiStandIn(result.prepareCalls),
     cacheExpiryCompaction: () => false,
     backgroundCompaction: () => enabled,
   });
-  const idle = (agentId: string) =>
-    !agents
-      .listQueue(agentId)
-      .deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
   const contextState = (agentId: string): AgentContextState | undefined =>
     agents.getRuntimeSnapshot().contextStates?.find((state) => state.agentId === agentId);
   const log = () => readJsonl<LogEntry>(logPath);
@@ -206,9 +131,12 @@ async function runCase(enabled: boolean): Promise<CaseReport> {
         model: MODEL,
       }),
     );
-    await waitFor("the first turn to end", () => idle(agent.id) && contextState(agent.id)?.usage?.usedTokens);
+    await waitForProvider(
+      "the first turn to end",
+      () => isIdle(agents, agent.id) && contextState(agent.id)?.usage?.usedTokens,
+    );
     if (enabled) {
-      const handOff = await waitFor("the prepared compaction to reach the live Pi", async () =>
+      const handOff = await waitForProvider("the prepared compaction to reach the live Pi", async () =>
         (await log()).find((entry) => entry.role === "live" && entry.event === "command" && entry.payload),
       );
       result.handOff = handOff.payload ?? null;
@@ -216,11 +144,13 @@ async function runCase(enabled: boolean): Promise<CaseReport> {
       result.copyArgs = copy?.args ?? [];
       const folderIndex = result.copyArgs.indexOf("--session-dir");
       const folder = folderIndex >= 0 ? result.copyArgs[folderIndex + 1] : undefined;
-      if (folder) result.copyFolderRemoved = await waitFor("the copy folder to go", () => !existsSync(folder), 10_000);
-      if (copy) result.copyProcessEnded = await waitFor("the copy to stop", () => !processRuns(copy.pid), 10_000);
+      if (folder)
+        result.copyFolderRemoved = await waitForProvider("the copy folder to go", () => !existsSync(folder), 10_000);
+      if (copy)
+        result.copyProcessEnded = await waitForProvider("the copy to stop", () => !isProcessAlive(copy.pid), 10_000);
     }
     await runCauseEffect(agents.compactAgentContext(agent.id));
-    result.compaction = await waitFor("the compaction to end", () => {
+    result.compaction = await waitForProvider("the compaction to end", () => {
       const current = contextState(agent.id)?.compaction;
       return current?.status === "completed" ? current : null;
     });

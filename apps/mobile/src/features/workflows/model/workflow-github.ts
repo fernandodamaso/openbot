@@ -141,7 +141,6 @@ export interface GitHubOutputSettings {
   reason: WorkflowGitHubCloseReason;
   title: string;
   fromEvent: boolean;
-  triggerEvent: WorkflowGitHubEvent;
   creates: boolean;
   noEvent: boolean;
   issuesOnly: boolean;
@@ -178,7 +177,6 @@ export function githubOutput(node: WorkflowNode, graph: WorkflowGraph): GitHubOu
     reason,
     title: fieldText(node, "title"),
     fromEvent,
-    triggerEvent: triggerSettings.event,
     creates,
     noEvent: !fromEvent && (repository === SAME_REPOSITORY || (!creates && item === "event")),
     issuesOnly,

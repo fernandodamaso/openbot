@@ -74,7 +74,6 @@ import {
 import { frontSystemSettingsWindow, type SettingsWindow } from "./mac-system-settings-window";
 import {
   createMainWindowBoundsRecorder,
-  presentMainWindow,
   readMainWindowBounds,
   resolveMainWindowBounds,
   writeMainWindowBounds,
@@ -108,7 +107,7 @@ interface MainWindowApplicationServices {
   browser: BrowserHost;
   centralAuth: { getState(): CentralAuthState };
   host: { getStatus(): HostStatus };
-  remoteServers: RemoteServerManager;
+  remoteServers: RemoteServerManager | null;
   interfaceSize: InterfaceSizeService;
 }
 
@@ -471,7 +470,7 @@ export function createMainWindowController({
     });
     window.webContents.on("did-finish-load", () => {
       const services = getServices();
-      if (services) {
+      if (services?.remoteServers) {
         Effect.runFork(services.remoteServers.refreshRuntimeSnapshots());
       }
     });
@@ -479,11 +478,13 @@ export function createMainWindowController({
       const services = getServices();
       if (!services) return;
       sendToRenderer(window, IPC_ENDPOINTS.auth.event, services.centralAuth.getState());
-      sendToRenderer(
-        window,
-        IPC_ENDPOINTS.servers.event,
-        withLocalHostSummary(services.remoteServers.list(), services.host.getStatus()),
-      );
+      if (services.remoteServers) {
+        sendToRenderer(
+          window,
+          IPC_ENDPOINTS.servers.event,
+          withLocalHostSummary(services.remoteServers.list(), services.host.getStatus()),
+        );
+      }
     });
 
     return window;
@@ -512,7 +513,7 @@ export function createMainWindowController({
 
   function followWindowServers(): void {
     const targets = [...chatWindowTargets(), ...gameWindowTargets()];
-    getServices()?.remoteServers.setChatWindowServers(new Set(targets.map((target) => target.serverId)));
+    getServices()?.remoteServers?.setChatWindowServers(new Set(targets.map((target) => target.serverId)));
   }
 
   function gameWindowOf(contents: WebContents): BrowserWindow | undefined {
@@ -892,7 +893,7 @@ function attachAppInput(
       !closesBrowserTabs ||
       !services ||
       !tabId ||
-      services.remoteServers.activeServerId !== LOCAL_SERVER_ID ||
+      (services.remoteServers?.activeServerId ?? LOCAL_SERVER_ID) !== LOCAL_SERVER_ID ||
       !services.browser.visible ||
       !isCloseBrowserTabShortcut(input)
     ) {
@@ -1180,8 +1181,7 @@ export function startPermissionGuide(panel: BrowserWindow, permission: MacPermis
     const guide = createComputerUseHighlightWindow(bounds);
     overlay = guide;
     guide.setVisibleOnAllWorkspaces(false);
-    const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
-    url.searchParams.set("surface", "computer-use-permission-guide");
+    const url = helperRendererUrl("computer-use-permission-guide");
     void guide
       .loadURL(url.toString())
       .then(() => {
@@ -1300,8 +1300,11 @@ function replacementLoad(contents: WebContents, replaced: Error): Promise<void> 
   });
 }
 
-function helperRendererUrl(developmentUrl: string | undefined): URL {
-  return developmentUrl ? new URL("helper.html", `${developmentUrl}/`) : new URL("openbot-app://app/helper.html");
+function helperRendererUrl(surface: string): URL {
+  const developmentUrl = process.env.ELECTRON_RENDERER_URL;
+  const url = new URL("helper.html", developmentUrl ? `${developmentUrl}/` : "openbot-app://app/");
+  url.searchParams.set("surface", surface);
+  return url;
 }
 
 export async function loadComputerUsePermissionHelpRenderer(
@@ -1309,9 +1312,7 @@ export async function loadComputerUsePermissionHelpRenderer(
   permission: MacPermissionId,
   application?: "sunshine" | "screen-ask",
 ): Promise<void> {
-  const developmentUrl = process.env.ELECTRON_RENDERER_URL;
-  const url = helperRendererUrl(developmentUrl);
-  url.searchParams.set("surface", "computer-use-permission-help");
+  const url = helperRendererUrl("computer-use-permission-help");
   url.searchParams.set("permission", permission);
   if (application) url.searchParams.set("application", application);
   await window.loadURL(url.toString());
@@ -1320,15 +1321,12 @@ export async function loadComputerUsePermissionHelpRenderer(
 }
 
 export function loadBrowserDockRenderer(contents: WebContents): Promise<void> {
-  const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
-  url.searchParams.set("surface", "browser-dock");
+  const url = helperRendererUrl("browser-dock");
   return contents.loadURL(url.toString());
 }
 
 export function loadComputerUseHighlightRenderer(window: BrowserWindow): Promise<void> {
-  const developmentUrl = process.env.ELECTRON_RENDERER_URL;
-  const url = helperRendererUrl(developmentUrl);
-  url.searchParams.set("surface", "computer-use-highlight");
+  const url = helperRendererUrl("computer-use-highlight");
   return window.loadURL(url.toString());
 }
 
@@ -1396,17 +1394,27 @@ export function hideWindowsForQuit(): void {
   for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.hide();
 }
 
+function presentMainWindow(window: BrowserWindow, waylandWindows: boolean): void {
+  if (process.platform === "darwin") app.show();
+  if (window.isMinimized()) {
+    window.restore();
+    if (waylandWindows) window.hide();
+  }
+  window.show();
+  window.focus();
+}
+
 export function showMainWindow(window: BrowserWindow): void {
   cancelFullScreenHide(window);
   if (windowsKeptHidden) return;
   const waylandWindows = process.platform === "linux" && !usesX11Windows();
   if (!isMacDockHidden()) {
-    presentMainWindow(window, process.platform, () => app.show(), waylandWindows);
+    presentMainWindow(window, waylandWindows);
     return;
   }
   void showMacDock().then(() => {
     if (windowsKeptHidden || window.isDestroyed()) return;
-    presentMainWindow(window, process.platform, () => app.show(), waylandWindows);
+    presentMainWindow(window, waylandWindows);
     app.focus({ steal: true });
   });
 }
@@ -1426,28 +1434,23 @@ export async function bringBackMainWindow(window: BrowserWindow): Promise<void> 
 }
 
 export function loadSelectionSpeechRenderer(window: BrowserWindow): Promise<void> {
-  const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
-  url.searchParams.set("surface", "selection-speech");
+  const url = helperRendererUrl("selection-speech");
   return window.loadURL(url.toString());
 }
 
 export function loadScreenAskRenderer(window: BrowserWindow): Promise<void> {
-  const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
-  url.searchParams.set("surface", "screen-ask");
+  const url = helperRendererUrl("screen-ask");
   return window.loadURL(url.toString());
 }
 
 export function loadAgentDockRenderer(window: BrowserWindow): Promise<void> {
-  const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
-  url.searchParams.set("surface", "agent-dock");
+  const url = helperRendererUrl("agent-dock");
   return window.loadURL(url.toString());
 }
 
 export function loadDynamicIslandRenderer(window: BrowserWindow, display: Display, variant: AppVariant): Promise<void> {
   const displayMode = process.platform === "darwin" && display.internal ? "notch" : "island";
-  const developmentUrl = process.env.ELECTRON_RENDERER_URL;
-  const url = helperRendererUrl(developmentUrl);
-  url.searchParams.set("surface", "dynamic-island");
+  const url = helperRendererUrl("dynamic-island");
   url.searchParams.set("display", displayMode);
   if (display.internal) url.searchParams.set("built-in", "true");
   url.searchParams.set("variant", variant);

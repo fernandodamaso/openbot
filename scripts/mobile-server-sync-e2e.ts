@@ -13,16 +13,11 @@ import {
   type ConversationMessage,
   type ConversationPage,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import {
-  TEAM_APP_VERSION_HEADER,
-  TEAM_CAPABILITIES_HEADER,
-  TEAM_PROTOCOL_V1_WEBSOCKET,
-  TEAM_PROTOCOL_VERSION_HEADER,
-} from "@openbot/contracts/team-protocol";
+import { TEAM_PROTOCOL_V1_WEBSOCKET } from "@openbot/contracts/team-protocol";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
-import { AGENT_SETUP_GUIDE_CAPABILITY, encodeTeamCapabilitiesV10 } from "@openbot/contracts/team-protocol/current";
+import { AGENT_SETUP_GUIDE_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import {
   FOLLOW_UPS_CAPABILITY,
   type FollowUpsEvent,
@@ -42,7 +37,7 @@ import {
   syncName,
 } from "@openbot/contracts/team-protocol/sync-v1";
 import { TEAM_OPEN_PROVIDERS_CAPABILITY } from "@openbot/contracts/team-protocol/v8";
-import { TEAM_ABSENT_CAPABILITIES_HEADER, TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
+import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
 import { createFormat } from "@openbot/i18n";
 import {
@@ -56,7 +51,6 @@ import { plugin } from "bun";
 import { Effect } from "effect";
 import { type QueryScope, queryKeys } from "../apps/mobile/src/features/workspace/model/query-keys";
 import { queryClient as client } from "../apps/mobile/src/shared/lib/query-client";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -65,9 +59,12 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { AgentAccessState } from "../src/main/agent-access-store";
 import { decodeCentralAuthUser } from "../src/main/central-auth-records";
-import type { TeamApiAgentAccess, TeamApiBrowser } from "../src/main/team-api/dependencies";
+import type { TeamApiAgentAccess } from "../src/main/team-api/dependencies";
 import { TeamApiServer } from "../src/main/team-api-server";
 import { TeamStore } from "../src/main/team-store";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { idleAgentBrowser, idleTeamBrowser, unusedInCheck } from "./provider-fakes/host";
+import { createTeamApiCall, login, record, text } from "./team-api-test-client";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mobile-server-sync-e2e");
@@ -98,7 +95,7 @@ plugin({
   name: "mobile-server-sync-boundaries",
   setup(build) {
     build.onResolve({ filter: /^@\// }, ({ path }) => ({ path: require.resolve(join(MOBILE_SRC, path.slice(2))) }));
-    build.module("expo-web-browser", () => ({ loader: "object", exports: { openAuthSessionAsync: unused } }));
+    build.module("expo-web-browser", () => ({ loader: "object", exports: { openAuthSessionAsync: unusedInCheck } }));
     for (const name of ["expo-device", "expo-crypto", "expo-secure-store"])
       build.module(name, () => ({ loader: "object", exports: {} }));
     build.onLoad({ filter: /locked-keychain\.ts$/ }, () => ({
@@ -191,13 +188,6 @@ interface MessageLogsModule {
   ): ConversationLogs;
 }
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
 interface Link {
   readonly sent: SyncClientMessage[];
   readonly received: SyncServerMessage[];
@@ -213,7 +203,7 @@ interface Mark {
   received: number;
 }
 
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
 const wakers = new Set<() => void>();
 
 function wake(): void {
@@ -232,109 +222,15 @@ function waitFor(ready: () => boolean): Promise<void> {
   });
 }
 
-function deferred<Value>(): { promise: Promise<Value>; resolve(value: Value): void; reject(error: unknown): void } {
-  let resolvePromise: (value: Value) => void = () => {};
-  let rejectPromise: (error: unknown) => void = () => {};
-  const promise = new Promise<Value>((resolveValue, rejectValue) => {
-    resolvePromise = resolveValue;
-    rejectPromise = rejectValue;
-  });
-  return { promise, resolve: resolvePromise, reject: rejectPromise };
-}
-
-async function step<T>(name: string, run: () => Promise<T>, summarize: (value: T) => unknown = (value) => value) {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
-
-function record(value: unknown, label: string): DynamicRecord {
-  assert.ok(isDynamicRecord(value), `${label} is not an object.`);
-  return value;
-}
-
-function text(value: unknown, label: string): string {
-  assert.equal(typeof value, "string", `${label} is not text.`);
-  return String(value);
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 const accessLevels: AgentAccessState = { revision: 0, everyone: {}, roles: [] };
 const agentAccess: TeamApiAgentAccess = {
   get: () => accessLevels,
   levels: () => accessLevels,
   subscribe: () => () => {},
-  set: () => Effect.die(new Error("Not used by this check.")),
-  copyAgent: () => Effect.die(new Error("Not used by this check.")),
+  set: unusedInCheck,
+  copyAgent: unusedInCheck,
 };
 
 const { MobileServerSync, SyncConfirmRefused }: ServerSyncModule = await import(
@@ -462,35 +358,12 @@ function unavailableSince(link: Link, from: Mark, name: string): boolean {
     .some((message) => message.type === "sync-unavailable" && message.collection === name);
 }
 
-async function call(
-  method: string,
-  path: string,
-  input: { token?: string; body?: unknown } = {},
-): Promise<{ status: number; body: unknown }> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
-    [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-  };
-  const lists = encodeTeamCapabilitiesV10(CAPABILITIES);
-  headers[TEAM_CAPABILITIES_HEADER] = lists.capabilities.join(",");
-  if (lists.absent.length) headers[TEAM_ABSENT_CAPABILITIES_HEADER] = lists.absent.join(",");
-  if (input.body !== undefined) headers["Content-Type"] = "application/json";
-  if (input.token) headers.Authorization = `Bearer ${input.token}`;
-  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
-    method,
-    headers,
-    body: input.body === undefined ? null : JSON.stringify(input.body),
-  });
-  const body = await response.text();
-  return { status: response.status, body: body ? JSON.parse(body) : null };
-}
-
-async function login(): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: OWNER });
-  assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  return text(record(response.body, "login").sessionToken, "session token");
-}
+const call = createTeamApiCall({
+  port: () => port,
+  version: HOST_VERSION,
+  protocol: TEAM_PROTOCOL_V10,
+  capabilities: CAPABILITIES,
+});
 
 async function httpMessageIds(token: string, agentId: string, limit: number): Promise<string[]> {
   const response = await call("GET", `${TEAM_API_ROUTES.agent.conversationPage(agentId)}?limit=${limit}`, { token });
@@ -583,7 +456,7 @@ try {
   const service = new AgentService({
     store: agentStore,
     mailbox,
-    browser: agentBrowser,
+    browser: idleAgentBrowser,
     sidebarLayout: sidebar,
     followUpSources: {
       active: () => true,
@@ -591,8 +464,8 @@ try {
       canUseConnectors: () => false,
       mailboxes: () => [],
       githubAvailable: () => false,
-      readMail: unused,
-      readPull: unused,
+      readMail: unusedInCheck,
+      readPull: unusedInCheck,
     },
   });
   agents = service;
@@ -600,16 +473,16 @@ try {
     store: team,
     agents: service,
     mailbox,
-    browser: teamBrowser,
+    browser: idleTeamBrowser,
     sidebarLayout: sidebar,
     appVersion: HOST_VERSION,
-    createInvite: unused,
+    createInvite: unusedInCheck,
     agentAccess,
     channels: service.channels,
     hiddenAgents: service,
   });
   port = await Effect.runPromise(server.start());
-  const token = await login();
+  const token = await login(call, OWNER);
   await step("Personal follow-ups only refresh the matching account and server on the phone", async () => {
     const {
       syncEventQueries,
@@ -625,7 +498,7 @@ try {
       return decode(response.body);
     };
     const socket = await openSocket(token);
-    const changed = deferred<FollowUpsEvent>();
+    const changed = Promise.withResolvers<FollowUpsEvent>();
     try {
       socket.addEventListener("message", (message) => {
         const event = followUpsEvent(JSON.parse(String(message.data)));
@@ -650,7 +523,7 @@ try {
       assert.deepEqual(event, { type: "follow-ups-changed", alert: false, ready: false });
       const updating = [...queryKeys.followUpsReady(scope, SERVER), 1];
       const unavailable = [...queryKeys.followUpsReady(scope, SERVER), 2];
-      const applied = deferred<boolean>();
+      const applied = Promise.withResolvers<boolean>();
       const saved = client.fetchQuery({ queryKey: updating, queryFn: () => applied.promise, retry: false });
       await assert.rejects(
         client.fetchQuery({
@@ -816,7 +689,7 @@ try {
   await step(
     "fast reconnect: the client resubscribes before the confirm ends; the same capabilities keep the handles",
     async () => {
-      const confirmed = deferred<readonly string[]>();
+      const confirmed = Promise.withResolvers<readonly string[]>();
       const agentsHandle = agentsBinding.current();
       const channelsHandle = channelsBinding.current();
       assert.ok(agentsHandle && channelsHandle, "The handles are missing before the reconnect.");
@@ -922,7 +795,7 @@ try {
   );
 
   await step("transport reset: the client confirms before it resubscribes", async () => {
-    const confirmed = deferred<readonly string[]>();
+    const confirmed = Promise.withResolvers<readonly string[]>();
     const before = mark(link);
     mobile.transportReset(SERVER);
     await link.reconnect(() => {

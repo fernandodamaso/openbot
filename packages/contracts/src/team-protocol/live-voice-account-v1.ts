@@ -1,7 +1,7 @@
 import { isProviderAccountId } from "../ipc-agent-status";
 import { isDynamicRecord } from "../runtime-values";
 import { adminRoute, empty, fields, nullable, type OptionalRouteCodec } from "./admin-wire";
-import { PROVIDER_ACCOUNT_ID } from "./provider-accounts-v1";
+import { providerAccountId } from "./provider-accounts-v1";
 
 export const LIVE_VOICE_ACCOUNT_CAPABILITY = "live-voice-account-v1";
 
@@ -10,7 +10,7 @@ export const LIVE_VOICE_ACCOUNT_ROUTES = {
   update: "/v1/admin/providers/accounts/live-voice/update",
 } as const;
 
-const choice = fields({ accountId: nullable(PROVIDER_ACCOUNT_ID) });
+const choice = fields({ accountId: nullable(providerAccountId) });
 
 export const LIVE_VOICE_ACCOUNT_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [LIVE_VOICE_ACCOUNT_ROUTES.settings, adminRoute(empty, choice)],

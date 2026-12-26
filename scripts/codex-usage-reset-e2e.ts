@@ -6,8 +6,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent, DEFAULT_PROVIDER_ACCOUNT_ID } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-usage-reset-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-usage-reset-"));
@@ -31,52 +33,25 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync, readFileSync, rmSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
+const FAKE_CODEX = fakeCodexProgram({
+  setup: `const { appendFileSync, existsSync, readFileSync, rmSync } = require("node:fs");
 let credits = 2;
 let spent = false;
 let hit = false;
 const resetsAt = Math.floor(Date.now() / 1000) + 3600;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const rateLimits = () => ({
   rateLimits: { limitId: "codex", primary: { usedPercent: spent ? 100 : 10, windowDurationMins: 300, resetsAt }, secondary: null },
   rateLimitsByLimitId: null,
   rateLimitResetCredits: { availableCount: credits, credits: null },
-});
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: rateLimits() });
+});`,
+  cases: `    case "account/rateLimits/read": return reply(message, rateLimits());
     case "account/rateLimitResetCredit/consume": {
       const outcome = credits === 0 ? "noCredit" : spent ? "reset" : "nothingToReset";
       if (outcome === "reset") { credits -= 1; spent = false; }
       appendFileSync(${JSON.stringify(consumeLog)}, JSON.stringify({ idempotencyKey: params.idempotencyKey, outcome }) + "\\n");
-      return write({ id: message.id, result: { outcome } });
+      return reply(message, { outcome });
     }
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }, { model: "gpt-6-terra", displayName: "GPT-6 Terra" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+    case "model/list": return reply(message, { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }, { model: "gpt-6-terra", displayName: "GPT-6 Terra" }] });
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
       const input = JSON.stringify(params.input[params.input.length - 1]);
@@ -88,8 +63,7 @@ const answer = (message) => {
       const refused = existsSync(${JSON.stringify(refusedLog)}) ? readFileSync(${JSON.stringify(refusedLog)}, "utf8").split("\\n") : [];
       const transient = input.includes("transient") && !refused.includes(input);
       if (transient) appendFileSync(${JSON.stringify(refusedLog)}, input + "\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      startTurn(message, turnId);
       setTimeout(() => {
         if ((spent || transient) && params.model !== "gpt-6-terra") {
           const error = { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" };
@@ -97,75 +71,18 @@ const answer = (message) => {
           write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
           return;
         }
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
+        finish(params.threadId, turnId);
       }, 50);
       return;
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
 });
-`;
 
 interface CaseReport {
   name: string;
   details: unknown;
-  passed: boolean;
 }
 
 const report: { cases: CaseReport[]; passed: boolean; error?: string } = { cases: [], passed: false };
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
 
 function turnInputs(): string[] {
   try {
@@ -176,23 +93,11 @@ function turnInputs(): string[] {
 }
 
 function turnModels(): string[] {
-  try {
-    return completeLines(readFileSync(modelLog, "utf8"))
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
-  } catch {
-    return [];
-  }
+  return readJsonLines(modelLog);
 }
 
 function consumed(): { idempotencyKey: unknown; outcome: string }[] {
-  try {
-    return completeLines(readFileSync(consumeLog, "utf8"))
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
-  } catch {
-    return [];
-  }
+  return readJsonLines(consumeLog);
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
@@ -212,7 +117,7 @@ try {
   await runCauseEffect(agents.getUsage());
   const before = await runCauseEffect(agents.providerUsageResets("codex"));
   assert.deepEqual(before, [{ provider: "codex", accountId: DEFAULT_PROVIDER_ACCOUNT_ID, available: 2 }]);
-  report.cases.push({ name: "credits are read", details: before, passed: true });
+  report.cases.push({ name: "credits are read", details: before });
 
   const agent = await runCauseEffect(
     agents.createAgent({
@@ -223,12 +128,24 @@ try {
       initialMessage: "Spend the limit.",
     }),
   );
+  const heldStatuses = () => {
+    const statuses = agents
+      .listQueue(agent.id)
+      .deliveries.map((delivery) => delivery.status)
+      .filter((status) => status !== "completed");
+    return (
+      statuses.length > 0 &&
+      statuses.every((status) => status === "queued") &&
+      agents.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agent.id) &&
+      statuses
+    );
+  };
   const held = await waitFor("the usage limit to hold the agent", () =>
     agents.getRuntimeSnapshot().usageLimits?.find((limit) => limit.agentId === agent.id),
   );
   const waiting = agents.listQueue(agent.id).deliveries.map((delivery) => delivery.status);
   assert.ok(waiting.includes("queued"), `The refused message waits in the queue: ${waiting.join(", ")}`);
-  report.cases.push({ name: "the plan limit holds the agent", details: { held, waiting }, passed: true });
+  report.cases.push({ name: "the plan limit holds the agent", details: { held, waiting } });
 
   const outcome = await runCauseEffect(agents.resetProviderUsage("codex", DEFAULT_PROVIDER_ACCOUNT_ID));
   assert.equal(outcome, "reset");
@@ -250,7 +167,6 @@ try {
   report.cases.push({
     name: "a reset spends one credit and runs the held message",
     details: { outcome, resets, after, primary },
-    passed: true,
   });
 
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "A transient refusal." }));
@@ -274,7 +190,6 @@ try {
   report.cases.push({
     name: "nothing to reset spends no credit and ends a hold that is out of date",
     details: { nothing, left },
-    passed: true,
   });
 
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Another transient refusal." }));
@@ -290,7 +205,7 @@ try {
     agents.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
   );
   assert.equal(consumed().length, 2, "A credential change spends no reset credit.");
-  report.cases.push({ name: "a credential change ends a hold", details: null, passed: true });
+  report.cases.push({ name: "a credential change ends a hold", details: null });
 
   const notices: number[] = [];
   const onEvent = (event: AgentEvent) => {
@@ -306,16 +221,8 @@ try {
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Still spent?" }));
   await waitFor("the user's message to try a turn", () => turnInputs().length > turnsBefore);
   const stillHeld = await waitFor("the refused try to hold both messages again", () => {
-    const statuses = agents
-      .listQueue(agent.id)
-      .deliveries.map((delivery) => delivery.status)
-      .filter((status) => status !== "completed");
-    return (
-      statuses.length === 2 &&
-      statuses.every((status) => status === "queued") &&
-      agents.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agent.id) &&
-      statuses
-    );
+    const statuses = heldStatuses();
+    return statuses && statuses.length === 2 && statuses;
   });
   assert.equal(notices.length, 1, "A refused try does not announce the limit again.");
   assert.equal(turnInputs().length, turnsBefore + 1, "One message from the user tries one turn.");
@@ -333,22 +240,10 @@ try {
   report.cases.push({
     name: "a message from the user tries one turn before the reset",
     details: { spentHold, stillHeld, notices },
-    passed: true,
   });
 
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Exhaust the plan again." }));
-  const heldForDelete = await waitFor("the spent plan to hold the message before the delete", () => {
-    const statuses = agents
-      .listQueue(agent.id)
-      .deliveries.map((delivery) => delivery.status)
-      .filter((status) => status !== "completed");
-    return (
-      statuses.length > 0 &&
-      statuses.every((status) => status === "queued") &&
-      agents.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agent.id) &&
-      statuses
-    );
-  });
+  const heldForDelete = await waitFor("the spent plan to hold the message before the delete", heldStatuses);
   const turnsBeforeDelete = turnInputs().length;
   await runCauseEffect(agents.ensureAgentDeletable(agent.id));
   await runCauseEffect(agents.deleteAgent(agent.id));
@@ -358,7 +253,6 @@ try {
   report.cases.push({
     name: "an agent that a usage limit holds can be deleted",
     details: { heldForDelete },
-    passed: true,
   });
 
   await waitFor("the spent plan to hold GPT-6 Luna", () =>
@@ -405,7 +299,6 @@ try {
   report.cases.push({
     name: "an agent set to switch without asking tries the held model before its backup",
     details: { tried, returned },
-    passed: true,
   });
 
   const refused = await runCauseEffect(agents.resetProviderUsage("claude", DEFAULT_PROVIDER_ACCOUNT_ID)).then(
@@ -414,7 +307,7 @@ try {
   );
   assert.ok(refused?.includes("cannot reset usage limits"), `Another provider is refused: ${refused}`);
   assert.equal(consumed().length, 2, "A refused reset sends nothing to Codex.");
-  report.cases.push({ name: "another provider is refused", details: { refused }, passed: true });
+  report.cases.push({ name: "another provider is refused", details: { refused } });
 
   const blind = spawnSync(process.execPath, [join(import.meta.dirname, "usage-limit-blind-recheck-e2e.ts")], {
     encoding: "utf8",
@@ -426,7 +319,6 @@ try {
     details: JSON.parse(
       readFileSync(resolve(import.meta.dirname, "../.openbot-build/usage-limit-blind-recheck-e2e/report.json"), "utf8"),
     ).cases,
-    passed: true,
   });
   report.passed = true;
 } catch (error) {

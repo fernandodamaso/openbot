@@ -44,8 +44,7 @@ const api = createServer((request, response) => {
 });
 await new Promise<void>((done) => api.listen(0, "127.0.0.1", done));
 const address = api.address();
-process.env.OPENBOT_CLAUDE_PATH =
-  process.env.OPENBOT_E2E_CLAUDE_CLI ?? process.env.OPENBOT_CLAUDE_PATH ?? join(homedir(), ".local", "bin", "claude");
+process.env.OPENBOT_CLAUDE_PATH = process.env.OPENBOT_CLAUDE_PATH ?? join(homedir(), ".local", "bin", "claude");
 process.env.HOME = HOME;
 process.env.CLAUDE_CONFIG_DIR = join(HOME, ".claude");
 process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
@@ -72,7 +71,7 @@ for (const testCase of CASES) {
   markers = [];
   await runCauseEffect(
     generateTextWithoutTools(
-      new ClaudeAgentClient(cli, undefined, undefined, 30_000),
+      new ClaudeAgentClient(cli, undefined, 30_000),
       MODEL,
       "Is the work done?",
       undefined,

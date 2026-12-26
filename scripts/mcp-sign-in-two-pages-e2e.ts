@@ -1,18 +1,21 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import { resolve } from "node:path";
-import type { McpServerConfig, McpTestResult, TestMcpServerInput } from "@openbot/contracts/ipc";
+import { text } from "node:stream/consumers";
+import type { McpTestResult, TestMcpServerInput } from "@openbot/contracts/ipc";
 import { translateFor } from "@openbot/i18n";
 import { Effect, Fiber } from "effect";
-import { AgentLifecycleFailed } from "../src/backend/agent-service";
+import { z } from "zod";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
-import { testMcpServer } from "../src/backend/mcp-probe";
-import { McpHostSignIns } from "../src/main/mcp-host-sign-ins";
+import { inspectMcpServer } from "../src/backend/mcp-probe";
 import { SignInRelayClient, type SignInRelayRemote } from "../src/main/sign-in-relay-client";
-import { SignInRelayHost } from "../src/main/sign-in-relay-host";
+import { listenOnLoopback } from "./electron-fixture";
+import { freePort } from "./free-port";
+import { answerMcp, json, mcpServerConfig, memoryOAuthStorage, rpcRequest } from "./mcp-e2e-support";
+import { relayHost } from "./mcp-sign-in-relay-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/mcp-sign-in-two-pages-e2e");
 const MEMBER = "member-1";
@@ -60,41 +63,7 @@ const report: { passed: boolean; cases: CaseResult[]; failures: string[] } = {
   failures: [],
 };
 
-async function body(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(Buffer.from(chunk));
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-function json(response: ServerResponse, status: number, value: unknown, headers: Record<string, string> = {}): void {
-  response.writeHead(status, { "content-type": "application/json", ...headers });
-  response.end(JSON.stringify(value));
-}
-
-function portOf(server: Server): number {
-  const address = server.address();
-  assert.ok(address !== null && typeof address === "object", "the server listens on a TCP port");
-  return address.port;
-}
-
-function redirectUris(value: unknown): string[] {
-  assert.ok(
-    typeof value === "object" && value !== null && "redirect_uris" in value,
-    "the registration names its addresses",
-  );
-  const uris = value.redirect_uris;
-  assert.ok(Array.isArray(uris) && uris.every((uri) => typeof uri === "string"), "the addresses are strings");
-  return uris;
-}
-
-function rpcMessage(value: unknown): { id?: number | string; method: string } {
-  assert.ok(typeof value === "object" && value !== null && !Array.isArray(value), "the request is a JSON object");
-  const id = "id" in value ? value.id : undefined;
-  const method = "method" in value ? value.method : undefined;
-  assert.ok(typeof method === "string", "the request has a method");
-  assert.ok(id === undefined || typeof id === "number" || typeof id === "string", "the request id is valid");
-  return id === undefined ? { method } : { id, method };
-}
+const registrationRequest = z.object({ redirect_uris: z.array(z.string()) });
 
 function challengeOf(verifier: string): string {
   return createHash("sha256").update(verifier).digest("base64url");
@@ -145,7 +114,7 @@ async function fakeServer(): Promise<FakeServer> {
         }
         const registration = {
           clientId: `client-${registrations.length + 1}`,
-          redirectUris: redirectUris(JSON.parse(await body(request))),
+          redirectUris: registrationRequest.parse(JSON.parse(await text(request))).redirect_uris,
         };
         registrations.push(registration);
         return json(response, 201, {
@@ -156,7 +125,7 @@ async function fakeServer(): Promise<FakeServer> {
         });
       }
       if (path === "/token" && request.method === "POST") {
-        const form = new URLSearchParams(await body(request));
+        const form = new URLSearchParams(await text(request));
         const clientId = form.get("client_id") ?? "";
         if (form.get("grant_type") === "refresh_token") {
           const owner = refreshTokens.get(form.get("refresh_token") ?? "");
@@ -177,7 +146,7 @@ async function fakeServer(): Promise<FakeServer> {
         response.writeHead(405).end();
         return;
       }
-      const message = rpcMessage(JSON.parse(await body(request)));
+      const message = rpcRequest.parse(JSON.parse(await text(request)));
       const token = (request.headers.authorization ?? "").replace(/^Bearer /i, "");
       if (!accessTokens.has(token))
         return json(
@@ -186,10 +155,6 @@ async function fakeServer(): Promise<FakeServer> {
           { jsonrpc: "2.0", error: { code: -32600, message: "Authorization required" }, id: null },
           { "www-authenticate": `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"` },
         );
-      if (message.id === undefined) {
-        response.writeHead(202).end();
-        return;
-      }
       if (message.method === "initialize")
         return json(response, 200, {
           jsonrpc: "2.0",
@@ -200,19 +165,17 @@ async function fakeServer(): Promise<FakeServer> {
             serverInfo: { name: "two-pages", version: "1" },
           },
         });
-      if (message.method === "tools/list")
-        return json(response, 200, {
-          jsonrpc: "2.0",
-          id: message.id,
-          result: { tools: TOOLS.map((name) => ({ name, inputSchema: { type: "object", properties: {} } })) },
-        });
-      return json(response, 200, { jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "unknown" } });
+      return answerMcp(
+        response,
+        message,
+        "two-pages",
+        TOOLS.map((name) => ({ name, inputSchema: { type: "object", properties: {} } })),
+      );
     })().catch((error: unknown) => {
       response.writeHead(500).end(String(error));
     });
   });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  base = `http://127.0.0.1:${portOf(server)}`;
+  base = `http://127.0.0.1:${await listenOnLoopback(server)}`;
   return {
     url: `${base}/mcp`,
     registrations,
@@ -227,36 +190,16 @@ async function fakeServer(): Promise<FakeServer> {
     },
     refusals,
     holdNextRegistration: () => {
-      let arrive = () => {};
-      let release = () => {};
-      const arrived = new Promise<void>((done) => {
-        arrive = done;
-      });
-      const released = new Promise<void>((done) => {
-        release = done;
-      });
-      held = { arrive, released };
-      return { arrived, release };
+      const arrival = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      held = { arrive: arrival.resolve, released: release.promise };
+      return { arrived: arrival.promise, release: release.resolve };
     },
     close: () => new Promise<void>((done) => server.close(() => done())),
   };
 }
 
-function httpConfig(url: string): McpServerConfig {
-  return {
-    id: "two-pages",
-    name: "two_pages",
-    transport: "http",
-    enabled: true,
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url,
-    headers: [],
-  };
-}
+const httpConfig = (url: string) => mcpServerConfig({ id: "two-pages", name: "two_pages", url });
 
 function fakeBrowser() {
   const pages: Page[] = [];
@@ -287,19 +230,15 @@ function fakeBrowser() {
   };
 }
 
-function newOAuth(server: FakeServer, browser: ReturnType<typeof fakeBrowser>, redirectUrl: string) {
+function newOAuth(browser: ReturnType<typeof fakeBrowser>, redirectUrl: string) {
   const records = new Map<string, McpOAuthRecord>();
   const oauth = new McpOAuth({
-    storage: {
-      read: (key) => records.get(key) ?? null,
-      write: (key, record) => Effect.sync(() => void records.set(key, record)),
-      clear: (key) => Effect.sync(() => void records.delete(key)),
-    },
+    storage: memoryOAuthStorage(records),
     openExternal: browser.open,
     redirectUrl,
     signInTimeoutMs: 20_000,
   });
-  return { oauth, records, url: server.url };
+  return { oauth, records };
 }
 
 async function finalState(server: FakeServer, setup: ReturnType<typeof newOAuth>) {
@@ -323,12 +262,12 @@ function check(entry: CaseResult, condition: boolean, text: string): void {
 async function localCase(name: string, finish: 0 | 1 | "cancel"): Promise<CaseResult> {
   const server = await fakeServer();
   const browser = fakeBrowser();
-  const setup = newOAuth(server, browser, "http://127.0.0.1:28417/mcp-auth");
+  const setup = newOAuth(browser, "http://127.0.0.1:28417/mcp-auth");
   const authority = {
     accessToken: (url: string) => setup.oauth.accessToken(url),
     signIn: (url: string) => setup.oauth.signIn(url),
   };
-  const press = () => Effect.runFork(testMcpServer(httpConfig(server.url), 20_000, undefined, authority, "here"));
+  const press = () => Effect.runFork(inspectMcpServer(httpConfig(server.url), 20_000, undefined, authority, "here"));
   try {
     const first = press();
     await browser.opened(1, first);
@@ -360,12 +299,12 @@ async function localCase(name: string, finish: 0 | 1 | "cancel"): Promise<CaseRe
 async function settledWhileRegistering(name: string): Promise<CaseResult> {
   const server = await fakeServer();
   const browser = fakeBrowser();
-  const setup = newOAuth(server, browser, "http://127.0.0.1:28417/mcp-auth");
+  const setup = newOAuth(browser, "http://127.0.0.1:28417/mcp-auth");
   const authority = {
     accessToken: (url: string) => setup.oauth.accessToken(url),
     signIn: (url: string) => setup.oauth.signIn(url),
   };
-  const press = () => Effect.runFork(testMcpServer(httpConfig(server.url), 20_000, undefined, authority, "here"));
+  const press = () => Effect.runFork(inspectMcpServer(httpConfig(server.url), 20_000, undefined, authority, "here"));
   try {
     const first = press();
     await browser.opened(1, first);
@@ -394,14 +333,6 @@ async function settledWhileRegistering(name: string): Promise<CaseResult> {
   }
 }
 
-async function freePort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
-  const port = portOf(probe);
-  await new Promise<void>((done) => probe.close(() => done()));
-  return port;
-}
-
 interface JoinedAction {
   finish: 0 | 1;
   via: "browser" | "paste";
@@ -412,41 +343,8 @@ async function joinedCase(name: string, action: JoinedAction): Promise<CaseResul
   const server = await fakeServer();
   const browser = fakeBrowser();
   const hostPort = await freePort();
-  const setup = newOAuth(server, browser, `http://127.0.0.1:${hostPort}/mcp-auth`);
-  const unused = () => Effect.die(new Error("This case does not use it."));
-  const signIns = new McpHostSignIns({
-    service: {
-      signInMcpServer: (input, open, deepLinkRedirectUrl) =>
-        testMcpServer(
-          input.config,
-          20_000,
-          undefined,
-          {
-            accessToken: (url) => setup.oauth.accessToken(url),
-            signIn: (url) => setup.oauth.signIn(url, open, deepLinkRedirectUrl),
-          },
-          "here",
-        ).pipe(Effect.mapError((cause) => new AgentLifecycleFailed({ operation: "signInMcpServer", cause }))),
-      cancelMcpSignIn: (input) => void setup.oauth.cancelSignIn(input.url),
-      signOutMcpServer: unused,
-      listMcpSignIns: () => [],
-      mcpSignInApp: () => {
-        throw new Error("This case does not use it.");
-      },
-      saveMcpSignInApp: unused,
-      removeMcpSignInApp: unused,
-    },
-    browser: { openPrivate: unused, privateTab: () => null, close: () => Effect.void },
-  });
-  const host = new SignInRelayHost({
-    mcp: signIns,
-    providers: { startRelay: unused, relayStatus: () => ({ pageUrl: null, result: null }), cancel: unused },
-    accounts: { startRelay: unused, relayStatus: () => ({ pageUrl: null, result: null }), cancelSignIn: unused },
-    receiveMcpGrant: (state, code) => setup.oauth.receiveAuthorizationCode(state, code),
-    receiveMcpRefusal: (state) => setup.oauth.refuseAuthorization(state),
-    cancelMcpSignInPage: (state) => setup.oauth.cancelSignInPage(state),
-    printedLink: () => false,
-  });
+  const setup = newOAuth(browser, `http://127.0.0.1:${hostPort}/mcp-auth`);
+  const { host, signIns } = relayHost(setup.oauth);
   const client = new SignInRelayClient({
     openExternal: browser.open,
     language: { locale: "en", translate: translateFor("en") },

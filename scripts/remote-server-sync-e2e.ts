@@ -71,9 +71,7 @@ import {
   WriteBarrierTracker,
 } from "@openbot/team-client/sync-write-scope";
 import { decodeRemoteWorkflowList } from "@openbot/team-client/workflow-decoding";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -95,7 +93,19 @@ import {
 import { addRemotePreviewUrls, parseRemoteAvatarUrl } from "../src/main/remote-server-urls";
 import type { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { SidebarPinStore } from "../src/main/sidebar-pin-store";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { listenOnLoopback } from "./electron-fixture";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
+import {
+  channelUpserts,
+  conversationMessages,
+  countHttpCall,
+  httpCallCount,
+  ids,
+  recordSync,
+  until,
+} from "./remote-sync-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/remote-server-sync-e2e");
 const APP_VERSION = "0.0.0-e2e";
@@ -119,68 +129,30 @@ delete process.env.ELECTRON_RENDERER_URL;
 
 const rendererSends: { channel: string; payload: unknown }[] = [];
 
-plugin({
-  name: "remote-server-sync-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => APP_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: class RecordingWindow {
-          static getAllWindows() {
-            return [];
-          }
-          readonly webContents = {
-            isDestroyed: () => false,
-            isLoadingMainFrame: () => false,
-            getURL: () => "app://openbot/index.html",
-            mainFrame: { isDestroyed: () => false, detached: false },
-            send: (channel: string, payload: unknown) => rendererSends.push({ channel, payload }),
-          };
-          isDestroyed() {
-            return false;
-          }
-          isFocused() {
-            return false;
-          }
-        },
-        MessageChannelMain: class extends Inert {},
-        Notification: class extends Inert {
-          static isSupported() {
-            return false;
-          }
-        },
-        clipboard: {},
-        desktopCapturer: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: { getAllDisplays: () => [] },
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
+stubElectron("remote-server-sync-electron-boundary", APP_VERSION, {
+  BrowserWindow: class RecordingWindow {
+    static getAllWindows() {
+      return [];
+    }
+    readonly webContents = {
+      isDestroyed: () => false,
+      isLoadingMainFrame: () => false,
+      getURL: () => "app://openbot/index.html",
+      mainFrame: { isDestroyed: () => false, detached: false },
+      send: (channel: string, payload: unknown) => rendererSends.push({ channel, payload }),
+    };
+    isDestroyed() {
+      return false;
+    }
+    isFocused() {
+      return false;
+    }
   },
 });
 
 const realFetch = globalThis.fetch;
-const httpCalls = new Map<string, number>();
 const legacyPorts = new Set<string>();
 const noLogMetaPorts = new Set<string>();
-
-function callKey(port: string | number, method: string, path: string): string {
-  return `${port} ${method} ${path}`;
-}
-
-function httpCallCount(port: string | number, method: string, path: string): number {
-  return httpCalls.get(callKey(port, method, path)) ?? 0;
-}
 
 async function withoutCapability(response: Response, removed: string): Promise<Response> {
   const body = await response.json();
@@ -195,10 +167,7 @@ async function withoutCapability(response: Response, removed: string): Promise<R
 
 globalThis.fetch = Object.assign(
   async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
-    const call = callKey(url.port, method, url.pathname);
-    httpCalls.set(call, (httpCalls.get(call) ?? 0) + 1);
+    const url = countHttpCall(input, init);
     const response = await realFetch(input, init);
     if (url.pathname !== TEAM_API_ROUTES.compatibility) return response;
     if (legacyPorts.has(url.port)) return withoutCapability(response, SYNC_CAPABILITY);
@@ -220,14 +189,7 @@ const mainWindow = new BrowserWindow();
 
 type Manager = InstanceType<typeof RemoteServerManager>;
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "The WebRTC path. test:remote-sync-webrtc checks the sync frames as event-control and event, and the event-reset resubscribe; this check uses the WebSocket event stream.",
@@ -238,85 +200,11 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(
-  name: string,
-  run: () => Promise<T>,
-  describe: (value: T) => unknown = (value) => value,
-): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: describe(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 const root = await mkdtemp(join(tmpdir(), "openbot-remote-sync-"));
 const userData = join(root, "user-data");
 const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
 const cipher = {
   encrypt: (value: string) => Buffer.from(value, "utf8"),
   decrypt: (value: Buffer) => value.toString("utf8"),
@@ -365,17 +253,6 @@ function blockProxy(): void {
   proxySockets.clear();
 }
 
-function listen(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    proxy.once("error", reject);
-    proxy.listen(0, "127.0.0.1", () => {
-      const address = proxy.address();
-      if (address === null || typeof address === "string") reject(new Error("The proxy has no port."));
-      else resolvePort(address.port);
-    });
-  });
-}
-
 async function wire<Result>(
   path: string,
   init: { method: string; body?: unknown; token?: string },
@@ -402,16 +279,6 @@ async function wire<Result>(
 function decodeSessionToken(value: unknown): string {
   assert.ok(isDynamicRecord(value) && isString(value.sessionToken), "The login returned no session.");
   return value.sessionToken;
-}
-
-function recordSync(manager: Manager): SyncServerMessage[] {
-  const received: SyncServerMessage[] = [];
-  const receive = manager.sync.receive.bind(manager.sync);
-  manager.sync.receive = (serverId, message) => {
-    received.push(message);
-    receive(serverId, message);
-  };
-  return received;
 }
 
 interface HeldSync {
@@ -474,23 +341,6 @@ async function readAfterHeldWrite<Value>(
   return reading;
 }
 
-function until<T>(manager: Manager, read: () => T | null | undefined): Promise<T> {
-  return new Promise((resolveValue) => {
-    const check = () => {
-      const value = read();
-      if (value === null || value === undefined) return;
-      manager.off("changed", check);
-      manager.off("syncChanged", check);
-      clearInterval(poll);
-      resolveValue(value);
-    };
-    manager.on("changed", check);
-    manager.on("syncChanged", check);
-    const poll = setInterval(check, 25);
-    check();
-  });
-}
-
 function readChannels(manager: Manager, serverId: string): ChannelSummary[] | Promise<ChannelSummary[]> {
   return (
     manager.sync.channels.values(serverId) ??
@@ -498,22 +348,8 @@ function readChannels(manager: Manager, serverId: string): ChannelSummary[] | Pr
   );
 }
 
-function ids(channels: readonly ChannelSummary[]): string[] {
-  return channels.map((channel) => channel.id).sort();
-}
-
 function byId(channels: readonly ChannelSummary[]): ChannelSummary[] {
   return [...channels].sort((left, right) => (left.id < right.id ? -1 : 1));
-}
-
-function channelUpserts(messages: readonly SyncServerMessage[]): { keys: string[]; deletes: string[] } {
-  const changes = messages.flatMap((message) =>
-    message.type === "sync-changes" && message.collection === CHANNELS ? [message] : [],
-  );
-  return {
-    keys: changes.flatMap((message) => message.upserts.map((upsert) => upsert.key)).sort(),
-    deletes: changes.flatMap((message) => message.deletes),
-  };
 }
 
 function syncChangedSends(serverId: string, name = CHANNELS): number {
@@ -579,11 +415,9 @@ async function hostChangeArrives<Value>(
     const value = read.synced(manager, serverId);
     return value !== null && arrived(value) ? value : null;
   });
-  const callsAfterChange = httpCallCount(port, read.method, read.path) - callsBefore;
   const viaIpc = await readThroughSync(read, manager, serverId);
   const httpListCalls = httpCallCount(port, read.method, read.path) - callsBefore;
   assert.equal(httpListCalls, 0, `The ${read.name} change or the next read made an HTTP list call.`);
-  assert.equal(callsAfterChange, 0);
   assert.deepStrictEqual(viaIpc, changed);
   assert.deepStrictEqual(
     changed,
@@ -882,7 +716,12 @@ try {
           avatarHue: null,
         }),
       );
-      const service = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+      const service = new AgentService({
+        store: agentStore,
+        mailbox,
+        browser: idleAgentBrowser,
+        sidebarLayout: sidebar,
+      });
       agents = service;
       const workflowHandle = await Effect.runPromise(
         createWorkflows({
@@ -932,7 +771,7 @@ try {
         store: team,
         agents: service,
         mailbox,
-        browser: teamBrowser,
+        browser: idleTeamBrowser,
         sidebarLayout: sidebar,
         appVersion: APP_VERSION,
         channels: service.channels,
@@ -948,7 +787,7 @@ try {
         },
       });
       hostPort = await Effect.runPromise(server.start());
-      const proxyPort = await listen();
+      const proxyPort = await listenOnLoopback(proxy);
       const token = await wire("/v1/auth/login", { method: "POST", body: OWNER }, decodeSessionToken);
       const manager = await joinedManager("remote-servers.json", proxyPort, token);
       const received = recordSync(manager);
@@ -1250,19 +1089,7 @@ try {
     },
   );
   const baseTime = Date.now();
-  let messageClock = 0;
-  const conversationMessage = (id: string, author: "user" | "assistant", text: string): ConversationMessage => {
-    messageClock += 1;
-    return {
-      id,
-      author,
-      text,
-      createdAt: new Date(baseTime + messageClock * 1000).toISOString(),
-      status: "completed",
-      reactions: [],
-      reaction: null,
-    };
-  };
+  const conversationMessage = conversationMessages(baseTime);
   const writeAgentMessages = (changedMessages: ConversationMessage[]) => {
     const threadId = agentStore.ensureThreadIdNow(agentId);
     database.persistConversationChanges({

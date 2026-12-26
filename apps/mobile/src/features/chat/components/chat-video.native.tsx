@@ -336,11 +336,11 @@ export function ChatVideoAttachment({
           }}
           style={FILL}
         >
-          {failed ? (
+          {query.error ? (
             <View className="items-center justify-center gap-2 p-3" style={FILL}>
               <VideoOff size={24} color={String(muted)} />
               <Typography.Paragraph type="body-xs" align="center" className="text-muted">
-                {query.error ? mediaFileErrorText(query.error, text) : t("mobile.chat.attachment.unavailable")}
+                {mediaFileErrorText(query.error, text)}
               </Typography.Paragraph>
             </View>
           ) : (

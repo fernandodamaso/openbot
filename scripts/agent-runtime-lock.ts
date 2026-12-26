@@ -24,17 +24,22 @@ const nativeProviderArtifactSchema = z.object({
   ]),
   files: z.record(z.string().min(1), sha256Schema),
 });
+
+function platformArtifacts<T extends z.ZodType>(artifact: T) {
+  return z.object({
+    "darwin-arm64": artifact,
+    "darwin-x64": artifact,
+    "linux-x64": artifact,
+    "linux-arm64": artifact,
+    "win32-x64": artifact,
+  });
+}
+
 const nativeProviderLockSchema = z.object({
   version: z.string().min(1),
   license: z.string().min(1),
   licenseUrl: z.url(),
-  artifacts: z.object({
-    "darwin-arm64": nativeProviderArtifactSchema,
-    "darwin-x64": nativeProviderArtifactSchema,
-    "linux-x64": nativeProviderArtifactSchema,
-    "linux-arm64": nativeProviderArtifactSchema,
-    "win32-x64": nativeProviderArtifactSchema,
-  }),
+  artifacts: platformArtifacts(nativeProviderArtifactSchema),
 });
 const codexArtifactSchema = z.object({
   asset: z.string().min(1),
@@ -136,14 +141,7 @@ const legacyKimiArtifactSchema = kimiArtifactSchema.extend({
 });
 
 function kimiArtifacts(schema: typeof kimiArtifactSchema) {
-  const artifact = schema.refine((value) => Object.hasOwn(value.files, value.executable));
-  return z.object({
-    "darwin-arm64": artifact,
-    "darwin-x64": artifact,
-    "linux-x64": artifact,
-    "linux-arm64": artifact,
-    "win32-x64": artifact,
-  });
+  return platformArtifacts(schema.refine((value) => Object.hasOwn(value.files, value.executable)));
 }
 
 const agentRuntimeLockSchema = z.object({
@@ -154,13 +152,7 @@ const agentRuntimeLockSchema = z.object({
     tag: z.string().regex(/^rust-v\d+\.\d+\.\d+$/u),
     license: z.literal("Apache-2.0"),
     licenseSha256: sha256Schema,
-    artifacts: z.object({
-      "darwin-arm64": codexArtifactSchema,
-      "darwin-x64": codexArtifactSchema,
-      "linux-x64": codexArtifactSchema,
-      "linux-arm64": codexArtifactSchema,
-      "win32-x64": codexArtifactSchema,
-    }),
+    artifacts: platformArtifacts(codexArtifactSchema),
   }),
   claude: z.object({
     registry: z.literal("https://registry.npmjs.org"),
@@ -168,13 +160,7 @@ const agentRuntimeLockSchema = z.object({
     version: z.string().regex(/^\d+\.\d+\.\d+$/u),
     license: z.literal("Anthropic Legal Agreements"),
     licenseSha256: sha256Schema,
-    artifacts: z.object({
-      "darwin-arm64": claudeArtifactSchema,
-      "darwin-x64": claudeArtifactSchema,
-      "linux-x64": claudeArtifactSchema,
-      "linux-arm64": claudeArtifactSchema,
-      "win32-x64": claudeArtifactSchema,
-    }),
+    artifacts: platformArtifacts(claudeArtifactSchema),
   }),
   opencode: z.object({
     registry: z.literal("https://registry.npmjs.org"),
@@ -183,13 +169,7 @@ const agentRuntimeLockSchema = z.object({
     license: z.literal("MIT"),
     licensePackage: z.object({ name: z.literal("opencode-ai"), version: z.string().regex(/^\d+\.\d+\.\d+$/u) }),
     licenseSha256: sha256Schema,
-    artifacts: z.object({
-      "darwin-arm64": opencodeArtifactSchema,
-      "darwin-x64": opencodeArtifactSchema,
-      "linux-x64": opencodeArtifactSchema,
-      "linux-arm64": opencodeArtifactSchema,
-      "win32-x64": opencodeArtifactSchema,
-    }),
+    artifacts: platformArtifacts(opencodeArtifactSchema),
   }),
   bun: z.object({
     registry: z.literal("https://registry.npmjs.org"),
@@ -198,13 +178,7 @@ const agentRuntimeLockSchema = z.object({
     tag: z.string().regex(/^bun-v\d+\.\d+\.\d+$/u),
     license: z.literal("MIT"),
     licenseSha256: sha256Schema,
-    artifacts: z.object({
-      "darwin-arm64": bunArtifactSchema,
-      "darwin-x64": bunArtifactSchema,
-      "linux-x64": bunArtifactSchema,
-      "linux-arm64": bunArtifactSchema,
-      "win32-x64": bunArtifactSchema,
-    }),
+    artifacts: platformArtifacts(bunArtifactSchema),
   }),
   grok: z.object({
     repository: z.literal("https://github.com/xai-org/grok-build"),
@@ -214,13 +188,7 @@ const agentRuntimeLockSchema = z.object({
     license: z.literal("Apache-2.0"),
     licenseSha256: sha256Schema,
     noticesSha256: sha256Schema,
-    artifacts: z.object({
-      "darwin-arm64": grokArtifactSchema,
-      "darwin-x64": grokArtifactSchema,
-      "linux-x64": grokArtifactSchema,
-      "linux-arm64": grokArtifactSchema,
-      "win32-x64": grokArtifactSchema,
-    }),
+    artifacts: platformArtifacts(grokArtifactSchema),
   }),
   antigravity: nativeProviderLockSchema,
   cursor: z.object({
@@ -229,13 +197,7 @@ const agentRuntimeLockSchema = z.object({
     version: z.string().regex(/^\d{4}\.\d{2}\.\d{2}-[0-9a-f]{7,40}$/u),
     license: z.literal("Proprietary"),
     licenseUrl: z.literal("https://cursor.com/terms-of-service"),
-    artifacts: z.object({
-      "darwin-arm64": cursorArtifactSchema,
-      "darwin-x64": cursorArtifactSchema,
-      "linux-x64": cursorArtifactSchema,
-      "linux-arm64": cursorArtifactSchema,
-      "win32-x64": cursorArtifactSchema,
-    }),
+    artifacts: platformArtifacts(cursorArtifactSchema),
   }),
   pi: nativeProviderLockSchema,
   muse: nativeProviderLockSchema,
@@ -248,13 +210,7 @@ const agentRuntimeLockSchema = z.object({
     version: z.string().regex(/^\d+\.\d+\.\d+$/u),
     license: z.literal("Apache-2.0"),
     licenseSha256: sha256Schema,
-    artifacts: z.object({
-      "darwin-arm64": clineArtifactSchema,
-      "darwin-x64": clineArtifactSchema,
-      "linux-x64": clineArtifactSchema,
-      "linux-arm64": clineArtifactSchema,
-      "win32-x64": clineArtifactSchema,
-    }),
+    artifacts: platformArtifacts(clineArtifactSchema),
   }),
   kimi: z.object({
     repository: z.literal("https://github.com/MoonshotAI/kimi-code"),

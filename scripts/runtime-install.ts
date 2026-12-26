@@ -1,8 +1,37 @@
+import { execFileSync } from "node:child_process";
 import { cp, mkdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
 
 const logger = createOpenBotLogger("runtime-install");
+
+export const RUNTIME_TARGETS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"] as const;
+export type RuntimeTarget = (typeof RUNTIME_TARGETS)[number];
+
+export function bundledRuntimeTarget(platform: string, architecture: string, label: string): RuntimeTarget {
+  const name = `${platform}-${architecture}`;
+  const target = RUNTIME_TARGETS.find((candidate) => candidate === name);
+  if (!target) throw new Error(`Unsupported bundled ${label} target: ${name}`);
+  return target;
+}
+
+export function runtimePath(root: string, target: RuntimeTarget): string {
+  if (target === "darwin-arm64") return join(root, "mac", "arm64");
+  if (target === "darwin-x64") return join(root, "mac", "x64");
+  if (target === "linux-x64") return join(root, "linux", "x64");
+  if (target === "linux-arm64") return join(root, "linux", "arm64");
+  return join(root, "win", "x64");
+}
+
+export function plainArchiveEntries(archive: string, label: string): string[] {
+  const list = (flags: string) =>
+    execFileSync("tar", [flags, archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
+  const names = list("-tzf");
+  if (list("-tvzf").some((line) => !["-", "d"].includes(line.trimStart().charAt(0)))) {
+    throw new Error(`The ${label} runtime archive contains a link or a special file.`);
+  }
+  return names;
+}
 
 export async function isCurrentInstallation(verify: () => Promise<void>): Promise<boolean> {
   try {
@@ -58,8 +87,4 @@ export async function installValidatedTree(source: string, destination: string):
   await cp(source, temporaryTarget, { recursive: true });
   await rm(destination, { recursive: true, force: true });
   await rename(temporaryTarget, destination);
-}
-
-export function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }

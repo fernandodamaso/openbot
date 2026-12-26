@@ -1,5 +1,38 @@
 [
   {
+    "version": "0.96.6",
+    "date": "2026-12-26",
+    "notices": [
+      "Aktualisiere deinen verbundenen Server auf 0.96.6, um die neuen Serverfunktionen und Korrekturen zu nutzen."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Lokale Skripte können sehen, was jeder Agent tut. Der Befehl „openbot-cli list --json“ zeigt, ob ein Agent bereit ist, arbeitet, in der Warteschlange steht oder auf eine Person wartet."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Jeder Server bekommt jetzt jeden Monat 50.000 kostenlose Aufrufe für Gmail, Google Calendar und Google Drive. Vorher waren es 5.000.",
+          "Die Computer-Ansicht eines verbundenen Servers öffnet sich schneller. Das hilft vor allem bei einer langsamen Verbindung."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Ein Claude-Agent bleibt nicht mehr bei „In Arbeit“ stehen, nachdem er fertig ist. Er nimmt deine nächsten Nachrichten an.",
+          "Nicht gesendeter Text kommt nach einem Absturz oder einem erzwungenen Beenden zurück. Verloren gehen können höchstens die letzten ein bis zwei Sekunden.",
+          "Modelle, die du ausgeschaltet hast, bleiben aus, wenn die Datei mit deiner Auswahl beschädigt ist. OpenBot verwendet die Auswahl vom letzten normalen Start.",
+          "Ein Passwort, das du bei eingeschaltetem „Save to Vault“ eingibst, wird auch gespeichert, wenn OpenBot das Formular nicht abschließen kann.",
+          "Die Desktop-App verbindet sich von selbst wieder mit einem verbundenen Server, wenn dieser nicht mehr antwortet.",
+          "OpenRouter-, DeepSeek- und Inception-Agenten arbeiten weiter, nachdem OpenBot Pi aktualisiert hat."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.5",
     "date": "2026-12-25",
     "notices": [

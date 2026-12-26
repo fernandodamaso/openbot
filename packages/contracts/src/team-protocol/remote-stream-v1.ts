@@ -1,6 +1,5 @@
 const MAGIC = new Uint8Array([0x4f, 0x42, 0x44, 0x31]);
 export const REMOTE_DESKTOP_MAX_SIGNAL_BYTES = 1024 * 1024;
-const MAX_SIGNAL_BYTES = REMOTE_DESKTOP_MAX_SIGNAL_BYTES;
 
 export type RemoteDesktopSignalControl =
   | { type: "open"; streamId: string; path: string }
@@ -43,7 +42,8 @@ export function encodeRemoteDesktopSignalBinary(streamId: string, data: ArrayBuf
   if (!identifier(streamId)) throw new Error("Invalid remote desktop stream ID.");
   const id = new TextEncoder().encode(streamId);
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-  if (bytes.byteLength > MAX_SIGNAL_BYTES) throw new Error("The remote desktop binary signal is too large.");
+  if (bytes.byteLength > REMOTE_DESKTOP_MAX_SIGNAL_BYTES)
+    throw new Error("The remote desktop binary signal is too large.");
   const result = new Uint8Array(MAGIC.byteLength + 1 + id.byteLength + bytes.byteLength);
   result.set(MAGIC, 0);
   result[MAGIC.byteLength] = id.byteLength;
@@ -55,7 +55,7 @@ export function encodeRemoteDesktopSignalBinary(streamId: string, data: ArrayBuf
 export function decodeRemoteDesktopSignalBinary(data: ArrayBuffer): { streamId: string; bytes: Uint8Array } {
   const bytes = new Uint8Array(data);
   if (
-    bytes.byteLength > MAGIC.byteLength + 1 + 64 + MAX_SIGNAL_BYTES ||
+    bytes.byteLength > MAGIC.byteLength + 1 + 64 + REMOTE_DESKTOP_MAX_SIGNAL_BYTES ||
     bytes.byteLength < MAGIC.byteLength + 2 ||
     !MAGIC.every((byte, index) => bytes[index] === byte)
   ) {

@@ -76,10 +76,6 @@ export function useEmailSignIn({
   const retryIn = useSecondsUntil(blockedUntil);
   const resendIn = useSecondsUntil(Math.max(blockedUntil, challenge?.resendAt ?? 0));
 
-  function go(target: SignInStep) {
-    setStep(target);
-  }
-
   function issueFrom(error: unknown, fallback: string): SignInIssue {
     if (error instanceof MobileEmailSignInError) {
       return {
@@ -122,7 +118,7 @@ export function useEmailSignIn({
       return;
     }
     if (kind === "send" && !needsNewCode && challenge?.email === address && Date.now() < challenge.resendAt) {
-      go("code");
+      setStep("code");
       return;
     }
     requestId.current ??= Crypto.randomUUID();
@@ -144,7 +140,7 @@ export function useEmailSignIn({
       setCode("");
       setCodeIssue(null);
       if (kind === "send") {
-        go("code");
+        setStep("code");
       } else {
         setNotice(t("mobile.auth.email.codeResent"));
         void haptics.notification("success");
@@ -159,7 +155,7 @@ export function useEmailSignIn({
         requestId.current = null;
         setPending(null);
         setCompanyEmail(address);
-        go("email");
+        setStep("email");
         await signInWithCompany(address);
         return;
       }
@@ -278,13 +274,13 @@ export function useEmailSignIn({
     setCodeIssue(null);
     setNotice(null);
     setCode("");
-    go(target);
+    setStep(target);
   }
 
   const deliveryUnconfirmed = Boolean(emailIssue && UNCONFIRMED_DELIVERY.has(emailIssue.code));
   return {
     step,
-    openEmail: () => go("email"),
+    openEmail: () => setStep("email"),
     back: () => void back(),
     email,
     setEmail: (value: string) => {

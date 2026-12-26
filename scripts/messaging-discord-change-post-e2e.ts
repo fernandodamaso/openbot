@@ -4,8 +4,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DISCORD_BOT_PERMISSIONS, DISCORD_MANAGE_THREADS } from "@openbot/contracts/discord-app";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import type { DiscordApiErrorCode, DiscordApiRequest } from "@openbot/contracts/signal-protocol/discord-api";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import type { DiscordApiRequest } from "@openbot/contracts/signal-protocol/discord-api";
 import { registerSecretValue } from "@openbot/logging";
 import { Effect, Result } from "effect";
 import {
@@ -15,22 +15,19 @@ import {
   decodeDiscordApiRequest,
   makeDiscordApi,
 } from "../remote/api/src/discord-api";
-import { DiscordState } from "../remote/api/src/discord-events";
-import { AgentService } from "../src/backend/agent-service";
-import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
+import type { MailboxStore } from "../src/backend/mailbox-store";
 import { discordDriver } from "../src/backend/messaging/discord/discord-driver";
-import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
-import { MessagingThreads } from "../src/backend/messaging/messaging-threads";
+import type { MessagingThreads } from "../src/backend/messaging/messaging-threads";
+import { type E2eStep, makeStep } from "./e2e-report";
 import {
-  DiscordApiError,
-  MessagingAdapterError,
-  type MessagingIngress,
-} from "../src/backend/messaging/messaging-types";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
-import { idleAgentBrowser as browser } from "./provider-fakes/host";
+  discordGateway,
+  discordRelayIngress,
+  memoryCredentials,
+  readyDiscordState,
+  withMessaging,
+} from "./messaging-e2e-support";
+import { record } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/messaging-discord-change-post-e2e");
 const REPORT = join(OUT, "report.json");
@@ -72,14 +69,7 @@ registerSecretValue(SECRET);
 const VIEW_AND_SEND = (1n << 10n) | (1n << 11n);
 const MANAGE_THREADS = (1n << 34n).toString();
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
+const report: { steps: E2eStep[]; passed: boolean; unverified: string[] } = {
   steps: [],
   passed: false,
   unverified: [
@@ -88,19 +78,7 @@ const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
   ],
 };
 
-async function step(name: string, run: () => Promise<unknown>): Promise<void> {
-  const entry: Step = { name, passed: false };
-  report.steps.push(entry);
-  try {
-    entry.detail = await run();
-    entry.passed = true;
-  } catch (error) {
-    entry.error = error instanceof Error ? error.message : String(error);
-    throw error;
-  }
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
+const step = makeStep(report.steps, { log: false });
 
 interface FakeChannel {
   id: string;
@@ -206,9 +184,9 @@ const rest: DiscordTransport = {
       if (input.method !== "GET") writes.push({ method: input.method, route: input.route, body: input.body });
       if (channelRoute && !channel) return Effect.fail(new DiscordTransportError({ status: 404 }));
       if (channel && input.method === "GET") return Effect.succeed(structuredClone(channel));
-      if (channel?.id === FLAKY_POST && input.method === "PATCH" && record(input.body).archived === true)
+      if (channel?.id === FLAKY_POST && input.method === "PATCH" && record(input.body, "The change").archived === true)
         return Effect.fail(new DiscordTransportError({ status: 429, retryAfterMs: 10 }));
-      if (channel && input.method === "PATCH") return applyPatch(channel, record(input.body));
+      if (channel && input.method === "PATCH") return applyPatch(channel, record(input.body, "The change"));
       if (channel && input.method === "DELETE") {
         channels.delete(channel.id);
         return Effect.succeed(structuredClone(channel));
@@ -221,109 +199,15 @@ const rest: DiscordTransport = {
     }),
 };
 
-const signal = new DiscordState(APP);
-const gateway = (t: string, d: unknown): Parameters<DiscordState["handle"]>[0] =>
-  JSON.parse(JSON.stringify({ op: 0, s: 1, t, d }));
-signal.handle(
-  gateway("READY", {
-    v: 10,
-    user: { id: APP, username: "OpenBot", bot: true },
-    application: { id: APP, flags: 0 },
-    guilds: [{ id: GUILD, unavailable: true }],
-    session_id: "session",
-    resume_gateway_url: "wss://gateway.discord.gg",
-    shard: [0, 1],
-  }),
-);
-signal.handle(gateway("GUILD_CREATE", { id: GUILD, name: "Help desk", channels: [] }));
+const signal = readyDiscordState(APP, [GUILD]);
+signal.handle(discordGateway("GUILD_CREATE", { id: GUILD, name: "Help desk", channels: [] }));
 const signalApi = makeDiscordApi(rest, signal);
 
-const ingress: MessagingIngress = {
-  acquire: () => () => {},
-  state: () => "online",
-  onState: () => () => {},
-  handle: () => {},
-  telegram: { available: () => false, call: unused, download: unused, upload: unused },
-  reconnect: () => {},
-  onDiscordRoutes: () => () => {},
-  onLinkedRoutes: () => () => {},
-  discord: (request, decode) => {
-    hostRequests.push(request);
-    const decoded = decodeDiscordApiRequest(JSON.parse(JSON.stringify(request)));
-    const refused = (code: DiscordApiErrorCode) =>
-      Effect.fail(new MessagingAdapterError({ cause: new DiscordApiError(request.op, code) }));
-    if (!decoded) return refused("invalid_request");
-    return signalApi.call(decoded, null).pipe(
-      Effect.map((result) => decode(JSON.parse(JSON.stringify(result)))),
-      Effect.catch((failure) => refused(failure.code)),
-    );
-  },
-};
+const ingress = discordRelayIngress(signalApi, hostRequests);
 
-const values = new Map<string, Record<string, string>>();
-const credentials: MessagingCredentials = {
-  keys: () => [...values.keys()],
-  status: (connectionId) => (values.has(connectionId) ? "saved" : "missing"),
-  get: (connectionId) => values.get(connectionId) ?? null,
-  set: (connectionId, value) => Effect.sync(() => void values.set(connectionId, value)),
-  clear: (connectionId) => Effect.sync(() => void values.delete(connectionId)),
-  retain: () => Effect.void,
-};
+const credentials = memoryCredentials();
 
-async function boot<T>(use: (threads: MessagingThreads, mailbox: MailboxStore) => Promise<T>): Promise<T> {
-  const database = new OpenBotDatabase(userData);
-  const store = new AgentStore(userData, home, database);
-  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-  const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
-  await runCauseEffect(sidebar.initialize());
-  await runCauseEffect(store.initialize());
-  await runCauseEffect(mailbox.initialize());
-  const agents = new AgentService({ store, mailbox, browser, sidebarLayout: sidebar });
-  const threads = new MessagingThreads(store.database, mailbox, {
-    schedule: () => {},
-    queueChanged: () => {},
-    busy: () => false,
-    laneBusy: () => false,
-    interrupt: unused,
-    forgetThread: () => Effect.void,
-    ownChat: () => false,
-    appendSystemMessage: () => {},
-    contextSession: () => null,
-    progressUpdates: () => null,
-  });
-  const messaging = new MessagingService({
-    threads,
-    agents: {
-      listAgents: () => agents.listAgents(),
-      respondToApproval: (input) => agents.respondToApproval(input),
-      approvalExecutionThreadId: (requestId) => agents.approvalExecutionThreadId(requestId),
-      onEvent: () => () => {},
-      createAgentProfile: (input) => agents.createAgentProfile(input),
-      createMemory: (input) => agents.createMemory(input),
-      ensureDeletable: (agentId) => agents.ensureAgentDeletable(agentId),
-      deleteAgent: (agentId) => agents.deleteAgent(agentId),
-      sidebarChatIds: () => agents.sidebarChatIds(),
-    },
-    credentials,
-    drivers: [discordDriver({ ingress })],
-    downloadsRoot: join(userData, "messaging-downloads"),
-    ingress,
-    sidebar,
-  });
-  await runCauseEffect(messaging.start());
-  try {
-    return await use(threads, mailbox);
-  } finally {
-    await runCauseEffect(messaging.stop());
-    await runCauseEffect(agents.stop());
-    database.close();
-  }
-}
-
-function record(value: unknown): DynamicRecord {
-  assert.ok(isDynamicRecord(value), "The value is not an object.");
-  return value;
-}
+const services = () => ({ credentials, drivers: [discordDriver({ ingress })], ingress });
 
 const OWNER_TURN = { threadId: "thread-owner-e2e", turnId: "turn-owner-e2e" };
 
@@ -338,7 +222,7 @@ async function change(
   );
   return {
     success: response.success,
-    result: record(JSON.parse(response.contentItems[0]?.text ?? "{}")),
+    result: record(JSON.parse(response.contentItems[0]?.text ?? "{}"), "The tool result"),
     requests: hostRequests.slice(before.requests),
     writes: writes.slice(before.writes),
   };
@@ -351,7 +235,7 @@ function post(id: string): FakeChannel {
 }
 
 try {
-  await boot(async (threads) => {
+  await withMessaging({ userData, home }, services, async ({ threads }) => {
     const connection = threads.store.ensureConnection("discord", GUILD, "Help desk");
     threads.store.updateConnection(connection.connectionId, { enabled: true });
     await runCauseEffect(
@@ -359,7 +243,7 @@ try {
     );
   });
 
-  await boot(async (threads, mailbox) => {
+  await withMessaging({ userData, home }, services, async ({ threads, mailbox }) => {
     const connection = threads.store.connections()[0]?.connectionId ?? "";
     assert.ok(connection, "The Discord connection is missing.");
 
@@ -478,7 +362,7 @@ try {
       assert.equal(sent.success, false);
       assert.match(String(sent.result.error), /closed post can be open now/u);
       assert.equal(
-        sent.writes.filter((write) => record(write.body).archived === true).length,
+        sent.writes.filter((write) => record(write.body, "The change").archived === true).length,
         1,
         "The host retried the change after a part of it was applied.",
       );
@@ -611,20 +495,14 @@ try {
     let turns = 0;
     async function askedBy(authorId: string, linkId = link.linkId) {
       turns += 1;
-      const turnId = `turn-asked-${turns}`;
-      const receipt = await runCauseEffect(
-        mailbox.enqueue({
+      return startTurn(
+        {
           sender: { kind: "agent", agentId: "agent-orchestrator-e2e" },
-          recipientAgentIds: [AGENT],
           text: "Lock the post.",
           messagingReturn: { linkId, authorId, authorName: "Member", platformMessageId: `m${turns}` },
-        }),
+        },
+        `turn-asked-${turns}`,
       );
-      const delivery = receipt.deliveries[0];
-      assert.ok(delivery, "The request made no delivery.");
-      await runCauseEffect(mailbox.markStarting(delivery.id));
-      await runCauseEffect(mailbox.markRunning(delivery.id, turnId));
-      return { threadId: `thread-teammate-${turns}`, turnId };
     }
 
     await step("in a Discord chat, a member without Manage Threads cannot change a post", async () => {

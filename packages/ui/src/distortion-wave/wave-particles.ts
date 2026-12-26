@@ -123,13 +123,7 @@ function gatheringSpot(
   return out;
 }
 
-export function particleAt(
-  particle: Particle,
-  front: Front,
-  source: Rect,
-  style: WaveStyle,
-  out: Spot = { x: 0, y: 0, a: 0 },
-): Spot {
+export function particleAt(particle: Particle, front: Front, source: Rect, style: WaveStyle, out: Spot): Spot {
   const twinkle = 0.5 + 0.5 * Math.sin(front.time * particle.twinkleRate + particle.phase);
   const brightness = particle.brightness * (0.7 + 0.3 * twinkle);
   const spread = Math.min(Math.max(style.particleSpread, 0), 1);

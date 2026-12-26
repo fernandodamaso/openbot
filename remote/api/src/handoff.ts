@@ -52,6 +52,7 @@ const TRUST_FLUSH_MILLISECONDS = 250;
 const TRUST_BATCH_LIMIT = 5_000;
 const HANDOFF_BODY_BYTES_LIMIT = 64 * 1024 * 1024;
 const INGRESS_GONE_WAIT_MILLISECONDS = 5_000;
+const QUEUE_SEAL_WAIT_MILLISECONDS = 2_000;
 const DRAIN_EXIT_GRACE_MILLISECONDS = 10_000;
 const DISCORD_RELEASE_MILLISECONDS_LIMIT = 5_000;
 const ALONE_CLOSE_WAIT_MILLISECONDS = 2_000;
@@ -70,7 +71,6 @@ export type JoinResult =
 type PeerAnswer = Response | "refused" | "failed";
 
 export interface HandoffDependencies {
-  readonly healthPort: number;
   readonly mainPort: number;
   readonly peerPort: number | null;
   readonly token: string | null;
@@ -613,6 +613,7 @@ export class SignalHandoff {
     const waves = await this.#closeInWaves(groups, perWave, report);
     await this.#waitForSockets(Date.now() + INGRESS_GONE_WAIT_MILLISECONDS, (counts) => counts.ingress === 0);
     report.discordHandedOver = await this.#handOverDiscord();
+    await this.#waitForQueueSeals(Date.now() + QUEUE_SEAL_WAIT_MILLISECONDS);
     report.queueHandedOver += await this.#handOverQueue();
     return waves;
   }
@@ -652,6 +653,10 @@ export class SignalHandoff {
     const paused = Date.now() - startedAt;
     report.pausedMilliseconds += paused;
     console.log(`OpenBot Signal continues the drain after a pause of ${paused} ms.`);
+  }
+
+  async #waitForQueueSeals(deadline: number): Promise<void> {
+    while (Date.now() < deadline && this.#dependencies.signal.sealsQueuedDelivery) await wait(10);
   }
 
   async #waitForSockets(deadline: number, done: (counts: SignalSocketCounts) => boolean): Promise<void> {

@@ -13,6 +13,7 @@ export const messages = {
   "account.usage.refreshTitle": "רענון נתוני השימוש",
   "account.usage.poolOn": "המאגר פעיל",
   "account.usage.poolOff": "המאגר כבוי",
+  "account.usage.sameAccount": "אותו חשבון כמו {name}",
   "account.usage.session": "הפעלה",
   "account.usage.windowLeft": "נותר · {window}",
   "account.usage.resetsIn": "איפוס בעוד",

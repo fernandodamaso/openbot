@@ -19,7 +19,7 @@ import {
   sameAgentDockDisplayBounds,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, type Logger, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Deferred, Effect, Schema, Semaphore } from "effect";
 import type { BrowserWindow, Display, Rectangle, Screen } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
@@ -58,7 +58,6 @@ export interface AgentDockWindowControllerOptions {
   sendMessage: (action: AgentDockSendAction) => Effect.Effect<void, AgentDockFailed>;
   pointerForwarding?: PointerForwardingGate | null;
   topmost?: WindowsTopmostKeeper | null;
-  logger?: Logger;
 }
 
 interface DockWindow {
@@ -291,7 +290,7 @@ export class AgentDockWindowController {
   }
 
   #scheduleInputShape(entry: DockWindow): void {
-    if (this.#options.windowKind !== "x11" || entry.inputShapeTimer !== undefined) return;
+    if (entry.inputShapeTimer !== undefined) return;
     entry.inputShapeTimer = setTimeout(() => {
       entry.inputShapeTimer = undefined;
       if (!this.#windows.includes(entry)) return;
@@ -481,9 +480,7 @@ export class AgentDockWindowController {
           return Effect.forEach(opens, (display) =>
             this.#openWindow(display).pipe(
               Effect.catch((error) =>
-                Effect.sync(() =>
-                  (this.#options.logger ?? logger).error("Unable to load the agent dock:", toLogValue(error.cause)),
-                ),
+                Effect.sync(() => logger.error("Unable to load the agent dock:", toLogValue(error.cause))),
               ),
             ),
           );

@@ -133,14 +133,6 @@ export const messages = {
     many: "أكمل تسجيل الدخول في متصفحك. يتوقف OpenBot عن الانتظار بعد {count} دقيقة.",
     other: "أكمل تسجيل الدخول في متصفحك. يتوقف OpenBot عن الانتظار بعد {count} دقيقة.",
   },
-  "mcp.panel.signInWaitingOn": {
-    zero: "جارٍ فتح صفحة تسجيل الدخول على {host}.",
-    one: "جارٍ فتح صفحة تسجيل الدخول على {host}. يتوقف OpenBot عن الانتظار بعد دقيقة واحدة.",
-    two: "جارٍ فتح صفحة تسجيل الدخول على {host}. يتوقف OpenBot عن الانتظار بعد دقيقتين.",
-    few: "جارٍ فتح صفحة تسجيل الدخول على {host}. يتوقف OpenBot عن الانتظار بعد {count} دقائق.",
-    many: "جارٍ فتح صفحة تسجيل الدخول على {host}. يتوقف OpenBot عن الانتظار بعد {count} دقيقة.",
-    other: "جارٍ فتح صفحة تسجيل الدخول على {host}. يتوقف OpenBot عن الانتظار بعد {count} دقيقة.",
-  },
   "mcp.panel.addSignInApp": "إضافة تطبيق تسجيل الدخول",
   "mcp.panel.appTitle": "تطبيق تسجيل الدخول",
   "mcp.panel.appDescription":

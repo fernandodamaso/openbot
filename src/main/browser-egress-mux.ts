@@ -180,10 +180,6 @@ export class BrowserEgressMux {
     this.#options = options;
   }
 
-  get closed(): boolean {
-    return this.#closed;
-  }
-
   send(frame: BrowserEgressFrame): Promise<void> {
     const sent = this.#sending.then(() => {
       if (this.#closed) throw new BrowserEgressRefusedError("closed");

@@ -132,10 +132,6 @@ export function renameSkill(
   throw new Error(sourceText("error.skill.localNameTaken"));
 }
 
-export function normalizedFiles(bytes: Uint8Array): Record<string, Uint8Array> {
-  return readSkillArchive(bytes).files;
-}
-
 interface SkillArchive {
   names: string[];
   files: Record<string, Uint8Array>;
@@ -143,7 +139,7 @@ interface SkillArchive {
 }
 
 export function readSkillArchive(bytes: Uint8Array, isWanted: (name: string) => boolean = () => true): SkillArchive {
-  if (!bytes.byteLength || bytes.byteLength > MAX_BYTES) throw new Error(packageTooLargeText());
+  if (bytes.byteLength > MAX_BYTES) throw new Error(packageTooLargeText());
   const names = archiveFileNames(bytes);
   const raw = unzipSkill(bytes, ({ name: rawName }) => {
     const name = names.get(rawName);

@@ -208,7 +208,7 @@ export function validateCustomProvider(
     errors.displayName = t("customProvider.error.displayNameLength", { max: INPUT_LIMITS.agentName });
   }
 
-  errors.baseUrl = baseUrlError(draft.baseUrl.trim(), t);
+  errors.baseUrl = endpointUrlError(draft.baseUrl, t);
 
   const apiKey = draft.apiKey.trim();
   if (draft.apiKey.length > CUSTOM_PROVIDER_LIMITS.apiKey) {
@@ -281,11 +281,8 @@ function parseUrl(value: string): URL | null {
   }
 }
 
-export function endpointUrlError(url: string, t: AppTranslate = currentText().t): string | undefined {
-  return baseUrlError(url.trim(), t);
-}
-
-function baseUrlError(baseUrl: string, t: AppTranslate): string | undefined {
+export function endpointUrlError(url: string, t: AppTranslate): string | undefined {
+  const baseUrl = url.trim();
   if (!baseUrl) return t("customProvider.error.baseUrlRequired");
   if (baseUrl.length > CUSTOM_PROVIDER_LIMITS.baseUrl) {
     return t("customProvider.error.baseUrlLength", { max: CUSTOM_PROVIDER_LIMITS.baseUrl });

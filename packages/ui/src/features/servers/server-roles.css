@@ -249,6 +249,10 @@
   gap: var(--openbot-space-1);
 }
 
+.server-roles-agent .server-roles-row-level {
+  min-width: 140px;
+}
+
 @container server-roles-detail (max-width: 600px) {
   .server-roles-agent-text {
     flex-direction: column;
@@ -349,10 +353,6 @@
 
 .server-roles-level-source {
   color: var(--openbot-text-secondary);
-}
-
-.server-roles-agent .server-roles-row-level {
-  min-width: 140px;
 }
 
 .server-roles-member-trigger {

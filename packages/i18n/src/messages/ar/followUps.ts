@@ -154,6 +154,7 @@ export const messages = {
   "followUps.reservePause": "توقفت المراجعات مؤقتًا للحفاظ على احتياطي الخطة.",
   "followUps.reserveUnknown": "لا يعرض المزوّد الرصيد المتبقي. اضبط الاحتياطي على 0% للسماح بالمراجعات.",
   "followUps.modelPause": "اختر الوكيل والنموذج مجددًا لاستئناف المراجعات.",
+  "followUps.selectAgain": "اختر مجددًا",
   "followUps.reviewFailed": "تعذر على النموذج إكمال المراجعة.",
   "followUps.conflict": "تعارض في المواعيد",
   "followUps.conflictTiming": "يبدأ موعدك الساعة {meeting}. ستصل الساعة {arrival}.",

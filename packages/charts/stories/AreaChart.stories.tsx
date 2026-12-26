@@ -1,14 +1,12 @@
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { AreaChart } from "../src/AreaChart";
+import { TrendChart } from "../src/TrendChart";
 import { ChartFrame } from "./ChartFrame";
-import { dailyUsage, quarterlyMargin, weeklyRevenue } from "./sample-data";
+import { dailyUsage, quarterlyMargin, usd, weeklyRevenue } from "./sample-data";
 import { forecastFrom, tokenForecast, weeklyNet } from "./trend-data";
-
-const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
 const meta = {
   title: "Charts/Area",
-  component: AreaChart,
+  component: TrendChart,
   decorators: [(Story) => <ChartFrame>{<Story />}</ChartFrame>],
   argTypes: {
     data: { control: false },
@@ -16,6 +14,7 @@ const meta = {
     formatX: { control: false },
   },
   args: {
+    variant: "area",
     title: "Weekly revenue",
     data: weeklyRevenue,
     x: "week",
@@ -23,7 +22,7 @@ const meta = {
     series: [{ key: "revenue", label: "Revenue" }],
     formatValue: (value: number) => usd.format(value),
   },
-} satisfies Meta<typeof AreaChart>;
+} satisfies Meta<typeof TrendChart>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -60,20 +59,7 @@ export const NegativeValues: Story = {
 
 export const Tall: Story = { args: { height: 420 } };
 
-export const Brush: Story = {
-  args: {
-    title: "Tokens per day by provider",
-    data: dailyUsage,
-    x: "day",
-    xLabel: "Day",
-    series: [
-      { key: "claude", label: "Claude" },
-      { key: "codex", label: "Codex" },
-    ],
-    formatValue: (value: number) => value.toLocaleString("en-US"),
-    brush: true,
-  },
-};
+export const Brush: Story = { args: { ...MultipleSeries.args, brush: true } };
 
 export const Loading: Story = { args: { loading: true } };
 
@@ -85,7 +71,7 @@ export const ProfitLoss: Story = {
     xLabel: "Week",
     series: [{ key: "net", label: "Net credits" }],
     formatValue: (value: number) => `${value.toLocaleString("en-US")} credits`,
-    profitLoss: { positiveLabel: "Earned", negativeLabel: "Spent" },
+    profitLoss: true,
   },
 };
 

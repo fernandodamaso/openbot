@@ -48,8 +48,7 @@ const Auth = createSimpleContext({
     const [accountUsageState, setAccountUsageState] = createStore<{
       targetKey: string | null;
       data: AccountUsage | null;
-      refreshRevision: number;
-    }>({ targetKey: null, data: null, refreshRevision: 0 });
+    }>({ targetKey: null, data: null });
     let accountUsageRequestGeneration = 0;
     let accountUsageTarget: string | null = null;
     let accountUsageEventIds = new Set<string>();
@@ -187,7 +186,6 @@ const Auth = createSimpleContext({
     }
 
     const accountUsage = () => accountUsageState.data;
-    const accountUsageRefreshRevision = () => accountUsageState.refreshRevision;
     const accountUsageTargetKey = () => accountUsageState.targetKey;
 
     function selectAccountUsageTarget(targetKey: string | null): void {
@@ -203,7 +201,6 @@ const Auth = createSimpleContext({
       accountUsageRequestGeneration += 1;
       setAccountUsageState((state) => {
         state.data = null;
-        state.refreshRevision += 1;
       });
     }
 
@@ -290,7 +287,6 @@ const Auth = createSimpleContext({
       signedInAccount,
       visibleSignedInAccount,
       accountUsage,
-      accountUsageRefreshRevision,
       accountUsageTargetKey,
       selectAccountUsageTarget,
       invalidateAccountUsage,

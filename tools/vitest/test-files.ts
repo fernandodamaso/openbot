@@ -31,7 +31,6 @@ export const FULL_RUN_INPUTS = [
 
 export const EXCLUDED_TESTS = [
   "apps/auth-api/**",
-  "tests/visual/**",
   ".openbot-build/**",
   "**/.worktrees/**",
   "**/.claude/worktrees/**",

@@ -44,7 +44,6 @@ const REPLY_MS = 500;
 
 interface StoryDetectionOptions {
   hidden?: readonly string[] | undefined;
-  rescan?: boolean | undefined;
   onSaved?: ((value: DetectedProviderValue) => void) | undefined;
 }
 
@@ -123,7 +122,7 @@ export function createStoryDetection(initial: ProviderDetection, options: StoryD
     },
     hide: (provider) => setState((current) => ({ ...current, hidden: new Set([...current.hidden, provider.key]) })),
     showHidden: () => setState((current) => ({ ...current, hidden: new Set() })),
-    scan: options.rescan ? scan : undefined,
+    scan,
     discoverModels: (endpoint) =>
       reply(() => {
         const server = STORY_DETECTED_PROVIDERS.find(
@@ -142,5 +141,5 @@ export function createStoryDetection(initial: ProviderDetection, options: StoryD
       })),
   };
 
-  return { detection, api, scan };
+  return { detection, api };
 }

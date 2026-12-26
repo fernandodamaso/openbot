@@ -26,9 +26,15 @@ export const messages = {
   "routine.summary.weeklySentence": "{weekday} {time}",
   "routine.summary.monthly": "每个月的 {day} 日 {time}",
   "routine.summary.monthlySentence": "在每月 {day} 日的 {time}",
-  "routine.summary.intervalMinutes": "间隔 {amount} 分钟",
-  "routine.summary.intervalHours": "间隔 {amount} 小时",
-  "routine.summary.intervalDays": "间隔 {amount} 天",
+  "routine.summary.intervalMinutes": {
+    other: "间隔 {count} 分钟",
+  },
+  "routine.summary.intervalHours": {
+    other: "间隔 {count} 小时",
+  },
+  "routine.summary.intervalDays": {
+    other: "间隔 {count} 天",
+  },
   "routine.summary.advanced": "高级设置的计划",
   "routine.summary.cron": "Cron {expression}",
   "routine.draftSummary.once": "{date} {time}，仅一次",
@@ -159,7 +165,6 @@ export const messages = {
   "routine.card.timeZone": "{city}当地时间",
   "routine.card.saved": "保存成功",
   "routine.card.saveFailed": "计划保存失败。",
-  "routine.card.deleted": "此自动化任务已删除。",
   "routine.card.created": "已创建自动化任务",
   "routine.card.updated": "已更新自动化任务",
   "routine.card.open": "查看自动化任务 {name}",

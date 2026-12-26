@@ -2,9 +2,11 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import type { Logger } from "@openbot/logging";
 import type { Page } from "playwright-core";
 import { withoutElectronRuntimeFlags } from "../electron-spawn-env";
+import { signalGroup, waitForExit } from "./bench-launch";
 import { isSameWorktree, readDevStackRecords } from "./stack-registry";
 
 const API_READY_TIMEOUT_MS = 180_000;
@@ -15,8 +17,6 @@ export interface BenchAuthApi {
   url: string;
   stop: () => Promise<void>;
 }
-
-const wait = (milliseconds: number) => new Promise<void>((resolveWait) => setTimeout(resolveWait, milliseconds));
 
 async function isLive(port: number): Promise<boolean> {
   try {
@@ -37,23 +37,10 @@ function worktreeApiPort(projectRoot: string, supervisorPid?: number): number | 
   return null;
 }
 
-function stopStarted(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
-  return new Promise((resolveStop) => {
-    const timer = setTimeout(() => {
-      if (child.pid !== undefined) {
-        try {
-          process.kill(-child.pid, "SIGKILL");
-        } catch {}
-      }
-      resolveStop();
-    }, API_STOP_TIMEOUT_MS);
-    child.once("exit", () => {
-      clearTimeout(timer);
-      resolveStop();
-    });
-    child.kill("SIGTERM");
-  });
+async function stopStarted(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  child.kill("SIGTERM");
+  if (!(await waitForExit(child, API_STOP_TIMEOUT_MS))) signalGroup(child, "SIGKILL");
 }
 
 export async function ensureBenchAuthApi(

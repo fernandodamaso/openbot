@@ -41,6 +41,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "伺服器順序儲存失敗",
   "mobile.workspace.alert.serverOrderBody": "你之前的順序已保留。請重試。",
   "mobile.workspace.error.connectFailed": "無法連線到伺服器。",
-  "mobile.workspace.error.disconnectFailed": "伺服器未能正常斷開連線。",
   "mobile.workspace.error.queueEditRejected": "主機未接受此次編輯。",
 } as const satisfies PartialTranslation<typeof source>;

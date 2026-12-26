@@ -63,7 +63,6 @@ export const MuseUsage = Schema.Struct({
   turnId: text,
   cumulative: Schema.Struct({
     promptTokens: Schema.Number,
-    totalTokens: Schema.Number,
     outputTokens: Schema.Number,
     cacheReadTokens: Schema.optional(Schema.Number),
     cacheWriteTokens: Schema.optional(Schema.Number),

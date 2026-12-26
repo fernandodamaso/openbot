@@ -34,7 +34,6 @@ type SelectionSpeechNotice =
   | "downloading"
   | "model"
   | "runtime"
-  | "failed"
   | { keyOf: SpeechKeyProvider }
   | { message: string };
 

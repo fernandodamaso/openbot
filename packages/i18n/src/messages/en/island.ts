@@ -45,7 +45,6 @@ export const messages = defineMessages("island", {
   "island.takeover.title": "Browser step needs you",
   "island.takeover.detail": "Complete the sign-in, verification, or consent in the browser.",
   "island.approval.fallback": "Review the requested action before it runs.",
-  "island.approval.openOnDesktop": "Open this request in the desktop app to see all details before approval.",
   "island.approval.command": "Command",
   "island.approval.files": "Files",
   "island.approval.workspace": "Agent workspace",

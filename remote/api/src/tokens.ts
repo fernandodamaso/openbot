@@ -48,9 +48,7 @@ import { Effect, Result, Schema } from "effect";
 import {
   createLocalJWKSet,
   createRemoteJWKSet,
-  customFetch,
   decodeJwt,
-  type FetchImplementation,
   type JSONWebKeySet,
   type JWTVerifyGetKey,
   errors as joseErrors,
@@ -240,58 +238,45 @@ export class RemoteTokenService {
   constructor(
     config: Pick<
       RemoteApiConfig,
-      | "ticketJwks"
-      | "ticketJwksUrl"
-      | "sessionSecret"
-      | "turnSecret"
-      | "turnHosts"
-      | "turnPort"
-      | "turnTlsPort"
-      | "signalId"
+      "ticketJwks" | "ticketJwksUrl" | "sessionSecret" | "turnSecret" | "turnPort" | "turnTlsPort" | "signalId"
     >,
-    validateResumeClaims: (claims: RemoteTicketClaims) => Effect.Effect<boolean, RemoteTokenUnavailableError> = () =>
-      Effect.succeed(false),
+    validateResumeClaims: (claims: RemoteTicketClaims) => Effect.Effect<boolean, RemoteTokenUnavailableError>,
     options: {
-      fetch?: FetchImplementation;
-      turnHost?: (hostId: string) => string;
-      validateSlackRoute?: (hostId: string, teams: SlackRouteTeam[]) => Effect.Effect<string[], RemoteTokenError>;
-      validateTelegramRoute?: (
+      turnHost: (hostId: string) => string;
+      validateSlackRoute: (hostId: string, teams: SlackRouteTeam[]) => Effect.Effect<string[], RemoteTokenError>;
+      validateTelegramRoute: (
         hostId: string,
         chats: TelegramRouteChat[],
       ) => Effect.Effect<TelegramRouteChat[], RemoteTokenError>;
-      linkTelegramChat?: (
+      linkTelegramChat: (
         botId: string,
         chatId: string,
         code: string,
       ) => Effect.Effect<TelegramLinkAnswer, RemoteTokenError>;
-      validateDiscordRoute?: (hostId: string, guilds: DiscordRouteGuild[]) => Effect.Effect<string[], RemoteTokenError>;
-      validateWebhookRoute?: (hostId: string, routes: WebhookRoute[]) => Effect.Effect<string[], RemoteTokenError>;
-    } = {},
+      validateDiscordRoute: (hostId: string, guilds: DiscordRouteGuild[]) => Effect.Effect<string[], RemoteTokenError>;
+      validateWebhookRoute: (hostId: string, routes: WebhookRoute[]) => Effect.Effect<string[], RemoteTokenError>;
+    },
   ) {
     if (config.ticketJwks) {
       this.#remoteTicketKey = null;
       this.#ticketKey = createLocalJWKSet(parseJwks(config.ticketJwks));
     } else {
-      const remoteTicketKey = createRemoteJWKSet(
-        new URL(config.ticketJwksUrl ?? invalidJwksConfiguration()),
-        options.fetch ? { [customFetch]: options.fetch } : undefined,
-      );
+      const remoteTicketKey = createRemoteJWKSet(new URL(config.ticketJwksUrl ?? invalidJwksConfiguration()));
       this.#remoteTicketKey = remoteTicketKey;
       this.#ticketKey = remoteTicketKey;
     }
     this.#sessionSecret = new TextEncoder().encode(config.sessionSecret);
     this.#signalId = config.signalId;
     this.#turnSecret = config.turnSecret;
-    const localTurnHost = config.turnHosts[0] ?? "";
-    this.#turnHost = options.turnHost ?? (() => localTurnHost);
+    this.#turnHost = options.turnHost;
     this.#turnPort = config.turnPort;
     this.#turnTlsPort = config.turnTlsPort;
     this.#validateResumeClaims = validateResumeClaims;
-    this.#validateSlackRoute = options.validateSlackRoute ?? (() => Effect.succeed([]));
-    this.#validateTelegramRoute = options.validateTelegramRoute ?? (() => Effect.succeed([]));
-    this.#linkTelegramChat = options.linkTelegramChat ?? (() => Effect.succeed(null));
-    this.#validateDiscordRoute = options.validateDiscordRoute ?? (() => Effect.succeed([]));
-    this.#validateWebhookRoute = options.validateWebhookRoute ?? (() => Effect.succeed([]));
+    this.#validateSlackRoute = options.validateSlackRoute;
+    this.#validateTelegramRoute = options.validateTelegramRoute;
+    this.#linkTelegramChat = options.linkTelegramChat;
+    this.#validateDiscordRoute = options.validateDiscordRoute;
+    this.#validateWebhookRoute = options.validateWebhookRoute;
   }
 
   readonly initialize = Effect.fn("RemoteTokens.initialize")(() =>
@@ -606,13 +591,9 @@ export class RemoteTokenService {
       sessionId: claims.sessionId,
       authEpoch: claims.authEpoch,
     };
-    this.#storeTrustedResumeToken(claims.jti, token);
-    this.#trusted?.([claims.jti, token]);
-  }
-
-  #storeTrustedResumeToken(jti: string, token: TrustedResumeTokenEntry[1]): void {
     this.#pruneTrustedResumeTokensOnSchedule(Math.floor(Date.now() / 1_000));
-    this.#setTrustedResumeToken(jti, token);
+    this.#setTrustedResumeToken(claims.jti, token);
+    this.#trusted?.([claims.jti, token]);
   }
 
   #setTrustedResumeToken(jti: string, token: TrustedResumeTokenEntry[1]): void {
@@ -649,10 +630,6 @@ export class RemoteTokenService {
       imported += 1;
     }
     return imported;
-  }
-
-  forgetTrustedResumeTokens(): void {
-    this.#trustedResumeTokens.clear();
   }
 
   onTrustedResumeToken(listener: ((entry: TrustedResumeTokenEntry) => void) | null): void {

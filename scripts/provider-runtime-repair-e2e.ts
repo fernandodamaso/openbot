@@ -1,15 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { ProviderRuntimeSnapshot } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import lockValue from "../native-runtime.lock.json";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { ProviderRuntimeManager } from "../src/main/provider-runtime-manager";
-import { parseAgentRuntimeLock } from "./agent-runtime-lock";
+import { fakeCodexRelease, nextRuntimeStatus, sha256 } from "./provider-fakes/managed-runtime";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-runtime-repair-e2e");
 const WAIT_MS = 30_000;
@@ -46,21 +44,7 @@ interface Report {
 
 const report: Report = { passed: false };
 
-const packageRoot = join(root, "package");
-mkdirSync(join(packageRoot, "bin"), { recursive: true });
-mkdirSync(join(packageRoot, "codex-path"), { recursive: true });
-writeFileSync(join(packageRoot, "codex-package.json"), JSON.stringify({ version: VERSION }));
-writeFileSync(join(packageRoot, "bin", "codex"), `#!/bin/sh\necho "codex-cli ${VERSION}"\n`);
-await chmod(join(packageRoot, "bin", "codex"), 0o755);
-writeFileSync(join(packageRoot, "bin", HOST), "host");
-writeFileSync(join(packageRoot, "codex-path", "rg"), "rg");
-const archivePath = join(root, "codex.tar.gz");
-execFileSync("tar", ["-czf", archivePath, "-C", packageRoot, "bin", "codex-path", "codex-package.json"]);
-const archive = readFileSync(archivePath);
-const license = Buffer.from("Apache License 2.0 (test copy)\n");
-const sha256 = (value: Buffer) => createHash("sha256").update(value).digest("hex");
-
-const pinned = parseAgentRuntimeLock(lockValue);
+const { archive, license, pinned, lock: codexLock } = fakeCodexRelease(root, VERSION);
 const CLAUDE_SDK_VERSION = "9.0.0";
 const claudeArtifact = pinned.claude.artifacts["linux-x64"];
 const claudeRoot = join(root, "claude-package", "package");
@@ -78,22 +62,7 @@ const claudeArchivePath = join(root, "claude.tgz");
 execFileSync("tar", ["-czf", claudeArchivePath, "-C", dirname(claudeRoot), "package"]);
 const claudeArchive = readFileSync(claudeArchivePath);
 const lock = {
-  ...pinned,
-  codex: {
-    ...pinned.codex,
-    version: VERSION,
-    tag: `rust-v${VERSION}`,
-    licenseSha256: sha256(license),
-    artifacts: {
-      ...pinned.codex.artifacts,
-      "linux-x64": {
-        ...pinned.codex.artifacts["linux-x64"],
-        assetSha256: sha256(archive),
-        downloadBytes: archive.length,
-        installedBytes: 1_000_000,
-      },
-    },
-  },
+  ...codexLock,
   claude: {
     ...pinned.claude,
     version: VERSION,
@@ -174,16 +143,12 @@ function claudeStep(): ClaudeStep {
 }
 
 function waitForRepair(provider: "codex" | "claude", requests: () => number): Promise<ProviderRuntimeSnapshot> {
-  return new Promise((resolveWait, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Timed out waiting for the ${provider} repair.`)), WAIT_MS);
-    const listener = (snapshot: ProviderRuntimeSnapshot) => {
-      if (snapshot.providers[provider].phase !== "ready" || requests() < 2) return;
-      clearTimeout(timer);
-      manager.off("status", listener);
-      resolveWait(snapshot);
-    };
-    manager.on("status", listener);
-  });
+  return nextRuntimeStatus(
+    manager,
+    `the ${provider} repair`,
+    (snapshot) => snapshot.providers[provider].phase === "ready" && requests() >= 2,
+    WAIT_MS,
+  );
 }
 
 try {

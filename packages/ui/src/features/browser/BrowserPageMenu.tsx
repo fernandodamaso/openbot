@@ -70,7 +70,7 @@ export function BrowserPageMenu(props: { view: BrowserFullViewProps; narrow: boo
               {t("browser.pip.open")}
             </DropdownMenu.Item>
           </Show>
-          <Show when={props.view.canOpenWindow === true && props.view.onOpenWindow}>
+          <Show when={props.view.onOpenWindow}>
             {(openWindow) => (
               <DropdownMenu.Item disabled={!tab()} onSelect={openWindow()}>
                 {t("browser.window.open")}

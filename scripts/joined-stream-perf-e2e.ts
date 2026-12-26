@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
-import { translateFor } from "@openbot/i18n";
 import { createOpenBotLogger } from "@openbot/logging";
 import { chromium, type Page } from "playwright-core";
 import { argument, WAIT_MS } from "./channel-e2e-support";
@@ -16,19 +15,18 @@ import {
   readDevInstanceRecords,
 } from "./dev-automation/instance-registry";
 import { startRenderRecording } from "./dev-automation/render-metrics";
+import { poll, signInDevHost } from "./remote-perf-support";
 
 const NAME = "joined-stream-perf";
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build", NAME);
 const FAKE_CODEX_DIRECTORY = join(OUT, "fake-codex");
 const FAKE_LOG = join(FAKE_CODEX_DIRECTORY, "codex.jsonl");
-const DEV_HOST_EMAIL = "openbot-dev-host@example.com";
 const SELECTED_SERVER_PREFIX = "openbot.web.selected-server:";
 const CONVERSATION = ".conversation-scroll";
 const CODEX_MODEL = "gpt-5.5";
 const PROMPT = "Reply with a long answer. Do not use tools.";
 const POLL_MS = 250;
-const english = translateFor("en");
 const logger = createOpenBotLogger(NAME);
 
 const prepare = process.argv.includes("--prepare");
@@ -67,19 +65,7 @@ interface SurfaceResult {
   reply: Reply | null;
 }
 
-const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const json = (value: unknown) => JSON.stringify(value);
-const delay = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
-
-async function poll<T>(what: string, read: () => Promise<T | null> | T | null): Promise<T> {
-  const deadline = Date.now() + WAIT_MS;
-  for (;;) {
-    const value = await read();
-    if (value !== null) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out: ${what}.`);
-    await delay(POLL_MS);
-  }
-}
 
 function fakeTurns(): FakeTurn[] {
   const text = existsSync(FAKE_LOG) ? readFileSync(FAKE_LOG, "utf8") : "";
@@ -161,21 +147,7 @@ async function joinedServerId(testClient: Page): Promise<string> {
 }
 
 async function signIn(page: Page): Promise<void> {
-  await page.goto(`${api}/app`);
-  await page.getByRole("textbox", { name: english("account.login.email"), exact: true }).fill(DEV_HOST_EMAIL);
-  const send = page.getByRole("button", { name: english("account.login.sendCode"), exact: true });
-  const prefix = english("account.login.developmentCode", { code: "" });
-  const notice = page.getByText(new RegExp(`^${literal(prefix)}`));
-  const deadline = Date.now() + WAIT_MS;
-  await send.click();
-  while (!(await notice.isVisible()) && Date.now() < deadline) {
-    await notice.waitFor({ timeout: 5_000 }).catch(() => undefined);
-    if (!(await notice.isVisible()) && (await send.isVisible()) && (await send.isEnabled())) await send.click();
-  }
-  await notice.waitFor({ timeout: 1_000 });
-  const code = (await notice.innerText()).slice(prefix.length).replaceAll("-", "").trim();
-  assert.ok(code.length > 0, "The account service showed no development code.");
-  await page.keyboard.type(code);
+  await signInDevHost(page, api, OUT);
   if (!webHostId) return;
   await page.waitForFunction(
     (keyPrefix) => Object.keys(localStorage).some((key) => key.startsWith(keyPrefix)),

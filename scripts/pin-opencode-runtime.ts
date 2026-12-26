@@ -3,10 +3,10 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import type { RuntimeTarget } from "../src/main/provider-runtime-descriptors";
 import { type AgentRuntimeLock, loadAgentRuntimeLock } from "./agent-runtime-lock";
 import { sha256, sha256File } from "./remote-desktop-runtime-release";
-
-export type OpencodeRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
+import { noteUnassertedTargets } from "./unasserted-runtime-targets";
 
 const TARGETS = {
   "darwin-arm64": { package: "@opencode/cli-darwin-arm64", executable: "opencode", platformDirectory: "mac" },
@@ -14,15 +14,7 @@ const TARGETS = {
   "linux-x64": { package: "@opencode/cli-linux-x64", executable: "opencode", platformDirectory: "linux" },
   "linux-arm64": { package: "@opencode/cli-linux-arm64", executable: "opencode", platformDirectory: "linux" },
   "win32-x64": { package: "@opencode/cli-windows-x64", executable: "opencode.exe", platformDirectory: "win" },
-} as const satisfies Record<OpencodeRuntimeTarget, { package: string; executable: string; platformDirectory: string }>;
-
-const TARGET_IDS: readonly OpencodeRuntimeTarget[] = [
-  "darwin-arm64",
-  "darwin-x64",
-  "linux-x64",
-  "linux-arm64",
-  "win32-x64",
-];
+} as const satisfies Record<RuntimeTarget, { package: string; executable: string; platformDirectory: string }>;
 
 const REGISTRY = "https://registry.npmjs.org";
 const CLI_PACKAGE = "@opencode/cli";
@@ -52,7 +44,7 @@ export interface OpencodeRuntimePin {
   license: "MIT";
   licensePackage: { name: typeof LICENSE_PACKAGE; version: string };
   licenseSha256: string;
-  artifacts: Record<OpencodeRuntimeTarget, OpencodeArtifactPin>;
+  artifacts: Record<RuntimeTarget, OpencodeArtifactPin>;
 }
 
 interface OpencodeArtifactPin {
@@ -66,25 +58,15 @@ interface OpencodeArtifactPin {
   platformDirectory: string;
 }
 
-export async function pinOpencodeRuntime(
-  input: {
-    version?: string | undefined;
-    licenseVersion?: string | undefined;
-    fetchImpl?: typeof fetch;
-    runBinary?: boolean;
-  } = {},
+async function pinOpencodeRuntime(
+  requestedVersion = "latest",
+  requestedLicenseVersion?: string,
 ): Promise<OpencodeRuntimePin> {
-  const fetchImpl = input.fetchImpl ?? fetch;
-  const umbrella = await fetchParsed(
-    fetchImpl,
-    `${REGISTRY}/${CLI_PACKAGE}/${input.version ?? "latest"}`,
-    umbrellaSchema,
-  );
+  const umbrella = await fetchParsed(`${REGISTRY}/${CLI_PACKAGE}/${requestedVersion}`, umbrellaSchema);
   const version = umbrella.version;
 
-  const pinTarget = (target: OpencodeRuntimeTarget) =>
-    pinArtifact(fetchImpl, target, version, umbrella.optionalDependencies, input.runBinary);
-  const artifacts: Record<OpencodeRuntimeTarget, OpencodeArtifactPin> = {
+  const pinTarget = (target: RuntimeTarget) => pinArtifact(target, version, umbrella.optionalDependencies);
+  const artifacts: Record<RuntimeTarget, OpencodeArtifactPin> = {
     "darwin-arm64": await pinTarget("darwin-arm64"),
     "darwin-x64": await pinTarget("darwin-x64"),
     "linux-x64": await pinTarget("linux-x64"),
@@ -93,9 +75,9 @@ export async function pinOpencodeRuntime(
   };
 
   const licenseVersion =
-    input.licenseVersion ??
-    (await fetchParsed(fetchImpl, `${REGISTRY}/${LICENSE_PACKAGE}/latest`, packageManifestSchema)).version;
-  const license = await packageLicense(fetchImpl, licenseVersion);
+    requestedLicenseVersion ??
+    (await fetchParsed(`${REGISTRY}/${LICENSE_PACKAGE}/latest`, packageManifestSchema)).version;
+  const license = await packageLicense(licenseVersion);
   return {
     registry: REGISTRY,
     repository: REPOSITORY,
@@ -108,17 +90,15 @@ export async function pinOpencodeRuntime(
 }
 
 async function pinArtifact(
-  fetchImpl: typeof fetch,
-  target: OpencodeRuntimeTarget,
+  target: RuntimeTarget,
   version: string,
   optionalDependencies: Record<string, string>,
-  runBinary = true,
 ): Promise<OpencodeArtifactPin> {
   const descriptor = TARGETS[target];
   if (optionalDependencies[descriptor.package] !== version) {
     throw new Error(`${CLI_PACKAGE} ${version} does not list ${descriptor.package} at the same version.`);
   }
-  const platform = await fetchParsed(fetchImpl, `${REGISTRY}/${descriptor.package}/${version}`, platformSchema);
+  const platform = await fetchParsed(`${REGISTRY}/${descriptor.package}/${version}`, platformSchema);
   if (platform.name !== descriptor.package || platform.version !== version) {
     throw new Error(`The registry served the wrong package for ${target}.`);
   }
@@ -127,7 +107,7 @@ async function pinArtifact(
     throw new Error(`Unexpected tarball URL for ${target}: ${platform.dist.tarball}`);
   }
 
-  const archiveBytes = await fetchBytes(fetchImpl, platform.dist.tarball);
+  const archiveBytes = await fetchBytes(platform.dist.tarball);
   const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-opencode-pin-"));
   try {
     const archive = join(temporaryRoot, asset);
@@ -142,7 +122,7 @@ async function pinArtifact(
       throw new Error(`The ${target} package manifest does not match the registry metadata.`);
     }
     const binary = join(packageRoot, "bin", descriptor.executable);
-    if (runBinary && target === `${process.platform}-${process.arch}`) {
+    if (target === `${process.platform}-${process.arch}`) {
       await chmod(binary, 0o755);
       const printed = execFileSync(binary, ["--version"], { encoding: "utf8", windowsHide: true }).trim();
       if (printed.replace(/^(?:opencode\s+)?v?/iu, "") !== version) {
@@ -164,9 +144,9 @@ async function pinArtifact(
   }
 }
 
-async function packageLicense(fetchImpl: typeof fetch, version: string): Promise<Buffer> {
+async function packageLicense(version: string): Promise<Buffer> {
   const asset = `${LICENSE_PACKAGE}-${version}.tgz`;
-  const archiveBytes = await fetchBytes(fetchImpl, `${REGISTRY}/${LICENSE_PACKAGE}/-/${asset}`);
+  const archiveBytes = await fetchBytes(`${REGISTRY}/${LICENSE_PACKAGE}/-/${asset}`);
   const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-opencode-pin-"));
   try {
     const archive = join(temporaryRoot, asset);
@@ -207,16 +187,12 @@ export function validateOpencodeArchive(archive: string, executable: string): st
   return names;
 }
 
-async function fetchParsed<Schema extends z.ZodType>(
-  fetchImpl: typeof fetch,
-  url: string,
-  schema: Schema,
-): Promise<z.output<Schema>> {
-  return schema.parse(JSON.parse(Buffer.from(await fetchBytes(fetchImpl, url)).toString("utf8")));
+async function fetchParsed<Schema extends z.ZodType>(url: string, schema: Schema): Promise<z.output<Schema>> {
+  return schema.parse(JSON.parse(Buffer.from(await fetchBytes(url)).toString("utf8")));
 }
 
-async function fetchBytes(fetchImpl: typeof fetch, url: string): Promise<Buffer> {
-  const response = await fetchImpl(url, {
+async function fetchBytes(url: string): Promise<Buffer> {
+  const response = await fetch(url, {
     headers: { "User-Agent": "OpenBot-runtime-pin" },
     redirect: "follow",
   });
@@ -229,14 +205,10 @@ export function isPinnedAlready(pin: OpencodeRuntimePin, lock: AgentRuntimeLock)
 }
 
 if (import.meta.main) {
-  const pin = await pinOpencodeRuntime({ version: process.argv[2], licenseVersion: process.argv[3] });
+  const pin = await pinOpencodeRuntime(process.argv[2], process.argv[3]);
   const lock = await loadAgentRuntimeLock().catch(() => null);
   process.stdout.write(`${JSON.stringify({ opencode: pin }, null, 2)}\n`);
-  for (const target of TARGET_IDS) {
-    if (target !== `${process.platform}-${process.arch}`) {
-      process.stdout.write(`This host cannot run the ${target} binary, so its version is not asserted.\n`);
-    }
-  }
+  noteUnassertedTargets();
   if (lock && isPinnedAlready(pin, lock)) {
     process.stdout.write(`native-runtime.lock.json already pins OpenCode ${pin.version}.\n`);
   } else {

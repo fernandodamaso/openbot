@@ -1,4 +1,4 @@
-import { liveRetryAfterMs } from "@openbot/team-client/account-live";
+import { accountRetryAfterMs } from "@openbot/team-client/account-retry-after";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import WebSocket from "ws";
 
@@ -34,7 +34,7 @@ export function openLiveWebSocket(
   socket.on("unexpected-response", (_request, response) => {
     response.resume();
     const status = response.statusCode;
-    failed(proxyRefused ? undefined : status, liveRetryAfterMs(status, response.headers["retry-after"]));
+    failed(proxyRefused ? undefined : status, accountRetryAfterMs(status, response.headers["retry-after"]));
   });
   return {
     socket,

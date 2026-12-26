@@ -12,8 +12,7 @@ import { stopSpokenReply } from "./speech-replies";
 const TOAST_ID = "selection-speech";
 
 export function SelectionSpeechHost(props: { onOpenSettings: () => void }) {
-  const port = speechPort()?.selectionSpeech;
-  if (!port) return null;
+  const port = speechPort().selectionSpeech;
   const platform = usePlatform();
   const { t } = useText();
   let generation = 0;

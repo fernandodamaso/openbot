@@ -6,11 +6,11 @@ import { translateFor } from "@openbot/i18n";
 import { isPrivateNetworkAddress } from "@openbot/team-client/ice-diagnostics";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { argument, connectChannelE2e, WAIT_MS, waitFor, writeReport } from "./channel-e2e-support";
+import { literal, signInDevHost } from "./remote-perf-support";
 
 const NAME = "remote-network-route-e2e";
 const OUT = resolve(import.meta.dirname, `../.openbot-build/${NAME}`);
 const UI_WAIT_MS = 30_000;
-const DEV_HOST_EMAIL = "openbot-dev-host@example.com";
 const english = translateFor("en");
 const api = (argument("api") ?? "http://localhost:3100").replace(/\/$/, "");
 const browserExecutable = argument("browser-executable");
@@ -46,7 +46,6 @@ desktop.on("pageerror", (error) => report.pageErrors.desktop.push(error.stack ??
 let browser: Browser | null = null;
 let web: Page | null = null;
 
-const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const routes = desktop.getByRole("radiogroup", { name: english("settings.mobileConnect.route.title") });
 const routeNames = {
   openbot: new RegExp(`^${literal(english("settings.mobileConnect.route.openbot.title"))}`),
@@ -89,18 +88,6 @@ async function selectRoute(route: RemoteNetworkRoute): Promise<void> {
     UI_WAIT_MS,
   );
   assert.ok(await radio.isChecked(), `The ${route} radio is not checked.`);
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(`${api}/app`);
-  await page.getByRole("textbox", { name: english("account.login.email"), exact: true }).fill(DEV_HOST_EMAIL);
-  await page.getByRole("button", { name: english("account.login.sendCode"), exact: true }).click();
-  const prefix = english("account.login.developmentCode", { code: "" });
-  const notice = page.getByText(new RegExp(`^${literal(prefix)}`));
-  await notice.waitFor({ timeout: UI_WAIT_MS });
-  const code = (await notice.innerText()).slice(prefix.length).replaceAll("-", "").trim();
-  assert.ok(code.length > 0, "The account service showed no development code.");
-  await page.keyboard.type(code);
 }
 
 async function connectedPeer(page: Page, fromIndex: number): Promise<PeerState> {
@@ -157,7 +144,7 @@ try {
   });
   web = await context.newPage();
   web.on("pageerror", (error) => report.pageErrors.web.push(error.stack ?? error.message));
-  await signIn(web);
+  await signInDevHost(web, api, OUT);
   report.openbot = await connectedPeer(web, 0);
 
   await selectRoute("private");

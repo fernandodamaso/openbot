@@ -15,6 +15,7 @@ export interface AgentTaskStepEvent {
   detail: string;
   running?: boolean;
   error?: string;
+  callId?: string;
 }
 
 export function isAgentTaskStepEvent(value: unknown): value is AgentTaskStepEvent {
@@ -30,14 +31,15 @@ export function isAgentTaskStepEvent(value: unknown): value is AgentTaskStepEven
     value.step >= 0 &&
     isBoundedString(value.detail, INPUT_LIMITS.agentTaskProgress) &&
     (value.running === undefined || typeof value.running === "boolean") &&
-    (value.error === undefined || isBoundedString(value.error, CONVERSATION_TRACE_TEXT_LIMIT))
+    (value.error === undefined || isBoundedString(value.error, CONVERSATION_TRACE_TEXT_LIMIT)) &&
+    (value.callId === undefined || isIdentifier(value.callId))
   );
 }
 
 export function agentTaskStepEvent(value: unknown): AgentTaskStepEvent | null {
   if (!isDynamicRecord(value) || value.type !== "agent-task-step") return null;
   if (!isAgentTaskStepEvent(value)) throw new Error("Invalid agent task step.");
-  const { type, taskId, agentId, threadId, turnId, step, detail, running, error } = value;
+  const { type, taskId, agentId, threadId, turnId, step, detail, running, error, callId } = value;
   return {
     type,
     taskId,
@@ -48,5 +50,6 @@ export function agentTaskStepEvent(value: unknown): AgentTaskStepEvent | null {
     detail,
     ...(running ? { running } : {}),
     ...(error ? { error } : {}),
+    ...(callId ? { callId } : {}),
   };
 }

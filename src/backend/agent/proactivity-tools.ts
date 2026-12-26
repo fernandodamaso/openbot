@@ -44,6 +44,11 @@ export function runProactivityTool(
       ...(view.primary
         ? {}
         : { next: "Only the primary agent gets the items of all agents. The user chooses it in Proactivity." }),
+      ...(view.full
+        ? {
+            full: "The list is full, so Proactivity cannot save new items. Tell the user and ask which items to close.",
+          }
+        : {}),
       timezone: view.timezone,
       items: view.items.map((item) => ({
         id: item.id,

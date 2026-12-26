@@ -1,20 +1,15 @@
-import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { Schema } from "effect";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
+import { probeCaller, startProbeWorker } from "./probe-stack.ts";
+import { localRateLimiters } from "./scale-step-stack.ts";
 import type { ReadCutsProbeRequest, ReadCutsProbeResult } from "./session-read-cuts-worker";
+import { quote, ticketKeys, tokenHash } from "./test-keys.ts";
 
-const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const PROBE_WORKER = join(APP, "scripts", "session-read-cuts-worker.ts");
 const FILE_ROUTE_SHIM = join(APP, "scripts", "file-route-shim.ts");
-const MIGRATIONS = join(APP, "migrations");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const OUT = join(ROOT, ".openbot-build", "session-read-cuts");
 const FAR_FUTURE = 4_102_444_800_000;
 const REVOKE_LIMIT_MS = 60_000;
@@ -24,22 +19,6 @@ const CONCURRENT_READS = 6;
 const HOST_ID = "host-read-cuts";
 const SIGNAL_URL = "wss://signal.session-read-cuts.test";
 const CLIENT_PUBLIC_KEY = "client-public-key-0123456789";
-const TICKET_KEY_ID = "ticket-read-cuts-1";
-const RATE_LIMITERS = [
-  "MARKETPLACE_INGRESS_RATE_LIMITER",
-  "MARKETPLACE_MUTATION_RATE_LIMITER",
-  "MARKETPLACE_UPLOAD_RATE_LIMITER",
-  "SITE_REPORT_RATE_LIMITER",
-  "GITHUB_TOKEN_RATE_LIMITER",
-  "LIVE_ACTIVITY_RATE_LIMITER",
-  "FEEDBACK_RATE_LIMITER",
-  "WATCH_TICKET_RATE_LIMITER",
-  "NEAR_RELAY_RATE_LIMITER",
-  "NEAR_CREATE_RATE_LIMITER",
-  "AUTH_IP_RATE_LIMITER",
-  "AUTH_TICKET_IP_RATE_LIMITER",
-  "CONTACT_IP_RATE_LIMITER",
-];
 const USERS = ["alice", "bob", "carol", "dave", "erin", "frank"] as const;
 const SESSIONS = USERS.flatMap((userId) =>
   ["warm", "1", "2"].map((suffix) => ({ id: `auth-${userId}-${suffix}`, userId })),
@@ -64,14 +43,6 @@ function check(name: string, passed: boolean, detail?: unknown) {
 
 const sessionToken = (sessionId: string) => `read-cuts-session-token-${sessionId}-0123456789`;
 
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
-function quote(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
-}
-
 function seedSql(): string {
   const now = Date.now();
   return [
@@ -89,87 +60,42 @@ function seedSql(): string {
   ].join("\n");
 }
 
-async function ticketVars() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: TICKET_KEY_ID }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: TICKET_KEY_ID }] }),
-    REMOTE_TICKET_KEY_ID: TICKET_KEY_ID,
-  };
-}
-
-async function startWorker(): Promise<Unstable_DevWorker> {
-  const work = join(OUT, "worker");
-  await rm(work, { recursive: true, force: true });
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: "session-read-cuts-e2e",
-      main: PROBE_WORKER,
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
-      alias: { "@tanstack/solid-router": FILE_ROUTE_SHIM },
-      define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
-      d1_databases: [
-        {
-          binding: "DB",
-          database_name: "openbot-auth",
-          database_id: "session-read-cuts-e2e",
-          migrations_dir: MIGRATIONS,
-        },
+const worker = await startProbeWorker({
+  work: join(OUT, "worker"),
+  name: "session-read-cuts-e2e",
+  main: PROBE_WORKER,
+  seeds: { "openbot-auth": seedSql() },
+  config: {
+    alias: { "@tanstack/solid-router": FILE_ROUTE_SHIM },
+    durable_objects: {
+      bindings: [
+        { name: "ACCOUNT_LIVE", class_name: "CountedAccountLive" },
+        { name: "HOST_STATE", class_name: "HostState" },
       ],
-      durable_objects: {
-        bindings: [
-          { name: "ACCOUNT_LIVE", class_name: "CountedAccountLive" },
-          { name: "HOST_STATE", class_name: "HostState" },
-        ],
-      },
-      migrations: [{ tag: "session-read-cuts-v1", new_sqlite_classes: ["CountedAccountLive", "HostState"] }],
-      r2_buckets: ["AVATARS", "SKILLS", "SITES"].map((binding) => ({
-        binding,
-        bucket_name: `session-read-cuts-e2e-${binding.toLowerCase()}`,
-      })),
-      ratelimits: RATE_LIMITERS.map((binding, index) => ({
-        name: binding,
-        namespace_id: String(9_600 + index),
-        simple: { limit: 100_000, period: 60 },
-      })),
-      vars: {
-        SESSION_TRUTH_MODE: "read",
-        SESSION_TRUTH_SOURCE: "object",
-        HOST_STATE_MODE: "read",
-        HOST_TRUTH_MODE: "read",
-        HOST_TRUTH_SOURCE: "object",
-        TICKET_TRUTH_MODE: "read",
-        TOKEN_OWNER_READS: "on",
-        TRUTH_ADD_BACK_CUTS: "start,owner",
-        SESSION_START_TICKET: "off",
-        REMOTE_SIGNAL_URL: SIGNAL_URL,
-        ...(await ticketVars()),
-        SITE_REPORT_HASH_SECRET: "session-read-cuts-e2e-secret-not-for-production",
-        AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
-      },
-    }),
-  );
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
-  const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth" });
-  const seed = join(work, "seed.sql");
-  await writeFile(seed, seedSql());
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  return unstable_dev(PROBE_WORKER, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
-  });
-}
+    },
+    migrations: [{ tag: "session-read-cuts-v1", new_sqlite_classes: ["CountedAccountLive", "HostState"] }],
+    r2_buckets: ["AVATARS", "SKILLS", "SITES"].map((binding) => ({
+      binding,
+      bucket_name: `session-read-cuts-e2e-${binding.toLowerCase()}`,
+    })),
+    ratelimits: await localRateLimiters(9_600),
+    vars: {
+      SESSION_TRUTH_MODE: "read",
+      SESSION_TRUTH_SOURCE: "object",
+      HOST_STATE_MODE: "read",
+      HOST_TRUTH_MODE: "read",
+      HOST_TRUTH_SOURCE: "object",
+      TICKET_TRUTH_MODE: "read",
+      TOKEN_OWNER_READS: "on",
+      TRUTH_ADD_BACK_CUTS: "start,owner",
+      SESSION_START_TICKET: "off",
+      REMOTE_SIGNAL_URL: SIGNAL_URL,
+      ...(await ticketKeys("ticket-read-cuts-1")),
+      SITE_REPORT_HASH_SECRET: "session-read-cuts-e2e-secret-not-for-production",
+      AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
+    },
+  },
+});
 
 async function waitFor(probe: () => Promise<boolean>, limitMs: number): Promise<number | null> {
   const started = Date.now();
@@ -180,22 +106,12 @@ async function waitFor(probe: () => Promise<boolean>, limitMs: number): Promise<
   return null;
 }
 
-const worker = await startWorker();
 const origin = `http://${worker.address}:${worker.port}`;
 
-async function probe(request: ReadCutsProbeRequest): Promise<ReadCutsProbeResult> {
-  const response = await worker.fetch(`${origin}/__probe`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(request),
-  });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`Probe failed with ${response.status}: ${text.slice(0, 2_000)}`);
-  return JSON.parse(text);
-}
+const probe = probeCaller<ReadCutsProbeRequest, ReadCutsProbeResult>(worker, "/__probe");
 
 async function reads(userId: string): Promise<number> {
-  return (await probe({ op: "reads", userIds: [userId] })).reads ?? -1;
+  return (await probe({ op: "reads", userId })).reads ?? -1;
 }
 
 async function status(path: string, credential: string, init: { method?: string; body?: unknown } = {}) {
@@ -407,7 +323,6 @@ try {
   await worker.stop();
 }
 
-await mkdir(OUT, { recursive: true });
 const passed = steps.every((step) => step.passed);
 const report = {
   passed,

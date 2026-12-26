@@ -7,14 +7,10 @@ import type { Page } from "playwright-core";
 import { developmentUserDataName, readDevelopmentInstanceId } from "../src/main/development-profile";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
-
-export function checkArgument(key: string) {
-  const marker = `--${key}=`;
-  return process.argv.find((arg) => arg.startsWith(marker))?.slice(marker.length);
-}
+import { argument } from "./script-arguments";
 
 function appForCheck(command: string) {
-  const requested = checkArgument("instance");
+  const requested = argument("instance");
   const target = readDevelopmentInstanceId(requested);
   assertMutationAllowed({
     command,
@@ -38,9 +34,8 @@ export async function checkWorktreeApp<T extends object>(
   command: string,
   report: T,
   run: (page: Page, directory: string) => Promise<void>,
-  phase?: "before" | "after",
 ) {
-  const directory = join(import.meta.dirname, "..", ".openbot-build", command, phase ?? "");
+  const directory = join(import.meta.dirname, "..", ".openbot-build", command);
   await mkdir(directory, { recursive: true });
   const errors: string[] = [];
   let instance: ReturnType<typeof appForCheck> | null = null;
@@ -61,7 +56,7 @@ export async function checkWorktreeApp<T extends object>(
     throw error;
   } finally {
     const path = join(directory, "report.json");
-    const result = { ...report, phase, instance, errors, passed: errors.length === 0 };
+    const result = { ...report, instance, errors, passed: errors.length === 0 };
     await writeFile(path, JSON.stringify(result, null, 2));
     process.stdout.write(`${result.passed ? "PASS" : "FAIL"} ${path}\n`);
   }

@@ -73,7 +73,7 @@ export interface DynamicIslandMessageSource {
 
 export function selectDynamicIslandPresentation(
   presentations: readonly DynamicIslandPresentation[],
-  attentionCount = presentations.reduce((total, presentation) => total + presentationAttentionCount(presentation), 0),
+  attentionCount: number,
 ): DynamicIslandPresentation {
   const selected = presentations.reduce<DynamicIslandPresentation | undefined>(
     (current, presentation) =>
@@ -351,12 +351,6 @@ export function presentationPriority(mode: DynamicIslandPresentation["mode"]): 0
   if (mode === "working") return 4;
   if (mode === "message") return 5;
   return 6;
-}
-
-function presentationAttentionCount(presentation: DynamicIslandPresentation): number {
-  if (presentation.mode === "approval" || presentation.mode === "question") return 1 + presentation.remainingCount;
-  if (presentation.mode === "takeover" || presentation.mode === "failed") return 1;
-  return 0;
 }
 
 function agentIdentity(agent: DynamicIslandAgentSource): DynamicIslandAgentIdentity {

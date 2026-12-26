@@ -13,6 +13,7 @@ export const messages = {
   "account.usage.refreshTitle": "使用量を更新",
   "account.usage.poolOn": "プール有効",
   "account.usage.poolOff": "プール無効",
+  "account.usage.sameAccount": "{name} と同じアカウント",
   "account.usage.session": "セッション",
   "account.usage.windowLeft": "{window}の残り",
   "account.usage.resetsIn": "リセットまで",

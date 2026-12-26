@@ -1,26 +1,27 @@
 import assert from "node:assert/strict";
-import { type ChildProcess, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createServer as createHttpServer } from "node:http";
-import { createServer } from "node:net";
+import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { translateFor } from "@openbot/i18n";
-import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import {
   MCP_OAUTH_REDIRECT_PORT,
   MCP_OAUTH_RELAY_URL,
   McpOAuth,
   type McpOAuthRecord,
-  mcpOAuthRecordSchema,
 } from "../src/backend/mcp-oauth-provider";
 import { startMcpOAuthRedirectServer } from "../src/main/mcp-oauth-redirect-server";
+import { freePort } from "./free-port";
+import { json, parsedOAuthStorage } from "./mcp-e2e-support";
+import { waitForSite } from "./wait-for-site";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build/mcp-sign-in-https-relay-e2e");
 const META_ADS_MCP_URL = "https://mcp.facebook.com/ads";
 const META_APP_ID = "1139966428441871";
 const SAVED_APP_ID = "e2e-saved-meta-app";
+const SITE_START_TIMEOUT_MS = 180_000;
 const LOOPBACK_REDIRECT_URL = `http://127.0.0.1:${MCP_OAUTH_REDIRECT_PORT}/mcp-auth`;
 
 interface Delivery {
@@ -74,45 +75,13 @@ const check = (condition: boolean, text: string) => {
   if (!condition) report.failures.push(text);
 };
 
-const freePort = () =>
-  new Promise<number>((done, fail) => {
-    const server = createServer();
-    server.once("error", fail);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      assert.ok(address && typeof address === "object");
-      server.close(() => done(address.port));
-    });
-  });
-
-function waitForSite(child: ChildProcess, address: string): Promise<void> {
-  return new Promise((done, fail) => {
-    let output = "";
-    const read = (chunk: Buffer) => {
-      output += chunk.toString();
-      if (output.includes(address)) done();
-    };
-    child.stdout?.on("data", read);
-    child.stderr?.on("data", read);
-    child.once("exit", () => fail(new Error("The site's development server stopped before it listened.")));
-  });
-}
-
 mkdirSync(OUT, { recursive: true });
 
 const records = new Map<string, McpOAuthRecord>();
 const pages: string[] = [];
-let openPage: (url: string) => void = () => {};
-const pageOpened = new Promise<string>((done) => {
-  openPage = done;
-});
+const { promise: pageOpened, resolve: openPage } = Promise.withResolvers<string>();
 const oauth = new McpOAuth({
-  storage: {
-    read: (resource) => records.get(resource) ?? null,
-    write: (resource, record) =>
-      Effect.sync(() => void records.set(resource, mcpOAuthRecordSchema.parse(JSON.parse(JSON.stringify(record))))),
-    clear: (resource) => Effect.sync(() => void records.delete(resource)),
-  },
+  storage: parsedOAuthStorage(records),
   openExternal: async (url) => {
     pages.push(url);
     openPage(url);
@@ -135,6 +104,8 @@ site.stderr?.on("data", (chunk: Buffer) => {
   siteOutput += chunk.toString();
 });
 const origin = `http://127.0.0.1:${port}`;
+const siteReady = waitForSite(site, origin, SITE_START_TIMEOUT_MS);
+siteReady.catch(() => undefined);
 
 const delivered: Delivery[] = [];
 const refused: Refusal[] = [];
@@ -178,7 +149,7 @@ try {
   check(record?.client === undefined, "the store keeps a registration for Meta");
   check(record?.discovery?.authorizationServerUrl === "https://www.facebook.com/ads", "the issuer is not stored");
 
-  await waitForSite(site, origin);
+  await siteReady;
   const relay = async (query: string): Promise<RelayResult> => {
     const response = await fetch(`${origin}/oauth/mcp-callback?${query}`, { redirect: "manual" });
     const location = response.headers.get("location") ?? "";
@@ -222,10 +193,9 @@ try {
 
   const impostorPort = await freePort();
   const impostorUrl = `http://127.0.0.1:${impostorPort}/ads`;
-  const impostor = createHttpServer((request, response) => {
+  const impostor = createServer((request, response) => {
     if (request.url?.startsWith("/.well-known/oauth-protected-resource")) {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ resource: impostorUrl, authorization_servers: ["https://www.facebook.com/ads"] }));
+      json(response, 200, { resource: impostorUrl, authorization_servers: ["https://www.facebook.com/ads"] });
       return;
     }
     response.writeHead(404).end();
@@ -294,7 +264,9 @@ try {
 } finally {
   await listener.close();
   await runCauseEffect(oauth.close());
-  const exited = new Promise<void>((done) => (site.exitCode === null ? site.once("exit", () => done()) : done()));
+  const exited = new Promise<void>((done) =>
+    site.exitCode === null && site.signalCode === null ? site.once("exit", () => done()) : done(),
+  );
   site.kill("SIGTERM");
   await exited;
 }

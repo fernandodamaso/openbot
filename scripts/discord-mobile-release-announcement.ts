@@ -121,11 +121,13 @@ export interface Endpoints {
   token: string;
 }
 
+function githubHeaders(token: string) {
+  return { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "openbot-release" };
+}
+
 async function getJson<T>(url: string, parse: (value: unknown) => T, token?: string): Promise<T> {
   const response = await fetch(url, {
-    headers: token
-      ? { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "openbot-release" }
-      : {},
+    headers: token ? githubHeaders(token) : {},
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new Error(`GET ${new URL(url).pathname} answered ${response.status}.`);
@@ -199,11 +201,7 @@ export async function planPosts(changelog: string, endpoints: Endpoints): Promis
 async function createTag(endpoints: Endpoints, tag: string, sha: string): Promise<boolean> {
   const response = await fetch(`${endpoints.githubApi}/repos/${endpoints.repository}/git/refs`, {
     method: "POST",
-    headers: {
-      authorization: `Bearer ${endpoints.token}`,
-      accept: "application/vnd.github+json",
-      "user-agent": "openbot-release",
-    },
+    headers: githubHeaders(endpoints.token),
     body: JSON.stringify({ ref: `refs/tags/${tag}`, sha }),
     signal: AbortSignal.timeout(20_000),
   });
@@ -217,11 +215,7 @@ async function deleteTags(endpoints: Endpoints, tags: readonly string[]): Promis
   for (const tag of tags) {
     const response = await fetch(`${endpoints.githubApi}/repos/${endpoints.repository}/git/refs/tags/${tag}`, {
       method: "DELETE",
-      headers: {
-        authorization: `Bearer ${endpoints.token}`,
-        accept: "application/vnd.github+json",
-        "user-agent": "openbot-release",
-      },
+      headers: githubHeaders(endpoints.token),
       signal: AbortSignal.timeout(20_000),
     }).catch(() => undefined);
     if (!response?.ok) left.push(tag);
@@ -248,18 +242,19 @@ function originRepository(): string {
   return repository;
 }
 
+function option(args: readonly string[], name: string): string | undefined {
+  const index = args.indexOf(name);
+  return index === -1 ? undefined : args[index + 1];
+}
+
 export function defaultEndpoints(args: readonly string[] = []): Endpoints {
-  const option = (name: string) => {
-    const index = args.indexOf(name);
-    return index === -1 ? undefined : args[index + 1];
-  };
   const token =
     process.env.GH_TOKEN ||
     process.env.GITHUB_TOKEN ||
     execFileSync("gh", ["auth", "token"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   return {
-    site: option("--site") ?? PRODUCTION_SITE,
-    githubApi: option("--github-api") ?? GITHUB_API,
+    site: option(args, "--site") ?? PRODUCTION_SITE,
+    githubApi: option(args, "--github-api") ?? GITHUB_API,
     repository: process.env.GITHUB_REPOSITORY || originRepository(),
     token,
   };
@@ -344,10 +339,6 @@ function writeOutput(name: string, value: string): void {
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const [command, argument, third] = args;
-  const option = (name: string) => {
-    const index = args.indexOf(name);
-    return index === -1 ? undefined : args[index + 1];
-  };
   const changelog = readFileSync(MOBILE_CHANGELOG, "utf8");
 
   if (command === "available" && argument !== undefined) {
@@ -381,10 +372,10 @@ if (import.meta.main) {
 
   if (command === "plan" || command === "announce") {
     const endpoints = defaultEndpoints(args);
-    const version = option("--version");
+    const version = option(args, "--version");
     if (version !== undefined) {
       if (command !== "announce") fail(["--version works only with announce."]);
-      const stores = storesArgument(option("--stores"));
+      const stores = storesArgument(option(args, "--stores"));
       for (const store of stores) {
         const reason = await liveProblem(endpoints.site, version, store, { newest: false });
         if (reason !== undefined) fail([`Users cannot see ${version} yet: ${reason}.`]);

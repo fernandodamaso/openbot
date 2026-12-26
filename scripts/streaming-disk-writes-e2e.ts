@@ -17,19 +17,19 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 const NAME = "streaming-disk-writes-e2e";
 const OUT = resolve(import.meta.dirname, `../.openbot-build/${NAME}`);
 const OLDER_MESSAGES = 200;
-const STREAM_MS = Number(process.env.STREAMING_DISK_WRITES_MS ?? 10_000);
+const STREAM_MS = 10_000;
 const CHUNK_EVERY_MS = 20;
 const CHUNK = "The agent writes the next part of a long answer. ";
 const CLIENT_CHECK_EVERY_CHUNKS = 37;
 const CLIENT_CHECK_MS = 4_000;
 const CRASH_CHILD_FLAG = "--crash-child";
 const CRASH_CHILD_STREAMING = "streaming for a while";
+const MAX_LOST_BYTES = 5_000;
 const print = (line: string) => process.stdout.write(`${line}\n`);
 
 type Delta = Extract<AgentEvent, { type: "conversation-delta" }>;
 
 interface Stack {
-  root: string;
   database: OpenBotDatabase;
   conversation: ConversationRuntime;
   deltas: DeltaBuffer;
@@ -90,7 +90,7 @@ async function openStack(root: string, onEvent?: (event: AgentEvent) => void): P
     ));
   const threadId = store.ensureThreadIdNow(agent.id);
   const deltas = new DeltaBuffer({ conversation, database, hooks: { emit: record } });
-  return { root, database, conversation, deltas, events, agentId: agent.id, threadId };
+  return { database, conversation, deltas, events, agentId: agent.id, threadId };
 }
 
 function closeStack(stack: Stack): void {
@@ -385,6 +385,8 @@ async function crashDuringStream() {
     };
     assert.equal(signal, "SIGKILL", "The crash child did not stop by SIGKILL.");
     assert.ok(result.revisionMovesForward, "After a crash, a new save has a revision that clients already saw.");
+    assert.ok(savedBytes > 0, "After a crash, the host has no saved text of the reply.");
+    assert.ok(result.lostBytes <= MAX_LOST_BYTES, `A crash lost ${result.lostBytes} bytes of the reply.`);
     return result;
   } finally {
     stack.deltas.dispose();

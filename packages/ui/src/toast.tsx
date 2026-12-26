@@ -1,4 +1,4 @@
-import { classifyFailure, type FailureProperties, type NotificationMetadata } from "@openbot/telemetry";
+import type { FailureProperties, NotificationMetadata } from "@openbot/telemetry";
 import { errorReference } from "@openbot/user-errors";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createEffect, omit, onSettled } from "solid-js";
@@ -25,7 +25,6 @@ export type ExternalToast = SonnerExternalToast & {
 };
 const reports = new Map<string | number, NotificationMetadata>();
 const shown = new Set<string | number>();
-let promiseId = 0;
 function rememberReport(id: string | number, report: NotificationMetadata): void {
   reports.set(id, report);
   while (reports.size > 1_000) {
@@ -59,30 +58,9 @@ function withReference(
   );
 }
 
-function promiseToast<T>(
-  promise: Parameters<typeof sonnerToast.promise<T>>[0],
-  data?: Parameters<typeof sonnerToast.promise<T>>[1] & { report?: NotificationMetadata },
-) {
-  if (!data) return sonnerToast.promise(promise, data);
-  const { report, ...options } = data;
-  const id = options.id ?? `openbot-promise-${++promiseId}`;
-  const failed = (error: unknown): never => {
-    rememberReport(id, {
-      operation: report?.operation ?? "other",
-      source: report?.source ?? "action",
-      cause_code: classifyFailure(error),
-    });
-    throw error;
-  };
-  return sonnerToast.promise(typeof promise === "function" ? () => promise().catch(failed) : promise.catch(failed), {
-    ...options,
-    id,
-  });
-}
 export const toast = Object.assign((...args: Parameters<typeof sonnerToast>) => sonnerToast(...args), sonnerToast, {
   error: outcomeToast("error"),
   warning: outcomeToast("warning"),
-  promise: promiseToast,
 });
 
 export const TOAST_DURATION = 6_000;
@@ -161,5 +139,3 @@ export function Toaster(props: ToasterProps): JSX.Element {
     </div>
   );
 }
-
-export type { ToastT } from "solid-sonner";

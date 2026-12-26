@@ -12,6 +12,7 @@ export const messages = defineMessages("account", {
   "account.usage.refreshTitle": "Refresh usage",
   "account.usage.poolOn": "Pooling on",
   "account.usage.poolOff": "Pooling off",
+  "account.usage.sameAccount": "Same account as {name}",
   "account.usage.session": "Session",
   "account.usage.windowLeft": "{window} left",
   "account.usage.resetsIn": "Resets in",

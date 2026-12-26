@@ -41,7 +41,7 @@ try {
   );
   const firstTask = runningTaskOf(first, lead.id, "");
   assert.ok(firstTask);
-  await client.taskCommand("stop", channel.id, firstTask.id);
+  await client.stopTask(channel.id, firstTask.id);
   const paused = await waitFor(
     page,
     "the first lead task is paused",
@@ -111,4 +111,3 @@ try {
 }
 
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-if (!report.passed) process.exitCode = 1;

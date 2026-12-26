@@ -13,7 +13,6 @@ export const messages = {
   "mobile.auth.scanner.readingInvitation": "Lendo convite…",
   "mobile.auth.scanner.scanDesktop": "Escaneie o código do computador",
   "mobile.auth.scanner.scanInvitation": "Escaneie o código do convite",
-  "mobile.auth.scanner.verifying": "Conferindo o código de uso único.",
   "mobile.auth.scanner.checkingServer": "Conferindo a identidade do servidor.",
   "mobile.auth.scanner.keepCentered": "Mantenha o código QR centralizado dentro da moldura.",
   "mobile.auth.scanner.connectFallback": "Não foi possível conectar este celular ao OpenBot.",
@@ -21,6 +20,7 @@ export const messages = {
   "mobile.auth.camera.pairingReason":
     "O OpenBot usa a câmera só para ler o código QR de uso único exibido no app para computador.",
   "mobile.auth.camera.invitationReason": "O OpenBot usa a câmera só para ler o código QR do convite.",
+  "mobile.auth.camera.qrCodeReason": "O OpenBot usa a câmera só para ler o código QR.",
   "mobile.auth.signIn.title": "Seus agentes, onde você estiver.",
   "mobile.auth.signIn.subtitle": "Conecte ao OpenBot do seu computador.",
   "mobile.auth.signIn.helpTitle": "Onde fica o código QR?",

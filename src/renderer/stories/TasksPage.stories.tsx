@@ -1,6 +1,5 @@
 import type { AgentApproval, AgentTask, ConversationSnapshot } from "@openbot/contracts/ipc";
 import type { AgentProfile } from "@openbot/ui/data";
-import { onCleanup } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { createConversationController } from "../src/features/conversation/conversation-controller";
@@ -9,7 +8,7 @@ import { TasksView } from "../src/features/tasks/TasksView";
 import { desktopTasksSource } from "../src/features/tasks/tasks-port";
 import { PlatformProvider } from "../src/platform";
 import { requireFixture, STORY_AGENTS } from "./fixtures";
-import { createMockOpenBot } from "./mock-openbot";
+import { useMockOpenBot } from "./use-mock-openbot";
 
 const MINUTE = 60_000;
 const NOW = Date.now();
@@ -188,10 +187,9 @@ function TasksPageStory(props: {
   waitsForAnswer?: (task: AgentTask) => boolean;
   startFails?: boolean;
 }) {
-  const previousApi = window.openbot;
   const tasks: Record<string, AgentTask[]> = {};
   for (const task of props.tasks) tasks[task.agentId] = [...(tasks[task.agentId] ?? []), task];
-  const mock = createMockOpenBot({
+  const mock = useMockOpenBot({
     tasks,
     taskConversations: Object.fromEntries(props.tasks.map((task) => [task.id, conversationOf(task)])),
   });
@@ -200,11 +198,6 @@ function TasksPageStory(props: {
       throw new Error("Chief has no provider. Connect one in Settings.");
     };
   }
-  window.openbot = mock.api;
-  onCleanup(() => {
-    mock.dispose();
-    window.openbot = previousApi;
-  });
   return (
     <PlatformProvider>
       <ConversationControllerProvider controller={createConversationController({ onTypingChange: fn() }, false)}>

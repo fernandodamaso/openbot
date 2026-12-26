@@ -1,25 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentSummary, defaultProviderModel } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
-import {
-  type AppServerNotification,
-  type AppServerRequest,
-  getString,
-  isRecord,
-  type RequestId,
-  type ResponseDecoder,
-} from "../src/backend/protocol";
+import type { AgentClient } from "../src/backend/agent-client";
+import { getString, isRecord, type ResponseDecoder } from "../src/backend/protocol";
 import { providerFailure, providerSync, requiredString } from "../src/backend/provider-client-effects";
-import type { ReadProviderHistory } from "../src/backend/provider-history";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { type E2eCheck, makeRecord } from "./e2e-report";
+import { type AgentClientEvents, ClaudeStandIn } from "./provider-fakes/agent-stand-in";
+import { claudeProgram } from "./provider-fakes/claude-program";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-foreign-session-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-foreign-session-"));
@@ -44,20 +39,9 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const STAND_IN_CLAUDE = `#!${process.execPath}
-const fs = require("node:fs");
-const { randomUUID } = require("node:crypto");
-const args = process.argv.slice(2);
-if (args.includes("--version")) {
-  process.stdout.write("2.1.302 (Claude Code)\\n");
-  process.exit(0);
-}
-fs.appendFileSync(${JSON.stringify(spawnLog)}, JSON.stringify({ pid: process.pid, argv: args }) + "\\n");
-const option = (name) => {
-  const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
-  if (index < 0) return null;
-  return args[index] === name ? (args[index + 1] ?? null) : args[index].slice(name.length + 1);
-};
+const STAND_IN_CLAUDE = claudeProgram({
+  version: "2.1.302",
+  body: `fs.appendFileSync(${JSON.stringify(spawnLog)}, JSON.stringify({ pid: process.pid, argv: args }) + "\\n");
 const resume = option("--resume");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 if (resume !== null && !UUID.test(resume)) {
@@ -65,104 +49,14 @@ if (resume !== null && !UUID.test(resume)) {
   process.exit(1);
 }
 const sessionId = resume ?? option("--session-id") ?? randomUUID();
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline).trim();
-    buffer = buffer.slice(newline + 1);
-    newline = buffer.indexOf("\\n");
-    if (!line) continue;
-    const message = JSON.parse(line);
-    if (message.type === "control_request")
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "user")
-      write({ type: "result", subtype: "success", is_error: false, result: "Done.", session_id: sessionId, uuid: randomUUID(),
-        duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 },
-        permission_denials: [] });
-  }
+const turn = () =>
+  write({ type: "result", subtype: "success", is_error: false, result: "Done.", session_id: sessionId, uuid: randomUUID(),
+    duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [] });`,
 });
-process.stdin.on("end", () => process.exit(0));
-`;
-
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
-class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "claude";
-  readonly contextCompaction = "native";
-  readonly #real: InstanceType<typeof ClaudeAgentClient>;
-  readonly readHistory: ReadProviderHistory;
-
-  constructor(cli: ClaudeCliInfo) {
-    super();
-    this.#real = new ClaudeAgentClient(cli);
-    this.readHistory = this.#real.readHistory;
-    this.#real.on("notification", (notification) => this.emit("notification", notification));
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-    this.#real.on("exit", (error) => this.emit("exit", error));
-  }
-
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
-  }
-
-  canReleaseProcess = () => this.#real.canReleaseProcess();
-
-  releaseThread(externalThreadId: string) {
-    return this.#real.releaseThread(externalThreadId);
-  }
-
-  releaseIdleThreads() {
-    return this.#real.releaseIdleThreads();
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(): void {
-    this.#real.notify();
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
-  }
-}
 
 let openCodeSessions = 0;
 
-class FakeOpenCode extends EventEmitter<ClientEvents> implements AgentClient {
+class FakeOpenCode extends EventEmitter<AgentClientEvents> implements AgentClient {
   readonly provider = "opencode";
   #running = false;
 
@@ -226,48 +120,16 @@ class FakeOpenCode extends EventEmitter<ClientEvents> implements AgentClient {
   respondError(): void {}
 }
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 const report: {
   passed: boolean;
   checks: typeof checks;
   error?: string;
 } = { passed: false, checks };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
 function claudeSpawns(): { pid: number; resume: string | null; sessionId: string | null }[] {
-  let text = "";
-  try {
-    text = readFileSync(spawnLog, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => spawnEntry(JSON.parse(line)));
+  return readJsonLines<unknown>(spawnLog).map(spawnEntry);
 }
 
 function spawnEntry(entry: unknown) {
@@ -279,16 +141,6 @@ function spawnEntry(entry: unknown) {
   };
   const pid = isRecord(entry) && typeof entry.pid === "number" ? entry.pid : 0;
   return { pid, resume: option("--resume"), sessionId: option("--session-id") };
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
 }
 
 async function settle<T>(label: string, read: () => T | null | undefined | false, timeoutMs?: number) {
@@ -306,7 +158,8 @@ const agents = new AgentService({
   browser,
   preferredProvider: "claude",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude" && provider !== "opencode"),
-  clientFactory: (provider, cli) => (provider === "claude" ? new ClaudeStandIn(cli) : new FakeOpenCode()),
+  clientFactory: (provider, cli) =>
+    provider === "claude" ? new ClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL) : new FakeOpenCode(),
 });
 
 function agentNow(agentId: string): AgentSummary {

@@ -27,8 +27,6 @@ export const messages = {
   "mobile.liveActivity.confirm.cancel": "ביטול",
   "mobile.liveActivity.confirm.approve": "אישור",
   "mobile.liveActivity.requestChanged": "הבקשה השתנתה. יש לפתוח את הצ'אט כדי לבדוק אותה.",
-  "mobile.liveActivity.error.openChat": "לא ניתן לפתוח את הצ'אט",
-  "mobile.liveActivity.error.openChatFallback": "יש לנסות שוב.",
   "mobile.liveActivity.error.clearFailure": "לא ניתן לנקות את המשימה שנכשלה",
   "mobile.liveActivity.error.clearFailureFallback": "יש לפתוח את הצ'אט ולנסות שוב.",
   "mobile.liveActivity.error.answer": "לא ניתן לשלוח את התשובה",

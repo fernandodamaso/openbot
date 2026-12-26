@@ -1,16 +1,15 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { Effect, Exit } from "effect";
 import { CreditMediaService } from "../src/server/credit-media-service";
 import { CreditSpending } from "../src/server/credit-spending";
 import { type MediaGateway, MediaGatewayError } from "../src/server/media-gateway";
 import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
 
 const OUT = resolve(import.meta.dirname, "../../../.openbot-build/credit-media-holds-e2e");
 const MINUTE = 60_000;
-const MP4 = new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]);
 const SPECS = {
   aspects: ["9:16"],
   defaultAspect: "9:16",
@@ -25,16 +24,13 @@ const SPECS = {
   promptRequired: true,
 };
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 interface Rig {
   sqlite: DatabaseSync;
   service: CreditMediaService;
   spending: CreditSpending;
-  processor: { submits: number; doneAt: number; refuseSubmits: number };
+  processor: { submits: number; refuseSubmits: number };
   clock: { now: number };
 }
 
@@ -60,11 +56,11 @@ function rig(credits: number): Rig {
     VALUES ('magi-2', '1080p', 'second', 2.2, 1);
   `);
   const clock = { now: 1_000_000_000_000 };
-  const processor = { submits: 0, doneAt: Number.POSITIVE_INFINITY, refuseSubmits: 0 };
+  const processor = { submits: 0, refuseSubmits: 0 };
   const state = (id: string) => ({
     upstream: "router",
     id,
-    status: clock.now >= processor.doneAt ? ("completed" as const) : ("processing" as const),
+    status: "processing" as const,
     pollAfterSeconds: 5,
     failure: null,
   });
@@ -80,11 +76,8 @@ function rig(credits: number): Rig {
         return Effect.succeed({ ...state(`processor-${processor.submits}`), status: "queued" as const });
       }),
     status: (_upstream, id) => Effect.sync(() => state(id)),
-    result: () =>
-      Effect.sync(() =>
-        clock.now >= processor.doneAt ? [{ mimeType: "video/mp4", width: 1080, height: 1920, durationMs: 10_000 }] : [],
-      ),
-    output: () => Effect.sync(() => new Response(MP4, { headers: { "Content-Length": String(MP4.byteLength) } })),
+    result: () => Effect.succeed([]),
+    output: () => Effect.sync(() => new Response()),
   };
   const database = sqliteD1(sqlite);
   const now = () => clock.now;
@@ -117,7 +110,7 @@ function holds(rig: Rig) {
       jobId: String(row.job_id),
       status: String(row.status),
       outcome: row.outcome === null ? null : String(row.outcome),
-      providerJobId: row.providerJobId === null ? null : String(row.provider_job_id),
+      providerJobId: row.provider_job_id === null ? null : String(row.provider_job_id),
     }));
 }
 
@@ -208,14 +201,12 @@ async function serverChecks() {
   );
 }
 
+let completed = false;
 let passed = false;
 try {
   await serverChecks();
-  passed = checks.every((item) => item.passed);
+  completed = true;
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  passed = await reportChecks(OUT, checks, { completed });
 }
-for (const item of checks) process.stdout.write(`${item.passed ? "ok  " : "FAIL"} ${item.name}\n`);
-process.stdout.write(`Report: ${join(OUT, "report.json")}\n`);
 if (!passed) process.exit(1);

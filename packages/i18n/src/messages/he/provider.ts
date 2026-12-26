@@ -277,7 +277,6 @@ export const messages = {
   "provider.account.moreActions": "פעולות נוספות עבור {name}",
   "provider.account.renameLabel": "השם של {name}",
   "provider.account.signInAgain": "התחברות מחדש",
-  "provider.account.cancelSignIn": "ביטול ההתחברות",
   "provider.account.finishSignIn": "יש להשלים את ההתחברות בדפדפן.",
   "provider.account.remove": "הסרת החשבון",
   "provider.account.disconnect": "ניתוק",

@@ -1,5 +1,5 @@
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
-import { type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
 
 const COMMAND = "Start-Process node -ArgumentList server.js -RedirectStandardOutput server.log";
 const MODELS = { availableModels: [{ modelId: "auto", name: "auto" }], currentModelId: "auto" };
@@ -7,14 +7,6 @@ const progressMs = Number(process.env.FAKE_PROGRESS_MS ?? 0);
 const progressGapMs = Number(process.env.FAKE_PROGRESS_GAP_MS ?? 0);
 let sessions = 0;
 let steps = 0;
-
-function promptText(request: AcpRequest): string {
-  return (request.params.prompt ?? [])
-    .map((block) => block.text ?? "")
-    .join("")
-    .replace(/^[\s\S]*<\/openbot-developer-instructions>/u, "")
-    .trim();
-}
 
 function openCommand(toolCallId: string): SessionUpdate {
   return {

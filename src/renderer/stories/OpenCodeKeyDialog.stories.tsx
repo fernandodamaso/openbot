@@ -23,7 +23,6 @@ function keyApi(options: KeyApiOptions = {}): ProviderKeyApi {
     getProviderApiKeyState: (provider) => answer(options.read ?? "succeeds", { provider, status }),
     setProviderApiKey: () => answer(options.write ?? "succeeds", undefined),
     clearProviderApiKey: () => answer(options.write ?? "succeeds", undefined),
-    openExternal: () => Promise.resolve(),
   };
 }
 

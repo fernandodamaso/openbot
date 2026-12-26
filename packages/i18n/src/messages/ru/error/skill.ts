@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "Заголовок SKILL.md не является допустимым YAML.",
   "error.skill.descriptionLength": "Описание в SKILL.md должно быть длиной от 1 до {limit} символов.",
   "error.skill.nameMismatch": 'В SKILL.md нужна строка "name: {slug}", такая же, как имя его папки.',
-  "error.skill.draftExpired": "Срок выбранного пакета навыка истёк. Выберите его снова.",
   "error.skill.localHasNoVersion": "Опубликованной версии у локального навыка нет.",
   "error.skill.publishLocalFirst": "Прежде чем публиковать этого агента, опубликуйте локальные навыки отдельно.",
   "error.skill.bundleMismatch": "Скачанный навык не совпал с подписанной записью каталога.",
@@ -58,6 +57,8 @@ export const messages = {
   "error.skill.localNoRevisions": "Опубликованных ревизий у локального навыка нет.",
   "error.skill.localNotFound": "Этого локального навыка нет. Проверьте его ID в списке локальных навыков.",
   "error.skill.localRevisionNotFound": "У этого локального навыка нет ревизии {revision}. Последняя ревизия: {latest}.",
+  "error.skill.localRevisionDamaged":
+    "Ревизия {revision} этого навыка повреждена. Сохраните навык ещё раз из его папки. Если не получится, скопируйте его папку, удалите навык и создайте его заново из копии.",
   "error.skill.localRevisionAhead":
     "Ревизии {revision} у этого навыка ещё нет. Последняя ревизия: {latest}. Укажите expectedRevision {latest}.",
   "error.skill.localRevisionChanged":

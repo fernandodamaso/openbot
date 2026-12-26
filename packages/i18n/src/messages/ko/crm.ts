@@ -346,7 +346,6 @@ export const messages = {
   "crm.source.skippedLimit": "CRM 한도 초과: {rows}",
   "crm.source.syncNow": "지금 동기화",
   "crm.connectors.title": "커넥터",
-  "crm.connectors.search": "커넥터 검색",
   "crm.connectors.synced": "{time} 동기화됨",
   "crm.source.disconnect": "연결 해제",
   "crm.source.disconnectTitle": "{source} 연결을 해제할까요?",

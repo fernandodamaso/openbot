@@ -1,6 +1,6 @@
 import type { AppTextKey } from "@openbot/i18n";
 import { Bold, Button, buttonVariants, ChevronDown, DropdownMenu, LabelTooltipTrigger, Textarea } from "@openbot/ui";
-import { Show, untrack } from "solid-js";
+import { Show } from "solid-js";
 import { useText } from "../../text";
 import { PickerMenu } from "./WorkflowPicker";
 import { Hint, useBoard } from "./workflow-board";
@@ -37,30 +37,16 @@ const TEXT_SIZES = [
 ] as const satisfies readonly { value: string; label: AppTextKey; pixels: number }[];
 type TextSize = (typeof TEXT_SIZES)[number]["value"];
 
-export function TextNode(props: { id: string; text?: string; size?: TextSize; bold?: boolean }) {
+export function TextNode(props: { id: string }) {
   const board = useBoard();
   const { t } = useText();
   const id = () => props.id;
-  const [text, setText] = useTextField(
-    id,
-    "text",
-    untrack(() => props.text ?? ""),
-  );
+  const [text, setText] = useTextField(id, "text", "");
   const [color, setColor] = useField<CanvasColor>(id, "color", "ink", isColor);
   const [typeface, setTypeface] = useField<TextFont>(id, "font", "sans", isFont);
-  const [size, setSize] = useField<TextSize>(
-    id,
-    "size",
-    untrack(() => props.size ?? "md"),
-    oneOf(TEXT_SIZES.map((choice) => choice.value)),
-  );
+  const [size, setSize] = useField<TextSize>(id, "size", "md", oneOf(TEXT_SIZES.map((choice) => choice.value)));
   const [align, setAlign] = useField<TextAlign>(id, "align", "start", isAlign);
-  const [bold, setBold] = useField(
-    id,
-    "bold",
-    untrack(() => props.bold ?? false),
-    asBoolean,
-  );
+  const [bold, setBold] = useField(id, "bold", false, asBoolean);
   const [locked, setLocked] = useLocked(() => props.id);
   const font = () => board.size(props.id)?.font;
   const sizeLabel = () =>

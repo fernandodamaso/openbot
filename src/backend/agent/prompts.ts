@@ -302,9 +302,28 @@ function mcpSignInPageOptions(): AgentPromptQuestion["options"] {
   ];
 }
 
+function codexAppAuthFailure(params: unknown): DynamicRecord | null {
+  return getRecord(getRecord(getRecord(params, "_meta"), "_codex_apps"), "connector_auth_failure");
+}
+
 function codexAppName(params: unknown): string | null {
-  const authFailure = getRecord(getRecord(getRecord(params, "_meta"), "_codex_apps"), "connector_auth_failure");
-  return getString(authFailure, "connector_name")?.trim() || null;
+  return getString(codexAppAuthFailure(params), "connector_name")?.trim() || null;
+}
+
+export function codexAppSignInKey(params: unknown): string | null {
+  if (elicitationServerName(params) !== CODEX_APPS_MCP_SERVER_NAME || getString(params, "mode") !== "url") return null;
+  const failure = codexAppAuthFailure(params);
+  const connector = getString(failure, "connector_id")?.trim();
+  if (!connector) return null;
+  return [connector, getString(failure, "link_id") ?? "", getString(failure, "auth_reason") ?? ""].join("\u0000");
+}
+
+export function reachedCodexApp(item: unknown): string | null {
+  if (getString(item, "type") !== "mcpToolCall" || getString(item, "server") !== CODEX_APPS_MCP_SERVER_NAME)
+    return null;
+  const result = getRecord(item, "result");
+  if (!result || codexAppAuthFailure(result)?.is_auth_failure === true) return null;
+  return getString(getRecord(item, "appContext"), "connectorId");
 }
 
 const MARKDOWN_SYNTAX = /[\\`*_~\]<$@]|&(?=#?\w+;)|:(?=\/\/)|(?<=www)\.|^[-+#>=]|(?<=^\d+)[.)]/giu;
@@ -313,23 +332,44 @@ function markdownLiteral(text: string): string {
   return text.replace(MARKDOWN_SYNTAX, "\\$&");
 }
 
-function codexAppSignInPageQuestion(params: unknown, page: { url: string }): AgentPromptQuestion | null {
+function codexAppSignInPageText(params: unknown, name: string, url: string): string {
+  switch (getString(codexAppAuthFailure(params), "auth_reason")) {
+    case "oauth_upgrade_required":
+      return sourceText("status.agent.mcpAppPermissionsPage", { name, url });
+    case "missing_link":
+      return sourceText("status.agent.mcpAppConnectPage", { name, url });
+    default:
+      return sourceText("status.agent.mcpAppSignInPage", { name, url });
+  }
+}
+
+function codexAppSignInPageQuestion(
+  params: unknown,
+  page: { url: string },
+  stillRefused: boolean,
+): AgentPromptQuestion | null {
   const app = codexAppName(params);
   if (!app || new URL(page.url).hostname !== CHATGPT_HOST) return null;
+  const name = markdownLiteral(app);
+  const detail = codexAppSignInPageText(params, name, page.url);
   return {
     id: MCP_ELICITATION_DECISION_QUESTION_ID,
     header: app.slice(0, INPUT_LIMITS.promptHeader),
-    question: sourceText("status.agent.mcpAppSignInPage", { name: markdownLiteral(app), url: page.url }),
+    question: stillRefused ? sourceText("status.agent.mcpAppStillRefused", { name, detail }) : detail,
     isSecret: false,
     options: mcpSignInPageOptions(),
   };
 }
 
-function mcpSignInPageQuestion(params: unknown, serverName: string | null): AgentPromptQuestion | null {
+function mcpSignInPageQuestion(
+  params: unknown,
+  serverName: string | null,
+  stillRefused: boolean,
+): AgentPromptQuestion | null {
   const page = mcpSignInPage(params);
   const name = serverName?.trim();
   if (!page || !name) return null;
-  if (name === CODEX_APPS_MCP_SERVER_NAME) return codexAppSignInPageQuestion(params, page);
+  if (name === CODEX_APPS_MCP_SERVER_NAME) return codexAppSignInPageQuestion(params, page, stillRefused);
   const subject = name === COMPUTER_USE_MCP_SERVER_NAME ? "Computer Use" : name;
   const message = getString(params, "message")?.trim();
   return {
@@ -348,13 +388,13 @@ function elicitationServerName(params: unknown): string | null {
   return shown && name && !isReservedMcpServerName(name) && shown !== CODEX_APPS_MCP_SERVER_NAME ? shown : name;
 }
 
-export function mcpElicitationQuestions(params: unknown): AgentPromptQuestion[] | null {
+export function mcpElicitationQuestions(params: unknown, stillRefused = false): AgentPromptQuestion[] | null {
   const serverName = elicitationServerName(params);
   const mode = getString(params, "mode") ?? "form";
   const requestedSchema = getRecord(params, "requestedSchema");
   const properties = getRecord(requestedSchema, "properties");
   if (mode === "url") {
-    const question = mcpSignInPageQuestion(params, serverName);
+    const question = mcpSignInPageQuestion(params, serverName, stillRefused);
     return question && validPromptQuestions([question]) ? [question] : null;
   }
   if ((mode !== "form" && mode !== "openai/form") || !requestedSchema || !properties) return null;
@@ -370,10 +410,13 @@ const CODEX_APPS_MCP_SERVER_NAME = "codex_apps";
 const CHATGPT_HOST = "chatgpt.com";
 
 export function codexAppReconnectText(params: unknown): string | null {
-  const app = codexAppName(params);
-  return elicitationServerName(params) === CODEX_APPS_MCP_SERVER_NAME && getString(params, "mode") === "url" && app
-    ? sourceText("error.backend.mcpAppReconnect", { name: app })
-    : null;
+  const name = codexAppName(params);
+  if (elicitationServerName(params) !== CODEX_APPS_MCP_SERVER_NAME || getString(params, "mode") !== "url" || !name)
+    return null;
+  const reason = getString(codexAppAuthFailure(params), "auth_reason");
+  return reason === "oauth_upgrade_required" || reason === "missing_link"
+    ? sourceText("error.backend.mcpAppNeedsAccess", { name })
+    : sourceText("error.backend.mcpAppReconnect", { name });
 }
 
 export function declinedMcpElicitationText(params: unknown): string {
@@ -831,8 +874,6 @@ export function uiBlockPromptResult(outcome: UiBlockPromptOutcome): DynamicToolR
 
 export const API_KEY_FIELD_ID = "key";
 
-export const API_KEY_SCOPE_FIELD_ID = UI_API_KEY_SCOPE_FIELD_ID;
-
 export const API_KEY_SCOPE_AGENT = sourceText("status.agent.apiKeyScope.agent");
 
 export function apiKeyFormSpec(input: {
@@ -858,7 +899,7 @@ export function apiKeyFormSpec(input: {
       ...(input.vault
         ? [
             {
-              id: API_KEY_SCOPE_FIELD_ID,
+              id: UI_API_KEY_SCOPE_FIELD_ID,
               kind: "segmented",
               label: sourceText("status.agent.apiKeyScope.label"),
               options: [allAgents, API_KEY_SCOPE_AGENT],
@@ -1364,7 +1405,6 @@ export const BROWSER_TAKEOVER_BLOCKS_TOOLS =
   "Browser tools are unavailable during user takeover. A browser card waits for the user in one of your chats. Tell the user in one short sentence to finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. Do not call browser tools again until the user answers the card. When nobody answers, the card closes by itself within about one hour, and then the browser tools work again.";
 
 export type SavedLoginSkip =
-  | "unavailable"
   | "not-connected"
   | "field-kind"
   | "code-field-kind"
@@ -1373,8 +1413,6 @@ export type SavedLoginSkip =
   | "unreadable";
 
 const SAVED_LOGIN_SKIP_REASONS: Record<SavedLoginSkip, string> = {
-  unavailable:
-    "it is not a saved login that this agent can use on this site. The website on the login can be a different site, or the login is not available to this agent",
   "not-connected": "no connected password manager or OpenBot Vault has saved logins that OpenBot can read now",
   "field-kind": "the field target is not a password field",
   "code-field-kind": "the field targets are not code fields",
@@ -1403,15 +1441,11 @@ export function otherSiteLoginNote(loginId: string, login: OtherSiteLogin): stri
 export function unknownLoginNote(loginId: string, fieldSite: string): string {
   const wrongId = `no saved login for this site has the id ${loginId}. Call list_logins and give the id of a login exactly as list_logins shows it, with its prefix, for example ${OPENBOT_VAULT_LOGIN_PREFIX}.`;
   if (loginId.startsWith(OPENBOT_VAULT_LOGIN_PREFIX)) return wrongId;
-  return `${wrongId} The field is on ${fieldSite}. When the id is already exact, the login can be saved for another site, and OpenBot does not fill it here.`;
+  return `${wrongId} The field is on ${fieldSite}. When the id is already exact, the login can be saved for another site, and OpenBot does not fill it here: tell the user this reason.`;
 }
 
 export function savedLoginWaitNote(loginId: string, skip: SavedLoginSkip): string {
   return loginWaitNote(loginId, SAVED_LOGIN_SKIP_REASONS[skip]);
-}
-
-export function unknownLoginWaitNote(loginId: string, fieldSite: string): string {
-  return loginWaitNote(loginId, `${SAVED_LOGIN_SKIP_REASONS.unavailable}. The field is on ${fieldSite}`);
 }
 
 export function otherSiteLoginWaitNote(loginId: string, login: OtherSiteLogin): string {

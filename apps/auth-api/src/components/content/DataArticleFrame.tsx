@@ -28,11 +28,7 @@ export function DataArticleFrame(props: DataArticleFrameProps) {
     );
   });
 
-  createArticleReadDepth(
-    () => articleBody,
-    tracked,
-    (article, depth) => landingAnalytics.trackArticleRead(article, depth),
-  );
+  createArticleReadDepth(() => articleBody, tracked);
 
   return (
     <div class="landing-page post-article compare-page">

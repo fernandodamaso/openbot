@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,6 +9,8 @@ import { DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { chromium, type Locator } from "playwright-core";
+import { z } from "zod";
+import { quote } from "../apps/auth-api/scripts/test-keys";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -18,7 +19,7 @@ import { type HostedSiteAuthClient, HostedSiteDesktopService } from "../src/main
 import { SHARED_GAMES_FILE, SharedGamesStore } from "../src/main/shared-games-store";
 import { StudioGameSharing } from "../src/main/studio-game-sharing";
 import { fixtureOption } from "./browser-fixture";
-import { developmentChildEnvironment } from "./development-environment";
+import { d1 } from "./local-auth-d1";
 
 const api = fixtureOption("api");
 assert.ok(api, "Pass --api=<origin> with the address of the local account service that `bun run dev:api` reports.");
@@ -38,21 +39,6 @@ const token = randomBytes(24).toString("base64url");
 const otherToken = randomBytes(24).toString("base64url");
 let accountToken = token;
 const report: { passed: boolean; checks: string[] } = { passed: false, checks: [] };
-
-const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
-
-function d1(...statements: string[]) {
-  const result = spawnSync(
-    join(repository, "node_modules/.bin/wrangler"),
-    ["d1", "execute", "openbot-auth", "--local", "--json", "--command", statements.join("; ")],
-    {
-      cwd: join(repository, "apps/auth-api"),
-      encoding: "utf8",
-      env: developmentChildEnvironment(process.env, "app"),
-    },
-  );
-  assert.equal(result.status, 0, `D1 failed: ${result.stderr.slice(0, 400)}`);
-}
 
 function pass(name: string) {
   report.checks.push(name);
@@ -142,7 +128,7 @@ try {
      VALUES (${quote(randomUUID())}, ${quote(id)}, ${quote(createHash("sha256").update(session).digest("base64url"))},
        ${now + 3_600_000}, ${now}, ${now})`,
   ];
-  d1(...account(userId, token), ...account(otherUserId, otherToken));
+  d1([...account(userId, token), ...account(otherUserId, otherToken)].join("; "), z.unknown());
 
   const web = await createGame("Star <Catcher> & Friends");
   assert.deepEqual(await ask("status", web), { kind: "private" });
@@ -344,12 +330,15 @@ try {
   database.close();
   const ids = `(${quote(userId)}, ${quote(otherUserId)})`;
   d1(
-    `DELETE FROM site_hostname_reservations WHERE hostname IN (SELECT hostname FROM hosted_sites WHERE user_id IN ${ids})`,
-    `DELETE FROM site_deployments WHERE user_id IN ${ids}`,
-    `DELETE FROM hosted_sites WHERE user_id IN ${ids}`,
-    `DELETE FROM site_creation_events WHERE user_id IN ${ids}`,
-    `DELETE FROM auth_sessions WHERE user_id IN ${ids}`,
-    `DELETE FROM users WHERE id IN ${ids}`,
+    [
+      `DELETE FROM site_hostname_reservations WHERE hostname IN (SELECT hostname FROM hosted_sites WHERE user_id IN ${ids})`,
+      `DELETE FROM site_deployments WHERE user_id IN ${ids}`,
+      `DELETE FROM hosted_sites WHERE user_id IN ${ids}`,
+      `DELETE FROM site_creation_events WHERE user_id IN ${ids}`,
+      `DELETE FROM auth_sessions WHERE user_id IN ${ids}`,
+      `DELETE FROM users WHERE id IN ${ids}`,
+    ].join("; "),
+    z.unknown(),
   );
   await rm(root, { recursive: true, force: true });
   await writeFile(join(out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

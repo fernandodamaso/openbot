@@ -254,18 +254,11 @@ async function main(): Promise<void> {
         return JSON.stringify({ folders: overview.folders.length, roles });
       });
 
-      await step("one-mailbox-limit", async () => {
+      await step("duplicate-mailbox", async () => {
         const second = await Effect.runPromise(
-          service.addAccount({
-            address: `second-${marker}@example.invalid`,
-            name: "OpenBot Smoke",
-            username: `second-${marker}@example.invalid`,
-            password: marker,
-            imap,
-            smtp,
-          }),
+          service.addAccount({ address, name: "OpenBot Smoke", username, password, imap, smtp }),
         );
-        if (second.ok || second.error !== "duplicate") throw new Error("a second mailbox was accepted");
+        if (second.ok || second.error !== "duplicate") throw new Error("the same mailbox was accepted twice");
         const overview = await Effect.runPromise(service.overview());
         if (overview.accounts.length !== 1) throw new Error("the account count is wrong");
         return JSON.stringify({ refused: second.error });

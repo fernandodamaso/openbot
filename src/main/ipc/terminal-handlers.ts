@@ -1,6 +1,5 @@
 import {
   isTerminalOpenInput,
-  isTerminalResizeInput,
   isTerminalWriteInput,
   type TerminalOpenInput,
   type TerminalResizeInput,
@@ -24,7 +23,7 @@ function decodeOpen(value: unknown): TerminalOpenInput {
 }
 
 function decodeResize(value: unknown): TerminalResizeInput {
-  if (!isTerminalResizeInput(value)) throw new Error("Invalid terminal resize input.");
+  if (!isTerminalOpenInput(value)) throw new Error("Invalid terminal resize input.");
   return { agentId: value.agentId, cols: value.cols, rows: value.rows };
 }
 

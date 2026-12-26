@@ -9,8 +9,7 @@ name: Release upgrade history
 # Each run checks out the newest release tag, so that `scripts/release-upgrade-e2e.ts` and its
 # migrations are the ones of the build that it installs, and runs the signed macOS ARM64 ZIPs from
 # GitHub Releases: v0.1.14 shipped only that artifact. `--history` seeds only what the old release
-# has (`scripts/release-upgrade-e2e.ts` says what). The script must have `--history` at that tag, so
-# the first run that can pass is on the first release that has it.
+# has (`scripts/release-upgrade-e2e.ts` says what).
 #
 # The `large-database` job upgrades a generated database shaped like the largest user database
 # (`scripts/migration-large-db-e2e.ts`) from the source of the default branch, and uploads the time,

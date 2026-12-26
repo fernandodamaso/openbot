@@ -28,31 +28,20 @@ type GitHubReleaseAsset = GitHubRelease["assets"][number];
 
 const logger = createOpenBotLogger("install-remote-desktop-runtime");
 
-export async function installRemoteDesktopRuntime(
-  input: {
-    sourceRoot?: string;
-    outputRoot?: string;
-    target?: RemoteDesktopTarget;
-    fetchImpl?: typeof fetch;
-    githubToken?: string;
-  } = {},
-): Promise<"installed" | "current"> {
-  const sourceRoot = input.sourceRoot ?? process.cwd();
-  const outputRoot = input.outputRoot ?? resolve(sourceRoot, "build/remote-desktop-runtime");
-  const target = input.target ?? runtimeTarget();
-  const fetchImpl = input.fetchImpl ?? fetch;
-  const lock = await loadNativeRuntimeLock(sourceRoot);
+async function installRemoteDesktopRuntime(target: RemoteDesktopTarget): Promise<void> {
+  const outputRoot = resolve("build/remote-desktop-runtime");
+  const lock = await loadNativeRuntimeLock(process.cwd());
   const release = lock.remoteDesktop.artifactRelease;
   const artifact = lock.remoteDesktop.releaseArtifacts[target];
-  const githubToken = input.githubToken ?? process.env.GITHUB_TOKEN;
+  const githubToken = process.env.GITHUB_TOKEN;
   if (!release || !artifact) throw new Error(`No published remote desktop runtime is pinned for ${target}.`);
 
   if (await isCurrentInstallation(() => verifyRuntimeTree(outputRoot, target, lock))) {
     logger.info(`The ${target} remote desktop runtime is current.`);
-    return "current";
+    return;
   }
 
-  const releaseResponse = await fetchImpl(
+  const releaseResponse = await fetch(
     `https://api.github.com/repos/${release.repository}/releases/tags/${encodeURIComponent(release.tag)}`,
     {
       headers: {
@@ -67,14 +56,14 @@ export async function installRemoteDesktopRuntime(
   validateGitHubRelease(githubRelease, release.tag);
 
   const manifestAsset = findAsset(githubRelease, release.manifestAsset);
-  const manifestBytes = await download(fetchImpl, manifestAsset.browser_download_url, "Runtime asset");
+  const manifestBytes = await download(fetch, manifestAsset.browser_download_url, "Runtime asset");
   if (sha256(manifestBytes) !== release.manifestSha256)
     throw new Error("The runtime release manifest checksum is invalid.");
   const manifest = parseReleaseManifest(JSON.parse(manifestBytes.toString("utf8")));
   validateManifest(lock, manifest, target);
 
   const archiveAsset = findAsset(githubRelease, artifact.asset);
-  const archiveBytes = await download(fetchImpl, archiveAsset.browser_download_url, "Runtime asset");
+  const archiveBytes = await download(fetch, archiveAsset.browser_download_url, "Runtime asset");
   if (sha256(archiveBytes) !== artifact.sha256) throw new Error(`The ${target} runtime archive checksum is invalid.`);
 
   const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-runtime-install-"));
@@ -94,7 +83,6 @@ export async function installRemoteDesktopRuntime(
     await rm(temporaryRoot, { recursive: true, force: true });
   }
   logger.info(`Installed the pinned ${target} remote desktop runtime.`);
-  return "installed";
 }
 
 export function validateGitHubRelease(release: GitHubRelease, expectedTag: string): void {
@@ -148,7 +136,8 @@ export async function verifyRuntimeTree(
   const required = [
     ...lock.remoteDesktop.targets[target],
     "static/stream.html",
-    "static/stream/index.js",
+    "static/stream.js",
+    "static/stream/pipeline/worker.js",
     "SHA256SUMS.txt",
   ];
   for (const name of required) await readFile(join(root, platform, architecture, ...name.split("/")));
@@ -199,5 +188,5 @@ async function installRuntimeTree(source: string, destination: string, target: R
 if (import.meta.main) {
   const platform = process.argv[2] ?? process.platform;
   const architecture = process.argv[3] ?? process.arch;
-  await installRemoteDesktopRuntime({ target: runtimeTarget(platform, architecture) });
+  await installRemoteDesktopRuntime(runtimeTarget(platform, architecture));
 }

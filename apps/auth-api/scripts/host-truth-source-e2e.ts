@@ -1,11 +1,9 @@
-import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { promisify } from "node:util";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
+import type { Unstable_DevWorker } from "wrangler";
+import { createChecks, reportChecks } from "./e2e-checks.ts";
+import type { D1Call } from "./host-state-object-worker";
 import type {
   D1Session,
   ProbeClaimSession,
@@ -13,14 +11,13 @@ import type {
   ProbeOptions,
   ProbeRequest,
 } from "./host-truth-source-worker";
+import { probeCaller, startProbeWorker } from "./probe-stack.ts";
+import { quote, ticketKeys, tokenHash } from "./test-keys.ts";
 
-const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const OUT = join(ROOT, ".openbot-build", "host-truth-source");
-const MIGRATIONS = join(APP, "migrations");
 const ENTRY = join(APP, "scripts", "host-truth-source-worker.ts");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const FAR_FUTURE = 4_102_444_800_000;
 const OUTBOX_GAP_MS = 5 * 60_000;
 const ANSWER_MAX_AGE_MS = 60_000;
@@ -29,11 +26,6 @@ const POLL_MS = 250;
 const COLO_TTL_MS = 30_000;
 const COLO_CHECKS = 10;
 const TICKETS = 3;
-
-interface D1Call {
-  session: string;
-  sql: string;
-}
 
 interface ProbeResult {
   ok: boolean;
@@ -50,19 +42,11 @@ interface ProbeResult {
   authEpoch?: number;
   objectCalls: string[];
   accountCalls: string[];
-  background: number;
   d1: D1Call[];
   backgroundD1: D1Call[];
 }
 
-const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  steps.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
+const { checks, check } = createChecks();
 
 const signInHash = (userId: string) => tokenHash(`sign-in-${userId}`);
 const membershipId = (hostId: string, userId: string) => `${hostId}:${userId}`;
@@ -93,7 +77,6 @@ const OPEN_ONLY_USER = "e";
 const OPEN_ONLY_HOST = "h-colo-open";
 
 function seedSql(usedAt: number): string {
-  const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
   const rows = USERS.flatMap((userId) => [
     `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (${quote(userId)}, ${quote(`email:${userId}@example.test`)}, ${quote(`${userId}@example.test`)}, ${quote(userId)}, 1, 1);`,
     `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at, revoked_at) VALUES (${quote(`auth-${userId}`)}, ${quote(userId)}, ${quote(signInHash(userId))}, ${FAR_FUTURE}, 1, ${usedAt}, NULL);`,
@@ -120,17 +103,6 @@ function seedSql(usedAt: number): string {
   return rows.join("\n");
 }
 
-async function ticketKeys() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "ticket-1" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "ticket-1" }] }),
-    REMOTE_TICKET_KEY_ID: "ticket-1",
-  };
-}
-
 const OBJECT_CLASSES = [
   "SourceHostState",
   "FastOutboxHostState",
@@ -140,21 +112,12 @@ const OBJECT_CLASSES = [
 ] as const;
 
 async function startProbe(vars: Record<string, string>) {
-  const work = join(OUT, "probe");
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: "host-truth-source",
-      main: ENTRY,
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
-      define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
-      d1_databases: [
-        { binding: "DB", database_name: "openbot-auth", database_id: "host-truth-source", migrations_dir: MIGRATIONS },
-      ],
+  return startProbeWorker({
+    work: join(OUT, "probe"),
+    name: "host-truth-source",
+    main: ENTRY,
+    seeds: { "openbot-auth": seedSql(Date.now()) },
+    config: {
       durable_objects: {
         bindings: [
           { name: "HOST_STATE", class_name: "SourceHostState" },
@@ -167,36 +130,13 @@ async function startProbe(vars: Record<string, string>) {
       },
       migrations: [{ tag: "host-truth-source-v1", new_sqlite_classes: [...OBJECT_CLASSES, "ProbeAccountLive"] }],
       vars: { ...vars, HOST_TRUTH_SOURCE: "object" },
-    }),
-  );
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
-  const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth" });
-  const seed = join(work, "seed.sql");
-  await writeFile(seed, seedSql(Date.now()));
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  return unstable_dev(ENTRY, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
+    },
   });
 }
 
 function caller(worker: Unstable_DevWorker) {
-  return async (options: ProbeOptions, request: ProbeRequest): Promise<ProbeResult> => {
-    const response = await worker.fetch("http://probe.test/", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ options, request }),
-    });
-    const text = await response.text();
-    if (!response.headers.get("content-type")?.includes("application/json")) {
-      throw new Error(`Probe failed with ${response.status}: ${text.slice(0, 2_000)}`);
-    }
-    return JSON.parse(text);
-  };
+  const call = probeCaller<{ options: ProbeOptions; request: ProbeRequest }, ProbeResult>(worker);
+  return (options: ProbeOptions, request: ProbeRequest) => call({ options, request });
 }
 
 const WRITE_SQL = /^(?:WITH\b[\s\S]*?\b)?(?:INSERT|UPDATE|DELETE|REPLACE)\b/i;
@@ -1144,8 +1084,4 @@ try {
   await worker.stop();
 }
 
-const passed = steps.every((step) => step.passed);
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, steps }, null, 2)}\n`);
-for (const step of steps) console.log(`${step.passed ? "PASS" : "FAIL"} ${step.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
-if (!passed) process.exitCode = 1;
+if (!(await reportChecks(OUT, checks))) process.exitCode = 1;

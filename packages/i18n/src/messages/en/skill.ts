@@ -68,7 +68,6 @@ export const messages = defineMessages("skill", {
   "skill.local.deleteFailed": "Could not delete the skill. Try again.",
 
   "skill.preview.label": "{name} preview",
-  "skill.preview.creator": "By {name}",
   "skill.preview.examplePrompt": "Help me use this skill.",
   "skill.preview.try": "Try skill",
   "skill.preview.linkFailed": "Could not open the link.",

@@ -20,10 +20,6 @@
   grid-column: 2;
   min-width: 0;
 }
-.skill-preview-action {
-  grid-column: 3;
-  justify-self: end;
-}
 .skill-preview-summary {
   grid-column: 1 / -1;
 }
@@ -43,11 +39,6 @@
   font-size: var(--openbot-text-lg);
   line-height: 1.6;
   overflow-wrap: anywhere;
-}
-.skill-preview-heading .skill-preview-creator {
-  margin-top: var(--openbot-space-1);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-md);
 }
 .skill-preview-card {
   position: relative;

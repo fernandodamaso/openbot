@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
+import { shellQuote } from "./shell-quote";
 
 const NAME = "hosted-keyring-guard-e2e";
 const ROOT = resolve(import.meta.dirname, "../..");
@@ -104,7 +105,7 @@ systemctl daemon-reload
 `;
 
 const AS_SERVICE_USER = (script: string) =>
-  `runuser -u ${SERVICE_USER} -- env HOME=${SERVICE_HOME} bash -euo pipefail -c ${quote(script)}`;
+  `runuser -u ${SERVICE_USER} -- env HOME=${SERVICE_HOME} bash -euo pipefail -c ${shellQuote(script)}`;
 
 const SERVICE_BUS = `bus=
 for pid in $(pgrep -u ${SERVICE_USER} -x gnome-keyring-d); do
@@ -449,10 +450,6 @@ function docker(args: string[], input?: string): string {
     throw new Error(`docker ${args.slice(0, 2).join(" ")} failed (${String(result.status)}): ${result.stderr}`);
   }
   return result.stdout;
-}
-
-function quote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function optionValue(name: string): string | undefined {

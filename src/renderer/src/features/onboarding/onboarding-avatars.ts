@@ -1,6 +1,4 @@
-import type { AvatarHue } from "@openbot/contracts/ipc";
-
-const ONBOARDING_AVATAR_HUES: readonly AvatarHue[] = [0, 30, 55, 100, 150, 185, 215, 245, 280, 320];
+import { AVATAR_HUES, type AvatarHue } from "@openbot/contracts/ipc";
 
 export type OnboardingAvatarVariant = {
   seed: string;
@@ -9,46 +7,18 @@ export type OnboardingAvatarVariant = {
 };
 
 export function onboardingSessionSeed(): string {
-  return `onboarding-${randomUnit().toString(36)}-${Date.now().toString(36)}`;
-}
-
-function createOnboardingAvatarVariant(sessionSeed: string, slot: string): OnboardingAvatarVariant {
-  return {
-    seed: `${sessionSeed}:${slot}:${randomUnit().toString(36)}`,
-    hue: randomItem(ONBOARDING_AVATAR_HUES),
-    animationOffset: randomUnit() * 2.4,
-  };
+  return `onboarding-${Math.random().toString(36)}-${Date.now().toString(36)}`;
 }
 
 export function createOnboardingTeam(sessionSeed: string, count: number): OnboardingAvatarVariant[] {
-  const hues = [...ONBOARDING_AVATAR_HUES];
+  const hues: AvatarHue[] = [...AVATAR_HUES];
   for (let index = hues.length - 1; index > 0; index -= 1) {
-    const other = randomInt(index + 1);
+    const other = Math.floor(Math.random() * (index + 1));
     [hues[index], hues[other]] = [hues[other] ?? 0, hues[index] ?? 0];
   }
   return Array.from({ length: count }, (_, index) => ({
-    ...createOnboardingAvatarVariant(sessionSeed, `team-${index}`),
+    seed: `${sessionSeed}:team-${index}:${Math.random().toString(36)}`,
     hue: hues[index % hues.length] ?? 0,
+    animationOffset: Math.random() * 2.4,
   }));
-}
-
-function randomItem<T>(items: readonly T[]): T {
-  const item = items[randomInt(items.length)];
-  if (item === undefined) throw new Error("The onboarding avatar list is empty.");
-  return item;
-}
-
-function randomInt(maxExclusive: number): number {
-  return Math.floor(randomUnit() * maxExclusive);
-}
-
-function randomUnit(): number {
-  try {
-    const values = new Uint32Array(1);
-    if (globalThis.crypto?.getRandomValues) {
-      globalThis.crypto.getRandomValues(values);
-      return (values[0] ?? 0) / 0x1_0000_0000;
-    }
-  } catch {}
-  return Math.random();
 }

@@ -31,7 +31,7 @@ import { useMobileWorkspace, useMobileWorkspaceActions } from "@/features/worksp
 import { AndroidHeaderButton } from "@/shared/components/android-header-button";
 import { RetryLine } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
-import { isAndroid, isIOS } from "@/shared/lib/platform";
+import { isAndroid } from "@/shared/lib/platform";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
 import { RotateCw } from "@/shared/ui/icons";
@@ -348,14 +348,7 @@ function MeasureAction({ disabled, onPress }: { disabled: boolean; onPress: () =
     );
   return (
     <Stack.Toolbar placement="right">
-      <Stack.Toolbar.Button
-        icon={isIOS ? "arrow.clockwise" : undefined}
-        accessibilityLabel={label}
-        disabled={disabled}
-        onPress={press}
-      >
-        {isIOS ? undefined : label}
-      </Stack.Toolbar.Button>
+      <Stack.Toolbar.Button icon="arrow.clockwise" accessibilityLabel={label} disabled={disabled} onPress={press} />
     </Stack.Toolbar>
   );
 }

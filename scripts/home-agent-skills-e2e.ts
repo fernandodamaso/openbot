@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { agentSkillFolders } from "@openbot/contracts/agent-providers";
 import { type AgentSummary, DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
 import { displayMessageReferences } from "../src/backend/agent/delivery-content";
-import { developerInstructions } from "../src/backend/agent/developer-instructions";
+import { developerInstructionParts } from "../src/backend/agent/developer-instructions";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { listHomeSkills, MAX_SESSION_HOME_SKILLS } from "../src/backend/home-skills";
@@ -15,6 +15,7 @@ import { LocalSkillLibrary } from "../src/main/local-skill-library";
 import { localSkillTools } from "../src/main/local-skill-tools";
 import { listFolderSkills, listHomeFolderSkills, MAX_LISTED_SKILLS } from "../src/main/skill-folder-discovery";
 import { SkillMarketplaceService } from "../src/main/skill-marketplace-service";
+import { waitForProvider } from "./provider-fakes/host";
 
 const SIGN_IN_TOKEN = "e2e-sign-in-token";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/home-agent-skills-e2e");
@@ -191,7 +192,6 @@ try {
     const client = new ClaudeAgentClient(
       { executable, version: "2.1.310", source: "system" },
       undefined,
-      undefined,
       30_000,
       () => [],
       undefined,
@@ -199,7 +199,6 @@ try {
       undefined,
       state,
       (): Readonly<Record<string, string>> => (account ? { CLAUDE_CONFIG_DIR: account } : {}),
-      undefined,
       undefined,
       () => userSetup,
       undefined,
@@ -209,24 +208,12 @@ try {
     clients.push(client);
     client.start();
     await runCauseEffect(client.request("thread/start", { cwd: workspace, persistSession: false }, (value) => value));
-    const text = await new Promise<string>((done, fail) => {
-      let expired = false;
-      const deadline = setTimeout(() => {
-        expired = true;
-        fail(new Error("The Claude process did not start."));
-      }, 10_000);
-      const poll = () =>
-        readFile(recorded, "utf8").then(
-          (value) => {
-            clearTimeout(deadline);
-            done(value);
-          },
-          () => {
-            if (!expired) setTimeout(poll, 50);
-          },
-        );
-      poll();
-    });
+    const text = await waitForProvider(
+      "the Claude process to start",
+      () => readFile(recorded, "utf8").catch(() => null),
+      10_000,
+      50,
+    );
     return text.split("\n");
   }
   const flagValues = (argv: string[], flag: string) =>
@@ -393,14 +380,14 @@ try {
     avatarUrl: null,
   };
   const instructions = (homeSkillsOption?: typeof listed) =>
-    developerInstructions(
+    developerInstructionParts(
       agent,
       join(root, "shared"),
       [],
       join(root, "automation"),
       DEFAULT_AGENT_DEFAULTS,
       homeSkillsOption ? { homeSkills: homeSkillsOption } : {},
-    );
+    ).instructions;
   const withSkills = instructions(listed);
   assert.ok(withSkills.includes(`read its ${join(homeSkills, "<name>", "SKILL.md")} first`));
   assert.ok(withSkills.includes("\n- zeta-skill: Answers with zeta."));

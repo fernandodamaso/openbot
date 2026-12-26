@@ -13,7 +13,7 @@ type EndpointEfforts = NonNullable<CustomProviderConfig["endpointEfforts"]>;
 
 const NO_EFFORTS: EndpointEfforts = new Map();
 
-export type ReasoningProbe = (
+type ReasoningProbe = (
   target: Pick<CustomProviderConfig, "baseUrl" | "apiKey" | "headers">,
   models: readonly string[],
 ) => Effect.Effect<EndpointEfforts | null | typeof UNREACHABLE>;
@@ -74,10 +74,7 @@ export interface ModelReasoningSupport {
   refresh(): Effect.Effect<{ changed: boolean; unreachable: boolean }>;
 }
 
-export function createModelReasoningSupport(
-  source: () => readonly CustomProviderConfig[],
-  probe: ReasoningProbe = probeEndpointEfforts,
-): ModelReasoningSupport {
+export function createModelReasoningSupport(source: () => readonly CustomProviderConfig[]): ModelReasoningSupport {
   let known = new Map<string, EndpointEfforts>();
   let latest = 0;
   const key = (provider: CustomProviderConfig) => `${provider.id}\n${provider.baseUrl}`;
@@ -97,7 +94,7 @@ export function createModelReasoningSupport(
         source().filter((provider) => (provider.harness ?? "opencode") === "opencode"),
         (provider) => {
           const models = provider.models.filter((model) => model.reasoningEfforts === undefined).map(({ id }) => id);
-          const answer = models.length > 0 ? probe(provider, models) : Effect.succeed(NO_EFFORTS);
+          const answer = models.length > 0 ? probeEndpointEfforts(provider, models) : Effect.succeed(NO_EFFORTS);
           return answer.pipe(
             Effect.map((efforts) => {
               if (efforts === UNREACHABLE) unreachable = true;

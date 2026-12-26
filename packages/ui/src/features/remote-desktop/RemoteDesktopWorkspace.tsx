@@ -32,7 +32,6 @@ const viewerMessageSchema = z.object({
   type: z.literal("viewer-state"),
   sessionId: z.string().min(1),
   state: z.enum(["connecting", "connected", "error"]),
-  transport: z.enum(["p2p", "relay"]).optional(),
   message: z.string().optional(),
 });
 

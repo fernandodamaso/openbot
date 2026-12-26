@@ -1,6 +1,7 @@
 import { lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
@@ -25,7 +26,7 @@ import {
   seriesStats,
   summarizeRuns,
 } from "./bench-stats";
-import { verifyBrowserOwnership } from "./cdp-client";
+import { devBrowserPages, verifyBrowserOwnership } from "./cdp-client";
 import { InspectorClient } from "./inspector-client";
 import { writeHeapSnapshot } from "./memory-profile";
 import { readStartupMarks, startRenderRecording } from "./render-metrics";
@@ -47,8 +48,6 @@ const TRACE_MS = 5 * SECOND;
 const ACT_TRACE_DELAY_MS = 5 * SECOND;
 const ACT_TRACE_MS = 8 * SECOND;
 const TRACE_CATEGORIES = ["devtools.timeline", "disabled-by-default-devtools.timeline", "blink", "cc", "v8.execute"];
-
-const wait = (milliseconds: number) => new Promise<void>((resolveWait) => setTimeout(resolveWait, milliseconds));
 
 function benchProfilePath(): { appDataRoot: string; profile: string } {
   const appDataRoot = resolveDevelopmentAppDataRoot(process.platform, process.env, homedir());
@@ -104,7 +103,7 @@ function isAppWindowUrl(url: string): boolean {
 }
 
 async function findAppPage(browser: Browser): Promise<Page | null> {
-  for (const page of browser.contexts().flatMap((context) => context.pages())) {
+  for (const page of devBrowserPages(browser)) {
     if (!isAppWindowUrl(page.url())) continue;
     if ((await page.evaluate("typeof window.openbot").catch(() => "")) === "object") return page;
   }

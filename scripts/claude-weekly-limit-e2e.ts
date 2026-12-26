@@ -162,9 +162,7 @@ let answer: unknown = null;
 const client = new ClaudeAgentClient(
   { executable: "claude", version: "2.1.332" },
   claudeUsageQuery(() => answer),
-  undefined,
   5_000,
-  undefined,
   undefined,
   undefined,
   undefined,

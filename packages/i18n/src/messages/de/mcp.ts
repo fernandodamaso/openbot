@@ -126,10 +126,6 @@ export const messages = {
     one: "Schließe die Anmeldung im Browser ab. OpenBot wartet höchstens {count} Minute.",
     other: "Schließe die Anmeldung im Browser ab. OpenBot wartet höchstens {count} Minuten.",
   },
-  "mcp.panel.signInWaitingOn": {
-    one: "Die Anmeldeseite wird auf {host} geöffnet. OpenBot wartet höchstens {count} Minute.",
-    other: "Die Anmeldeseite wird auf {host} geöffnet. OpenBot wartet höchstens {count} Minuten.",
-  },
   "mcp.panel.addSignInApp": "Anmelde-App hinzufügen",
   "mcp.panel.appTitle": "Anmelde-App",
   "mcp.panel.appDescription":

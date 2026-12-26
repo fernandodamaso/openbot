@@ -12,7 +12,6 @@ import {
   ForeignBrowserError,
   matchPages,
   openDevBrowser,
-  readTargetId,
   resolveAutomationPort,
 } from "./cdp-client";
 import { compareProfiles, profileCpu } from "./cpu-profile";
@@ -111,13 +110,7 @@ function requireTextFlag(flags: Flags): string {
 }
 
 function readTimeout(flags: Flags): number {
-  const raw = flagValue(flags, "timeout");
-  if (raw === null) return DEFAULT_TIMEOUT_MS;
-  const timeout = Number(raw);
-  if (!Number.isInteger(timeout) || timeout <= 0 || timeout > 120_000) {
-    throw new Error("--timeout must be an integer of 1..120000 ms.");
-  }
-  return timeout;
+  return readMilliseconds(flags, "timeout", DEFAULT_TIMEOUT_MS, 1, 120_000);
 }
 
 function readPageSelector(flags: Flags): string | null {
@@ -341,7 +334,7 @@ async function measureMemory(flags: Flags, target: AutomationTarget): Promise<vo
   try {
     document = await profileMemory({ browser, rootPid: target.pid, label, logger });
     if (heapSelector !== null) {
-      const [page, ...others] = await matchPages(devBrowserPages(browser), heapSelector, readTargetId);
+      const [page, ...others] = await matchPages(devBrowserPages(browser), heapSelector);
       if (!page) throw new Error("--heap-snapshot matched no page. List them with `dev:automation pages`.");
       if (others.length > 0) throw new Error("--heap-snapshot matched more than one page. Pass a target id.");
       const snapshotPath = resolveWritablePath(
@@ -457,7 +450,7 @@ async function main(): Promise<void> {
   if (command === "pages") {
     const browser = await openDevBrowser(target.port, logger, { ownerPid: target.pid });
     try {
-      const pages = await describeDevPages(devBrowserPages(browser), readTargetId);
+      const pages = await describeDevPages(devBrowserPages(browser));
       process.stdout.write(`${JSON.stringify({ pages }, null, 2)}\n`);
     } finally {
       await browser.close();

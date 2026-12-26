@@ -20,6 +20,9 @@ const page = (main: string, script: string) =>
   `<!doctype html><meta charset="utf-8"><title>Admin</title><main>${main}</main><script>${script}</script>`;
 const afterFetch = (ms: number, script: string) => page("", `fetch("${ROOT}data-${ms}").then(() => { ${script}; });`);
 
+const addFrame = (host: string, name: string) =>
+  `document.body.insertAdjacentHTML("beforeend", "<iframe src='http://${host}:" + location.port + "${ROOT}${name}'></iframe>")`;
+
 const START = page("<button type='button'>Start</button>", "");
 const PAGES: Record<string, string> = {
   start: START,
@@ -38,6 +41,12 @@ const PAGES: Record<string, string> = {
        document.head.append(script);
      }, 50));`,
   ),
+  "beside-nested-ad": afterFetch(1_500, DRAW_ORDERS).replace(
+    "</script>",
+    `;${addFrame("localhost", "ad-slot")}</script>`,
+  ),
+  "ad-slot": page("", addFrame("ad.localhost", "ad")),
+  ad: page("Buy now", ""),
   "after-limit": afterFetch(6_000, DRAW_ORDERS),
   redirect: afterFetch(740, `location.replace("${ROOT}slow-start")`),
   "slow-next-page": afterFetch(730, `location.href = "${ROOT}slowest-start"`),
@@ -58,6 +67,7 @@ const DRAWN: Record<string, string> = {
   "same-address-twice": "Orders",
   "style-first": "Orders",
   "late-script": "Orders",
+  "beside-nested-ad": "Orders",
   redirect: "Start",
   "redirect-twice": "Start",
 };

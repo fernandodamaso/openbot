@@ -19,10 +19,9 @@ import { decodeVoid } from "../remote-host-decoding";
 import type { RemoteServerManager } from "../remote-server-manager";
 import {
   parseChannelId,
+  parseChannelRoutineTarget,
   parseCreateChannelRoutine,
-  parseDeleteChannelRoutine,
   parseListChannelRoutineRuns,
-  parseTestChannelRoutine,
   parseUpdateChannelRoutine,
 } from "./agent-inputs";
 import type { IpcGroupHandlers } from "./define-ipc-group";
@@ -85,7 +84,7 @@ export function channelRoutineIpcHandlers({
           );
         },
       }),
-      deleteChannelRoutine: scopedHandler(parseDeleteChannelRoutine, {
+      deleteChannelRoutine: scopedHandler(parseChannelRoutineTarget, {
         local: (parsed) => service.deleteChannelRoutine(parsed),
         remote: (parsed, serverId) =>
           runCauseEffect(
@@ -95,7 +94,7 @@ export function channelRoutineIpcHandlers({
             }),
           ),
       }),
-      testChannelRoutine: scopedHandler(parseTestChannelRoutine, {
+      testChannelRoutine: scopedHandler(parseChannelRoutineTarget, {
         local: (parsed) => runCauseEffect(service.testChannelRoutine(parsed)),
         remote: (parsed, serverId) =>
           runCauseEffect(

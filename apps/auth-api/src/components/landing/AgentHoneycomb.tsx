@@ -1,5 +1,5 @@
+import { articleGradient, articleGradientCss } from "@openbot/brand/article-gradient";
 import { createSignal, For, lazy, onSettled, Show } from "solid-js";
-import { articleGradient, articleGradientCss } from "../../lib/article-gradient";
 import { articleArtPath } from "../../lib/content-collection";
 import { NEWS_COLLECTION } from "../../lib/news";
 

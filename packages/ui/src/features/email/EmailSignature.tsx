@@ -35,6 +35,10 @@ interface SignatureDraft {
   defaultFor: string[];
 }
 
+interface SavedSignatureDraft extends SignatureDraft {
+  id: string;
+}
+
 type SignatureKind = "text" | "card";
 
 const BLANK_DRAFT: SignatureDraft = { id: null, name: "", text: "", card: null, defaultFor: [] };
@@ -69,6 +73,7 @@ export function EmailSignatureDialog(props: {
   });
   const [draft, setDraft] = createSignal<SignatureDraft>(start);
   const [baseline, setBaseline] = createSignal<SignatureDraft>(start);
+  const [openCount, setOpenCount] = createSignal(1);
   const [leaving, setLeaving] = createSignal<(() => void) | null>(null);
   const [saving, setSaving] = createSignal(false);
   const [removing, setRemoving] = createSignal<EmailSignature | null>(null);
@@ -98,6 +103,7 @@ export function EmailSignatureDialog(props: {
     change({ defaultFor: accounts().flatMap((account) => (wanted.includes(account.id) ? [account.id] : [])) });
   };
   const open = (next: SignatureDraft) => {
+    setOpenCount((count) => count + 1);
     setDraft(next);
     setBaseline(next);
   };
@@ -130,7 +136,7 @@ export function EmailSignatureDialog(props: {
         await props.model.setDefaultSignature(account.id, wanted ? id : null);
     }
   };
-  const persist = async (input: SignatureDraft): Promise<EmailSignature | null> => {
+  const persist = async (input: SignatureDraft): Promise<SavedSignatureDraft | null> => {
     if (saving()) return null;
     setSaving(true);
     try {
@@ -140,38 +146,45 @@ export function EmailSignatureDialog(props: {
         : await props.model.saveSignature({ id: input.id, name: input.name, text: input.text });
       if (!saved) return null;
       await applyDefaults(saved.id, input.defaultFor);
-      open({ id: saved.id, name: saved.name, text: saved.text, card, defaultFor: [...input.defaultFor] });
-      return saved;
+      return { id: saved.id, name: saved.name, text: saved.text, card, defaultFor: [...input.defaultFor] };
     } finally {
       setSaving(false);
     }
   };
-  const save = async (): Promise<EmailSignature | null> => {
+  const showSaved = (saved: SavedSignatureDraft, sent: SignatureDraft) => {
+    setBaseline(saved);
+    setDraft((latest) => (sameDraft(latest, sent) ? saved : { ...latest, id: saved.id }));
+  };
+  const save = async (): Promise<SavedSignatureDraft | null> => {
     const current = draft();
     if (!valid()) return null;
-    return persist({
+    const opened = openCount();
+    const saved = await persist({
       ...current,
       name: current.name.trim(),
       text: current.text.trim(),
       card: current.card && cleanSignatureCard(current.card),
     });
+    if (saved && opened === openCount()) showSaved(saved, current);
+    return saved;
   };
-  const duplicate = (id: string) => {
+  const duplicate = async (id: string) => {
     const source = signatures().find((entry) => entry.id === id);
-    if (source)
-      void persist({
-        id: null,
-        name: copyName(source.name),
-        text: source.text,
-        card: cardOf(source.id),
-        defaultFor: [],
-      });
+    if (!source) return;
+    const saved = await persist({
+      id: null,
+      name: copyName(source.name),
+      text: source.text,
+      card: cardOf(source.id),
+      defaultFor: [],
+    });
+    if (saved) leave(() => open(saved));
   };
   const use = async () => {
     const current = draft();
-    const saved =
-      changed() || current.id === null ? await save() : signatures().find((entry) => entry.id === current.id);
-    if (!saved) return;
+    const unsaved = changed() || current.id === null;
+    const saved = unsaved ? await save() : signatures().find((entry) => entry.id === current.id);
+    if (!saved || (unsaved && changed())) return;
     props.onUse(saved.id);
     props.onClose();
   };
@@ -195,7 +208,7 @@ export function EmailSignatureDialog(props: {
   const rowItems = (signature: EmailSignature) => (
     <TemplateItems
       full={full()}
-      onDuplicate={() => leave(() => duplicate(signature.id))}
+      onDuplicate={() => leave(() => void duplicate(signature.id))}
       onDelete={() => setRemoving(signature)}
     />
   );
@@ -300,7 +313,8 @@ export function EmailSignatureDialog(props: {
                   </SlidingTabs.Root>
                 </Show>
                 <Show
-                  when={kind() === "card"}
+                  when={kind() === "card" && openCount()}
+                  keyed
                   fallback={
                     <Field label={t("email.signature.label")}>
                       <Textarea

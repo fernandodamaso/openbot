@@ -1,5 +1,4 @@
 import type { AgentMessage } from "@openbot/ui/data";
-import { ChatMessageRow } from "@openbot/ui/features/conversation/ChatMessageRow";
 import {
   MarketplaceSuggestionCard,
   type MarketplaceSuggestionCardProps,
@@ -8,9 +7,7 @@ import {
 import { createStore, untrack } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { requireFixture, STORY_AGENTS } from "./fixtures";
-
-const chief = requireFixture(STORY_AGENTS[0], "Story agent 0");
+import { ConversationStoryFrame, StoryMessageRow } from "./conversation-story-frame";
 
 function tile(svg: string): string {
   return `data:image/svg+xml,${encodeURIComponent(
@@ -185,51 +182,28 @@ export const Interactive: Story = {
   ),
 };
 
-function message(id: string, author: AgentMessage["author"], body: string, time: string): AgentMessage {
-  return { id, author, body, time };
-}
-
-const ask = message("m1", "you", "Connect 1Password so you can sign in to the billing portal.", "2:39 PM");
-const reply = message(
-  "m2",
-  "agent",
-  "The 1Password card is below. It is optional: you can also type the password in the sign-in form when I ask.",
-  "2:39 PM",
-);
+const ask: AgentMessage = {
+  id: "m1",
+  author: "you",
+  body: "Connect 1Password so you can sign in to the billing portal.",
+  time: "2:39 PM",
+};
+const reply: AgentMessage = {
+  id: "m2",
+  author: "agent",
+  body: "The 1Password card is below. It is optional: you can also type the password in the sign-in form when I ask.",
+  time: "2:39 PM",
+};
 
 export const InConversation: Story = {
   parameters: { layout: "fullscreen" },
   render: (args) => (
-    <main class="conversation-panel" aria-label="Conversation" style={{ height: "100dvh" }}>
-      <section class="conversation-scroll" aria-label="Messages">
-        <div class="virtual-chat-list virtual-chat-list-static">
-          <div class="virtual-chat-row">
-            <ChatMessageRow
-              message={ask}
-              author={{ kind: "you", name: "You" }}
-              agents={STORY_AGENTS}
-              onSelectAgent={fn()}
-              onOpenLink={fn()}
-              onPreview={fn()}
-              onAttachmentAction={fn()}
-            />
-          </div>
-          <div class="virtual-chat-row">
-            <ChatMessageRow
-              message={reply}
-              author={{ kind: "agent", name: chief.name, agent: chief }}
-              agents={STORY_AGENTS}
-              onSelectAgent={fn()}
-              onOpenLink={fn()}
-              onPreview={fn()}
-              onAttachmentAction={fn()}
-            />
-          </div>
-          <div class="virtual-chat-row">
-            <CardStage {...args} />
-          </div>
-        </div>
-      </section>
-    </main>
+    <ConversationStoryFrame>
+      <StoryMessageRow message={ask} />
+      <StoryMessageRow message={reply} />
+      <div class="virtual-chat-row">
+        <CardStage {...args} />
+      </div>
+    </ConversationStoryFrame>
   ),
 };

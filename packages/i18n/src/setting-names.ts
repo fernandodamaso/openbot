@@ -5,5 +5,5 @@ import { settingNameTable } from "./setting-name-table";
 export type { PhoneSettingNameKey, SettingNameKey } from "./setting-name-keys";
 
 export function settingName(key: SettingNameKey | PhoneSettingNameKey, locale: TranslatedLocale): string {
-  return settingNameTable[`${locale}/${key}`] ?? settingNameTable[`en/${key}`] ?? key;
+  return settingNameTable[`${locale}/${key}`] ?? key;
 }

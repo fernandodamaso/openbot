@@ -10,7 +10,7 @@ export class EmailThrottle {
   readonly #accounts = new Map<string, Cooldown>();
   readonly #changed: () => void;
 
-  constructor(changed: () => void = () => {}) {
+  constructor(changed: () => void) {
     this.#changed = changed;
   }
 

@@ -7,6 +7,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { type Browser, type CDPSession, chromium, type Page } from "playwright-core";
 import { type Spread, spread } from "./dev-automation/bench-stats";
 import { startRenderRecording } from "./dev-automation/render-metrics";
+import { argument as option } from "./script-arguments";
 
 const logger = createOpenBotLogger("long-transcript-perf-e2e");
 const ROOT = resolve(import.meta.dirname, "..");
@@ -18,10 +19,6 @@ const WHEEL_STEPS = 60;
 const WHEEL_PIXELS = 500;
 const HISTORY_WHEEL_PIXELS = 1500;
 const QUIET_ROUNDS = 4;
-
-function option(name: string): string | undefined {
-  return process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
-}
 
 const storybook = option("storybook")?.replace(/\/$/, "");
 assert.ok(storybook, "Pass --storybook=<url> with the URL that `bun run storybook` reports.");

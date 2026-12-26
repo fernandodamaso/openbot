@@ -327,8 +327,7 @@
   color: var(--openbot-text-muted);
 }
 
-.custom-provider-preset-chevron:dir(rtl),
-.custom-provider-header .ui-icon-button > svg[class~="openbot-icon-arrow-left"]:dir(rtl) {
+.custom-provider-preset-chevron:dir(rtl) {
   transform: scaleX(-1);
 }
 

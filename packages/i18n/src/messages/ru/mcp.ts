@@ -131,12 +131,6 @@ export const messages = {
     many: "Завершите вход в браузере. OpenBot ждёт не дольше {count} минут.",
     other: "Завершите вход в браузере. OpenBot ждёт не дольше {count} минуты.",
   },
-  "mcp.panel.signInWaitingOn": {
-    one: "Открываем страницу входа на {host}. OpenBot ждёт не дольше {count} минуты.",
-    few: "Открываем страницу входа на {host}. OpenBot ждёт не дольше {count} минут.",
-    many: "Открываем страницу входа на {host}. OpenBot ждёт не дольше {count} минут.",
-    other: "Открываем страницу входа на {host}. OpenBot ждёт не дольше {count} минуты.",
-  },
   "mcp.panel.addSignInApp": "Добавить приложение входа",
   "mcp.panel.appTitle": "Приложение входа",
   "mcp.panel.appDescription":

@@ -1,8 +1,8 @@
 import type { BillingPlanId } from "@openbot/contracts/billing";
-import { type LicenseTier, pricingOrderSearch } from "@openbot/contracts/license";
+import { type LicenseTier, type PricingOrder, pricingOrderSearch } from "@openbot/contracts/license";
 import type { TranslatedLocale } from "@openbot/i18n";
 import { Checkbox } from "@openbot/ui/checkbox";
-import { OrderForm, type OrderFormOrder } from "@openbot/ui/features/billing/OrderForm";
+import { OrderForm } from "@openbot/ui/features/billing/OrderForm";
 import { TextProvider, useText } from "@openbot/ui/text";
 import { Link } from "@tanstack/solid-router";
 import { type Accessor, createSignal, createUniqueId, onSettled, Show } from "solid-js";
@@ -74,7 +74,7 @@ function Consent(props: {
   );
 }
 
-function OrderAction(props: { order: Accessor<OrderFormOrder>; consent: PricingPageText["consent"] }) {
+function OrderAction(props: { order: Accessor<PricingOrder>; consent: PricingPageText["consent"] }) {
   const { t } = useText();
   const [accepted, setAccepted] = createSignal(false);
   const id = `pricing-consent-${createUniqueId()}`;
@@ -149,9 +149,9 @@ export function PricingPage(props: {
       <h1 id="pricing-title">{props.text.heading}</h1>
     </div>
   );
-  const action = (current: Accessor<OrderFormOrder>) => <OrderAction order={current} consent={props.text.consent} />;
+  const action = (current: Accessor<PricingOrder>) => <OrderAction order={current} consent={props.text.consent} />;
   const contact = () => <ContactAction />;
-  const remember = (next: OrderFormOrder) => setOrder({ server: next.server, license: next.license?.tier ?? null });
+  const remember = (next: PricingOrder) => setOrder({ server: next.server, license: next.license?.tier ?? null });
 
   return (
     <div class="landing-page pricing-page" lang={props.lang}>

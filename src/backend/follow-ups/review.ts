@@ -7,7 +7,7 @@ import {
   type FollowUpSettings,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { followUpInstant, followUpLocalDate } from "@openbot/team-client/follow-ups";
+import { followUpInstant, followUpLocalDate, followUpRank, isOldFollowUp } from "@openbot/team-client/follow-ups";
 import { Effect, Schema } from "effect";
 import { backgroundModel, followUpCheckModel, withBackgroundEffort } from "../agent/background-model";
 import type { MemoryReviewOptions } from "../agent/memory-review";
@@ -19,11 +19,13 @@ import {
 import { extractJsonObject } from "../structured-output";
 import { otherLanguage } from "./assistance-language";
 import { calendarDayWord, clockMatches, dateMatches, statedTimeWithinSevenDays } from "./date-evidence";
-import { DAY, HOUR, iso, localTime, MINUTE, replyCutoff } from "./policy";
+import { DAY, editEntry, HOUR, iso, localTime, MINUTE, replyCutoff } from "./policy";
 import { replyWatch } from "./reply-watch";
 import { type FollowUpEntry, type FollowUpSignal, type FollowUpState, mailPairs, ReplyCondition } from "./store";
 
 const limits = FOLLOW_UP_LIMITS;
+const HISTORY_PLACES = 10;
+const CLOSED_ITEMS = 160;
 const text = (max: number) => Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(max));
 const Quote = {
   source: Schema.Int,
@@ -357,29 +359,125 @@ function sameFinding(a: FollowUpItem, b: FollowUpItem): boolean {
   return a.dueAt === b.dueAt && a.topic === b.topic && normalized(a.title) === normalized(b.title);
 }
 
-export function itemCapacity(state: FollowUpState): number {
+const isOpen = ({ item }: FollowUpEntry) => item.state === "open";
+
+function itemCapacity(state: FollowUpState): number {
   const stopped = state.unwatched?.reduce((total, entry) => total + entry.items.length, 0) ?? 0;
-  return Math.max(0, limits.items - (state.parked?.items.length ?? 0) - stopped);
+  return Math.max(0, limits.items - (state.parked?.items.filter(isOpen).length ?? 0) - stopped);
+}
+
+const withinDay = (at: string | undefined, now: number) => !!at && Date.parse(at) + DAY > now;
+
+function isQuiet({ item, calendar, wait, edited, notified, notifiedAt }: FollowUpEntry, now: number, timezone: string) {
+  return (
+    item.state === "open" &&
+    item.source !== "github" &&
+    !calendar &&
+    !edited &&
+    !item.pinned &&
+    !item.snoozedUntil &&
+    (!wait || (!!wait.settledAt && notified)) &&
+    !withinDay(notifiedAt, now) &&
+    !withinDay(item.resumedAt, now) &&
+    Date.parse(item.updatedAt) < now &&
+    (!item.dueAt || isOldFollowUp(item, timezone, now))
+  );
+}
+
+function byAge(a: FollowUpEntry, b: FollowUpEntry) {
+  return (
+    Date.parse(a.item.updatedAt) - Date.parse(b.item.updatedAt) ||
+    Date.parse(a.item.sourceAt) - Date.parse(b.item.sourceAt)
+  );
+}
+
+interface RoomOptions {
+  state: FollowUpState;
+  now: number;
+  redact: (text: string) => string;
+  needed?: number;
+  keepIds?: ReadonlySet<string>;
+}
+
+export function makeRoom(
+  items: readonly FollowUpEntry[],
+  { state, now, redact, needed = 1, keepIds }: RoomOptions,
+): readonly FollowUpEntry[] {
+  const { timezone } = state.settings;
+  const overflow = items.filter(isOpen).length + needed - itemCapacity(state);
+  let kept = items;
+  if (overflow > 0) {
+    const day = localTime(now, timezone).slice(0, 10);
+    const quiet = items
+      .filter((entry) => !keepIds?.has(entry.item.id) && isQuiet(entry, now, timezone))
+      .map((entry) => ({
+        entry,
+        rank: followUpRank(entry.item, now, day),
+        recent: Number(!isOldFollowUp(entry.item, timezone, now)),
+      }))
+      .sort((a, b) => a.rank - b.rank || a.recent - b.recent || byAge(a.entry, b.entry));
+    const unseen = quiet.filter(({ rank }) => rank === 0).length;
+    const moving = new Set(
+      quiet.slice(0, Math.max(overflow, Math.min(unseen, overflow + HISTORY_PLACES))).map(({ entry }) => entry),
+    );
+    if (moving.size)
+      kept = items.map((entry) =>
+        moving.has(entry)
+          ? { ...editEntry(entry, { kind: "item", id: entry.item.id, action: "dismiss" }, now, redact), retired: true }
+          : entry,
+      );
+  }
+  const closed = kept.filter((entry) => !isOpen(entry) && !entry.calendar && !keepIds?.has(entry.item.id));
+  if (closed.length <= CLOSED_ITEMS) return kept;
+  const leaving = new Set(closed.sort(byAge).slice(0, closed.length - CLOSED_ITEMS));
+  return kept.filter((entry) => !leaving.has(entry));
+}
+
+export function freePlaces(items: readonly FollowUpEntry[], state: FollowUpState): number {
+  return Math.max(0, itemCapacity(state) - items.filter(isOpen).length);
+}
+
+export function hasRoom(state: FollowUpState, now: number, redact: (text: string) => string): boolean {
+  return freePlaces(makeRoom(state.items, { state, now, redact }), state) > 0;
+}
+
+export function fittingItems(entries: readonly FollowUpEntry[], state: FollowUpState, now: number) {
+  const quiet = (entry: FollowUpEntry) => Number(isQuiet(entry, now, state.settings.timezone));
+  const first = [...entries].sort((a, b) => quiet(a) - quiet(b) || byAge(b, a));
+  return new Set(first.slice(0, freePlaces(state.items, state)).map(({ item }) => item.id));
+}
+
+export function shownItems(entries: readonly FollowUpEntry[], now: number): readonly FollowUpEntry[] {
+  if (entries.length <= limits.items) return entries;
+  const order = (entry: FollowUpEntry) => {
+    if (isOpen(entry)) return 0;
+    if (entry.retired) return 2;
+    return withinDay(entry.item.updatedAt, now) ? 1 : 3;
+  };
+  const shown = new Set([...entries].sort((a, b) => order(a) - order(b) || byAge(b, a)).slice(0, limits.items));
+  return entries.filter((entry) => shown.has(entry));
 }
 
 export function insertEntry(
   items: readonly FollowUpEntry[],
   entry: FollowUpEntry,
-  capacity: number,
+  options: RoomOptions,
 ): readonly FollowUpEntry[] {
+  const retired = (other: FollowUpEntry) =>
+    other.retired && other.item.state !== "open" && other.item.messageId !== entry.item.messageId;
   if (
     items.some(
       (other) =>
-        sameFinding(other.item, entry.item) ||
-        (other.previous &&
-          other.previous.item.messageId === entry.item.messageId &&
-          sameFinding(other.previous.item, entry.item)),
+        !retired(other) &&
+        (sameFinding(other.item, entry.item) ||
+          (other.previous &&
+            other.previous.item.messageId === entry.item.messageId &&
+            sameFinding(other.previous.item, entry.item))),
     )
   )
     return items;
-  if (items.length < capacity) return [entry, ...items];
-  const removable = items.findLast((other) => other.item.state !== "open");
-  return removable ? [entry, ...items.filter((other) => other !== removable)] : items;
+  const kept = makeRoom(items, options);
+  return freePlaces(kept, options.state) > 0 ? [entry, ...kept] : items;
 }
 
 export function safeItem(item: FollowUpItem, redact: (text: string) => string, previous?: FollowUpItem): FollowUpItem {
@@ -729,10 +827,10 @@ export function mergeReview(
   redact: (text: string) => string,
 ): readonly FollowUpEntry[] {
   let items = state.items;
-  const capacity = itemCapacity(state);
   const findings = [...result.items, ...result.resolved].sort(
     (a, b) => b.source - a.source || priority(b) - priority(a),
   );
+  const keepIds = new Set(findings.flatMap((found) => ("outcome" in found ? found.id : (found.replaces ?? []))));
   for (const finding of findings) {
     if (leftToRoutine(finding)) continue;
     const source = input.sources[finding.source];
@@ -779,7 +877,7 @@ export function mergeReview(
       verifyAt: signal.mail ? iso(now + HOUR) : null,
       ...(previous ? { previous: { item: previous.item, notified: previous.notified, wait: target?.wait } } : {}),
     };
-    if (!target) items = insertEntry(items, entry, capacity);
+    if (!target) items = insertEntry(items, entry, { state, now, redact, keepIds });
     else if (item.state !== "open" || !items.some((other) => other !== target && sameFinding(other.item, item)))
       items = items.map((other) => (other === target ? entry : other));
   }

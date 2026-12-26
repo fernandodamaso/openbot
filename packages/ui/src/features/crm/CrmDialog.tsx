@@ -719,6 +719,6 @@ export function CrmDialog(props: { crm: CrmViewModel; form: CrmForm }) {
       return payment && payment.paidAt === null ? <SplitForm crm={crm} payment={payment} /> : null;
     }
     case "source":
-      return <CrmSourceDialog crm={crm} kind={form.source} />;
+      return <CrmSourceDialog crm={crm} />;
   }
 }

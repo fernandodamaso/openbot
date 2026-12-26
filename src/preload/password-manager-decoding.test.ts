@@ -1,9 +1,6 @@
+import { decodePasswordManagerStatus } from "@openbot/contracts/ipc";
 import { describe, expect, it } from "vitest";
-import {
-  decodePasswordManagerChange,
-  decodePasswordManagerResponse,
-  decodePasswordManagerResponses,
-} from "./password-manager-decoding";
+import { decodePasswordManagerResponse, decodePasswordManagerResponses } from "./password-manager-decoding";
 
 describe("password manager decoding", () => {
   const signingIn = {
@@ -59,7 +56,7 @@ describe("password manager decoding", () => {
   });
 
   it("refuses a manager that it does not know, and drops its event", () => {
-    expect(decodePasswordManagerChange({ ...connected, manager: "keeper" })).toBeNull();
+    expect(decodePasswordManagerStatus({ ...connected, manager: "keeper" })).toBeNull();
     expect(() => decodePasswordManagerResponses([{ ...connected, manager: "keeper" }, connected])).toThrow(/^Invalid /);
     expect(() => decodePasswordManagerResponse({ ...connected, manager: "keeper" })).toThrow(/^Invalid /);
   });

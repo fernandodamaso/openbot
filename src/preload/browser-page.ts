@@ -367,15 +367,15 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     Object.defineProperty(target, "showOpenFilePicker", { ...descriptor, value: picker });
   };
 
-  const debugVendor = 0x9245; // WEBGL_debug_renderer_info.UNMASKED_VENDOR_WEBGL
-  const debugRenderer = 0x9246; // WEBGL_debug_renderer_info.UNMASKED_RENDERER_WEBGL
+  const unmaskedVendorWebgl = 0x9245;
+  const unmaskedRendererWebgl = 0x9246;
   const laptopGpu = {
-    [debugVendor]: "Google Inc. (Intel)",
-    [debugRenderer]: "ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6)",
+    [unmaskedVendorWebgl]: "Google Inc. (Intel)",
+    [unmaskedRendererWebgl]: "ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6)",
   };
   const armBoardGpu = {
-    [debugVendor]: "Google Inc. (Broadcom)",
-    [debugRenderer]: "ANGLE (Broadcom, V3D 4.2, OpenGL ES 3.1)",
+    [unmaskedVendorWebgl]: "Google Inc. (Broadcom)",
+    [unmaskedRendererWebgl]: "ANGLE (Broadcom, V3D 4.2, OpenGL ES 3.1)",
   };
   const hostGpu = hostArch === "arm64" ? armBoardGpu : laptopGpu;
   const replaceSoftwareGpuName = (target: typeof globalThis): void => {
@@ -392,8 +392,8 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
           throw error;
         }
         const name = args[0];
-        if (typeof value !== "string" || (name !== debugVendor && name !== debugRenderer)) return value;
-        const renderer = name === debugRenderer ? value : method.call(self, debugRenderer);
+        if (typeof value !== "string" || (name !== unmaskedVendorWebgl && name !== unmaskedRendererWebgl)) return value;
+        const renderer = name === unmaskedRendererWebgl ? value : method.call(self, unmaskedRendererWebgl);
         return typeof renderer === "string" && /SwiftShader/i.test(renderer) ? hostGpu[name] : value;
       });
       natives.set(getParameter, "getParameter");

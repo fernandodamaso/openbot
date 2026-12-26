@@ -10,7 +10,7 @@ import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
-import { installFakeAgent, readJsonl, runTurn, startThread, stopClients } from "./provider-fakes/host";
+import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-background-turn-e2e");
 const WAIT_MS = 60_000;
@@ -131,24 +131,25 @@ function causes(error: unknown): unknown[] {
 }
 
 async function loadedAfterEnd(session: string): Promise<void> {
-  const deadline = Date.now() + WAIT_MS;
-  for (;;) {
-    const entries = await readJsonl<{ event: string; session: string }>(log);
-    const ended = entries.findIndex((entry) => entry.event === "background-ended" && entry.session === session);
-    if (ended >= 0 && entries.slice(ended).some((entry) => entry.event === "load" && entry.session === session)) return;
-    if (Date.now() > deadline) throw new Error("The fake did not reload the session after the background turn ended.");
-    await new Promise((next) => setTimeout(next, 200));
-  }
+  await waitForProvider(
+    "the fake to reload the session after the background turn ended",
+    async () => {
+      const entries = await readJsonl<{ event: string; session: string }>(log);
+      const ended = entries.findIndex((entry) => entry.event === "background-ended" && entry.session === session);
+      return ended >= 0 && entries.slice(ended).some((entry) => entry.event === "load" && entry.session === session);
+    },
+    WAIT_MS,
+    200,
+  );
 }
 
 async function logged(path: string, event: string, session: string): Promise<void> {
-  const deadline = Date.now() + WAIT_MS;
-  for (;;) {
-    const entries = await readJsonl<{ event: string; session: string }>(path);
-    if (entries.some((entry) => entry.event === event && entry.session === session)) return;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for the fake to log ${event}.`);
-    await new Promise((next) => setTimeout(next, 200));
-  }
+  await waitForProvider(
+    `the fake to log ${event}`,
+    async () => (await entriesOf(path, session)).includes(event),
+    WAIT_MS,
+    200,
+  );
 }
 
 async function entriesOf(path: string, session: string): Promise<string[]> {

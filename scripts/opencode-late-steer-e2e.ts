@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
-import { idleAgentBrowser as browser, readJsonl, waitForProvider } from "./provider-fakes/host";
+import { idleAgentBrowser as browser, installFakeAgent, readJsonl, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-steer-e2e");
 const STEERED_MESSAGE = "Use the other branch.";
@@ -44,20 +44,10 @@ async function race(order: Order): Promise<RaceResult> {
   const folder = join(root, order);
   const executable = join(folder, "bin", "opencode");
   const log = join(folder, "agent.jsonl");
-  const fakeAgent = resolve(import.meta.dirname, "provider-fakes/agents/opencode-steer.ts");
-  mkdirSync(join(folder, "bin"), { recursive: true });
-  await writeFile(
-    executable,
-    [
-      "#!/bin/sh",
-      'if [ "$1" = "--version" ]; then echo 2.3.0; exit 0; fi',
-      `export FAKE_LOG=${JSON.stringify(log)}`,
-      `export FAKE_IDLE_STEER=${order === "read" ? "" : order}`,
-      `exec "${process.execPath}" "${fakeAgent}" "$@"`,
-      "",
-    ].join("\n"),
-  );
-  await chmod(executable, 0o755);
+  await installFakeAgent(executable, "opencode-steer", {
+    FAKE_LOG: log,
+    FAKE_IDLE_STEER: order === "read" ? "" : order,
+  });
   process.env.OPENBOT_OPENCODE_PATH = executable;
 
   const database = new OpenBotDatabase(join(folder, "user-data"));

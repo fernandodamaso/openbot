@@ -1,3 +1,10 @@
+import {
+  isMcpHeaderName,
+  type McpServerConfig,
+  mcpConfigErrors,
+  mcpConfigIsValid,
+  normalizeMcpConfig,
+} from "@openbot/contracts/ipc";
 import { sameSignInAddress, withOwnMcpAccount } from "@openbot/contracts/mcp-accounts";
 import type { McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import {
@@ -31,17 +38,12 @@ import {
 } from "./mcp-server-tools";
 import {
   emptyMcpConfig,
-  isMcpHeaderName,
   isMcpHttpAddress,
-  type McpServerConfig,
   type McpTestState,
   mcpConfigChanged,
   mcpConfigDraft,
-  mcpConfigErrors,
-  mcpConfigIsValid,
   mcpSaveConnects,
   mcpUrlAtAddress,
-  normalizeMcpConfig,
 } from "./mcp-servers";
 
 export interface McpServerFormProps {

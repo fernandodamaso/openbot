@@ -178,11 +178,26 @@ class ConsentClient extends CodexAppServerClient {
 const CHAT_APP = "chat-app";
 const APP = "Flow Account";
 const APP_PAGE = "https://chatgpt.com/apps/flow-account/connector_flow";
-type Reconnect = { agentId?: string; app?: string | null; url?: string };
+type Reconnect = {
+  agentId?: string;
+  app?: string | null;
+  url?: string;
+  reason?: string;
+  connector?: string;
+  link?: string;
+  turnId?: string;
+};
 
-function reconnectParams({ app = APP, url = APP_PAGE }: Reconnect) {
+function reconnectParams({
+  app = APP,
+  url = APP_PAGE,
+  reason = "reauthentication_required",
+  connector = "connector_flow",
+  link,
+  turnId = `turn-${randomUUID()}`,
+}: Reconnect) {
   return {
-    turnId: "turn-reconnect",
+    turnId,
     serverName: "codex_apps",
     mode: "url",
     message: `Reconnect ${APP} on ChatGPT to restore access for this request.`,
@@ -192,10 +207,11 @@ function reconnectParams({ app = APP, url = APP_PAGE }: Reconnect) {
       _codex_apps: {
         connector_auth_failure: {
           is_auth_failure: true,
-          connector_id: "connector_flow",
+          connector_id: connector,
+          ...(link ? { link_id: link } : {}),
           ...(app === null ? {} : { connector_name: app }),
           install_url: url,
-          auth_reason: "reauthentication_required",
+          auth_reason: reason,
         },
       },
     },
@@ -365,7 +381,23 @@ async function open(home: string) {
       client.outcome = undefined;
     }
   }
-  return { stop, call, reconnect };
+  async function endTurn(turnId: string) {
+    registry.clearForTurn(await threadFor("auto"), turnId, true);
+  }
+  async function finishAppCall(connectorId: string, turnId: string, refused = false, agentId = "auto") {
+    const threadId = await threadFor(agentId);
+    const failure = { _codex_apps: { connector_auth_failure: { is_auth_failure: true, connector_id: connectorId } } };
+    const item = {
+      type: "mcpToolCall",
+      id: `call-${randomUUID()}`,
+      server: "codex_apps",
+      status: refused ? "failed" : "completed",
+      appContext: { connectorId },
+      result: { content: [], _meta: refused ? failure : null },
+    };
+    registry.noteProviderNotification(client, { method: "item/completed", params: { threadId, turnId, item } });
+  }
+  return { stop, call, reconnect, endTurn, finishAppCall };
 }
 
 function emptyOutcome(): Outcome {
@@ -560,6 +592,51 @@ try {
       assert.ok(shown.startsWith(`${app} on ChatGPT asks`), shown);
       assert.deepEqual(links(o), [APP_PAGE]);
     });
+  const shown = (o: Outcome) => markdownPlainText(o.cards[0]?.questions[0]?.question ?? "");
+  const reasons = [
+    ["reauthentication_required", "asks you to sign in again"],
+    ["oauth_upgrade_required", "needs more permissions"],
+    ["missing_link", "is not connected on ChatGPT"],
+    ["a_new_reason", "asks you to sign in again"],
+  ] as const;
+  for (const [reason, says] of reasons)
+    record(`ChatGPT app card says why: ${reason}`, await rig.reconnect({ reason }, answer("Continue")), (o) => {
+      assert.ok(shown(o).includes(says), shown(o));
+      assert.doesNotMatch(shown(o), /still refuses/u);
+      assert.deepEqual({ links: links(o), actions: actions(o) }, { links: [APP_PAGE], actions: ["accept"] });
+    });
+  const turnId = "turn-refused-again";
+  const again = async (step: string, request: Reconnect, refused: boolean, choice = "Continue") =>
+    record(step, await rig.reconnect({ turnId, ...request }, answer(choice)), (o) => {
+      oneCard(o);
+      assert.equal(shown(o).startsWith("ChatGPT still refuses"), refused, shown(o));
+      assert.deepEqual(
+        { links: links(o), options: options(o) },
+        { links: [APP_PAGE], options: ["Continue", "Don't sign in"] },
+      );
+    });
+  await again("refused app: first card", {}, false, "Don't sign in");
+  await again("refused app: Don't sign in is not a try", {}, false);
+  await again("refused app: card after Continue says that ChatGPT still refuses it", {}, true);
+  await again("refused app: another reason is a new request", { reason: "oauth_upgrade_required" }, false);
+  await again("refused app: another app", { app: "Jira (Beta)", connector: "connector_jira" }, false);
+  await again("refused app: another turn", { turnId: "turn-next" }, false);
+  await again("refused app: another account of the app", { link: "link_b" }, false);
+  await again("refused app: the same account again", { link: "link_b" }, true);
+  await rig.finishAppCall("connector_flow", turnId, true);
+  await again("refused app: a refused retry keeps the text", {}, true);
+  await rig.finishAppCall("connector_jira", turnId);
+  await again("refused app: a call to another app keeps the text", {}, true);
+  await rig.finishAppCall("connector_flow", "turn-manual", false, "manual");
+  await again("refused app: a call of another agent keeps the text", {}, true);
+  await rig.finishAppCall("connector_flow", turnId);
+  await again("refused app: a call that works starts again", {}, false);
+  await rig.endTurn(turnId);
+  await again("refused app: the end of the turn forgets it", {}, false);
+  for (const reason of ["oauth_upgrade_required", "missing_link"])
+    record(`ChatGPT app notice agrees with ${reason}`, await rig.reconnect({ reason, agentId: CHAT_APP }), (o) =>
+      assert.deepEqual(o.notices, [sourceText("error.backend.mcpAppNeedsAccess", { name: APP })]),
+    );
   record("link outside chatgpt.com: notice", await rig.reconnect({ url: "https://example.com/apps/flow" }), (o) => {
     noCard(o);
     assert.deepEqual({ actions: actions(o), notices: o.notices }, { actions: ["decline"], notices: [reconnectNotice] });

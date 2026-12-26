@@ -663,6 +663,34 @@
   color: var(--openbot-danger-text);
 }
 
+:is(.agent-threads-menu-button, .agent-threads-switcher) > .agent-threads-tab-mark,
+:is(.agent-threads-menu-button, .agent-threads-switcher) > .agent-threads-tab-mark .agent-threads-state {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+}
+
+:is(.agent-threads-menu-count, .agent-threads-switcher) > .agent-threads-tab-mark {
+  margin-inline: calc((var(--openbot-icon-sm) - var(--openbot-icon-md)) / 2);
+}
+
+:is(.agent-threads-menu-button, .agent-threads-switcher) > .agent-threads-tab-mark .agent-threads-state-working {
+  background: transparent;
+}
+
+.agent-threads-switcher > .agent-threads-tab-mark {
+  position: relative;
+  overflow: visible;
+}
+
+.agent-threads-switcher > .agent-threads-tab-mark::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--openbot-space-1) * -1);
+  border-inline-start: 1px solid var(--openbot-text-muted);
+  opacity: 0.5;
+  content: "";
+}
+
 .agent-thread-origin {
   margin: 0;
   padding-top: var(--openbot-chat-entry-gap);

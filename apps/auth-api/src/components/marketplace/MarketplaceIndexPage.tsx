@@ -164,7 +164,7 @@ function ListingGroup(props: {
           {(category) => (
             <Link to={props.route} search={{ category: category() }} class="marketplace-site-view-all">
               {t("sitePage.marketplace.seeAll")}
-              <span class="landing-visually-hidden"> {props.title}</span>
+              <span class="sr-only"> {props.title}</span>
             </Link>
           )}
         </Show>
@@ -208,7 +208,7 @@ function Catalog(props: {
 
   return (
     <>
-      <p class="landing-visually-hidden" role="status">
+      <p class="sr-only" role="status">
         {text().shown(matches().length, props.listings.length)}
       </p>
 
@@ -313,11 +313,11 @@ function AppsList(props: { query: string; search: () => JSX.Element }) {
     <>
       <PluginTagFilters selected={selected} onToggle={toggle} onClear={() => setSelected([])} />
       {props.search()}
-      <p class="landing-visually-hidden" role="status">
+      <p class="sr-only" role="status">
         {t("sitePage.marketplace.shownApps", { shown: shown().length, total: SITE_PLUGINS.length })}
       </p>
       <div class="plugin-grid">
-        <For each={shown()}>{(plugin, index) => <PluginCard plugin={plugin} index={index()} />}</For>
+        <For each={shown()}>{(plugin) => <PluginCard plugin={plugin} />}</For>
       </div>
       <Show when={shown().length === 0}>
         <p class="plugin-empty marketplace-site-empty">{t("sitePage.marketplace.emptyApps")}</p>

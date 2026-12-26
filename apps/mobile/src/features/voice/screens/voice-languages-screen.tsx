@@ -27,11 +27,6 @@ export function languageListText(codes: readonly string[], t: MobileTranslate): 
   return t("mobile.settings.voice.languages.more", { first, second, count: names.length - 2 });
 }
 
-export function useLanguageListText(codes: readonly string[]): string {
-  const { t } = useText();
-  return languageListText(codes, t);
-}
-
 export function VoiceLanguagesScreen() {
   const { t } = useText();
   const ink = String(useThemeColor("foreground"));

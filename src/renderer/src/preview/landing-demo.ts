@@ -16,7 +16,6 @@ import {
   LANDING_DIRECT_SCRIPT_MESSAGE_PREFIX,
   LANDING_SCRIPT_MESSAGE_PREFIX,
   LANDING_TYPED_REPLIES,
-  type LandingDemoScene,
   type LandingDirectDemoScript,
   type LandingPromptAnswers,
   type LandingSceneStep,
@@ -26,9 +25,7 @@ import type { MockOpenBotControls, MockSentMessage } from "./mock-openbot";
 
 interface LandingDemoControllerOptions {
   agents: readonly ClientAgentSummary[];
-  reducedMotion?: boolean;
-  scenes?: Record<string, LandingDemoScene>;
-  directScripts?: Record<string, LandingDirectDemoScript>;
+  reducedMotion: boolean;
 }
 
 type Timer = ReturnType<typeof setTimeout>;
@@ -89,9 +86,7 @@ export function createLandingDemoController(
   mock: MockOpenBotControls,
   options: LandingDemoControllerOptions,
 ): { activate: () => void; dispose: () => void } {
-  const scenes = options.scenes ?? LANDING_DEMO_SCENES;
-  const directScripts = options.directScripts ?? LANDING_DIRECT_DEMO_SCRIPTS;
-  const instant = options.reducedMotion === true;
+  const instant = options.reducedMotion;
   const contextTokens: Record<string, number> = Object.fromEntries(
     Object.entries(LANDING_CONTEXT_TOKENS).map(([agentId, tokens]) => [agentId, tokens.before]),
   );
@@ -638,7 +633,7 @@ export function createLandingDemoController(
   }
 
   function startScene(agentId: string): void {
-    const scene = scenes[agentId];
+    const scene = LANDING_DEMO_SCENES[agentId];
     if (!scene || playedScenes.has(agentId)) return;
     startRun(createRun(agentId, scene.steps, true));
   }
@@ -777,7 +772,7 @@ export function createLandingDemoController(
     settleActiveRun();
     cancelActiveDirectRun();
     selectedConversation = { kind: "direct", id: memberId };
-    const script = directScripts[memberId];
+    const script = LANDING_DIRECT_DEMO_SCRIPTS[memberId];
     if (activated && script) startDirectScript(script);
   }
 
@@ -794,7 +789,7 @@ export function createLandingDemoController(
       if (activated || disposed) return;
       activated = true;
       if (selectedConversation?.kind === "direct") {
-        const script = directScripts[selectedConversation.id];
+        const script = LANDING_DIRECT_DEMO_SCRIPTS[selectedConversation.id];
         if (script) startDirectScript(script);
         return;
       }

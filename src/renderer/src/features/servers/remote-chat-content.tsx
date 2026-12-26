@@ -1,9 +1,9 @@
-import type { HostRemoteChatContent, RemoteChatContentChange } from "@openbot/contracts/ipc";
+import type { RemoteChatContentChange, RemoteChatContentPreference } from "@openbot/contracts/ipc";
 import { createContext, createSignal, type ParentProps, useContext } from "solid-js";
 
 export interface RemoteChatContentCalls {
-  getRemoteChatContent(serverId: string): Promise<HostRemoteChatContent>;
-  setRemoteChatContent(enabled: boolean, serverId: string): Promise<HostRemoteChatContent>;
+  getRemoteChatContent(serverId: string): Promise<RemoteChatContentPreference>;
+  setRemoteChatContent(enabled: boolean, serverId: string): Promise<RemoteChatContentPreference>;
   onRemoteChatContent(listener: (change: RemoteChatContentChange) => void): () => void;
 }
 

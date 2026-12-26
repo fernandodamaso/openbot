@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { AGENT_INSTALL_CAPABILITY, AGENT_INSTALL_ROUTES } from "@openbot/contracts/team-protocol/agent-install-v1";
 import { AGENT_UPDATE_CAPABILITY, AGENT_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/agent-update-v1";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
@@ -94,11 +94,8 @@ function addFromMarketplace(service: NonNullable<TeamApiAdmin["marketplaceAgents
   return () => service.install({ listingId, timezone, receiptId });
 }
 
-function updateFromMarketplace(service: NonNullable<TeamApiAdmin["marketplaceAgents"]>, body: unknown): Install {
-  const input = parsed(parseInstallMarketplaceAgent, {
-    ...(isDynamicRecord(body) ? body : {}),
-    receiptId: randomUUID(),
-  });
+function updateFromMarketplace(service: NonNullable<TeamApiAdmin["marketplaceAgents"]>, body: DynamicRecord): Install {
+  const input = parsed(parseInstallMarketplaceAgent, { ...body, receiptId: randomUUID() });
   if (input.agentId === undefined) throw new HttpError(400, sourceText("error.team.agentUpdateTargetRequired"));
   return () => service.install(input);
 }

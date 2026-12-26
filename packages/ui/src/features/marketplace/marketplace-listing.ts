@@ -144,9 +144,8 @@ export function createMarketplaceListing<T extends CatalogItem>(options: {
     try {
       const home = !category && !trimmed && !cursor && sort === "installs";
       const cache = verified === undefined ? options.homeCache : undefined;
-      const homePage = home ? await (cache ? cache.load(options.list) : loadHomePage(options.list, verified)) : null;
-      const page = homePage
-        ? null
+      const page = home
+        ? await (cache ? cache.load(options.list) : loadHomePage(options.list, verified))
         : await options.list({
             ...(category ? { category } : {}),
             ...(trimmed ? { query: trimmed } : {}),
@@ -157,14 +156,14 @@ export function createMarketplaceListing<T extends CatalogItem>(options: {
           });
       if (version !== requestVersion) return;
       setState((s) => {
-        const allItems = (homePage ?? page)?.items ?? [];
+        const allItems = page.items;
         const items = allItems
           .filter((item, index) => allItems.findIndex((current) => current.id === item.id) === index)
           .map((item) => s.items.find((current) => same(current, item)) ?? item);
         s.items = cursor
           ? [...s.items, ...items.filter((item) => !s.items.some((current) => current.id === item.id))]
           : items;
-        s.nextCursor = (homePage ?? page)?.nextCursor ?? null;
+        s.nextCursor = page.nextCursor;
         s.loadedQuery = trimmed;
       });
     } catch (error) {

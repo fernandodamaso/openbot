@@ -1,6 +1,3 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { isDynamicRecord, isNumber } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import {
@@ -8,9 +5,9 @@ import {
   NearIntentsRelayError,
   nearIntentsRelayErrorResponse,
 } from "../src/server/near-intents-relay";
+import { migratedDatabase } from "../test/sqlite-d1";
 import { sqliteD1 } from "./sqlite-d1";
 
-const MIGRATIONS = join(resolve(import.meta.dirname, ".."), "migrations");
 const OWNER_HEADER = "x-e2e-owner";
 const UNLIMITED = 1_000_000;
 
@@ -18,9 +15,7 @@ const upstream = process.env.NEAR_RELAY_E2E_UPSTREAM;
 const partnerKey = process.env.NEAR_RELAY_E2E_PARTNER_KEY;
 if (!upstream || !partnerKey) throw new Error("The relay server needs an upstream and a partner key.");
 
-const database = new DatabaseSync(":memory:");
-database.exec("PRAGMA foreign_keys = ON");
-for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+const database = migratedDatabase();
 
 const state: { clock: number | null; ownerLimit: number; createLimit: number } = {
   clock: null,

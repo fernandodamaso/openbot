@@ -144,8 +144,7 @@ export function GitHubConnectorPanel(props: GitHubConnectorPanelProps) {
     props.onConnect();
   };
   const closeConnect = () => {
-    if (props.status.state === "pending") props.onCancel();
-    else cancelRunning(props);
+    cancelRunning(props);
     setConnectOpen(false);
   };
   const confirmDisconnect = () => {

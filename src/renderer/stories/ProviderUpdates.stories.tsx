@@ -1,4 +1,9 @@
-import { isManagedRuntimeProvider, type ManagedProviderId } from "@openbot/contracts/agent-providers";
+import {
+  agentProviderName,
+  isManagedRuntimeProvider,
+  MANAGED_RUNTIME_PROVIDERS,
+  type ManagedProviderId,
+} from "@openbot/contracts/agent-providers";
 import type { AgentProviderId, ProviderRuntimeStatus } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Button, Checkbox, Heading, Text, Toaster, toast } from "@openbot/ui";
@@ -13,36 +18,6 @@ import {
   showProviderUpdateToast,
 } from "../src/features/provider-updates/provider-update-toast";
 
-const PROVIDERS = [
-  "codex",
-  "claude",
-  "grok",
-  "opencode",
-  "antigravity",
-  "cursor",
-  "cline",
-  "kimi",
-  "pi",
-  "muse",
-  "devin",
-  "copilot",
-  "mistral",
-] as const;
-const NAMES: Record<ManagedProviderId, string> = {
-  codex: "ChatGPT",
-  claude: "Claude",
-  grok: "Grok",
-  opencode: "OpenCode",
-  antigravity: "Gemini",
-  cursor: "Cursor",
-  cline: "Cline",
-  kimi: "Kimi",
-  pi: "Pi",
-  muse: "Muse Code",
-  devin: "Devin",
-  copilot: "GitHub Copilot",
-  mistral: "Mistral",
-};
 const INSTALLED: Record<ManagedProviderId, string> = {
   codex: "0.149.1",
   claude: "2.1.246",
@@ -107,9 +82,9 @@ function ProviderUpdateFlow(props: { controls?: boolean; failure?: string; compa
   let announced: ProviderUpdate[] = [];
 
   const updates = (): ProviderUpdate[] =>
-    PROVIDERS.map((id) => ({
+    MANAGED_RUNTIME_PROVIDERS.map((id) => ({
       provider: id,
-      name: NAMES[id],
+      name: agentProviderName(id),
       runtime: runtimes()[id],
       availableVersion: AVAILABLE[id],
     }));
@@ -219,7 +194,7 @@ function ProviderUpdateFlow(props: { controls?: boolean; failure?: string; compa
 
   onCleanup(() => {
     clearTimers();
-    for (const id of PROVIDERS) dismissProviderUpdateToast(id);
+    for (const id of MANAGED_RUNTIME_PROVIDERS) dismissProviderUpdateToast(id);
     toast.dismiss("provider-update-companion-model");
     toast.dismiss("provider-update-companion-saved");
   });

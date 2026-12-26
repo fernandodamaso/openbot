@@ -117,6 +117,12 @@ import { PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY } from "@openbot/contracts/team-pr
 import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import {
+  decodeRemoteDesktopSignalBinary,
+  decodeRemoteDesktopSignalControl,
+  encodeRemoteDesktopSignalBinary,
+  encodeRemoteDesktopSignalControl,
+} from "@openbot/contracts/team-protocol/remote-stream-v1";
+import {
   addReplySteps,
   TEAM_REPLY_STEPS_CAPABILITY,
   withReplySteps,
@@ -246,12 +252,6 @@ import { reportOriginalFailure } from "../backend/effect-boundary";
 import { withoutHeaderLimit } from "../backend/without-header-limit";
 import type { VerifiedRemoteSessionTicket } from "./central-auth-manager";
 import { contentDispositionFileName } from "./content-disposition";
-import {
-  decodeRemoteDesktopSignalBinary,
-  decodeRemoteDesktopSignalControl,
-  encodeRemoteDesktopSignalBinary,
-  encodeRemoteDesktopSignalControl,
-} from "./remote-desktop-signal";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
 import { conditionalReadRevision } from "./team-api/conditional-read";
 import type { TeamStore } from "./team-store";
@@ -370,7 +370,7 @@ export class TeamWebRtcHostPeer {
   #peerCapabilities = new Set<string>();
   #peerId: string | null = null;
   readonly #hostId: string;
-  #localApiPort: number | null = null;
+  readonly #localApiPort: number;
   #localSessionToken: string | null = null;
   #linkHostId: string | null = null;
   readonly #link: TeamHostLink | null;
@@ -1005,7 +1005,7 @@ export class TeamWebRtcHostPeer {
     const linkHostId = this.#linkHostId;
     const compatibilityRead = input.method === "GET" && input.path === TEAM_API_ROUTES.compatibility;
     if (linkHostId && !compatibilityRead) return yield* this.#handleLinkRequest(linkHostId, input);
-    if (!this.#localApiPort || (!this.#localSessionToken && !linkHostId))
+    if (!this.#localSessionToken && !linkHostId)
       return yield* new RemoteWorkflowError({
         cause: new GatewayError(401, "remote_session_missing", sourceText("error.remote.sessionNotReady")),
       });
@@ -1287,8 +1287,7 @@ export class TeamWebRtcHostPeer {
               body,
               sideRoute
                 ? sideRoute.response(input.path, response.status, body, responseOptions)
-                : // A protocol 9 peer reads more capabilities than the protocol 7 and 8 encoders allow.
-                  protocol >= TEAM_PROTOCOL_V10 && isCompatibilityRead(input.method, input.path, response.status)
+                : protocol >= TEAM_PROTOCOL_V10 && isCompatibilityRead(input.method, input.path, response.status)
                   ? { ...decodeTeamProtocolSupportV10(body) }
                   : peerCapabilities.has(TEAM_LONG_CAPABILITY_LISTS_CAPABILITY) &&
                       isCompatibilityRead(input.method, input.path, response.status)
@@ -1306,13 +1305,8 @@ export class TeamWebRtcHostPeer {
   });
 
   #connectLocalEvents(token: string): void {
-    if (!this.#localApiPort) return;
     if (this.#eventsReconnectTimer) clearTimeout(this.#eventsReconnectTimer);
     this.#eventsReconnectTimer = null;
-    if (this.#eventsSocket) {
-      this.#eventsSocket.close();
-      this.#eventResetPending = true;
-    }
     const socket = new webSockets.WebSocket(
       `ws://127.0.0.1:${this.#localApiPort}${TEAM_API_ROUTES.events}`,
       ["openbot-team-v1", `openbot-token.${token}`],
@@ -1576,7 +1570,7 @@ export class TeamWebRtcHostPeer {
   ): Effect.fn.Return<void, RemoteWorkflowError, HostPeerTransport> {
     if (this.#sessionPreparation) yield* Deferred.await(this.#sessionPreparation);
     const peerId = this.#peerId;
-    if (!peerId || !this.#localApiPort || !this.#localSessionId) return;
+    if (!peerId || !this.#localSessionId) return;
     if (!isString(data)) {
       const frame = yield* remoteDecode(() => decodeRemoteDesktopSignalBinary(data));
       const socket = this.#desktopSockets.get(frame.streamId);
@@ -1630,16 +1624,15 @@ export class TeamWebRtcHostPeer {
     );
     this.#desktopSockets.set(streamId, socket);
     socket.once("open", () => {
-      this.#sendRecoverable(peerId, "desktop", encodeRemoteDesktopSignalControl({ type: "opened", streamId }));
+      this.#sendRecoverable(peerId, encodeRemoteDesktopSignalControl({ type: "opened", streamId }));
     });
     socket.on("message", (message, binary) => {
       if (this.#desktopSockets.get(streamId) !== socket) return;
       if (binary) {
-        this.#sendRecoverable(peerId, "desktop", encodeRemoteDesktopSignalBinary(streamId, rawDataBytes(message)));
+        this.#sendRecoverable(peerId, encodeRemoteDesktopSignalBinary(streamId, rawDataBytes(message)));
       } else {
         this.#sendRecoverable(
           peerId,
-          "desktop",
           encodeRemoteDesktopSignalControl({ type: "text", streamId, data: message.toString() }),
         );
       }
@@ -1649,7 +1642,6 @@ export class TeamWebRtcHostPeer {
       this.#desktopSockets.delete(streamId);
       this.#sendRecoverable(
         peerId,
-        "desktop",
         encodeRemoteDesktopSignalControl({ type: "close", streamId, code, reason: reason.toString() }),
       );
     });
@@ -1658,7 +1650,6 @@ export class TeamWebRtcHostPeer {
       logger.warn("A remote client stream on this host failed.", toLogValue(error));
       this.#sendRecoverable(
         peerId,
-        "desktop",
         encodeRemoteDesktopSignalControl({
           type: "error",
           streamId,
@@ -1705,10 +1696,12 @@ export class TeamWebRtcHostPeer {
     }
   });
 
-  #sendRecoverable(peerId: string, channel: "desktop", data: string | ArrayBuffer): void {
+  #sendRecoverable(peerId: string, data: string | ArrayBuffer): void {
     if (peerId !== this.#peerId) return;
     this.#dispatch(
-      HostPeerTransport.use((transport) => transport.send(peerId, channel, data)).pipe(Effect.catch(() => Effect.void)),
+      HostPeerTransport.use((transport) => transport.send(peerId, "desktop", data)).pipe(
+        Effect.catch(() => Effect.void),
+      ),
     );
   }
 

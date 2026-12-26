@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { z } from "zod";
+import { argument as option } from "../script-arguments";
 import { hostingCopy, MACHINE_HOSTING } from "./pool-machine";
 
 const logger = createOpenBotLogger("pool-move-e2e");
@@ -16,6 +17,7 @@ const API = "https://openbot-auth-api-test.internal9671.workers.dev";
 const USER_ID = "stripe-e2e-boat";
 const DAY_MS = 24 * 60 * 60_000;
 const MOVE_IDLE_MS = 10 * 60_000;
+const MOVE_DOWNTIME_MS = 5 * 60_000;
 const ADDRESS_PATTERN = /^\d{1,3}(\.\d{1,3}){3}$/u;
 const VPS_PATTERN = /^\d{1,20}$/u;
 const MARKER = "/home/user/pool-move-e2e.txt";
@@ -58,11 +60,6 @@ function record(phase: string, step: string, pass: boolean, evidence: unknown) {
     report = z.object({ steps: z.array(z.any()) }).parse(JSON.parse(readFileSync(REPORT, "utf8")));
   } catch {}
   writeFileSync(REPORT, `${JSON.stringify({ steps: [...report.steps, steps.at(-1)] }, null, 2)}\n`);
-}
-
-function option(name: string): string | undefined {
-  const prefix = `--${name}=`;
-  return process.argv.find((argument) => argument.startsWith(prefix))?.slice(prefix.length);
 }
 
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
@@ -259,7 +256,7 @@ async function start() {
   const seeded = userState(address);
   record(
     "start",
-    "the user runs an rclone FUSE mount that root cannot read, a program from an @reboot job, a lingering systemd user service started by hand with Restart=always, an enabled user timer, /tmp files and two caches",
+    "the user runs an rclone FUSE mount that root cannot read, a program from an @reboot job, a lingering systemd user service started by hand with Restart=always, an enabled user timer, /tmp files, two caches, and a program that changes files next to 1.5 GB of data",
     fieldOf(seeded, "linger") === "yes" &&
       fieldOf(seeded, "user-service") === "active" &&
       fieldOf(seeded, "user-timer") === "active" &&
@@ -272,7 +269,9 @@ async function start() {
       fieldOf(seeded, "cache-kept") === state.marker &&
       fieldOf(seeded, "cache-dropped") === "present" &&
       fieldOf(seeded, "crontab") === "1" &&
-      Number(fieldOf(seeded, "loop")) >= 1,
+      Number(fieldOf(seeded, "loop")) >= 1 &&
+      fieldOf(seeded, "live-fixed") === "same" &&
+      fieldOf(seeded, "live-changing") === "running",
     seeded,
   );
   const checked = checkWithLocalMount(address);
@@ -514,6 +513,25 @@ async function verify() {
     "the rclone cache moved and the other cache did not",
     fieldOf(userAfter, "cache-kept") === state.marker && fieldOf(userAfter, "cache-dropped") === "absent",
     { kept: fieldOf(userAfter, "cache-kept"), dropped: fieldOf(userAfter, "cache-dropped") },
+  );
+  record("verify", "the 1.5 GB of data moved byte for byte", fieldOf(userAfter, "live-fixed") === "same", {
+    fixed: fieldOf(userAfter, "live-fixed"),
+  });
+  const lastWrite = Number(fieldOf(userAfter, "live-last-write")) * 1000;
+  const started =
+    Number(ssh(address, 'date -d "$(systemctl show openbot.service --property=ActiveEnterTimestamp --value)" +%s')) *
+    1000;
+  record(
+    "verify",
+    "the files that a program made, replaced and removed until the server stopped are the same on the new machine",
+    /^same \d+$/u.test(fieldOf(userAfter, "live-changing")),
+    { changing: fieldOf(userAfter, "live-changing") },
+  );
+  record(
+    "verify",
+    "the server was offline for less than 5 minutes",
+    started > lastWrite && started - lastWrite < MOVE_DOWNTIME_MS,
+    { offlineSeconds: Math.round((started - lastWrite) / 1000) },
   );
   record("verify", "the crontab with the @reboot line moved", fieldOf(userAfter, "crontab") === "1", {
     crontab: fieldOf(userAfter, "crontab"),

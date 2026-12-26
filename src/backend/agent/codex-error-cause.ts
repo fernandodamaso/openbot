@@ -1,6 +1,8 @@
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { type CauseCode, classifyFailure } from "@openbot/telemetry";
+import { getString } from "../protocol";
 
+export const CAPACITY_CAUSE: CauseCode = "provider_unavailable";
 const MODEL_AT_CAPACITY = /\bmodel is at capacity\b/iu;
 
 export function modelAtCapacity(error: DynamicRecord | null, details: string | null): boolean {
@@ -27,4 +29,9 @@ export function retryCause(error: DynamicRecord | null, text: string): CauseCode
   if (structured !== "unknown" && structured !== "network") return structured;
   if (streamError !== text) return textCause === "network" || CONNECTION_LOST.test(streamError) ? "network" : "unknown";
   return structured === "unknown" ? textCause : structured;
+}
+
+export function retryNoticeCause(error: DynamicRecord | null, message: string): CauseCode {
+  const details = getString(error, "additionalDetails");
+  return modelAtCapacity(error, details) ? CAPACITY_CAUSE : retryCause(error, details ?? message);
 }

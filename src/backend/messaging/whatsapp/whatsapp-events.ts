@@ -69,7 +69,6 @@ export interface WhatsAppIdentity {
 
 export interface WhatsAppInboundContext {
   me: WhatsAppIdentity;
-  openedAt: number;
   now: number;
   rules: WhatsAppSenderRules;
   chats: WhatsAppChatState;
@@ -615,10 +614,23 @@ function withMentions(text: string, mentioned: string[], mentionsOfMe: ReadonlyS
   let result = text;
   for (const jid of mentioned) {
     const user = userOf(jid);
-    if (!user) continue;
-    result = result.replaceAll(`@${user}`, mentionsOfMe.has(jid) ? "" : `@${user}`);
+    if (user && mentionsOfMe.has(jid)) result = withoutMention(result, `@${user}`);
   }
-  return result.replace(/\s{2,}/gu, " ").trim();
+  return result.trim();
+}
+
+function withoutMention(text: string, mention: string): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const [first = "", ...rest] = line.split(mention);
+      return rest.reduce((before, after) => {
+        const start = before.trimEnd();
+        const end = after.trimStart();
+        return start && end && (start !== before || end !== after) ? `${start} ${end}` : `${start}${end}`;
+      }, first);
+    })
+    .join("\n");
 }
 
 function mentionedIn(contextInfo: proto.IContextInfo | null): string[] {

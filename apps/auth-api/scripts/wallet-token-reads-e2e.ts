@@ -1,18 +1,16 @@
-import { execFile } from "node:child_process";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
+import type { Unstable_DevWorker } from "wrangler";
+import { createChecks, reportChecks } from "./e2e-checks.ts";
+import type { D1Call } from "./host-state-object-worker";
+import { probeCaller, startProbeWorker } from "./probe-stack.ts";
+import { quote, ticketKeys } from "./test-keys.ts";
 import type { ProbeOptions, ProbeRequest, ProbeSession } from "./wallet-token-reads-worker";
 
-const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const OUT = join(ROOT, ".openbot-build", "wallet-token-reads");
-const MIGRATIONS = join(APP, "migrations");
 const ENTRY = join(APP, "scripts", "wallet-token-reads-worker.ts");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const DAY_MS = 86_400_000;
 const STALE_LIMIT_MS = 31_000;
 const START = Date.now();
@@ -32,11 +30,6 @@ const TOKENS = [
 ] as const;
 const DIRECTORY_TOKENS = ["hash-object-live", "hash-object-dead"] as const;
 
-interface D1Call {
-  session: string;
-  sql: string;
-}
-
 interface ProbeResult {
   ok: boolean;
   value?: unknown;
@@ -44,12 +37,8 @@ interface ProbeResult {
   d1: D1Call[];
 }
 
-const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  steps.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
-const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
 let clock = START;
 const tick = () => {
   clock += 10;
@@ -83,85 +72,29 @@ function seedSql(): string {
   return rows.join("\n");
 }
 
-async function ticketKeys() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "ticket-1" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "ticket-1" }] }),
-    REMOTE_TICKET_KEY_ID: "ticket-1",
-  };
-}
-
-async function startProbe(): Promise<Unstable_DevWorker> {
-  const work = join(OUT, "probe");
-  await rm(work, { recursive: true, force: true });
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: "wallet-token-reads",
-      main: ENTRY,
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
-      define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
-      d1_databases: [
-        { binding: "DB", database_name: "openbot-auth", database_id: "wallet-token-reads", migrations_dir: MIGRATIONS },
-        {
-          binding: "HOST_DB",
-          database_name: "openbot-hosts",
-          database_id: "wallet-hosts",
-          migrations_dir: join(APP, "migrations-hosts"),
-        },
-      ],
-      vars: { ...(await ticketKeys()), REMOTE_SIGNAL_URL: "wss://signal.test/v1/signal" },
-    }),
-  );
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
-  const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth" });
-  const seed = join(work, "seed.sql");
-  await writeFile(seed, seedSql());
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-hosts" });
-  const active = join(work, "host.sql");
-  await writeFile(
-    active,
-    `
+const HOST_SEED = `
     UPDATE host_d1_state SET truth = 'host', reverse = 1 WHERE id = 1;
     INSERT INTO remote_hosts(host_id, owner_user_id, name, created_at, updated_at)
     VALUES ('h-current', 'u-wallet-on', 'New host', 1, 1);
     INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at)
     VALUES ('current', 'h-current', 'u-wallet-on', 'owner', 'active', 1, 1);
-  `,
-  );
-  await wrangler(["d1", "execute", "openbot-hosts", "--local", "--persist-to", state, "-c", config, "--file", active]);
-  return unstable_dev(ENTRY, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
+  `;
+
+async function startProbe(): Promise<Unstable_DevWorker> {
+  return startProbeWorker({
+    work: join(OUT, "probe"),
+    name: "wallet-token-reads",
+    main: ENTRY,
+    seeds: { "openbot-auth": seedSql(), "openbot-hosts": HOST_SEED },
+    config: { vars: { ...(await ticketKeys()), REMOTE_SIGNAL_URL: "wss://signal.test/v1/signal" } },
   });
 }
 
 type Probe = (options: ProbeOptions, request: ProbeRequest) => Promise<ProbeResult>;
 
 function caller(worker: Unstable_DevWorker): Probe {
-  return async (options, request) => {
-    const response = await worker.fetch("http://probe.test/", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ options, request }),
-    });
-    const text = await response.text();
-    if (!response.headers.get("content-type")?.includes("application/json"))
-      throw new Error(`Probe failed with ${response.status}: ${text.slice(0, 2_000)}`);
-    return JSON.parse(text);
-  };
+  const call = probeCaller<{ options: ProbeOptions; request: ProbeRequest }, ProbeResult>(worker);
+  return (options, request) => call({ options, request });
 }
 
 const reads = (pattern: RegExp, session?: string) => (result: ProbeResult) =>
@@ -293,13 +226,13 @@ async function walletOnCachesAndPurges(probe: Probe) {
     { request: request.value, afterRequest: afterRequest.value },
   );
 
-  await probe(wallet("on"), { op: "set-license-quietly", userId, currency: "usd", status: "active" });
+  await probe(wallet("on"), { op: "set-license-quietly", userId, currency: "usd" });
   const staleCurrency = await probe(wallet("on"), { op: "credits-currency", userId, reads: "replica" });
   const purged = await probe(wallet("on"), { op: "purge-locked-currency", userId });
   const afterPurge = await probe(wallet("on"), { op: "credits-currency", userId, reads: "replica" });
   const cachedUsd = await probe(wallet("on"), { op: "credits-currency", userId, reads: "replica" });
   const licenseCached = await probe(wallet("on"), { op: "license-currency", userId, reads: "replica" });
-  await probe(wallet("on"), { op: "set-license-quietly", userId, currency: "pln", status: "active" });
+  await probe(wallet("on"), { op: "set-license-quietly", userId, currency: "pln" });
   const licenseRequest = await probe(wallet("on"), { op: "license-currency", userId, reads: "request" });
   const licenseAfterRequest = await probe(wallet("on"), { op: "license-currency", userId, reads: "replica" });
   check(
@@ -468,16 +401,4 @@ try {
 } finally {
   await worker.stop();
 }
-const passed = failure === null && steps.length > 0 && steps.every((step) => step.passed);
-const report = {
-  passed,
-  ...(failure === null ? {} : { failure: failure instanceof Error ? failure.stack : String(failure) }),
-  steps,
-};
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const step of steps) process.stdout.write(`${step.passed ? "PASS" : "FAIL"} ${step.name}\n`);
-process.stdout.write(`Report: ${join(OUT, "report.json")}\n`);
-if (!passed) {
-  if (failure !== null) process.stderr.write(`${String(failure)}\n`);
-  process.exit(1);
-}
+if (!(await reportChecks(OUT, checks, { failure }))) process.exit(1);

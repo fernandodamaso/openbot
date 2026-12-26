@@ -55,7 +55,6 @@ export const messages = defineMessages("mobile.emailAccounts", {
   "mobile.emailAccounts.account.removeAlias": "Remove {address}",
   "mobile.emailAccounts.account.aliasInvalid": "Enter an email address.",
   "mobile.emailAccounts.account.aliasTaken": "{address} is already in the list.",
-  "mobile.emailAccounts.account.aliasLimit": "This mailbox has the maximum number of aliases.",
   "mobile.emailAccounts.account.catchAll": "Send from any address at {domain}",
   "mobile.emailAccounts.account.aliasesFooter": "Members and agents can send from these addresses.",
   "mobile.emailAccounts.account.save": "Save mailbox",

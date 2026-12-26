@@ -4,7 +4,8 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
-import WebSocket from "ws";
+import { Inspector } from "./mobile-metro-inspector";
+import { option } from "./script-arguments";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mobile-screen-open");
@@ -82,11 +83,6 @@ interface BaselineDelta {
   focusP90Ms: number | null;
   paintP50Ms: number | null;
   paintP90Ms: number | null;
-}
-
-function option(name: string): string | null {
-  const prefix = `--${name}=`;
-  return process.argv.find((arg) => arg.startsWith(prefix))?.slice(prefix.length) || null;
 }
 
 function positiveInteger(value: string | null, fallback: number): number {
@@ -177,79 +173,6 @@ async function inspectorTarget(metro: string, deviceName: string | null): Promis
     throw new Error(`No ${APP_ID} app is attached to Metro at ${metro}.`);
   }
   return { deviceName: textOrNull(found.deviceName), webSocketDebuggerUrl: found.webSocketDebuggerUrl };
-}
-
-class Inspector {
-  private nextId = 1;
-  private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
-
-  private constructor(private readonly socket: WebSocket) {
-    socket.on("message", (data) => this.receive(String(data)));
-    socket.on("close", () => {
-      for (const waiter of this.pending.values()) waiter.reject(new Error("The inspector socket closed."));
-      this.pending.clear();
-    });
-  }
-
-  static async connect(target: InspectorTarget, metro: string): Promise<Inspector> {
-    const url = target.webSocketDebuggerUrl;
-    const socket = new WebSocket(url, { headers: { origin: new URL(metro).origin }, perMessageDeflate: false });
-    await new Promise<void>((done, fail) => {
-      socket.once("open", () => done());
-      socket.once("error", fail);
-    });
-    return new Inspector(socket);
-  }
-
-  private receive(text: string) {
-    const reply = JSON.parse(text);
-    if (!isDynamicRecord(reply) || !isNumber(reply.id)) return;
-    const waiter = this.pending.get(reply.id);
-    if (!waiter) return;
-    this.pending.delete(reply.id);
-    const result = isDynamicRecord(reply.result) ? reply.result : null;
-    const exception = isDynamicRecord(result?.exceptionDetails) ? result.exceptionDetails : null;
-    const thrown = isDynamicRecord(exception?.exception) ? exception.exception : null;
-    if (isDynamicRecord(reply.error)) {
-      waiter.reject(new Error(isString(reply.error.message) ? reply.error.message : "Inspector error."));
-    } else if (exception) {
-      waiter.reject(new Error(isString(thrown?.description) ? thrown.description : "The expression threw."));
-    } else {
-      waiter.resolve(isDynamicRecord(result?.result) ? result.result.value : undefined);
-    }
-  }
-
-  evaluate(expression: string): Promise<unknown> {
-    const id = this.nextId++;
-    const reply = new Promise<unknown>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new Error(`No answer for ${expression} after ${EVALUATE_TIMEOUT_MS} ms.`));
-      }, EVALUATE_TIMEOUT_MS);
-      this.pending.set(id, {
-        resolve: (value) => {
-          clearTimeout(timer);
-          resolve(value);
-        },
-        reject: (error) => {
-          clearTimeout(timer);
-          reject(error);
-        },
-      });
-    });
-    this.socket.send(
-      JSON.stringify({
-        id,
-        method: "Runtime.evaluate",
-        params: { expression, returnByValue: true, awaitPromise: true },
-      }),
-    );
-    return reply;
-  }
-
-  close() {
-    this.socket.close();
-  }
 }
 
 async function waitForProbe(inspector: Inspector): Promise<ProbeInfo> {
@@ -352,7 +275,10 @@ async function main() {
   const label = option("label") ?? "current";
   const only = option("screens")?.split(",").filter(Boolean) ?? null;
   const target = await inspectorTarget(metro, option("device"));
-  const inspector = await Inspector.connect(target, metro);
+  const inspector = await Inspector.connect(target.webSocketDebuggerUrl, metro, {
+    timeoutMs: EVALUATE_TIMEOUT_MS,
+    awaitPromise: true,
+  });
   try {
     const app = await waitForProbe(inspector);
     const targets = decodeTargets(await inspector.evaluate(`${PROBE}.targets()`));
@@ -377,7 +303,7 @@ async function main() {
       createdAt: new Date().toISOString(),
       commit: await commit(),
       metro,
-      device: target.deviceName ?? null,
+      device: target.deviceName,
       app,
       runs,
       screens: cases.map((screen) => {

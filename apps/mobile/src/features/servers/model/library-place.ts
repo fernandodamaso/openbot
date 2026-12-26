@@ -3,7 +3,6 @@ import {
   type LibraryFolder,
   type LibraryFoldersSnapshot,
   libraryFolderBranch,
-  libraryFolderHeight,
   libraryFolderOfFile,
   libraryFolderPath,
   type StoredFileRow,
@@ -80,14 +79,9 @@ export function childFolders(
   return folders.filter((folder) => folder.agentId === agentId && folder.parentId === parentId);
 }
 
-export function canHoldFolder(
-  folders: readonly LibraryFolder[],
-  parentId: string | undefined,
-  movedId?: string,
-): boolean {
+export function canHoldFolder(folders: readonly LibraryFolder[], parentId: string | undefined): boolean {
   const level = libraryFolderPath(folders, parentId).length;
-  const height = movedId === undefined ? 0 : libraryFolderHeight(folders, movedId);
-  return level + 1 + height <= LIBRARY_FOLDER_LIMITS.levels && folders.length < LIBRARY_FOLDER_LIMITS.folders;
+  return level + 1 <= LIBRARY_FOLDER_LIMITS.levels && folders.length < LIBRARY_FOLDER_LIMITS.folders;
 }
 
 export function folderFileCount(

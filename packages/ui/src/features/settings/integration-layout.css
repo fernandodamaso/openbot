@@ -488,6 +488,25 @@
   height: 100%;
 }
 
+.channel-connection-row.ui-item {
+  flex-wrap: wrap;
+}
+
+.channel-connection-row > .ui-item-content {
+  min-width: min(10rem, 100%);
+  flex: 1 1 0;
+}
+
+.channel-connection-row > .ui-item-actions {
+  max-width: 100%;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+
+.channel-connection-row .channel-connection-note {
+  white-space: normal;
+}
+
 .ui-item-description.integration-danger-description {
   text-wrap-style: pretty;
 }

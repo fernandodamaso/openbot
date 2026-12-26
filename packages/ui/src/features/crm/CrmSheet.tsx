@@ -52,7 +52,7 @@ export interface SheetColumn<R> {
   cell: (row: R) => JSX.Element;
   text: (row: R) => string;
   total?: (rows: readonly R[]) => { label: string; lines: string[] } | null;
-  filter?: "text" | "none" | { range: (row: R) => number | null };
+  filter?: "none" | { range: (row: R) => number | null };
 }
 
 export interface SheetAction<R> {
@@ -94,9 +94,9 @@ function columnTest<R>(
   find: Record<string, string>,
   range: Record<string, SheetRange>,
 ): ((row: R) => boolean) | null {
-  const filter = column.filter ?? "text";
+  const { filter } = column;
   if (filter === "none") return null;
-  if (filter === "text") {
+  if (!filter) {
     const text = find[column.id]?.trim() ?? "";
     return text === "" ? null : (row) => matches(text, column.text(row));
   }

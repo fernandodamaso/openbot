@@ -67,16 +67,14 @@ export class AuthEventJournal {
   readonly #directory: string;
   readonly #secret: string;
   readonly #writer: string;
-  readonly #now: () => number;
   #file: OpenJournalFile | null = null;
   #waiting: WaitingAppend[] = [];
   #writing: Promise<void> | null = null;
 
-  constructor(directory: string, secret: string, now: () => number = Date.now) {
+  constructor(directory: string, secret: string) {
     this.#directory = directory;
     this.#secret = secret;
-    this.#now = now;
-    this.#writer = `${process.pid}-${now()}`;
+    this.#writer = `${process.pid}-${Date.now()}`;
   }
 
   readonly append = (body: string): Effect.Effect<boolean> =>
@@ -115,7 +113,7 @@ export class AuthEventJournal {
   }
 
   async #write(batch: readonly WaitingAppend[]): Promise<void> {
-    const at = this.#now();
+    const at = Date.now();
     const handle = await this.#handle(bucketOf(at));
     const lines = batch.map(({ body }) =>
       JSON.stringify({ at, body, mac: journalMac(this.#secret, at, body).toString("base64url") }),

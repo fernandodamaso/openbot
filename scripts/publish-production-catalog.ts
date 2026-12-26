@@ -58,7 +58,7 @@ interface PublishedAgent {
   routines: unknown[];
 }
 
-export interface Publication {
+interface Publication {
   catalogVersion: string;
   skills: PublishedSkill[];
   agents: PublishedAgent[];
@@ -73,14 +73,11 @@ function ownerProfileSql(): string {
   return `INSERT INTO apps_user_profiles(user_id, name, avatar_url) VALUES (${sql(owner.id)}, ${sql(owner.name)}, ${sql(owner.avatarUrl)}) ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, avatar_url = excluded.avatar_url;`;
 }
 
-export function createPublicationSql(publication: Publication, publishedAt: number): string {
+function createPublicationSql(publication: Publication, publishedAt: number): string {
   return `${["PRAGMA foreign_keys = ON;", ownerSql(publishedAt), ...catalogStatements(publication, publishedAt)].join("\n")}\n`;
 }
 
-export function createSplitPublicationSql(
-  publication: Publication,
-  publishedAt: number,
-): { main: string; apps: string } {
+function createSplitPublicationSql(publication: Publication, publishedAt: number): { main: string; apps: string } {
   return {
     main: `${["PRAGMA foreign_keys = ON;", ownerSql(publishedAt)].join("\n")}\n`,
     apps: `${[ownerProfileSql(), ...catalogStatements(publication, publishedAt)].join("\n")}\n`,
@@ -117,10 +114,7 @@ function catalogStatements(publication: Publication, publishedAt: number): strin
   return statements;
 }
 
-export async function publishProductionCatalog(
-  apply: boolean,
-  target: "local" | "production" = "production",
-): Promise<void> {
+async function publishProductionCatalog(apply: boolean, target: "local" | "production" = "production"): Promise<void> {
   const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-production-publish-"));
   try {
     const artifactRoot = join(temporaryRoot, "artifacts");
@@ -430,7 +424,7 @@ async function run(command: string, args: string[]): Promise<void> {
   });
 }
 
-export function parsePublicationArguments(args: string[]): { apply: boolean; target: "local" | "production" } {
+function parsePublicationArguments(args: string[]): { apply: boolean; target: "local" | "production" } {
   if (args.length === 0) return { apply: false, target: "production" };
   if (args.length === 1 && args[0] === "--local") return { apply: false, target: "local" };
   if (args.length === 2 && args.includes("--local") && args.includes("--apply"))

@@ -6,10 +6,8 @@ export const messages = {
   "error.team.ownerEmailRequired": "Войдите с адресом электронной почты OpenBot, с которым создан этот хост.",
   "error.team.hostNotConfigured": "Хост команды ещё не настроен.",
   "error.team.alreadyConfigured": "Сервер команды уже был настроен.",
-  "error.team.identityCreateFailed": "Идентификатор команды создать не удалось.",
   "error.team.accountChangedDuringCreate":
     "Пока создавался этот сервер, учётная запись, с которой выполнен вход, сменилась.",
-  "error.team.notConfigured": "Этот OpenBot ещё не настроен.",
   "error.team.keyRotationMissing": "Нет ожидающей смены ключа сервера.",
   "error.team.serverNotActive": "Для текущей учётной записи этот сервер больше не активен.",
   "error.team.newServerHasWallet":

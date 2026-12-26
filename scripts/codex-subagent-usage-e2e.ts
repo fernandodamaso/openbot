@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import {
   AGENT_PROVIDERS,
   decodeUsageTokens,
@@ -11,7 +10,10 @@ import {
   type UsageTokens,
 } from "@openbot/contracts/ipc";
 import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { createUsageReader } from "./usage-reader";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-subagent-usage-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-codex-subagent-usage-"));
@@ -30,23 +32,12 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { ClientComputerHub } = await import("../src/main/client-computer-hub");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.179.0\\n");
-  process.exit(0);
-}
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
+const FAKE_CODEX = fakeCodexProgram({
+  version: "0.179.0",
+  setup: `const fs = require("node:fs");
 const usage = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const breakdown = (input, cached, written, output) => ({ totalTokens: input + output, inputTokens: input, cachedInputTokens: cached, cacheWriteInputTokens: written, outputTokens: output, reasoningOutputTokens: 0 });
 const request = (threadId, turnId, prompt, repeat = 1) => {
   const total = usage.get(threadId) ?? { input: 0, cached: 0, written: 0, output: 0, prompt: 0 };
@@ -100,6 +91,9 @@ const ask = (method, params) => new Promise((done) => {
 const readAgent = (threadId, turnId) =>
   ask("item/tool/call", { threadId, turnId, callId: "read-" + replies.size, namespace: "openbot", tool: "read_agent", arguments: {} })
     .then((result) => (result && result.success ? JSON.parse(result.contentItems[0].text).id : "refused"));
+const listMachines = (threadId, turnId) =>
+  ask("item/tool/call", { threadId, turnId, callId: "machines-" + replies.size, namespace: "openbot", tool: "tool_call", arguments: { name: "openbot.user_computer", arguments: { action: "list_machines" } } })
+    .then((result) => (result && result.success ? result.contentItems[0].text.split('"')[1] : "refused"));
 const consent = (threadId, turnId) =>
   ask("mcpServer/elicitation/request", { threadId, turnId, serverName: "probe", mode: "form", message: 'Allow the probe MCP server to run tool "echo"?', requestedSchema: { type: "object", properties: {} }, _meta: { codex_approval_kind: "mcp_tool_call", persist: ["always"] } })
     .then((result) => result?.action ?? "refused");
@@ -175,6 +169,7 @@ const handOver = async (threadId, turnId, order) => {
     }
   }
   const read = await readAgent(helper, next);
+  const computer = await listMachines(helper, next);
   const approval = await consent(helper, next);
   request(helper, next, 2000);
   const path = ${JSON.stringify(handOverPath)} + "-" + order;
@@ -182,7 +177,7 @@ const handOver = async (threadId, turnId, order) => {
   while (!fs.existsSync(path + "-checked") && !interrupted.has(next)) await new Promise((done) => setTimeout(done, 25));
   if (!interrupted.has(next)) finish(helper, next);
   const ended = await readAgent(helper, next);
-  save(path, { read, approval, ended, end: interrupted.has(next) ? "stopped" : "completed" });
+  save(path, { read, computer, approval, ended, end: interrupted.has(next) ? "stopped" : "completed" });
 };
 const endInParentTurn = async (threadId, turnId) => {
   const helper = "helper-ends-early";
@@ -216,27 +211,11 @@ const endInParentTurn = async (threadId, turnId) => {
   save(path, reads);
   write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" } } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "turn/start": {
+};`,
+  cases: `    case "turn/start": {
       const turnId = "turn-" + (++turns);
       const input = JSON.stringify(params.input);
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
+      reply(message, { turn: { id: turnId, status: "inProgress", items: [] } });
       if (input.includes(${JSON.stringify(THREAD_TITLE_MARKER)})) {
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: '{"title":"Work"}', phase: "final_answer" } } });
         return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
@@ -257,29 +236,11 @@ const answer = (message) => {
     }
     case "turn/interrupt": {
       interrupted.add(params.turnId);
-      write({ id: message.id, result: {} });
+      reply(message, {});
       return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else replies.get(message.id)?.(message.result);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `if (!message.method) replies.get(message.id)?.(message.result);`,
 });
-`;
 
 const RATES: Record<string, { input: number; cached: number; cacheWrite: number; output: number }> = {
   "gpt-6-luna": { input: 0.1, cached: 0.01, cacheWrite: 0.125, output: 0.5 },
@@ -318,6 +279,7 @@ interface UsageRecord {
 
 interface HelperAccess {
   read: string;
+  computer: string;
   approval: string;
   ended: string;
   end: string;
@@ -339,24 +301,25 @@ const report: {
   error?: string;
 } = { passed: false };
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+const clientComputer = new ClientComputerHub();
+const requester = { id: "member-requester", name: "Bob" };
+for (const [memberId, name] of [
+  [requester.id, "Requester laptop"],
+  ["member-other", "Other laptop"],
+] as const)
+  clientComputer.setPresence(memberId, `session-${memberId}`, {
+    sharing: true,
+    computer: { id: memberId, name, platform: "linux", home: "/home/member", shell: "bash", access: "full" },
+  });
 const agents = new AgentService({
   store,
   mailbox,
   browser,
+  clientComputer,
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
 });
@@ -371,12 +334,7 @@ agents.on("event", (event) => {
     report.error = `The approval answer failed: ${String(error)}`;
   });
 });
-let connection: DatabaseSync | null = null;
-const sqlite = () => {
-  connection ??= new DatabaseSync(database.path);
-  return connection;
-};
-const closeReader = () => connection?.close();
+const { closeReader, sqlite, turnsOf } = createUsageReader(database.path);
 
 function records(turnId: string): UsageRecord[] {
   return sqlite()
@@ -393,16 +351,6 @@ function records(turnId: string): UsageRecord[] {
       tokens: decodeUsageTokens(JSON.parse(String(row.tokens_json))),
       cost: typeof row.estimated_cost_usd === "number" ? row.estimated_cost_usd : null,
     }));
-}
-
-function turnsOf(threadId: string): string[] {
-  return sqlite()
-    .prepare(
-      `SELECT a.turn_id FROM agent_usage_activity a JOIN projection_provider_sessions s ON s.id = a.session_id
-       WHERE a.kind = 'turn' AND s.thread_id = ? ORDER BY a.occurred_at, a.rowid`,
-    )
-    .all(threadId)
-    .map((row) => String(row.turn_id));
 }
 
 function childCounters(agentId: string): Record<string, UsageTokens> {
@@ -576,7 +524,7 @@ try {
   const accessAfterParentTurn: Record<string, HelperAccess> = {};
   report.accessAfterParentTurn = accessAfterParentTurn;
   for (const order of ["message-first", "queued", "sent-input", "long-work", "older-work", "stopped"]) {
-    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: `Please hand over ${order}.` }));
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: `Please hand over ${order}.` }, requester));
     await waitFor(`the parent turn of ${order} to end`, () => idle(agent.id));
     writeFileSync(`${handOverPath}-${order}-ended`, "");
     if (order === "long-work") continue;
@@ -595,7 +543,14 @@ try {
       ?.subagents?.at(-1)?.status;
     accessAfterParentTurn[order] = { ...JSON.parse(readFileSync(path, "utf8")), working, usage, row };
   }
-  const goesOn = { read: agent.id, approval: "accept", ended: "refused", working: true, usage: 2100 };
+  const goesOn = {
+    read: agent.id,
+    computer: "Requester laptop",
+    approval: "accept",
+    ended: "refused",
+    working: true,
+    usage: 2100,
+  };
   const finished = { ...goesOn, end: "completed", row: "completed" };
   const stopped = { ...goesOn, end: "stopped", row: "stopped" };
   assert.deepEqual(
@@ -607,6 +562,7 @@ try {
       "older-work": { ...finished, row: undefined },
       stopped: {
         read: "refused",
+        computer: "refused",
         approval: "decline",
         ended: "refused",
         end: "completed",
@@ -615,7 +571,7 @@ try {
         row: "stopped",
       },
     },
-    "A resumed helper keeps its tools after its parent turn ends, shows as working and can be stopped.",
+    "A resumed helper keeps its tools and the computer of its requester after its parent turn ends, shows as working and can be stopped.",
   );
 
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Please end the helper early." }));
@@ -650,6 +606,7 @@ try {
   process.exitCode = 1;
 } finally {
   await runCauseEffect(agents.stop()).catch(() => {});
+  clientComputer.dispose();
   closeReader();
   database.close();
   mkdirSync(OUT, { recursive: true });

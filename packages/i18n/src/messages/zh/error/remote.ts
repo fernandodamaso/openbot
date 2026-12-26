@@ -220,7 +220,6 @@ export const messages = {
   "error.remote.ownerTransferHosted": "由 OpenBot 托管的服务器无法更换所有者。",
   "error.remote.ownerTransferInvalid": "此所有权转移已失效。请让所有者重新发送。",
   "error.remote.channelsUnsupported": "请更新此桌面服务器以使用频道。",
-  "error.remote.channelDeleteUnsupported": "请更新此桌面服务器以删除频道。",
   "error.remote.historyRefreshFailed": "消息已发送，但聊天记录无法刷新。",
   "error.remote.taskHistoryRefreshFailed": "任务已更改，但聊天记录无法刷新。",
   "error.remote.serverNotLoaded": "OpenBot 无法加载该服务器。请重试。",

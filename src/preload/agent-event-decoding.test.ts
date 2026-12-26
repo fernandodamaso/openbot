@@ -157,6 +157,7 @@ describe("decodeScopedAgentEvent", () => {
       { serverId: "local", event: { type: "workflows-changed", workflowId: "workflow-1", agentId: "agent-1" } },
     ],
     ["an error with the page that fixes the account", accountError],
+    ["an approval above the Team API limits", largeApproval],
   ] satisfies [string, ScopedAgentEvent][])("keeps %s", (_name, value) => {
     expect(decodeScopedAgentEvent(value)).toEqual(value);
   });

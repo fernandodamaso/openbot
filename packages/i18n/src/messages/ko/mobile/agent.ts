@@ -289,9 +289,15 @@ export const messages = {
   "mobile.agent.record.month": "월",
   "mobile.agent.record.lateMonthDay": "{day}일이 없는 달은 건너뛰어요.",
   "mobile.agent.record.cronHint": "필드 다섯 개: 분, 시, 일, 월, 요일. 예를 들어 0 9 * * 1-5는 평일 9:00에 실행돼요.",
-  "mobile.agent.record.intervalMinutes": "{amount}분마다",
-  "mobile.agent.record.intervalHours": "{amount}시간마다",
-  "mobile.agent.record.intervalDays": "{amount}일마다",
+  "mobile.agent.record.intervalMinutes": {
+    other: "{count}분마다",
+  },
+  "mobile.agent.record.intervalHours": {
+    other: "{count}시간마다",
+  },
+  "mobile.agent.record.intervalDays": {
+    other: "{count}일마다",
+  },
   "mobile.agent.record.intervalFirstRun": "첫 실행: {start}",
   "mobile.agent.record.intervalStarted": "시작: {start}",
   "mobile.agent.record.problem.invalidDate": "이 달에는 이 날짜가 없어요.",
@@ -598,7 +604,9 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "토큰 {tokens}개",
   "mobile.agent.usage.noDailyCost": "이 기간에는 일별 비용 추정치가 없어요.",
   "mobile.agent.usage.noDailyTokens": "이 기간에는 기록된 일별 토큰 사용량이 없어요.",
-  "mobile.agent.usage.selectedDay": "{date} · 토큰 {tokens}개 · {cost} · 세션 {sessions}개",
+  "mobile.agent.usage.selectedDay": {
+    other: "{date} · 토큰 {tokens}개 · {cost} · 세션 {sessions}개",
+  },
   "mobile.agent.usage.selectDay": "날짜를 선택하면 해당 날짜의 합계를 볼 수 있어요.",
   "mobile.agent.usage.tryOtherRange": "이전 활동을 보려면 다른 기간을 선택해 보세요.",
   "mobile.agent.usage.activity": "활동",

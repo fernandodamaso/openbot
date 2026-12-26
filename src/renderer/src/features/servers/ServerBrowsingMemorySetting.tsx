@@ -1,4 +1,4 @@
-import type { HostBrowsingMemory, OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { BrowsingMemoryPreference, OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle, Switch } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { Show } from "solid-js";
@@ -10,7 +10,7 @@ export interface ServerBrowsingMemoryOptions {
   calls?: HostBrowsingMemoryCalls;
 }
 
-const createSetting = defineServerSettingStore<HostBrowsingMemory>();
+const createSetting = defineServerSettingStore<BrowsingMemoryPreference>();
 
 export function ServerBrowsingMemorySetting(
   props: ServerBrowsingMemoryOptions & {

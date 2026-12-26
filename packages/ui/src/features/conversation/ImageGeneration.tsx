@@ -27,9 +27,8 @@ const TILE_WIDTH = 420;
 const FITTED_TILE_MIN = 88;
 const COPY_MAX_STRETCH = 1.1;
 
-export type ImageGenerationStatus = MediaGenerationStatus;
 export interface ImageGenerationProps {
-  status: ImageGenerationStatus;
+  status: MediaGenerationStatus;
   presentation?: "generated" | "attachment";
   prompt?: string | undefined;
   resolution?: string;

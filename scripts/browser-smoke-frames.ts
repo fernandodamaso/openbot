@@ -1,7 +1,7 @@
 import type { WebContents } from "electron";
 
-export async function waitForPresentedFrame(contents: WebContents, timeoutMs = 60_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+export async function waitForPresentedFrame(contents: WebContents): Promise<void> {
+  const deadline = Date.now() + 60_000;
   let last = "no capture";
   while (Date.now() < deadline) {
     try {

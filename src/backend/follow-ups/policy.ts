@@ -431,6 +431,7 @@ export function editEntry(
         case "reopen":
           return {
             ...entry,
+            retired: undefined,
             notified: false,
             verifyAt: entry.mail ? updatedAt : null,
             item: { ...item, updatedAt, state: "open", snoozedUntil: null, resumedAt: updatedAt },

@@ -11,13 +11,9 @@ import { Button, Input } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, flush, onCleanup, Show, untrack } from "solid-js";
-import {
-  type OpenSpreadsheetCanvas,
-  type SpreadsheetCanvasHandle,
-  SpreadsheetCanvasView,
-} from "./SpreadsheetCanvasView";
+import { type OpenSpreadsheetCanvas, SpreadsheetCanvasView } from "./SpreadsheetCanvasView";
 
-export type { OpenSpreadsheetCanvas, SpreadsheetCanvasHandle };
+export type { OpenSpreadsheetCanvas };
 
 export interface SpreadsheetCellRef {
   sheet: string;

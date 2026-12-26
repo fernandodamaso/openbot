@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { creditsFromTenths, creditTenths, formatCreditCode } from "@openbot/contracts/credits";
 import { type DynamicRecord, isNumber } from "@openbot/contracts/runtime-values";
 import { CREDIT_CODE_CAMPAIGN_PATTERN, creditCodeHash, generateCreditCode } from "../src/server/credit-codes";
-import { creditDatabase, type OperatorTarget, query, runWrangler, wranglerArgs } from "./operator-d1";
+import { creditDatabase, type OperatorTarget, query, runWrangler, sql, wranglerArgs } from "./operator-d1";
 
 const MAX_COUNT = 1_000;
 const MAX_CREDITS = 100_000;
@@ -136,12 +136,6 @@ function readOptions(args: string[]): Options {
     throw new Error("Production changes need --confirm-production.");
   }
   return options;
-}
-
-function sql(value: string | number | null): string {
-  if (value === null) return "NULL";
-  if (isNumber(value)) return String(value);
-  return `'${value.replaceAll("'", "''")}'`;
 }
 
 async function execute(options: Options, statements: string[]): Promise<void> {

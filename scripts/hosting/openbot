@@ -355,12 +355,11 @@ mobile_connect_command() {
   local expires_at qr
   control POST /v1/mobile-connect
   check_answer || exit 1
-  expires_at=$(value expires_at)
-  [[ $expires_at =~ ^[0-9]{1,18}$ ]] || fail "OpenBot sent an invalid Mobile Connect code."
+  expires_at=$(number_value expires_at "Mobile Connect code")
   qr=$(terminal_qr) || fail "OpenBot sent an invalid Mobile Connect code."
   printf '%s\n' "$qr"
   echo "In the OpenBot phone app, select Scan QR code and scan this code."
-  echo "It works for one sign-in and expires in $((10#$expires_at / 1000 - $(date +%s))) seconds. Run the command again for a new code."
+  echo "It works for one sign-in and expires in $((expires_at / 1000 - $(date +%s))) seconds. Run the command again for a new code."
 }
 
 logs_command() {

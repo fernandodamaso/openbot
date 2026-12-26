@@ -83,6 +83,9 @@ This works also when the main process does not respond.
   and the claim recovery in [Move a server from boat](hosted-servers.md#move-a-server-from-boat).
   Electron rewrites its process title, so its `/proc/<pid>/environ` is empty: read the D-Bus address
   from the `gnome-keyring-d` process.
+- Signed out with "The account service ended the session" and no `[secret-storage]` line: the session
+  was revoked in the account. Read `deletion_scheduled_at` of `hosted_servers` first. When it has a
+  value, the owner asked to delete the server at the end of the paid period: do not sign it in again.
 - The web client shows `webClient.error.otherTab`: another tab holds the host. Close the other tabs
   and reload.
 

@@ -24,8 +24,8 @@ class HomeSkillReadFailed extends Schema.TaggedError<HomeSkillReadFailed>()("Hom
 const optionalRead = <A>(operation: () => Promise<A>) =>
   Effect.tryPromise({ try: operation, catch: (cause) => new HomeSkillReadFailed({ cause }) }).pipe(Effect.option);
 
-export function homeSkillRoot(home = homedir()): string {
-  return join(home, HOME_SKILL_FOLDER);
+export function homeSkillRoot(): string {
+  return join(homedir(), HOME_SKILL_FOLDER);
 }
 
 function isHomeSkillSlug(slug: string): boolean {

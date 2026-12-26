@@ -1,9 +1,8 @@
 export interface TeardownRegistryOptions {
   reportError: (name: string, error: unknown) => void;
-  stepTimeoutMs?: number;
 }
 
-const DEFAULT_STEP_TIMEOUT_MS = 10_000;
+const STEP_TIMEOUT_MS = 10_000;
 
 interface TeardownStep {
   order: number;
@@ -18,16 +17,14 @@ export interface TeardownStepOptions {
 
 export class TeardownRegistry {
   readonly #reportError: (name: string, error: unknown) => void;
-  readonly #stepTimeoutMs: number;
   #steps: TeardownStep[] = [];
   #pending: TeardownStep[] | null = null;
   #closed = false;
   #tail: Promise<void> = Promise.resolve();
   readonly #abandoned = new Set<Promise<unknown>>();
 
-  constructor({ reportError, stepTimeoutMs = DEFAULT_STEP_TIMEOUT_MS }: TeardownRegistryOptions) {
+  constructor({ reportError }: TeardownRegistryOptions) {
     this.#reportError = reportError;
-    this.#stepTimeoutMs = stepTimeoutMs;
   }
 
   push(
@@ -75,7 +72,7 @@ export class TeardownRegistry {
     const running = (step.afterAbandonedSteps ? this.#abandonedSettled() : Promise.resolve()).then(() => step.run());
     const timedOut = new Promise<void>((resolve) => {
       timer = setTimeout(() => {
-        this.#reportError(step.name, new Error(`It did not stop within ${this.#stepTimeoutMs} ms.`));
+        this.#reportError(step.name, new Error(`It did not stop within ${STEP_TIMEOUT_MS} ms.`));
         const abandoned = running.then(
           () => undefined,
           (error) => this.#reportError(step.name, error),
@@ -83,7 +80,7 @@ export class TeardownRegistry {
         this.#abandoned.add(abandoned);
         void abandoned.finally(() => this.#abandoned.delete(abandoned));
         resolve();
-      }, this.#stepTimeoutMs);
+      }, STEP_TIMEOUT_MS);
     });
     try {
       await Promise.race([running, timedOut]);
@@ -98,7 +95,7 @@ export class TeardownRegistry {
     if (this.#abandoned.size === 0) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const waitEnded = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, this.#stepTimeoutMs / 2);
+      timer = setTimeout(resolve, STEP_TIMEOUT_MS / 2);
     });
     await Promise.race([Promise.allSettled([...this.#abandoned]), waitEnded]);
     clearTimeout(timer);

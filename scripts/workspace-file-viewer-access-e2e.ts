@@ -19,9 +19,7 @@ import {
   WORKSPACE_PATH_FIND_ROUTE,
 } from "@openbot/contracts/team-protocol/workspace-path-find-v1";
 import { translateFor } from "@openbot/i18n";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -29,7 +27,8 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { WorkspacePathRefused } from "../src/backend/workspace-paths";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workspace-file-viewer-access-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -43,105 +42,28 @@ const ipcInvokers = new Map<string, (event: typeof TRUSTED_SENDER, payload: unkn
 const openedPaths: string[] = [];
 const revealedPaths: string[] = [];
 
-plugin({
-  name: "workspace-file-viewer-access-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: {
-          handle: (channel: string, invoke: (event: typeof TRUSTED_SENDER, payload: unknown) => unknown) =>
-            ipcInvokers.set(channel, invoke),
-          removeHandler: () => undefined,
-          on: () => undefined,
-        },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: {
-          openExternal: async () => undefined,
-          openPath: async (path: string) => {
-            openedPaths.push(path);
-            return "";
-          },
-          showItemInFolder: (path: string) => {
-            revealedPaths.push(path);
-          },
-        },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
+stubElectron("workspace-file-viewer-access-electron-boundary", HOST_VERSION, {
+  ipcMain: {
+    handle: (channel: string, invoke: (event: typeof TRUSTED_SENDER, payload: unknown) => unknown) =>
+      ipcInvokers.set(channel, invoke),
+    removeHandler: () => undefined,
+    on: () => undefined,
+  },
+  shell: {
+    openExternal: async () => undefined,
+    openPath: async (path: string) => {
+      openedPaths.push(path);
+      return "";
+    },
+    showItemInFolder: (path: string) => {
+      revealedPaths.push(path);
+    },
   },
 });
 
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
 const { attachmentIpcHandlers } = await import("../src/main/ipc/attachment-handlers");
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
 
 interface Check {
   name: string;
@@ -209,12 +131,12 @@ await runCauseEffect(agentStore.initialize());
 await runCauseEffect(mailbox.initialize());
 await runCauseEffect(team.initialize());
 await runCauseEffect(team.configure("E2E Host", OWNER.username, OWNER.password));
-const agents = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+const agents = new AgentService({ store: agentStore, mailbox, browser: idleAgentBrowser, sidebarLayout: sidebar });
 const server = new TeamApiServer({
   store: team,
   agents,
   mailbox,
-  browser: teamBrowser,
+  browser: idleTeamBrowser,
   sidebarLayout: sidebar,
   appVersion: HOST_VERSION,
   hiddenAgents: agents,

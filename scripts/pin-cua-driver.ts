@@ -7,28 +7,24 @@ import {
   CUA_DRIVER_TARGETS,
   type CuaDriverLock,
   type CuaDriverTarget,
-  cuaDriverTargets,
   parseCuaDriverLock,
 } from "./cua-driver-lock";
 import { sha256 } from "./remote-desktop-runtime-release";
+import { noteUnassertedTargets } from "./unasserted-runtime-targets";
 
 const REPOSITORY = "https://github.com/trycua/cua";
 
-export async function pinCuaDriver(
-  input: { version: string; fetchImpl?: typeof fetch } = { version: "" },
-): Promise<CuaDriverLock> {
-  const fetchImpl = input.fetchImpl ?? fetch;
-  const version = input.version;
+async function pinCuaDriver(version: string): Promise<CuaDriverLock> {
   if (!/^\d+\.\d+\.\d+$/u.test(version)) throw new Error(`Not a cua-driver release version: ${version}`);
   const tag = `cua-driver-rs-v${version}`;
 
-  const license = await download(fetchImpl, `${REPOSITORY}/raw/${tag}/${CUA_DRIVER_LICENSE_FILE}`);
+  const license = await download(`${REPOSITORY}/raw/${tag}/${CUA_DRIVER_LICENSE_FILE}`);
   const artifacts = {
-    "darwin-arm64": await pinArtifact(fetchImpl, "darwin-arm64", version, tag),
-    "darwin-x64": await pinArtifact(fetchImpl, "darwin-x64", version, tag),
-    "linux-x64": await pinArtifact(fetchImpl, "linux-x64", version, tag),
-    "linux-arm64": await pinArtifact(fetchImpl, "linux-arm64", version, tag),
-    "win32-x64": await pinArtifact(fetchImpl, "win32-x64", version, tag),
+    "darwin-arm64": await pinArtifact("darwin-arm64", version, tag),
+    "darwin-x64": await pinArtifact("darwin-x64", version, tag),
+    "linux-x64": await pinArtifact("linux-x64", version, tag),
+    "linux-arm64": await pinArtifact("linux-arm64", version, tag),
+    "win32-x64": await pinArtifact("win32-x64", version, tag),
   };
   return parseCuaDriverLock({
     cuaDriver: {
@@ -42,10 +38,10 @@ export async function pinCuaDriver(
   });
 }
 
-async function pinArtifact(fetchImpl: typeof fetch, target: CuaDriverTarget, version: string, tag: string) {
+async function pinArtifact(target: CuaDriverTarget, version: string, tag: string) {
   const descriptor = CUA_DRIVER_TARGETS[target];
   const asset = `cua-driver-rs-${version}-${descriptor.assetSuffix}`;
-  const archiveBytes = await download(fetchImpl, `${REPOSITORY}/releases/download/${tag}/${asset}`);
+  const archiveBytes = await download(`${REPOSITORY}/releases/download/${tag}/${asset}`);
   const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-cua-driver-pin-"));
   try {
     const archive = join(temporaryRoot, asset);
@@ -66,8 +62,8 @@ async function pinArtifact(fetchImpl: typeof fetch, target: CuaDriverTarget, ver
   }
 }
 
-async function download(fetchImpl: typeof fetch, url: string): Promise<Buffer> {
-  const response = await fetchImpl(url, { headers: { "User-Agent": "OpenBot-runtime-pin" }, redirect: "follow" });
+async function download(url: string): Promise<Buffer> {
+  const response = await fetch(url, { headers: { "User-Agent": "OpenBot-runtime-pin" }, redirect: "follow" });
   if (!response.ok) throw new Error(`${url} answered HTTP ${response.status}.`);
   return Buffer.from(await response.arrayBuffer());
 }
@@ -75,15 +71,8 @@ async function download(fetchImpl: typeof fetch, url: string): Promise<Buffer> {
 if (import.meta.main) {
   const version = process.argv[2];
   if (!version) throw new Error("Usage: bun scripts/pin-cua-driver.ts <version>");
-  const pin = await pinCuaDriver({ version });
+  const pin = await pinCuaDriver(version);
   process.stdout.write(`${JSON.stringify({ cuaDriver: pin }, null, 2)}\n`);
-  for (const target of cuaDriverTargets) {
-    if (
-      `${CUA_DRIVER_TARGETS[target].platform}-${CUA_DRIVER_TARGETS[target].architecture}` !==
-      `${process.platform}-${process.arch}`
-    ) {
-      process.stdout.write(`This host cannot run the ${target} binary, so its version is not asserted.\n`);
-    }
-  }
+  noteUnassertedTargets();
   process.stdout.write('Copy the "cuaDriver" block above into native-runtime.lock.json.\n');
 }

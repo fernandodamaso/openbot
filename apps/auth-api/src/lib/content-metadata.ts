@@ -15,7 +15,6 @@ import {
   OPENBOT_LOGO_URL,
   OPENBOT_SITE_TITLE,
   OPENBOT_SITE_URL,
-  OPENBOT_SOCIAL_IMAGE_TAGS,
   OPENBOT_X_HANDLE,
   pageSocialImageMeta,
 } from "./site-metadata";
@@ -39,16 +38,10 @@ function searchDescription(text: string): string {
   return `${cut.slice(0, cut.lastIndexOf(" ")).replace(/(?:[\s,;:]+|\s+(?:and|or|to|of|the|a|an|in))+$/, "")}…`;
 }
 
-function articleOgImageAlt(title: string): string {
-  return `${title} — OpenBot`;
-}
-
 export function collectionIndexHead(collection: ContentCollection, siteUrl: string) {
   const url = collectionIndexUrl(collection, siteUrl);
   const feed = collectionFeedUrl(collection, siteUrl);
-  const image = collection.indexSocialImage
-    ? pageSocialImageMeta(collection.indexSocialImage, siteUrl)
-    : OPENBOT_SOCIAL_IMAGE_TAGS;
+  const image = pageSocialImageMeta(collection.indexSocialImage, siteUrl);
 
   return {
     meta: [
@@ -90,7 +83,6 @@ export function articleHead(
 ) {
   const url = articleUrl(collection, article.slug, siteUrl);
   const image = articleOgImageUrl(collection, article.slug, siteUrl);
-  const alt = articleOgImageAlt(article.title);
   const title = `${article.title} — OpenBot`;
 
   return {
@@ -110,7 +102,7 @@ export function articleHead(
       { property: "og:image:type", content: "image/png" },
       { property: "og:image:width", content: String(OG_IMAGE_WIDTH) },
       { property: "og:image:height", content: String(OG_IMAGE_HEIGHT) },
-      { property: "og:image:alt", content: alt },
+      { property: "og:image:alt", content: title },
       { property: "article:published_time", content: `${article.publishedAt}T00:00:00Z` },
       ...(article.updatedAt ? [{ property: "article:modified_time", content: `${article.updatedAt}T00:00:00Z` }] : []),
       { property: "article:author", content: article.author },
@@ -120,7 +112,7 @@ export function articleHead(
       { name: "twitter:title", content: title },
       { name: "twitter:description", content: article.description },
       { name: "twitter:image", content: image },
-      { name: "twitter:image:alt", content: alt },
+      { name: "twitter:image:alt", content: title },
     ],
     links: [
       { rel: "canonical", href: url },

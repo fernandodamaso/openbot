@@ -3,10 +3,18 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { agentProviderDescriptor, isAgentProvider } from "@openbot/contracts/agent-providers";
 import { type AgentApproval, type AgentTask, DEFAULT_AGENT_ACCESS } from "@openbot/contracts/ipc";
 import { translateFor } from "@openbot/i18n";
-import { argument, connectChannelE2e, threadMenuButton, WAIT_MS, waitFor, writeReport } from "./channel-e2e-support";
+import {
+  argument,
+  connectChannelE2e,
+  openAgent,
+  readConcurrentAgent,
+  threadMenuButton,
+  WAIT_MS,
+  waitFor,
+  writeReport,
+} from "./channel-e2e-support";
 
 declare global {
   interface Window {
@@ -27,9 +35,8 @@ interface Report {
   provider?: string;
   mainApproval?: { threadId: string; ownThread: boolean };
   sideApproval?: { taskId: string; threadId: string; ownThread: boolean };
-  bothWaiting?: { inNeedsYou: boolean; sideCardInThreadView: boolean };
-  sideDenied?: { cardGone: boolean; fileExists: boolean; stillInNeedsYou: boolean; mainCardShown: boolean };
-  mainDenied?: { cardGone: boolean; fileExists: boolean; leftNeedsYou: boolean };
+  sideDenied?: { fileExists: boolean; stillInNeedsYou: boolean; mainCardShown: boolean };
+  mainDenied?: { fileExists: boolean; leftNeedsYou: boolean };
   restored?: { access: string };
   pageErrors: string[];
   passed: boolean;
@@ -42,11 +49,10 @@ page.on("pageerror", (error) => report.pageErrors.push(error.stack ?? error.mess
 const files: string[] = [];
 let taskId: string | null = null;
 
-const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const tab = (title: string) =>
   page
     .getByRole("tablist", { name: english("conversation.threads.open") })
-    .getByRole("tab", { name: new RegExp(`^${literal(title)}`) })
+    .getByRole("tab", { name: new RegExp(`^${RegExp.escape(title)}`) })
     .first();
 const approvalName = new RegExp(
   `^(${[
@@ -54,11 +60,12 @@ const approvalName = new RegExp(
     english("prompt.approval.title.fileChange"),
     english("prompt.approval.title.permissions"),
   ]
-    .map(literal)
+    .map(RegExp.escape)
     .join("|")})$`,
 );
 const approvalCard = () => page.getByRole("article", { name: approvalName });
-const needsYou = () => page.getByRole("region", { name: new RegExp(`^${literal(english("sidebar.waiting.title"))}`) });
+const needsYou = () =>
+  page.getByRole("region", { name: new RegExp(`^${RegExp.escape(english("sidebar.waiting.title"))}`) });
 
 function writePrompt(): string {
   const file = join(homedir(), `openbot-thread-approval-${randomUUID()}.txt`);
@@ -84,22 +91,12 @@ async function readTask(): Promise<AgentTask | undefined> {
   return snapshot.tasks.find((task) => task.id === taskId);
 }
 
-const before = await page.evaluate(async (id) => {
-  const found = (await window.openbot.agent.listAgents()).find((candidate) => candidate.id === id);
-  if (!found) throw new Error(`Unknown agent: ${id}`);
-  return found;
-}, agentId);
+const before = await readConcurrentAgent(page, agentId);
 report.provider = before.provider;
-const provider = before.provider;
-assert.ok(isAgentProvider(provider), `The agent ${agentId} has a provider that this build does not know.`);
-assert.ok(
-  agentProviderDescriptor(provider).concurrentTurns,
-  `${before.provider} runs one turn at a time. Choose an agent on another provider.`,
-);
 const originalAccess = before.access ?? DEFAULT_AGENT_ACCESS;
 const agentInNeedsYou = () =>
   needsYou()
-    .getByRole("button", { name: new RegExp(`^${literal(before.name)}[,.]`) })
+    .getByRole("button", { name: new RegExp(`^${RegExp.escape(before.name)}[,.]`) })
     .count()
     .then((count) => count > 0);
 
@@ -117,15 +114,7 @@ try {
       if (event.type === "approval") window.parallelApprovalE2e?.push(event.approval);
     });
   });
-  await page
-    .getByRole("navigation", { name: english("sidebar.nav.label") })
-    .getByRole("button", { name: new RegExp(`^${literal(before.name)}[,.]`) })
-    .first()
-    .click();
-  await page
-    .getByRole("button", { name: english("conversation.threads.new"), exact: true })
-    .first()
-    .waitFor({ timeout: UI_WAIT_MS });
+  await openAgent(page, before.name, UI_WAIT_MS);
 
   const mainThreadId = await page.evaluate(
     async ({ id, text }) => {
@@ -163,7 +152,7 @@ try {
   assert.ok(current);
   await threadMenuButton(page).click();
   await page
-    .getByRole("menuitem", { name: new RegExp(literal(current.title.slice(0, 40))) })
+    .getByRole("menuitem", { name: new RegExp(RegExp.escape(current.title.slice(0, 40))) })
     .first()
     .click();
   await tab(current.title).waitFor({ timeout: UI_WAIT_MS });
@@ -172,7 +161,6 @@ try {
   });
   const sideCard = threadView.getByRole("article", { name: approvalName });
   await sideCard.waitFor({ timeout: WAIT_MS });
-  report.bothWaiting = { inNeedsYou: true, sideCardInThreadView: true };
   await page.screenshot({ path: resolve(OUT, "3-both-waiting.png") });
 
   await sideCard.getByRole("button", { name: english("prompt.approval.deny"), exact: true }).click();
@@ -187,7 +175,6 @@ try {
     .then(() => true)
     .catch(() => false);
   report.sideDenied = {
-    cardGone: true,
     fileExists: existsSync(files[1] ?? ""),
     stillInNeedsYou,
     mainCardShown,
@@ -202,7 +189,7 @@ try {
   const left = await waitFor(page, "the agent leaves Needs you", agentInNeedsYou, (shown) => !shown, UI_WAIT_MS)
     .then(() => true)
     .catch(() => false);
-  report.mainDenied = { cardGone: true, fileExists: existsSync(files[0] ?? ""), leftNeedsYou: left };
+  report.mainDenied = { fileExists: existsSync(files[0] ?? ""), leftNeedsYou: left };
   assert.equal(report.mainDenied.fileExists, false, "Deny in the agent's own chat still wrote the file.");
   assert.ok(left, "The agent stays in Needs you with no approval.");
   report.passed = true;

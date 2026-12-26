@@ -1,5 +1,5 @@
 import { APP_LOGO_CORNER, APP_LOGO_SIZE } from "@openbot/brand/app-logo-shape";
-import { appLogoEyes, drawMark, FONT_FAMILY, LOGO_BACKGROUND, roundedRect } from "./content-image-marks";
+import { appLogoEyes, drawRivalMark, FONT_FAMILY, LOGO_BACKGROUND, roundedRect } from "./content-image-marks";
 import type { ContentImageJob, ContentImageMark } from "./content-images";
 
 const FELT_MAX_LUMA = 0.5;
@@ -116,7 +116,7 @@ function drawFeltMark(
   size: number,
 ): void {
   if (mark === "openbot") drawFeltOpenBotMark(context, job, felt, x, y, size);
-  else drawMark(context, mark, x, y, size);
+  else drawRivalMark(context, mark, x, y, size);
 }
 
 function centredPatch(job: ContentImageJob, width: number, height: number): Rect {

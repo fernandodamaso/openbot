@@ -1,4 +1,4 @@
-import { type SpeechModelStatus, VOICE_KEY_PROVIDER_NAMES, type VoiceModelStatus } from "@openbot/contracts/ipc";
+import type { SpeechModelStatus, VoiceModelStatus } from "@openbot/contracts/ipc";
 import {
   Button,
   Download,
@@ -20,27 +20,15 @@ import {
   toast,
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
-import type { JSX } from "@solidjs/web";
 import { createEffect, createRoot, createStore, getOwner, onCleanup, runWithOwner, Show, untrack } from "solid-js";
-import type { ModelPlace } from "./voice-model-catalog";
-
-const PLACE_ORDER: readonly ModelPlace[] = ["local", "elevenlabs", "groq", "xai"];
 
 export interface ModelChoice<Id extends string> {
   id: Id;
   name: string;
-  place: ModelPlace;
 }
 
 interface ModelGroup<Id extends string> {
-  place: ModelPlace;
   ids: Id[];
-}
-
-function fullName(choice: ModelChoice<string>): string {
-  if (choice.place === "local") return choice.name;
-  const provider = VOICE_KEY_PROVIDER_NAMES[choice.place];
-  return choice.name.startsWith(`${provider} `) ? choice.name : `${provider} ${choice.name}`;
 }
 
 export interface ModelFile {
@@ -57,27 +45,15 @@ interface VoiceModelRowProps<Id extends string> {
   file: ModelFile | null;
   onDownload: () => void;
   onRemove: () => void;
-  action?: JSX.Element | undefined;
   disabled: boolean;
   mount: HTMLElement | undefined;
-  onServer?: boolean;
 }
 
 export function VoiceModelRow<Id extends string>(props: VoiceModelRowProps<Id>) {
   const { t, format, errorMessage } = useText();
-  const chosen = () => props.choices.find((choice) => choice.id === props.value);
-  const choiceOf = (id: Id) => props.choices.find((choice) => choice.id === id);
+  const nameOf = (id: Id | null) => props.choices.find((choice) => choice.id === id)?.name ?? "";
   const groups = (): ModelGroup<Id>[] =>
-    PLACE_ORDER.map((place) => ({
-      place,
-      ids: props.choices.filter((choice) => choice.place === place).map((choice) => choice.id),
-    })).filter((group) => group.ids.length > 0);
-  const groupName = (place: ModelPlace) =>
-    place !== "local"
-      ? VOICE_KEY_PROVIDER_NAMES[place]
-      : props.onServer
-        ? t("server.settings.voiceModel.group")
-        : t("settings.voice.model.group.local");
+    props.choices.length > 0 ? [{ ids: props.choices.map((choice) => choice.id) }] : [];
   const phase = () => props.file?.status?.phase;
   const fileText = (): string | null => {
     const file = props.file;
@@ -87,7 +63,7 @@ export function VoiceModelRow<Id extends string>(props: VoiceModelRowProps<Id>) 
     if (file.status?.phase === "missing") return t("settings.voice.model.size", { size: format.fileSize(file.bytes) });
     return null;
   };
-  const name = () => chosen()?.name ?? "";
+  const name = () => nameOf(props.value);
   return (
     <Item data-settings-row="settings.voice.model.title" class="settings-modal-row">
       <ItemContent>
@@ -98,7 +74,6 @@ export function VoiceModelRow<Id extends string>(props: VoiceModelRowProps<Id>) 
       </ItemContent>
       <ItemActions>
         <div class="settings-voice-model-actions">
-          {props.action}
           <Show when={phase() === "missing"}>
             <Button
               variant="outline"
@@ -128,11 +103,7 @@ export function VoiceModelRow<Id extends string>(props: VoiceModelRowProps<Id>) 
               variant="ghost"
               size="sm"
               type="button"
-              aria-label={
-                props.onServer
-                  ? t("server.settings.voiceModel.removeLabel", { name: name() })
-                  : t("settings.voice.model.removeLabel", { name: name() })
-              }
+              aria-label={t("server.settings.voiceModel.removeLabel", { name: name() })}
               onClick={() => props.onRemove()}
             >
               {t("common.remove")}
@@ -147,15 +118,13 @@ export function VoiceModelRow<Id extends string>(props: VoiceModelRowProps<Id>) 
             disabled={props.disabled}
             placement="bottom-end"
             sameWidth={false}
-            sectionComponent={(sectionProps) => (
-              <SelectSection>{groupName(sectionProps.section.rawValue.place)}</SelectSection>
-            )}
+            sectionComponent={() => <SelectSection>{t("server.settings.voiceModel.group")}</SelectSection>}
             itemComponent={(selectProps) => (
-              <SelectItem item={selectProps.item}>{modelFullName(choiceOf(selectProps.item.rawValue))}</SelectItem>
+              <SelectItem item={selectProps.item}>{nameOf(selectProps.item.rawValue)}</SelectItem>
             )}
           >
             <SelectTrigger size="sm" aria-label={t("settings.voice.model.title")}>
-              <SelectValue<Id>>{(state) => modelFullName(choiceOf(state.selectedOption()))}</SelectValue>
+              <SelectValue<Id>>{(state) => nameOf(state.selectedOption())}</SelectValue>
             </SelectTrigger>
             <SelectContent mount={props.mount} />
           </Select>
@@ -163,10 +132,6 @@ export function VoiceModelRow<Id extends string>(props: VoiceModelRowProps<Id>) 
       </ItemActions>
     </Item>
   );
-}
-
-function modelFullName(choice: ModelChoice<string> | undefined): string {
-  return choice ? fullName(choice) : "";
 }
 
 interface VoiceKeyRowProps {

@@ -8,13 +8,8 @@ function transferKey(transfers: readonly OwnerTransfer[]): string {
 }
 
 export class ListedOwnerTransfers {
-  readonly #now: () => number;
   #listed: readonly OwnerTransfer[] | null = null;
   #hostsListed = false;
-
-  constructor(now: () => number = () => Date.now()) {
-    this.#now = now;
-  }
 
   record(transfers: readonly OwnerTransfer[] | null): boolean {
     const before = this.#listed;
@@ -39,7 +34,7 @@ export class ListedOwnerTransfers {
   live(): OwnerTransfer[] | null {
     const listed = this.#listed;
     if (listed === null) return null;
-    const now = this.#now();
+    const now = Date.now();
     return listed.filter((transfer) => transfer.expiresAt > now);
   }
 

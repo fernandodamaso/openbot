@@ -13,6 +13,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { biomeFormatted } from "./biome-format";
 
 const logger = createOpenBotLogger("build-plugin-catalog");
 
@@ -25,13 +26,18 @@ const slugPattern = /^[a-z0-9][a-z0-9-]{0,62}$/u;
 const secretPattern =
   /(ghp_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|sk-(?:live|test|proj)-[A-Za-z0-9]{8,}|xox[bpas]-[A-Za-z0-9-]{8,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|phx_[A-Za-z0-9]{8,}|re_[A-Za-z0-9]{8,})/u;
 
-export interface PluginCatalogPaths {
+interface PluginCatalogPaths {
   sourceRoot: string;
   rendererPath: string;
   workerPath: string;
   panelPath: string;
   mobilePath: string;
   snapshotDir: string;
+}
+
+interface GeneratedFile {
+  path: string;
+  content: string;
 }
 
 export function defaultPluginCatalogPaths(root: string = projectRoot): PluginCatalogPaths {
@@ -53,12 +59,12 @@ interface PluginCatalogSpec {
   featured: string[];
 }
 
-export interface PluginPrompt {
+interface PluginPrompt {
   id: string;
   text: string;
 }
 
-export interface PluginAuthField {
+interface PluginAuthField {
   id: string;
   label: string;
   url?: boolean;
@@ -70,13 +76,13 @@ export interface PluginAuthField {
   optional?: boolean;
 }
 
-export interface PluginLinkFlow {
+interface PluginLinkFlow {
   id: string;
   kind: "link";
   label: string;
 }
 
-export interface PluginKeyFlow {
+interface PluginKeyFlow {
   id: string;
   kind: "key";
   label: string;
@@ -85,7 +91,7 @@ export interface PluginKeyFlow {
   docsLabel?: string;
 }
 
-export interface PluginLocalFlow {
+interface PluginLocalFlow {
   id: string;
   kind: "local";
   label: string;
@@ -95,9 +101,9 @@ export interface PluginLocalFlow {
   docsLabel?: string;
 }
 
-export type PluginAuthFlow = PluginLinkFlow | PluginKeyFlow | PluginLocalFlow;
+type PluginAuthFlow = PluginLinkFlow | PluginKeyFlow | PluginLocalFlow;
 
-export interface PluginHttpServer {
+interface PluginHttpServer {
   name: string;
   transport: "http";
   url: string;
@@ -105,7 +111,7 @@ export interface PluginHttpServer {
   auth?: PluginAuthFlow[];
 }
 
-export interface PluginStdioServer {
+interface PluginStdioServer {
   name: string;
   transport: "stdio";
   command: string;
@@ -114,7 +120,7 @@ export interface PluginStdioServer {
   auth?: PluginAuthFlow[];
 }
 
-export type PluginServer = PluginHttpServer | PluginStdioServer;
+type PluginServer = PluginHttpServer | PluginStdioServer;
 
 export interface PluginApp {
   id: string;
@@ -125,7 +131,7 @@ export interface PluginApp {
   macAutomation?: MacAutomationTarget[];
 }
 
-export interface PluginDetail {
+interface PluginDetail {
   slug: string;
   name: string;
   tagline: string;
@@ -149,21 +155,23 @@ export async function buildPluginCatalog(options?: {
 }): Promise<{ plugins: number; catalogVersion: string }> {
   const paths = options?.paths ?? defaultPluginCatalogPaths();
   const { spec, plugins } = await loadPluginCatalog(paths.sourceRoot);
-  const renderer = renderRendererModule(plugins);
-  const worker = renderWorkerModule(spec, plugins);
-  const panel = renderPanelModule(plugins);
-  const mobile = renderMobileModule(plugins);
-  const snapshot = renderSnapshot(spec, plugins);
+  const repositoryPaths = defaultPluginCatalogPaths();
+  const modules = [
+    { path: paths.rendererPath, content: biomeFormatted(renderRendererModule(plugins), repositoryPaths.rendererPath) },
+    { path: paths.workerPath, content: biomeFormatted(renderWorkerModule(spec, plugins), repositoryPaths.workerPath) },
+    { path: paths.panelPath, content: biomeFormatted(renderPanelModule(plugins), repositoryPaths.panelPath) },
+    { path: paths.mobilePath, content: biomeFormatted(renderMobileModule(plugins), repositoryPaths.mobilePath) },
+  ];
+  const snapshot = renderSnapshot(spec, plugins).map((file) => ({
+    path: join(paths.snapshotDir, file.path),
+    content: file.content,
+  }));
   if (options?.check) {
-    await checkGenerated(paths, renderer, worker, panel, mobile, snapshot);
+    await checkGenerated([...modules, ...snapshot]);
     return { plugins: plugins.length, catalogVersion: spec.catalogVersion };
   }
-  await writeFile(paths.rendererPath, renderer);
-  await writeFile(paths.workerPath, worker);
-  await writeFile(paths.panelPath, panel);
-  await mkdir(dirname(paths.mobilePath), { recursive: true });
-  await writeFile(paths.mobilePath, mobile);
-  await writeSnapshot(paths.snapshotDir, snapshot);
+  await rm(paths.snapshotDir, { recursive: true, force: true });
+  await writeFiles([...modules, ...snapshot]);
   return { plugins: plugins.length, catalogVersion: spec.catalogVersion };
 }
 
@@ -219,14 +227,16 @@ function parseCatalogSpec(value: unknown): PluginCatalogSpec {
   };
 }
 
-export function validatePlugin(slug: string, value: unknown, featured: boolean, updatedAt: string): PluginDetail {
+function requiredText(value: DynamicRecord, field: string, label: string): string {
+  const candidate = value[field];
+  if (!isString(candidate) || candidate.trim().length === 0) throw new Error(`${label} needs ${field}.`);
+  return candidate;
+}
+
+function validatePlugin(slug: string, value: unknown, featured: boolean, updatedAt: string): PluginDetail {
   if (!isDynamicRecord(value)) throw new Error(`Plugin ${slug} is invalid.`);
   if (value.slug !== slug) throw new Error(`Plugin ${slug} names itself ${String(value.slug)}.`);
-  const text = (field: string): string => {
-    const candidate = value[field];
-    if (!isString(candidate) || candidate.trim().length === 0) throw new Error(`Plugin ${slug} needs ${field}.`);
-    return candidate;
-  };
+  const text = (field: string) => requiredText(value, field, `Plugin ${slug}`);
   const link = (field: string): string | null => {
     const candidate = value[field];
     if (candidate !== null && !isHttpsUrl(candidate)) throw new Error(`Plugin ${slug} needs an https ${field}.`);
@@ -274,13 +284,7 @@ function parsePrompt(slug: string, value: unknown): PluginPrompt {
 
 function parseApp(slug: string, value: unknown): PluginApp {
   if (!isDynamicRecord(value)) throw new Error(`Plugin ${slug} has an invalid app.`);
-  const text = (field: string): string => {
-    const candidate = value[field];
-    if (!isString(candidate) || candidate.trim().length === 0) {
-      throw new Error(`Plugin ${slug} app needs ${field}.`);
-    }
-    return candidate;
-  };
+  const text = (field: string) => requiredText(value, field, `Plugin ${slug} app`);
   const iconUrl = value.iconUrl;
   if (iconUrl !== null && !isHttpsUrl(iconUrl)) throw new Error(`Plugin ${slug} app needs an https iconUrl.`);
   const server = parseServer(slug, value.server);
@@ -399,20 +403,23 @@ function parseFlow(slug: string, value: unknown, transport: unknown): PluginAuth
   const fields = value.fields.map((field) => parseField(slug, field, transport));
   if (fields.filter((field) => field.url).length > 1) throw new Error(`Plugin ${slug} asks for more than one link.`);
   if (fields.every((field) => field.optional)) throw new Error(`Plugin ${slug} auth needs a required field.`);
-  const docsUrl = value.docsUrl;
-  if (docsUrl !== undefined && docsUrl !== null && !isHttpsUrl(docsUrl)) {
-    throw new Error(`Plugin ${slug} auth needs an https docsUrl.`);
-  }
-  const docsLabel = value.docsLabel;
-  if (docsLabel !== undefined && !isString(docsLabel)) throw new Error(`Plugin ${slug} has an invalid auth flow.`);
+  const docs = parseDocs(slug, value);
   return {
     id: value.id,
     kind: "key",
     label: value.label,
     fields,
-    ...(docsUrl ? { docsUrl } : {}),
-    ...(isString(docsLabel) ? { docsLabel } : {}),
+    ...docs,
   };
+}
+
+function parseDocs(slug: string, value: DynamicRecord): { docsUrl?: string; docsLabel?: string } {
+  const { docsUrl, docsLabel } = value;
+  if (docsUrl !== undefined && docsUrl !== null && !isHttpsUrl(docsUrl)) {
+    throw new Error(`Plugin ${slug} auth needs an https docsUrl.`);
+  }
+  if (docsLabel !== undefined && !isString(docsLabel)) throw new Error(`Plugin ${slug} has an invalid auth flow.`);
+  return { ...(docsUrl ? { docsUrl } : {}), ...(isString(docsLabel) ? { docsLabel } : {}) };
 }
 
 function parseLocalFlow(
@@ -435,19 +442,13 @@ function parseLocalFlow(
   if (note !== undefined && (!isString(note) || note.trim().length === 0)) {
     throw new Error(`Plugin ${slug} has an invalid auth flow.`);
   }
-  const docsUrl = value.docsUrl;
-  if (docsUrl !== undefined && docsUrl !== null && !isHttpsUrl(docsUrl)) {
-    throw new Error(`Plugin ${slug} auth needs an https docsUrl.`);
-  }
-  const docsLabel = value.docsLabel;
-  if (docsLabel !== undefined && !isString(docsLabel)) throw new Error(`Plugin ${slug} has an invalid auth flow.`);
+  const docs = parseDocs(slug, value);
   return {
     ...base,
     kind: "local",
     steps: [...steps],
     ...(isString(note) ? { note } : {}),
-    ...(docsUrl ? { docsUrl } : {}),
-    ...(isString(docsLabel) ? { docsLabel } : {}),
+    ...docs,
   };
 }
 
@@ -551,68 +552,41 @@ function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
-function tsLiteral(value: unknown): string {
-  return printLiteral(value, "", "ts");
-}
-
 function jsonLiteral(value: unknown): string {
-  return `${printLiteral(value, "", "json")}\n`;
+  return `${printLiteral(value)}\n`;
 }
 
-type LiteralMode = "ts" | "json";
-
-function printLiteral(value: unknown, indent: string, mode: LiteralMode, prefixWidth = 0): string {
-  const flat = inlineLiteral(value, mode);
+function printLiteral(value: unknown, indent = "", prefixWidth = 0): string {
+  const flat = inlineLiteral(value);
   if (indent.length + prefixWidth + flat.length <= 120) return flat;
-  const closer = mode === "ts" ? ",\n" : "\n";
+  const child = `${indent}  `;
   if (Array.isArray(value)) {
     if (value.length === 0) return "[]";
-    const child = `${indent}  `;
-    const commaWidth = (index: number) => (mode === "ts" || index < value.length - 1 ? 1 : 0);
-    return `[\n${value.map((item, index) => `${child}${printLiteral(item, child, mode, commaWidth(index))}`).join(",\n")}${closer}${indent}]`;
+    const commaWidth = (index: number) => (index < value.length - 1 ? 1 : 0);
+    return `[\n${value.map((item, index) => `${child}${printLiteral(item, child, commaWidth(index))}`).join(",\n")}\n${indent}]`;
   }
   if (isDynamicRecord(value)) {
     const entries = Object.entries(value);
     if (entries.length === 0) return "{}";
-    const child = `${indent}  `;
-    return `{\n${entries.map(([key, item]) => printLiteralField(key, item, child, mode)).join(",\n")}${closer}${indent}}`;
+    return `{\n${entries.map(([key, item]) => printLiteralField(key, item, child)).join(",\n")}\n${indent}}`;
   }
   return flat;
 }
 
-function printLiteralField(key: string, value: unknown, indent: string, mode: LiteralMode): string {
-  const name = mode === "ts" ? tsKey(key) : JSON.stringify(key);
-  const flat = inlineLiteral(value, mode);
-  const head = `${indent}${name}: ${flat}`;
-  if (head.length + 1 <= 120) return head;
-  if (typeof value === "string" && mode === "ts" && name.length >= 5) return `${indent}${name}:\n${indent}  ${flat}`;
-  if (typeof value === "string") return head;
-  return `${indent}${name}: ${printLiteral(value, indent, mode, name.length + 2)}`;
+function printLiteralField(key: string, value: unknown, indent: string): string {
+  const name = JSON.stringify(key);
+  const head = `${indent}${name}: ${inlineLiteral(value)}`;
+  if (head.length + 1 <= 120 || typeof value === "string") return head;
+  return `${indent}${name}: ${printLiteral(value, indent, name.length + 2)}`;
 }
 
-function inlineLiteral(value: unknown, mode: LiteralMode): string {
-  if (Array.isArray(value)) return `[${value.map((item) => inlineLiteral(item, mode)).join(", ")}]`;
+function inlineLiteral(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(inlineLiteral).join(", ")}]`;
   if (isDynamicRecord(value)) {
-    const pair = (key: string, item: unknown): string => {
-      const name = mode === "ts" ? tsKey(key) : JSON.stringify(key);
-      return `${name}: ${inlineLiteral(item, mode)}`;
-    };
-    const inner = Object.entries(value).map(([key, item]) => pair(key, item));
+    const inner = Object.entries(value).map(([key, item]) => `${JSON.stringify(key)}: ${inlineLiteral(item)}`);
     return `{ ${inner.join(", ")} }`;
   }
-  if (typeof value === "string" && mode === "ts") return tsString(value);
   return JSON.stringify(value) ?? "null";
-}
-
-function tsString(value: string): string {
-  const double = JSON.stringify(value);
-  if (value.split('"').length <= value.split("'").length) return double;
-  const inner = double.slice(1, -1).replace(/\\(.)/gu, (pair, char: string) => (char === '"' ? '"' : pair));
-  return `'${inner.replaceAll("'", "\\'")}'`;
-}
-
-function tsKey(key: string): string {
-  return /^[A-Za-z_$][A-Za-z0-9_$]*$/u.test(key) ? key : JSON.stringify(key);
 }
 
 function constName(slug: string): string {
@@ -623,7 +597,7 @@ function constName(slug: string): string {
 function renderRendererModule(plugins: PluginDetail[]): string {
   const blocks = plugins.map((plugin) => {
     const { featured: _featured, updatedAt: _updatedAt, ...detail } = plugin;
-    return `const ${constName(plugin.slug)}: MarketplacePluginDetail = ${tsLiteral({
+    return `const ${constName(plugin.slug)}: MarketplacePluginDetail = ${JSON.stringify({
       id: `plugin-${plugin.slug}`,
       ...detail,
       skills: [],
@@ -763,26 +737,26 @@ export interface MobilePlugin {
   featured: boolean;
 }
 
-export const MOBILE_PLUGINS: readonly MobilePlugin[] = ${tsLiteral(listings)};
+export const MOBILE_PLUGINS: readonly MobilePlugin[] = ${JSON.stringify(listings)};
 `;
 }
 
+function catalogEntries(plugins: PluginDetail[]) {
+  const details = Object.fromEntries(
+    plugins.map(({ featured: _featured, updatedAt: _updatedAt, ...detail }) => [
+      detail.slug,
+      { ...detail, skills: [] },
+    ]),
+  );
+  return { details, entries: plugins.map(({ slug, version, featured }) => ({ slug, version, featured })) };
+}
+
 function renderWorkerModule(spec: PluginCatalogSpec, plugins: PluginDetail[]): string {
-  const details: Record<string, Omit<PluginDetail, "featured" | "updatedAt"> & { skills: never[] }> = {};
-  for (const plugin of plugins) {
-    const { featured: _featured, updatedAt: _updatedAt, ...detail } = plugin;
-    details[plugin.slug] = { ...detail, skills: [] };
-  }
-  const entries = plugins.map((plugin) => ({
-    slug: plugin.slug,
-    version: plugin.version,
-    featured: spec.featured.includes(plugin.slug),
-    detailSha256: sha256(jsonLiteral(details[plugin.slug])),
-  }));
+  const { details, entries } = catalogEntries(plugins);
   const index = {
     schemaVersion: spec.schemaVersion,
     catalogVersion: spec.catalogVersion,
-    catalogSha256: sha256(jsonLiteral({ updatedAt: spec.updatedAt, plugins: entries })),
+    catalogSha256: sha256(jsonLiteral({ updatedAt: spec.updatedAt, plugins: entries, details })),
     updatedAt: spec.updatedAt,
     plugins: entries,
   };
@@ -799,10 +773,10 @@ export interface PluginCatalogIndex {
   catalogSha256: string;
   /** When the catalog last changed. The public site dates its listing pages by it. */
   updatedAt: string;
-  plugins: Array<{ slug: string; version: string; featured: boolean; detailSha256: string }>;
+  plugins: Array<{ slug: string; version: string; featured: boolean }>;
 }
 
-export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = ${tsLiteral(index)};
+export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = ${JSON.stringify(index)};
 
 export interface PluginCatalogPrompt {
   id: string;
@@ -846,7 +820,7 @@ export interface PluginCatalogDetail {
   termsUrl: string | null;
 }
 
-export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = ${tsLiteral(details)};
+export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = ${JSON.stringify(details)};
 `;
 }
 
@@ -868,68 +842,32 @@ export interface SitePanelPlugin {
   tagline: string;
 }
 
-export const SITE_PANEL_PLUGINS: readonly SitePanelPlugin[] = ${tsLiteral(panel)};
-
-export const SITE_PLUGIN_COUNT = ${plugins.length};
+export const SITE_PANEL_PLUGINS: readonly SitePanelPlugin[] = ${JSON.stringify(panel)};
 `;
 }
 
-function renderSnapshot(spec: PluginCatalogSpec, plugins: PluginDetail[]): Array<{ path: string; content: string }> {
-  const files: Array<{ path: string; content: string }> = [];
-  const details: Record<string, Omit<PluginDetail, "featured" | "updatedAt"> & { skills: never[] }> = {};
-  for (const plugin of plugins) {
-    const { featured: _featured, updatedAt: _updatedAt, ...detail } = plugin;
-    details[plugin.slug] = { ...detail, skills: [] };
-    files.push({ path: `${plugin.slug}/${plugin.version}.json`, content: jsonLiteral(details[plugin.slug]) });
-  }
-  files.push({
-    path: "catalog.json",
-    content: jsonLiteral({
-      schemaVersion: spec.schemaVersion,
-      catalogVersion: spec.catalogVersion,
-      plugins: plugins.map((plugin) => ({
-        slug: plugin.slug,
-        version: plugin.version,
-        featured: spec.featured.includes(plugin.slug),
-        detailSha256: sha256(jsonLiteral(details[plugin.slug])),
-      })),
-    }),
-  });
-  return files;
+function renderSnapshot(spec: PluginCatalogSpec, plugins: PluginDetail[]): GeneratedFile[] {
+  const { details, entries } = catalogEntries(plugins);
+  const { schemaVersion, catalogVersion } = spec;
+  return [
+    ...entries.map(({ slug, version }) => ({ path: `${slug}/${version}.json`, content: jsonLiteral(details[slug]) })),
+    { path: "catalog.json", content: jsonLiteral({ schemaVersion, catalogVersion, plugins: entries }) },
+  ];
 }
 
-async function writeSnapshot(dir: string, files: Array<{ path: string; content: string }>): Promise<void> {
-  await rm(dir, { recursive: true, force: true });
+async function writeFiles(files: GeneratedFile[]): Promise<void> {
   for (const file of files) {
-    const target = join(dir, file.path);
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, file.content);
+    await mkdir(dirname(file.path), { recursive: true });
+    await writeFile(file.path, file.content);
   }
 }
 
-async function checkGenerated(
-  paths: PluginCatalogPaths,
-  renderer: string,
-  worker: string,
-  panel: string,
-  mobile: string,
-  snapshot: Array<{ path: string; content: string }>,
-): Promise<void> {
-  const expected = new Map<string, string>();
-  expected.set(resolve(paths.rendererPath), renderer);
-  expected.set(resolve(paths.workerPath), worker);
-  expected.set(resolve(paths.panelPath), panel);
-  expected.set(resolve(paths.mobilePath), mobile);
-  for (const file of snapshot) expected.set(resolve(join(paths.snapshotDir, file.path)), file.content);
-  const actual = new Map<string, string>();
-  actual.set(resolve(paths.rendererPath), await readFile(paths.rendererPath, "utf8"));
-  actual.set(resolve(paths.workerPath), await readFile(paths.workerPath, "utf8"));
-  actual.set(resolve(paths.panelPath), await readFile(paths.panelPath, "utf8").catch(() => ""));
-  actual.set(resolve(paths.mobilePath), await readFile(paths.mobilePath, "utf8").catch(() => ""));
-  for (const file of snapshot) {
-    actual.set(resolve(join(paths.snapshotDir, file.path)), await readFile(join(paths.snapshotDir, file.path), "utf8"));
+async function checkGenerated(expected: GeneratedFile[]): Promise<void> {
+  const mismatched: string[] = [];
+  for (const file of expected) {
+    const actual = await readFile(file.path, "utf8").catch(() => null);
+    if (actual !== file.content) mismatched.push(resolve(file.path));
   }
-  const mismatched = [...expected.keys()].filter((path) => expected.get(path) !== actual.get(path));
   if (mismatched.length > 0) {
     const relative = mismatched.map((path) =>
       path.startsWith(`${projectRoot}/`) ? path.slice(projectRoot.length + 1) : path,

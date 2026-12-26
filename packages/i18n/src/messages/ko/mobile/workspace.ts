@@ -44,6 +44,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "서버 순서를 저장할 수 없어요",
   "mobile.workspace.alert.serverOrderBody": "이전 순서를 유지했어요. 다시 시도해 주세요.",
   "mobile.workspace.error.connectFailed": "서버 연결에 실패했어요.",
-  "mobile.workspace.error.disconnectFailed": "서버 연결이 정상적으로 해제되지 않았어요.",
   "mobile.workspace.error.queueEditRejected": "호스트가 이 수정을 수락하지 않았어요.",
 } as const satisfies PartialTranslation<typeof source>;

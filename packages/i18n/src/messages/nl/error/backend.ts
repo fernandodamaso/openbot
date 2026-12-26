@@ -81,6 +81,8 @@ export const messages = {
   "error.backend.browserHttpSignInUnsupported": "Deze externe host kan geen login voor een site overnemen.",
   "error.backend.browserElementNotesUnavailable":
     "Notities bij pagina-elementen zijn niet beschikbaar op dit tabblad of deze host.",
+  "error.backend.browserElementNotesLimit":
+    "Dit tabblad kan maximaal {limit} notities hebben. Verstuur of verwijder notities om er meer toe te voegen.",
   "error.backend.sharedDataLocalOnly": "Gedeelde gegevens worden beheerd op de computer waarop deze agents draaien.",
   "error.backend.browserUrlProtocol": "Alleen HTTP(S)-URL’s zijn toegestaan in de browser.",
   "error.backend.sunshineNotReady": "Sunshine is niet klaar geworden.",

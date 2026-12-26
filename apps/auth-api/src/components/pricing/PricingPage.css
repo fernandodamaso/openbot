@@ -20,7 +20,6 @@
   content: "";
   pointer-events: none;
   transform: translateX(-50%);
-  transition: background 600ms ease;
 }
 
 .pricing-page .pricing-enterprise h2 {
@@ -221,10 +220,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pricing-page .pricing-hero::before {
-    transition: none;
-  }
-
   .pricing-page .pricing-enterprise::before,
   .pricing-page .pricing-enterprise::after,
   .pricing-page .pricing-enterprise .landing-button {

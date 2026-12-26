@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES, essentialMemoryBytes } from "@openbot/contracts/agent-memory-context";
 import { afterEach, describe, expect, it } from "vitest";

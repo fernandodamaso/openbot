@@ -81,11 +81,7 @@ export function ShareScreen() {
   }
 
   return (
-    <SheetScrollView
-      className="bg-sheet"
-      contentContainerClassName="gap-6 px-4 pb-safe-offset-5 pt-5"
-      contentInsetAdjustmentBehavior="automatic"
-    >
+    <SheetScrollView className="bg-sheet" contentContainerClassName="gap-6 px-4 pb-safe-offset-5 pt-5">
       <SheetCloseAction onPress={backOrConnected} />
       <SheetSaveAction
         dirty={Boolean(share)}

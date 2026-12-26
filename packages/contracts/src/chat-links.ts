@@ -1,4 +1,4 @@
-import { agentTemplateShareOrigin, OPENBOT_AGENT_TEMPLATE_ORIGIN } from "./agent-template-links";
+import { OPENBOT_AGENT_TEMPLATE_ORIGIN } from "./agent-template-links";
 import { parseWebAppUrl, WEB_APP_PATH } from "./web-app-url";
 
 export const OPENBOT_CHAT_LINK_HOST = "chat";
@@ -23,10 +23,6 @@ export function chatLinkFromParts(serverId: string, agentId: string, threadId: s
 function assertChatLink(link: ChatLink): void {
   if (!chatLinkFromParts(link.serverId, link.agentId, link.threadId))
     throw new Error("The OpenBot chat link is invalid.");
-}
-
-export function chatLinkWebOrigin(apiOrigin: string): string {
-  return agentTemplateShareOrigin(apiOrigin);
 }
 
 export function createWebAppChatUrl(link: ChatLink, origin: string = OPENBOT_AGENT_TEMPLATE_ORIGIN): string {

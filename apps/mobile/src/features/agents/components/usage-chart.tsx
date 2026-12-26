@@ -231,7 +231,6 @@ export function UsageChart({
     last.set(selected ?? -1);
   }, [dates.length, plotWidth, selected, count, plot, last]);
   const gesture = useMemo(() => {
-    const select = (index: number) => onSelect(index);
     const toggle = (index: number) => {
       void haptics.selection();
       onSelect(index === selected ? null : index);
@@ -255,7 +254,7 @@ export function UsageChart({
         const index = pick(event.x);
         if (index < 0 || index === last.get()) return;
         last.set(index);
-        scheduleOnRN(select, index);
+        scheduleOnRN(onSelect, index);
       });
     const tap = Gesture.Tap().onEnd((event) => {
       const index = pick(event.x);

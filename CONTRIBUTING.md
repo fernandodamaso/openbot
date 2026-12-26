@@ -29,16 +29,15 @@ To propose one, open a [feature request](https://github.com/openbot-hub/openbot/
 and wait. A maintainer adds `approved` when the change fits OpenBot. Then link the issue in your
 pull request with `Closes #<number>`.
 
-The `Contribution policy` workflow applies these labels:
+No workflow checks this rule on a pull request, and no workflow closes a pull request.
+
+These labels show the state of an issue:
 
 | Label | Meaning |
 | --- | --- |
-| `external` | The author is outside the organization. The workflow adds it. |
-| `needs-approved-issue` | A maintainer decided that the pull request needs an approved issue. The `Contribution policy` check fails until the pull request closes an issue with the `approved` label. If it does not do this in 7 days, the workflow closes the pull request. |
-| `approved` | A maintainer accepts the issue. Pull requests that close it pass the check. |
-| `policy-exempt` | A maintainer turned off the check for this pull request. |
-
-A maintainer who reopens a closed pull request starts a new 7-day period.
+| `external` | The author is outside the organization. The `Contribution policy` workflow adds it to a new issue. |
+| `approved` | A maintainer accepts the issue, so you can write code for it. |
+| `invalid` | The issue did not come from a form, or a required answer is empty. The `Contribution policy` workflow adds it and closes the issue. |
 
 ## Before opening an issue
 

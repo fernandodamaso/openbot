@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { onStalledFolder } from "./added-folder-state";
 
 export function isPathInside(root: string, target: string): boolean {
   const path = relative(root, target);
@@ -19,6 +20,10 @@ function foldedLikeMacDisk(path: string): string {
 export function realPaths(path: string): string[] {
   const absolute = resolve(path);
   return [...new Set([absolute, resolveExisting(absolute)])];
+}
+
+export function folderRealPaths(folder: string): string[] {
+  return onStalledFolder(folder) ? [resolve(folder)] : realPaths(folder);
 }
 
 export function resolveExisting(path: string): string {

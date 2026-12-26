@@ -13,8 +13,8 @@ const ServerRuntime = Schema.Struct({
 });
 const decodeServerRuntime = Schema.decodeUnknownOption(Schema.fromJsonString(ServerRuntime));
 
-function t3CodeHome(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string {
-  return env.T3CODE_HOME?.trim() || join(home, ".t3");
+function t3CodeHome(): string {
+  return process.env.T3CODE_HOME?.trim() || join(homedir(), ".t3");
 }
 
 function isRunning(pid: number): boolean {
@@ -35,10 +35,10 @@ function runtimeOrNull(value: { mcpUrl: string; version: string | null }): T3Cod
   }
 }
 
-export const findT3Code = Effect.fn("T3Code.find")(function* (home: string = t3CodeHome()) {
-  const text = yield* Effect.tryPromise(() => readFile(join(home, "userdata", "server-runtime.json"), "utf8")).pipe(
-    Effect.orElseSucceed(() => null),
-  );
+export const findT3Code = Effect.fn("T3Code.find")(function* () {
+  const text = yield* Effect.tryPromise(() =>
+    readFile(join(t3CodeHome(), "userdata", "server-runtime.json"), "utf8"),
+  ).pipe(Effect.orElseSucceed(() => null));
   if (text === null || text.length > RUNTIME_FILE_LENGTH) return null;
   const runtime = Option.getOrNull(decodeServerRuntime(text));
   if (!runtime || !isRunning(runtime.pid)) return null;

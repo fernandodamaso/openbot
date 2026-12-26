@@ -39,9 +39,10 @@ import {
 import { currentText, useText } from "@openbot/ui/text";
 import type { UserErrorDetails } from "@openbot/user-errors";
 import { Portal } from "@solidjs/web";
-import { createEffect, createSignal, createStore, Loading, onSettled, type ParentProps, Show, untrack } from "solid-js";
+import { createEffect, createSignal, createStore, onSettled, type ParentProps, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
+import { LateWindow } from "../../LateScreen";
 import { AddServerDialog, HostedPricingPage } from "../../lazy-views";
 import { holdHostRestartNotice } from "../updates/host-restart-toast";
 import { createPageHeaderFrame } from "../window/page-header-frame";
@@ -596,7 +597,7 @@ function AddServerSession(
   return (
     <Show when={state.plans}>
       {(plans) => (
-        <Loading>
+        <LateWindow onClose={close}>
           <Show when={pageShown()}>
             <PricingPagePortal placement={props.pricingPage} overlayMount={overlayMount} onLeave={leavePage}>
               <Show when={pageKey(plans())} keyed>
@@ -653,7 +654,6 @@ function AddServerSession(
           <Show when={!pageOpen()}>
             <AddServerDialog
               plans={plans()}
-              recommendedPlan="standard"
               licenseOffer={state.licenseOffer ?? undefined}
               currency={state.currency ?? undefined}
               currencyLocked={state.currency !== null}
@@ -681,7 +681,7 @@ function AddServerSession(
               onOpenPayment={openPayment}
             />
           </Show>
-        </Loading>
+        </LateWindow>
       )}
     </Show>
   );

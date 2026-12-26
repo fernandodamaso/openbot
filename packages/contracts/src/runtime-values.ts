@@ -2,32 +2,20 @@ export interface DynamicRecord {
   readonly [key: string]: unknown;
 }
 
-function runtimeTag(value: unknown): string {
-  return Object.prototype.toString.call(value);
-}
-
-function isUnboxedPrimitive(value: unknown): boolean {
-  return Object(value) !== value;
-}
-
 export function isString(value: unknown): value is string {
-  return isUnboxedPrimitive(value) && runtimeTag(value) === "[object String]";
+  return typeof value === "string";
 }
 
 export function isNumber(value: unknown): value is number {
-  return isUnboxedPrimitive(value) && runtimeTag(value) === "[object Number]";
+  return typeof value === "number";
 }
 
 export function isBoolean(value: unknown): value is boolean {
-  return isUnboxedPrimitive(value) && runtimeTag(value) === "[object Boolean]";
+  return typeof value === "boolean";
 }
 
 export function isFunction(value: unknown): value is (...args: never[]) => unknown {
   return value instanceof Function;
-}
-
-export function isObjectValue(value: unknown): value is object | null {
-  return value === null || (Object(value) === value && !isFunction(value));
 }
 
 export function isValueArray(value: unknown): value is unknown[] {
@@ -35,7 +23,7 @@ export function isValueArray(value: unknown): value is unknown[] {
 }
 
 export function isDynamicRecord(value: unknown): value is DynamicRecord {
-  return value !== null && isObjectValue(value) && !Array.isArray(value);
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function isHttpsUrl(value: unknown): value is string {

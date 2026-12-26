@@ -110,7 +110,6 @@ function AddServerFlow(props: FlowProps) {
       <Show when={addOpen()}>
         <AddServerDialog
           plans={PLANS}
-          recommendedPlan="standard"
           setupStatus={props.deliveryPending ? "delivery" : setupStatus()}
           resume={props.deliveryPending ? { serverId: "custom", name: "Cloud server" } : undefined}
           serverLimit={props.serverLimit}

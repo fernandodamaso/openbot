@@ -15,14 +15,14 @@ function isWranglerConfig(value: unknown): value is { readonly vars: object } {
   return typeof value.vars === "object" && value.vars !== null;
 }
 
-function productionVarCount(configPath: string): number {
-  const parsed = JSON.parse(readFileSync(configPath, "utf8"));
-  if (!isWranglerConfig(parsed)) throw new Error(`${configPath} has no production vars.`);
+function productionVarCount(): number {
+  const parsed = JSON.parse(readFileSync(wranglerConfigPath, "utf8"));
+  if (!isWranglerConfig(parsed)) throw new Error(`${wranglerConfigPath} has no production vars.`);
   return Object.keys(parsed.vars).length;
 }
 
-export function assertTextBindings(configPath = wranglerConfigPath): void {
-  const vars = productionVarCount(configPath);
+function assertTextBindings(): void {
+  const vars = productionVarCount();
   const total = vars + LIVE_SECRET_BINDINGS;
   logger.info("Auth API text bindings", { vars, encrypted: LIVE_SECRET_BINDINGS, total, limit: TEXT_BINDINGS_LIMIT });
   if (total <= TEXT_BINDINGS_LIMIT) return;

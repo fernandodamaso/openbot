@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { Effect } from "effect";
 import { app } from "electron";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
@@ -12,6 +11,7 @@ import type { ProcessLaunch } from "../src/backend/process-launch";
 import { decodeRecordResponse } from "../src/backend/protocol";
 import { forkProcessLauncherHost, ProcessLauncher } from "../src/main/process-launcher";
 import type { ProcessLauncherRequest } from "../src/main/process-launcher-protocol";
+import { asTransport } from "./mcp-e2e-support";
 import { runRuntimeArchives } from "./windows-launcher-codex-start-e2e-archive";
 
 const reportPath = process.env.WINDOWS_LAUNCHER_CODEX_E2E_REPORT ?? "";
@@ -76,7 +76,7 @@ process.stdin.on("data", (chunk) => {
 });
 `;
 
-interface CodexRun {
+export interface CodexRun {
   roundTrip: boolean;
   startBlockingMs: number;
   roundTripMs: number;
@@ -87,7 +87,7 @@ interface CodexRun {
   grandchildRunningAfterStop: boolean;
 }
 
-interface RelayRun {
+export interface RelayRun {
   toolAnswer: string;
   serverPid: number;
   serverRunningAfterClose: boolean;
@@ -208,21 +208,6 @@ async function runRelay(command: string, launchProcess: ProcessLaunch | undefine
   endLeftover(serverPid);
   endLeftover(helperPid);
   return { toolAnswer, serverPid, serverRunningAfterClose, helperPid, helperRunningAfterClose, closeMs };
-}
-
-function asTransport(inner: StreamableHTTPClientTransport): Transport {
-  const transport: Transport = {
-    start: () => {
-      inner.onclose = () => transport.onclose?.();
-      inner.onerror = (error) => transport.onerror?.(error);
-      inner.onmessage = (message) => transport.onmessage?.(message);
-      return inner.start();
-    },
-    send: (message, options) => inner.send(message, options),
-    close: () => inner.close(),
-    setProtocolVersion: (version) => inner.setProtocolVersion(version),
-  };
-  return transport;
 }
 
 async function run() {

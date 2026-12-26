@@ -57,7 +57,7 @@ describe("parseWordDocument trust boundary", () => {
     const doc = parseWordDocument(bytes);
     expect(doc.header[0]?.runs[0]?.href).toBeUndefined();
 
-    const first = doc.blocks[0];
+    const first = doc.pages[0]?.blocks[0];
     expect(first?.kind).toBe("paragraph");
     if (first?.kind === "paragraph") {
       expect(first.runs.map((run) => ({ text: run.text, href: run.href }))).toEqual([
@@ -66,7 +66,7 @@ describe("parseWordDocument trust boundary", () => {
       ]);
     }
 
-    const second = doc.blocks[1];
+    const second = doc.pages[0]?.blocks[1];
     expect(second?.kind).toBe("paragraph");
     if (second?.kind === "paragraph") {
       expect(second.runs).toHaveLength(1);
@@ -96,8 +96,8 @@ describe("parseWordDocument trust boundary", () => {
     );
 
     const doc = parseWordDocument(bytes);
-    expect(doc.blocks).toHaveLength(1);
-    const first = doc.blocks[0];
+    expect(doc.pages[0]?.blocks).toHaveLength(1);
+    const first = doc.pages[0]?.blocks[0];
     expect(first?.kind).toBe("paragraph");
     if (first?.kind === "paragraph") {
       expect(first.runs.map((run) => run.text).join("")).toBe("Readable text");

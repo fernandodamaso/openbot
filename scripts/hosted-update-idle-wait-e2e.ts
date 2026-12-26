@@ -147,6 +147,16 @@ async function morePolls(server: ReturnType<typeof hostedServer>, count: number)
 
 const hasLine = (log: string[], text: string) => log.some((line) => line.includes(text));
 
+const IDLE_STATE: HostState = {
+  agentTurn: false,
+  browserView: false,
+  remoteDesktop: false,
+  browserControls: 0,
+  providerIdleWait: false,
+  providerOperation: false,
+  clientInUse: false,
+};
+
 const softAndHard: HostState = {
   agentTurn: true,
   browserView: true,
@@ -181,15 +191,7 @@ assert.ok(hosted.log.some((line) => /stopped waiting after \d+ s\./.test(line)))
 assert.deepEqual(hosted.announced, ["waiting", "restarting"]);
 await Effect.runPromise(hosted.requested.dispose());
 
-const providerState: HostState = {
-  agentTurn: false,
-  browserView: true,
-  remoteDesktop: false,
-  browserControls: 0,
-  providerIdleWait: false,
-  providerOperation: true,
-  clientInUse: false,
-};
+const providerState: HostState = { ...IDLE_STATE, browserView: true, providerOperation: true };
 const provider = hostedServer(providerState, MAXIMUM_WAIT_MS);
 await until("the end of the maximum wait", () => hasLine(provider.log, "It now waits only for"));
 await morePolls(provider, POLLS_PAST_MAXIMUM);
@@ -198,16 +200,7 @@ providerState.providerOperation = false;
 await until("the install after the provider operation", () => provider.updater.installs === 1);
 await Effect.runPromise(provider.requested.dispose());
 
-const stuckSetupState: HostState = {
-  agentTurn: false,
-  browserView: false,
-  remoteDesktop: false,
-  browserControls: 0,
-  providerIdleWait: false,
-  providerOperation: false,
-  clientInUse: false,
-  initializationPending: true,
-};
+const stuckSetupState: HostState = { ...IDLE_STATE, initializationPending: true };
 const stuckSetupUnlimited = hostedServer({ ...stuckSetupState }, null);
 await until("the logged wait for agent setup", () => hasLine(stuckSetupUnlimited.log, "waits for: initialization."));
 await morePolls(stuckSetupUnlimited, (MAXIMUM_WAIT_MS / POLL_MS) * 2);
@@ -218,15 +211,7 @@ await until("the install that ignores agent setup that never finished", () => st
 assert.ok(hasLine(stuckSetup.log, "It ignored: initialization."), "The ignored agent setup was not logged.");
 await Effect.runPromise(stuckSetup.requested.dispose());
 
-const turnDuringStageState: HostState = {
-  agentTurn: false,
-  browserView: false,
-  remoteDesktop: false,
-  browserControls: 0,
-  providerIdleWait: false,
-  providerOperation: false,
-  clientInUse: false,
-};
+const turnDuringStageState: HostState = { ...IDLE_STATE };
 const turnDuringStage = hostedServer(turnDuringStageState, null);
 let finishStage = () => {};
 turnDuringStage.updater.stageGate = new Promise((done) => {
@@ -248,16 +233,7 @@ turnDuringStageState.agentTurn = false;
 await until("the install after the agent turn", () => turnDuringStage.updater.installs === 1);
 await Effect.runPromise(turnDuringStage.requested.dispose());
 
-const backgroundState: HostState = {
-  agentTurn: false,
-  browserView: false,
-  remoteDesktop: false,
-  browserControls: 0,
-  providerIdleWait: false,
-  providerOperation: false,
-  clientInUse: false,
-  backgroundWork: true,
-};
+const backgroundState: HostState = { ...IDLE_STATE, backgroundWork: true };
 const background = hostedServer(backgroundState, null);
 await until("the logged wait for background work", () => hasLine(background.log, "waits for: background-work."));
 await morePolls(background, POLLS_PAST_MAXIMUM);

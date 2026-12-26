@@ -111,8 +111,6 @@ interface LateCardAnswer {
 
 type SpeechTrigger = "voice_conversation" | "progress_update" | "dictation" | "read_aloud";
 
-export type { SpeechAgent };
-
 function agentKey(agent: SpeechAgent): string {
   return `${agent.serverId}\n${agent.agentId}\n${agent.taskId ?? ""}`;
 }

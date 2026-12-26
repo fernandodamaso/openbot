@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type RequestListener, type Server } from "node:http";
+import { createServer, type RequestListener, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { AgentProviderId } from "@openbot/contracts/agent-providers";
@@ -14,14 +15,15 @@ import { McpGateway } from "../src/backend/agent/mcp-gateway";
 import { mcpToolCallResponse } from "../src/backend/agent/mcp-tools";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { GoogleMcpUsage } from "../src/backend/google-mcp-usage";
 import { McpOperationError } from "../src/backend/mcp-effects";
-import type { McpOAuthAuthority } from "../src/backend/mcp-oauth-provider";
 import { McpServerStore } from "../src/backend/mcp-server-store";
 import { startStdioMcpRelay } from "../src/backend/mcp-stdio-relay";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { getRecord, getString } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
+import { type EvidenceStep, makeEvidenceStep } from "./e2e-report";
+import { listenOnLoopback } from "./electron-fixture";
+import { mcpServerConfig, redirectMcpHost, signedInMcpOAuth } from "./mcp-e2e-support";
 import { runTurn, stopClients } from "./provider-fakes/host";
 
 const OUTPUT = resolve(import.meta.dirname, "../.openbot-build/mcp-resource-links-e2e");
@@ -52,29 +54,13 @@ const RESULTS: Record<string, DynamicRecord> = {
   large: { content: [{ type: "text", text: "x".repeat(1024 * 1024) }, LINK] },
 };
 
-const steps: Array<{ name: string; evidence: string }> = [];
+const steps: EvidenceStep[] = [];
 const failures: string[] = [];
-
-async function step(name: string, run: () => Promise<string>) {
-  try {
-    steps.push({ name, evidence: await run() });
-  } catch (error) {
-    failures.push(`${name}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
-  }
-}
-
-async function bodyOf(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(Buffer.from(chunk));
-  return Buffer.concat(chunks).toString("utf8");
-}
+const step = makeEvidenceStep(steps, failures);
 
 async function listen(handler: RequestListener): Promise<{ server: Server; origin: string }> {
   const server = createServer(handler);
-  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
-  const address = server.address();
-  assert.ok(address && typeof address === "object");
-  return { server, origin: `http://127.0.0.1:${address.port}` };
+  return { server, origin: `http://127.0.0.1:${await listenOnLoopback(server)}` };
 }
 
 function requestsOf(text: string): { batch: boolean; requests: DynamicRecord[] } {
@@ -123,7 +109,7 @@ const mail = await listen(async (request, response) => {
     response.end(sent);
     return;
   }
-  const { batch, requests } = requestsOf(await bodyOf(request));
+  const { batch, requests } = requestsOf(await text(request));
   if (requests.length === 0) {
     response.writeHead(202).end();
     return;
@@ -148,34 +134,6 @@ const mail = await listen(async (request, response) => {
   response.end(sent);
 });
 
-const oauth: McpOAuthAuthority = {
-  googleMcpUsage: new GoogleMcpUsage(),
-  accessToken: () => Effect.succeed("e2e-access"),
-  refreshAccessToken: () => Effect.succeed(null),
-  endRefusedSignIn: () => Effect.succeed(false),
-  recordScopeRefusal: () => Effect.succeed("sign-in"),
-  signIn: () => null,
-  cancelSignIn: () => false,
-  signInLink: () => null,
-  receiveSignInAddress: () => "ended",
-  finishSignInAddress: () => Effect.succeed("ended"),
-  signedIn: () => true,
-  needsSignIn: () => false,
-  additionalScopes: () => undefined,
-  hasSignIn: () => true,
-  asksForSignIn: () => false,
-  recordSignInAsked: () => Effect.void,
-  signInOffer: () => Effect.succeed("none"),
-  signOut: () => Effect.void,
-  forget: () => Effect.void,
-  dropUnfinishedSignIn: () => Effect.void,
-  redirectUrl: "http://127.0.0.1:28417/mcp-auth",
-  signInAppRedirectUrl: () => "http://127.0.0.1:28417/mcp-auth",
-  signInApp: () => null,
-  saveSignInApp: () => Effect.succeed(false),
-  removeSignInApp: () => Effect.succeed(false),
-};
-
 const OTHER_PROVIDERS: AgentProviderId[] = ["codex", "claude", "opencode"];
 const agents = (["antigravity", ...OTHER_PROVIDERS] satisfies AgentProviderId[]).map((provider) => ({
   id: `agent-${provider}`,
@@ -183,37 +141,13 @@ const agents = (["antigravity", ...OTHER_PROVIDERS] satisfies AgentProviderId[])
   provider,
 }));
 
-const realFetch = globalThis.fetch;
-globalThis.fetch = Object.assign(
-  async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.hostname !== "calendarmcp.googleapis.com") return realFetch(input, init);
-    const moved = new URL(url.search, mail.origin);
-    return realFetch(input instanceof Request ? new Request(moved, input) : moved, init);
-  },
-  { preconnect: realFetch.preconnect },
-);
+const restoreFetch = redirectMcpHost("calendarmcp.googleapis.com", () => mail.origin);
 
 const root = await mkdtemp(join(tmpdir(), "openbot-mcp-resource-links-"));
 const database = new OpenBotDatabase(join(root, "database"));
 const gateways: McpGateway[] = [];
 const clients: AgentClient[] = [];
 const servers = [mail.server];
-
-const serverRow = (name: string, fields: Partial<McpServerConfig>): McpServerConfig => ({
-  id: "",
-  name,
-  transport: "http",
-  enabled: true,
-  command: "",
-  args: [],
-  env: [],
-  envPassthrough: [],
-  workingDirectory: "",
-  url: "",
-  headers: [],
-  ...fields,
-});
 
 const toolCall = (result: string, id = 1) => ({
   jsonrpc: "2.0",
@@ -268,7 +202,7 @@ try {
   const startGateway = (asksInChat: boolean) => {
     const gateway = new McpGateway({
       servers: store,
-      credentials: { ...NO_PROVIDER_CREDENTIALS, mcpOAuth: oauth, appVersion: "9.9.9-e2e" },
+      credentials: { ...NO_PROVIDER_CREDENTIALS, mcpOAuth: signedInMcpOAuth(), appVersion: "9.9.9-e2e" },
       computerUseMcpServer: () => null,
       logger: createOpenBotLogger("mcp-gateway", () => undefined),
       agents: () => agents,
@@ -286,13 +220,13 @@ try {
   const rows = Object.fromEntries(
     ["json", "stream", "split", "refused"].map((shape) => [
       shape,
-      store.save(serverRow(`mail-${shape}`, { url: `${mail.origin}/?shape=${shape}` })),
+      store.save(mcpServerConfig({ name: `mail-${shape}`, url: `${mail.origin}/?shape=${shape}` })),
     ]),
   );
   const google = Object.fromEntries(
     ["json", "stream", "refused"].map((shape) => [
       shape,
-      store.save(serverRow(`calendar-${shape}`, { url: `${GOOGLE_CALENDAR}?shape=${shape}` })),
+      store.save(mcpServerConfig({ name: `calendar-${shape}`, url: `${GOOGLE_CALENDAR}?shape=${shape}` })),
     ]),
   );
   const exchange = async (from: McpGateway, provider: string, row: McpServerConfig | undefined, body?: Message) => {
@@ -425,7 +359,7 @@ try {
         { server: "files", tool: "get_file" },
       ];
       const gemini = await listen(async (request, response) => {
-        const raw = await bodyOf(request);
+        const raw = await text(request);
         if (!/generateContent/iu.test(request.url ?? "")) {
           response.writeHead(200, { "content-type": "application/json" }).end("{}");
           return;
@@ -459,8 +393,9 @@ try {
       });
       servers.push(gemini.server);
       process.env.GEMINI_HOME = join(root, "gemini");
-      const mailRow = store.save(serverRow("mail", { url: `${mail.origin}/?shape=stream` }));
-      const filesRow = serverRow("files", {
+      const mailRow = store.save(mcpServerConfig({ name: "mail", url: `${mail.origin}/?shape=stream` }));
+      const filesRow = mcpServerConfig({
+        name: "files",
         id: "files",
         transport: "stdio",
         command: process.execPath,
@@ -508,7 +443,7 @@ try {
     server.closeAllConnections();
     server.close();
   }
-  globalThis.fetch = realFetch;
+  restoreFetch();
   await rm(root, { recursive: true, force: true });
   await mkdir(OUTPUT, { recursive: true });
   await writeFile(

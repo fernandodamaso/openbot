@@ -61,10 +61,3 @@ export const ExpiredCode: Story = {
 export const Success: Story = {
   args: { value: "ABCDEFGH", status: "success" },
 };
-
-export const Mobile390: Story = {
-  args: { value: "ABCD" },
-  parameters: {
-    viewport: { defaultViewport: "mobile1" },
-  },
-};

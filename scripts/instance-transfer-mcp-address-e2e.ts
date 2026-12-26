@@ -10,6 +10,7 @@ import { loadCatalogPluginServers } from "../src/main/analytics-plugin-catalog";
 import { INSTANCE_TRANSFER_MANIFEST } from "../src/main/instance-transfer-manifest";
 import type { InstanceTransferOptions } from "../src/main/instance-transfer-service";
 import { emptyInstanceTransferService } from "./instance-transfer-e2e-fixture";
+import { mcpServerConfig } from "./mcp-e2e-support";
 
 const run = Effect.runPromise;
 const OUT = resolve(import.meta.dirname, "../.openbot-build/instance-transfer-mcp-address-e2e");
@@ -17,21 +18,8 @@ const SECRET = "Zk9TqW3mVb7XpL2nR8cY";
 const LINEAR = "https://mcp.linear.app/mcp";
 const ACCOUNT = `${LINEAR}#account-second`;
 
-function server(name: string, url: string): McpServerConfig {
-  return {
-    id: name,
-    name,
-    transport: "http",
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url,
-    headers: [{ key: "Authorization", value: `Bearer ${SECRET}` }],
-    enabled: true,
-  };
-}
+const server = (name: string, url: string) =>
+  mcpServerConfig({ id: name, name, url, headers: [{ key: "Authorization", value: `Bearer ${SECRET}` }] });
 
 const sourceServers = [
   server("linear", LINEAR),

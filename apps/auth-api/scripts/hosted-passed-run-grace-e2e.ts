@@ -1,37 +1,29 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { Effect } from "effect";
 import { createAccountAnalytics } from "../src/server/account-analytics";
 import { sha256 } from "../src/server/crypto";
 import { HostedServerService } from "../src/server/hosted-server-service";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { HOSTED_TEST_OWNER, insertHostedTestOwner } from "./hosted-test-owner";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "hosted-passed-run-grace-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const OWNER = { id: "owner", email: "owner@example.test" };
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 
 const REPORT_PATHS = ["read then write", "one statement", "host database"] as const;
 type ReportPath = (typeof REPORT_PATHS)[number];
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
+const { checks, check: record } = createChecks();
 
 async function run(reportPath: ReportPath) {
-  const check = (name: string, passed: boolean, detail?: unknown) => {
-    checks.push({ name: `[${reportPath}] ${name}`, passed, ...(detail === undefined ? {} : { detail }) });
-  };
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+  const check = (name: string, passed: boolean, detail?: unknown) => record(`[${reportPath}] ${name}`, passed, detail);
+  const database = migratedDatabase();
   const t0 = Date.UTC(2026, 10, 30, 8, 15);
   const clock = { now: t0 };
-  database
-    .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
-    .run(OWNER.id, `email:${OWNER.email}`, OWNER.email);
+  insertHostedTestOwner(database);
   const insert = database.prepare(
     `INSERT INTO hosted_servers(
        server_id, owner_user_id, name, provider_sandbox_id, size, plan, billing_interval, currency,
@@ -45,8 +37,13 @@ async function run(reportPath: ReportPath) {
       .prepare(
         "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES (?, ?, ?, ?, 1, 1)",
       )
-      .run(`session-${id}`, OWNER.id, await Effect.runPromise(sha256(`token-${id}`)), t0 + 24 * 60 * MINUTE);
-    insert.run(id, OWNER.id, `bx_${id}`, `key-${id}`, `session-${id}`, lastUse, nextRunAt, lastUse);
+      .run(
+        `session-${id}`,
+        HOSTED_TEST_OWNER.id,
+        await Effect.runPromise(sha256(`token-${id}`)),
+        t0 + 24 * 60 * MINUTE,
+      );
+    insert.run(id, HOSTED_TEST_OWNER.id, `bx_${id}`, `key-${id}`, `session-${id}`, lastUse, nextRunAt, lastUse);
   };
   await server("passed", t0);
   await server("soon", t0 + 55 * SECOND);
@@ -191,20 +188,16 @@ async function run(reportPath: ReportPath) {
 }
 
 async function runHourlyRoutine(reportPath: ReportPath, outageMinutes: number) {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+  const database = migratedDatabase();
   const firstRun = Date.UTC(2026, 10, 30, 8, 17);
   const hour = 60 * MINUTE;
   let now = firstRun - MINUTE;
-  database
-    .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
-    .run(OWNER.id, `email:${OWNER.email}`, OWNER.email);
+  insertHostedTestOwner(database);
   database
     .prepare(
       "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES ('session', ?, ?, ?, 1, 1)",
     )
-    .run(OWNER.id, await Effect.runPromise(sha256("token")), firstRun + 24 * hour);
+    .run(HOSTED_TEST_OWNER.id, await Effect.runPromise(sha256("token")), firstRun + 24 * hour);
   database
     .prepare(
       `INSERT INTO hosted_servers(
@@ -214,7 +207,7 @@ async function runHourlyRoutine(reportPath: ReportPath, outageMinutes: number) {
        ) VALUES ('hourly', ?, 'Cloud server', 'bx_hourly', 'small', 'starter', 'month', 'eur', 'running', 'running',
          'key', 'session', ?, ?, 1, ?)`,
     )
-    .run(OWNER.id, firstRun - 10 * MINUTE, firstRun, firstRun - 10 * MINUTE);
+    .run(HOSTED_TEST_OWNER.id, firstRun - 10 * MINUTE, firstRun, firstRun - 10 * MINUTE);
 
   let machineOn = true;
   let hostReadyAt = 0;
@@ -263,25 +256,23 @@ async function runHourlyRoutine(reportPath: ReportPath, outageMinutes: number) {
       await Promise.all(work.splice(0));
     }
   }
-  checks.push({
-    name: `[${reportPath}] an hourly routine runs each hour when the reports fail for ${outageMinutes} minutes`,
-    passed: runs.length === 5 && runs.every(Boolean),
-    detail: { runs, row: database.prepare("SELECT desired_state, next_run_at FROM hosted_servers").get() },
-  });
+  record(
+    `[${reportPath}] an hourly routine runs each hour when the reports fail for ${outageMinutes} minutes`,
+    runs.length === 5 && runs.every(Boolean),
+    { runs, row: database.prepare("SELECT desired_state, next_run_at FROM hosted_servers").get() },
+  );
   database.close();
 }
 
+let completed = false;
 let passed = false;
 try {
   for (const reportPath of REPORT_PATHS) {
     await run(reportPath);
     for (const outageMinutes of [0, 2, 6, 12]) await runHourlyRoutine(reportPath, outageMinutes);
   }
-  passed = checks.every((item) => item.passed);
+  completed = true;
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  passed = await reportChecks(OUT, checks, { completed });
 }
-for (const item of checks) console.log(`${item.passed ? "ok  " : "FAIL"} ${item.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
 if (!passed) process.exit(1);

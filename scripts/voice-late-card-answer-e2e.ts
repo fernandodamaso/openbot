@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
-import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
-import { readDevInstanceRecords } from "./dev-automation/instance-registry";
+import { connectChannelE2e, writeReport } from "./channel-e2e-support";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/voice-late-card-answer");
 const SERVER_ID = "local";
 const THREAD_ID = "voice-late-card-answer-e2e-thread";
 
@@ -155,23 +151,8 @@ const CASES: Case[] = [
   },
 ];
 
-const record = readDevInstanceRecords().find(
-  (entry) => resolve(entry.projectRoot) === resolve(process.cwd()) && entry.service === "app",
-);
-assert.ok(record, "Start `bun run dev` for this worktree first.");
-assertMutationAllowed({
-  command: "voice-late-card-answer-e2e",
-  allowMutations: process.argv.includes("--allow-mutations"),
-  instanceNamed: true,
-  target: record.instanceId,
-});
-
 const logger = createOpenBotLogger("voice-late-card-answer-e2e");
-const session = await connectToDevApp(record.remoteDebuggingPort, logger, {
-  expectedRendererPort: record.rendererPort,
-  ownerPid: record.pid,
-});
-const page = session.page;
+const { page, close } = await connectChannelE2e("voice-late-card-answer-e2e");
 
 const results = await page.evaluate(
   async ({ cases, serverId, threadId }) => {
@@ -243,10 +224,8 @@ const checks = results.outcomes.map((outcome) => ({
   ...outcome,
   passed: JSON.stringify(outcome.read) === JSON.stringify(outcome.expected),
 }));
-mkdirSync(OUT, { recursive: true });
-const reportPath = resolve(OUT, "report.json");
-writeFileSync(reportPath, `${JSON.stringify({ checks }, null, 2)}\n`);
-await session.close();
+const reportPath = writeReport("voice-late-card-answer", { checks });
+await close();
 for (const check of checks) logger.info(`${check.passed ? "PASS" : "FAIL"} ${check.name}`, { ...check });
 logger.info("Report written.", { reportPath });
 assert.ok(

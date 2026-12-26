@@ -9,7 +9,6 @@ import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import {
   FILES_AGENT_USAGE,
-  FILES_AGENTS,
   FILES_BREAKDOWN,
   FILES_BREAKDOWN_LARGE,
   FILES_CHIEF_BREAKDOWN,
@@ -26,7 +25,7 @@ import {
   FILES_ROWS,
   FILES_STATUS_ROWS,
 } from "./files-fixtures";
-import { STORY_AGENT, STORY_AGENT_STATUS, STORY_MODELS, storyRuntimeSettings } from "./fixtures";
+import { STORY_AGENT, STORY_AGENT_STATUS, STORY_AGENTS, STORY_MODELS, storyRuntimeSettings } from "./fixtures";
 import { ServerSettingsStory, STORY_REMOTE_SERVER, serverSettingsArgs } from "./server-settings-story";
 
 const meta = {
@@ -45,7 +44,7 @@ const overviewArgs = (): OverviewArgs => ({
   scannedAt: new Date(FILES_NOW.getTime() - 4 * 60_000).toISOString(),
   freeBytes: 182 * 1024 ** 3,
   breakdown: FILES_BREAKDOWN,
-  agents: [...FILES_AGENTS, ...FILES_GAMES],
+  agents: [...STORY_AGENTS, ...FILES_GAMES],
   agentUsage: [...FILES_AGENT_USAGE, ...FILES_GAME_USAGE],
   conversations: FILES_CONVERSATIONS,
   files: FILES_ROWS,
@@ -97,7 +96,6 @@ export const StorageScanning: Story = {
       args={{
         ...overviewArgs(),
         state: "scanning",
-        scanProgress: 42,
         breakdown: FILES_BREAKDOWN.slice(0, 3),
         agentUsage: [],
         conversations: [],
@@ -292,7 +290,6 @@ function ConversationStage(props: Partial<Parameters<typeof ConversationFilesPan
         conversationTitle="Launch plan and release notes"
         files={FILES_LAUNCH_ROWS}
         chatBytes={486 * 1024 ** 2}
-        width={380}
         now={FILES_NOW}
         canDelete
         onClose={fn()}
@@ -327,7 +324,11 @@ export const ConversationMissingAndRemote: Story = {
 
 export const ConversationLongNames: Story = {
   name: "Chat files: Long names",
-  render: () => <ConversationStage files={FILES_LONG_NAME_ROWS} width={300} />,
+  render: () => (
+    <div style={{ display: "contents", "--browser-panel-width": "300px" }}>
+      <ConversationStage files={FILES_LONG_NAME_ROWS} />
+    </div>
+  ),
 };
 
 function ListStage(props: Partial<Parameters<typeof FileList>[0]>) {
@@ -337,8 +338,7 @@ function ListStage(props: Partial<Parameters<typeof FileList>[0]>) {
         <FileList
           label="All files"
           files={FILES_ROWS}
-          agents={FILES_AGENTS}
-          showConversation
+          agents={STORY_AGENTS}
           now={FILES_NOW}
           canDelete
           onPreview={fn()}

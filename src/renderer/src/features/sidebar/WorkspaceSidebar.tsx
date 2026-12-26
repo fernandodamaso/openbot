@@ -266,11 +266,10 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
   const communityCard = createCommunityCardVisibility();
   const alertCards = createSidebarAlertCards(activeServer, serverSettingsOpen);
 
-  const channelsListed = () => channels.supported();
   const sidebarChannels = () =>
     !channels.state.listed && (!serverScope.loaded() || channels.supported()) && serverScope.frameChannels().length > 0
       ? serverScope.frameChannels()
-      : channelsListed()
+      : channels.supported()
         ? channels.state.channels
         : [];
   const visibleChannels = createMemo(() =>
@@ -354,9 +353,9 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
         onEditChannel={(id) => void channels.editChannel(id)}
         onDeleteChannel={channels.deletionSupported() ? channels.remove : undefined}
         onRestoreChannel={channels.deletionSupported() ? channels.restore : undefined}
-        showingArchivedChannels={channelsListed() && channels.state.archived}
-        onToggleArchivedChannels={channelsListed() ? channels.toggleArchived : undefined}
-        onCreateChannel={channelsListed() ? channels.create : undefined}
+        showingArchivedChannels={channels.supported() && channels.state.archived}
+        onToggleArchivedChannels={channels.supported() ? channels.toggleArchived : undefined}
+        onCreateChannel={channels.supported() ? channels.create : undefined}
         onMarkAllRead={() => {
           void markAllAgentMessagesRead();
           void channels.markAllRead();

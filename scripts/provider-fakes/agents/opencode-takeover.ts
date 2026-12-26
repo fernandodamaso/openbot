@@ -1,4 +1,4 @@
-import { type AcpParams, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpParams, logEntry, mcpRequest, serveFakeAcpAgent } from "../acp-agent";
 
 if (process.argv.includes("--version")) {
   process.stdout.write("2.3.0\n");
@@ -12,36 +12,19 @@ const MODELS = {
 const servers = new Map<string, NonNullable<AcpParams["mcpServers"]>>();
 let sessions = 0;
 
-interface McpParams {
-  name?: string;
-  arguments?: { name: string; arguments: { tabId: string } };
-  protocolVersion?: string;
-  capabilities?: Record<string, never>;
-  clientInfo?: { name: string; version: string };
-}
-
 async function takeover(sessionId: string): Promise<string> {
   const server = (servers.get(sessionId) ?? []).find((entry) => entry.name === "openbot");
   if (!server?.url) return "no openbot server";
-  const url = server.url;
-  const headers: Record<string, string> = {
-    "content-type": "application/json",
-    accept: "application/json, text/event-stream",
-  };
-  for (const header of server.headers ?? []) headers[header.name] = header.value;
-  const send = async (id: number, method: string, params: McpParams) => {
-    const body = JSON.stringify({ jsonrpc: "2.0", id, method, params });
-    return (await fetch(url, { method: "POST", headers, body })).text();
-  };
-  await send(1, "initialize", {
+  await mcpRequest(server, "initialize", {
     protocolVersion: "2025-06-18",
     capabilities: {},
     clientInfo: { name: "fake-opencode", version: "1" },
   });
-  return send(2, "tools/call", {
+  const call = {
     name: "tool_call",
     arguments: { name: "openbot_browser.request_takeover", arguments: { tabId: "tab-1" } },
-  });
+  };
+  return (await mcpRequest(server, "tools/call", call, 2)).text;
 }
 
 serveFakeAcpAgent({

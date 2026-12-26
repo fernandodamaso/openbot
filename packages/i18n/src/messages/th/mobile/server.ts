@@ -320,7 +320,7 @@ export const messages = {
   "mobile.server.threads.state.failed": "ไม่สำเร็จ",
   "mobile.server.threads.state.interrupted": "หยุดแล้ว",
   "mobile.server.threads.hold.threadLimit": { other: "กำลังรอเธรดว่าง ขณะนี้มี {count} เธรดทำงานอยู่" },
-  "mobile.server.threads.hold.agentRestarting": "กำลังรอให้เอเจนต์รีสตาร์ต",
+  "mobile.server.threads.hold.agentRestarting": "กำลังรอ เอเจนต์จะรีสตาร์ตเองเมื่องานที่กำลังทำเสร็จสิ้น",
   "mobile.server.threads.hold.usageLimit": "กำลังรอให้ขีดจำกัดการใช้งานของผู้ให้บริการรีเซ็ต",
   "mobile.server.threads.hold.serverBusy": "กำลังรอ โฮสต์รันเทิร์นได้เท่าที่หน่วยความจำรองรับ",
   "mobile.server.threads.hold.agentBusy": "กำลังรอให้งานอื่นของเอเจนต์นี้เสร็จ",
@@ -944,6 +944,7 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "หมดอายุแล้ว",
   "mobile.server.connectors.statusPaused": "หยุดชั่วคราว",
   "mobile.server.connectors.readFailed": "ไม่สามารถอ่านสถานะของการเชื่อมต่อนี้ได้",
+  "mobile.server.connectors.helpReconnecting": "OpenBot กำลังเชื่อมต่อ {app} อีกครั้งเอง ระหว่างนี้จะยังไม่ตอบข้อความที่นั่น",
   "mobile.server.connectors.loadFailedTitle": "โหลดตัวเชื่อมต่อนี้ไม่ได้",
   "mobile.server.connectors.actionFailed": "ไม่สามารถเปลี่ยนการเชื่อมต่อ {name} ได้ ลองอีกครั้ง",
   "mobile.server.connectors.openFailed": "ไม่สามารถเปิดหน้าที่เซิร์ฟเวอร์ให้มาได้",
@@ -1203,7 +1204,7 @@ export const messages = {
     "เฉพาะแชท “ส่งข้อความถึงตัวเอง” ของคุณและผู้คนที่คุณอนุญาตเท่านั้นที่เขียนได้ คนอื่นจะไม่ได้รับการตอบกลับ เมื่อปิดอยู่ OpenBot จะตอบกลับคนที่ไม่รู้จักด้วยรหัส",
   "mobile.server.connectors.whatsapp.workingMessage": "ข้อความ “กำลังดำเนินการ…”",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot จะโพสต์ข้อความนี้ขณะที่เอเจนต์ทำงาน แล้วแทนที่ด้วยคำตอบ คำขอที่รอคำขอก่อนหน้าจะได้รับข้อความรอด้วย เฉพาะแชท “ส่งข้อความถึงตัวเอง” เท่านั้นที่ได้รับข้อความเหล่านี้ แชทและกลุ่มอื่นจะไม่ได้รับ ปิดเพื่อโพสต์เฉพาะคำตอบ",
+    "OpenBot จะโพสต์ข้อความนี้ขณะที่เอเจนต์ทำงาน แล้วแทนที่ด้วยคำตอบ คำขอที่รอคำขอก่อนหน้าจะได้รับข้อความรอด้วย เฉพาะแชท “ส่งข้อความถึงตัวเอง” เท่านั้นที่ได้รับข้อความเหล่านี้ แชทและกลุ่มอื่นจะไม่ได้รับ เมื่อปิด “หมายเลขส่วนตัว” แชทโดยตรงจะยังได้รับข้อความ “มอบหมายให้เพื่อนร่วมทีมแล้ว” ที่คุณเขียนเอง และข้อความสั้นๆ เมื่อคำขอหยุดหรือจบโดยไม่มีคำตอบ ปิดเพื่อโพสต์เฉพาะคำตอบ",
   "mobile.server.connectors.whatsapp.statusReactions": "รีแอ็กชันสถานะ",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot จะรีแอ็กด้วย 👀 เมื่อมีข้อความเข้ามา และด้วย ✅ เมื่อคำตอบพร้อม ปิดเพื่อไม่ส่งรีแอ็กชัน",
@@ -1848,6 +1849,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "ยังไม่มีผู้ให้บริการรายใดรายงานขีดจำกัด",
   "mobile.server.planLimits.notReported": "ไม่มีข้อมูลการใช้งาน",
   "mobile.server.planLimits.readFailed": "อ่านการใช้งานไม่สำเร็จ",
+  "mobile.server.planLimits.sameAccount": "บัญชีเดียวกับ {name}",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "ขีดจำกัด",
   "mobile.server.planLimits.window.weekly": "รายสัปดาห์",

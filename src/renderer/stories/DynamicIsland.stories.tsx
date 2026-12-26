@@ -27,6 +27,26 @@ interface DynamicIslandDemoProps {
 }
 
 const AGENT_IDENTITIES = storyIslandAgents();
+
+const SOURCE_QUESTION = {
+  requestId: "research-source-question",
+  agent: AGENT_IDENTITIES[1],
+  title: "Choose a source",
+  detail: "Which source should I use for the market-size estimate?",
+  questions: [
+    {
+      id: "source",
+      header: "Choose a source",
+      question: "Which source should I use for the market-size estimate?",
+      isSecret: false,
+      options: [
+        { label: "Official data", description: "Use the latest government dataset" },
+        { label: "Industry report", description: "Use the detailed paid report" },
+        { label: "Use both", description: "Compare both sources and explain the difference" },
+      ],
+    },
+  ],
+} satisfies DynamicIslandPromptItem;
 const SCENARIOS: Scenario[] = ["idle", "working", "chat", "question", "approval", "takeover", "failed"];
 
 function DynamicIslandDemo(props: DynamicIslandDemoProps): JSX.Element {
@@ -216,24 +236,11 @@ function questionFixture(variant: QuestionVariant): DynamicIslandPromptItem {
   }
 
   if (variant === "multiple") {
-    const sourceOptions = [
-      { label: "Official data", description: "Use the latest government dataset" },
-      { label: "Industry report", description: "Use the detailed paid report" },
-      { label: "Use both", description: "Compare both sources and explain the difference" },
-    ];
     return {
+      ...SOURCE_QUESTION,
       requestId: "research-multiple-question",
-      agent: AGENT_IDENTITIES[1],
-      title: "Choose a source",
-      detail: "Which source should I use for the market-size estimate?",
       questions: [
-        {
-          id: "source",
-          header: "Choose a source",
-          question: "Which source should I use for the market-size estimate?",
-          isSecret: false,
-          options: sourceOptions,
-        },
+        ...SOURCE_QUESTION.questions,
         {
           id: "format",
           header: "Choose the output format",
@@ -249,26 +256,7 @@ function questionFixture(variant: QuestionVariant): DynamicIslandPromptItem {
     };
   }
 
-  const options = [
-    { label: "Official data", description: "Use the latest government dataset" },
-    { label: "Industry report", description: "Use the detailed paid report" },
-    { label: "Use both", description: "Compare both sources and explain the difference" },
-  ];
-  return {
-    requestId: "research-source-question",
-    agent: AGENT_IDENTITIES[1],
-    title: "Choose a source",
-    detail: "Which source should I use for the market-size estimate?",
-    questions: [
-      {
-        id: "source",
-        header: "Choose a source",
-        question: "Which source should I use for the market-size estimate?",
-        isSecret: false,
-        options,
-      },
-    ],
-  };
+  return SOURCE_QUESTION;
 }
 
 function storyIslandAgents(): [DynamicIslandAgentIdentity, DynamicIslandAgentIdentity, DynamicIslandAgentIdentity] {

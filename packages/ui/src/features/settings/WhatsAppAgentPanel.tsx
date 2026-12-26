@@ -27,7 +27,8 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { AgentSearchSelect, type AgentSearchSelectAgent, agentOf } from "../agents/AgentSearchSelect";
+import type { AgentPickerAgent } from "../agents/AgentPicker";
+import { AgentSearchSelect, agentOf } from "../agents/AgentSearchSelect";
 import { WhatsAppTile } from "./brand-marks";
 import { type ChannelState, channelRowKind } from "./ChannelParts";
 import { IntegrationPage, type IntegrationPageSlots, UNKNOWN_STATUS, WizardDialog } from "./IntegrationLayout";
@@ -36,7 +37,7 @@ import { messagingStateUnknown } from "./SlackIntegrationPanel";
 import { WhatsAppIntegrationPanel, type WhatsAppIntegrationPanelProps } from "./WhatsAppIntegrationPanel";
 
 export interface WhatsAppAgentSetupProps {
-  agents: readonly AgentSearchSelectAgent[];
+  agents: readonly AgentPickerAgent[];
   connections: readonly MessagingConnection[];
   busy: boolean;
   loadError?: string | null | undefined;
@@ -242,7 +243,7 @@ export function WhatsAppAgentPanel(
 
 function ConnectDialog(props: {
   start: ConnectStart | null;
-  agents: readonly AgentSearchSelectAgent[];
+  agents: readonly AgentPickerAgent[];
   busy: boolean;
   onConnect: (token: string, agentId: string) => void;
   onClose: () => void;

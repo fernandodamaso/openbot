@@ -411,11 +411,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
   return (
     <main ref={panel} class="conversation-panel first-agent-setup-panel" aria-labelledby="first-agent-setup-title">
       <header class="window-drag first-agent-setup-header">
-        <div
-          class="first-agent-header-identity"
-          data-avatar-seed={props.value.avatarSeed}
-          data-avatar-hue={props.value.avatarHue ?? "automatic"}
-        >
+        <div class="first-agent-header-identity">
           <AgentAvatar
             seed={props.value.avatarSeed}
             hue={props.value.avatarHue}
@@ -451,11 +447,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
             {props.mode === "additional" ? t("agent.setup.titleAdditional") : t("agent.setup.titleFirst")}
           </h2>
 
-          <div
-            class="first-agent-live-avatar"
-            data-avatar-seed={props.value.avatarSeed}
-            data-avatar-hue={props.value.avatarHue ?? "automatic"}
-          >
+          <div class="first-agent-live-avatar">
             <AgentAvatar
               seed={props.value.avatarSeed}
               hue={props.value.avatarHue}
@@ -634,7 +626,6 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
                       variant="ghost"
                       type="button"
                       class="first-agent-suggestion-card"
-                      data-animation-offset={suggestion.animationOffset}
                       aria-label={t("agent.setup.suggestion.label", {
                         name: t(suggestion.nameKey),
                         description: t(suggestion.descriptionKey),

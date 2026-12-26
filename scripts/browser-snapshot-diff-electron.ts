@@ -310,7 +310,6 @@ async function main(): Promise<void> {
     };
     const page = (expression: string) => contents().executeJavaScript(expression, true);
     const verifyView = async (section: string) => {
-      if (!fullArgumentSupported) return;
       const full = payloadSchema.parse(
         JSON.parse(resultText(await call("snapshot", { tabId, image: "never", full: true }))),
       );
@@ -378,10 +377,6 @@ async function main(): Promise<void> {
       measuring = true;
       return { otherThreadForm: otherThread.form, ownThreadForm: ownThread.form, afterForm: after.form };
     };
-    const fullArgumentSupported = await (async () => {
-      const probe = await call("snapshot", { tabId: "missing-tab", full: true });
-      return !(probe.contentItems[0]?.type === "inputText" && /Unrecognized key/u.test(probe.contentItems[0].text));
-    })();
 
     phase("form");
     record("open form", "open", resultText(await call("open", { url: `${origin}/form` })));

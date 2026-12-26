@@ -1,18 +1,33 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
-import { createSocket, type Socket } from "node:dgram";
+import type { ChildProcess } from "node:child_process";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage, type Server } from "node:http";
-import { createServer as createNetServer } from "node:net";
+import { createServer } from "node:http";
 import { resolve } from "node:path";
-import { REMOTE_TICKET_AUDIENCE, REMOTE_TICKET_PROTOCOL_VERSION } from "@openbot/contracts/signal-protocol/ticket";
+import { text } from "node:stream/consumers";
+import { REMOTE_TICKET_AUDIENCE } from "@openbot/contracts/signal-protocol/ticket";
 import {
   STANDARD_WEBHOOKS_FORMAT,
   WEBHOOK_EVENTS_PATH,
   WEBHOOK_ROUTE_AUDIENCE,
 } from "@openbot/contracts/signal-protocol/webhook-route";
 import { createOpenBotLogger } from "@openbot/logging";
-import { exportJWK, type JWTPayload, SignJWT } from "jose";
+import { listenOnLoopback } from "./electron-fixture";
+import { freePort } from "./free-port";
+import {
+  expect,
+  hmac,
+  metricValue,
+  type SignalCheck,
+  sessionClaims,
+  signalChecks,
+  signalMetrics,
+  spawnSignal,
+  startEntryDns,
+  startTurnServer,
+  ticketSigner,
+  until,
+  waitForEntryState,
+} from "./signal-e2e-support";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build/signal-ingress-any-home");
@@ -46,136 +61,15 @@ const TURN_SECRET = randomBytes(32).toString("base64url");
 const METRICS_TOKEN = randomBytes(32).toString("base64url");
 const STANDARD_WEBHOOK_SECRET = randomBytes(32);
 
-interface Check {
-  name: string;
-  passed: boolean;
-  evidence: string;
-}
-const checks: Check[] = [];
+const checks: SignalCheck[] = [];
+const { record, check } = signalChecks(checks, logger);
 
-function record(name: string, passed: boolean, evidence: string) {
-  checks.push({ name, passed, evidence });
-  if (passed) logger.info(`PASS ${name}`);
-  else logger.error(`FAIL ${name}: ${evidence}`);
-}
-
-async function check(name: string, run: () => Promise<string>) {
-  try {
-    record(name, true, await run());
-  } catch (error) {
-    record(name, false, error instanceof Error ? error.message : String(error));
-  }
-}
-
-function expect(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new Error(message);
-}
-
-async function until(predicate: () => boolean | Promise<boolean>, label: string, limit = WAIT_MS): Promise<void> {
-  const deadline = Date.now() + limit;
-  while (!(await predicate())) {
-    if (Date.now() > deadline) throw new Error(`Timed out: ${label}.`);
-    await new Promise((wake) => setTimeout(wake, 50));
-  }
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createNetServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address ? resolvePort(address.port) : reject(new Error("No port.")),
-      );
-    });
-  });
-}
-
-function hmac(secret: string | Buffer, text: string, encoding: "base64url" | "base64" = "base64url") {
-  return createHmac("sha256", secret).update(text).digest(encoding);
-}
-
-function readBody(request: IncomingMessage): Promise<string> {
-  return new Promise((resolveBody, reject) => {
-    const chunks: Buffer[] = [];
-    request.on("data", (chunk: Buffer) => chunks.push(chunk));
-    request.on("end", () => resolveBody(Buffer.concat(chunks).toString()));
-    request.on("error", reject);
-  });
-}
-
-function startTurnServer(): Promise<Socket> {
-  const socket = createSocket("udp4");
-  socket.on("message", (request, sender) => {
-    if (request.length < 20 || request.readUInt32BE(4) !== 0x2112a442) return;
-    const header = Buffer.alloc(20);
-    header.writeUInt16BE(request.readUInt16BE(0) | 0x0100, 0);
-    request.copy(header, 4, 4, 20);
-    socket.send(header, sender.port, sender.address);
-  });
-  return new Promise((resolveSocket) => socket.bind(0, "127.0.0.1", () => resolveSocket(socket)));
-}
-
-function startEntryDns(): Promise<Socket> {
-  const socket = createSocket("udp4");
-  socket.on("message", (query, sender) => {
-    if (query.length < 12) return;
-    const labels: string[] = [];
-    let offset = 12;
-    while (offset < query.length && query[offset] !== 0) {
-      const length = query[offset] ?? 0;
-      labels.push(query.subarray(offset + 1, offset + 1 + length).toString());
-      offset += 1 + length;
-    }
-    const questionEnd = offset + 5;
-    if (questionEnd > query.length) return;
-    const matches = labels.join(".").toLowerCase() === ENTRY_HOST && query.readUInt16BE(offset + 1) === 1;
-    const header = Buffer.alloc(12);
-    query.copy(header, 0, 0, 2);
-    header.writeUInt16BE(matches ? 0x8180 : 0x8183, 2);
-    header.writeUInt16BE(1, 4);
-    header.writeUInt16BE(matches ? 1 : 0, 6);
-    const answer = matches
-      ? Buffer.concat([
-          Buffer.from([0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 0, 0, 4]),
-          Buffer.from(ENTRY_IPV4.split(".").map(Number)),
-        ])
-      : Buffer.alloc(0);
-    socket.send(Buffer.concat([header, query.subarray(12, questionEnd), answer]), sender.port, sender.address);
-  });
-  return new Promise((resolveSocket) => socket.bind(0, "127.0.0.1", () => resolveSocket(socket)));
-}
-
-const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-const publicJwk = { ...(await exportJWK(publicKey)), kid: "any-home-1", alg: "ES256", use: "sig" };
-
-async function sign(claims: JWTPayload, audience: string) {
-  const now = Math.floor(Date.now() / 1_000);
-  return new SignJWT(claims)
-    .setProtectedHeader({ alg: "ES256", kid: "any-home-1" })
-    .setAudience(audience)
-    .setIssuedAt(now - 5)
-    .setExpirationTime(now + 300)
-    .sign(privateKey);
-}
+const { publicJwk, sign } = await ticketSigner("any-home-1");
 
 function hostTicket(signal?: string) {
-  const now = Math.floor(Date.now() / 1_000);
+  const session = { hostId: HOST_ID, userId: "owner-any-home", membershipId: `${HOST_ID}:host`, role: "host" } as const;
   return sign(
-    {
-      ...(signal ? { signal } : {}),
-      jti: randomUUID(),
-      sessionId: `session-${randomUUID()}`,
-      hostId: HOST_ID,
-      userId: "owner-any-home",
-      membershipId: `${HOST_ID}:host`,
-      role: "host",
-      authEpoch: 1,
-      protocolMinimum: REMOTE_TICKET_PROTOCOL_VERSION,
-      protocolMaximum: REMOTE_TICKET_PROTOCOL_VERSION,
-      sessionExpiresAt: now + 86_400,
-    },
+    { ...(signal ? { signal } : {}), ...sessionClaims(`session-${randomUUID()}`, session) },
     REMOTE_TICKET_AUDIENCE,
   );
 }
@@ -188,20 +82,9 @@ interface IngressHomeAnswer {
 const routeHomes = new Map<string, IngressHomeAnswer>();
 const routeWakes: Array<{ routeId: string; wake: boolean; home: IngressHomeAnswer | null }> = [];
 
-function listen(server: Server): Promise<{ server: Server; port: number }> {
-  return new Promise((resolveServer, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (!address || typeof address === "string") return reject(new Error("No port."));
-      resolveServer({ server, port: address.port });
-    });
-  });
-}
-
-function startControlPlane() {
+async function startControlPlane() {
   const server = createServer(async (request, response) => {
-    const body = await readBody(request);
+    const body = await text(request);
     const timestamp = String(request.headers["openbot-timestamp"] ?? "");
     const signed =
       String(request.headers["openbot-signature"] ?? "") === hmac(AUTH_WEBHOOK_SECRET, `${timestamp}.${body}`);
@@ -224,7 +107,7 @@ function startControlPlane() {
     }
     return answer(404);
   });
-  return listen(server);
+  return { server, port: await listenOnLoopback(server) };
 }
 
 type HomeId = "a" | "b" | typeof WORKER_ID;
@@ -240,7 +123,7 @@ const serviceOutput: string[] = [];
 
 const discordRequests: Record<string, number> = {};
 
-function startDiscordRecorder(label: string) {
+async function startDiscordRecorder(label: string) {
   discordRequests[label] = 0;
   const server = createServer((request, response) => {
     discordRequests[label] = (discordRequests[label] ?? 0) + 1;
@@ -248,7 +131,7 @@ function startDiscordRecorder(label: string) {
     response.writeHead(503, { "Content-Type": "application/json" });
     response.end("{}");
   });
-  return listen(server);
+  return { server, port: await listenOnLoopback(server) };
 }
 
 function spawnHome(
@@ -257,22 +140,15 @@ function spawnHome(
   ports: { signal: number; health: number; controlPlane: number; turn: number; dns: number; discord: number },
   extra: Record<string, string> = {},
 ) {
-  const child = spawn("bun", [resolve(ROOT, "remote/api/src/index.ts")], {
-    cwd: resolve(ROOT, "remote/api"),
-    env: {
-      PATH: process.env.PATH ?? "",
-      HOME: process.env.HOME ?? "",
-      REMOTE_SIGNAL_HOST: "127.0.0.1",
+  return spawnSignal(
+    {
       REMOTE_SIGNAL_PORT: String(ports.signal),
-      REMOTE_HEALTH_HOST: "127.0.0.1",
       REMOTE_HEALTH_PORT: String(ports.health),
-      REMOTE_TLS_DISABLED: "true",
       REMOTE_TICKET_PUBLIC_KEYS: JSON.stringify({ keys: [publicJwk] }),
       REMOTE_CONTROL_PLANE_URL: `http://127.0.0.1:${ports.controlPlane}`,
       REMOTE_SESSION_SECRET: SESSION_SECRET,
       REMOTE_AUTH_WEBHOOK_SECRET: AUTH_WEBHOOK_SECRET,
       TURN_SHARED_SECRET: TURN_SECRET,
-      TURN_HOST: "127.0.0.1",
       TURN_PORT: String(ports.turn),
       REMOTE_METRICS_TOKEN: METRICS_TOKEN,
       SIGNAL_ID: id,
@@ -286,50 +162,20 @@ function spawnHome(
       DISCORD_TEST_API_ORIGIN: `http://127.0.0.1:${ports.discord}`,
       ...extra,
     },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  child.stdout?.on("data", (chunk: Buffer) => serviceOutput.push(`[${id}] ${chunk.toString()}`));
-  child.stderr?.on("data", (chunk: Buffer) => serviceOutput.push(`[${id}] ${chunk.toString()}`));
-  return child;
+    (output) => serviceOutput.push(`[${id}] ${output}`),
+  );
 }
 
-async function metrics(home: Home): Promise<string> {
-  const response = await fetch(`http://127.0.0.1:${home.healthPort}/metrics`, {
-    headers: { Authorization: `Bearer ${METRICS_TOKEN}` },
-  });
-  return response.text();
-}
-
-function metric(text: string, name: string): number {
-  const line = text.split("\n").find((value) => value.startsWith(`${name} `));
-  return line ? Number(line.slice(name.length + 1)) : Number.NaN;
-}
+const metrics = (home: Home) => signalMetrics(home.healthPort, METRICS_TOKEN);
 
 async function forwardCounters(home: Home) {
   const text = await metrics(home);
   return {
-    forwarded: metric(text, 'openbot_remote_ingress_forwards_total{result="forwarded"}'),
-    failed: metric(text, 'openbot_remote_ingress_forwards_total{result="failed"}'),
-    received: metric(text, 'openbot_remote_ingress_forwards_received_total{result="accepted"}'),
-    refused: metric(text, 'openbot_remote_ingress_forwards_received_total{result="refused"}'),
+    forwarded: metricValue(text, 'openbot_remote_ingress_forwards_total{result="forwarded"}'),
+    failed: metricValue(text, 'openbot_remote_ingress_forwards_total{result="failed"}'),
+    received: metricValue(text, 'openbot_remote_ingress_forwards_received_total{result="accepted"}'),
+    refused: metricValue(text, 'openbot_remote_ingress_forwards_received_total{result="refused"}'),
   };
-}
-
-async function waitForEntryState(home: Home, isEntry: boolean) {
-  await until(
-    async () => {
-      if (home.child.exitCode !== null) throw new Error(`Signal ${home.id} exited with code ${home.child.exitCode}.`);
-      const ready = await fetch(`http://127.0.0.1:${home.healthPort}/health/ready`).then(
-        (response) => response.ok,
-        () => false,
-      );
-      if (!ready) return false;
-      const text = await metrics(home).catch(() => "");
-      return metric(text, `openbot_remote_signal_entry{signal="${home.id}"}`) === (isEntry ? 1 : 0);
-    },
-    `Signal ${home.id} entry state ${isEntry}`,
-    30_000,
-  );
 }
 
 interface Delivery {
@@ -341,7 +187,6 @@ interface Delivery {
 
 interface IngressHost {
   socket: WebSocket;
-  frames: string[];
   deliveries: Delivery[];
   ready: Promise<void>;
   closed: Promise<{ code: number; reason: string }>;
@@ -354,7 +199,6 @@ function standardSignature(deliveryId: string, timestamp: string, body: string |
 
 function openIngressHost(url: string, hello: string): IngressHost {
   const socket = new WebSocket(url);
-  const frames: string[] = [];
   const deliveries: Delivery[] = [];
   let markReady: () => void = () => {};
   const ready = new Promise<void>((resolveReady) => {
@@ -366,7 +210,6 @@ function openIngressHost(url: string, hello: string): IngressHost {
   socket.addEventListener("open", () => socket.send(hello));
   socket.addEventListener("message", (event) => {
     const text = String(event.data);
-    frames.push(text);
     const frame = JSON.parse(text);
     if (frame.type === "ready") markReady();
     if (frame.type !== "webhook-delivery") return;
@@ -388,7 +231,7 @@ function openIngressHost(url: string, hello: string): IngressHost {
       }),
     );
   });
-  return { socket, frames, deliveries, ready, closed };
+  return { socket, deliveries, ready, closed };
 }
 
 async function refusal(host: IngressHost) {
@@ -490,7 +333,7 @@ const [aSignal, aHealth, bSignal, bHealth, deadPort, workerSignal, workerHealth]
   freePort(),
 ]);
 const turnServer = await startTurnServer();
-const dnsServer = await startEntryDns();
+const dnsServer = await startEntryDns(ENTRY_HOST, () => ENTRY_IPV4);
 const turnPort = turnServer.address().port;
 const dnsPort = dnsServer.address().port;
 const homeA: Home = {
@@ -580,23 +423,23 @@ async function openReadyHost(
 }
 
 try {
-  await waitForEntryState(homeA, true);
-  await waitForEntryState(homeB, false);
+  await waitForEntryState(homeA, METRICS_TOKEN, true);
+  await waitForEntryState(homeB, METRICS_TOKEN, false);
   logger.info("Signal a is the entry and Signal b is not.");
 
   host = await openReadyHost(`ws://127.0.0.1:${aSignal}/v1/signal`, HELD_ROUTES);
   const ingress = host;
 
   await check("A worker on the entry machine is never the entry", async () => {
-    await waitForEntryState(workerHome, false);
+    await waitForEntryState(workerHome, METRICS_TOKEN, false);
     const text = await metrics(workerHome);
-    const entryA = metric(await metrics(homeA), 'openbot_remote_signal_entry{signal="a"}');
+    const entryA = metricValue(await metrics(homeA), 'openbot_remote_signal_entry{signal="a"}');
     expect(entryA === 1, `a entry ${entryA}`);
     expect(
       serviceOutput.some((line) => line.startsWith(`[${WORKER_ID}]`) && line.includes("never the entry")),
       "The worker did not log its role.",
     );
-    return `DNS names ${ENTRY_IPV4} for both; a entry 1, ${WORKER_ID} entry ${metric(text, `openbot_remote_signal_entry{signal="${WORKER_ID}"}`)}`;
+    return `DNS names ${ENTRY_IPV4} for both; a entry 1, ${WORKER_ID} entry ${metricValue(text, `openbot_remote_signal_entry{signal="${WORKER_ID}"}`)}`;
   });
 
   await check("A webhook to the entry reaches a host on a worker of the same machine", async () => {

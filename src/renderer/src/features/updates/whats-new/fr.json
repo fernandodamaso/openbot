@@ -1,5 +1,38 @@
 [
   {
+    "version": "0.96.6",
+    "date": "2026-12-26",
+    "notices": [
+      "Mettez à jour le serveur que vous avez rejoint en version 0.96.6 pour utiliser les nouvelles fonctions du serveur et les corrections."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Les scripts locaux peuvent voir ce que fait chaque agent. La commande « openbot-cli list --json » indique si un agent est prêt, au travail, en file d’attente ou en attente d’une personne."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Chaque serveur reçoit désormais 50 000 appels gratuits par mois à Gmail, Google Calendar et Google Drive. Avant, il en recevait 5 000.",
+          "La vue de l’ordinateur d’un serveur rejoint s’ouvre plus vite. Cela aide surtout avec une connexion lente."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Un agent Claude ne reste plus bloqué sur « En cours » après avoir terminé. Il prend en compte vos messages suivants.",
+          "Le texte non envoyé revient après un plantage ou une fermeture forcée. Au pire, seules la ou les deux dernières secondes sont perdues.",
+          "Les modèles que vous avez désactivés restent désactivés quand le fichier de vos choix est endommagé. OpenBot utilise les choix du dernier démarrage normal.",
+          "Un mot de passe saisi avec « Save to Vault » activé est désormais enregistré même si OpenBot ne peut pas terminer le formulaire.",
+          "L’application de bureau se reconnecte d’elle-même à un serveur rejoint lorsque celui-ci ne répond plus.",
+          "Les agents OpenRouter, DeepSeek et Inception continuent de fonctionner après la mise à jour de Pi par OpenBot."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.5",
     "date": "2026-12-25",
     "notices": [

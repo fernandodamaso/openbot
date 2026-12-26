@@ -14,6 +14,7 @@ export const messages = {
   "error.provider.acpSignInLost": "{provider} 的登录已失效，OpenBot 已结束其进程。请重新发送消息。",
   "error.provider.acpRefusedUntilRestart": "{provider} 拒绝了一条消息，OpenBot 已结束其进程。请重新发送消息。",
   "error.provider.acpServerLost": "{provider} 的连接已断开。请重新发送消息。",
+  "error.provider.accountCheckFailed": "无法验证 {provider}。将保留现有连接。",
   "error.provider.acpServerLostEnded": "{provider} 的连接已断开，OpenBot 已结束其进程。",
   "error.provider.acpModelLimited": "{provider} 目前无法运行此模型。请稍后再试，或选择其他模型。",
   "error.provider.acpProviderFailed": "{provider} 自身出现错误，回复已停止。请重新发送消息，或选择其他模型。",
@@ -102,6 +103,8 @@ export const messages = {
   "error.provider.runtimeFilesInUse": "无法安装运行环境，因为另一个程序正打开着它的文件。请关闭该程序后重试。",
   "error.provider.runtimeInstallFailed":
     "下载已完成，但 OpenBot 无法安装这些文件。杀毒软件或其他程序可能阻止了它们。请重试。",
+  "error.provider.runtimeStartTimedOut":
+    "下载已完成，但程序未能及时启动。电脑可能正忙。请重试。如果再次出现此问题，请重启运行 OpenBot 的电脑。",
   "error.provider.runtimeFilesNotInstalled":
     "下载已完成，但 OpenBot 无法在这台电脑上安装这些文件。请重试。如果错误仍然出现，请向 OpenBot 报告问题。",
   "error.provider.runtimeSetupFailed": "OpenBot 无法完成设置。请重试。",
@@ -224,6 +227,7 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot 无法启用托管 CLI。",
   "error.provider.noMainlandChinaSignIn": "{provider} 没有中国大陆的登录方式。",
   "error.provider.cliNewVersionNotStarted": "新版本未能启动。",
+  "error.provider.cliVersionNotStarted": "版本 {version} 无法在这台电脑上启动。OpenBot 会继续使用可正常运行的版本。",
   "error.provider.cliBusyReconnect": "{provider} CLI 正在处理一轮。请等它完成，然后重新连接。",
   "error.provider.signOutBusyAgents":
     "以下智能体仍在使用 {provider}：{agents}。请停止它们的工作或等待其完成，然后断开连接。智能体无法断开它正在使用的服务商。",
@@ -802,7 +806,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code 返回了意外的模型服务商。",
   "error.provider.museNoActiveTurn": "Muse Code 没有可引导的当前轮次。",
   "error.provider.museInvalidProtocol": "Muse Code 的协议响应无效。",
-  "error.provider.museNotStarted": "Muse Code 没有启动。",
   "error.provider.museNativeWindows": "Muse Code 在 Windows 上需要原生可执行文件。",
   "error.provider.museStartTimeout": "Muse Code 初始化等待超时。",
   "error.provider.museStartStopped": "Muse Code 在初始化期间停止了。",

@@ -1,14 +1,12 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
-import { getPlatformProxy } from "wrangler";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { localD1 } from "./local-d1";
+import { ticketKeys } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "remote-membership-race-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const HOUR = 60 * 60 * 1000;
 
 interface MembershipRow {
@@ -18,10 +16,7 @@ interface MembershipRow {
   removed_at: number | null;
 }
 
-const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  steps.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 async function outcome<A, E extends object>(operation: Effect.Effect<A, E>) {
   const result = await Effect.runPromise(Effect.result(operation));
@@ -58,39 +53,8 @@ function interleavedDatabase(database: D1Database) {
   };
 }
 
-const work = await mkdtemp(join(tmpdir(), "remote-membership-race-e2e-"));
-const state = join(work, "state");
-const config = join(work, "wrangler.jsonc");
-await writeFile(
-  config,
-  JSON.stringify({
-    name: "remote-membership-race-e2e",
-    compatibility_date: "2026-08-18",
-    compatibility_flags: ["nodejs_compat"],
-    d1_databases: [
-      {
-        binding: "DB",
-        database_name: "openbot-auth",
-        database_id: "remote-membership-race-e2e",
-        migrations_dir: MIGRATIONS,
-      },
-    ],
-  }),
-);
-await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth" });
-const proxy = await getPlatformProxy<{ DB: D1Database }>({
-  configPath: config,
-  persist: { path: join(state, "v3") },
-  envFiles: [],
-});
-const d1 = proxy.env.DB;
-
-const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-  "sign",
-  "verify",
-]);
-const publicJwk = await crypto.subtle.exportKey("jwk", publicKey);
-const privateJwk = await crypto.subtle.exportKey("jwk", privateKey);
+const local = await localD1("remote-membership-race-e2e");
+const d1 = local.database;
 
 let clock = Date.now();
 const tick = () => {
@@ -101,9 +65,7 @@ const interleave = interleavedDatabase(d1);
 const plane = new RemoteControlPlane(
   {
     DB: interleave.database,
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "ticket-1" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "ticket-1" }] }),
-    REMOTE_TICKET_KEY_ID: "ticket-1",
+    ...(await ticketKeys()),
   },
   {
     now: () => clock,
@@ -377,13 +339,7 @@ try {
   }
   check("the control plane made no network request", fetchCalls.length === 0, { fetchCalls });
 } finally {
-  await proxy.dispose();
-  await rm(work, { recursive: true, force: true });
+  await local.dispose();
 }
 
-await mkdir(OUT, { recursive: true });
-const report = { passed: steps.length > 0 && steps.every((step) => step.passed), steps };
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const step of steps) console.log(`${step.passed ? "PASS" : "FAIL"} ${step.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
-if (!report.passed) process.exitCode = 1;
+if (!(await reportChecks(OUT, checks))) process.exitCode = 1;

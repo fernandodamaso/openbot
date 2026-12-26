@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type ChannelMessage, isChannelChangeMarker } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { readJsonLines } from "./complete-lines";
+import { makePass } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { recordToolCall, type ToolLog } from "./provider-fakes/tool-calls";
+import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-channel-manage-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-channel-manage-"));
@@ -33,102 +37,21 @@ const PERSON = { id: "local", name: "Alex" };
 const LIMITED = { id: "member-limited", name: "Rui" };
 let limitedVisibleAgentId = "";
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
-const INPUTS = ${JSON.stringify(inputLog)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-const waiting = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const finish = (threadId, turnId) => {
-  const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-  write({ method: "item/completed", params: { threadId, turnId, item } });
-  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "turn/start": {
-      const turnId = "turn-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      appendFileSync(INPUTS, JSON.stringify({ text }) + "\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  callMark: CALL_MARK,
+  cases: `case "turn/start": {
+      const text = inputText(message);
+      require("node:fs").appendFileSync(${JSON.stringify(inputLog)}, JSON.stringify({ text }) + "\\n");
+      const turnId = startTurn(message);
       if (text.includes(${JSON.stringify(HOLD_MARK)})) return;
-      const calls = text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<ARGS([\\s\\S]*?)ARGS>>/g)] : [];
-      const match = calls.at(-1);
-      if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
-      const id = "tool-" + turnId;
-      waiting.set(id, { threadId: params.threadId, turnId });
-      const { __tool, ...args } = JSON.parse(match[1].replace(/\\\\"/g, '"'));
+      const call = markedCall(text);
+      if (!call) return setTimeout(() => finish(params.threadId, turnId), 20);
+      const { __tool, ...args } = call;
       if (args.taskId === "$CURRENT_TASK") args.taskId = (text.match(/"task":\\{[^}]*?"id":"([^"]+)"/) || [])[1];
-      return write({
-        id,
-        method: "item/tool/call",
-        params: {
-          threadId: params.threadId,
-          turnId,
-          callId: "call-" + turnId,
-          namespace: "openbot",
-          tool: "tool_call",
-          arguments: { name: "openbot." + __tool, arguments: args },
-        },
-      });
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
-        const turn = waiting.get(message.id);
-        waiting.delete(message.id);
-        log({ turnId: turn.turnId, result: message.result ?? null, error: message.error ?? null });
-        finish(turn.threadId, turn.turnId);
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+      return callTool(params.threadId, turnId, __tool, args);
+    }`,
 });
-`;
 
 interface ChannelToolArgs {
   agentId?: string;
@@ -150,12 +73,6 @@ interface ChannelToolArgs {
   limitPolicy?: "wait" | "skip";
 }
 
-interface ToolLog {
-  turnId: string;
-  result: { success: boolean; contentItems: { type: string; text: string }[] } | null;
-  error: unknown;
-}
-
 const report: {
   calls: { name: string; turnId: string; success: boolean | null; text: string }[];
   notes: string[];
@@ -164,59 +81,10 @@ const report: {
   error?: string;
 } = { calls: [], notes: [], checks: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
+const toolLogs = () => readJsonLines<ToolLog>(fakeLog);
+const turnInputs = () => readJsonLines<{ text: string }>(inputLog).map((entry) => entry.text);
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function jsonLines<T>(path: string): T[] {
-  let text = "";
-  try {
-    text = readFileSync(path, "utf8");
-  } catch {
-    return [];
-  }
-  return text
-    .split("\n")
-    .slice(0, -1)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
-const toolLogs = () => jsonLines<ToolLog>(fakeLog);
-const turnInputs = () => jsonLines<{ text: string }>(inputLog).map((entry) => entry.text);
-
-function pass(name: string, condition: boolean, detail?: string) {
-  report.checks.push({ name, passed: condition });
-  assert.ok(condition, detail ? `${name}: ${detail}` : name);
-}
+const pass = makePass(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
@@ -241,6 +109,9 @@ const notes = (channelId: string): ChannelMessage[] =>
     .store.messages(channelId)
     .filter((entry) => isChannelChangeMarker(entry.message));
 
+const callText = (tool: string, args: ChannelToolArgs) =>
+  `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>`;
+
 function settled(channelId: string) {
   return waitFor("the channel tasks to end", () =>
     channels()
@@ -249,22 +120,17 @@ function settled(channelId: string) {
   );
 }
 
-async function callTool(
-  name: string,
-  channelId: string,
-  recipientAgentId: string,
-  tool: string,
-  args: ChannelToolArgs,
-  person = PERSON,
-) {
-  const before = toolLogs().length;
-  await runCauseEffect(
+const tasksOf = (channelId: string) => channels().store.tasks(channelId);
+const taskState = (channelId: string, taskId: string) => tasksOf(channelId).find((task) => task.id === taskId)?.state;
+
+const send = (channelId: string, text: string, recipientAgentId: string, person = PERSON) =>
+  runCauseEffect(
     channels().command(
       {
         type: "send",
         operationId: randomUUID(),
         channelId,
-        text: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>`,
+        text,
         recipientAgentId,
         replyToMessageId: null,
         attachmentDraftIds: [],
@@ -272,42 +138,53 @@ async function callTool(
       person,
     ),
   );
+
+async function callTool(
+  name: string,
+  channelId: string,
+  recipientAgentId: string,
+  tool: string,
+  args: ChannelToolArgs,
+  person = PERSON,
+  ended: () => Promise<unknown> = () => settled(channelId),
+) {
+  const before = toolLogs().length;
+  await send(channelId, callText(tool, args), recipientAgentId, person);
   const entry = await waitFor(`${name} tool result`, () => toolLogs()[before]);
-  await settled(channelId);
-  const text = entry.result?.contentItems.map((item) => item.text).join("\n") ?? JSON.stringify(entry.error);
-  report.calls.push({ name, turnId: entry.turnId, success: entry.result?.success ?? null, text });
-  return { success: entry.result?.success === true, text };
+  await ended();
+  return recordToolCall(report.calls, name, entry);
 }
 
-const tasksOf = (channelId: string) => channels().store.tasks(channelId);
-const taskState = (channelId: string, taskId: string) => tasksOf(channelId).find((task) => task.id === taskId)?.state;
+const callLead = (name: string, channelId: string, leadId: string, tool: string, args: ChannelToolArgs) =>
+  callTool(name, channelId, leadId, tool, args, PERSON, () =>
+    waitFor(`the ${name} turn to end`, () =>
+      tasksOf(channelId).every(
+        (task) =>
+          task.ownerAgentId !== leadId || task.parentTaskId !== null || !["queued", "running"].includes(task.state),
+      ),
+    ),
+  );
 
-async function callLead(name: string, channelId: string, leadId: string, tool: string, args: ChannelToolArgs) {
+async function callFromRoutine(
+  name: string,
+  channelId: string,
+  routine: { name: string; time: string },
+  tool: string,
+  args: ChannelToolArgs,
+) {
+  const runner = agents.createChannelRoutine({
+    channelId,
+    name: routine.name,
+    instruction: callText(tool, args),
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: routine.time },
+  });
   const before = toolLogs().length;
-  await runCauseEffect(
-    channels().command(
-      {
-        type: "send",
-        operationId: randomUUID(),
-        channelId,
-        text: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>`,
-        recipientAgentId: leadId,
-        replyToMessageId: null,
-        attachmentDraftIds: [],
-      },
-      PERSON,
-    ),
-  );
-  const entry = await waitFor(`${name} tool result`, () => toolLogs()[before]);
-  await waitFor(`the ${name} turn to end`, () =>
-    tasksOf(channelId).every(
-      (task) =>
-        task.ownerAgentId !== leadId || task.parentTaskId !== null || !["queued", "running"].includes(task.state),
-    ),
-  );
-  const text = entry.result?.contentItems.map((item) => item.text).join("\n") ?? JSON.stringify(entry.error);
-  report.calls.push({ name, turnId: entry.turnId, success: entry.result?.success ?? null, text });
-  return { success: entry.result?.success === true, text };
+  await runCauseEffect(agents.testChannelRoutine({ channelId, routineId: runner.id }));
+  const entry = await waitFor(`the ${name} tool result`, () => toolLogs()[before]);
+  await settled(channelId);
+  return recordToolCall(report.calls, name, entry);
 }
 
 function lastNote(channelId: string): ChannelMessage | undefined {
@@ -326,11 +203,7 @@ try {
         initialMessage: "Hello.",
       }),
     );
-    await waitFor(`the first chat turn of ${name} to end`, () =>
-      agents
-        .listQueue(agent.id)
-        .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
-    );
+    await waitFor(`the first chat turn of ${name} to end`, () => isIdle(agents, agent.id));
     return agent;
   };
   const lead = await create("Lead");
@@ -567,32 +440,20 @@ try {
       PERSON,
     ),
   );
-  const runner = agents.createChannelRoutine({
-    channelId: soloId,
-    name: "Injected",
-    instruction: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: "channel_add_member", agentId: tester.id })}ARGS>>`,
-    active: false,
-    timezone: "UTC",
-    schedule: { kind: "daily", time: "09:00" },
-  });
-  const before = toolLogs().length;
-  await runCauseEffect(agents.testChannelRoutine({ channelId: soloId, routineId: runner.id }));
-  const fromRun = await waitFor("the routine run tool result", () => toolLogs()[before]);
-  await settled(soloId);
-  const fromRunText = fromRun.result?.contentItems.map((item) => item.text).join("\n") ?? JSON.stringify(fromRun.error);
-  report.calls.push({
-    name: "routine run",
-    turnId: fromRun.turnId,
-    success: fromRun.result?.success ?? null,
-    text: fromRunText,
-  });
+  const fromRun = await callFromRoutine(
+    "routine run",
+    soloId,
+    { name: "Injected", time: "09:00" },
+    "channel_add_member",
+    { agentId: tester.id },
+  );
   pass(
     "A routine run cannot change the channel, and the agent gets the reason as a tool result",
-    fromRun.result?.success === false &&
-      fromRunText.includes("Only a person's request") &&
+    report.calls.at(-1)?.success === false &&
+      fromRun.text.includes("Only a person's request") &&
       channelOf(soloId).members.length === 1 &&
       notes(soloId).length === 0,
-    fromRunText,
+    fromRun.text,
   );
 
   pass("Each change has one note", notes(channelId).length === 11);
@@ -616,22 +477,17 @@ try {
       PERSON,
     ),
   );
-  const send = (text: string, recipientAgentId: string) =>
-    runCauseEffect(
-      channels().command(
-        {
-          type: "send",
-          operationId: randomUUID(),
-          channelId: workId,
-          text,
-          recipientAgentId,
-          replyToMessageId: null,
-          attachmentDraftIds: [],
-        },
-        PERSON,
-      ),
-    );
-  await send("Plan the launch.", lead.id);
+  const cancelAsPerson = async (taskId: string) => {
+    for (const type of ["stop", "cancel"] as const)
+      await runCauseEffect(
+        channels().command(
+          { type, operationId: randomUUID(), channelId: workId, taskId, recipientAgentId: null },
+          PERSON,
+        ),
+      );
+    await settled(workId);
+  };
+  await send(workId, "Plan the launch.", lead.id);
   await settled(workId);
   const plan = channels()
     .store.messages(workId)
@@ -691,12 +547,8 @@ try {
       taskState(workId, s1.id) === "cancelled",
     fromRoot.text,
   );
-  await waitFor("the turn of Writer to stop", () =>
-    agents
-      .listQueue(writer.id)
-      .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
-  );
-  await send(`Test the build. ${HOLD_MARK}`, tester.id);
+  await waitFor("the turn of Writer to stop", () => isIdle(agents, writer.id));
+  await send(workId, `Test the build. ${HOLD_MARK}`, tester.id);
   const runX = await waitFor("the run of Tester to start", () =>
     tasksOf(workId).find(
       (task) => task.ownerAgentId === tester.id && task.parentTaskId === null && task.state === "running",
@@ -735,14 +587,7 @@ try {
     JSON.stringify(cancelNotes),
   );
   report.notes.push(...cancelNotes);
-  for (const type of ["stop", "cancel"] as const)
-    await runCauseEffect(
-      channels().command(
-        { type, operationId: randomUUID(), channelId: workId, taskId: runX.id, recipientAgentId: null },
-        PERSON,
-      ),
-    );
-  await settled(workId);
+  await cancelAsPerson(runX.id);
   pass("A person cancels the other run with the channel controls", taskState(workId, runX.id) === "cancelled");
   const third = await callLead("assign a subtask that a person cancels", workId, lead.id, "channel_assign", {
     recipientAgentId: writer.id,
@@ -754,14 +599,7 @@ try {
   const s3 = await waitFor("the new subtask of Writer to run", () =>
     tasksOf(workId).find((task) => task.ownerAgentId === writer.id && task.state === "running"),
   );
-  for (const type of ["stop", "cancel"] as const)
-    await runCauseEffect(
-      channels().command(
-        { type, operationId: randomUUID(), channelId: workId, taskId: s3.id, recipientAgentId: null },
-        PERSON,
-      ),
-    );
-  await settled(workId);
+  await cancelAsPerson(s3.id);
   const inputsBefore = turnInputs().length;
   await callLead("read the channel after a cancel", workId, lead.id, "channel_history", {});
   const leadFacts = turnInputs()
@@ -787,20 +625,7 @@ try {
   const s4 = await waitFor("the subtask of Writer for the retried cancel to run", () =>
     tasksOf(workId).find((task) => task.ownerAgentId === writer.id && task.state === "running"),
   );
-  await runCauseEffect(
-    channels().command(
-      {
-        type: "send",
-        operationId: randomUUID(),
-        channelId: workId,
-        text: `Wait. ${HOLD_MARK}`,
-        recipientAgentId: lead.id,
-        replyToMessageId: null,
-        attachmentDraftIds: [],
-      },
-      PERSON,
-    ),
-  );
+  await send(workId, `Wait. ${HOLD_MARK}`, lead.id);
   const held = await waitFor("the held turn of the lead", () =>
     channels()
       .store.assignments(workId)
@@ -828,41 +653,21 @@ try {
       notes(workId).length === notesBeforeRetry + 1,
     JSON.stringify(retried),
   );
-  for (const type of ["stop", "cancel"] as const)
-    await runCauseEffect(
-      channels().command(
-        { type, operationId: randomUUID(), channelId: workId, taskId: held.taskId, recipientAgentId: null },
-        PERSON,
-      ),
-    );
-  await settled(workId);
+  await cancelAsPerson(held.taskId);
 
-  const canceller = agents.createChannelRoutine({
-    channelId: soloId,
-    name: "Cancel",
-    instruction: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: "channel_cancel", taskId: "$CURRENT_TASK" })}ARGS>>`,
-    active: false,
-    timezone: "UTC",
-    schedule: { kind: "daily", time: "10:00" },
-  });
-  const beforeCancel = toolLogs().length;
-  await runCauseEffect(agents.testChannelRoutine({ channelId: soloId, routineId: canceller.id }));
-  const cancelRun = await waitFor("the routine cancel result", () => toolLogs()[beforeCancel]);
-  await settled(soloId);
-  const cancelRunText =
-    cancelRun.result?.contentItems.map((item) => item.text).join("\n") ?? JSON.stringify(cancelRun.error);
-  report.calls.push({
-    name: "routine cancel",
-    turnId: cancelRun.turnId,
-    success: cancelRun.result?.success ?? null,
-    text: cancelRunText,
-  });
+  const cancelRun = await callFromRoutine(
+    "routine cancel",
+    soloId,
+    { name: "Cancel", time: "10:00" },
+    "channel_cancel",
+    { taskId: "$CURRENT_TASK" },
+  );
   pass(
     "A routine run cannot cancel a run, and the agent gets the reason as a tool result",
-    cancelRun.result?.success === false &&
-      cancelRunText.includes("Only a person's request in this channel can cancel a run") &&
+    report.calls.at(-1)?.success === false &&
+      cancelRun.text.includes("Only a person's request in this channel can cancel a run") &&
       notes(soloId).length === 0,
-    cancelRunText,
+    cancelRun.text,
   );
   report.passed = true;
 } catch (error) {

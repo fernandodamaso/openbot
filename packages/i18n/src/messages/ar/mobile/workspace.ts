@@ -40,6 +40,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "تعذّر حفظ ترتيب الخوادم",
   "mobile.workspace.alert.serverOrderBody": "تم الاحتفاظ بترتيبك السابق. حاول مرة أخرى.",
   "mobile.workspace.error.connectFailed": "فشل الاتصال بالخادم.",
-  "mobile.workspace.error.disconnectFailed": "لم يُقطع الاتصال بالخادم بشكل سليم.",
   "mobile.workspace.error.queueEditRejected": "لم يقبل المضيف هذا التعديل.",
 } as const satisfies PartialTranslation<typeof source>;

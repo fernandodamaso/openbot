@@ -865,7 +865,7 @@ function VideoViewerContent({
           sliderLabel={t("mobile.chat.video.volume")}
           buttonLabel={
             volumeOpen
-              ? playback.muted
+              ? shownLevel === 0
                 ? t("mobile.chat.video.unmute")
                 : t("mobile.chat.video.mute")
               : t("mobile.chat.video.volume")

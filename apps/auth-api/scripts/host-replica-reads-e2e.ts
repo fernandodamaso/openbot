@@ -1,17 +1,18 @@
-import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { ACCOUNT_BOOKMARK_HEADER } from "@openbot/contracts/account-bookmark";
 import { Effect, Exit } from "effect";
 import { BillingService } from "../src/server/billing-service";
 import { withD1RequestSession } from "../src/server/d1-request-session";
 import { HostedServerService } from "../src/server/hosted-server-service";
 import { RemoteControlPlane, type RemoteResumeClaims } from "../src/server/remote-control-plane";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys, tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const OUT_ARGUMENT = process.argv.find((argument) => argument.startsWith("--out="));
 const REPORT = OUT_ARGUMENT
   ? resolve(OUT_ARGUMENT.slice("--out=".length))
@@ -27,31 +28,9 @@ const POOL_TOKEN_200 = "pool-token-200-".padEnd(48, "b");
 const POOL_TOKEN_WRONG = "pool-token-200-".padEnd(48, "c");
 const CLIENT_BOOKMARK = "00000001-00000002-00004f9a";
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
-const ticketKeyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-const privateJwk = JSON.stringify({ ...(await crypto.subtle.exportKey("jwk", ticketKeyPair.privateKey)), kid: "t1" });
-const ticketKeys = {
-  REMOTE_TICKET_PRIVATE_JWK: privateJwk,
-  REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-    keys: [{ ...(await crypto.subtle.exportKey("jwk", ticketKeyPair.publicKey)), kid: "t1" }],
-  }),
-  REMOTE_TICKET_KEY_ID: "t1",
-};
-
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
-async function migratedDatabase() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readFile(join(MIGRATIONS, name), "utf8"));
-  return database;
-}
+const ticket = await ticketKeys("t1");
 
 type Target = "primary" | "replica";
 const counts = new Map<string, Record<Target, number>>();
@@ -95,8 +74,8 @@ function staleReplicaD1(primary: DatabaseSync, replica: DatabaseSync): D1Databas
   };
 }
 
-const primary = await migratedDatabase();
-const replica = await migratedDatabase();
+const primary = migratedDatabase();
+const replica = migratedDatabase();
 const pending: { sql: string; values: SQLInputValue[] }[] = [];
 const clock = { now: START };
 
@@ -191,7 +170,7 @@ function hostClaims(hostId: string): RemoteResumeClaims {
 }
 
 const database = staleReplicaD1(primary, replica);
-const plane = new RemoteControlPlane({ DB: database, ...ticketKeys }, { now: () => clock.now });
+const plane = new RemoteControlPlane({ DB: database, ...ticket }, { now: () => clock.now });
 const billing = new BillingService({
   database,
   billing: database,
@@ -207,7 +186,7 @@ const hosted = new HostedServerService(
     BOAT_API_KEY: "boat-key",
     BOAT_WEBHOOK_SECRET: "webhook-secret",
     HOSTED_SERVER_TEMPLATE: "tpl_1",
-    REMOTE_TICKET_PRIVATE_JWK: privateJwk,
+    REMOTE_TICKET_PRIVATE_JWK: ticket.REMOTE_TICKET_PRIVATE_JWK,
   },
   {
     fetch: async () => Response.json({}, { status: 404 }),
@@ -548,6 +527,5 @@ const report = {
 await writeFile(REPORT, `${JSON.stringify(report, null, 2)}\n`);
 for (const [type, entry] of Object.entries(queriesPer100))
   console.log(`${type}: primary ${entry.primary}, replica ${entry.replica}`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
 console.log(`Report: ${REPORT}`);
 if (!report.passed) process.exitCode = 1;

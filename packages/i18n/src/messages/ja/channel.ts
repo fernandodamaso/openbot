@@ -50,7 +50,7 @@ export const messages = {
   "channel.conversation.askSomeoneElse": "他のメンバーに頼む",
   "channel.conversation.waitWork": "待機中 - 今の作業が終わると {name} が開始します",
   "channel.conversation.waitStart": "待機中 - {name} はまだ開始していません",
-  "channel.conversation.waitRestart": "待機中 - 再起動すると {name} が開始します",
+  "channel.conversation.waitRestart": "待機中 - {name} は実行中のタスクが終わると再起動します",
   "channel.conversation.waitServerBusy":
     "待機中 - このコンピューターで別のスレッドを実行できるようになると {name} が開始します",
   "channel.conversation.waitOneTurn": "待機中 - {name} のプロバイダーは一度に1ターンずつ実行します",
@@ -63,7 +63,7 @@ export const messages = {
   "channel.conversation.waitReasonBrowser": "{holder} がブラウザーを先に使っています",
   "channel.conversation.waitReasonWork": "今の作業が終わると開始します",
   "channel.conversation.waitReasonStart": "まだ開始していません",
-  "channel.conversation.waitReasonRestart": "再起動すると開始します",
+  "channel.conversation.waitReasonRestart": "実行中のタスクが終わると再起動します",
   "channel.conversation.waitReasonServerBusy": "別のスレッドを実行できるようになると開始します",
   "channel.conversation.waitReasonOneTurn": "プロバイダーは一度に1ターンずつ実行します",
   "channel.conversation.waitReasonLimit": "使用上限に達しています",

@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { x25519 } from "@noble/curves/ed25519.js";
 import { createOpenBotLogger } from "@openbot/logging";
 import {
   type AuthenticationCreds,
@@ -27,17 +28,16 @@ import {
 import { makeOpenBotSignalRepository } from "@openbot/whatsapp/signal-repository";
 import { Schema } from "effect";
 import { addressToString, jidToAddress } from "../packages/whatsapp/src/signal/address";
-import { publicKeyOf, sharedKey, sign, verify, withKeyType } from "../packages/whatsapp/src/signal/curve";
+import { sharedKey, sign, verify, withKeyType } from "../packages/whatsapp/src/signal/curve";
 import {
   createDistributionMessage,
-  createOwnSenderKey,
   decryptGroupMessage,
   encryptGroupMessage,
   processDistributionMessage,
 } from "../packages/whatsapp/src/signal/group-cipher";
 import { chainStep, senderMessageKeys } from "../packages/whatsapp/src/signal/kdf";
 import { decodePreKeySignalMessage } from "../packages/whatsapp/src/signal/messages";
-import { serializeSenderKeyRecord } from "../packages/whatsapp/src/signal/sender-key-record";
+import { type SenderKeyRecord, serializeSenderKeyRecord } from "../packages/whatsapp/src/signal/sender-key-record";
 import {
   InvalidSignedPreKeyError,
   initiateSession,
@@ -122,7 +122,7 @@ function keyQueue(privateKeys: string[]): { source: KeyPairSource; used: () => n
       if (privateKey === undefined) throw new Error("Key queue is empty");
       next += 1;
       const key = fromHex(privateKey);
-      return { private: key, public: publicKeyOf(key) };
+      return { private: key, public: x25519.getPublicKey(key) };
     },
     used: () => next,
   };
@@ -131,15 +131,15 @@ function keyQueue(privateKeys: string[]): { source: KeyPairSource; used: () => n
 async function checkPrimitiveVectors(): Promise<void> {
   for (const [index, sample] of x25519Vectors.samples.entries()) {
     await check(`x25519/${index}: ${sample.description}`, () => {
-      assert.equal(toHex(publicKeyOf(fromHex(sample.privateA))), sample.publicA);
-      assert.equal(toHex(publicKeyOf(fromHex(sample.privateB))), sample.publicB);
+      assert.equal(toHex(x25519.getPublicKey(fromHex(sample.privateA))), sample.publicA);
+      assert.equal(toHex(x25519.getPublicKey(fromHex(sample.privateB))), sample.publicB);
       assert.equal(toHex(sharedKey(fromHex(sample.privateA), fromHex(sample.publicB))), sample.shared);
       assert.equal(toHex(sharedKey(fromHex(sample.privateB), withKeyType(fromHex(sample.publicA)))), sample.shared);
     });
   }
   for (const [index, sample] of signatureVectors.valid.entries()) {
     await check(`signatures/valid/${index}: ${sample.description.slice(0, 60)}`, () => {
-      assert.equal(toHex(withKeyType(publicKeyOf(fromHex(sample.privateKey)))), sample.publicKey);
+      assert.equal(toHex(withKeyType(x25519.getPublicKey(fromHex(sample.privateKey)))), sample.publicKey);
       assert.equal(verify(fromHex(sample.publicKey), fromHex(sample.message), fromHex(sample.signature)), true);
       const own = sign(fromHex(sample.privateKey), fromHex(sample.message));
       assert.equal(verify(fromHex(sample.publicKey), fromHex(sample.message), own), true);
@@ -211,7 +211,7 @@ function vectorBundle(bundle: SessionVector["bundleSeenByAlice"]): PreKeyBundle 
 
 function vectorKeyPair(privateKey: string): { public: Uint8Array; private: Uint8Array } {
   const key = fromHex(privateKey);
-  return { public: publicKeyOf(key), private: key };
+  return { public: x25519.getPublicKey(key), private: key };
 }
 
 function vectorResponder(
@@ -319,7 +319,6 @@ async function checkSessionVectors(): Promise<void> {
     };
     const responder = vectorResponder({
       ...limit.bob,
-      signedPreKey: limit.bob.signedPreKey,
       oneTimePreKey: null,
     });
     const record: SessionRecord = { states: [] };
@@ -342,13 +341,21 @@ async function checkSessionVectors(): Promise<void> {
 
 async function checkSenderKeyVectors(): Promise<void> {
   const v = senderKeyVectors;
-  const own = () =>
-    createOwnSenderKey({
-      keyId: v.inputs.keyId,
-      iteration: v.inputs.iteration,
-      chainKey: fromHex(v.inputs.chainKey),
-      signingKeyPair: vectorKeyPair(v.inputs.signingKeyPrivate),
-    });
+  const own = (): SenderKeyRecord => {
+    const signingKeyPair = vectorKeyPair(v.inputs.signingKeyPrivate);
+    return {
+      states: [
+        {
+          keyId: v.inputs.keyId,
+          iteration: v.inputs.iteration,
+          chainKey: fromHex(v.inputs.chainKey),
+          signingPublicKey: withKeyType(signingKeyPair.public),
+          signingPrivateKey: signingKeyPair.private,
+          skipped: new Map(),
+        },
+      ],
+    };
+  };
 
   await check("sender-keys/derived keys of iteration 0", () => {
     const { seed, next } = chainStep(fromHex(v.inputs.chainKey));
@@ -560,7 +567,7 @@ async function checkRepositoryParties(): Promise<void> {
     await receive(alice, bob, b2, "b2");
     const a4 = await send(alice, bob, "a4");
     await receive(bob, alice, a4, "a4");
-    await receive(bob, alice, a2, "a2"); // from the old chain
+    await receive(bob, alice, a2, "a2");
     await receive(alice, bob, b1, "b1");
     await rejects(() => receive(alice, bob, b1, "b1"), MISSING_KEYS_ERROR_TEXT);
     await exchange(alice, bob, "still works after a duplicate");
@@ -771,6 +778,29 @@ async function checkOracleDifferential(): Promise<"ran" | "skipped"> {
 
     const oracleJid = "100000000000010:4@lid";
     const oracleAddress = addressToString(jidToAddress(oracleJid));
+    const oracleSession = (us: Party, ourAddress: string, state: string) => {
+      const oracleDecrypt = (message: { type: string; ciphertext: Uint8Array }, text: string) => {
+        const out = oracle(
+          message.type === "pkmsg" ? "decrypt-pkmsg" : "decrypt-msg",
+          { address: ourAddress, ciphertext: toHex(message.ciphertext) },
+          state,
+        );
+        assert.equal(need(out.plaintext, "plaintext"), toHex(utf8(text)));
+      };
+      const oracleEncrypt = (text: string) => {
+        const out = oracle("encrypt-msg", { address: ourAddress, plaintext: toHex(utf8(text)) }, state);
+        return { type: need(out.type, "type"), ciphertext: fromHex(need(out.ciphertext, "ciphertext")) };
+      };
+      const ourDecrypt = async (message: { type: "pkmsg" | "msg"; ciphertext: Uint8Array }, text: string) => {
+        const plaintext = await us.repo.decryptMessage({
+          jid: oracleJid,
+          type: message.type,
+          ciphertext: message.ciphertext,
+        });
+        assert.equal(new TextDecoder().decode(plaintext), text);
+      };
+      return { oracleDecrypt, oracleEncrypt, ourDecrypt };
+    };
 
     await check("oracle/pairwise: OpenBot initiates", async () => {
       const state = join(dir, "peer-a.json");
@@ -795,10 +825,10 @@ async function checkOracleDifferential(): Promise<"ran" | "skipped"> {
           identityKey: fromHex(need(bundle.identityKey, "identityKey")),
           signedPreKey: {
             keyId: 1,
-            publicKey: fromHex(need(signedPreKey.publicKey, "publicKey")),
-            signature: fromHex(need(signedPreKey.signature, "signature")),
+            publicKey: fromHex(signedPreKey.publicKey),
+            signature: fromHex(signedPreKey.signature),
           },
-          preKey: { keyId: 42, publicKey: fromHex(need(preKey.publicKey, "publicKey")) },
+          preKey: { keyId: 42, publicKey: fromHex(preKey.publicKey) },
         },
       });
       const toOracle = async (texts: string[]) => {
@@ -806,26 +836,7 @@ async function checkOracleDifferential(): Promise<"ran" | "skipped"> {
         for (const text of texts) sent.push(await us.repo.encryptMessage({ jid: oracleJid, data: utf8(text) }));
         return sent;
       };
-      const oracleDecrypt = (message: { type: string; ciphertext: Uint8Array }, text: string) => {
-        const out = oracle(
-          message.type === "pkmsg" ? "decrypt-pkmsg" : "decrypt-msg",
-          { address: ourAddress, ciphertext: toHex(message.ciphertext) },
-          state,
-        );
-        assert.equal(need(out.plaintext, "plaintext"), toHex(utf8(text)));
-      };
-      const oracleEncrypt = (text: string) => {
-        const out = oracle("encrypt-msg", { address: ourAddress, plaintext: toHex(utf8(text)) }, state);
-        return { type: need(out.type, "type"), ciphertext: fromHex(need(out.ciphertext, "ciphertext")) };
-      };
-      const ourDecrypt = async (message: { type: "pkmsg" | "msg"; ciphertext: Uint8Array }, text: string) => {
-        const plaintext = await us.repo.decryptMessage({
-          jid: oracleJid,
-          type: message.type,
-          ciphertext: message.ciphertext,
-        });
-        assert.equal(new TextDecoder().decode(plaintext), text);
-      };
+      const { oracleDecrypt, oracleEncrypt, ourDecrypt } = oracleSession(us, ourAddress, state);
 
       const [p0, p1, p2] = await toOracle(["p0", "p1", "p2"]);
       assert.ok(p0 && p1 && p2);
@@ -873,22 +884,7 @@ async function checkOracleDifferential(): Promise<"ran" | "skipped"> {
         },
         state,
       );
-      const oracleEncrypt = (text: string) => {
-        const out = oracle("encrypt-msg", { address: ourAddress, plaintext: toHex(utf8(text)) }, state);
-        return { type: need(out.type, "type"), ciphertext: fromHex(need(out.ciphertext, "ciphertext")) };
-      };
-      const ourDecrypt = async (message: { type: "pkmsg" | "msg"; ciphertext: Uint8Array }, text: string) => {
-        const plaintext = await us.repo.decryptMessage({
-          jid: oracleJid,
-          type: message.type,
-          ciphertext: message.ciphertext,
-        });
-        assert.equal(new TextDecoder().decode(plaintext), text);
-      };
-      const oracleDecrypt = (message: { type: string; ciphertext: Uint8Array }, text: string) => {
-        const out = oracle("decrypt-msg", { address: ourAddress, ciphertext: toHex(message.ciphertext) }, state);
-        assert.equal(need(out.plaintext, "plaintext"), toHex(utf8(text)));
-      };
+      const { oracleDecrypt, oracleEncrypt, ourDecrypt } = oracleSession(us, ourAddress, state);
       const o0 = oracleEncrypt("o0");
       const o1 = oracleEncrypt("o1");
       assert.equal(o0.type, "pkmsg");
@@ -902,7 +898,9 @@ async function checkOracleDifferential(): Promise<"ran" | "skipped"> {
         const theirs = oracleEncrypt(`theirs ${round}`);
         assert.equal(theirs.type, "msg");
         await ourDecrypt(theirs, `theirs ${round}`);
-        oracleDecrypt(await us.repo.encryptMessage({ jid: oracleJid, data: utf8(`ours ${round}`) }), `ours ${round}`);
+        const ours = await us.repo.encryptMessage({ jid: oracleJid, data: utf8(`ours ${round}`) });
+        assert.equal(ours.type, "msg");
+        oracleDecrypt(ours, `ours ${round}`);
       }
     });
 

@@ -36,7 +36,7 @@ const LOGO_EYE = "#040007";
 const AVATAR = { x: 24, y: (HEIGHT - 540) / 2, size: 540 };
 const BRAND = { x: 590, y: 96, logo: 48, gap: 14, font: 32 };
 const COPY = { x: 590, width: 560, gap: 14 };
-const NAME_SIZES = [92, 80, 68];
+const NAME_SIZES = [92, 80, 68, 56, 48];
 const NAME_MAX_LINES = 2;
 const ROLE = { size: 40, maxLines: 2 };
 const SOURCE = { size: 30, marginTop: 10 };
@@ -184,17 +184,20 @@ function drawCopy(context: CanvasRenderingContext2D, job: MarketplaceCardJob): v
     setFont(context, 700, size, -0.035);
     const lines = balancedLines(context, job.name, COPY.width, shieldSpace(size));
     name = { lines, size, weight: 700, tracking: -0.035, lineHeight: size, color: PRIMARY };
-    if (lines.length <= NAME_MAX_LINES) break;
+    if (linesFit(context, lines, NAME_MAX_LINES, COPY.width, shieldSpace(size))) break;
   }
   if (!name) return;
-  if (name.lines.length > NAME_MAX_LINES) {
-    setFont(context, 700, name.size, -0.035);
-    name.lines = clampLines(context, name.lines, NAME_MAX_LINES, COPY.width - shieldSpace(name.size));
-  }
+  setFont(context, 700, name.size, -0.035);
+  name.lines = clampLines(context, name.lines, NAME_MAX_LINES, COPY.width, shieldSpace(name.size));
 
   setFont(context, 500, ROLE.size, -0.02);
   const role: TextBlock = {
-    lines: clampLines(context, wrapLines(context, oneLine(job.role), COPY.width), ROLE.maxLines, COPY.width),
+    lines: clampLines(
+      context,
+      wrapLines(context, breakLongWords(context, job.role, COPY.width), COPY.width),
+      ROLE.maxLines,
+      COPY.width,
+    ),
     size: ROLE.size,
     weight: 500,
     tracking: -0.02,
@@ -286,6 +289,25 @@ function oneLine(text: string): string {
   return text.replace(/\s+/gu, " ").trim();
 }
 
+function breakLongWords(context: CanvasRenderingContext2D, text: string, width: number): string {
+  return oneLine(text)
+    .split(" ")
+    .flatMap((word) => {
+      if (context.measureText(word).width <= width) return [word];
+      const parts: string[] = [];
+      let part = "";
+      for (const { segment } of new Intl.Segmenter().segment(word)) {
+        if (part && context.measureText(part + segment).width > width) {
+          parts.push(part);
+          part = "";
+        }
+        part += segment;
+      }
+      return [...parts, part];
+    })
+    .join(" ");
+}
+
 function wrapLines(context: CanvasRenderingContext2D, text: string, width: number, lastLineReserve = 0): string[] {
   const lines: string[] = [];
   let line = "";
@@ -328,19 +350,44 @@ function balancedLines(context: CanvasRenderingContext2D, text: string, width: n
   return best;
 }
 
-function clampLines(context: CanvasRenderingContext2D, lines: string[], max: number, width: number): string[] {
-  if (lines.length <= max && lines.every((line) => context.measureText(line).width <= width)) return lines;
+function linesFit(
+  context: CanvasRenderingContext2D,
+  lines: string[],
+  max: number,
+  width: number,
+  lastLineReserve: number,
+): boolean {
+  return (
+    lines.length <= max &&
+    lines.every(
+      (line, index) => context.measureText(line).width <= width - (index === lines.length - 1 ? lastLineReserve : 0),
+    )
+  );
+}
+
+function clampLines(
+  context: CanvasRenderingContext2D,
+  lines: string[],
+  max: number,
+  width: number,
+  lastLineReserve = 0,
+): string[] {
+  if (linesFit(context, lines, max, width, lastLineReserve)) return lines;
   const kept = lines.slice(0, max);
-  const rest = lines.slice(max - 1).join(" ");
-  kept[kept.length - 1] = ellipsize(context, rest, width);
-  return kept.map((line) => (context.measureText(line).width > width ? ellipsize(context, line, width) : line));
+  const last = lines.slice(kept.length - 1).join(" ");
+  const lastWidth = width - lastLineReserve;
+  return kept.map((line, index) => {
+    if (index < kept.length - 1)
+      return context.measureText(line).width > width ? ellipsize(context, line, width) : line;
+    return context.measureText(last).width > lastWidth ? ellipsize(context, last, lastWidth) : last;
+  });
 }
 
 function ellipsize(context: CanvasRenderingContext2D, text: string, width: number): string {
   let value = text;
   while (value && context.measureText(`${value}…`).width > width) {
     const space = value.lastIndexOf(" ");
-    value = space > 0 ? value.slice(0, space) : value.slice(0, -1);
+    value = space > 0 ? value.slice(0, space) : Array.from(value).slice(0, -1).join("");
   }
   return `${value.replace(/[\s,.;:]+$/u, "")}…`;
 }

@@ -1,4 +1,5 @@
-import { X_AGENT_LISTING_ID, X_EXTENSION_URL } from "@openbot/contracts/browser-extension-x";
+import { CHROME_EXTENSION_URL } from "@openbot/contracts/browser-extension";
+import { X_AGENT_LISTING_ID } from "@openbot/contracts/browser-extension-x";
 import type {
   AddedAgent,
   ClientAgentSummary,
@@ -281,13 +282,14 @@ export function createMarketplaceController(
   }
 
   const [added, setAdded] = createStore<Record<string, AddedRecord>>({});
+  const addedKey = (listingId: string) => [props.hostServerId ?? "", props.agentServerId ?? "", listingId].join("\n");
   function installation(listing: MarketplaceAgentSummary) {
     const copies = agents().filter((agent) => agent.marketplaceSource?.listingId === listing.id);
     return copies.find((agent) => (agent.marketplaceSource?.version ?? 0) < listing.version) ?? copies[0];
   }
   const canUpdate = () => !props.hostServerId || props.agentUpdateServerId === props.hostServerId;
   function agentState(listing: MarketplaceAgentSummary): AgentListingState {
-    if (added[listing.id]) return "added";
+    if (added[addedKey(listing.id)]) return "added";
     const copy = installation(listing);
     if (!copy) return "add";
     return canUpdate() && (copy.marketplaceSource?.version ?? 0) < listing.version ? "update" : "added";
@@ -323,6 +325,7 @@ export function createMarketplaceController(
     if (copy && "versionId" in listing && copy.marketplaceSource?.versionId === listing.versionId) return true;
     const key = `agent:${listing.id}`;
     if (busy[key]) return false;
+    const recordKey = addedKey(listing.id);
     const serverId = copy ? (props.hostServerId ? props.agentUpdateServerId : undefined) : props.agentServerId;
     const analytics = desktopAnalytics.scope();
     mark(key, true);
@@ -366,14 +369,14 @@ export function createMarketplaceController(
     mark(key, false);
     if (!agent) return false;
     setAdded((draft) => {
-      draft[listing.id] = { agent, serverId };
+      draft[recordKey] = { agent, serverId };
     });
     setNotice(t(copy ? "marketplace.notice.agentUpdated" : "marketplace.notice.agentAdded", { name: agent.name }));
     return true;
   }
 
   function openChat(listingId: string) {
-    const record = added[listingId];
+    const record = added[addedKey(listingId)];
     const copy = agents().find((agent) => agent.marketplaceSource?.listingId === listingId);
     const target: AddedRecord | undefined =
       record ?? (copy ? { agent: { id: copy.id, name: copy.name }, serverId: props.hostServerId } : undefined);
@@ -749,10 +752,7 @@ export function createMarketplaceController(
       queueMicrotask(() => toast.dismiss(toastId));
       return true;
     };
-    async function removeFrom(
-      entries: readonly { agentId: string; modified: boolean }[],
-      afterEach: (agentId: string, removed: boolean) => void,
-    ) {
+    async function removeFrom(entries: readonly { agentId: string; modified: boolean; removal?: HeldRemoval }[]) {
       const failed: string[] = [];
       const reasons = new Set<string>();
       let lastCause: unknown;
@@ -787,7 +787,7 @@ export function createMarketplaceController(
           });
         }
         heldChangeSettled({ host, agentId: entry.agentId, skillId: skill.id, removed });
-        afterEach(entry.agentId, removed);
+        if (entry.removal) releaseRemoval(entry.removal);
       }
       if (counted) countSettling(skill.id, -1);
       if (failed.length > 0) reportSkillFailure(skillFailure(skill.name, failed, reasons, entries.length), lastCause);
@@ -795,19 +795,12 @@ export function createMarketplaceController(
     }
     async function commit() {
       if (!end()) return;
-      const waiting = held.filter((entry) => removalWaits(entry.removal));
-      await removeFrom(waiting, (agentId) => {
-        const entry = waiting.find((item) => item.agentId === agentId);
-        if (entry) releaseRemoval(entry.removal);
-      });
+      await removeFrom(held.filter((entry) => removalWaits(entry.removal)));
     }
     async function undo() {
       if (!end()) return;
       for (const entry of held) releaseRemoval(entry.removal);
-      const done = await removeFrom(
-        added.map((agentId) => ({ agentId, modified: false })),
-        () => undefined,
-      );
+      const done = await removeFrom(added.map((agentId) => ({ agentId, modified: false })));
       if (done && alive) setNotice(currentText().t("skill.marketplace.undone", { name: skill.name }));
     }
     const text = currentText();
@@ -1045,7 +1038,7 @@ export function createMarketplaceController(
               category: "productivity",
               status: xAgent() ? "connected" : "idle",
               agent: xAgent(),
-              extensionUrl: X_EXTENSION_URL,
+              extensionUrl: CHROME_EXTENSION_URL,
             } satisfies MarketplaceApp,
           ]
         : []),

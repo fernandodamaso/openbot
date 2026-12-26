@@ -213,10 +213,6 @@ function RailPreview(props: {
     if (!props.email) return undefined;
     return () => setCurrent("email");
   }
-  function crmConnectorsAction(): (() => void) | undefined {
-    if (!props.crm) return undefined;
-    return () => setCurrent("crm");
-  }
   const wallet = createMemo(
     () =>
       props.creditWallet ??
@@ -260,7 +256,7 @@ function RailPreview(props: {
           onSchedule={() => setCurrent("schedule")}
           onUsage={() => setCurrent("usage")}
           onCrm={crmAction()}
-          onCrmConnectors={crmConnectorsAction()}
+          onCrmConnectors={crmAction()}
           onEmail={emailAction()}
           emailNotice={props.emailNotice}
           onCredits={creditsAction()}

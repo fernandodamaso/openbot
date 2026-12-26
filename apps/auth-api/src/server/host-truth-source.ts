@@ -13,7 +13,7 @@ import type {
 import { hostTruthSource } from "./host-truth-outbox";
 import { CheckingLiveCredential, LIVE_CREDENTIAL_READ_LIMIT, noteLiveCheck } from "./live-credential";
 import { type ObjectFailure, objectFailure } from "./object-failure";
-import { locationTruthAnswerCache, type TruthAnswerCache } from "./truth-answer-cache";
+import { locationTruthAnswerCache } from "./truth-answer-cache";
 
 const HOST_TRUTH_ANSWER_MAX_AGE_MS = 60_000;
 export const HOST_TRUTH_UNAVAILABLE_RETRY_S = 5;
@@ -88,7 +88,6 @@ interface HostTruthSourceSessions {
 export interface HostTruthSourceOptions {
   readonly repair: (hostId: string, now: number) => Effect.Effect<void>;
   readonly schedule: ((work: Effect.Effect<void>) => void) | null;
-  readonly cache?: TruthAnswerCache;
   readonly sessions?: HostTruthSourceSessions | undefined;
 }
 
@@ -189,7 +188,6 @@ export function hostTruthSourceStore(
 ): HostTruthSourceStore | null {
   const namespace = bindings.HOST_STATE;
   if (!namespace || !hostTruthSourceOn(bindings)) return null;
-  const cache = options.cache ?? sharedCache;
   const stub = (hostId: string) => namespace.get(namespace.idFromName(hostId));
   const later = (work: Effect.Effect<void>): Effect.Effect<void> => {
     if (!options.schedule) return work;
@@ -197,7 +195,7 @@ export function hostTruthSourceStore(
     return Effect.void;
   };
   const keep = (key: string, value: unknown, now: number): Effect.Effect<void> =>
-    later(cache.put(key, JSON.stringify(value), now));
+    later(sharedCache.put(key, JSON.stringify(value), now));
 
   const ask = Effect.fn("HostTruthSource.ask")(function* <A extends { readonly state: string }>(
     hostId: string,
@@ -230,7 +228,7 @@ export function hostTruthSourceStore(
       return { state };
     }
     const live = yield* CheckingLiveCredential;
-    const cached = yield* cache.get(key, live ? Date.now() : now, HOST_TRUTH_ANSWER_MAX_AGE_MS);
+    const cached = yield* sharedCache.get(key, live ? Date.now() : now, HOST_TRUTH_ANSWER_MAX_AGE_MS);
     const found = cached === null ? null : Option.getOrNull(decodeHost(cached));
     if (found?.state === "valid") {
       yield* noteLiveCheck("recalled");
@@ -263,7 +261,7 @@ export function hostTruthSourceStore(
       yield* keep(key, answer, now);
       return answer;
     }
-    const cached = yield* cache.get(key, now, HOST_TRUTH_ANSWER_MAX_AGE_MS);
+    const cached = yield* sharedCache.get(key, now, HOST_TRUTH_ANSWER_MAX_AGE_MS);
     const found: SourceSession | null = cached === null ? null : Option.getOrNull(decodeSession(cached));
     if (found?.state === "valid" && found.session.expires_at <= now) return { state: "closed" };
     return found ?? UNAVAILABLE;

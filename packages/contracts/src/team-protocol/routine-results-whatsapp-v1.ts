@@ -28,16 +28,12 @@ const RESPONSES: ReadonlyMap<string, (value: unknown) => TeamProtocolV2Json> = n
   [ROUTINE_RESULTS_ROUTES.setDestination, answer],
 ]);
 
-function pathname(path: string): string {
-  return teamRoutePathname(path);
-}
-
 export function isRoutineResultsRoute(path: string): boolean {
-  return RESPONSES.has(pathname(path));
+  return RESPONSES.has(teamRoutePathname(path));
 }
 
 export function routineResultsWhatsAppResponse(path: string, value: unknown): TeamProtocolV2Json {
-  const decode = RESPONSES.get(pathname(path));
+  const decode = RESPONSES.get(teamRoutePathname(path));
   if (!decode) throw new Error("Invalid admin route.");
   return decode(value);
 }

@@ -1,7 +1,7 @@
+import { articleGradient, articleGradientCss, articleGradientUniforms } from "@openbot/brand/article-gradient";
 import { cx, prefersReducedMotion } from "@openbot/ui/utils";
 import type { ShaderMount } from "@paper-design/shaders";
 import { createMemo, createSignal, onSettled } from "solid-js";
-import { articleGradient, articleGradientCss, articleGradientUniforms } from "../../lib/article-gradient";
 import { articleArtPath, type ContentArtShape, type ContentCollection } from "../../lib/content-collection";
 
 interface ArticleGradientArt {

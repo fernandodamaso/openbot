@@ -7,6 +7,7 @@ import {
   channelHandoffRequest,
   channelHandoffSenderAgentId,
   channelHandoffSenderTaskId,
+  channelHandoffSenderTurnId,
   channelResultId,
   joinedChannelRequest,
 } from "./channel-service";
@@ -40,6 +41,7 @@ export class ChannelRequestReturns {
   readonly #handled = new Set<string>();
   readonly #noted = new Set<string>();
   readonly #requesters = new Map<string, ReadonlySet<string>>();
+  readonly #unsentReturns = new Map<string, ChannelMessage>();
   #restored = false;
 
   constructor(channels: ChannelService, mailbox: MailboxStore, hooks: ChannelRequestReturnHooks) {
@@ -61,17 +63,19 @@ export class ChannelRequestReturns {
   }
 
   awaitsResult(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean {
-    return this.#channels.store.ids().some((channelId) =>
-      this.#channels.store.tasksInStates(channelId, OPEN_STATES).some((task) => {
-        if (task.parentTaskId !== null) return false;
-        const request = this.#handoff(channelId, task)?.request ?? null;
-        return (
-          request !== null &&
-          channelHandoffSenderAgentId(request) === agentId &&
-          this.#returnTaskId(request) === taskId &&
-          (turnIds === null || turnIds.has(this.#channels.handoffTurnId(request.id) ?? ""))
-        );
-      }),
+    const asked = (request: ChannelMessage) =>
+      channelHandoffSenderAgentId(request) === agentId &&
+      this.#returnTaskId(request) === taskId &&
+      (turnIds === null || turnIds.has(channelHandoffSenderTurnId(request) ?? ""));
+    return (
+      [...this.#unsentReturns.values()].some(asked) ||
+      this.#channels.store.ids().some((channelId) =>
+        this.#channels.store.tasksInStates(channelId, OPEN_STATES).some((task) => {
+          if (task.parentTaskId !== null) return false;
+          const request = this.#handoff(channelId, task)?.request;
+          return request !== undefined && asked(request);
+        }),
+      )
     );
   }
 
@@ -124,9 +128,15 @@ export class ChannelRequestReturns {
     const pending = this.#pending(channelId);
     if (!pending.length) return;
     const channel = this.#channels.store.get(channelId);
+    const channelName = this.#channels.store.channelName(channelId);
     const recent = this.#channels.store.messages(channelId, Number.MAX_SAFE_INTEGER, RECENT_MESSAGES);
+    for (const { key, handoff } of pending) this.#unsentReturns.set(key, handoff.request);
     for (const item of pending)
-      yield* this.#send(item, channelId, this.#channels.store.channelName(channelId), channel.leadAgentId, recent).pipe(
+      yield* this.#send(item, channelId, channelName, channel.leadAgentId, recent).pipe(
+        Effect.ensuring(Effect.sync(() => this.#unsentReturns.delete(item.key))),
+        Effect.flatMap((deliveryIds) =>
+          deliveryIds.length ? this.#hooks.delivered(item.requesterId, deliveryIds) : Effect.void,
+        ),
         Effect.catchCause((cause) =>
           Cause.hasInterruptsOnly(cause)
             ? Effect.failCause(cause)
@@ -182,10 +192,11 @@ export class ChannelRequestReturns {
     recent: readonly ChannelMessage[],
   ) {
     const senderAgentId = task.ownerAgentId ?? leadAgentId;
-    if (!senderAgentId || !this.#hooks.agentExists(senderAgentId) || !this.#hooks.agentExists(requesterId)) return;
+    if (!senderAgentId || !this.#hooks.agentExists(senderAgentId) || !this.#hooks.agentExists(requesterId)) return [];
     const answer = task.state === "completed" ? this.#answer(channelId, task, handoff.latest, recent) : null;
     const sourcePaths = answer ? yield* this.#attachmentPaths(answer) : [];
     const taskId = this.#returnTaskId(handoff.request);
+    const requestTurnId = channelHandoffSenderTurnId(handoff.request);
     const receipt = yield* this.#mailbox.enqueue({
       sender: { kind: "agent", agentId: senderAgentId },
       recipientAgentIds: [requesterId],
@@ -193,13 +204,11 @@ export class ChannelRequestReturns {
       sourcePaths,
       replyToMessageId: handoff.request.id,
       ...(taskId ? { taskId } : {}),
+      ...(taskId && requestTurnId ? { requestTurnId } : {}),
       expectsReply: false,
       idempotencyKey: key,
     });
-    yield* this.#hooks.delivered(
-      requesterId,
-      receipt.deliveries.map((delivery) => delivery.id),
-    );
+    return receipt.deliveries.map((delivery) => delivery.id);
   });
 
   #answer(

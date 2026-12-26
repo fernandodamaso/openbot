@@ -13,7 +13,6 @@ function accountRefreshRetryDelayMs(failures: number): number {
 
 export function createRemoteAccountRefresh<E>(
   load: () => Effect.Effect<void, E>,
-  now = Date.now,
   intervalMs: () => number = () => REMOTE_ACCOUNT_CHECK_INTERVAL_MS,
 ) {
   let active = false;
@@ -39,14 +38,14 @@ export function createRemoteAccountRefresh<E>(
     if (!active || disposed || pending) return;
     timer = clientRuntime.setTimeout(
       () => void runTeamEffect(refresh()).catch(() => undefined),
-      Math.max(0, due() - now()),
+      Math.max(0, due() - Date.now()),
     );
   }
 
   const refresh = Effect.fn("RemoteAccountRefresh.refresh")(function* (force = false) {
     if (disposed) return;
     if (pending) return yield* Deferred.await(pending);
-    if (!active || (!force && now() < due())) return;
+    if (!active || (!force && Date.now() < due())) return;
     cancelTimer();
     const startedRevision = revision;
     const operation = Deferred.makeUnsafe<void, E>();
@@ -59,13 +58,13 @@ export function createRemoteAccountRefresh<E>(
       yield* load().pipe(
         Effect.tapError(() =>
           Effect.sync(() => {
-            dueAt = now() + accountRefreshRetryDelayMs(consecutiveFailures);
+            dueAt = Date.now() + accountRefreshRetryDelayMs(consecutiveFailures);
             consecutiveFailures += 1;
           }),
         ),
       );
       consecutiveFailures = 0;
-      checkedAt = now();
+      checkedAt = Date.now();
       dueAt = revision === startedRevision ? null : checkedAt;
     }).pipe(
       Effect.onExit((exit) =>

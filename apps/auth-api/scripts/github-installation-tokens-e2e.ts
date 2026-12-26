@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { Schema } from "effect";
 import { exportPKCS8, exportSPKI, generateKeyPair, importSPKI, jwtVerify } from "jose";
 import { type Unstable_DevWorker, unstable_dev } from "wrangler";
+import { createChecks, reportChecks } from "./e2e-checks.ts";
 import type { ProbeAnswer, ProbeRequest } from "./github-installation-tokens-worker";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
@@ -17,10 +18,7 @@ const CLIENT_ID = "Iv1.e2e";
 const MINT_TAIL_DELAY_MS = 1500;
 const MINT_HEAD_PIECE = 8;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 interface Installation {
   id: number;
@@ -606,8 +604,4 @@ try {
   await new Promise<void>((done) => github.close(() => done()));
 }
 
-const passed = checks.every((entry) => entry.passed);
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks, ...report }, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-console.log(JSON.stringify(report));
-if (!passed) process.exit(1);
+if (!(await reportChecks(OUT, checks, { fields: report }))) process.exit(1);

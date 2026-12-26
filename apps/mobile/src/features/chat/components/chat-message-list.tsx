@@ -692,7 +692,7 @@ const MessageRow = memo(function MessageRow({
   questionForm,
   upload,
   outbox,
-  selecting = false,
+  selecting,
   arriving,
   animate,
   playing,
@@ -721,7 +721,7 @@ const MessageRow = memo(function MessageRow({
   questionForm?: QuestionPromptController;
   upload?: ChatUpload;
   outbox?: OutboxRowStatus;
-  selecting?: boolean;
+  selecting: boolean;
   shared: MessageRowShared;
 }) {
   const { t } = useText();
@@ -732,8 +732,7 @@ const MessageRow = memo(function MessageRow({
   const selectable = Boolean(bubble?.body.trim()) && shared.canSelectText;
   const messageActions = useMessageActions(
     bubble?.progress
-      ? // A progress update is a step of its turn, as on desktop: no reply, reaction or delete.
-        {
+      ? {
           messageId: bubble.id,
           copyText: () => messageCopyText(bubble),
           sourceText: () => messageSourceText(bubble).trim(),
@@ -967,7 +966,7 @@ const MessageRow = memo(function MessageRow({
               : `max-w-full self-start ${waiting ? "" : "px-4 py-3"}`
           }
           style={[
-            { borderCurve: "circular", overflow: "hidden" },
+            { overflow: "hidden" },
             message.author === "user" && message.attachments?.length
               ? { maxWidth: shared.listWidth * USER_BUBBLE_WIDTH }
               : undefined,
@@ -1105,7 +1104,7 @@ const MessageRow = memo(function MessageRow({
         className={
           message.author === "user" ? "max-w-full items-end self-end gap-2" : "max-w-full items-start self-start gap-2"
         }
-        style={[{ borderCurve: "circular" }, isFirstUser ? firstMessageStyle : undefined]}
+        style={isFirstUser ? firstMessageStyle : undefined}
       >
         {memberColor && message.sender ? (
           <Typography.Paragraph type="body-xs" className="shrink px-1" numberOfLines={1} style={{ color: memberColor }}>
@@ -1194,13 +1193,9 @@ const MessageRow = memo(function MessageRow({
                 renderText={bubbleFor}
                 pageIds={pageIds}
                 renderPage={drawPage}
-                renderTable={message.kind === "message" && message.author === "user" ? sentTable : undefined}
+                renderTable={message.author === "user" ? sentTable : undefined}
                 tableFrame={tone ? tableOnColor : undefined}
-                chartWidth={
-                  message.kind === "message" && message.author === "user"
-                    ? undefined
-                    : shared.listWidth * AGENT_CHART_WIDTH
-                }
+                chartWidth={message.author === "user" ? undefined : shared.listWidth * AGENT_CHART_WIDTH}
               />
             </ChatFileActionsContext>
           ) : (
@@ -2341,9 +2336,8 @@ export const ChatMessageList = memo(function ChatMessageList({
     ],
   );
   const columnWidth = useColumnWidth();
-  const visibleMessages: VisibleMessage[] = listView.rows;
+  const rows: VisibleMessage[] = listView.rows;
   const { dayLabels, images } = listView;
-  const rows = visibleMessages;
   const tailIndex = rows.findLastIndex((message) => message.kind === "message" && message.author === "user");
   const focusIndex = !focusMessageId
     ? -1
@@ -2620,7 +2614,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   );
   const pendingReveal =
     playbackActive &&
-    visibleMessages.some((message) =>
+    rows.some((message) =>
       awaitingFirstWord(message, arrivals.has(message.id), revealedIds.has(message.id), replySession.progress),
     );
   const { responseStyle, responseVisible } = motion;
@@ -2632,14 +2626,14 @@ export const ChatMessageList = memo(function ChatMessageList({
   const dividerRowId = useMemo(() => {
     const afterId = branchDivider?.afterId;
     if (!afterId) return null;
-    return visibleMessages[chatRowHolding(visibleMessages, afterId)]?.id ?? null;
-  }, [branchDivider?.afterId, visibleMessages]);
+    return rows[chatRowHolding(rows, afterId)]?.id ?? null;
+  }, [branchDivider?.afterId, rows]);
   const unreadLineColor = coloredMessages ? userBubbleColor : undefined;
   const [unreadLineAnimated] = useState(() => new Set<string>());
   const unreadLineRowId = useMemo(() => {
     if (!unreadLineMessageIds) return null;
-    return visibleMessages[firstChatRowOf(visibleMessages, unreadLineMessageIds)]?.id ?? null;
-  }, [unreadLineMessageIds, visibleMessages]);
+    return rows[firstChatRowOf(rows, unreadLineMessageIds)]?.id ?? null;
+  }, [unreadLineMessageIds, rows]);
   const rowBranchDivider = useMemo<RowContextValue["branchDivider"]>(
     () =>
       dividerRowId && branchDivider
@@ -2871,8 +2865,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       sending && !activity
         ? t("common.sending")
         : activity?.phase === "waiting"
-          ? // The reason of the wait names it first. A channel has no active turn of its own.
-            activity.reason === "question" ||
+          ? activity.reason === "question" ||
             messages.some(
               (message) =>
                 message.kind === "question" &&

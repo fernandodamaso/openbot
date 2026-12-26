@@ -1,8 +1,8 @@
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { createStoredHostGrantKeyPair } from "@openbot/contracts/host-grant";
 import type { QueuedSignalMessage } from "@openbot/contracts/signal-protocol/ingress-queue";
-import { createIngressQueueKeyPair } from "@openbot/contracts/signal-protocol/ingress-queue";
 import type { RemoteTicketClaims } from "@openbot/contracts/signal-protocol/ticket";
 import { Effect } from "effect";
 import { createRemoteCommandMailbox, decodeRemoteTeamCommand } from "../../packages/team-client/src/remote-peer";
@@ -151,7 +151,7 @@ await check("Signal connects a server peer only to a host that accepts server pe
 });
 
 await check("Ingress queue keeps each message and seals each delivery", async () => {
-  const keyPair = await createIngressQueueKeyPair();
+  const keyPair = await createStoredHostGrantKeyPair();
   const queue = new IngressQueue(() => Effect.succeed({ hostId: "host", state: "starting" }));
   queue.rememberKey("host", keyPair.publicKey);
   const route = { platform: "telegram", botId: "1", chatId: "2" } as const;
@@ -175,6 +175,28 @@ await check("Ingress queue keeps each message and seals each delivery", async ()
   assert.notEqual(frames[0]?.sealed, frames[1]?.sealed);
   queue.acknowledge("host", frames[0]?.id ?? "");
   queue.acknowledge("host", frames[1]?.id ?? "");
+  queue.close();
+});
+
+await check("A queue handover keeps a delivery that is not sealed yet for the next handover", async () => {
+  const keyPair = await createStoredHostGrantKeyPair();
+  const queue = new IngressQueue(() => Effect.succeed({ hostId: "host", state: "starting" }));
+  queue.rememberKey("host", keyPair.publicKey);
+  const kept = Effect.runPromise(
+    queue.keep("host", { platform: "telegram", botId: "1", chatId: "2" }, queueRouteKey("telegram", "1:2"), {
+      type: "telegram-delivery",
+      version: 1,
+      botId: "1",
+      chatId: "2",
+      bodyBase64: "one",
+    }),
+  );
+  assert.equal(queue.sealing, true);
+  assert.equal(queue.handOver().entries.length, 0);
+  assert.equal(await kept, "queued");
+  assert.equal(queue.sealing, false);
+  assert.equal(queue.handOver().entries.length, 1);
+  assert.equal(queue.handOver().entries.length, 0);
   queue.close();
 });
 

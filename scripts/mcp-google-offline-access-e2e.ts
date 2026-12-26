@@ -1,25 +1,13 @@
 import { resolve } from "node:path";
-import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
-import { testMcpServer } from "../src/backend/mcp-probe";
+import { inspectMcpServer } from "../src/backend/mcp-probe";
+import { mcpServerConfig, memoryOAuthStorage } from "./mcp-e2e-support";
 import { writeProviderReport } from "./provider-fakes/host";
 
 const calendar = "https://calendarmcp.googleapis.com/mcp/v1";
 const clientId = "000000000000-e2e.apps.googleusercontent.com";
-const endpoint = {
-  transport: "http" as const,
-  url: calendar,
-  name: "google_calendar",
-  id: "google-calendar",
-  command: "",
-  workingDirectory: "",
-  enabled: true,
-  envPassthrough: [],
-  headers: [],
-  env: [],
-  args: [],
-};
+const endpoint = mcpServerConfig({ id: "google-calendar", name: "google_calendar", url: calendar });
 
 async function authorizationPages(scope?: string) {
   const app = { clientId, clientSecret: "e2e-secret", ...(scope && { scope }) };
@@ -31,20 +19,10 @@ async function authorizationPages(scope?: string) {
     openExternal: async (target) => {
       navigations.push(new URL(target));
     },
-    storage: {
-      read: (key) => registry.get(key) ?? null,
-      clear: (key) =>
-        Effect.sync(() => {
-          registry.delete(key);
-        }),
-      write: (key, value) =>
-        Effect.sync(() => {
-          registry.set(key, value);
-        }),
-    },
+    storage: memoryOAuthStorage(registry),
   });
   try {
-    await runCauseEffect(testMcpServer(endpoint, 20_000, undefined, auth, "here"));
+    await runCauseEffect(inspectMcpServer(endpoint, 20_000, undefined, auth, "here"));
     return navigations;
   } finally {
     await runCauseEffect(auth.close());

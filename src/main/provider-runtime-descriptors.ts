@@ -73,7 +73,6 @@ export interface ProviderStageContext {
 }
 
 export interface ProviderRuntimeDescriptor {
-  readonly runtime: ManagedRuntimeId;
   spec(target: RuntimeTarget, lock: AgentRuntimeLock): RuntimeSpec;
   stage(context: ProviderStageContext): Effect.Effect<void, ProviderRuntimeFailure>;
   verify(root: string, spec: RuntimeSpec, lock: AgentRuntimeLock): Effect.Effect<void, ProviderRuntimeFailure>;
@@ -182,7 +181,6 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
   copilot: nativeProviderRuntime("copilot"),
   mistral: nativeProviderRuntime("mistral"),
   codex: {
-    runtime: "codex",
     spec: (target, lock) => {
       const artifact = lock.codex.artifacts[target];
       return {
@@ -235,7 +233,6 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
     parseVersion: parseCodexVersion,
   },
   claude: {
-    runtime: "claude",
     spec: (target, lock) => {
       const artifact = lock.claude.artifacts[target];
       return {
@@ -322,7 +319,6 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
     parseVersion: parseClaudeVersion,
   },
   opencode: {
-    runtime: "opencode",
     spec: (target, lock) => {
       const artifact = lock.opencode.artifacts[target];
       return {
@@ -434,7 +430,6 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
     parseVersion: parseOpencodeVersion,
   },
   grok: {
-    runtime: "grok",
     spec: (target, lock) => {
       const artifact = lock.grok.artifacts[target];
       return {
@@ -517,7 +512,6 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
   },
   antigravity: nativeProviderRuntime("antigravity"),
   cursor: {
-    runtime: "cursor",
     spec: (target, lock) => {
       const artifact = lock.cursor.artifacts[target];
       return {
@@ -578,7 +572,6 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
     parseVersion: parseCursorManifestVersion,
   },
   cline: {
-    runtime: "cline",
     spec: (target, lock) => {
       const artifact = lock.cline.artifacts[target];
       return {
@@ -676,7 +669,6 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
     parseVersion: parseClineVersion,
   },
   kimi: {
-    runtime: "kimi",
     spec: (target, lock) => {
       const artifact = lock.kimi.artifacts[target];
       return {
@@ -746,7 +738,6 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
     parseVersion: parseKimiVersion,
   },
   bun: {
-    runtime: "bun",
     spec: (target, lock) => {
       const artifact = lock.bun.artifacts[target];
       return {

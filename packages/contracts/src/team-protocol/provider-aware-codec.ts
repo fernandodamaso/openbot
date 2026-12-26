@@ -37,10 +37,6 @@ export function createProviderAwareCodec(profile: ProviderAwareProfile) {
 
 export const OPEN_PROVIDER_ID = PROVIDER_ID_PATTERN;
 
-export const TEAM_PROTOCOL_VERSION_HEADER = "OpenBot-Protocol-Version";
-export const TEAM_APP_VERSION_HEADER = "OpenBot-App-Version";
-export const TEAM_CAPABILITIES_HEADER = "OpenBot-Capabilities";
-
 export const TEAM_PROTOCOL_ProviderAware_CAPABILITIES = [
   "agent-runtime-snapshots",
   "browser-control",
@@ -52,10 +48,6 @@ export const TEAM_PROTOCOL_ProviderAware_CAPABILITIES = [
   "routine-run-event-markers",
   "sidebar-layout",
 ] as const;
-
-export type TeamProtocolProviderAwareCapability = (typeof TEAM_PROTOCOL_ProviderAware_CAPABILITIES)[number];
-
-const TEAM_PROTOCOL_ProviderAware_CAPABILITY_SET = new Set<string>(TEAM_PROTOCOL_ProviderAware_CAPABILITIES);
 
 export type TeamProtocolProviderAwareEventDecodeResult =
   | { kind: "known"; event: TeamProtocolProviderAwareEvent }
@@ -147,12 +139,6 @@ export type TeamProtocolProviderAwareEvent =
   | { type: "team-presence"; snapshot: TeamProtocolProviderAwarePresenceSnapshot }
   | { type: "team-direct-message"; message: TeamProtocolProviderAwareDirectMessage; memberIds: [string, string] }
   | { type: "team-direct-typing"; senderMemberId: string; recipientMemberId: string; typing: boolean };
-
-export type TeamProtocolProviderAwareClientEvent =
-  | { type: "runtime-snapshot-request" }
-  | { type: "agent-event-scope"; includeConversations: boolean; capabilities?: readonly string[] }
-  | { type: "team-typing"; botId: string | null; typing: boolean }
-  | { type: "team-direct-typing"; recipientMemberId: string; typing: boolean };
 
 const AGENT_EVENT_TYPES = [
   "status",
@@ -1016,44 +1002,6 @@ function isProviderAwareLimitedString(value: unknown, limit: number): value is s
   return isString(value) && value.length > 0 && value.length <= limit;
 }
 
-export function encodeTeamProtocolProviderAwareClientEvent(event: TeamProtocolProviderAwareClientEvent): string {
-  return JSON.stringify(event);
-}
-
-export function decodeTeamProtocolProviderAwareClientEvent(value: unknown): TeamProtocolProviderAwareClientEvent {
-  if (!isDynamicRecord(value) || !isString(value.type)) throw new Error("Invalid Team protocol v1 client event.");
-  if (value.type === "runtime-snapshot-request") return { type: value.type };
-  if (value.type === "agent-event-scope") {
-    if (!isBoolean(value.includeConversations)) throw new Error("Invalid Team protocol v1 client event.");
-    if (
-      value.capabilities !== undefined &&
-      (!Array.isArray(value.capabilities) || !value.capabilities.every(isCapability))
-    ) {
-      throw new Error("Invalid Team protocol v1 client event.");
-    }
-    const event: Extract<TeamProtocolProviderAwareClientEvent, { type: "agent-event-scope" }> = {
-      type: value.type,
-      includeConversations: value.includeConversations,
-    };
-    if (value.capabilities) event.capabilities = [...value.capabilities];
-    return event;
-  }
-  if (value.type === "team-typing") {
-    if (!isBoolean(value.typing) || (value.botId !== null && !isString(value.botId))) {
-      throw new Error("Invalid Team protocol v1 client event.");
-    }
-    return { type: value.type, botId: value.botId, typing: value.typing };
-  }
-  if (value.type === "team-direct-typing" && isString(value.recipientMemberId) && isBoolean(value.typing)) {
-    return { type: value.type, recipientMemberId: value.recipientMemberId, typing: value.typing };
-  }
-  throw new Error("Invalid Team protocol v1 client event.");
-}
-
-export function isTeamProtocolProviderAwareCapability(value: string): value is TeamProtocolProviderAwareCapability {
-  return TEAM_PROTOCOL_ProviderAware_CAPABILITY_SET.has(value);
-}
-
 export interface TeamProtocolSupportProviderAware {
   appVersion: string;
   protocol: {
@@ -1089,23 +1037,6 @@ export function decodeTeamProtocolSupportProviderAware(
   };
 }
 
-export function highestCommonTeamProtocol(
-  local: TeamProtocolSupportProviderAware["protocol"],
-  remote: TeamProtocolSupportProviderAware["protocol"],
-): number | null {
-  const minimum = Math.max(local.minimum, remote.minimum);
-  const maximum = Math.min(local.maximum, remote.maximum);
-  return minimum <= maximum ? maximum : null;
-}
-
-export function teamProtocolUpdateDirection(
-  local: TeamProtocolSupportProviderAware["protocol"],
-  remote: TeamProtocolSupportProviderAware["protocol"],
-): "client_update_required" | "host_update_required" | null {
-  if (highestCommonTeamProtocol(local, remote) !== null) return null;
-  return local.maximum < remote.minimum ? "client_update_required" : "host_update_required";
-}
-
 function isProtocolVersion(value: unknown): value is number {
   return isNumber(value) && Number.isSafeInteger(value) && value >= 1 && value <= 65_535;
 }
@@ -1113,8 +1044,6 @@ function isProtocolVersion(value: unknown): value is number {
 function isCapability(value: unknown): value is string {
   return isString(value) && value.length > 0 && value.length <= 64 && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(value);
 }
-
-export type TeamProtocolProviderAwareHttpMethod = "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
 
 type TeamProtocolProviderAwareHttpPayloadKind = "array" | "nullable-object" | "object";
 

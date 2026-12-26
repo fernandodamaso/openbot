@@ -13,7 +13,6 @@ import {
   type RetentionPolicy,
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentMemoryStore } from "../src/backend/agent-memory-store";
 import { AgentRoutineStore } from "../src/backend/agent-routine-store";
 import { AgentService } from "../src/backend/agent-service";
@@ -24,6 +23,8 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
+import type { E2eStep } from "./e2e-report";
+import { idleAgentBrowser } from "./provider-fakes/host";
 
 const LARGE_CHAT = 2_000;
 const OUT = resolve(import.meta.dirname, "../.openbot-build/retention-e2e");
@@ -34,14 +35,7 @@ const home = join(root, "home");
 mkdirSync(home, { recursive: true });
 mkdirSync(userData, { recursive: true });
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
 
 async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
   process.stdout.write(`- ${name}\n`);
@@ -54,28 +48,6 @@ async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
     throw error;
   }
 }
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
 const savedFiles = new Set<string>();
@@ -91,7 +63,7 @@ async function open() {
   const service = new AgentService({
     store,
     mailbox,
-    browser,
+    browser: idleAgentBrowser,
     retention: { policy: () => readPolicy(), savedFiles: () => savedFiles, filesDeleted: () => {} },
   });
   return { database, store, mailbox, service, threads: new AgentThreadStore(database) };
@@ -203,10 +175,10 @@ function healthy(): void {
   assert.deepEqual(connection.prepare("PRAGMA foreign_key_check").all(), []);
 }
 
-function pin(threadId: string, messageId: string): void {
+function pin(threadId: string, messageId: string, days = 0): void {
   app.database.connection
     .prepare("INSERT INTO projection_pinned_thread_messages VALUES (?, ?, ?, 'person', NULL, NULL)")
-    .run(threadId, messageId, ago(0));
+    .run(threadId, messageId, ago(days));
 }
 
 async function runWhile(onPolicyRead: () => RetentionPolicy | undefined): Promise<void> {
@@ -276,10 +248,8 @@ try {
     const active = thread(agent.id, "Archived early, last message is new", 17, 40);
     say(agent.id, active.threadId, "ACTIVE", 20);
     const pinned = thread(agent.id, "Pinned", 60, 90);
-    const pin = say(agent.id, pinned.threadId, "PINNED", 90);
-    app.database.connection
-      .prepare("INSERT INTO projection_pinned_thread_messages VALUES (?, ?, ?, 'person', NULL, NULL)")
-      .run(pinned.threadId, pin, ago(80));
+    const pinnedMessage = say(agent.id, pinned.threadId, "PINNED", 90);
+    pin(pinned.threadId, pinnedMessage, 80);
     policy = { ...DEFAULT_RETENTION_POLICY, enabled: true, kinds: ["threads"] };
     const counted = await preview(policy);
     assert.deepEqual([counted.archive.threads, counted.delete.threads, counted.files], [1, 1, 0]);
@@ -305,11 +275,9 @@ try {
     const shared = await send(agent.id, threadId, "MAIN-SHARED-TEXT", 44, "shared.txt");
     const saved = await send(agent.id, threadId, "MAIN-SAVED-TEXT", 43, "saved.txt");
     savedFiles.add(saved.file.id);
-    const pin = say(agent.id, threadId, "MAIN-PINNED", 60);
+    const pinned = say(agent.id, threadId, "MAIN-PINNED", 60);
     const fresh = say(agent.id, threadId, "MAIN-NEW", 2, [shared.file]);
-    app.database.connection
-      .prepare("INSERT INTO projection_pinned_thread_messages VALUES (?, ?, ?, 'person', NULL, NULL)")
-      .run(threadId, pin, ago(50));
+    pin(threadId, pinned, 50);
     policy = { enabled: true, kinds: ["main"], archiveDays: 14, deleteDays: 30, files: true };
     const counted = await preview(policy);
     assert.equal(counted.files, 1, "Only the file that nothing else uses is counted.");
@@ -321,8 +289,8 @@ try {
     app.service.on("event", onEvent);
     await run();
     app.service.off("event", onEvent);
-    assert.deepEqual(published?.sort(), [pin, fresh].sort(), "An open chat gets the change.");
-    assert.deepEqual(messageIds(threadId).sort(), [pin, fresh].sort());
+    assert.deepEqual(published?.sort(), [pinned, fresh].sort(), "An open chat gets the change.");
+    assert.deepEqual(messageIds(threadId).sort(), [pinned, fresh].sort());
     assertGone("MAIN-OLD-TEXT", "MAIN-SHARED-TEXT", "MAIN-SAVED-TEXT");
     assert.equal(stored(old.file.id), false);
     assert.equal(existsSync(old.path), false, "The unused file is gone from the disk.");
@@ -448,7 +416,7 @@ try {
         .run(ago(days), ago(days), created.id);
       return created.id;
     };
-    const oldRun = makeRun(90, "succeeded", "RUN-OLD-TEXT");
+    makeRun(90, "succeeded", "RUN-OLD-TEXT");
     const openRun = makeRun(80, "queued", "RUN-OPEN");
     const newestRun = makeRun(70, "succeeded", "RUN-NEWEST");
     const routineThread = app.threads.create({
@@ -461,14 +429,13 @@ try {
     say(agent.id, routineThread.threadId, "RUN-THREAD-TEXT", 90);
     const openRunMessage = say(agent.id, routineThread.threadId, "RUN-THREAD-OPEN", 75);
 
-    const workflows = new WorkflowStore({ database: app.database });
+    const workflows = new WorkflowStore({ database: app.database, nextDueAt: () => null });
     const workflow = workflows.create({ title: "Weekly posts" });
     const runs = new WorkflowRunStore({ database: app.database });
-    const workflowRun = (days: number, output: string) => {
-      const at = new Date(Date.parse(ago(days)));
-      const { run: started } = runs.startRun(
+    const startRun = (workflowId: string, at: Date) =>
+      runs.startRun(
         {
-          workflowId: workflow.summary.id,
+          workflowId,
           triggerNodeId: null,
           fromNodeId: null,
           source: "manual",
@@ -479,7 +446,10 @@ try {
           payload: null,
         },
         at,
-      );
+      ).run;
+    const workflowRun = (days: number, output: string) => {
+      const at = new Date(ago(days));
+      const started = startRun(workflow.summary.id, at);
       const added = runs.addStep(
         {
           workflowId: workflow.summary.id,
@@ -500,20 +470,7 @@ try {
     const oldWorkflowRun = workflowRun(90, "WORKFLOW-OLD-TEXT");
     const newestWorkflowRun = workflowRun(60, "WORKFLOW-NEWEST");
     const waiting = workflows.create({ title: "Waits for approval" });
-    runs.startRun(
-      {
-        workflowId: waiting.summary.id,
-        triggerNodeId: null,
-        fromNodeId: null,
-        source: "manual",
-        scheduledFor: null,
-        idempotencyKey: randomUUID(),
-        revision: 0,
-        graph: { nodes: [], edges: [], strokes: [] },
-        payload: null,
-      },
-      new Date(Date.parse(ago(80))),
-    );
+    startRun(waiting.summary.id, new Date(ago(80)));
     const stepThread = app.threads.create({
       agentId: agent.id,
       origin: "agent",
@@ -533,7 +490,6 @@ try {
       .all(routine.id)
       .map((row) => row.run_id);
     assert.deepEqual(left.sort(), [openRun, newestRun].sort());
-    assert.equal(left.includes(oldRun), false);
     assert.equal(runs.run(oldWorkflowRun), null);
     assert.ok(runs.run(newestWorkflowRun), "The canvas keeps the newest result of each step.");
     assert.deepEqual(messageIds(routineThread.threadId), [openRunMessage], "The messages of an open run stay.");
@@ -664,7 +620,7 @@ try {
       .run(randomUUID(), agent.id, request, ago(60));
     const branch = thread(agent.id, "Branch of an old message", 17, 20);
     say(agent.id, branch.threadId, "Copied", 90);
-    const workflow = new WorkflowStore({ database: app.database }).create({ title: "Assets" });
+    const workflow = new WorkflowStore({ database: app.database, nextDueAt: () => null }).create({ title: "Assets" });
     policy = { enabled: true, kinds: ["threads", "main"], archiveDays: 14, deleteDays: 30, files: true };
     await runWhile(() => {
       if (!messageIds(threadId).includes(asset.id) && !savedFiles.has(late.file.id)) {

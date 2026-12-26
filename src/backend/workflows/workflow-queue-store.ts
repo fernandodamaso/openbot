@@ -1,6 +1,7 @@
 import type { WorkflowQueuedEvent } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "../database/database-rows";
+import { LOWERCASE_FUNCTION } from "../database/text-functions";
 import type { OpenBotDatabase } from "../openbot-database";
 
 const QUEUED_TRIGGER_SOURCES = ["webhook", "discord", "telegram", "slack", "email", "schedule"] as const;
@@ -60,16 +61,13 @@ export function publicQueuedEvent(entry: StoredQueuedEvent): WorkflowQueuedEvent
 
 export class WorkflowQueueStore {
   readonly #database: OpenBotDatabase;
-  readonly #createId: () => string;
 
-  constructor(options: { database: OpenBotDatabase; createId?: () => string }) {
+  constructor(options: { database: OpenBotDatabase }) {
     this.#database = options.database;
-    this.#createId = options.createId ?? (() => crypto.randomUUID());
   }
 
-  enqueue(input: NewQueuedEvent, now = new Date()): { queued: boolean; entry: StoredQueuedEvent | null } {
+  enqueue(input: NewQueuedEvent, now = new Date()): boolean {
     const db = this.#database.connection;
-    const id = this.#createId();
     const receivedAt = now.toISOString();
     const item = trimItem(input.item);
     const result = db
@@ -78,21 +76,17 @@ export class WorkflowQueueStore {
            queue_id, workflow_id, node_id, source, dedup_key, item, payload, received_at
          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, input.workflowId, input.nodeId, input.source, input.dedupKey, item, input.payload, receivedAt);
-    if (Number(result.changes) === 0) return { queued: false, entry: null };
-    return {
-      queued: true,
-      entry: {
-        id,
-        workflowId: input.workflowId,
-        nodeId: input.nodeId,
-        source: input.source,
-        dedupKey: input.dedupKey,
+      .run(
+        crypto.randomUUID(),
+        input.workflowId,
+        input.nodeId,
+        input.source,
+        input.dedupKey,
         item,
-        payload: input.payload,
+        input.payload,
         receivedAt,
-      },
-    };
+      );
+    return Number(result.changes) > 0;
   }
 
   count(workflowId: string): number {
@@ -116,24 +110,25 @@ export class WorkflowQueueStore {
     const offset = Math.max(0, options.offset ?? 0);
     const query = options.query?.trim();
     if (query) {
-      const pattern = `%${escapeLike(query.toLowerCase())}%`;
+      const itemPattern = `%${escapeLike(query.toLocaleLowerCase())}%`;
+      const sourcePattern = `%${escapeLike(query.toLowerCase())}%`;
       const countRow = databaseRow(
         db
           .prepare(
             `SELECT COUNT(*) AS total FROM workflow_trigger_queue
-             WHERE workflow_id = ? AND (LOWER(item) LIKE ? ESCAPE '\\' OR LOWER(source) LIKE ? ESCAPE '\\')`,
+             WHERE workflow_id = ? AND (${LOWERCASE_FUNCTION}(item) LIKE ? ESCAPE '\\' OR LOWER(source) LIKE ? ESCAPE '\\')`,
           )
-          .get(workflowId, pattern, pattern),
+          .get(workflowId, itemPattern, sourcePattern),
       );
       const rows = databaseRows(
         db
           .prepare(
             `SELECT queue_id, workflow_id, node_id, source, dedup_key, item, payload, received_at
              FROM workflow_trigger_queue
-             WHERE workflow_id = ? AND (LOWER(item) LIKE ? ESCAPE '\\' OR LOWER(source) LIKE ? ESCAPE '\\')
+             WHERE workflow_id = ? AND (${LOWERCASE_FUNCTION}(item) LIKE ? ESCAPE '\\' OR LOWER(source) LIKE ? ESCAPE '\\')
              ORDER BY received_at ASC, rowid ASC LIMIT ? OFFSET ?`,
           )
-          .all(workflowId, pattern, pattern, limit, offset),
+          .all(workflowId, itemPattern, sourcePattern, limit, offset),
       );
       return { items: rows.map(toQueued), total: countRow ? requiredNumberColumn(countRow, "total") : 0 };
     }

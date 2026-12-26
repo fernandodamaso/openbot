@@ -46,8 +46,6 @@ export const messages = {
   "island.takeover.title": "Langkah di browser memerlukan perhatian Anda",
   "island.takeover.detail": "Selesaikan proses masuk, verifikasi, atau persetujuan di browser.",
   "island.approval.fallback": "Tinjau tindakan yang diminta sebelum dijalankan.",
-  "island.approval.openOnDesktop":
-    "Buka permintaan ini di aplikasi desktop untuk melihat semua detail sebelum menyetujuinya.",
   "island.approval.command": "Perintah",
   "island.approval.files": "File",
   "island.approval.workspace": "Ruang kerja agen",

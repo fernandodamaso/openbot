@@ -1,5 +1,5 @@
 import { adminRoute, boolean, empty, fields, list, type OptionalRouteCodec, string } from "./admin-wire";
-import { PROVIDER_ACCOUNT_ID } from "./provider-accounts-v1";
+import { providerAccountId } from "./provider-accounts-v1";
 
 export const PROVIDER_ACCOUNT_MODELS_CAPABILITY = "provider-account-models-v1";
 
@@ -34,7 +34,7 @@ export const PROVIDER_ACCOUNT_MODELS_CODECS: ReadonlyMap<string, OptionalRouteCo
             provider: string(PROVIDER_LIMIT),
             accounts: list(
               fields({
-                accountId: PROVIDER_ACCOUNT_ID,
+                accountId: providerAccountId,
                 models: list(providerAccountModelWire, PROVIDER_ACCOUNT_MODELS_LIMIT),
               }),
               ACCOUNTS_PER_PROVIDER,

@@ -7,6 +7,7 @@ import {
 } from "@openbot/ui/features/workflows/workflow-presence";
 import { createStore, onCleanup } from "solid-js";
 import { STORY_PRESENCE } from "../src/preview/fixtures";
+import { random } from "../src/preview/mock-server-recap";
 
 interface Target {
   id: string;
@@ -14,16 +15,6 @@ interface Target {
   y: number;
   width: number;
   height: number;
-}
-
-function random(seed: number) {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let value = Math.imul(state ^ (state >>> 15), 1 | state);
-    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);

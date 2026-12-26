@@ -442,14 +442,13 @@ export function stringArray(
   value: DynamicRecord,
   field: string,
   maxItems: number = INPUT_LIMITS.attachments,
-  maxLength: number = INPUT_LIMITS.identifier,
 ): string[] {
   const item = value[field];
   if (item === undefined) return [];
   if (
     !Array.isArray(item) ||
     item.length > maxItems ||
-    !item.every((entry) => isString(entry) && entry.length <= maxLength)
+    !item.every((entry) => isString(entry) && entry.length <= INPUT_LIMITS.identifier)
   ) {
     throw new HttpError(400, `${field} must be a string array.`);
   }

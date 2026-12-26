@@ -34,14 +34,9 @@ export interface DotBuffer {
 }
 
 export interface FrameOptions {
-  floor?: number;
-  gain?: number;
-  round?: boolean;
-  same?: boolean;
-}
-
-export interface RendererOptions {
-  alpha?: boolean;
+  floor: number;
+  gain: number;
+  same: boolean;
 }
 
 interface Program {
@@ -151,7 +146,6 @@ class GlRenderer {
   constructor(
     readonly gl: WebGL2RenderingContext,
     private readonly canvas: HTMLCanvasElement,
-    private readonly alpha: boolean,
   ) {
     this.main = linkProgram(gl, QUAD_VERTEX_SHADER, WAVE_FRAGMENT_SHADER);
     this.blur = linkProgram(gl, QUAD_VERTEX_SHADER, BLUR_FRAGMENT_SHADER);
@@ -161,10 +155,6 @@ class GlRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     this.dots = gl.createBuffer();
-  }
-
-  has(slot: ScreenSlot): boolean {
-    return Boolean(this.screens[slot]);
   }
 
   private texture(width: number, height: number, source: TexImageSource | null, mipmap: boolean) {
@@ -348,8 +338,6 @@ class GlRenderer {
     field[5] = front.time;
     field[6] = energy;
     field[7] = front.swell;
-    field[8] = front.width;
-    field[9] = front.height;
     field[10] = gravity;
     field[11] = front.glow;
     field[12] = front.clearRadius;
@@ -375,13 +363,8 @@ class GlRenderer {
     return count;
   }
 
-  render(front: Front | null, style: WaveStyle, lumps: Float32Array, dots: DotBuffer | null, options: FrameOptions) {
+  render(front: Front, style: WaveStyle, lumps: Float32Array, dots: DotBuffer | null, options: FrameOptions) {
     const content = this.screens.content;
-    if (!content && !this.alpha) return;
-    if (!front && this.alpha) {
-      this.clear();
-      return;
-    }
     const revealed = options.same ? content : (this.screens.revealed ?? content);
     const gl = this.gl;
     const width = this.canvas.width;
@@ -394,13 +377,7 @@ class GlRenderer {
     this.bindScreens(content, revealed);
     gl.uniform2f(main.uniform("uSize"), this.sizePt.w, this.sizePt.h);
     gl.uniform2f(main.uniform("uPx"), width, height);
-    gl.uniform1i(main.uniform("uLive"), front ? 1 : 0);
-    if (!front) {
-      gl.uniform1i(main.uniform("uRevealed"), 0);
-      this.drawQuad(main);
-      return;
-    }
-    const gain = content ? Math.min(Math.max(options.gain ?? 1, 0), 1) : 0;
+    const gain = content ? Math.min(Math.max(options.gain, 0), 1) : 0;
     const energy = front.energy * gain;
     const gravity = front.gravity * gain;
     gl.uniform1fv(main.uniform("uF"), this.fillField(front, energy, gravity));
@@ -409,8 +386,7 @@ class GlRenderer {
     gl.uniform1i(main.uniform("uRevealed"), front.launched ? 1 : 0);
     gl.uniform1i(main.uniform("uLens"), bending || gravity > 0 ? 1 : 0);
     gl.uniform1i(main.uniform("uSame"), options.same || revealed === content ? 1 : 0);
-    gl.uniform1i(main.uniform("uRound"), options.round ? 1 : 0);
-    gl.uniform1f(main.uniform("uFloor"), Math.min(Math.max(options.floor ?? (this.alpha ? 0 : 1), 0), 1));
+    gl.uniform1f(main.uniform("uFloor"), Math.min(Math.max(options.floor, 0), 1));
     gl.uniform1f(main.uniform("uAmplitude"), style.amplitude);
     gl.uniform1f(main.uniform("uLensWidth"), style.lensWidth);
     gl.uniform1f(main.uniform("uAberration"), style.aberration);
@@ -485,9 +461,9 @@ class GlRenderer {
   }
 }
 
-function createGlRenderer(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement, alpha: boolean) {
+function createGlRenderer(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement) {
   try {
-    return new GlRenderer(gl, canvas, alpha);
+    return new GlRenderer(gl, canvas);
   } catch {
     return null;
   }
@@ -497,17 +473,16 @@ export class WaveRenderer {
   readonly ok: boolean;
   private readonly inner: GlRenderer | null;
 
-  constructor(canvas: HTMLCanvasElement, options: RendererOptions = {}) {
-    const alpha = Boolean(options.alpha);
+  constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", {
       antialias: false,
       premultipliedAlpha: true,
-      alpha,
+      alpha: true,
       depth: false,
       stencil: false,
       preserveDrawingBuffer: false,
     });
-    this.inner = gl ? createGlRenderer(gl, canvas, alpha) : null;
+    this.inner = gl ? createGlRenderer(gl, canvas) : null;
     this.ok = Boolean(this.inner);
   }
 
@@ -520,17 +495,7 @@ export class WaveRenderer {
     return Number(this.inner.gl.getParameter(this.inner.gl.MAX_TEXTURE_SIZE));
   }
 
-  has(slot: ScreenSlot): boolean {
-    return this.inner?.has(slot) ?? false;
-  }
-
-  setScreen(
-    source: TexImageSource,
-    widthPt: number,
-    heightPt: number,
-    blurPt: number,
-    slot: ScreenSlot = "content",
-  ): void {
+  setScreen(source: TexImageSource, widthPt: number, heightPt: number, blurPt: number, slot: ScreenSlot): void {
     this.inner?.setScreen(source, widthPt, heightPt, blurPt, slot);
   }
 
@@ -546,17 +511,11 @@ export class WaveRenderer {
     this.inner?.clear();
   }
 
-  render(
-    front: Front | null,
-    style: WaveStyle,
-    lumps: Float32Array,
-    dots: DotBuffer | null,
-    options: FrameOptions = {},
-  ): void {
+  render(front: Front, style: WaveStyle, lumps: Float32Array, dots: DotBuffer | null, options: FrameOptions): void {
     this.inner?.render(front, style, lumps, dots, options);
   }
 
-  prime(front: Front, style: WaveStyle, lumps: Float32Array, dots: DotBuffer | null, options: FrameOptions = {}): void {
+  prime(front: Front, style: WaveStyle, lumps: Float32Array, dots: DotBuffer | null, options: FrameOptions): void {
     this.inner?.prime(front, style, lumps, dots, options);
   }
 

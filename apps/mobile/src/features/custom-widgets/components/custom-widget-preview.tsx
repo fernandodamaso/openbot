@@ -19,12 +19,6 @@ import { useText } from "@/shared/lib/text";
 import { useCustomWidgetPictures } from "../model/use-custom-widget-pictures";
 import { CustomWidgetDesignView } from "./custom-widget-design-view";
 
-export type CustomWidgetSize = WidgetDesignFamily;
-
-export const CUSTOM_WIDGET_SIZES: Record<CustomWidgetSize, { width: number; height: number }> = WIDGET_FAMILY_SIZES;
-
-const WIDGET_RADIUS = WIDGET_CORNER_RADIUS;
-const CONTENT_MARGIN = WIDGET_CONTENT_MARGIN;
 const PROGRESS_HEIGHT = 4;
 
 const TEXT_STYLES = {
@@ -163,7 +157,7 @@ function WidgetBody({
   view: CustomWidgetView;
   name: string;
   updated: string;
-  size: CustomWidgetSize;
+  size: WidgetDesignFamily;
   dark: boolean;
 }): ReactNode {
   const ink = dark ? view.inkDark : view.ink;
@@ -325,7 +319,7 @@ export function CustomWidgetPreview({
 }: {
   widget: CustomWidget;
   serverId?: string;
-  size?: CustomWidgetSize;
+  size?: WidgetDesignFamily;
   width?: number;
   appearance?: "light" | "dark";
 }) {
@@ -342,7 +336,7 @@ export function CustomWidgetPreview({
         : null,
     [widget, text, picture],
   );
-  const frame = CUSTOM_WIDGET_SIZES[size];
+  const frame = WIDGET_FAMILY_SIZES[size];
   const scale = width === undefined ? 1 : width / frame.width;
   const updated = t("mobile.widget.updated", {
     time: format.date(new Date(widget.updatedAt), { hour: "2-digit", minute: "2-digit" }),
@@ -362,10 +356,10 @@ export function CustomWidgetPreview({
           width: frame.width,
           height: frame.height,
           transform: [{ scale }],
-          borderRadius: WIDGET_RADIUS,
+          borderRadius: WIDGET_CORNER_RADIUS,
           borderCurve: "continuous",
           backgroundColor: dark ? view.fillDark : view.fill,
-          padding: design ? 0 : CONTENT_MARGIN,
+          padding: design ? 0 : WIDGET_CONTENT_MARGIN,
         }}
       >
         {design ? (

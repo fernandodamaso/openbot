@@ -4,14 +4,16 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type AgentModelOption, detectedModelServerKey, isDiscoverModelsResult } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { creationModel, startingModel } from "../src/backend/agent/model-choice";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { type CustomProviderCipher, CustomProviderStore } from "../src/main/custom-provider-store";
+import { CustomProviderStore } from "../src/main/custom-provider-store";
 import { probeModels } from "../src/main/model-server-probe";
 import { ModelReleaseCatalog } from "../src/main/model-visibility";
 import { createProviderDetection } from "../src/main/provider-detection";
 import { ProviderDetectionSettingsStore } from "../src/main/provider-detection-settings-store";
+import { xorCipher } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-detection-e2e");
 const KEY = "sk-e2e-endpoint-key";
@@ -146,32 +148,14 @@ interface Report {
   ollamaShowHangMs?: number;
   scan?: {
     servers: { id: string; baseUrl: string; models: number }[];
-    redirectFollowed: boolean;
-    scanSentKey: boolean;
     agentFound: string;
-    agentStarted: boolean;
   };
   catalogLimits?: unknown;
   tornCatalog?: unknown;
-  edit?: {
-    keyKeptOnEdit: boolean;
-    ciphertextUnchanged: boolean;
-    storedKeyReachedSameOrigin: boolean;
-    storedKeyReachedOtherOrigin: boolean;
-    newAddressWithKeptKeyRefused: boolean;
-  };
-  headers?: Record<string, boolean>;
-  disabled?: { requestsSent: number; savedAcrossRestart: boolean };
   versionedAddress?: Record<string, string | undefined>;
   catalog?: unknown[];
   firstModels?: Record<string, string | undefined>;
 }
-
-const cipher: CustomProviderCipher = {
-  canPersist: () => true,
-  encrypt: (value) => Buffer.from(Buffer.from(value, "utf8").map((byte) => byte ^ 0x5a)),
-  decrypt: (value) => Buffer.from(value.map((byte) => byte ^ 0x5a)).toString("utf8"),
-};
 
 const root = await mkdtemp(join(tmpdir(), "openbot-provider-detection-e2e-"));
 const report: Report = { passed: false };
@@ -217,14 +201,13 @@ try {
 
   const settings = new ProviderDetectionSettingsStore(join(root, "openbot-provider-detection-v1.json"));
   await runCauseEffect(settings.load());
-  const endpoints = new CustomProviderStore({ path: join(root, "custom-providers.json"), cipher });
+  const endpoints = new CustomProviderStore({ path: join(root, "custom-providers.json"), cipher: xorCipher });
   await runCauseEffect(endpoints.load());
   const detection = await Effect.runPromise(
     createProviderDetection({
       settings,
       customProviders: endpoints,
       customAgents: { configs: () => [] },
-      probe: probeModels,
     }),
   );
   detections.push(detection);
@@ -265,10 +248,7 @@ try {
   await assert.rejects(stat(marker), { code: "ENOENT" }, "The scan does not start the agent.");
   report.scan = {
     servers: found.map((server) => ({ id: server.id, baseUrl: server.baseUrl, models: server.models.length })),
-    redirectFollowed: false,
-    scanSentKey: false,
     agentFound: goose.name,
-    agentStarted: false,
   };
 
   await runCauseEffect(
@@ -316,6 +296,7 @@ try {
   assert.equal(other.seen.at(-1)?.team, null, "Another origin gets no stored header.");
   await assert.rejects(
     runCauseEffect(endpoints.update({ id: row.id, name: "Local server", baseUrl: other.baseUrl, models: [] })),
+    { message: sourceText("error.provider.endpointKeyForNewAddress") },
     "A new address with a kept key is refused.",
   );
   const savedHeaders = endpoints.list().find((summary) => summary.id === row.id)?.headerNames;
@@ -351,10 +332,12 @@ try {
         headers: [{ name: HEADER.name, value: null }],
       }),
     ),
+    { message: sourceText("error.provider.endpointKeyForNewAddress") },
     "A new address with a kept header is refused.",
   );
   await assert.rejects(
     runCauseEffect(endpoints.update({ ...editBase, headers: [{ name: "X-Unknown", value: null }] })),
+    { message: sourceText("error.provider.headerValueMissing", { name: "X-Unknown" }) },
     "A kept value for a name that is not saved is refused.",
   );
   await runCauseEffect(
@@ -374,31 +357,12 @@ try {
     "A removed row removes its header.",
   );
   assert.equal(afterRemove?.apiKey, KEY, "A header edit keeps the key.");
-  const reopened = new CustomProviderStore({ path: join(root, "custom-providers.json"), cipher });
+  const reopened = new CustomProviderStore({ path: join(root, "custom-providers.json"), cipher: xorCipher });
   await runCauseEffect(reopened.load());
   assert.deepEqual(reopened.list().find((summary) => summary.id === row.id)?.headerNames, ["X-Extra"]);
   await runCauseEffect(endpoints.update({ ...editBase, headers: [] }));
   assert.deepEqual(endpoints.list().find((summary) => summary.id === row.id)?.headerNames, [], "No rows clear them.");
   assert.equal(endpoints.configs().find((config) => config.id === row.id)?.apiKey, KEY);
-  report.headers = {
-    namesListed: true,
-    keptCiphertextUnchanged: true,
-    keptValueReachedSameOrigin: true,
-    keptValueReachedOtherOrigin: false,
-    newAddressWithKeptHeaderRefused: true,
-    unknownKeptNameRefused: true,
-    removedRowRemoved: true,
-    namesSurviveReload: true,
-    emptyListClears: true,
-  };
-  report.edit = {
-    keyKeptOnEdit: true,
-    ciphertextUnchanged: true,
-    storedKeyReachedSameOrigin: true,
-    storedKeyReachedOtherOrigin: false,
-    newAddressWithKeptKeyRefused: true,
-  };
-
   const listed = await Effect.runPromise(
     detection.discoverModels({ baseUrl: catalog.baseUrl, apiKey: null, headers: [] }),
   );
@@ -477,7 +441,6 @@ try {
       settings,
       customProviders: endpoints,
       customAgents: { configs: () => [] },
-      probe: probeModels,
       catalog: new ModelReleaseCatalog({ XDG_CACHE_HOME: cache }, root),
     }),
   );
@@ -690,7 +653,6 @@ try {
       settings: { get: () => changing },
       customProviders: endpoints,
       customAgents: { configs: () => [] },
-      probe: probeModels,
     }),
   );
   detections.push(changingDetection);
@@ -727,7 +689,6 @@ try {
   const reloaded = new ProviderDetectionSettingsStore(join(root, "openbot-provider-detection-v1.json"));
   await runCauseEffect(reloaded.load());
   assert.equal(reloaded.get().enabled, false, "The switch survives a restart.");
-  report.disabled = { requestsSent: 0, savedAcrossRestart: true };
 
   report.passed = true;
 } finally {

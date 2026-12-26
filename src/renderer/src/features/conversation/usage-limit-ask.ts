@@ -43,6 +43,7 @@ export interface UsageLimitAskSource {
   modelOptions: Accessor<readonly ClientAgentModelOption[]>;
   providers: Accessor<AgentStatus["providers"]>;
   limited: (choice: AgentModelChoice) => boolean;
+  startsOnBackup: (agentId: string) => boolean;
   update: (agentId: string, updates: Omit<UpdateAgentInput, "agentId">) => Promise<void>;
 }
 
@@ -51,7 +52,7 @@ export function usageLimitAskFrom(source: UsageLimitAskSource) {
     if (!agent || !source.available(agent.id) || !isKnownAgentProvider(agent.provider)) return undefined;
     const provider = agent.provider;
     const limits = source.usageLimits();
-    if (!(agent.id in limits)) return undefined;
+    if (!(agent.id in limits) || source.startsOnBackup(agent.id)) return undefined;
     const resetsAt = limits[agent.id] ?? null;
     const waited = source.waited();
     if (waited[agent.id] === resetsAt && agent.id in waited) return undefined;
@@ -118,7 +119,8 @@ export function usageLimitAskFrom(source: UsageLimitAskSource) {
 
 export function useUsageLimitAsk() {
   const { agentStatus, modelOptions, updateAgent } = useAgents();
-  const { usageLimits, usageLimitedModels, waitedUsageLimits, setWaitedUsageLimits } = useTurns();
+  const { usageLimits, usageLimitedModels, agentsWaitingForBackup, waitedUsageLimits, setWaitedUsageLimits } =
+    useTurns();
   const { activeServer } = useServers();
   return usageLimitAskFrom({
     available: () => activeServer()?.kind === "local",
@@ -129,6 +131,7 @@ export function useUsageLimitAsk() {
     modelOptions,
     providers: () => agentStatus().providers,
     limited: (choice) => usageLimitedModels().some((held) => sameAgentModelChoice(held, choice)),
+    startsOnBackup: (agentId) => agentsWaitingForBackup().includes(agentId),
     update: async (agentId, updates) => {
       await updateAgent(agentId, updates);
     },

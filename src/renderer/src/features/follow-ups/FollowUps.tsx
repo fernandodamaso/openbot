@@ -12,7 +12,7 @@ import type { AssistanceChange, AssistanceSnapshot } from "@openbot/contracts/te
 import type { AppTextKey } from "@openbot/i18n";
 import type { FollowUpGroup, FollowUpServer } from "@openbot/team-client/follow-ups";
 import { toast } from "@openbot/ui";
-import type { FollowUpSettingsAction } from "@openbot/ui/features/follow-ups/FollowUpsPanel";
+import type { FollowUpSettingsAction, PrimaryAgentProposal } from "@openbot/ui/features/follow-ups/FollowUpsPanel";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from "solid-js";
 import { reportErrorBanner } from "../../error-reports";
@@ -59,6 +59,7 @@ export function createFollowUps(source: FollowUpsSource) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [groups, setGroups] = createSignal<FollowUpGroup[]>([]);
   const [focus, setFocus] = createSignal<FollowUpSettingsAction["target"]>({ serverId: "" });
+  const [proposedPrimary, setProposedPrimary] = createSignal<PrimaryAgentProposal | null>(null);
   let panels = 0;
   let viewers = 0;
   let openLists = 0;
@@ -102,6 +103,7 @@ export function createFollowUps(source: FollowUpsSource) {
     return () => {
       panels--;
       setFocus({ serverId: "" });
+      setProposedPrimary(null);
       if (!panels) setProblem(null);
     };
   }
@@ -238,6 +240,7 @@ export function createFollowUps(source: FollowUpsSource) {
       setPending(false);
       entries.clear();
       setFocus({ serverId: "" });
+      setProposedPrimary(null);
       setProblem(null);
       setPreferences(defaultFollowUpPreferences(zone));
     }
@@ -355,11 +358,17 @@ export function createFollowUps(source: FollowUpsSource) {
   const available = () => groups().length > 0;
   function open(anchor?: AppTextKey) {
     setFocus({ serverId: "", anchor });
+    setProposedPrimary(null);
     source.openSettings();
+  }
+  function reviewPrimary(proposal: PrimaryAgentProposal) {
+    open("followUps.primary");
+    setProposedPrimary(proposal);
   }
   function openAlert(serverId: string) {
     if (!entries.has(serverId)) return;
     setFocus({ serverId });
+    setProposedPrimary(null);
     source.openSettings();
   }
   function openMessage(serverId: string, agentId: string, messageId: string) {
@@ -408,7 +417,7 @@ export function createFollowUps(source: FollowUpsSource) {
     },
     assistance: source.assistance,
     subscribe: source.subscribe,
-    review: () => open("followUps.primary"),
+    review: reviewPrimary,
   });
   const controls: FollowUpSettingsAction = {
     get groups() {
@@ -426,6 +435,10 @@ export function createFollowUps(source: FollowUpsSource) {
     get target() {
       return focus();
     },
+    get proposedPrimary() {
+      return proposedPrimary();
+    },
+    clearProposedPrimary: () => setProposedPrimary(null),
     assistance: (id, command) =>
       write(async () => {
         const entry = entries.get(id);

@@ -11,12 +11,13 @@ import {
   type SpeechVoice,
   VOICE_TURN_PAUSES,
 } from "@openbot/contracts/ipc";
+import { SUPERTONIC_MODEL_DIRECTORY } from "@openbot/contracts/speech-models";
+import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { parseSpeechInput, parseSpeechSettings } from "../src/main/ipc/voice-inputs";
 import { SpeechPreferenceStore } from "../src/main/speech-preference-store";
 import { VoiceApiKeyStore } from "../src/main/voice-api-key-store";
-import { SUPERTONIC_MODEL_DIRECTORY } from "../src/main/voice-model-service";
 import type { VoiceSpeechHostProcess, VoiceSpeechResponse } from "../src/main/voice-speech-protocol";
 import { VoiceSpeechService } from "../src/main/voice-speech-service";
 
@@ -93,30 +94,6 @@ function responseFromJson(message: unknown): VoiceSpeechResponse {
   const bytes = Object.values(message.pcm);
   if (!bytes.every((byte) => typeof byte === "number")) throw new Error("The host sent audio that is not bytes.");
   return { id: message.id, pcm: Uint8Array.from(bytes), sampleRate: message.sampleRate };
-}
-
-function wav({ pcm, sampleRate }: SpeechAudio): Uint8Array {
-  const header = new DataView(new ArrayBuffer(44));
-  const ascii = (offset: number, text: string) => {
-    for (let index = 0; index < text.length; index += 1) header.setUint8(offset + index, text.charCodeAt(index));
-  };
-  ascii(0, "RIFF");
-  header.setUint32(4, 36 + pcm.byteLength, true);
-  ascii(8, "WAVE");
-  ascii(12, "fmt ");
-  header.setUint32(16, 16, true);
-  header.setUint16(20, 1, true);
-  header.setUint16(22, 1, true);
-  header.setUint32(24, sampleRate, true);
-  header.setUint32(28, sampleRate * 2, true);
-  header.setUint16(32, 2, true);
-  header.setUint16(34, 16, true);
-  ascii(36, "data");
-  header.setUint32(40, pcm.byteLength, true);
-  const file = new Uint8Array(44 + pcm.byteLength);
-  file.set(new Uint8Array(header.buffer), 0);
-  file.set(pcm, 44);
-  return file;
 }
 
 function levels({ pcm, sampleRate }: SpeechAudio) {
@@ -217,9 +194,6 @@ async function main(): Promise<void> {
           ...DEFAULT_SPEECH_SETTINGS,
           readReplies: true,
           voice: sample.voice,
-          speed: 1,
-          codexLive: false,
-          codexLiveVoice: null,
         }),
       );
       const startedAt = Date.now();
@@ -241,7 +215,7 @@ async function main(): Promise<void> {
       if (tailMs < 80 || tailMs > 250)
         throw new Error(`${sample.name} needs a short pause after speech. Got ${tailMs}ms.`);
       const file = join(OUTPUT, `${sample.name}.wav`);
-      await writeFile(file, wav(audio));
+      await writeFile(file, encodeVoiceServerWav(audio.pcm, audio.sampleRate));
       results.push({
         ...sample,
         file,

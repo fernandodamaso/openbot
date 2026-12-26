@@ -10,13 +10,8 @@ import {
   SIDEBAR_UNASSIGNED_SECTION_ID,
   type SidebarLayoutSnapshot,
 } from "@openbot/contracts/ipc";
+import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import {
-  TEAM_APP_VERSION_HEADER,
-  TEAM_CAPABILITIES_HEADER,
-  TEAM_PROTOCOL_V1_WEBSOCKET,
-  TEAM_PROTOCOL_VERSION_HEADER,
-} from "@openbot/contracts/team-protocol";
 import { teamCapabilitiesForProtocol } from "@openbot/contracts/team-protocol/current";
 import {
   SIDEBAR_FOLDERS_CODECS,
@@ -26,16 +21,25 @@ import {
 import { TEAM_PROTOCOL_V7 } from "@openbot/contracts/team-protocol/v7";
 import { TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
 import { sourceText } from "@openbot/i18n/source";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
+import {
+  createTeamApiCall,
+  login,
+  nextMessage,
+  openEventScope,
+  record,
+  stopTeamApiHost,
+  text,
+} from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/sidebar-folders-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -43,149 +47,22 @@ const OWNER = { username: "owner-user", password: "owner-password-123" };
 const MEMBER = { username: "member-user", password: "member-password-123" };
 const STEP_DEADLINE_MS = 30_000;
 
-plugin({
-  name: "sidebar-folders-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("sidebar-folders-electron-boundary", HOST_VERSION);
 
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
 const { AGENT_ACCESS_FILE, AgentAccessStore } = await import("../src/main/agent-access-store");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; findings: string[]; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; findings: string[]; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   findings: [],
   unverified: [
     "The desktop and iPhone sidebars. This check drives the host contract only; the Sidebar stories show the desktop tree.",
-    "Instance transfer. Its export file has no field for the parents, so a moved instance gets its folders at the top level.",
   ],
   steps: [],
 };
 
-async function step<T>(
-  name: string,
-  run: () => Promise<T>,
-  summarize: (value: T) => unknown = (value) => value,
-): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
-
-type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
-type JsonObject = { [key: string]: Json };
-
-function isRecord(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function record(value: unknown, label: string): JsonObject {
-  assert.ok(isRecord(value), `${label} is not an object.`);
-  return value;
-}
-
-function text(value: unknown, label: string): string {
-  assert.equal(typeof value, "string", `${label} is not text.`);
-  return String(value);
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 const root = await mkdtemp(join(tmpdir(), "openbot-sidebar-folders-"));
 const userData = join(root, "user-data");
@@ -217,12 +94,12 @@ async function startHost(): Promise<Host> {
   await runCauseEffect(team.initialize());
   assert.equal(await runCauseEffect(access.load()), true, "The roles file did not load.");
   if (!team.getIdentity()) await runCauseEffect(team.configure("E2E Host", OWNER.username, OWNER.password));
-  const agents = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+  const agents = new AgentService({ store: agentStore, mailbox, browser: idleAgentBrowser, sidebarLayout: sidebar });
   const server = new TeamApiServer({
     store: team,
     agents,
     mailbox,
-    browser: teamBrowser,
+    browser: idleTeamBrowser,
     sidebarLayout: sidebar,
     appVersion: HOST_VERSION,
     hiddenAgents: agents,
@@ -236,9 +113,7 @@ async function stopHost(): Promise<void> {
   if (!host) return;
   const stopping = host;
   host = null;
-  await Effect.runPromise(stopping.server.stop()).catch(() => undefined);
-  await runCauseEffect(stopping.agents.stop()).catch(() => undefined);
-  stopping.database.close();
+  await stopTeamApiHost(stopping);
 }
 
 function current(): Host {
@@ -246,28 +121,7 @@ function current(): Host {
   return host;
 }
 
-async function call(
-  method: string,
-  path: string,
-  input: { token?: string; body?: unknown; protocol?: number } = {},
-): Promise<{ status: number; body: unknown }> {
-  const protocol = input.protocol ?? TEAM_PROTOCOL_V9;
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(protocol),
-    [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-    [TEAM_CAPABILITIES_HEADER]: teamCapabilitiesForProtocol(protocol).join(","),
-  };
-  if (input.body !== undefined) headers["Content-Type"] = "application/json";
-  if (input.token) headers.Authorization = `Bearer ${input.token}`;
-  const response = await fetch(`http://127.0.0.1:${current().port}${path}`, {
-    method,
-    headers,
-    body: input.body === undefined ? null : JSON.stringify(input.body),
-  });
-  const body = await response.text();
-  return { status: response.status, body: body ? JSON.parse(body) : null };
-}
+const call = createTeamApiCall({ port: () => current().port, version: HOST_VERSION, protocol: TEAM_PROTOCOL_V9 });
 
 async function folders(path: string, token: string, body: unknown): Promise<{ status: number; body: unknown }> {
   const codec = SIDEBAR_FOLDERS_CODECS.get(path);
@@ -277,7 +131,7 @@ async function folders(path: string, token: string, body: unknown): Promise<{ st
   return { status: response.status, body: codec.response(response.status, response.body) };
 }
 
-async function act(token: string, action: JsonObject): Promise<SidebarLayoutSnapshot> {
+async function act(token: string, action: DynamicRecord): Promise<SidebarLayoutSnapshot> {
   const response = await folders(SIDEBAR_FOLDERS_ROUTES.actions, token, action);
   assert.equal(
     response.status,
@@ -287,7 +141,11 @@ async function act(token: string, action: JsonObject): Promise<SidebarLayoutSnap
   return layoutOf(response.body);
 }
 
-async function refuse(token: string, action: JsonObject, reason: string): Promise<{ status: number; error: string }> {
+async function refuse(
+  token: string,
+  action: DynamicRecord,
+  reason: string,
+): Promise<{ status: number; error: string }> {
   const before = current().sidebar.getSnapshot();
   const response = await folders(SIDEBAR_FOLDERS_ROUTES.actions, token, action);
   assert.ok(response.status >= 400, `${reason}: the host accepted it.`);
@@ -332,56 +190,17 @@ function assertTreeOrder(layout: SidebarLayoutSnapshot): void {
   }
 }
 
-async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
-  assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  return text(record(response.body, "login").sessionToken, "session token");
-}
-
 interface EventSocket {
   socket: WebSocket;
   received: unknown[];
 }
 
 async function openEvents(token: string, protocol: number): Promise<EventSocket> {
-  const socket = new WebSocket(`ws://127.0.0.1:${current().port}${TEAM_API_ROUTES.events}`, [
-    TEAM_PROTOCOL_V1_WEBSOCKET,
-    `openbot-token.${token}`,
-  ]);
-  sockets.push(socket);
   const received: unknown[] = [];
-  socket.addEventListener("message", (event) => received.push(JSON.parse(String(event.data))));
-  await new Promise<void>((resolveOpen, reject) => {
-    socket.addEventListener("open", () => resolveOpen(), { once: true });
-    socket.addEventListener("error", () => reject(new Error("The event socket did not open.")), { once: true });
-  });
-  const snapshot = nextMessage(socket, (value) =>
-    isRecord(value) && value.type === "runtime-snapshot" ? value : null,
-  );
-  socket.send(
-    JSON.stringify({
-      type: "agent-event-scope",
-      includeConversations: false,
-      capabilities: ["agent-runtime-snapshots", ...teamCapabilitiesForProtocol(protocol)],
-    }),
-  );
-  await snapshot;
+  const capabilities = ["agent-runtime-snapshots", ...teamCapabilitiesForProtocol(protocol)];
+  const socket = await openEventScope(current().port, token, capabilities, (value) => received.push(value));
+  sockets.push(socket);
   return { socket, received };
-}
-
-function nextMessage<T>(socket: WebSocket, pick: (value: unknown) => T | null): Promise<T> {
-  return new Promise((resolveMessage, reject) => {
-    const onMessage = (event: MessageEvent) => {
-      const picked = pick(JSON.parse(String(event.data)));
-      if (picked === null) return;
-      socket.removeEventListener("message", onMessage);
-      resolveMessage(picked);
-    };
-    socket.addEventListener("message", onMessage);
-    socket.addEventListener("close", (event) => reject(new Error(`The event socket closed: ${event.code}.`)), {
-      once: true,
-    });
-  });
 }
 
 function foldersEventWith(events: EventSocket, name: string) {
@@ -393,13 +212,13 @@ function foldersEventWith(events: EventSocket, name: string) {
 
 function legacyEventWith(events: EventSocket, name: string) {
   return nextMessage(events.socket, (value) => {
-    if (!isRecord(value) || value.type !== "sidebar-layout-changed") return null;
+    if (!isDynamicRecord(value) || value.type !== "sidebar-layout-changed") return null;
     const layout = record(value.layout, "legacy layout");
     return sectionsOf(layout).some((section) => section.name === name) ? layout : null;
   });
 }
 
-function sectionsOf(layout: JsonObject): JsonObject[] {
+function sectionsOf(layout: DynamicRecord): DynamicRecord[] {
   assert.ok(Array.isArray(layout.sections), "The layout has no sections.");
   return layout.sections.map((section) => record(section, "section"));
 }
@@ -521,7 +340,7 @@ try {
       await Effect.runPromise(
         current().access.set(serverId, { revision: 0, everyone: { [closed.id]: "none" }, roles: [] }, all, all, null),
       );
-      const memberToken = await login(MEMBER);
+      const memberToken = await login(call, MEMBER);
       return { shownId: shown.id, closedId: closed.id, memberToken };
     },
     ({ shownId, closedId }) => ({ shownId, closedId }),
@@ -665,13 +484,9 @@ try {
       body: { type: "create", name: "Old client", parentId: tree.clients },
     });
     const afterCreate = current().sidebar.getSnapshot();
-    if (created.status !== 200) {
-      assert.equal(created.status, 400, `The released create returned ${created.status}.`);
-      assert.ok(afterCreate.sections.every((section) => section.name !== "Old client"));
-    } else {
-      const oldClient = sectionIdNamed(afterCreate, "Old client");
-      assert.equal(parentOf(afterCreate, oldClient), undefined, "The released route nested a folder.");
-    }
+    assert.equal(created.status, 200, `The released create returned ${created.status}.`);
+    const oldClient = sectionIdNamed(afterCreate, "Old client");
+    assert.equal(parentOf(afterCreate, oldClient), undefined, "The released route nested a folder.");
     const renamed = await call("POST", TEAM_API_ROUTES.sidebarLayout.actions, {
       token: setup.memberToken,
       protocol: TEAM_PROTOCOL_V7,
@@ -704,14 +519,16 @@ try {
     await legacyLast;
     const types = (events: EventSocket) =>
       events.received.flatMap((value) =>
-        isRecord(value) && typeof value.type === "string" && value.type.startsWith("sidebar-") ? [value.type] : [],
+        isDynamicRecord(value) && typeof value.type === "string" && value.type.startsWith("sidebar-")
+          ? [value.type]
+          : [],
       );
     assert.ok(!types(capable).includes("sidebar-layout-changed"), "The capable socket also got the old event.");
     assert.ok(!types(legacy).includes("sidebar-folders-changed"), "The old socket got the new event.");
     assert.ok(
       legacy.received.every(
         (value) =>
-          !isRecord(value) ||
+          !isDynamicRecord(value) ||
           value.type !== "sidebar-layout-changed" ||
           sectionsOf(record(value.layout, "legacy layout")).every((section) => !("parentId" in section)),
       ),

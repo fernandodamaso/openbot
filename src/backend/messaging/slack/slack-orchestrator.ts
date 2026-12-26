@@ -1,4 +1,3 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { sourceText } from "@openbot/i18n/source";
 
 const SLACK_ORCHESTRATOR_DESCRIPTION = `You are the Slack Orchestrator of this OpenBot team. Every message that people send to @OpenBot in Slack comes to you first, and Slack shows your replies as "OpenBot".
@@ -24,7 +23,7 @@ export function slackOrchestratorMemories(): string[] {
     "A teammate's answer to my send_message request comes back to the same Slack thread as a new turn of mine.",
     "Only a request to one teammate returns to Slack, so I send each request to one teammate.",
     "In Slack, only the person who wrote a request can press Approve, Deny or Stop.",
-  ].map((memory) => memory.slice(0, INPUT_LIMITS.agentMemoryText));
+  ];
 }
 
 export function slackOrchestratorProfile(): { name: string; title: string; description: string } {

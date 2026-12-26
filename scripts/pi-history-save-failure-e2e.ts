@@ -1,17 +1,16 @@
-import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, agentProviderDescriptor } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { teeLogLines } from "@openbot/logging";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { AgentCliInfo } from "../src/backend/cli";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
-import { completeLines } from "./complete-lines";
-import { idleAgentBrowser as browser, installFakeAgent } from "./provider-fakes/host";
+import { readJsonLines } from "./complete-lines";
+import { createPiCases, type PiCaseResult } from "./pi-case-runner";
+import { AgentStandIn } from "./provider-fakes/agent-stand-in";
+import { idleAgentBrowser as browser, installFakeAgent, waitForProvider } from "./provider-fakes/host";
+import { isIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-history-save-failure-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-pi-history-save-failure-"));
@@ -43,94 +42,8 @@ const SAVE_FAILURE = "Forced provider history save failure.";
 const logLines: string[] = [];
 teeLogLines(["provider-runtime"], (line) => logLines.push(line));
 
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
-class OpenRouterStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = PROVIDER;
-  readonly contextCompaction = "request";
-  readonly #real: AgentClient;
-
-  constructor(cli: AgentCliInfo) {
-    super();
-    this.#real = requireProviderDriver(PROVIDER).createClient(cli, 10_000, {
-      apiKey: () => "fake-key",
-      customProviders: () => [],
-      mcpServers: () => [],
-      history: (provider) => ({
-        ...providerHistoryPersistence(database, provider),
-        append: () =>
-          providerSync(() => {
-            throw new Error(SAVE_FAILURE);
-          }),
-      }),
-    });
-    this.#real.on("notification", (notification) => this.emit("notification", notification));
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-  }
-
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: PROVIDER, email: null } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: MODEL, displayName: "Fake empty" }] }));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(method: string, params?: unknown): void {
-    this.#real.notify(method, params);
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
-  }
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-interface CaseResult {
-  status: string | null;
-  runs: number;
-  errors: string[];
-  lastAnswer: string | null;
-}
-
 const report: {
-  cases: Record<string, CaseResult>;
+  cases: Record<string, PiCaseResult>;
   savesLogged: number;
   passed: boolean;
   failures: string[];
@@ -138,14 +51,9 @@ const report: {
 } = { cases: {}, savesLogged: 0, passed: false, failures: [] };
 
 const prompts = (): string[] =>
-  existsSync(logPath)
-    ? completeLines(readFileSync(logPath, "utf8"))
-        .filter(Boolean)
-        .flatMap((line) => {
-          const entry = JSON.parse(line);
-          return entry.event === "prompt" && typeof entry.text === "string" ? [entry.text] : [];
-        })
-    : [];
+  readJsonLines<{ event: string; text?: string }>(logPath).flatMap((entry) =>
+    entry.event === "prompt" && typeof entry.text === "string" ? [entry.text] : [],
+  );
 
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
@@ -156,15 +64,24 @@ const agents = new AgentService({
   browser,
   preferredProvider: PROVIDER,
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== PROVIDER),
-  clientFactory: (_provider, cli) => new OpenRouterStandIn(cli),
+  clientFactory: (_provider, cli) =>
+    new AgentStandIn(
+      requireProviderDriver(PROVIDER).createClient(cli, 10_000, {
+        apiKey: () => "fake-key",
+        customProviders: () => [],
+        mcpServers: () => [],
+        history: (provider) => ({
+          ...providerHistoryPersistence(database, provider),
+          append: () =>
+            providerSync(() => {
+              throw new Error(SAVE_FAILURE);
+            }),
+        }),
+      }),
+      [{ model: MODEL, displayName: "Fake empty" }],
+    ),
   cacheExpiryCompaction: () => false,
 });
-const errors: { agentId: string | null; message: string }[] = [];
-agents.on("event", (event) => {
-  if (event.type === "error") errors.push({ agentId: event.agentId ?? null, message: event.message });
-});
-const idle = (agentId: string) =>
-  !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
 
 try {
   await runCauseEffect(agents.initialize());
@@ -179,57 +96,22 @@ try {
       model: MODEL,
     }),
   );
-  await waitFor("the first turn to end", () => prompts().length > 0 && idle(agent.id));
+  await waitForProvider("the first turn to end", () => prompts().length > 0 && isIdle(agents, agent.id));
   const threadId = store.list().find((item) => item.id === agent.id)?.threadId;
   if (!threadId) throw new Error("The agent has no chat thread.");
 
-  const runCase = async (text: string): Promise<CaseResult> => {
-    const errorsBefore = errors.length;
-    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
-    const delivery = await waitFor(`the message "${text}" to settle`, () => {
-      const found = agents.listQueue(agent.id).deliveries.find((item) => item.text === text);
-      return found && ["completed", "failed", "interrupted", "cancelled"].includes(found.status) && idle(agent.id)
-        ? found
-        : null;
-    });
-    const shown = database.readConversationPage(agent.id, threadId, { type: "latest" }, 200).messages;
-    const turnStart = shown.findLastIndex((message) => message.author === "user" && message.text === text);
-    const answer = shown
-      .slice(turnStart + 1)
-      .findLast(
-        (message) => message.author === "assistant" && message.itemType !== "commentary" && message.text.trim() !== "",
-      );
-    const result: CaseResult = {
-      status: delivery.status,
-      runs: prompts().filter((prompt) => prompt.includes(text)).length,
-      errors: errors
-        .slice(errorsBefore)
-        .filter((error) => error.agentId === agent.id)
-        .map((error) => error.message),
-      lastAnswer: answer?.text ?? null,
-    };
-    report.cases[text] = result;
-    return result;
-  };
-  const expect = (
-    label: string,
-    result: CaseResult,
-    status: string,
-    expectedErrors: string[],
-    lastAnswer: string | null = null,
-  ) => {
-    if (result.status !== status)
-      report.failures.push(`${label}: the message ended as ${result.status}, not ${status}.`);
-    if (result.runs !== 1) report.failures.push(`${label}: the message ran ${result.runs} times, not once.`);
-    if (JSON.stringify(result.errors) !== JSON.stringify(expectedErrors))
-      report.failures.push(`${label}: errors ${JSON.stringify(result.errors)}, not ${JSON.stringify(expectedErrors)}.`);
-    if (result.lastAnswer !== lastAnswer)
-      report.failures.push(`${label}: the last answer is ${JSON.stringify(result.lastAnswer)}.`);
-  };
+  const { runCase, expectAnswer } = createPiCases({
+    agents,
+    database,
+    agentId: agent.id,
+    threadId,
+    prompts,
+    report,
+  });
 
   const logsBefore = logLines.length;
-  expect("an answer", await runCase("PLAIN"), "completed", [], "Done.");
-  expect("a step and no answer", await runCase("STEP-THEN-EMPTY"), "completed", [NO_ANSWER_AFTER_STEPS]);
+  expectAnswer("an answer", await runCase("PLAIN"), "completed", [], "Done.");
+  expectAnswer("a step and no answer", await runCase("STEP-THEN-EMPTY"), "completed", [NO_ANSWER_AFTER_STEPS]);
   report.savesLogged = logLines
     .slice(logsBefore)
     .filter(

@@ -15,7 +15,6 @@ export const CLIENT_BROWSER_COMMAND_TIMEOUT_MS = 120_000;
 
 export const CLIENT_BROWSER_LIMITS = {
   tabs: 50,
-  tabId: 64,
   url: 8_192,
   title: 500,
   agentName: 200,

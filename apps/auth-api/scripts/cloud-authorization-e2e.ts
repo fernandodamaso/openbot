@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Effect } from "effect";
@@ -7,24 +7,17 @@ import { BillingSales } from "../src/server/billing-sales";
 import { enforceMarketplaceIngress } from "../src/server/marketplace-request-policy";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import type { AuthUser } from "../src/server/types";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "cloud-authorization-e2e");
 const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const HOST_ID = "host-1";
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-async function migratedDatabase() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readFile(join(MIGRATIONS, name), "utf8"));
-  return database;
-}
+const { checks, check } = createChecks();
 
 function addUser(database: DatabaseSync, id: string): AuthUser {
   const email = `${id}@example.test`;
@@ -34,22 +27,8 @@ function addUser(database: DatabaseSync, id: string): AuthUser {
   return { id, email, name: null, avatarUrl: null, analyticsEnabled: null, chatColor: null };
 }
 
-async function ticketKeys() {
-  const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-    "sign",
-    "verify",
-  ]);
-  const publicJwk = await crypto.subtle.exportKey("jwk", publicKey);
-  const privateJwk = await crypto.subtle.exportKey("jwk", privateKey);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "ticket-1" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "ticket-1" }] }),
-    REMOTE_TICKET_KEY_ID: "ticket-1",
-  };
-}
-
 async function remoteHost() {
-  const database = await migratedDatabase();
+  const database = migratedDatabase();
   const owner = addUser(database, "owner");
   database
     .prepare(
@@ -469,7 +448,7 @@ async function anInviteEndsWithTheAdminWhoMadeIt() {
 }
 
 async function theJwksNeverPublishesAPrivateKey() {
-  const database = await migratedDatabase();
+  const database = migratedDatabase();
   const keys = await ticketKeys();
   const privateJwk = JSON.parse(keys.REMOTE_TICKET_PRIVATE_JWK);
   const remote = new RemoteControlPlane({
@@ -490,7 +469,7 @@ async function theJwksNeverPublishesAPrivateKey() {
 }
 
 async function aCheckoutReturnStaysOnTheAccountSite() {
-  const database = await migratedDatabase();
+  const database = migratedDatabase();
   addUser(database, "buyer");
   const sales = new BillingSales({
     database: sqliteD1(database),
@@ -697,9 +676,4 @@ for (const scenario of scenarios) {
   }
 }
 
-await mkdir(OUT, { recursive: true });
-const report = { passed: checks.every((entry) => entry.passed), checks };
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
-if (!report.passed) process.exitCode = 1;
+if (!(await reportChecks(OUT, checks))) process.exitCode = 1;

@@ -1,19 +1,15 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { agentProviderDescriptor, isAgentProvider } from "@openbot/contracts/agent-providers";
-import type {
-  AgentTask,
-  AgentTasksSnapshot,
-  ConversationMessage,
-  ConversationSnapshot,
-  QueueSnapshot,
-} from "@openbot/contracts/ipc";
+import type { AgentTask, AgentTasksSnapshot, ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
 import { translateFor } from "@openbot/i18n";
 import {
   argument,
   connectChannelE2e,
+  interruptOwnChat,
   LONG_PROMPT,
+  openAgent,
+  readConcurrentAgent,
   SHORT_PROMPT,
   threadMenuButton,
   waitFor,
@@ -59,9 +55,8 @@ const { page } = session;
 page.on("pageerror", (error) => report.pageErrors.push(error.stack ?? error.message));
 const started: string[] = [];
 
-const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const tabs = () => page.getByRole("tablist", { name: english("conversation.threads.open") });
-const tab = (title: string) => tabs().getByRole("tab", { name: new RegExp(`^${literal(title)}(?! #\\d)`) });
+const tab = (title: string) => tabs().getByRole("tab", { name: new RegExp(`^${RegExp.escape(title)}(?! #\\d)`) });
 const threadView = (title: string) =>
   page.getByRole("region", { name: english("conversation.threads.view.label", { title }) });
 const branchButtons = (title: string) =>
@@ -77,10 +72,6 @@ function listTasks(): Promise<AgentTasksSnapshot> {
 
 function readTask(taskId: string): Promise<ConversationSnapshot> {
   return page.evaluate((input) => window.openbot.agent.readTask(input), { agentId, taskId });
-}
-
-function listQueue(): Promise<QueueSnapshot> {
-  return page.evaluate((id) => window.openbot.agent.listQueue(id), agentId);
 }
 
 function task(taskId: string): Promise<AgentTask | undefined> {
@@ -119,23 +110,11 @@ async function selected(title: string): Promise<boolean> {
   return (await tab(title).getAttribute("aria-selected")) === "true";
 }
 
-async function openAgent(name: string): Promise<void> {
-  await page
-    .getByRole("navigation", { name: english("sidebar.nav.label") })
-    .getByRole("button", { name: new RegExp(`^${literal(name)}[,.]`) })
-    .first()
-    .click();
-  await page
-    .getByRole("button", { name: english("conversation.threads.new"), exact: true })
-    .first()
-    .waitFor({ timeout: UI_WAIT_MS });
-}
-
 async function openThread(title: string): Promise<void> {
   if ((await tab(title).count()) === 0) {
     await threadMenuButton(page).click();
     await page
-      .getByRole("menuitem", { name: new RegExp(`${literal(title)}(?! #\\d)`) })
+      .getByRole("menuitem", { name: new RegExp(`${RegExp.escape(title)}(?! #\\d)`) })
       .first()
       .click();
   }
@@ -143,22 +122,13 @@ async function openThread(title: string): Promise<void> {
   await threadView(title).waitFor({ timeout: UI_WAIT_MS });
 }
 
-const agent = await page.evaluate(async (id) => {
-  const found = (await window.openbot.agent.listAgents()).find((candidate) => candidate.id === id);
-  if (!found) throw new Error(`Unknown agent: ${id}`);
-  return { name: found.name, provider: found.provider };
-}, agentId);
+const agent = await readConcurrentAgent(page, agentId);
 report.provider = agent.provider;
-assert.ok(isAgentProvider(agent.provider), `The agent ${agentId} has a provider that this build does not know.`);
-assert.ok(
-  agentProviderDescriptor(agent.provider).concurrentTurns,
-  `${agent.provider} runs one turn at a time. Choose an agent on another provider.`,
-);
 const sourceTitle = `E2E branch ${crypto.randomUUID().slice(0, 4)}`;
 
 try {
   await page.bringToFront();
-  await openAgent(agent.name);
+  await openAgent(page, agent.name, UI_WAIT_MS);
 
   const source = await page.evaluate(
     (input) => window.openbot.agent.startTask({ ...input, clientMessageId: crypto.randomUUID() }),
@@ -252,7 +222,9 @@ try {
 
   await threadMenuButton(page).click();
   const menu = page.getByRole("menu").last();
-  await menu.getByRole("menuitem", { name: new RegExp(literal(`${sourceTitle} #3`)) }).waitFor({ timeout: UI_WAIT_MS });
+  await menu
+    .getByRole("menuitem", { name: new RegExp(RegExp.escape(`${sourceTitle} #3`)) })
+    .waitFor({ timeout: UI_WAIT_MS });
   const titles = [sourceTitle, `${sourceTitle} #3`, `${sourceTitle} #2`];
   const names = (await menu.getByRole("menuitem").allInnerTexts()).map((name) => name.replace(/\s+/g, " "));
   report.threadMenu = {
@@ -333,11 +305,7 @@ try {
   assert.equal((await task(branched.id))?.branch?.sourceTaskId, source.id, "The link stays.");
   report.passed = true;
 } finally {
-  for (const delivery of (await listQueue().catch(() => null))?.deliveries ?? [])
-    if (delivery.turnId && (delivery.status === "starting" || delivery.status === "running"))
-      await page
-        .evaluate((input) => window.openbot.agent.interrupt(input), { agentId, turnId: delivery.turnId })
-        .catch(() => undefined);
+  await interruptOwnChat(page, agentId);
   for (const taskId of new Set(started)) {
     await page.evaluate((input) => window.openbot.agent.stopTask(input), { agentId, taskId }).catch(() => undefined);
     await waitForTask("the cleanup stop", taskId, (current) => current?.state !== "running").catch(() => undefined);

@@ -8,7 +8,7 @@ import {
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import {
@@ -17,6 +17,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from "@/features/settings/components/settings-content";
+import { SaveError } from "@/shared/components/save-error";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { Check, Play, Square } from "@/shared/ui/icons";
@@ -60,13 +61,27 @@ function PreviewButton({
   );
 }
 
+function useSaveChoice() {
+  const { t } = useText();
+  const [error, setError] = useState<{ text: string; cause: unknown } | null>(null);
+  const save = (saving: () => Promise<void>) => {
+    void haptics.selection();
+    setError(null);
+    void saving().catch((cause: unknown) => {
+      setError({ text: t("mobile.settings.saveFailed"), cause });
+      void haptics.notification("error");
+    });
+  };
+  return { save, saveError: <SaveError error={error?.text ?? null} cause={error?.cause} className="px-4" /> };
+}
+
 function GptLiveVoiceChoice() {
   const { t } = useText();
+  const { save, saveError } = useSaveChoice();
   const chosen = useVoiceSettings((state) => state.gptLiveVoice);
   const choose = (voice: CodexLiveVoice | null) => {
     if (voice === chosen) return;
-    void haptics.selection();
-    void saveVoiceSettings({ gptLiveVoice: voice });
+    save(() => saveVoiceSettings({ gptLiveVoice: voice }));
   };
   return (
     <SettingsContent>
@@ -81,17 +96,18 @@ function GptLiveVoiceChoice() {
           />
         ))}
       </SettingsSection>
+      {saveError}
     </SettingsContent>
   );
 }
 
 function GptLiveModelChoice() {
   const { t } = useText();
+  const { save, saveError } = useSaveChoice();
   const chosen = useVoiceSettings((state) => state.gptLiveModel);
   const choose = (model: CodexLiveModel | null) => {
     if (model === chosen) return;
-    void haptics.selection();
-    void saveVoiceSettings({ gptLiveModel: model });
+    save(() => saveVoiceSettings({ gptLiveModel: model }));
   };
   return (
     <SettingsContent>
@@ -106,6 +122,7 @@ function GptLiveModelChoice() {
           />
         ))}
       </SettingsSection>
+      {saveError}
     </SettingsContent>
   );
 }
@@ -118,6 +135,7 @@ export function VoiceChoiceScreen() {
 
 function VoiceList({ elevenLabs }: { elevenLabs: boolean }) {
   const { t } = useText();
+  const { save, saveError } = useSaveChoice();
   const settings = useVoiceSettings();
   const modelReady = useSupertonicModel((state) => state.phase === "ready");
   const voices = useElevenLabsVoices();
@@ -205,8 +223,7 @@ function VoiceList({ elevenLabs }: { elevenLabs: boolean }) {
               }
               onPress={() => {
                 if (option.selected) return;
-                void haptics.selection();
-                void option.select();
+                save(option.select);
               }}
             >
               <Typography.Paragraph>{option.title}</Typography.Paragraph>
@@ -214,6 +231,7 @@ function VoiceList({ elevenLabs }: { elevenLabs: boolean }) {
           ))}
         </SettingsSection>
       )}
+      {saveError}
     </SettingsContent>
   );
 }

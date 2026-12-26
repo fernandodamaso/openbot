@@ -377,6 +377,7 @@ class UnsafeEntry extends Schema.TaggedError<UnsafeEntry>()("UnsafeEntry", {
 export const writeTreeEffect = Effect.fn("Archive.writeTree")(function* (
   root: string,
   files: ReadonlyArray<readonly [string, Uint8Array]>,
+  executable: ReadonlySet<string> = new Set(),
 ): Effect.fn.Return<void, ArchiveOperationError> {
   const base = resolve(root);
   for (const [name, data] of files) {
@@ -384,7 +385,8 @@ export const writeTreeEffect = Effect.fn("Archive.writeTree")(function* (
     if (isAbsolute(name) || isUnsafeEntry(name) || target === base || !isPathInside(base, target))
       return yield* archiveFailure(new Error(sourceText("error.import.unsafeFile", { name })));
     yield* archiveCall(() => mkdir(dirname(target), { recursive: true })).pipe(Effect.uninterruptible);
-    yield* archiveCall(() => writeFile(target, data, { flag: "wx" })).pipe(Effect.uninterruptible);
+    const mode = executable.has(name) ? 0o777 : 0o666;
+    yield* archiveCall(() => writeFile(target, data, { flag: "wx", mode })).pipe(Effect.uninterruptible);
   }
 });
 

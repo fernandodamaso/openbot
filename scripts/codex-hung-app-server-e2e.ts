@@ -1,12 +1,18 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type McpServerConfig } from "@openbot/contracts/ipc";
+import { isDeepStrictEqual } from "node:util";
+import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import type { AppServerNotification } from "../src/backend/protocol";
+import { readJsonLines } from "./complete-lines";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { mcpServerConfig } from "./mcp-e2e-support";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-hung-app-server-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-codex-hung-"));
@@ -20,7 +26,6 @@ const REQUEST_TIMEOUT_MS = 1_000;
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
-process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
 process.env.OPENBOT_FAKE_CODEX_MODES = modesPath;
 mkdirSync(home, { recursive: true });
 
@@ -30,104 +35,83 @@ const { CodexAppServerClient } = await import("../src/backend/app-server-client"
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
-const { decodeRecordResponse } = await import("../src/backend/protocol");
+const { decodeRecordResponse, isRecord } = await import("../src/backend/protocol");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify({ pid: process.pid, ...entry }) + "\\n");
+const FAKE_CODEX = fakeCodexProgram({
+  models: [
+    { model: "gpt-5.5", displayName: "GPT-5.5" },
+    { model: "gpt-5.4", displayName: "GPT-5.4" },
+  ],
+  logPath,
+  setup: `const fs = require("node:fs");
+const logOwn = (entry) => log({ pid: process.pid, ...entry });
 const mode = (key = process.pid) => {
   try { return JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_MODES, "utf8"))[key] ?? null; } catch { return null; }
 };
-log({ start: true });
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let turns = 0;
-let threads = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const unsubscribed = new Set();
-const write = (message) => {
-  if (message.method && unsubscribed.has(message.params?.threadId)) return;
-  process.stdout.write(JSON.stringify(message) + "\\n");
+logOwn({ start: true });
+setInterval(() => {}, 1000);
+const RETRIES = {
+  connection: { message: "Reconnecting... waiting for network", codexErrorInfo: { responseStreamConnectionFailed: { httpStatusCode: null } }, additionalDetails: "Connection failed: error sending request" },
+  timeout: { message: "Reconnecting... 2/5", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }, additionalDetails: "stream disconnected before completion: idle timeout waiting for SSE" },
+  capacity: { message: "Reconnecting... 2/5", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }, additionalDetails: "Selected model is at capacity. Please try a different model." },
 };
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/backgroundTerminals/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "turn/interrupt": return write({ id: message.id, result: {} });
-    case "thread/resume": unsubscribed.delete(params.threadId); return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/archive": return write({ id: message.id, result: {} });
+const unsubscribed = new Set();
+const notify = (message) => {
+  if (!unsubscribed.has(message.params.threadId)) write(message);
+};`,
+  cases: `    case "thread/start": return reply(message, { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } });
+    case "thread/backgroundTerminals/list": return reply(message, { data: [], nextCursor: null });
+    case "turn/interrupt": return reply(message, {});
+    case "thread/resume": unsubscribed.delete(params.threadId); return reply(message, { thread: { id: params.threadId, turns: [] } });
+    case "thread/archive": return reply(message, {});
     case "thread/turns/list": {
       const lookupMs = mode("lookupMs");
-      if (!lookupMs) return write({ id: message.id, result: { data: [], nextCursor: null } });
+      if (!lookupMs) return reply(message, { data: [], nextCursor: null });
       setTimeout(() => {
-        log({ lookedUp: params.threadId });
+        logOwn({ lookedUp: params.threadId });
         write({ id: message.id, error: { code: -32600, message: "thread not loaded: " + params.threadId } });
       }, lookupMs);
       return;
     }
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
       const text = JSON.stringify(params.input);
       if (text.includes("Lose the events.")) unsubscribed.add(params.threadId);
       if (text.includes("End before the reply.")) {
-        write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-        return write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
+        notify({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+        notify({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
+        return reply(message, { turn: { id: turnId, status: "inProgress", items: [] } });
       }
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      reply(message, { turn: { id: turnId, status: "inProgress", items: [] } });
+      notify({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       if (text.includes("Keep working.")) {
         const item = { type: "commandExecution", id: "command-" + turnId, command: "sleep 60", status: "inProgress" };
-        return write({ method: "item/started", params: { threadId: params.threadId, turnId, item } });
+        return notify({ method: "item/started", params: { threadId: params.threadId, turnId, item } });
+      }
+      const steps = /Steps: ([a-z, ]+)\\./.exec(text)?.[1].split(", ");
+      if (steps && params.model !== "gpt-5.4") {
+        for (const step of steps) {
+          if (RETRIES[step]) {
+            notify({ method: "error", params: { threadId: params.threadId, turnId, willRetry: true, error: RETRIES[step] } });
+            continue;
+          }
+          const item = step === "work"
+            ? { type: "commandExecution", id: "command-" + turnId, command: "touch done", status: "completed", exitCode: 0, aggregatedOutput: "" }
+            : { type: "agentMessage", id: "partial-" + turnId, text: "Half of the answer.", phase: "commentary" };
+          notify({ method: "item/started", params: { threadId: params.threadId, turnId, item } });
+          notify({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
+        }
+        return;
       }
       setTimeout(() => {
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
+        if (!unsubscribed.has(params.threadId)) finish(params.threadId, turnId);
       }, 50);
       return;
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      const current = mode();
-      log({ method: message.method ?? null, mode: current, threadId: message.params?.threadId });
-      const silent = current === "hung" || (current === "slow" && message.method === "model/list");
-      if (message.method && message.id !== undefined && !silent) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `const current = mode();
+    logOwn({ method: message.method ?? null, mode: current, threadId: message.params?.threadId });
+    if (current === "hung" || (current === "slow" && message.method === "model/list")) continue;`,
 });
-setInterval(() => {}, 1000);
-`;
 
 interface ProtocolLine {
   pid: number;
@@ -160,6 +144,7 @@ interface Report {
   };
   silentTurn?: SilentTurnReport[];
   endedBeforeReply?: { stallChecks: number; errors: number };
+  retriedTurns?: RetriedTurnReport[];
   error?: string;
 }
 
@@ -174,6 +159,15 @@ interface SilentTurnReport {
   otherStillWorks: boolean;
 }
 
+interface RetriedTurnReport {
+  steps: string;
+  backup: boolean;
+  runningUntilMinute: number;
+  status: string | undefined;
+  notice: "connection" | "stalled" | "switched" | null;
+  model: string | null | undefined;
+}
+
 const report: Report = { passed: false };
 const modes: Record<string, string | number> = {};
 const setMode = (key: number | "lookupMs", mode: string | number) => {
@@ -181,69 +175,10 @@ const setMode = (key: number | "lookupMs", mode: string | number) => {
   writeFileSync(modesPath, JSON.stringify(modes));
 };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-const MCP_SERVER: McpServerConfig = {
-  id: "e2e-mcp",
-  name: "e2e",
-  transport: "stdio",
-  enabled: true,
-  command: process.execPath,
-  args: [],
-  env: [],
-  envPassthrough: [],
-  workingDirectory: "",
-  url: "",
-  headers: [],
-};
+const MCP_SERVER = mcpServerConfig({ id: "e2e-mcp", name: "e2e", transport: "stdio", command: process.execPath });
 
 function protocol(): ProtocolLine[] {
-  try {
-    return completeLines(readFileSync(logPath, "utf8"))
-      .filter(Boolean)
-      .map((line): ProtocolLine => JSON.parse(line));
-  } catch {
-    return [];
-  }
-}
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
+  return readJsonLines(logPath);
 }
 
 const lastStartPid = () => protocol().findLast((line) => line.start)?.pid ?? 0;
@@ -269,6 +204,84 @@ const agents = new AgentService({
 });
 const client = new CodexAppServerClient(fakeCodex, REQUEST_TIMEOUT_MS);
 const STALLED = sourceText("error.agent.turnStalled", { provider: "ChatGPT" });
+
+const CONNECTION_LOST = sourceText("error.provider.serviceUnreachableTryAgain", { provider: "ChatGPT" });
+
+const SWITCHED = sourceText("status.agent.modelSwitchCauseConnectionLost", { provider: "ChatGPT" });
+const STAYS = { status: "failed", model: "gpt-5.5" };
+const RETRIED_TURNS: RetriedTurnReport[] = [
+  { steps: "connection", backup: false, runningUntilMinute: 24, notice: "connection", ...STAYS },
+  { steps: "work, connection", backup: false, runningUntilMinute: 24, notice: "connection", ...STAYS },
+  { steps: "timeout, connection", backup: false, runningUntilMinute: 24, notice: "connection", ...STAYS },
+  { steps: "connection, timeout", backup: false, runningUntilMinute: 24, notice: "stalled", ...STAYS },
+  { steps: "connection, capacity", backup: false, runningUntilMinute: 24, notice: "stalled", ...STAYS },
+  { steps: "connection, text", backup: false, runningUntilMinute: 14, notice: "stalled", ...STAYS },
+  { steps: "timeout", backup: true, runningUntilMinute: 24, notice: "stalled", ...STAYS },
+  {
+    steps: "work, connection",
+    backup: true,
+    runningUntilMinute: 24,
+    status: "completed",
+    notice: "switched",
+    model: "gpt-5.4",
+  },
+];
+
+async function checkRetriedTurn(steps: string, backup: boolean): Promise<RetriedTurnReport> {
+  const { id: agentId } = await runCauseEffect(
+    agents.createAgent({
+      name: `Retries ${steps}`,
+      description: "Checks a turn that only retries.",
+      avatarSeed: "codex-retries",
+      avatarHue: null,
+      initialMessage: "First message.",
+    }),
+  );
+  await waitFor(`the first turn for ${steps}`, () => {
+    const { deliveries } = agents.listQueue(agentId);
+    return deliveries.length > 0 && deliveries.every(({ status }) => status === "completed");
+  });
+  if (backup)
+    await runCauseEffect(
+      agents.updateAgent({
+        agentId,
+        backupModels: { automatic: true, order: [{ provider: "codex", model: "gpt-5.4" }] },
+      }),
+    );
+  const codex = codexClients.at(-1);
+  if (!codex) throw new Error("Codex has no client.");
+  let received = 0;
+  let ended = false;
+  const noteNotification = ({ method, params }: AppServerNotification) => {
+    if (method === "item/completed" || (method === "error" && isRecord(params) && params.willRetry === true))
+      received += 1;
+    else if (method === "error") ended = true;
+  };
+  codex.on("notification", noteNotification);
+  const sent = (await runCauseEffect(agents.sendMessage({ agentId, text: `Steps: ${steps}.` }))).deliveries[0]?.id;
+  if (!sent) throw new Error("The message has no delivery.");
+  const status = () => mailbox.getDelivery(sent)?.delivery.status;
+  await waitFor(`the events of ${steps}`, () => status() === "running" && received === steps.split(", ").length);
+  const from = Date.now();
+  let runningUntilMinute = 0;
+  for (let minute = 1; minute <= 30; minute++) {
+    await runCauseEffect(codex.checkStalls(from + minute * 60_000));
+    if (ended) break;
+    runningUntilMinute = minute;
+  }
+  codex.off("notification", noteNotification);
+  await waitFor(`the end of ${steps}`, () => ["failed", "completed"].includes(status() ?? ""));
+  const { messages } = await runCauseEffect(agents.readConversation(agentId));
+  const shown = (text: string) => messages.some((message) => message.text.includes(text));
+  return {
+    steps,
+    backup,
+    runningUntilMinute,
+    status: status(),
+    notice: shown(CONNECTION_LOST) ? "connection" : shown(STALLED) ? "stalled" : shown(SWITCHED) ? "switched" : null,
+    model: agents.listAgents().find(({ id }) => id === agentId)?.model,
+  };
+}
 
 async function checkSilentTurn(endedBy: SilentTurnReport["endedBy"]): Promise<SilentTurnReport> {
   const create = async (name: string) => {
@@ -378,8 +391,8 @@ try {
   setMode(clientPid, "hung");
   await Effect.runPromise(Effect.result(client.request("account/read", {}, decodeRecordResponse)));
   await waitFor("the hung process to be ended", () => exitMessage !== null);
-  await waitFor("the hung process to exit", () => !alive(clientPid), 5_000).catch(() => false);
-  report.hungProcess = { exitMessage, alive: alive(clientPid) };
+  await waitFor("the hung process to exit", () => !isProcessAlive(clientPid), 5_000).catch(() => false);
+  report.hungProcess = { exitMessage, alive: isProcessAlive(clientPid) };
 
   await runCauseEffect(agents.initialize());
   const agent = await runCauseEffect(
@@ -461,7 +474,7 @@ try {
     open += line.lookedUp ? -1 : 1;
     mostAtOnce = Math.max(mostAtOnce, open);
   }
-  const processKept = lastStartPid() === slowPid && alive(slowPid);
+  const processKept = lastStartPid() === slowPid && isProcessAlive(slowPid);
   const read = new Set(reads(slowPid).map((line) => line.lookedUp ?? line.threadId)).size;
 
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Fourth message." }));
@@ -502,6 +515,8 @@ try {
 
   report.silentTurn = [await checkSilentTurn("stall limit"), await checkSilentTurn("stop")];
   report.endedBeforeReply = await checkEndBeforeReply();
+  report.retriedTurns = [];
+  for (const { steps, backup } of RETRIED_TURNS) report.retriedTurns.push(await checkRetriedTurn(steps, backup));
 
   report.passed =
     report.silentTurn.every(
@@ -515,6 +530,7 @@ try {
         turn.otherStillWorks,
     ) &&
     report.endedBeforeReply.errors === 0 &&
+    isDeepStrictEqual(report.retriedTurns, RETRIED_TURNS) &&
     report.slowHistory.sessions === 3 &&
     report.slowHistory.read === 3 &&
     report.slowHistory.mostAtOnce === 1 &&

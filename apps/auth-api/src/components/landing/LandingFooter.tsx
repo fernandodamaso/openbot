@@ -89,7 +89,6 @@ export function LandingFooter() {
                     rel={EXTERNAL_LINK_REL}
                     aria-label={social.label}
                   >
-                    <span class="landing-visually-hidden">{social.label}</span>
                     <social.Mark />
                   </a>
                 )}

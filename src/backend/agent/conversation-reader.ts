@@ -7,9 +7,9 @@ import type {
 } from "@openbot/contracts/ipc";
 import { Effect, Schema } from "effect";
 import type { AgentStore } from "../agent-store";
-import { type ConversationMarkerExclusions, ConversationReadStore } from "../conversation-read-store";
+import { ConversationReadStore } from "../conversation-read-store";
 import { mergeConversationSnapshots } from "../conversation-snapshots";
-import type { ConversationPageOptions } from "../database/conversation-queries";
+import type { ConversationMarkerExclusions, ConversationPageOptions } from "../database/conversation-queries";
 import { causeHelpers } from "../effect-boundary";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { MailboxSync } from "./mailbox-sync";

@@ -1,6 +1,4 @@
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { Effect, Result } from "effect";
 import {
   checkSignalEntry,
@@ -9,21 +7,19 @@ import {
   type SignalEntryFetch,
 } from "../src/server/signal-entry-failover";
 import { createWorkerHandler } from "../src/server/worker-handler";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "signal-entry-failover-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const TOKEN = "cf-token-e2e-secret";
 const ZONE = "zone-1";
 const ENTRY = "signal.test";
 const ADDRESS = { a: "192.0.2.1", b: "192.0.2.2" } as const;
 const CONFIRM_DELAY = "200 millis";
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 type Health = "up" | "down" | "fail-once" | "fail-twice" | "stopped";
 const health: Record<"a" | "b", Health> = { a: "up", b: "up" };
@@ -250,8 +246,7 @@ try {
   await setHealth("a", "down");
   resetDns(ADDRESS.a);
   apiFailure = 403;
-  const database = new DatabaseSync(":memory:");
-  for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readFile(join(MIGRATIONS, name), "utf8"));
+  const database = migratedDatabase();
   const logs: string[] = [];
   const originalFetch = globalThis.fetch;
   const originalLog = { error: console.error, warn: console.warn, info: console.info };
@@ -288,9 +283,4 @@ try {
   for (const server of Object.values(servers)) await server.stop(true);
 }
 
-const failed = checks.filter((entry) => !entry.passed);
-await mkdir(OUT, { recursive: true });
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks }, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-console.log(`Wrote ${join(OUT, "report.json")}: ${checks.length - failed.length} passed, ${failed.length} failed.`);
-if (failed.length > 0) process.exit(1);
+if (!(await reportChecks(OUT, checks))) process.exit(1);

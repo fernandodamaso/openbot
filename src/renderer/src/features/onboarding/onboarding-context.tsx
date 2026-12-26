@@ -126,10 +126,6 @@ const Setup = createSimpleContext({
       if (state.completed) clearSetupDraft();
     }
 
-    async function previewInvite(input: { inviteUrl: string }) {
-      return onboardingPort().servers.previewInvite(input);
-    }
-
     return {
       setupState,
       setupLoaded: () => read.loaded,
@@ -147,7 +143,7 @@ const Setup = createSimpleContext({
       joiningServer,
       setJoiningServer,
       saveSetup,
-      previewInvite,
+      previewInvite: (input: { inviteUrl: string }) => onboardingPort().servers.previewInvite(input),
     };
   },
 });

@@ -31,7 +31,6 @@ import type { SessionActivity, SessionTruth, SessionTruthValid } from "./session
 import { SigninStore } from "./signin-d1";
 import type {
   AnalyticsSetting,
-  AuthRepository,
   AuthUser,
   EmailChallengeRecord,
   EmailVerificationResult,
@@ -303,7 +302,7 @@ export const updateSessionActivity = Effect.fn("D1AuthRepository.updateSessionAc
   );
 });
 
-export class D1AuthRepository implements AuthRepository {
+export class D1AuthRepository {
   readonly #layer: Layer.Layer<AuthDatabase>;
   readonly #sessionCache: SessionCache | null;
   readonly #sessionTruth: SessionTruth | null;
@@ -348,7 +347,7 @@ export class D1AuthRepository implements AuthRepository {
     now: number,
   ): Effect.fn.Return<readonly RevokeBatchRow[], AuthStoreError, AuthDatabase> {
     const database = yield* AuthDatabase;
-    const revoked = (yield* storeCall(() => revoke.all<RevokeBatchRow>())).results ?? [];
+    const revoked = (yield* storeCall(() => revoke.all<RevokeBatchRow>())).results;
     const ids = revoked.flatMap((row) => (row.id ? [row.id] : []));
     if (ids.length === 0) return revoked;
     const sessions = yield* storeCall(() =>
@@ -357,7 +356,7 @@ export class D1AuthRepository implements AuthRepository {
     yield* endRemoteSessionsOnHost(
       hosts,
       this.#remoteSessionEnds,
-      revokedAccountRemoteSessions(sessions.results ?? []),
+      revokedAccountRemoteSessions(sessions.results),
       now,
     ).pipe(
       Effect.catch(() =>
@@ -376,13 +375,13 @@ export class D1AuthRepository implements AuthRepository {
   ): Effect.fn.Return<readonly RevokeBatchRow[], AuthStoreError, AuthDatabase> {
     if (this.#hostTruth) return yield* this.#revokeThenEndOnHost(this.#hostTruth, revoke, now);
     const push = this.#remoteSessionEnds;
-    if (!push) return (yield* storeCall(() => revoke.all<RevokeBatchRow>())).results ?? [];
+    if (!push) return (yield* storeCall(() => revoke.all<RevokeBatchRow>())).results;
     const database = yield* AuthDatabase;
     const scope = boundRemoteSessions(revoking, binds);
     const open = yield* storeCall(() =>
       openRemoteSessionsStatement(replicaD1(database), scope).all<EndedRemoteSession>(),
     );
-    const sessions = open.results ?? [];
+    const sessions = open.results;
     const pushed = yield* push.push(database, sessions, now);
     const results = yield* storeCall(() =>
       database.batch<RevokeBatchRow>([
@@ -1555,16 +1554,7 @@ export class D1AuthRepository implements AuthRepository {
               .first<{ live: number }>(),
           )
         : null;
-      const binding: HostBindingRow | null =
-        link && desktop
-          ? {
-              host_id: link.host_id,
-              host_fingerprint: link.host_fingerprint,
-              device_public_key: link.device_public_key,
-              owner_user_id: link.owner_user_id,
-              user_id: link.user_id,
-            }
-          : null;
+      const binding = link && desktop ? link : null;
       if (!binding || !(yield* hostBindingMatches(binding))) return null;
       if (this.#hostTruth && link) {
         return yield* this.#redeemMobileConnectLinkOnHost(this.#hostTruth, input, link.desktop_session_id, binding);
@@ -1854,31 +1844,25 @@ export class D1AuthRepository implements AuthRepository {
         ],
         { concurrency: "unbounded" },
       );
-      const result = {
-        results: accountRows.results.flatMap(({ device_name, ...session }) => {
-          const servers = serverRows.results.filter((server) => server.auth_session_id === session.sessionId);
-          if (servers.length === 0)
-            return [{ ...session, name: device_name ?? "Desktop", is_hosted_server: 0, is_pool_server: false }];
-          return servers.map((server) => ({
-            ...session,
-            name: device_name ?? server.name ?? "Desktop",
-            is_hosted_server: 1,
-            is_pool_server: server.operator_host !== null,
-          }));
-        }),
-      };
+      const sessions = accountRows.results.flatMap(({ device_name, is_current, ...session }): AccountSession[] => {
+        const current = is_current === 1;
+        const servers = serverRows.results.filter((server) => server.auth_session_id === session.sessionId);
+        if (servers.length === 0) return [{ ...session, name: device_name ?? "Desktop", current }];
+        return servers.map((server) => ({
+          ...session,
+          name: device_name ?? server.name ?? "Desktop",
+          current,
+          hostedServer: true,
+          ...(server.operator_host !== null ? { revocable: false } : {}),
+        }));
+      });
       this.#sessionTruth?.compareList({
         userId,
         scope: "all",
         now,
-        sessions: result.results.map((session) => ({ id: session.sessionId, mobile: session.kind === "mobile" })),
+        sessions: sessions.map((session) => ({ id: session.sessionId, mobile: session.kind === "mobile" })),
       });
-      return result.results.map(({ is_current, is_hosted_server, is_pool_server, ...session }) => ({
-        ...session,
-        current: is_current === 1,
-        ...(is_hosted_server === 1 ? { hostedServer: true } : {}),
-        ...(is_pool_server ? { revocable: false } : {}),
-      }));
+      return sessions;
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);

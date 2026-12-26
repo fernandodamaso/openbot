@@ -4,7 +4,6 @@ import { View } from "react-native";
 
 import { ConnectionCountdown } from "@/features/workspace/components/connection-countdown";
 import { AnimatedCounter } from "@/features/workspace/components/connection-counter";
-import { ConnectionStatusReveal } from "@/features/workspace/components/connection-status-reveal";
 import { useLiveServerRecovery } from "@/features/workspace/context/server-recovery-countdown";
 import { useMobileWorkspaceActions, useMobileWorkspaceSelector } from "@/features/workspace/context/workspace-store";
 import {
@@ -15,6 +14,7 @@ import {
   showsOnline,
 } from "@/features/workspace/model/server-status";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
+import { BlurReveal } from "@/shared/components/blur-reveal";
 import { InlineAction } from "@/shared/components/states/state-views";
 import { useText } from "@/shared/lib/text";
 
@@ -105,11 +105,11 @@ function ConnectionStatusText({ server: shown, note: parentNote }: { server: Mob
 
 export function ConnectionStatus({ server, note = null }: { server: MobileServer | undefined; note?: string | null }) {
   return (
-    <ConnectionStatusReveal
+    <BlurReveal
       value={server && !server.initialConnectionPending && !showsOnline(server) ? server : null}
       collapseOnHide
     >
       {(displayed) => <ConnectionStatusText server={displayed} note={note} />}
-    </ConnectionStatusReveal>
+    </BlurReveal>
   );
 }

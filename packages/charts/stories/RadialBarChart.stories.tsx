@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { RadialBarChart } from "../src/RadialBarChart";
 import { ChartFrame } from "./ChartFrame";
-import { runsByHour, runsByWeekday, tokensByAgentType } from "./radial-data";
+import { runsByHour, runsByWeekday } from "./radial-data";
 
 const meta = {
   title: "Charts/Radial bar",
@@ -11,7 +11,6 @@ const meta = {
     data: { control: false },
     formatValue: { control: false },
     formatX: { control: false },
-    variant: { control: "inline-radio", options: ["bars", "rings"] },
   },
   args: {
     title: "Runs per hour of day",
@@ -22,7 +21,6 @@ const meta = {
       { key: "succeeded", label: "Succeeded" },
       { key: "failed", label: "Failed" },
     ],
-    centerLabel: "Runs",
   },
 } satisfies Meta<typeof RadialBarChart>;
 
@@ -43,26 +41,6 @@ export const WeekdayBars: Story = {
       { key: "channels", label: "Channels" },
     ],
   },
-};
-
-export const Rings: Story = {
-  args: {
-    variant: "rings",
-    title: "Tokens per agent this week",
-    data: tokensByAgentType,
-    x: "agent",
-    xLabel: "Agent",
-    series: [
-      { key: "input", label: "Input" },
-      { key: "output", label: "Output" },
-      { key: "cached", label: "Cached" },
-    ],
-    centerLabel: "Tokens",
-  },
-};
-
-export const RoundRings: Story = {
-  args: { ...Rings.args, cornerRadius: "round", ringGap: 0.45 },
 };
 
 export const Loading: Story = { args: { loading: true } };

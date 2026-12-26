@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Los argumentos de descubrimiento de herramientas no son válidos. Usa el esquema declarado y un nombre de herramienta cualificado original.",
   "error.agent.mcpTaskToolsOff":
-    "La herramienta no se ejecutó. Las herramientas de OpenBot están desactivadas en una tarea que envió otro servidor o una app. Solo funciona la delegación, cuando el acceso del remitente la permite. No pruebes otras herramientas de OpenBot en esta tarea. Da tu respuesta como texto. Si una herramienta del servidor que envió la tarea acepta archivos, puedes enviar archivos con ella.",
+    "La herramienta no se ejecutó. Las herramientas de OpenBot están desactivadas en una tarea que envió otro servidor o una app. Solo funciona la delegación, cuando el acceso del remitente la permite. No pruebes otras herramientas de OpenBot en esta tarea. Da tu respuesta como texto.",
   "error.agent.toolCallArgumentsNotObject":
     "La herramienta no se ejecutó. En tool_call, arguments debe ser un objeto JSON, no texto. Envía la llamada de nuevo con arguments como objeto.",
   "error.agent.toolCallDiscoveryTool":
@@ -233,6 +233,19 @@ export const messages = {
     "Ningún modelo de respaldo puede tomar el relevo: en Windows y Linux, los respaldos de este agente no funcionan con Solo espacio de trabajo. Cambia Acceso a Acceso completo en los ajustes del agente, añade un respaldo de Claude o ChatGPT, o espera al reinicio.",
   "error.agent.backupModelsProviderPaused":
     "Ningún modelo de respaldo puede tomar el relevo ahora: el proveedor de un modelo de respaldo no se inició varias veces seguidas. OpenBot intenta iniciarlo de nuevo. Cuando se inicie, envía tu mensaje otra vez. Si no se inicia, actualiza los proveedores o espera al reinicio.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nNingún modelo de respaldo tomó el relevo: cada uno está en su límite o falló hace poco. Añade uno de otro proveedor en los ajustes del agente.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nNingún modelo de respaldo tomó el relevo: un modelo de respaldo no funciona aquí con Solo espacio de trabajo. Añade uno de Claude o ChatGPT en los ajustes del agente.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nNingún modelo de respaldo tomó el relevo: el proveedor de un modelo de respaldo no se inició varias veces seguidas. OpenBot intenta iniciarlo de nuevo.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nNingún modelo de respaldo tomó el relevo: el proveedor de un modelo de respaldo aún se estaba iniciando. Inténtalo de nuevo en un momento.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nNingún modelo de respaldo tomó el relevo: el proveedor de un modelo de respaldo necesita que inicies sesión. Inicia sesión en él e inténtalo de nuevo.",
+  "error.agent.backupNoteShort": "{detail}\n\nNingún modelo de respaldo estaba listo.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nNingún modelo de respaldo tomó el relevo: ninguno está disponible ahora. Revisa Modelos de respaldo en los ajustes del agente.",
   "error.agent.taskLimitLocalOnly": "El límite de tareas solo se puede configurar en el equipo que ejecuta el agente.",
   "error.agent.localScriptsOff": "Este agente no permite scripts locales.",
   "error.agent.localScriptsRateLimited":

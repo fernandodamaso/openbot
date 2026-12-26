@@ -27,8 +27,6 @@ export const messages = {
   "mobile.liveActivity.confirm.cancel": "Batal",
   "mobile.liveActivity.confirm.approve": "Setujui",
   "mobile.liveActivity.requestChanged": "Permintaan berubah. Buka obrolan untuk meninjaunya.",
-  "mobile.liveActivity.error.openChat": "Gagal membuka obrolan",
-  "mobile.liveActivity.error.openChatFallback": "Coba lagi.",
   "mobile.liveActivity.error.clearFailure": "Gagal membersihkan tugas yang gagal",
   "mobile.liveActivity.error.clearFailureFallback": "Buka obrolan dan coba lagi.",
   "mobile.liveActivity.error.answer": "Gagal mengirim jawaban",

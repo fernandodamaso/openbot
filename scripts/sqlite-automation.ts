@@ -99,13 +99,12 @@ function flows(database: OpenBotDatabase, agentId: string, toAgentId: string, ro
   const step = flow.addStep({ runId, agentId, status: "running", input: "Review" });
   assert(step);
   flow.attachDelivery(step.id, "flow");
-  assert.equal(flow.stepForDelivery("flow")?.id, step.id);
-  assert(flow.runningSteps().some((entry) => entry.id === step.id));
+  assert.equal(flow.runningSteps().find((entry) => entry.deliveryId === "flow")?.id, step.id);
   assert(flow.settleStep(step.id, "succeeded", "Ready", null));
   assert(flow.runIdsWithPendingHandoff(first).includes(runId));
   assert(flow.addStep({ runId, agentId: toAgentId, status: "succeeded", input: "Ready" }));
   assert(!flow.runIdsWithPendingHandoff(first).includes(runId));
-  assert.equal(flow.deleteLink(link.id, (id) => flow.routineOwner(id)).length, 1);
+  assert.equal(flow.deleteLink(link.id).length, 1);
 }
 
 function scheduleChanges(database: OpenBotDatabase, agentId: string, channelId: string) {

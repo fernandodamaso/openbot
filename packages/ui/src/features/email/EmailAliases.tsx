@@ -18,14 +18,15 @@ export function AliasDialog(props: { model: EmailModel; account: EmailAccount; o
   const taken = (address: string) => [props.account.address, ...aliases()].some((item) => sameAddress(item, address));
   const valid = () => isEmailAddress(candidate()) && !taken(candidate()) && aliases().length < EMAIL_LIMITS.aliases;
   const add = () => {
-    if (!valid()) return;
-    setAliases((list) => [...list, candidate()]);
+    if (!valid()) return aliases();
+    const next = [...aliases(), candidate()];
+    setAliases(next);
     setDraft("");
+    return next;
   };
   const remove = (alias: string) => setAliases((list) => list.filter((item) => item !== alias));
   const save = async () => {
-    add();
-    const next = aliases();
+    const next = add();
     if (next.join("\n") === props.account.aliases.join("\n") && catchAll() === props.account.catchAll) {
       props.onClose();
       return;

@@ -128,6 +128,17 @@ async function checkWebHistory(page: Page) {
   passed("web uses custom shortcuts to go back and forward between chats");
 }
 
+async function removeFolder(page: Page, name: string) {
+  const sidebar = page.getByRole("navigation", { name: "Chat list", exact: true });
+  const folder = sidebar.getByRole("button", { name });
+  await folder.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  const dialog = page.getByRole("alertdialog", { name: `Delete ${name}?` });
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await dialog.waitFor({ state: "detached" });
+  await folder.waitFor({ state: "hidden" });
+}
+
 async function checkAgentFolders(page: Page, modifier: string) {
   const sidebar = page.getByRole("navigation", { name: "Chat list", exact: true });
   const research = sidebar.getByRole("button", { name: /^Research,/ });
@@ -157,12 +168,7 @@ async function checkAgentFolders(page: Page, modifier: string) {
     await research.waitFor();
     await previous("Research");
   } finally {
-    await folder.click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-    const dialog = page.getByRole("alertdialog", { name: `Delete ${folderName}?` });
-    await dialog.getByRole("button", { name: "Delete" }).click();
-    await dialog.waitFor({ state: "detached" });
-    await folder.waitFor({ state: "hidden" });
+    await removeFolder(page, folderName);
   }
 }
 
@@ -176,15 +182,6 @@ async function checkFolderNameEnds(page: Page) {
     await input.waitFor();
     await page.keyboard.type(name);
   };
-  const removeFolder = async (name: string) => {
-    const folder = sidebar.getByRole("button", { name, exact: true });
-    await folder.click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-    const dialog = page.getByRole("alertdialog", { name: `Delete ${name}?` });
-    await dialog.getByRole("button", { name: "Delete" }).click();
-    await dialog.waitFor({ state: "detached" });
-    await folder.waitFor({ state: "hidden" });
-  };
   for (const end of ["click", "Tab"] as const) {
     const name = `Folder ${end} ${crypto.randomUUID().slice(0, 8)}`;
     await openDraft(name);
@@ -192,7 +189,7 @@ async function checkFolderNameEnds(page: Page) {
     else await page.keyboard.press("Tab");
     await input.waitFor({ state: "detached" });
     await sidebar.getByRole("button", { name, exact: true }).waitFor();
-    await removeFolder(name);
+    await removeFolder(page, name);
   }
   const kept = `Folder kept ${crypto.randomUUID().slice(0, 8)}`;
   await openDraft(kept);
@@ -213,7 +210,7 @@ async function checkFolderNameEnds(page: Page) {
   await free.click();
   await rename.waitFor({ state: "detached" });
   await sidebar.getByRole("button", { name: renamed, exact: true }).waitFor();
-  await removeFolder(renamed);
+  await removeFolder(page, renamed);
   const cancelled = `Folder Escape ${crypto.randomUUID().slice(0, 8)}`;
   await openDraft(cancelled);
   await page.keyboard.press("Escape");

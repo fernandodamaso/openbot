@@ -1,8 +1,8 @@
-import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createOpenBotLogger } from "@openbot/logging";
+import { type Check, type CommandResult, remoteShell } from "./remote-shell";
 
 const NAME = "tmp-on-disk-e2e";
 const logger = createOpenBotLogger(NAME);
@@ -34,19 +34,6 @@ const SSH_OPTIONS = [
 ];
 const UNIT = "/etc/systemd/system/openbot.service";
 
-interface Check {
-  name: string;
-  expected: string;
-  actual: string;
-  pass: boolean;
-}
-
-interface CommandResult {
-  code: number | null;
-  stdout: string;
-  stderr: string;
-}
-
 interface Options {
   host: string;
   knownHosts: string | undefined;
@@ -55,6 +42,12 @@ interface Options {
 type Expect = (name: string, actual: string, expected: string) => void;
 
 const options = parseOptions(process.argv.slice(2));
+const { ssh, sshOk, upload } = remoteShell({
+  host: options.host,
+  sshOptions: [...SSH_OPTIONS, ...(options.knownHosts ? ["-o", `UserKnownHostsFile=${options.knownHosts}`] : [])],
+  folder: REMOTE,
+  deadlineMs: COMMAND_DEADLINE_MS,
+});
 
 async function main(): Promise<void> {
   const checks: Check[] = [];
@@ -200,50 +193,6 @@ async function reboot(): Promise<void> {
 
 async function bootId(): Promise<string> {
   return (await sshOk("cat /proc/sys/kernel/random/boot_id")).trim();
-}
-
-async function upload(name: string, content: string): Promise<void> {
-  const result = await ssh(`install -d -m 0700 ${REMOTE} && cat >${REMOTE}/${name}`, content);
-  if (result.code !== 0) throw new Error(`The upload of ${name} failed: ${result.stderr.slice(-500)}`);
-}
-
-async function sshOk(script: string): Promise<string> {
-  const result = await ssh(script);
-  if (result.code !== 0) throw new Error(`A remote command failed: ${result.stderr.slice(-500)}`);
-  return result.stdout;
-}
-
-function ssh(script: string, input = ""): Promise<CommandResult> {
-  const args = [...SSH_OPTIONS];
-  if (options.knownHosts) args.push("-o", `UserKnownHostsFile=${options.knownHosts}`);
-  return new Promise((resolve, reject) => {
-    const child = spawn("ssh", [...args, options.host, "bash", "-c", shellQuote(script)], {
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    let stdout = "";
-    let stderr = "";
-    const timer = setTimeout(() => child.kill("SIGTERM"), COMMAND_DEADLINE_MS);
-    child.stdout.on("data", (chunk: Buffer) => {
-      stdout += chunk.toString();
-    });
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString();
-    });
-    child.stdin.on("error", () => undefined);
-    child.on("error", (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      resolve({ code, stdout, stderr });
-    });
-    child.stdin.end(input);
-  });
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function parseOptions(args: readonly string[]): Options {

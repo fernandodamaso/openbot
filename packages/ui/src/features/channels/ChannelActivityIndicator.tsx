@@ -1,12 +1,11 @@
 import type { AppFormat, AppTranslate } from "@openbot/i18n";
 import { createEffect, createSignal, For, onCleanup, untrack } from "solid-js";
 import { avatarHeadColor } from "../../bloub-avatar";
-import type { AgentProfile } from "../../data";
+import type { AgentProfile, AgentStep } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { ActivityShine } from "../conversation/ActivityShine";
 import { AgentActivityBody, agentActivityLabelKey, nextAgentActivityLabel } from "../conversation/AgentActivity";
-import type { AgentStep } from "../conversation/AgentSteps";
 import { agentActivityExitDuration } from "../conversation/activity-timing";
 
 export interface ChannelWorker {

@@ -68,7 +68,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
     const { agentIds, provider, model, reasoningEffort, access, computerUse, notifications } =
       updateAgentsToolSchema.parse(params.arguments, { reportInput: true });
     const runtimeRequest = { provider, model, reasoningEffort };
-    const hiddenModels: HiddenModels = (id) => hooks.hiddenModels?.(id);
+    const hiddenModels: HiddenModels = (id) => hooks.hiddenModels(id);
     if ([provider, model, reasoningEffort, access, computerUse, notifications].every((value) => value === undefined)) {
       throw new Error("At least one setting is required.");
     }

@@ -26,15 +26,11 @@ import {
 } from "@openbot/ui";
 import { createEffect, createStore, createUniqueId, onSettled, Show, untrack } from "solid-js";
 import { useText } from "../../text";
-import { AgentSearchSelect, type AgentSearchSelectAgent, agentOf } from "../agents/AgentSearchSelect";
+import type { AgentPickerAgent } from "../agents/AgentPicker";
+import { AgentSearchSelect, agentOf } from "../agents/AgentSearchSelect";
 import { RoutineSchedulePicker } from "./RoutineSchedulePicker";
-import type { RoutineScheduleDraft } from "./routine-schedule-draft";
-import {
-  ROUTINE_LOCAL_DRAFT_KINDS,
-  ROUTINE_SAVED_DRAFT_KINDS,
-  routineDraftProblem,
-  routineScheduleFromDraft,
-} from "./routine-schedule-saved";
+import { ROUTINE_DRAFT_KINDS, type RoutineScheduleDraft } from "./routine-schedule-draft";
+import { ROUTINE_SAVED_DRAFT_KINDS, routineDraftProblem, routineScheduleFromDraft } from "./routine-schedule-saved";
 
 export interface RoutineCreateFields {
   onceSchedule: boolean;
@@ -101,7 +97,7 @@ function draftValid(draft: CardDraft): boolean {
 
 export function RoutineCalendarCreateCard(props: {
   slot: RoutineCalendarSlot | null;
-  agents: readonly AgentSearchSelectAgent[];
+  agents: readonly AgentPickerAgent[];
   create: RoutineCalendarCreate;
   now: Date;
   onClose: () => void;
@@ -141,7 +137,6 @@ export function RoutineCalendarCreateCard(props: {
         return;
       }
       const [slot, once, agents] = opened;
-      if (!slot) return;
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && focused !== document.body && !card?.contains(focused)) opener = focused;
       const agentId = agentOf(agents, lastAgentId ?? "")?.id ?? agents[0]?.id ?? "";
@@ -307,7 +302,7 @@ export function RoutineCalendarCreateCard(props: {
             <RoutineSchedulePicker
               schedule={draft.schedule}
               today={props.now}
-              kinds={props.create.fields.onceSchedule ? ROUTINE_LOCAL_DRAFT_KINDS : ROUTINE_SAVED_DRAFT_KINDS}
+              kinds={props.create.fields.onceSchedule ? ROUTINE_DRAFT_KINDS : ROUTINE_SAVED_DRAFT_KINDS}
               onChange={changeSchedule}
             />
           </section>

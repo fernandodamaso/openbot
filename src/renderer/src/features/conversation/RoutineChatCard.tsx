@@ -1,8 +1,10 @@
 import type { RoutineFields, RoutineSchedule } from "@openbot/contracts/ipc";
 import { RoutineScheduleCard } from "@openbot/ui/features/conversation/RoutineScheduleCard";
-import type { RoutineScheduleDraft } from "@openbot/ui/features/conversation/routine-schedule-draft";
 import {
-  ROUTINE_LOCAL_DRAFT_KINDS,
+  ROUTINE_DRAFT_KINDS,
+  type RoutineScheduleDraft,
+} from "@openbot/ui/features/conversation/routine-schedule-draft";
+import {
   ROUTINE_SAVED_DRAFT_KINDS,
   routineDraftProblem,
   routineOnceCompleted,
@@ -92,7 +94,7 @@ export function RoutineChatCard(props: RoutineChatCardProps) {
       action={props.action}
       routineName={routine().name}
       schedule={draft()}
-      kinds={routine().trigger.schedule.kind === "once" ? ROUTINE_LOCAL_DRAFT_KINDS : ROUTINE_SAVED_DRAFT_KINDS}
+      kinds={routine().trigger.schedule.kind === "once" ? ROUTINE_DRAFT_KINDS : ROUTINE_SAVED_DRAFT_KINDS}
       timeZone={routine().timezone}
       state={save().status}
       errorText={errorText()}

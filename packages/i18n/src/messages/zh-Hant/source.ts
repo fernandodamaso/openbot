@@ -33,7 +33,6 @@ import { messages as statusMessaging } from "./status/messaging";
 import { messages as statusProvider } from "./status/provider";
 import { messages as statusRemote } from "./status/remote";
 import { messages as statusSite } from "./status/site";
-import { messages as statusUpdate } from "./status/update";
 
 export const source = {
   ...errorKind,
@@ -69,6 +68,5 @@ export const source = {
   ...statusAgent,
   ...statusProvider,
   ...statusComputerUse,
-  ...statusUpdate,
   ...statusSite,
 } as const;

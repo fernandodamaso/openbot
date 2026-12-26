@@ -16,7 +16,6 @@
   --openbot-bg-sheet-inset: #101010;
   --openbot-bg-canvas-clear: rgba(26, 26, 26, 0);
   --openbot-bg-sidebar: #1a1a1a;
-  --openbot-marketplace-detail-bg: #111111;
   --openbot-bg-surface: #212121;
   --openbot-bg-surface-raised: #242424;
   --openbot-bg-control: #212121;
@@ -126,7 +125,6 @@
   --openbot-onboarding-desktop-indigo: #6f7de8;
   --openbot-onboarding-free: #cbb4ff;
   --openbot-onboarding-more: #ff9a5a;
-  --openbot-onboarding-window: #f3f5f8;
   --openbot-text-secondary: #dcdcdc;
   --openbot-text-muted: #979797;
   --openbot-text-dim: #6a6a6a;
@@ -234,7 +232,6 @@
   --openbot-message-badge-soft: rgba(116, 185, 255, 0.16);
 
   --openbot-badge-new: #ff1e5e;
-  --openbot-badge-new-soft: rgba(255, 30, 94, 0.16);
 
   --openbot-star: #facc15;
   --openbot-star-edge: #ca8a04;
@@ -331,7 +328,6 @@
   --openbot-space-4: 16px;
   --openbot-space-6: 24px;
   --openbot-space-8: 32px;
-  --openbot-scrollbar-size: 8px;
   --openbot-radius-xs: 4px;
   --openbot-radius-sm: 6px;
   --openbot-radius-md: 8px;

@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
+import { FIRST_RETENTION_PRUNE_CURSOR, type RetentionPruneCursor } from "../src/backend/database/retention-pruner";
 import {
   buildDatabaseAtVersion,
   HARNESS_APPLIED_AT,
@@ -113,7 +114,15 @@ if (backfillDatabase) {
   db.connection.exec("INSERT INTO thread_message_search(thread_message_search) VALUES ('integrity-check')");
   const secondRunIndexed = db.backfillMessageSearchBatch(500);
   const pruneStarted = performance.now();
-  const pruned = db.pruneRetention();
+  let threadActivitiesRemoved = 0;
+  let syncTombstonesRemoved = 0;
+  let pruneCursor: RetentionPruneCursor | null = FIRST_RETENTION_PRUNE_CURSOR;
+  while (pruneCursor) {
+    const batch = db.pruneRetentionBatch(pruneCursor);
+    threadActivitiesRemoved += batch.threadActivitiesRemoved;
+    syncTombstonesRemoved += batch.syncTombstonesRemoved;
+    pruneCursor = batch.next;
+  }
   const retentionPruneSeconds = (performance.now() - pruneStarted) / 1000;
   db.close();
   const result = {
@@ -122,8 +131,8 @@ if (backfillDatabase) {
     batches,
     secondRunIndexed,
     retentionPruneSeconds,
-    threadActivitiesRemoved: pruned.threadActivitiesRemoved,
-    syncTombstonesRemoved: pruned.syncTombstonesRemoved,
+    threadActivitiesRemoved,
+    syncTombstonesRemoved,
     maxRssBytes: process.resourceUsage().maxRSS * 1024,
     startRssBytes,
   };
@@ -536,6 +545,9 @@ const failures: string[] = [];
 if (full.result.version <= fromVersion) failures.push(`The upgrade stopped at version ${full.result.version}.`);
 for (const [table, rows] of Object.entries(expectedRows)) {
   if (rowsAfter[table] !== rows) failures.push(`${table}: expected ${rows} rows, found ${rowsAfter[table]}`);
+}
+if (searchBackfill && searchBackfill.result.secondRunIndexed !== 0) {
+  failures.push(`The second search backfill indexed ${searchBackfill.result.secondRunIndexed} messages.`);
 }
 
 const report = {

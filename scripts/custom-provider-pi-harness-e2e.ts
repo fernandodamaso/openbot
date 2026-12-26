@@ -17,7 +17,8 @@ import {
   openCodeConfigEnv,
 } from "../src/backend/opencode-config";
 import { getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
-import { requireProviderDriver } from "../src/backend/provider-drivers";
+import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
+import { freePort } from "./free-port";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/custom-provider-pi-harness");
@@ -165,15 +166,6 @@ function sessionsOf(model: string): (string | null)[] {
   return report.requests.filter((request) => request.model === model).map((request) => request.session);
 }
 
-async function closedLocalHost(): Promise<string> {
-  const probe = createServer();
-  await new Promise<void>((listening) => probe.listen(0, "127.0.0.1", listening));
-  const address = probe.address();
-  await new Promise<void>((closed) => probe.close(() => closed()));
-  if (!address || typeof address === "string") throw new Error("The closed port probe has no port.");
-  return `127.0.0.1:${address.port}`;
-}
-
 async function extensionFiles(directory: string): Promise<{ names: string[]; text: string }> {
   const names: string[] = [];
   let text = "";
@@ -194,7 +186,7 @@ try {
   const baseUrl = `http://127.0.0.1:${address.port}/v1`;
   for (const name of ["HTTP_PROXY", "http_proxy"]) process.env[name] = `http://127.0.0.1:${address.port}`;
   for (const name of ["NO_PROXY", "no_proxy"]) process.env[name] = "127.0.0.1";
-  const closedHost = await closedLocalHost();
+  const closedHost = `127.0.0.1:${await freePort()}`;
 
   const agentDirectory = join(root, "agent");
   await mkdir(agentDirectory, { recursive: true });
@@ -275,9 +267,8 @@ try {
   report.piVersion = cli.version;
   const createClient = () =>
     requireProviderDriver("pi").createClient(cli, 60_000, {
-      apiKey: () => null,
+      ...NO_PROVIDER_CREDENTIALS,
       customProviders: source,
-      mcpServers: () => [],
       providerStateDirectory: stateDirectory,
     });
   const client = createClient();

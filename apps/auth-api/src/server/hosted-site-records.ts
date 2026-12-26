@@ -259,6 +259,8 @@ const RESERVED_PREFIXES = new Set([
   "www",
 ]);
 
+const SLUG_PADDING = ["interactive", "static", "website"];
+
 export function slugWords(value: string): string[] {
   const words = value
     .normalize("NFKD")
@@ -268,16 +270,18 @@ export function slugWords(value: string): string[] {
     .trim()
     .split(/\s+/u)
     .filter((word, index, all) => word.length >= 2 && !RESERVED_PREFIXES.has(word) && all.indexOf(word) === index);
-  while (words.length < 3) words.push(["interactive", "static", "website"][words.length] ?? "project");
+  while (words.length < 3) {
+    const choices = [...SLUG_PADDING.slice(words.length), ...SLUG_PADDING];
+    words.push(choices.find((word) => !words.includes(word)) ?? "project");
+  }
   return words;
 }
 
 export function descriptiveSlug(words: string[]): string {
-  const usable = words.map((word) => word.slice(0, 14)).filter(Boolean);
-  while (usable.length < 3) usable.push(["static", "web", "project"][usable.length] ?? "page");
+  const usable = words.map((word) => word.slice(0, 14));
   let slug = usable.slice(0, 3).join("-");
   for (const word of usable.slice(3)) {
-    const next = slug ? `${slug}-${word}` : word;
+    const next = `${slug}-${word}`;
     if (next.length > 48) break;
     slug = next;
   }
@@ -288,7 +292,7 @@ export function descriptiveSlug(words: string[]): string {
     if (!extra || `${slug}-${extra}`.length > 48) break;
     slug = `${slug}-${extra}`;
   }
-  return slug.slice(0, 48).replace(/-+$/u, "");
+  return slug;
 }
 
 export function randomBase32(length: number): string {

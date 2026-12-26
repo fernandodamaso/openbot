@@ -58,6 +58,7 @@ import type { ShownTaskReport } from "../src/backend/agent-tasks/agent-tasks";
 import { LiveActivityPushService } from "../src/main/live-activity-push";
 import { PushNotificationStore } from "../src/main/push-notification-store";
 import { type NotificationRelayRequest, PushNotificationService } from "../src/main/push-notifications";
+import { type E2eStep, makeStep } from "./e2e-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/thread-notifications-e2e");
 const STEP_DEADLINE_MS = 20_000;
@@ -437,15 +438,8 @@ function phoneSources(options: {
 
 const target = (threadId: string | null): OutsideTarget => ({ agentId: AGENT, serverId: SERVER, threadId });
 
-const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
-async function step(name: string, run: () => Promise<unknown>): Promise<void> {
-  try {
-    steps.push({ name, passed: true, detail: await run() });
-  } catch (error) {
-    steps.push({ name, passed: false, detail: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
-}
+const steps: E2eStep[] = [];
+const step = makeStep(steps, { log: false });
 
 let passed = false;
 try {

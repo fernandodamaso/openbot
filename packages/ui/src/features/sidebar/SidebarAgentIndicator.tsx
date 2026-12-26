@@ -73,7 +73,6 @@ function runBadgeResizes(): void {
 }
 
 export function SidebarAgentIndicator(props: { state: () => SidebarAgentState | undefined }) {
-  const { t } = useText();
   const [gone, setGone] = createSignal<SidebarAgentState | undefined>();
   const [phase, setPhase] = createSignal<SidebarBadgePhase>("idle");
   const [previousCount, setPreviousCount] = createSignal<number | null>(null);
@@ -236,7 +235,7 @@ export function SidebarAgentIndicator(props: { state: () => SidebarAgentState | 
               <X aria-hidden="true" />
             </Show>
             <Show when={current().kind === "responded"}>
-              <Check aria-label={t("sidebar.state.responded")} />
+              <Check aria-hidden="true" />
             </Show>
             <Show when={current().kind === "unread"}>
               <Show when={previousCount()}>

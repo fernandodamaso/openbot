@@ -11,14 +11,9 @@ import { refreshThreadOrder } from "../src/backend/database/thread-message-order
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { argument } from "./script-arguments";
 
-function option(name: string): string | undefined {
-  return process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
-}
-
-const MESSAGES = Number(option("messages") ?? "28000");
-const RUNS = Number(option("runs") ?? "30");
-const LABEL = option("label") ?? "run";
+const MESSAGES = Number(argument("messages") ?? "28000");
 const OUT = resolve(import.meta.dirname, "../.openbot-build/older-history-count-bench");
 const DEPTHS = {
   fromEnd100: 100,
@@ -49,26 +44,8 @@ const agent = (id: string): AgentSummary => ({
   avatarUrl: null,
 });
 
-function spread(values: number[]): { medianMs: number; p90Ms: number } {
-  const sorted = [...values].sort((left, right) => left - right);
-  const at = (fraction: number) => Number((sorted[Math.floor((sorted.length - 1) * fraction)] ?? 0).toFixed(3));
-  return { medianMs: at(0.5), p90Ms: at(0.9) };
-}
-
-function timed<Result>(run: () => Result): { ms: number; result: Result } {
-  const startedAt = performance.now();
-  const result = run();
-  return { ms: performance.now() - startedAt, result };
-}
-
 const directory = await mkdtemp(join(tmpdir(), "openbot-older-count-bench-"));
 const database = new OpenBotDatabase(directory);
-interface Timing {
-  olderCount: number | undefined;
-  oldestAt: string | undefined;
-  warm: { medianMs: number; p90Ms: number };
-  cold: { medianMs: number; p90Ms: number };
-}
 interface CountCheck {
   step: string;
   depth: number;
@@ -78,16 +55,12 @@ interface CountCheck {
   expectedOldestAt: string | undefined;
 }
 const report: {
-  label: string;
   messages: number;
-  runs: number;
-  chat?: Map<string, Timing>;
-  channel?: Map<string, Timing>;
   chatChecks?: CountCheck[];
   channelChecks?: CountCheck[];
   passed: boolean;
   failure?: string;
-} = { label: LABEL, messages: MESSAGES, runs: RUNS, passed: false };
+} = { messages: MESSAGES, passed: false };
 
 try {
   await Effect.runPromise(database.initialize());
@@ -202,60 +175,6 @@ try {
   });
   const lastSequence = firstSequence + MESSAGES - 1;
 
-  let bump = 0;
-  const recordChange = (scope: "thread" | "channel", ownerId: string) => {
-    bump += 1;
-    connection
-      .prepare("INSERT INTO sync_message_changes (scope, owner_id, message_id, deleted) VALUES (?, ?, ?, 1)")
-      .run(scope, ownerId, `bench-bump-${bump}`);
-  };
-  const changeThread = () => recordChange("thread", threadId);
-  const changeChannel = () => recordChange("channel", channelId);
-
-  const chat = new Map<string, Timing>();
-  const readChat = (cursor: string | null) =>
-    database.readConversationPage(agentId, threadId, cursor ? { type: "before", cursor } : { type: "latest" }, 50, {
-      excludeRoutineEvents: true,
-    }).pageInfo;
-  for (const [name, depth] of Object.entries({ latest: 0, ...DEPTHS })) {
-    const messageId = threadIds[MESSAGES - depth];
-    const cursor = depth === 0 || !messageId ? null : database.conversationCursorAt(threadId, messageId);
-    const warm: number[] = [];
-    const cold: number[] = [];
-    let pageInfo = readChat(cursor);
-    for (let run = 0; run < RUNS; run += 1) {
-      const sample = timed(() => readChat(cursor));
-      warm.push(sample.ms);
-      pageInfo = sample.result;
-      changeThread();
-      cold.push(timed(() => readChat(cursor)).ms);
-    }
-    chat.set(name, {
-      olderCount: pageInfo.olderCount,
-      oldestAt: pageInfo.oldestAt,
-      warm: spread(warm),
-      cold: spread(cold),
-    });
-  }
-  report.chat = chat;
-
-  const channel = new Map<string, Timing>();
-  for (const [name, depth] of Object.entries(DEPTHS)) {
-    const before = lastSequence - depth + 1;
-    const warm: number[] = [];
-    const cold: number[] = [];
-    let extent = service.store.olderExtent(channelId, before);
-    for (let run = 0; run < RUNS; run += 1) {
-      const sample = timed(() => service.store.olderExtent(channelId, before));
-      warm.push(sample.ms);
-      extent = sample.result;
-      changeChannel();
-      cold.push(timed(() => service.store.olderExtent(channelId, before)).ms);
-    }
-    channel.set(name, { ...extent, oldestAt: extent.oldestAt, warm: spread(warm), cold: spread(cold) });
-  }
-  report.channel = channel;
-
   const expectedChatOlder = (messageId: string) => {
     const rows = connection
       .prepare(
@@ -335,7 +254,6 @@ try {
     }
   };
   checkChat("seeded");
-  const nextOrdinal = MESSAGES;
   for (let index = 0; index < 3; index += 1) {
     const id = `new-${index}`;
     const createdAt = new Date(START + (MESSAGES + index) * 1000).toISOString();
@@ -346,7 +264,7 @@ try {
       index === 0 ? "user" : "assistant",
       index === 0 ? null : "agentMessage",
       createdAt,
-      nextOrdinal + index,
+      MESSAGES + index,
       JSON.stringify({ id, turnId: "turn-new", author: "assistant", text: "New", status: "completed", createdAt }),
     );
   }
@@ -410,11 +328,7 @@ try {
   database.close();
   await rm(directory, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
-  const json = JSON.stringify(
-    report,
-    (_key, value: unknown) => (value instanceof Map ? Object.fromEntries(value) : value),
-    2,
-  );
-  writeFileSync(join(OUT, `${LABEL}.json`), `${json}\n`);
+  const json = JSON.stringify(report, null, 2);
+  writeFileSync(join(OUT, "report.json"), `${json}\n`);
   process.stdout.write(`${json}\n`);
 }

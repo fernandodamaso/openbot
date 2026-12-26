@@ -18,7 +18,6 @@ import {
   Marker,
   MarkerContent,
   MarkerIcon,
-  MessageCircle,
   MessagesSquare,
   Play,
   Puzzle,
@@ -225,11 +224,7 @@ function OtherChatActionMarker(props: ChatActionMarkerProps) {
                     onSelectAgent={props.onSelectAgent}
                     threadTitle={props.threadTitle}
                     onOpenRoutine={props.onOpenRoutine}
-                    openRoutineThread={props.openRoutineThread}
-                    routineRunFailure={props.routineRunFailure}
                     onOpenHostedSite={props.onOpenHostedSite}
-                    onOpenLink={props.onOpenLink}
-                    onToggleRoutineRun={props.onToggleRoutineRun}
                     onToggleAgentMessage={props.onToggleAgentMessage}
                     agentMessageText={props.agentMessageText}
                     instructions={props.instructions}
@@ -546,7 +541,6 @@ function RoutineRunGroupMarker(props: {
   agents: AgentProfile[];
   initialCount: number;
   routineAvailable?: boolean | undefined;
-  hasRoutine?: ((marker: ChatActionMarkerModel) => boolean) | undefined;
   onSelectAgent: (agentId: string, tabId?: string) => void;
   onOpenRoutine?: ((routine: { routineId: string; name: string }) => void) | undefined;
   openRoutineThread?: ((routineId: string) => (() => void) | undefined) | undefined;
@@ -751,14 +745,6 @@ function SingleChatActionMarker(
           >
             {formatMarkerTime(props.marker.timestamp, t, format)}
           </time>
-          <Show when={props.marker.kind === "routine-run" && props.marker}>
-            {(marker) => (
-              <RoutineThreadLink
-                routineName={marker().routineName}
-                open={props.openRoutineThread?.(marker().routineId)}
-              />
-            )}
-          </Show>
           <Show when={textMessage()}>
             {(marker) => (
               <AgentMessageTextToggle
@@ -1310,8 +1296,7 @@ function statusIcon(status: ChatActionMarkerStatus) {
   if (status === "cancelled" || status === "interrupted") return CirclePause;
   if (status === "partial" || status === "needs-attention" || status === "unavailable") return TriangleAlert;
   if (status === "in-progress") return LoaderCircle;
-  if (status === "queued") return Clock3;
-  return MessageCircle;
+  return Clock3;
 }
 
 function formatMarkerTime(value: string, t: AppTranslate, format: AppFormat): string {

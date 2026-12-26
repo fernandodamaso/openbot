@@ -1,20 +1,7 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  utimesSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -23,6 +10,14 @@ import { developmentUserDataName } from "../src/main/development-profile";
 import { START_HALT_FILE, START_LOOP_EXIT_CODE } from "../src/main/server-start-halt";
 import { START_ATTEMPTS_FILE } from "../src/main/start-attempts";
 import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
+import {
+  HOUR_MS,
+  type HostedUpdateResult,
+  type HostedUpdateState,
+  runHostedUpdateCheck,
+  START,
+} from "./hosted-update-check";
+import { waitFor } from "./wait-for";
 
 const NAME = "server-start-loop-e2e";
 const ROOT = resolve(import.meta.dirname, "..");
@@ -32,7 +27,6 @@ const RUN_TIMEOUT_MS = 5 * 60_000;
 const NEWER_DATABASE_VERSION = 999_999;
 const MIGRATION_TRIGGER = "server_start_loop_e2e_refuse_marker";
 const HOSTING = join(ROOT, "scripts", "hosting");
-const HOUR_MS = 60 * 60_000;
 const logger = createOpenBotLogger(NAME);
 
 const instanceId = `wt-${createHash("sha256").update(`openbot:${NAME}:${ROOT}`).digest("hex")}`;
@@ -90,16 +84,6 @@ function assertHalt(reason: string, appVersion: string): void {
     { version: halt.version, reason: halt.reason, appVersion: halt.appVersion },
     { version: 1, reason, appVersion },
   );
-}
-
-async function waitFor<T>(what: string, read: () => T | null | undefined, timeoutMs = RUN_TIMEOUT_MS): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value !== null && value !== undefined && value !== false) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out: ${what}.`);
-    await new Promise((done) => setTimeout(done, POLL_MS));
-  }
 }
 
 function startStack(run: number, mode: Mode): { child: ChildProcess; exit: Promise<number | null> } {
@@ -188,98 +172,13 @@ function repairLatestMigration(marker: MigrationMarker): void {
   }
 }
 
-interface CheckCase {
+interface CheckCase extends HostedUpdateState {
   name: string;
-  activeState: string;
-  execMainStatus: string;
-  stampAgeMs: number | null;
-  stageFails: boolean;
-  stagedVersion: string;
-  watcherFailed?: boolean;
-  requestAgesMs?: Record<string, number>;
   expected: { calls: string[]; exitCode: number; stampRefreshed: boolean; requestsLeft?: string[] };
 }
 
-interface CheckResult extends CheckCase {
-  calls: string[];
-  exitCode: number | null;
-  stampRefreshed: boolean;
-  requestsLeft: string[];
-}
+type CheckResult = CheckCase & HostedUpdateResult;
 
-function runCheck(entry: CheckCase): CheckResult {
-  const directory = mkdtempSync(join(tmpdir(), `${NAME}-`));
-  try {
-    const stamp = join(directory, "staged");
-    const calls = join(directory, "calls");
-    writeFileSync(calls, "");
-    if (entry.stampAgeMs !== null) {
-      writeFileSync(stamp, "");
-      const time = new Date(Date.now() - entry.stampAgeMs);
-      utimesSync(stamp, time, time);
-    }
-    const units = join(directory, "units");
-    const requests = join(directory, "requests");
-    mkdirSync(units);
-    mkdirSync(requests);
-    writeFileSync(join(units, "openbot-update-request.path"), "");
-    for (const [name, ageMs] of Object.entries(entry.requestAgesMs ?? {})) {
-      const path = join(requests, name);
-      writeFileSync(path, "");
-      const time = new Date(Date.now() - ageMs);
-      utimesSync(path, time, time);
-    }
-    const before = stampTime(stamp);
-    const script = [
-      'source "$1"',
-      'STAGE_STAMP="$2"',
-      'CALLS="$3"',
-      'UNIT_DIRECTORY="$4"',
-      'REQUESTS="$5"',
-      "systemctl() {",
-      '  case "$*" in',
-      '    "is-failed --quiet openbot-update-request.path") [ "$E2E_WATCHER_FAILED" = 1 ] ;;',
-      '    *ActiveState*) echo "$E2E_ACTIVE_STATE" ;;',
-      '    *ExecMainStatus*) echo "$E2E_EXEC_MAIN_STATUS" ;;',
-      '    *) echo "systemctl $*" >>"$CALLS" ;;',
-      "  esac",
-      "}",
-      'stage() { echo stage >>"$CALLS"; [ "$E2E_STAGE_FAILS" = 0 ]; }',
-      'apply() { echo apply >>"$CALLS"; }',
-      'staged_version() { echo "$E2E_STAGED_VERSION"; }',
-      "check",
-    ].join("\n");
-    const result = Bun.spawnSync(
-      ["bash", "-c", script, NAME, join(HOSTING, "openbot-hosted-update"), stamp, calls, units, requests],
-      {
-        env: {
-          PATH: process.env.PATH ?? "",
-          E2E_ACTIVE_STATE: entry.activeState,
-          E2E_EXEC_MAIN_STATUS: entry.execMainStatus,
-          E2E_STAGE_FAILS: entry.stageFails ? "1" : "0",
-          E2E_STAGED_VERSION: entry.stagedVersion,
-          E2E_WATCHER_FAILED: entry.watcherFailed ? "1" : "0",
-        },
-      },
-    );
-    const after = stampTime(stamp);
-    return {
-      ...entry,
-      calls: readFileSync(calls, "utf8").split("\n").filter(Boolean),
-      exitCode: result.exitCode,
-      stampRefreshed: after !== null && after !== before,
-      requestsLeft: readdirSync(requests).sort(),
-    };
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
-
-function stampTime(path: string): number | null {
-  return existsSync(path) ? statSync(path).mtimeMs : null;
-}
-
-const START = "systemctl start --no-block openbot.service";
 const REPAIR_WATCHER = "systemctl reset-failed openbot-update-request.path openbot-update-request.service";
 const START_WATCHER = "systemctl start --no-block openbot-update-request.path";
 const CHECK_CASES: CheckCase[] = [
@@ -400,13 +299,13 @@ const CHECK_CASES: CheckCase[] = [
   },
 ];
 
-function checkTimerUnits(): { timer: string; service: string } {
+function checkTimerUnits(): { timer: string } {
   const timer = readFileSync(join(HOSTING, "openbot-update.timer"), "utf8");
   const service = readFileSync(join(HOSTING, "openbot-update.service"), "utf8");
   const interval = timer.match(/^OnUnitActiveSec=(.+)$/mu)?.[1];
   assert.equal(interval, "1h", "openbot-update.timer runs each hour");
   assert.match(service, /^ExecStart=\/opt\/OpenBot\/hosted\/openbot-hosted-update check$/mu);
-  return { timer: interval, service: "check" };
+  return { timer: interval };
 }
 
 mkdirSync(OUT, { recursive: true });
@@ -423,13 +322,18 @@ const stack: { running: ReturnType<typeof startStack> | null } = { running: null
 async function finishingRun(run: number): Promise<Attempts> {
   const startedAt = Date.now();
   stack.running = startStack(run, "none");
-  const begun = await waitFor(`run ${run} records its attempt`, () => startedAfter(startedAt));
+  const begun = await waitFor(`run ${run} records its attempt`, () => startedAfter(startedAt), RUN_TIMEOUT_MS, POLL_MS);
   appVersion ??= begun.appVersion;
   assert.equal(existsSync(haltPath), false, `run ${run} removed the reason file`);
-  const finished = await waitFor(`run ${run} finishes its start`, () => {
-    const attempts = readAttempts();
-    return attempts && attempts.attempt === null ? attempts : null;
-  });
+  const finished = await waitFor(
+    `run ${run} finishes its start`,
+    () => {
+      const attempts = readAttempts();
+      return attempts && attempts.attempt === null ? attempts : null;
+    },
+    RUN_TIMEOUT_MS,
+    POLL_MS,
+  );
   assert.equal(finished.consecutiveFailures, 0, `run ${run} clears the count`);
   stopStack();
   const exitCode = await stack.running.exit;
@@ -442,7 +346,7 @@ async function endingRun(run: number, mode: Mode, expectedFailures: number): Pro
   const startedAt = Date.now();
   if (mode === "migration") brokenMigration = breakLatestMigration();
   stack.running = startStack(run, mode);
-  const begun = await waitFor(`run ${run} records its attempt`, () => startedAfter(startedAt));
+  const begun = await waitFor(`run ${run} records its attempt`, () => startedAfter(startedAt), RUN_TIMEOUT_MS, POLL_MS);
   assert.equal(begun.appVersion, appVersion, `run ${run} has the version of run 0`);
   assert.equal(begun.consecutiveFailures, expectedFailures, `run ${run} counts the earlier failures`);
   const running = stack.running;
@@ -450,7 +354,7 @@ async function endingRun(run: number, mode: Mode, expectedFailures: number): Pro
   void running.exit.then(() => {
     exited = true;
   });
-  await waitFor(`run ${run} ends or runs the safe mode`, () => exited || safeModeIsOn());
+  await waitFor(`run ${run} ends or runs the safe mode`, () => exited || safeModeIsOn(), RUN_TIMEOUT_MS, POLL_MS);
   const safeMode = !exited;
   if (safeMode) stopStack();
   const exitCode = await running.exit;
@@ -484,8 +388,8 @@ async function migrationFailureWithoutHalt(run: number, expectedFailures: number
 try {
   units = checkTimerUnits();
   for (const entry of CHECK_CASES) {
-    const result = runCheck(entry);
-    checks.push(result);
+    const result = runHostedUpdateCheck(entry);
+    checks.push({ ...entry, ...result });
     assert.deepEqual(
       {
         calls: result.calls,

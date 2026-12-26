@@ -33,12 +33,6 @@ export class AgentInitializationGate<E> {
     return yield* Deferred.await(completion);
   }, Effect.uninterruptible).bind(this);
 
-  readonly awaitSettled = Effect.fn("AgentInitializationGate.awaitSettled")(function* (
-    this: AgentInitializationGate<E>,
-  ) {
-    if (this.#pending) yield* Effect.exit(Deferred.await(this.#pending));
-  }).bind(this);
-
   readonly awaitRoster = Effect.fn("AgentInitializationGate.awaitRoster")(function* (this: AgentInitializationGate<E>) {
     if (this.#pending && this.#roster) yield* Deferred.await(this.#roster);
   }).bind(this);

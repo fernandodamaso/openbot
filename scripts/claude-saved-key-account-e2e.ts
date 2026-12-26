@@ -57,7 +57,6 @@ async function readAccount(name: string, configDirectory: string, executable: st
 for (const name of Object.keys(process.env))
   if (/^(ANTHROPIC_|CLAUDE_CODE_|CLAUDE_CONFIG_DIR$|CLAUDE_SECURESTORAGE_)/.test(name)) delete process.env[name];
 
-let passed = false;
 try {
   const marker = join(root, "cli-started");
   const executable = join(root, "claude");
@@ -96,7 +95,7 @@ try {
     assert.equal(result.cliStarted, true, `With ${cliCase.name}, the Claude CLI check runs.`);
     assert.equal(result.accountType, "claude", `With ${cliCase.name}, the account type is the same.`);
   }
-  passed = true;
+  report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? error.message : String(error);
 } finally {
@@ -104,8 +103,7 @@ try {
   await rm(root, { recursive: true, force: true });
 }
 
-report.passed = passed;
 await mkdir(OUT, { recursive: true });
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-process.exit(passed ? 0 : 1);
+process.exit(report.passed ? 0 : 1);

@@ -81,6 +81,9 @@ export const messages = {
   "connector.dangerZone": "Zona di pericolo",
   "connector.statusUnknown": "Sconosciuto",
   "connector.readFailed": "OpenBot non ha potuto leggere lo stato di questa connessione.",
+  "connector.statusReconnecting": "Riconnessione",
+  "connector.summaryReconnecting": "OpenBot si riconnette a {app}",
+  "connector.helpReconnecting": "OpenBot si riconnette da solo a {app}. Fino ad allora non risponde ai messaggi lì.",
   "connector.slack.title": "Slack",
   "connector.slack.description":
     "Le persone menzionano @OpenBot in Slack o gli inviano un messaggio diretto. Lo Slack Orchestrator interpella l’agente giusto e risponde.",
@@ -378,7 +381,6 @@ export const messages = {
     "Collega un numero WhatsApp a questo server. Il WhatsApp Orchestrator interpella l'agente giusto e risponde.",
   "connector.whatsapp.statusConnected": "Connesso",
   "connector.whatsapp.statusAttention": "Richiede attenzione",
-  "connector.whatsapp.statusReconnecting": "Riconnessione",
   "connector.whatsapp.summaryConnected": {
     one: "{count} numero · Il WhatsApp Orchestrator risponde",
     other: "{count} numeri · Il WhatsApp Orchestrator risponde",
@@ -387,7 +389,6 @@ export const messages = {
     one: "{count} numero · Nessun agente risponde ancora",
     other: "{count} numeri · Nessun agente risponde ancora",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot si riconnette a WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} numero richiede attenzione",
     other: "{count} numeri richiedono attenzione",
@@ -435,7 +436,7 @@ export const messages = {
     "Possono scrivere solo la tua chat «Messaggio a te stesso» e le persone che autorizzi. Le altre non ricevono risposta. Quando è disattivato, OpenBot risponde alle persone sconosciute con un codice.",
   "connector.whatsapp.workingMessage": "Messaggio «Ci sto lavorando…»",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot lo invia mentre l’agente lavora, poi lo sostituisce con la risposta. Una richiesta che attende una richiesta precedente riceve anche un messaggio di attesa. Solo la tua chat «Messaggio a te stesso» riceve questi messaggi, non le altre chat e i gruppi. Disattiva per inviare solo la risposta.",
+    "OpenBot lo invia mentre l’agente lavora, poi lo sostituisce con la risposta. Una richiesta che attende una richiesta precedente riceve anche un messaggio di attesa. Solo la tua chat «Messaggio a te stesso» riceve questi messaggi, non le altre chat e i gruppi. Se «Numero personale» è disattivato, una chat diretta riceve comunque il tuo testo per «Assegnata a un collega» e un breve messaggio quando una richiesta si interrompe o termina senza risposta. Disattiva per inviare solo la risposta.",
   "connector.whatsapp.statusReactions": "Reazioni di stato",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot reagisce con 👀 quando arriva un messaggio e con ✅ quando la risposta è pronta. Disattiva per non inviare reazioni.",

@@ -94,7 +94,8 @@ import type {
 } from "../settings/provider-prompt-suggestions";
 import type { HostVoiceAudioOptions, ProviderVoiceAudioSource } from "../settings/provider-voice-audio";
 import { type ServerVaultOptions, ServerVaultPanel } from "../vault/ServerVaultPanel";
-import { type LinkServer, type OpenBotMcpCalls, OpenBotMcpPanel } from "./OpenBotMcpPanel";
+import type { LinkServer } from "./OpenBotMcpLinks";
+import { type OpenBotMcpCalls, OpenBotMcpPanel } from "./OpenBotMcpPanel";
 import { type RemoteControlPolicyCalls, RemoteControlPolicySection } from "./RemoteControlPolicySection";
 import type { ServerAgentLimitOptions } from "./ServerAgentLimitSetting";
 import { createServerAgentsSection, type ServerAgentDefaultsOptions } from "./ServerAgentsSection";
@@ -165,7 +166,7 @@ export interface ServerSettingsModalProps {
   restoreFocusTarget?: HTMLElement | null;
   onRetry: () => Promise<void>;
   onSaveIdentity: (input: { serverName: string; logo?: AvatarImageInput | null }) => Promise<void>;
-  onSaveAppearance?: ((appearance: ServerAppearance | null) => Promise<void>) | undefined;
+  onSaveAppearance?: ((appearance: ServerAppearance | null, serverId: string) => Promise<void>) | undefined;
   onSetPublished: (published: boolean) => Promise<void>;
   onRotateHostKey?: (() => Promise<void>) | undefined;
   onStartNewServer?: (() => Promise<void>) | undefined;
@@ -181,8 +182,6 @@ export interface ServerSettingsModalProps {
   onRevokeInvite: (inviteId: string) => Promise<void>;
   onLeaveServer?: () => Promise<void>;
   onRemoveServer?: (() => Promise<void>) | undefined;
-  onOpenScreenRecordingSettings: () => Promise<void>;
-  onRecheckScreenRecording: () => Promise<void>;
   storage?: ServerStorageOptions | undefined;
   hostedSites?: ServerHostedSitesOptions | undefined;
   providers?: HostProviderSettings | undefined;
@@ -264,7 +263,6 @@ export type ServerSettingsSection =
   | "routines"
   | "browser-profiles"
   | "experimental";
-type Section = ServerSettingsSection;
 
 const sections = {
   general: { title: "server.settings.generalTitle", description: "server.settings.generalDescription" },
@@ -290,9 +288,9 @@ const sections = {
     title: "server.settings.experimentalTitle",
     description: "server.settings.experimentalDescription",
   },
-} as const satisfies Record<Section, { title: AppTextKey; description: AppTextKey }>;
+} as const satisfies Record<ServerSettingsSection, { title: AppTextKey; description: AppTextKey }>;
 
-const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
+const SECTION_ROWS: Partial<Record<ServerSettingsSection, readonly AppTextKey[]>> = {
   general: [
     "server.settings.name",
     "server.settings.logo",
@@ -340,7 +338,7 @@ const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
   ],
 };
 
-const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group?: AppTextKey }> = [
+const NAV_SECTIONS: ReadonlyArray<{ value: ServerSettingsSection; icon: typeof Settings; group?: AppTextKey }> = [
   { value: "general", icon: Settings },
   { value: "providers", icon: Sparkles },
   { value: "personality", icon: Smile },
@@ -363,9 +361,15 @@ const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group
   { value: "experimental", icon: FlaskConical, group: "server.settings.group.server" },
 ];
 
+interface PersonalityPage {
+  serverId: string;
+  personality: boolean;
+  sharedInstructions: boolean;
+}
+
 export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const { t, errorMessage } = useText();
-  const [section, setSection] = createSignal<Section>("general");
+  const [section, setSection] = createSignal<ServerSettingsSection>("general");
   createEffect(
     () => ({ shown: section(), notify: props.onSectionChange }),
     ({ shown, notify }) => {
@@ -454,16 +458,22 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     if (!models || !(local() || serverCanAdminister(props.server, DEFAULT_MODEL_CAPABILITY))) return undefined;
     return { serverId: props.server.id, calls: models.calls, onModelsChanged: models.onModelsChanged };
   }
+  const personalityReady = () =>
+    local() || (props.server.state === "online" && props.server.compatibility?.negotiatedProtocol != null);
+  const personalityPage = createMemo<PersonalityPage>((shown) => {
+    const serverId = props.server.id;
+    if (!personalityReady() && shown?.serverId === serverId && serverCanAdminister(props.server)) return shown;
+    return {
+      serverId,
+      personality: actionsAvailable() && serverCanAdminister(props.server, "host-personality-v1"),
+      sharedInstructions: actionsAvailable() && serverCanAdminister(props.server, "host-shared-instructions-v1"),
+    };
+  });
   function personalityOptions(): ServerPersonalityOptions | undefined {
-    const options = props.hostPersonality;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "host-personality-v1")) return undefined;
-    return options;
+    return personalityPage().personality ? props.hostPersonality : undefined;
   }
   function sharedInstructionsOptions(): ServerSharedInstructionsOptions | undefined {
-    const options = props.hostSharedInstructions;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "host-shared-instructions-v1"))
-      return undefined;
-    return options;
+    return personalityPage().sharedInstructions ? props.hostSharedInstructions : undefined;
   }
   const personalityTabAvailable = () => Boolean(personalityOptions() || sharedInstructionsOptions());
   function agentsCard(customBehavior?: JSX.Element) {
@@ -475,7 +485,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
               <ServerPersonalitySetting
                 {...options()}
                 serverId={props.server.id}
-                disabled={Boolean(busy())}
+                online={personalityReady()}
+                disabled={Boolean(busy()) || !actionsAvailable()}
                 menuMount={modalElement()}
                 run={run}
               />
@@ -516,7 +527,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     actionsAvailable() &&
     (local() ||
       (canAdministerServer(props.server.role) && serverSupportsCapability(props.server, OPENBOT_MCP_CAPABILITY)));
-  const availableInitialSection = (): Section | null =>
+  const availableInitialSection = (): ServerSettingsSection | null =>
     props.initialSection === "updates" && !props.hostUpdate ? null : (props.initialSection ?? null);
   const published = () => (local() ? props.hostStatus?.phase === "online" : props.server.state === "online");
 
@@ -549,7 +560,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     run,
     showCopyError() {
       actionToast.error(t("server.settings.copyFailedTitle"), {
-        ...{ description: t("server.settings.copyFailed") },
+        description: t("server.settings.copyFailed"),
         report: { operation: "settings", source: "action", cause_code: "unknown" },
       });
     },
@@ -560,7 +571,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const agents = createServerAgentsSection(host, () => section() === "agents");
   const memory = createServerMemorySection(host);
 
-  const sectionSupported = (value: Section): boolean => {
+  const sectionSupported = (value: ServerSettingsSection): boolean => {
     switch (value) {
       case "general":
       case "members":
@@ -603,7 +614,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         return experimentalAvailable();
     }
   };
-  const sectionMatches = (value: Section): boolean => {
+  const sectionMatches = (value: ServerSettingsSection): boolean => {
     const needle = props.sectionQuery?.trim().toLocaleLowerCase();
     if (!needle) return true;
     const { title, description } = sections[value];
@@ -643,7 +654,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     const count = matchingSections().length + (marketplaceAppsMatches() ? 1 : 0);
     return count > 0 ? t("app.settingsPage.resultCount", { count }) : t("app.settingsPage.noResults");
   };
-  const openLinkedSection = (value: Section) => {
+  const openLinkedSection = (value: ServerSettingsSection) => {
     if (props.sectionQuery?.trim()) {
       props.onFirstSectionOpened?.();
       flush();
@@ -984,7 +995,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                 <ServerSharedInstructionsSetting
                   {...options()}
                   serverId={props.server.id}
-                  disabled={Boolean(busy())}
+                  online={personalityReady()}
+                  disabled={Boolean(busy()) || !actionsAvailable()}
                   run={run}
                   agentsCard={agentsCard}
                 />

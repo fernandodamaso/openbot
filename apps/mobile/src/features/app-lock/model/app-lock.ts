@@ -48,7 +48,8 @@ let heldNavigation: (() => void) | null = null;
 let deviceAuthentications = 0;
 let awayDuringAuthentication: AwayState | null = null;
 
-function appLockBlocks(state: AppLockState = useAppLock.getState()): boolean {
+function appLockBlocks(): boolean {
+  const state = useAppLock.getState();
   return state.status !== "ready" || (appLockEnabled(state.config) && state.locked && !state.confirming);
 }
 
@@ -111,7 +112,7 @@ async function checkAway(): Promise<void> {
   useAppLock.setState({ covered: false });
 }
 
-async function load(): Promise<void> {
+export async function loadAppLock(): Promise<void> {
   try {
     const [config, attempts] = await Promise.all([readAppLockConfig(), readPinAttempts().catch(() => null)]);
     const enabled = appLockEnabled(config);
@@ -133,20 +134,16 @@ async function load(): Promise<void> {
 export function installAppLock(): void {
   if (installed) return;
   installed = true;
-  void load();
+  void loadAppLock();
   AppState.addEventListener("change", (next) => {
     const state = useAppLock.getState();
     if (next !== "active") {
       if (state.status === "ready" && appLockEnabled(state.config)) useAppLock.setState({ covered: true });
       return;
     }
-    if (state.status === "failed") void load();
+    if (state.status === "failed") void loadAppLock();
     void checkAway();
   });
-}
-
-export function retryAppLockLoad(): Promise<void> {
-  return load();
 }
 
 export function whenUnlocked(action: () => void): void {
@@ -221,7 +218,7 @@ async function resetAttempts(): Promise<void> {
   await writePinAttempts(cleared).catch(() => undefined);
 }
 
-async function confirmWithDevice(promptMessage: string, cancelLabel: string): Promise<DeviceUnlockResult> {
+export async function confirmWithDevice(promptMessage: string, cancelLabel: string): Promise<DeviceUnlockResult> {
   deviceAuthentications += 1;
   let result: DeviceUnlockResult = "failed";
   try {
@@ -264,10 +261,6 @@ export function cancelOwnerConfirmation(): void {
   if (!useAppLock.getState().confirming) return;
   useAppLock.setState({ confirming: false, locked: false });
   resolveConfirmation(false);
-}
-
-export function checkDeviceUnlock(promptMessage: string, cancelLabel: string): Promise<DeviceUnlockResult> {
-  return confirmWithDevice(promptMessage, cancelLabel);
 }
 
 class OwnerNotConfirmedError extends Error {

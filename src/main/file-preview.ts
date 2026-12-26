@@ -9,20 +9,19 @@ import { Effect } from "effect";
 import { attachmentCall } from "../backend/attachment-effects";
 import { filePreviewPages } from "./file-preview-pages";
 
-export function mimeTypeForName(name: string) {
-  return attachmentMimeTypeForName(name);
-}
-
-function registerPreview(preview: FilePreview, generation: number, folder?: string): FilePreview {
+function registerPreview(
+  preview: FilePreview & { bytes: Uint8Array },
+  generation: number,
+  folder?: string,
+): FilePreview {
   const { mimeType, bytes, name } = preview;
-  if (!bytes) return preview;
   const pageUrl = filePreviewPages.add(mimeType, bytes, generation, folder, name);
   return pageUrl ? { ...preview, pageUrl } : preview;
 }
 
 export function filePreviewFromBytes(name: string, bytes: Uint8Array, generation: number): FilePreview {
   if (bytes.byteLength > ATTACHMENT_LIMITS.fileBytes) throw new Error(sourceText("error.attachment.previewTooLarge"));
-  const mimeType = mimeTypeForName(name);
+  const mimeType = attachmentMimeTypeForName(name);
   const kind = filePreviewKindForFile(name, mimeType);
   if (kind === "none") return { name, size: bytes.byteLength, mimeType, previewKind: kind, bytes: null };
   return registerPreview({ name, size: bytes.byteLength, mimeType, previewKind: kind, bytes }, generation);
@@ -35,7 +34,7 @@ export const localFilePreview = Effect.fn("FilePreview.local")(function* (
   generation: number,
   maxBytes: number = ATTACHMENT_LIMITS.fileBytes,
 ) {
-  const mimeType = mimeTypeForName(name);
+  const mimeType = attachmentMimeTypeForName(name);
   const limit = Math.min(maxBytes, ATTACHMENT_LIMITS.fileBytes);
   const previewKind = size > limit ? "none" : filePreviewKindForFile(name, mimeType);
   const preview: FilePreview = { name, size, mimeType, previewKind, bytes: null };

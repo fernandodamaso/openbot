@@ -15,14 +15,11 @@ const WINDOWS_SCRIPT_ARG_PATTERN = /^[A-Za-z0-9_.,:=@+/\\-]+$/;
 
 export type AgentCommandForm = "path" | "home" | "name";
 
-export function agentCommandForm(
-  command: string,
-  platform: NodeJS.Platform = process.platform,
-): AgentCommandForm | null {
+export function agentCommandForm(command: string): AgentCommandForm | null {
   if (command.length === 0 || command.length > CUSTOM_AGENT_LIMITS.command) return null;
   if (/[\0\r\n]/.test(command) || command !== command.trim()) return null;
   if (command.startsWith("~/")) return "home";
-  if (isAbsolute(command) || (platform === "win32" && /^[A-Za-z]:[\\/]/.test(command))) return "path";
+  if (isAbsolute(command) || (process.platform === "win32" && /^[A-Za-z]:[\\/]/.test(command))) return "path";
   return AGENT_COMMAND_NAME_PATTERN.test(command) ? "name" : null;
 }
 
@@ -35,20 +32,14 @@ export function assertAgentArgs(args: readonly string[]): void {
   }
 }
 
-export function assertWindowsScriptArgs(
-  executable: string,
-  args: readonly string[],
-  platform: NodeJS.Platform = process.platform,
-): void {
-  if (platform !== "win32" || ![".cmd", ".bat"].includes(extname(executable).toLowerCase())) return;
+export function assertWindowsScriptArgs(executable: string, args: readonly string[]): void {
+  if (process.platform !== "win32" || ![".cmd", ".bat"].includes(extname(executable).toLowerCase())) return;
   if (executable.includes('"') || args.some((arg) => !WINDOWS_SCRIPT_ARG_PATTERN.test(arg))) {
     throw new Error(sourceText("error.provider.customAgentWindowsScript"));
   }
 }
 
 export interface ResolveAgentCommandOptions {
-  platform?: NodeJS.Platform;
-  home?: string;
   searchPath?: readonly string[];
 }
 
@@ -56,20 +47,19 @@ export const resolveAgentCommand = Effect.fn("AcpAgentCommand.resolve")(function
   command: string,
   options: ResolveAgentCommandOptions = {},
 ) {
-  const platform = options.platform ?? process.platform;
-  const form = agentCommandForm(command, platform);
+  const form = agentCommandForm(command);
   if (!form) return yield* providerFailure(new Error(sourceText("error.provider.customAgentCommandInvalid")));
-  if (form === "path") return (yield* isExecutableFile(command, platform)) ? command : null;
+  if (form === "path") return (yield* isExecutableFile(command)) ? command : null;
   if (form === "home") {
-    const path = join(options.home ?? homedir(), command.slice(2));
-    return (yield* isExecutableFile(path, platform)) ? path : null;
+    const path = join(homedir(), command.slice(2));
+    return (yield* isExecutableFile(path)) ? path : null;
   }
-  if (platform === "win32" && !options.searchPath) return yield* whereExe(command);
+  if (process.platform === "win32" && !options.searchPath) return yield* whereExe(command);
   const folders = options.searchPath ?? (yield* loginSearchPath());
   for (const folder of folders) {
     if (!isAbsolute(folder)) continue;
     const candidate = join(folder, command);
-    if (yield* isExecutableFile(candidate, platform)) return candidate;
+    if (yield* isExecutableFile(candidate)) return candidate;
   }
   return null;
 });
@@ -82,9 +72,9 @@ const whereExe = Effect.fn("AcpAgentCommand.whereExe")((command: string) =>
 );
 
 const isExecutableFile = Effect.fn("AcpAgentCommand.isExecutableFile")(
-  function* (path: string, platform: NodeJS.Platform) {
+  function* (path: string) {
     if (!(yield* providerCall(() => stat(path))).isFile()) return false;
-    yield* providerCall(() => access(path, platform === "win32" ? constants.F_OK : constants.X_OK));
+    yield* providerCall(() => access(path, process.platform === "win32" ? constants.F_OK : constants.X_OK));
     return true;
   },
   Effect.catch(() => Effect.succeed(false)),

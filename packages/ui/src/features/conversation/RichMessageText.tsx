@@ -1,3 +1,4 @@
+import { fileReferenceTone } from "@openbot/brand/file-reference";
 import { type ChatTagKind, chatTagReferences } from "@openbot/contracts/chat-tag-references";
 import { type AttachmentSummary, mailLinkAddress } from "@openbot/contracts/ipc";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
@@ -21,7 +22,7 @@ import type { ComposerAgent, ComposerSkill, MessageCitation } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { AnchoredTooltip } from "./AnchoredTooltip";
-import { AttachmentReferenceVisual, attachmentReferenceTone } from "./AttachmentReference";
+import { AttachmentReferenceVisual } from "./AttachmentReference";
 import { LinkIcon } from "./ConversationIcons";
 import { messageFileReferences } from "./FileReference";
 import {
@@ -127,9 +128,13 @@ export function RichMessageText(props: RichMessageTextProps) {
                 variant="ghost"
                 type="button"
                 class="message-file-reference"
+<<<<<<< HEAD
                 data-file-tone={attachmentReferenceTone(name)}
                 data-file-path={sharedPath ?? undefined}
                 data-file-kind={sharedPath ? "shared" : undefined}
+=======
+                data-file-tone={fileReferenceTone(name)}
+>>>>>>> v0.96.6
                 aria-label={attachment ? t("chat.file.openAttached", { name }) : t("chat.file.openShared", { name })}
                 aria-describedby={tooltipId}
                 data-cuelume-tap="open"
@@ -219,30 +224,31 @@ export function RichMessageText(props: RichMessageTextProps) {
               </span>
             );
           }
-          if (part.citation) {
+          const citation = part.citation;
+          if (citation) {
             return (
               <span class="message-citation">
                 <a
                   class="message-citation-mark"
-                  href={part.citation.url}
+                  href={citation.url}
                   data-cuelume-navigate=""
                   data-cuelume-emphasis="subtle"
-                  aria-label={t("chat.citation.open", { number: part.citation.number, label: part.citation.label })}
+                  aria-label={t("chat.citation.open", { number: citation.number, label: citation.label })}
                   aria-describedby={tooltipId}
-                  onPointerEnter={(event) => openTooltip(event.currentTarget, part.citation?.label ?? "")}
-                  onMouseEnter={(event) => openTooltip(event.currentTarget, part.citation?.label ?? "")}
+                  onPointerEnter={(event) => openTooltip(event.currentTarget, citation.label)}
+                  onMouseEnter={(event) => openTooltip(event.currentTarget, citation.label)}
                   onPointerLeave={(event) => closeTooltip(event.currentTarget)}
                   onMouseLeave={(event) => closeTooltip(event.currentTarget)}
-                  onFocus={(event) => openTooltip(event.currentTarget, part.citation?.label ?? "")}
+                  onFocus={(event) => openTooltip(event.currentTarget, citation.label)}
                   onBlur={(event) => closeTooltip(event.currentTarget)}
                   onKeyDown={closeTooltipOnEscape}
                   onClick={(event) => {
                     event.preventDefault();
                     setTooltip(null);
-                    props.onOpenLink(part.citation?.url ?? "");
+                    props.onOpenLink(citation.url);
                   }}
                 >
-                  {part.citation.number}
+                  {citation.number}
                 </a>
               </span>
             );
@@ -490,7 +496,7 @@ function citedMessageParts(body: string, citationsByNumber: Map<number, MessageC
   const expression = /\[(\d+)\]/gu;
   let cursor = 0;
   for (const match of body.matchAll(expression)) {
-    const index = match.index ?? 0;
+    const index = match.index;
     const number = Number(match[1]);
     const citation = citationsByNumber.get(number);
     if (!citation) continue;
@@ -507,7 +513,7 @@ function linkedMessageParts(body: string): RichMessagePart[] {
   const parts: RichMessagePart[] = [];
   let cursor = 0;
   for (const match of body.matchAll(expression)) {
-    const index = match.index ?? 0;
+    const index = match.index;
     if (index > cursor) parts.push({ text: body.slice(cursor, index) });
     const markdownUrl = match[2];
     const rawUrl = match[3];
@@ -550,11 +556,7 @@ function faviconUrl(value: string): string {
 }
 
 function citationHost(value: string): string {
-  try {
-    return new URL(value).hostname.replace(/^www\./u, "");
-  } catch {
-    return value;
-  }
+  return new URL(value).hostname.replace(/^www\./u, "");
 }
 
 interface AgentTagMatcher {
@@ -584,11 +586,10 @@ function taggedMessageParts(body: string, agents: ComposerAgent[]) {
   if (!body.includes("@")) return [{ text: body, agent: undefined }];
   const matcher = agentTagMatcher(agents);
   if (!matcher) return [{ text: body, agent: undefined }];
-  matcher.expression.lastIndex = 0;
   const parts: Array<{ text: string; agent: ComposerAgent | undefined }> = [];
   let cursor = 0;
   for (const match of body.matchAll(matcher.expression)) {
-    const index = match.index ?? 0;
+    const index = match.index;
     if (index > 0 && /[\p{L}\p{N}_@]/u.test(body.charAt(index - 1))) continue;
     if (index > cursor) parts.push({ text: body.slice(cursor, index), agent: undefined });
     const name = match[1] ?? "";

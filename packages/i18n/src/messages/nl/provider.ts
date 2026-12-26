@@ -268,7 +268,6 @@ export const messages = {
   "provider.account.moreActions": "Meer acties voor {name}",
   "provider.account.renameLabel": "Naam van {name}",
   "provider.account.signInAgain": "Opnieuw inloggen",
-  "provider.account.cancelSignIn": "Inloggen annuleren",
   "provider.account.finishSignIn": "Rond het inloggen af in de browser.",
   "provider.account.remove": "Account verwijderen",
   "provider.account.disconnect": "Verbreken",

@@ -59,11 +59,7 @@ import {
 } from "@/features/chat/model/chat-messages";
 import type { AgentChatTarget } from "@/features/chat/model/chat-target";
 import { promptAskedByThisPerson } from "@/features/chat/model/location-request";
-import {
-  answerlessTurnSummaries,
-  finishedTurnSummaries,
-  type TurnStepsSummary,
-} from "@/features/chat/model/turn-thinking";
+import { answerlessTurnSummaries, summarizeTurns, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { uploadChatAttachments } from "@/features/chat/model/upload-chat-attachments";
 import { useAgentMentionReferences } from "@/features/chat/model/use-agent-mention-references";
 import { useAgentMentionSkills } from "@/features/chat/model/use-agent-mention-skills";
@@ -459,7 +455,7 @@ function AgentTaskChat({
   );
   const allTurnSummaries = useMemo(() => {
     lastTurnSummaries.current = threadMessages
-      ? finishedTurnSummaries(threadMessages, activeTurnId, turnLines, bubbleIds, lastTurnSummaries.current)
+      ? summarizeTurns(threadMessages, activeTurnId, false, turnLines, bubbleIds, lastTurnSummaries.current)
       : undefined;
     return lastTurnSummaries.current;
   }, [threadMessages, activeTurnId, turnLines, bubbleIds]);

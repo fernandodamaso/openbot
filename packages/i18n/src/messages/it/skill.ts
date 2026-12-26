@@ -63,7 +63,6 @@ export const messages = {
     "La skill viene eliminata dalla libreria delle skill e da ogni agente che la ha, con le sue modifiche locali. Non si può annullare.",
   "skill.local.deleteFailed": "Non è stato possibile eliminare la skill. Riprova.",
   "skill.preview.label": "Anteprima: {name}",
-  "skill.preview.creator": "Autore: {name}",
   "skill.preview.examplePrompt": "Aiutami a utilizzare questa skill.",
   "skill.preview.try": "Prova questa skill",
   "skill.preview.linkFailed": "Non è stato possibile aprire il link.",

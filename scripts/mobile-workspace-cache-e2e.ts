@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -42,12 +42,6 @@ const logger = createOpenBotLogger("mobile-workspace-cache-e2e");
 
 const keychain = new Map<string, string>();
 
-interface SealedData {
-  iv: Buffer;
-  ciphertext: Buffer;
-  tag: Buffer;
-}
-
 class TestAesKey {
   constructor(readonly bytes: Buffer) {}
   static async import(encoded: string) {
@@ -61,7 +55,7 @@ class TestAesKey {
   }
 }
 
-class TestSealedData implements SealedData {
+class TestSealedData {
   constructor(
     readonly iv: Buffer,
     readonly ciphertext: Buffer,
@@ -86,12 +80,6 @@ class TestFile {
   get exists() {
     return existsSync(filePath(this.uri));
   }
-  async text() {
-    return readFile(filePath(this.uri), "utf8");
-  }
-  async bytes() {
-    return new Uint8Array(readFileSync(filePath(this.uri)));
-  }
   textSync() {
     return readFileSync(filePath(this.uri), "utf8");
   }
@@ -107,9 +95,6 @@ class TestFile {
   moveSync(destination: TestFile, options?: { overwrite?: boolean }) {
     if (existsSync(filePath(destination.uri)) && !options?.overwrite) throw new Error("The destination exists.");
     renameSync(filePath(this.uri), filePath(destination.uri));
-  }
-  delete() {
-    rmSync(filePath(this.uri));
   }
 }
 
@@ -127,11 +112,6 @@ plugin({
         },
         deleteItemAsync: async (key: string, options?: { keychainService?: string }) => {
           keychain.delete(`${options?.keychainService ?? ""}:${key}`);
-        },
-        getItem: (key: string, options?: { keychainService?: string }) =>
-          keychain.get(`${options?.keychainService ?? ""}:${key}`) ?? null,
-        setItem: (key: string, value: string, options?: { keychainService?: string }) => {
-          keychain.set(`${options?.keychainService ?? ""}:${key}`, value);
         },
       },
     }));
@@ -152,7 +132,7 @@ plugin({
           const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
           return new TestSealedData(iv, ciphertext, cipher.getAuthTag());
         },
-        aesDecryptAsync: async (sealed: SealedData, key: TestAesKey, options: { additionalData: Uint8Array }) => {
+        aesDecryptAsync: async (sealed: TestSealedData, key: TestAesKey, options: { additionalData: Uint8Array }) => {
           const decipher = createDecipheriv("aes-256-gcm", key.bytes, sealed.iv);
           decipher.setAAD(options.additionalData);
           decipher.setAuthTag(sealed.tag);
@@ -493,10 +473,7 @@ const withoutTextDecoder = await loadCurrentWithoutTextDecoder();
 const releasedCache: CacheApi<SplitRead> = required(released.createWorkspaceCache(SCOPE));
 const currentCache: CacheApi<SplitRead> = required(current.createWorkspaceCache(SCOPE));
 
-const formatOne = await loadCopiedModule<LegacyRead>(
-  execFileSync("git", ["show", `${FORMAT_ONE_COMMIT}:${CACHE_SOURCE}`], { cwd: ROOT, encoding: "utf8" }),
-  "format-one",
-);
+const formatOne = await loadReleasedModule<LegacyRead>(FORMAT_ONE_COMMIT, "format-one");
 
 const timings: Record<
   | "releasedRead"
@@ -592,7 +569,8 @@ await check("a channel refresh removes a deleted first message from the released
   const latest = { ...saved, messages: saved.messages.slice(1) };
   const store = new MobileChannelStore(async (method: string) => (method === "GET" ? channels : latest));
   const serverId = "8f0c2c4e-6b1f-4f0e-9d55-cache0000003";
-  store.restore(serverId, [CHANNEL_CHATS_CAPABILITY], channels, [saved]);
+  store.restore(serverId, [CHANNEL_CHATS_CAPABILITY], channels);
+  store.restorePages(serverId, [saved]);
   const writes: Promise<boolean>[] = [];
   const stopSaving = store.subscribeCachedChannels(serverId, (id: string) => {
     writes.push(currentCache.write(id, { ...value, conversations: [], channels: store.cachedChannels(id) }));
@@ -640,7 +618,8 @@ await check("a write on another channel during a page read does not lose the new
     await answered.promise;
     return latest;
   });
-  store.restore(serverId, [CHANNEL_CHATS_CAPABILITY], channels, [older]);
+  store.restore(serverId, [CHANNEL_CHATS_CAPABILITY], channels);
+  store.restorePages(serverId, [older]);
   const leave = store.observe(serverId, channelId);
   try {
     await store.refreshHistory(serverId, channelId);

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import type { AgentEvent, BrowserTab } from "@openbot/contracts/ipc";
-import { redactText } from "@openbot/logging";
 import { Effect, Exit } from "effect";
 import { app, type BrowserWindow, type WebContents, webContents } from "electron";
 import { z } from "zod";
@@ -27,7 +26,7 @@ import {
 const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const resultSchema = z.object({ status: z.literal("user-control-ended"), note: z.string(), next: z.string() });
 const tabListSchema = z.object({
   tabs: z.array(z.object({ id: z.string(), chat: z.string(), otherChatWorking: z.literal(true).optional() })),
@@ -444,6 +443,13 @@ async function main(): Promise<void> {
         request: () => Effect.die(new Error("This fixture makes no request.")),
         hasServer: () => true,
         emit: (_serverId, event) => emitted.push(event),
+        onReceivedRuntimeSnapshot: () => undefined,
+        onMemberChatColors: () => undefined,
+        hasUsageLimits: () => false,
+        hasModelSources: () => false,
+        hasAgentWaits: () => false,
+        hasSyncedQueue: () => false,
+        hasSyncedConversation: () => false,
       });
       const tab = {
         id: "remote-tab",
@@ -507,7 +513,6 @@ async function main(): Promise<void> {
 
     {
       const { tab, contents } = await open();
-      const clicks = captured.filter((item) => item.step.kind === "click");
       const nextClick = () =>
         new Promise<Omit<UserBrowsingStep, "at">>((resolve) => {
           const seen = captured.length;
@@ -592,7 +597,7 @@ async function main(): Promise<void> {
       });
       assert.deepEqual(
         captured.filter((item) => item.step.kind === "click").map((item) => item.step.name),
-        [...clicks.map((item) => item.step.name), "Proceed to checkout", "Email", "Marker", "Remember me"],
+        ["Proceed to checkout", "Email", "Marker", "Remember me"],
         "A password field or page text was recorded.",
       );
       const stored = JSON.stringify(captured);
@@ -987,28 +992,13 @@ async function main(): Promise<void> {
       await runCauseEffect(host.setVisible({ ...shown, visible: false }));
     }
 
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
+    const report = passedReport({
       scope:
-        "Owned hidden native process, temporary profile, and a loopback page. BrowserHost with the tool router's composition, the history state and Stop, the capture of a held tab for learning from browsing, the recording of a shown task, and the remote event merge. No provider calls, no Team API transport, no secret request.",
-    };
+        "Owned hidden native process, temporary profile, and a loopback page. BrowserHost with the tool router's composition, the history state and Stop, the capture of a held tab for learning from browsing, the recording of a shown task, and the remote event merge. No provider calls, no Team API transport.",
+    });
     await writeFixtureReport(reportPath, report);
   } catch (error) {
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
     await destroyFixture(browser, window);

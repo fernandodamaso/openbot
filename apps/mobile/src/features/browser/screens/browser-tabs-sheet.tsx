@@ -20,7 +20,7 @@ import {
   CircleX,
   ClipboardList,
   Globe,
-  Link2,
+  Link,
   type OpenBotIcon,
   Plus,
   RotateCw,
@@ -193,7 +193,7 @@ export function BrowserTabsSheet() {
             isDisabled={!tab}
             onPress={() => void copyLink()}
           >
-            {copied ? <Check color={String(accent)} size={18} /> : <Link2 color={iconColor} size={18} />}
+            {copied ? <Check color={String(accent)} size={18} /> : <Link color={iconColor} size={18} />}
           </Button>
           <Button
             isIconOnly

@@ -6,6 +6,7 @@ interface ChatSearchProps {
   query: string;
   current: number;
   total: number;
+  failed?: boolean | undefined;
   inputRef: (element: HTMLInputElement) => void;
   onQueryChange: (query: string) => void;
   onPrevious: () => void;
@@ -15,7 +16,10 @@ interface ChatSearchProps {
 
 export function ChatSearch(props: ChatSearchProps) {
   const { t } = useText();
-  const position = () => (props.total > 0 ? `${props.current + 1}/${props.total}` : "0/0");
+  const position = () => {
+    if (props.failed) return t("common.statusMessages.failed");
+    return props.total > 0 ? `${props.current + 1}/${props.total}` : "0/0";
+  };
 
   return (
     // biome-ignore lint/a11y/noRedundantRoles: Testing Library and older accessibility layers need the explicit landmark role.
@@ -44,7 +48,12 @@ export function ChatSearch(props: ChatSearchProps) {
           event.shiftKey ? props.onPrevious() : props.onNext();
         }}
       />
-      <span class="chat-search-position" aria-live="polite" aria-atomic="true">
+      <span
+        class="chat-search-position"
+        data-failed={props.failed ? "" : undefined}
+        aria-live="polite"
+        aria-atomic="true"
+      >
         {position()}
       </span>
       <span class="chat-search-separator" aria-hidden="true" />

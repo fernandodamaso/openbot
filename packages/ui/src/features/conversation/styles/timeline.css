@@ -7,6 +7,10 @@
   padding: 8px 12px var(--openbot-space-6);
 }
 
+.agent-thread-scroll[data-reader-away] {
+  overflow-anchor: auto;
+}
+
 :root[data-openbot-draws-on-cpu] .conversation-scroll {
   -webkit-mask-image: none;
   mask-image: none;

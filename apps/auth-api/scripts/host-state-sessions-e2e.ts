@@ -1,40 +1,27 @@
-import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { isAccountBookmark } from "@openbot/contracts/account-bookmark";
 import type { Effect } from "effect";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
+import type { Unstable_DevWorker } from "wrangler";
 import type { RemoteControlPlane, RemoteResumeClaims } from "../src/server/remote-control-plane";
-import type { ProbeRequest } from "./host-state-object-worker";
+import { createChecks, reportChecks } from "./e2e-checks.ts";
+import type { D1Call, ProbeRequest } from "./host-state-object-worker";
+import { probeCaller, startProbeWorker } from "./probe-stack.ts";
+import { quote, ticketKeys, tokenHash } from "./test-keys.ts";
 
-const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const PROBE_WORKER = join(APP, "scripts", "host-state-object-worker.ts");
-const MIGRATIONS = join(APP, "migrations");
-const HOST_MIGRATIONS = join(APP, "migrations-hosts");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 
 type Mode = "off" | "write" | "read";
-
-interface D1Call {
-  session: string;
-  sql: string;
-}
 
 type ListedHost = Effect.Success<ReturnType<RemoteControlPlane["listHosts"]>>[number];
 
 interface ProbeResult {
   ok: boolean;
   code?: string;
-  status?: number | null;
   authEpoch?: number;
-  machineToken?: string | null;
   generation?: number;
-  cached?: boolean;
   pending?: number;
   bookmark?: string | null;
   rowsWritten?: number;
@@ -51,53 +38,13 @@ interface ProbeResult {
   listingCalls?: { reads: number; fills: number };
 }
 
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
-function quote(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
-}
-
-async function ticketKeys() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "ticket-1" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "ticket-1" }] }),
-    REMOTE_TICKET_KEY_ID: "ticket-1",
-  };
-}
-
-async function startProbe(input: { out: string; name: string; vars: Record<string, string>; seed: string }) {
-  const work = join(input.out, `probe-${input.name}`);
-  await rm(work, { recursive: true, force: true });
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: `host-state-object-${input.name}`,
-      main: PROBE_WORKER,
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
-      define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
-      d1_databases: [
-        {
-          binding: "DB",
-          database_name: "openbot-auth",
-          database_id: `host-state-${input.name}`,
-          migrations_dir: MIGRATIONS,
-        },
-        {
-          binding: "HOST_DB",
-          database_name: "openbot-hosts",
-          database_id: `host-state-hosts-${input.name}`,
-          migrations_dir: HOST_MIGRATIONS,
-        },
-      ],
+function startProbe(input: { vars: Record<string, string>; seed: string }) {
+  return startProbeWorker({
+    work: join(OUT, "probe"),
+    name: "host-state-sessions",
+    main: PROBE_WORKER,
+    seeds: { "openbot-auth": input.seed, "openbot-hosts": "" },
+    config: {
       durable_objects: {
         bindings: [
           { name: "HOST_STATE", class_name: "MeasuredHostState" },
@@ -106,47 +53,20 @@ async function startProbe(input: { out: string; name: string; vars: Record<strin
       },
       migrations: [{ tag: "host-state-v1", new_sqlite_classes: ["MeasuredHostState", "BrokenHostState"] }],
       vars: input.vars,
-    }),
-  );
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
-  const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth" });
-  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-hosts" });
-  const seed = join(work, "seed.sql");
-  await writeFile(seed, input.seed);
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  return unstable_dev(PROBE_WORKER, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
+    },
   });
 }
 
 function caller(worker: Unstable_DevWorker, clock: { now: number }) {
-  return async (
+  const probe = probeCaller<object, ProbeResult>(worker);
+  return (
     mode: Mode,
     request: ProbeRequest,
     broken = false,
     failInvalidate = false,
     laggingReplica = false,
     hostReads = false,
-  ): Promise<ProbeResult> => {
-    const response = await worker.fetch("http://probe.test/", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        options: { mode, broken, clock: clock.now, failInvalidate, laggingReplica, hostReads },
-        request,
-      }),
-    });
-    const text = await response.text();
-    if (!response.headers.get("content-type")?.includes("application/json")) {
-      throw new Error(`Probe failed with ${response.status}: ${text.slice(0, 2_000)}`);
-    }
-    return JSON.parse(text);
-  };
+  ) => probe({ options: { mode, broken, clock: clock.now, failInvalidate, laggingReplica, hostReads }, request });
 }
 
 const OUT = join(ROOT, ".openbot-build", "host-state-sessions-e2e");
@@ -165,10 +85,7 @@ const SPLIT_HOST = "h-split";
 const SPLIT_NEW_HOST = "h-split-new";
 const PRIMARY_SESSIONS: readonly string[] = ["primary", "first-primary"];
 
-const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  steps.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 const signInToken = (userId: string) => `signin-${userId}`;
 const otherBrowserToken = (userId: string) => `signin-other-${userId}`;
@@ -311,20 +228,12 @@ interface StartedSession {
 const clock = { now: Date.now() };
 const start = clock.now;
 const periodEnd = start + 3 * 60 * MINUTE;
-const workers: Unstable_DevWorker[] = [];
 const report: SessionsReport = {};
 
 await rm(OUT, { recursive: true, force: true });
-await mkdir(OUT, { recursive: true });
+const worker = await startProbe({ vars: await ticketKeys(), seed: seedSql(start, periodEnd) });
 
 try {
-  const worker = await startProbe({
-    out: OUT,
-    name: "sessions",
-    vars: await ticketKeys(),
-    seed: seedSql(start, periodEnd),
-  });
-  workers.push(worker);
   const call = caller(worker, clock);
 
   const startSession = async (mode: Mode, userId: string, hostId: string): Promise<StartedSession> => {
@@ -551,7 +460,7 @@ try {
   const retryStale = await ticket("read", retrySession);
   const retryQueued = await call("read", { op: "state", hostId: "h-retry" });
   clock.now += MINUTE;
-  const retried = await call("read", { op: "minute-cron" });
+  const retried = await call("read", { op: "host-state-retry" });
   const retryApplied = await call("read", { op: "state", hostId: "h-retry" });
   const retryTicket = await ticket("read", retrySession);
   const retryOpen = await call("read", { op: "session-open", hostId: "h-retry", sessionId: retrySession.sessionId });
@@ -813,16 +722,26 @@ try {
     },
   );
 
+  const listingCalls = (result: ProbeResult) => result.listingCalls ?? { reads: -1, fills: -1 };
   const licenseBefore = await listHosts("read");
   const licenseChange = await call("read", { op: "license-changed", ownerUserId: OWNER.id, users: 3 });
   const licenseRead = await listHosts("read");
   const licenseOff = await listHosts("off");
   check(
     "flag read: a license change is seen in the host list at once",
-    licenseChange.ok &&
+    licenseBefore.ok &&
+      licenseChange.ok &&
       same(licenseOff, licenseRead) &&
+      listingCalls(licenseBefore).reads === 0 &&
+      listingCalls(licenseBefore).fills === 0 &&
+      listingCalls(licenseRead).reads === 0 &&
       JSON.stringify(limits(licenseBefore)) !== JSON.stringify(limits(licenseRead)),
-    { before: limits(licenseBefore), read: limits(licenseRead), off: limits(licenseOff) },
+    {
+      before: limits(licenseBefore),
+      read: limits(licenseRead),
+      off: limits(licenseOff),
+      listing: [licenseBefore, licenseRead].map(listingCalls),
+    },
   );
 
   const listerSession = await startSession("read", LISTER, LIST_HOSTS[0] ?? "h-list-0");
@@ -839,34 +758,8 @@ try {
     listerEnd.ok && listedAfterEnd.ok && same(listedOff, listedAfterEnd) && listerOpen.open === false,
     { endedOpen: listerOpen.open ?? null },
   );
-
-  const listingCalls = (result: ProbeResult) => result.listingCalls ?? { reads: -1, fills: -1 };
-  const readList = await listHosts("read");
-  const readLicenseChange = await call("read", { op: "license-changed", ownerUserId: OWNER.id, users: 5 });
-  const readListAfter = await listHosts("read");
-  const offListAfter = await listHosts("off");
-  check(
-    "flag read: the host list makes no HostState listing read or fill, and shows a license change at once",
-    readList.ok &&
-      listingCalls(readList).reads === 0 &&
-      listingCalls(readList).fills === 0 &&
-      readLicenseChange.ok &&
-      same(offListAfter, readListAfter) &&
-      listingCalls(readListAfter).reads === 0 &&
-      JSON.stringify(limits(readList)) !== JSON.stringify(limits(readListAfter)),
-    {
-      listing: listingCalls(readList),
-      listingAfter: listingCalls(readListAfter),
-      limitsBefore: limits(readList),
-      limitsAfter: limits(readListAfter),
-    },
-  );
 } finally {
-  for (const worker of workers) await worker.stop();
+  await worker.stop();
 }
 
-const passed = steps.length > 0 && steps.every((step) => step.passed);
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, ...report, steps }, null, 2)}\n`);
-for (const step of steps) console.log(`${step.passed ? "PASS" : "FAIL"} ${step.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
-if (!passed) process.exitCode = 1;
+if (!(await reportChecks(OUT, checks, { fields: report }))) process.exitCode = 1;

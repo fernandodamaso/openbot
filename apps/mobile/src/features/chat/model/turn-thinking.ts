@@ -15,15 +15,20 @@ const NO_IDS: ReadonlySet<string> = new Set();
 export function turnThinkingSteps(
   messages: readonly ConversationMessage[],
   turnId: string,
-  lines: readonly TurnStepLine[] = [],
-  bubbles: ReadonlySet<string> = NO_IDS,
+  lines: readonly TurnStepLine[],
+  bubbles: ReadonlySet<string>,
 ): TurnThinkingStep[] {
   const thoughts = messages.filter((message) => message.turnId === turnId && isTurnThought(message));
   const hidden = lines.length > 0 || thoughts.some((message) => !bubbles.has(message.id)) ? bubbles : NO_IDS;
   const known = new Set(thoughts.map((message) => message.id));
+  const thoughtBefore = (line: TurnStepLine) => {
+    if (line.startedAt === undefined) return line.after !== null && known.has(line.after) ? line.after : null;
+    const startedAt = messageTime(line.startedAt);
+    return thoughts.findLast((message) => messageTime(message.createdAt) <= startedAt)?.id ?? null;
+  };
   const byThought = new Map<string | null, TurnThinkingStep[]>();
   for (const line of lines) {
-    const after = line.after !== null && known.has(line.after) ? line.after : null;
+    const after = thoughtBefore(line);
     const group = byThought.get(after) ?? [];
     group.push({ id: line.id, kind: "progress", text: line.text, error: line.error });
     byThought.set(after, group);
@@ -177,33 +182,13 @@ function turnSeconds(turn: TurnTally): number | null {
   return start === undefined ? null : Math.round((Math.max(start, turn.endedAt ?? 0) - start) / 1000);
 }
 
-export function finishedTurnSummaries(
-  messages: readonly ConversationMessage[],
-  activeTurnId: string | null,
-  lines: TurnStepLines,
-  bubbles: ReadonlySet<string>,
-  previous?: ReadonlyMap<string, TurnStepsSummary>,
-): ReadonlyMap<string, TurnStepsSummary> {
-  return turnSummaries(messages, activeTurnId, false, lines, bubbles, previous);
-}
-
-export function chatTurnSummaries(
-  messages: readonly ConversationMessage[],
-  activeTurnId: string | null,
-  lines: TurnStepLines,
-  bubbles: ReadonlySet<string>,
-  previous?: ReadonlyMap<string, TurnStepsSummary>,
-): ReadonlyMap<string, TurnStepsSummary> {
-  return turnSummaries(messages, activeTurnId, true, lines, bubbles, previous);
-}
-
-function turnSummaries(
+export function summarizeTurns(
   messages: readonly ConversationMessage[],
   activeTurnId: string | null,
   withLiveAnswer: boolean,
   lines: TurnStepLines,
   bubbles: ReadonlySet<string>,
-  previous: ReadonlyMap<string, TurnStepsSummary> | undefined,
+  previous?: ReadonlyMap<string, TurnStepsSummary>,
 ): ReadonlyMap<string, TurnStepsSummary> {
   const turns = tallyTurns(messages, bubbles, (message) =>
     !withLiveAnswer && message.turnId === activeTurnId ? null : { rowId: message.id, message },

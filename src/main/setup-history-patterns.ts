@@ -10,20 +10,20 @@ import {
 
 const activity = {
   debug:
-    /\b(debug\w*|bugs?|regressions?|crash\w*|exceptions?|errors?|stack trace|broken|fails?|failing|fix\w*|troubleshoot\w*|napraw\w*|b[łl][aąe]d\w*|arregla\w*|corrig\w*|fehler\w*|erreur\w*|errore|fout\w*|hata)\b|исправ|ошиб|调试|修复|修復|バグ|エラー|버그|오류|خطأ|إصلاح|תקלה|ข้อผิดพลาด/iu,
+    /\b(debug\w*|bugs?|regressions?|crash\w*|exceptions?|errors?|stack trace|broken|fails?|failing|fix\w*|troubleshoot\w*|napraw\w*|b[łl][ae]d\w*|arregla\w*|corrig\w*|fehler\w*|erreur\w*|errore|fout\w*|hata)\b|исправ|ошиб|调试|修复|修復|バグ|エラー|버그|오류|خطأ|إصلاح|תקלה|ข้อผิดพลาด/iu,
   build:
     /\b(implement\w*|refactor\w*|code|coding|programming|sdk|apis?|endpoints?|backend|database|migration\w*|algorithms?|programowa\w*|zbuduj|dodaj|codigo|codice|developp\w*|datenbank|entwick\w*|yazilim)\b|реализ|программ|код(?!\p{L})|代码|代碼|实现|実装|開発|개발|코드|برمج|קוד|โค้ด/iu,
   review:
-    /\b(review\w*|pull requests?|prs?|diffs?|audit\w*|security review|sprawd[źz]|przegl[aą]d\w*|revis\w*|revue|verifi\w*|pruf\w*|controll\w*|incele\w*)\b|ревью|проверь|审查|審查|レビュー|검토|리뷰|مراجع|סקיר|ตรวจทาน/iu,
+    /\b(review\w*|pull requests?|prs?|diffs?|audit\w*|security review|sprawdz|przeglad\w*|revis\w*|revue|verifi\w*|pruf\w*|controll\w*|incele\w*)\b|ревью|проверь|审查|審查|レビュー|검토|리뷰|مراجع|סקיר|ตรวจทาน/iu,
   test: /\b(tests?|testing|tester|specs?|coverage|e2e|assertions?|fixtures?|qa|testow\w*|testy|pruebas?|testes?|testen)\b|тест|测试|測試|テスト|테스트|اختبار|בדיק|ทดสอบ/iu,
   design:
-    /\b(ui|ux|design\w*|screens?|components?|layouts?|interfaces?|animation\w*|typography|spacing|contrast|accessibility|responsive|frontend|front end|mockups?|prototyp\w*|wygl[aą]d|ekran\w*|projektuj|animac\w*|disen\w*|ecran|gestaltung|tasarim\w*)\b|дизайн|интерфейс|设计|界面|設計|デザイン|디자인|화면|تصميم|עיצוב|ออกแบบ/iu,
-  ship: /\b(deploy\w*|releases?|rollouts?|ci|cd pipeline|devops|shipping|ship|production|infrastructure|pipelines?|wdro[żz]\w*|wydani\w*|despleg\w*|deploi\w*|bereitstell\w*|rilasc\w*)\b|релиз|депло|部署|发布|發佈|リリース|배포|نشر|פריס|ปรับใช้/iu,
+    /\b(ui|ux|design\w*|screens?|components?|layouts?|interfaces?|animation\w*|typography|spacing|contrast|accessibility|responsive|frontend|front end|mockups?|prototyp\w*|wyglad|ekran\w*|projektuj|animac\w*|disen\w*|ecran|gestaltung|tasarim\w*)\b|дизайн|интерфейс|设计|界面|設計|デザイン|디자인|화면|تصميم|עיצוב|ออกแบบ/iu,
+  ship: /\b(deploy\w*|releases?|rollouts?|ci|cd pipeline|devops|shipping|ship|production|infrastructure|pipelines?|wdroz\w*|wydani\w*|despleg\w*|deploi\w*|bereitstell\w*|rilasc\w*)\b|релиз|депло|部署|发布|發佈|リリース|배포|نشر|פריס|ปรับใช้/iu,
   data: /\b(data|datasets?|analysis|analy[sz]\w*|analytics|metrics?|charts?|reports?|tables?|graphs?|csv|spreadsheets?|formulas?|dashboard\w*|queries|query|wykres\w*|danych|analiz\w*|raport\w*|datos|dados|donnees|daten|dati|veri)\b|данны|график|数据|數據|分析|グラフ|데이터|분석|بيانات|נתונ|วิเคราะ/iu,
   automate:
     /\b(automat\w*|webhooks?|scripts?|cron|workflows?|integrat\w*|recurring|scheduled?|integrac\w*|cykliczn\w*|otoma\w*)\b|автомат|скрипт|自动|自動|자동|أتمت|אוטומ|อัตโนมัติ/iu,
   research:
-    /\b(research\w*|sources?|compare\w*|comparis\w*|monitor\w*|news|evidence|trends?|competitors?|benchmarks?|alternatives?|por[oó]wn\w*|zrod[łl]\w*|wyszuk\w*|recherch\w*|investig\w*|pesquis\w*|ricerc\w*|vergleich\w*|onderzoek\w*|arastir\w*)\b|исслед|сравн|研究|比较|調査|比較|조사|비교|بحث|مقارن|מחקר|השוו|วิจัย|เปรียบเทียบ/iu,
+    /\b(research\w*|sources?|compare\w*|comparis\w*|monitor\w*|news|evidence|trends?|competitors?|benchmarks?|alternatives?|porown\w*|zrod[łl]\w*|wyszuk\w*|recherch\w*|investig\w*|pesquis\w*|ricerc\w*|vergleich\w*|onderzoek\w*|arastir\w*)\b|исслед|сравн|研究|比较|調査|比較|조사|비교|بحث|مقارن|מחקר|השוו|วิจัย|เปรียบเทียบ/iu,
   write:
     /\b(writ\w*|rewrit\w*|draft\w*|edit\w*|proofread\w*|articles?|blog\w*|documents?|documentation|docs|readme|copywriting|napisz|redag\w*|popraw\w*|tekst\w*|redac\w*|escrib\w*|ecri\w*|schreib\w*|scriv\w*|escrev\w*|schrij\w*|metin)\b|напиш|статью|撰写|文案|文章|執筆|작성|글쓰기|اكتب|صياغ|כתיב|เขียน/iu,
   inbox:

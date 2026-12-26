@@ -42,8 +42,6 @@ export interface TransferWorkflowPort {
 
 type IdMaps = Readonly<Partial<Record<WorkflowIdKind, ReadonlyMap<string, string>>>>;
 
-const EXPORT_CLEARS: ReadonlySet<WorkflowIdKind> = new Set(["file"]);
-const IMPORT_CLEARS: ReadonlySet<WorkflowIdKind> = new Set(["file"]);
 const TITLE_LIMIT = 160;
 
 export function exportWorkflows(
@@ -65,7 +63,7 @@ export function exportWorkflows(
     return [
       {
         title: workflow.title,
-        graph: remapGraph(workflow.graph, { agent: agentKeys, channel: channelKeys }, EXPORT_CLEARS, true),
+        graph: remapGraph(workflow.graph, { agent: agentKeys, channel: channelKeys }, true),
         format: workflowGraphFormat(workflow.graph),
         ...(needsLink(workflow.graph) ? { relink: true } : {}),
       },
@@ -87,7 +85,7 @@ export const importWorkflows = Effect.fn("InstanceTransfer.importWorkflows")(fun
       warnings.push(sourceText("error.import.transferWorkflowInvalid"));
       continue;
     }
-    const graph = remapGraph(workflow.graph, { agent: agentIds, channel: channelIds }, IMPORT_CLEARS);
+    const graph = remapGraph(workflow.graph, { agent: agentIds, channel: channelIds });
     const result = yield* Effect.result(
       Effect.try(() => parseCreateWorkflow({ title: workflow.title, graph, paused: true })).pipe(
         Effect.flatMap((input) => port.createWorkflow(input)),
@@ -111,12 +109,7 @@ export const importWorkflows = Effect.fn("InstanceTransfer.importWorkflows")(fun
   if (created > 0) warnings.push(sourceText("error.import.transferWorkflowPaused"));
 });
 
-function remapGraph(
-  graph: WorkflowGraph,
-  maps: IdMaps,
-  clears: ReadonlySet<WorkflowIdKind>,
-  unlink = false,
-): WorkflowGraph {
+function remapGraph(graph: WorkflowGraph, maps: IdMaps, unlink = false): WorkflowGraph {
   return {
     ...graph,
     nodes: graph.nodes.map((node) => {
@@ -126,7 +119,7 @@ function remapGraph(
         if (typeof value !== "string" || value === "" || workflowIdFollowsTrigger(field, value)) continue;
         const map = maps[field.id];
         if (map) fields[field.name] = map.get(value) ?? "";
-        else if (clears.has(field.id)) fields[field.name] = "";
+        else if (field.id === "file") fields[field.name] = "";
       }
       return { ...node, fields: unlink && hasConnection(node) ? unlinked(node, fields) : fields };
     }),

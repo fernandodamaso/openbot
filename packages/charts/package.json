@@ -5,28 +5,9 @@
   "type": "module",
   "license": "PolyForm-Noncommercial-1.0.0",
   "exports": {
-    "./line-chart": "./src/LineChart.tsx",
-    "./area-chart": "./src/AreaChart.tsx",
-    "./bar-chart": "./src/BarChart.tsx",
-    "./composed-chart": "./src/ComposedChart.tsx",
-    "./candlestick-chart": "./src/CandlestickChart.tsx",
     "./sparkline": "./src/Sparkline.tsx",
-    "./pie-chart": "./src/PieChart.tsx",
-    "./ring-chart": "./src/RingChart.tsx",
-    "./radial-bar-chart": "./src/RadialBarChart.tsx",
-    "./gauge": "./src/Gauge.tsx",
-    "./chart-legend-list": "./src/chart-legend-list.tsx",
-    "./funnel-chart": "./src/FunnelChart.tsx",
-    "./sankey-chart": "./src/SankeyChart.tsx",
-    "./sunburst-chart": "./src/SunburstChart.tsx",
-    "./heatmap-chart": "./src/HeatmapChart.tsx",
-    "./scatter-chart": "./src/ScatterChart.tsx",
-    "./radar-chart": "./src/RadarChart.tsx",
-    "./gantt-chart": "./src/GanttChart.tsx",
     "./chat-chart": "./src/ChatChart.tsx",
-    "./arriving-chat-chart": "./src/ArrivingChatChart.tsx",
-    "./types": "./src/chart-types.ts",
-    "./charts.css": "./src/charts.css"
+    "./arriving-chat-chart": "./src/ArrivingChatChart.tsx"
   },
   "scripts": {
     "typecheck": "bun ../../scripts/type-checker.ts --noEmit -p tsconfig.json"
@@ -38,7 +19,6 @@
     "@openbot/i18n": "workspace:*",
     "@openbot/ui": "workspace:*",
     "d3-array": "catalog:",
-    "d3-hierarchy": "catalog:",
     "d3-sankey": "catalog:",
     "d3-scale": "catalog:",
     "d3-shape": "catalog:"
@@ -49,7 +29,6 @@
   },
   "devDependencies": {
     "@types/d3-array": "catalog:",
-    "@types/d3-hierarchy": "catalog:",
     "@types/d3-sankey": "catalog:",
     "@types/d3-scale": "catalog:",
     "@types/d3-shape": "catalog:",

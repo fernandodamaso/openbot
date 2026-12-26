@@ -92,6 +92,7 @@ export const messages = {
   "conversation.threads.waitingCount": "In attesa di te: {count}",
   "conversation.threads.allUnread": "Tutti i thread, nuove risposte",
   "conversation.threads.notShownCount": { one: "{count} thread", other: "{count} thread" },
+  "conversation.threads.hiddenStatus": "{title}: {status}",
   "conversation.threads.open": "Thread aperti",
   "conversation.threads.current": "Thread: {title}",
   "conversation.threads.actions": "Azioni del thread",
@@ -142,7 +143,8 @@ export const messages = {
   "conversation.threads.error.delete": "Impossibile eliminare il thread.",
   "conversation.threads.state.queued": "In attesa",
   "conversation.threads.state.failed": "Non riuscita",
-  "conversation.threads.hold.agentRestarting": "In attesa del riavvio dell'agente.",
+  "conversation.threads.hold.agentRestarting":
+    "In attesa. L'agente si riavvia da solo quando le attività in corso sono finite.",
   "conversation.threads.hold.usageLimit": "In attesa del ripristino del limite di utilizzo del provider.",
   "conversation.threads.hold.serverBusy":
     "In attesa. Questo computer esegue tanti turni quanti ne consente la sua memoria.",
@@ -255,8 +257,6 @@ export const messages = {
   "conversation.tasks.panel.resize": "Ridimensiona il pannello del thread",
   "conversation.tasks.section.needsYou": "Richiede te",
   "conversation.tasks.section.waiting": "In attesa",
-  "conversation.tasks.section.unread": "Da leggere",
-  "conversation.tasks.section.read": "Letti",
   "conversation.tasks.section.working": "In corso",
   "conversation.tasks.showAll": { one: "Mostra tutte ({count})", other: "Mostra tutte ({count})" },
   "conversation.tasks.showLess": "Mostra meno",

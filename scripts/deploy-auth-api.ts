@@ -24,49 +24,16 @@ const wranglerExecutable = join(projectRoot, "node_modules", ".bin", `wrangler${
 const cloudflareEnvironment = readCloudflareEnvironment(process.argv.slice(2));
 const environmentArgs = cloudflareEnvironment ? ["--env", cloudflareEnvironment] : [];
 
+interface WorkerSecret {
+  name: string;
+  value: string;
+}
+
 async function main(): Promise<void> {
-  if (!cloudflareEnvironment) {
-    requiredSecret("OPENPANEL_CLIENT_ID");
-    requiredSecret("OPENPANEL_CLIENT_SECRET");
-  }
   assertFcmServiceAccount();
-  await putRequiredSecret("EMAIL_SMTP_PASSWORD");
-  await putOptionalSecret("EMAIL_SMTP_OVERFLOW_PASSWORD");
-  await putOptionalSecret("EMAIL_SMTP_OVERFLOW_2_PASSWORD");
-  await putOptionalSecret("EMAIL_SMTP_OVERFLOW_3_PASSWORD");
-  await putRequiredSecret("SKILLS_ADMIN_TOKEN");
-  await putRequiredSecret("SITE_REPORT_HASH_SECRET");
-  await putRequiredSecret("REMOTE_TICKET_PRIVATE_JWK");
-  await putRequiredSecret("REMOTE_TICKET_PUBLIC_JWKS");
-  await putRequiredSecret("REMOTE_AUTH_WEBHOOK_SECRET");
-  assertStripeKeyMode();
-  await putOptionalSecretSet("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET");
-  await putOptionalSecretSet("BOAT_API_KEY", "BOAT_WEBHOOK_SECRET");
-  if (cloudflareEnvironment === "test") await putOptionalSecret("HOSTED_SERVER_TEMPLATE");
-  await putOptionalSecret("GITHUB_APP_PRIVATE_KEY");
-  await putOptionalSecret("COMPANY_SIGN_IN_SECRET");
-  await putOptionalSecretSet("HOSTED_ARCHIVE_KEY_SECRET", "B2_WORKER_KEY_ID_EU", "B2_WORKER_APPLICATION_KEY_EU");
-  await putOptionalSecret("SERVER_CLAIMS_ADMIN_TOKEN");
-  await putOptionalSecretSet("STORE_REVIEW_EMAIL", "STORE_REVIEW_CODE");
-  await putOptionalSecretSet("TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY");
-  if (!cloudflareEnvironment) await putOptionalSecret("HOSTED_POOL_ALERT_WEBHOOK_URL");
-  await putOptionalSecretSet("SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "SLACK_STATE_SECRET");
-  await putOptionalSecretSet("SLACK_ROUTE_PRIVATE_JWK", "SLACK_ROUTE_KEY_ID");
-  await putOptionalSecretSet("DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "DISCORD_STATE_SECRET");
-  await putOptionalSecretSet("DISCORD_ROUTE_PRIVATE_JWK", "DISCORD_ROUTE_KEY_ID");
-  await putOptionalSecretSet("TELEGRAM_BOT_ID", "TELEGRAM_BOT_USERNAME");
-  if (cloudflareEnvironment === "test") {
-    await putTestAllowList();
-    await putOptionalSecret("HOSTED_SERVERS_DEVELOPER_KEY");
-  }
-  if (!cloudflareEnvironment) {
-    await putRequiredSecret("OPENPANEL_CLIENT_ID");
-    await putRequiredSecret("OPENPANEL_CLIENT_SECRET");
-  }
-  await putOptionalSecretSet("APNS_PRIVATE_KEY", "APNS_KEY_ID");
-  await putOptionalSecret("FCM_SERVICE_ACCOUNT");
-  await putOptionalSecret("NEAR_INTENTS_PARTNER_KEY");
-  await putOptionalSecret("RESEND_WEBHOOK_SECRET");
+  const secrets = plannedSecrets();
+  const objectsWorkerSecrets = objectSecrets((name) => (process.env[name]?.trim() ? requiredSecret(name) : undefined));
+  for (const secret of secrets) await putSecret(secret);
   await run(wranglerExecutable, ["d1", "migrations", "apply", "DB", "--remote", ...environmentArgs], {
     label: "Remote D1 migrations",
   });
@@ -94,12 +61,7 @@ async function main(): Promise<void> {
   }
   const environment = { ...process.env };
   delete environment.CLOUDFLARE_API_TOKEN;
-  await deployObjectsWorker(
-    apiRoot,
-    objectSecrets((name) => (process.env[name]?.trim() ? requiredSecret(name) : undefined)),
-    objectsWrangler(projectRoot, apiRoot, environment),
-    [],
-  );
+  await deployObjectsWorker(apiRoot, objectsWorkerSecrets, objectsWrangler(projectRoot, apiRoot, environment), []);
   await deployMainWorker();
 }
 
@@ -122,8 +84,53 @@ function requiredSecret(name: string): string {
   return value;
 }
 
-async function putRequiredSecret(name: string): Promise<void> {
-  const value = requiredSecret(name);
+function plannedSecrets(): WorkerSecret[] {
+  const secrets: WorkerSecret[] = [];
+  secrets.push(plannedSecret("EMAIL_SMTP_PASSWORD"));
+  secrets.push(...plannedOptionalSecret("EMAIL_SMTP_OVERFLOW_PASSWORD"));
+  secrets.push(...plannedOptionalSecret("EMAIL_SMTP_OVERFLOW_2_PASSWORD"));
+  secrets.push(...plannedOptionalSecret("EMAIL_SMTP_OVERFLOW_3_PASSWORD"));
+  secrets.push(plannedSecret("SKILLS_ADMIN_TOKEN"));
+  secrets.push(plannedSecret("SITE_REPORT_HASH_SECRET"));
+  secrets.push(plannedSecret("REMOTE_TICKET_PRIVATE_JWK"));
+  secrets.push(plannedSecret("REMOTE_TICKET_PUBLIC_JWKS"));
+  secrets.push(plannedSecret("REMOTE_AUTH_WEBHOOK_SECRET"));
+  assertStripeKeyMode();
+  secrets.push(...plannedSecretSet("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"));
+  secrets.push(...plannedSecretSet("BOAT_API_KEY", "BOAT_WEBHOOK_SECRET"));
+  if (cloudflareEnvironment === "test") secrets.push(...plannedOptionalSecret("HOSTED_SERVER_TEMPLATE"));
+  secrets.push(...plannedOptionalSecret("GITHUB_APP_PRIVATE_KEY"));
+  secrets.push(...plannedOptionalSecret("COMPANY_SIGN_IN_SECRET"));
+  secrets.push(...plannedSecretSet("HOSTED_ARCHIVE_KEY_SECRET", "B2_WORKER_KEY_ID_EU", "B2_WORKER_APPLICATION_KEY_EU"));
+  secrets.push(...plannedOptionalSecret("SERVER_CLAIMS_ADMIN_TOKEN"));
+  secrets.push(...plannedSecretSet("STORE_REVIEW_EMAIL", "STORE_REVIEW_CODE"));
+  secrets.push(...plannedSecretSet("TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"));
+  if (!cloudflareEnvironment) secrets.push(...plannedOptionalSecret("HOSTED_POOL_ALERT_WEBHOOK_URL"));
+  secrets.push(...plannedSecretSet("SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "SLACK_STATE_SECRET"));
+  secrets.push(...plannedSecretSet("SLACK_ROUTE_PRIVATE_JWK", "SLACK_ROUTE_KEY_ID"));
+  secrets.push(...plannedSecretSet("DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "DISCORD_STATE_SECRET"));
+  secrets.push(...plannedSecretSet("DISCORD_ROUTE_PRIVATE_JWK", "DISCORD_ROUTE_KEY_ID"));
+  secrets.push(...plannedSecretSet("TELEGRAM_BOT_ID", "TELEGRAM_BOT_USERNAME"));
+  if (cloudflareEnvironment === "test") {
+    secrets.push(...plannedTestAllowList());
+    secrets.push(...plannedOptionalSecret("HOSTED_SERVERS_DEVELOPER_KEY"));
+  }
+  if (!cloudflareEnvironment) {
+    secrets.push(plannedSecret("OPENPANEL_CLIENT_ID"));
+    secrets.push(plannedSecret("OPENPANEL_CLIENT_SECRET"));
+  }
+  secrets.push(...plannedSecretSet("APNS_PRIVATE_KEY", "APNS_KEY_ID"));
+  secrets.push(...plannedOptionalSecret("FCM_SERVICE_ACCOUNT"));
+  secrets.push(...plannedOptionalSecret("NEAR_INTENTS_PARTNER_KEY"));
+  secrets.push(...plannedOptionalSecret("RESEND_WEBHOOK_SECRET"));
+  return secrets;
+}
+
+function plannedSecret(name: string): WorkerSecret {
+  return { name, value: requiredSecret(name) };
+}
+
+async function putSecret({ name, value }: WorkerSecret): Promise<void> {
   await run(wranglerExecutable, ["secret", "put", name, ...environmentArgs], {
     input: `${value}\n`,
     label: `${name} secret`,
@@ -149,36 +156,33 @@ function assertStripeKeyMode(): void {
     throw new Error("STRIPE_SECRET_KEY is not a live key. Production takes only live keys.");
 }
 
-async function putTestAllowList(): Promise<void> {
+function plannedTestAllowList(): WorkerSecret[] {
   const value = process.env.HOSTED_SERVERS_TEST_ALLOW_LIST?.trim();
   if (!value) {
     logger.info("HOSTED_SERVERS_TEST_ALLOW_LIST is not set. The Worker keeps its current allow list.");
-    return;
+    return [];
   }
   if (value.startsWith("encrypted:")) throw new Error("HOSTED_SERVERS_TEST_ALLOW_LIST is not decrypted.");
   if (value.split(",").some((entry) => entry.trim() === "*")) {
     throw new Error("HOSTED_SERVERS_TEST_ALLOW_LIST must name accounts, not `*`.");
   }
-  await run(wranglerExecutable, ["secret", "put", "HOSTED_SERVERS_ALLOWED_USER_IDS", ...environmentArgs], {
-    input: `${value}\n`,
-    label: "HOSTED_SERVERS_ALLOWED_USER_IDS secret",
-  });
+  return [{ name: "HOSTED_SERVERS_ALLOWED_USER_IDS", value }];
 }
 
-async function putOptionalSecret(name: string): Promise<void> {
-  if (process.env[name]?.trim()) await putRequiredSecret(name);
+function plannedOptionalSecret(name: string): WorkerSecret[] {
+  return process.env[name]?.trim() ? [plannedSecret(name)] : [];
 }
 
-async function putOptionalSecretSet(...names: string[]): Promise<void> {
+function plannedSecretSet(...names: string[]): WorkerSecret[] {
   const present = names.filter((name) => process.env[name]?.trim());
   if (present.length === 0) {
     logger.info(`${names.join(", ")} are not set. The Worker keeps its current values.`);
-    return;
+    return [];
   }
   if (present.length !== names.length) {
     throw new Error(`Set all of ${names.join(", ")} in the decrypted production environment, or none.`);
   }
-  for (const name of names) await putRequiredSecret(name);
+  return names.map(plannedSecret);
 }
 
 async function run(

@@ -124,16 +124,16 @@ jobs:
             echo "docs=false" >> "$GITHUB_OUTPUT"
           fi
           lane_unless desktop '^(apps/(auth-api|landing|web|browser-extension|obsidian-plugin|mobile|mobile-updates|site-router|status)|docker|remote)/'
-          lane_only browser '^(src/backend/(browser[^/]*(/|$)|agent/browser[^/]*(/|$)|agent/(advertised-json-schema|prompts)\.ts$|password-vault|process-launch|(atomic-json-file|attachment-effects|cli|coalesced-passes|disk-restore|effect-boundary|file-errors|model-text-limit|pi-mcp-names|pinch-zoom|private-session-pool|protocol|provider-client-effects|provider-process-group|user-browsing-log|versioned-json-store|windows-file-block|windows-process-tree|with-timeout)\.ts$)|src/main/(browser|bitwarden)|packages/(contracts|logging)/|packages/i18n/src/[^/]+$|scripts/(browser-(hidden-code-field|late-draw|page-part-proxy|picker-fields|secret-smoke|site-data|smoke|snapshot-text)|bitwarden-browser-smoke|electron-(spawn-env|with-deadline)))'
+          lane_only browser '^(src/backend/(browser[^/]*(/|$)|agent/browser[^/]*(/|$)|agent/(advertised-json-schema|prompts)\.ts$|password-vault|process-launch|(atomic-json-file|attachment-effects|cli|coalesced-passes|disk-restore|download-path|effect-boundary|file-errors|model-text-limit|pi-mcp-names|pinch-zoom|private-session-pool|protocol|provider-client-effects|provider-process-group|user-browsing-log|versioned-json-store|windows-file-block|windows-process-tree|with-timeout)\.ts$)|src/main/(browser|bitwarden)|packages/(contracts|logging)/|packages/i18n/src/[^/]+$|scripts/(browser-(hidden-code-field|late-draw|page-part-proxy|picker-fields|secret-(fixture|smoke)|site-data|smoke|snapshot-text)|bitwarden-browser-smoke|electron-(fixture|spawn-env|with-deadline)))'
           lane api '^(apps/(auth-api|landing|web|site-router)|src/renderer|resources|marketplace)/|^scripts/(cloudflare-|auth-api-objects-worker\.ts$|deploy-auth-api\.ts$)|^(apps/mobile/)?CHANGELOG\.md$'
-          lane_only api_tests '^(apps/(auth-api|landing|web|site-router)/|packages/(contracts|logging|team-client|telemetry|user-errors)/|packages/i18n/src/[^/]+$|packages/ui/src/features/mobile-app/|src/main/(central-auth-|company-sign-in-browser|loopback-callback-server|listen-loopback)|src/backend/(effect-boundary|file-errors|tls-certificate-errors)\.ts$|scripts/(cloudflare-|auth-api-|(account-deletion-e2e|local-d1-snapshot|local-worker-storage)\.ts$)|(apps/mobile/)?CHANGELOG\.md$)'
-          lane_only provider '^(src/backend/|src/main/custom-agent-store\.ts$|packages/(brand|contracts|logging|team-client|telemetry|user-errors)/|packages/i18n/src/([^/]+$|messages/en/)|resources/plugin-catalog/|scripts/(provider-|complete-lines\.ts$))'
-          lane_only team_api '^(src/(backend|main|preload)/|src/renderer/src/(features/(conversation/(stores/|voice-)|speech/|web-client/web-host-compatibility\.ts$)|send-shortcut-preference\.ts$)|apps/browser-extension/src/|packages/ui/(package\.json$|src/([^/]+|features/conversation/send-shortcut\.ts)$)|packages/(brand|contracts|logging|team-client|telemetry|user-errors|whatsapp)/|packages/i18n/src/([^/]+$|messages/en/)|resources/plugin-catalog/|scripts/(provider-fakes/|team-|remote-server-sync-|(channel-chrome-tabs-e2e|complete-lines|file-change-approval-target-e2e|gemini-live-transcript-settle-e2e|instance-transfer-e2e-fixture)\.ts$)|tsconfig[^/]*\.json$|package\.json$)'
-          lane_only remote '^(remote/|packages/(contracts|logging|team-client|user-errors)/|packages/i18n/src/[^/]+$|scripts/(signal-security-e2e|team-relay-desktop-e2e)\.ts$)'
+          lane_only api_tests '^(apps/(auth-api|landing|web|site-router)/|packages/(contracts|logging|team-client|telemetry|user-errors)/|packages/i18n/src/[^/]+$|packages/ui/src/features/mobile-app/|src/main/(central-auth-|company-sign-in-browser|loopback-callback-server|listen-loopback)|src/backend/(effect-boundary|file-errors|tls-certificate-errors)\.ts$|scripts/(cloudflare-|auth-api-|(account-deletion-e2e|account-server|e2e-report|local-d1-snapshot|local-worker-storage)\.ts$)|(apps/mobile/)?CHANGELOG\.md$)'
+          lane_only provider '^(src/backend/|src/main/custom-agent-store\.ts$|packages/(brand|contracts|logging|team-client|telemetry|user-errors)/|packages/i18n/src/([^/]+$|messages/en/)|resources/plugin-catalog/|scripts/(provider-|(complete-lines|mcp-e2e-support|wait-for)\.ts$))'
+          lane_only team_api '^(src/(backend|main|preload)/|src/renderer/src/(features/(conversation/(stores/|voice-)|speech/|web-client/web-host-compatibility\.ts$)|send-shortcut-preference\.ts$)|apps/browser-extension/src/|packages/ui/(package\.json$|src/([^/]+|features/conversation/send-shortcut\.ts)$)|packages/(brand|contracts|logging|team-client|telemetry|user-errors|whatsapp)/|packages/i18n/src/([^/]+$|messages/en/)|resources/plugin-catalog/|scripts/(provider-fakes/|team-|remote-server-sync-|(channel-chrome-tabs-e2e|complete-lines|e2e-report|electron-fixture|electron-stub|file-change-approval-target-e2e|gemini-live-transcript-settle-e2e|instance-transfer-e2e-fixture|mcp-e2e-support|remote-sync-e2e-support|wait-for)\.ts$)|tsconfig[^/]*\.json$|package\.json$)'
+          lane_only remote '^(remote/|packages/(contracts|logging|team-client|user-errors)/|packages/i18n/src/[^/]+$|scripts/(electron-fixture|free-port|signal-e2e-support|signal-security-e2e|team-relay-desktop-e2e)\.ts$)'
           lane_only storybook '^(\.storybook/|package\.json$)|\.stories\.tsx?$'
           lane_only schema '^(src/backend/(migrations/|released-schemas/|openbot-database-schema)|packages/i18n/(package\.json$|src/[^/]+$)|scripts/(released-schema-fixtures|release-module-files)\.ts$)'
-          lane surfaces '^(apps/(browser-extension|obsidian-plugin|mobile|mobile-updates|site-router|status)|remote|scripts)/'
-          lane_only mobile_charts '^(packages/charts/|packages/contracts/src/|apps/mobile/src/shared/components/chart-view|src/renderer/src/preview/mock-dashboard|scripts/(mobile-chart-view-e2e|build-mobile-chart-view)\.ts$)'
+          lane surfaces '^(apps/(browser-extension|obsidian-plugin|mobile|mobile-updates|site-router|status)|remote|scripts)/|^src/renderer/src/features/conversation/turn-steps\.ts$'
+          lane_only mobile_charts '^(packages/charts/|packages/contracts/src/|apps/mobile/src/shared/components/chart-view|src/renderer/src/preview/mock-dashboard|scripts/(biome-format|mobile-chart-view-e2e|build-mobile-chart-view)\.ts$)'
           lane_only mobile_ota '^(apps/mobile-updates/|apps/mobile/((app\.json|app\.config\.js|fingerprint\.config\.js|CHANGELOG\.md|package\.json)$|plugins/)|apps/auth-api/src/(lib/|server/mobile-features)|packages/contracts/src/(app-language|mobile-features|release-version|runtime-values)\.ts$|packages/logging/|packages/i18n/src/[^/]+$|packages/ui/src/features/mobile-app/|scripts/(mobile-(ota|release)|check-release-notes|discord-|prepare-release|publish-mobile-release|release-notes)|(.+/)?\.gitignore$)'
           lane_only mobile_native '^(apps/mobile/(app\.json|app\.config\.js|eas\.json|package\.json|fingerprint\.config\.js|\.gitignore|modules/|plugins/|targets/|certs/|assets/|src/features/share/extension/)|packages/contracts/src/app-logo-color\.ts$|scripts/mobile-share-sender\.ts$)'
           cat "$GITHUB_OUTPUT"
@@ -652,7 +652,7 @@ jobs:
     # daemon.
     name: Surfaces
     needs: detect
-    if: ${{ (needs.detect.outputs.surfaces == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'surfaces') }}
+    if: ${{ (needs.detect.outputs.surfaces == 'true' || needs.detect.outputs.mobile_charts == 'true' || needs.detect.outputs.mobile_ota == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'surfaces') }}
     runs-on: ${{ needs.detect.outputs.ci_runner || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
@@ -729,12 +729,12 @@ jobs:
             if: ${{ !cancelled() && needs.detect.outputs.mobile_charts == 'true' }}
             run: bun run test:mobile-chart-view
 
-          - name: Run the long thinking step E2E test when the desktop job is off
-            if: ${{ !cancelled() && needs.detect.outputs.desktop != 'true' }}
+          - name: Run the long thinking step E2E test
+            if: ${{ !cancelled() }}
             run: bun scripts/thinking-step-long-text-e2e.ts
 
-          - name: Run the phone connection E2E test when the Signal job is off
-            if: ${{ !cancelled() && needs.detect.outputs.remote != 'true' }}
+          - name: Run the phone connection E2E test
+            if: ${{ !cancelled() }}
             run: bun run test:remote-peer-signal-home
 
           - name: Run the mobile stream reconcile E2E test

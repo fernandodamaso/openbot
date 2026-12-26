@@ -7,6 +7,7 @@ import { startAcpAuthentication } from "../src/backend/acp-sign-in";
 import type { ProcessLaunch } from "../src/backend/process-launch";
 import { providerProcessIds } from "../src/backend/provider-processes";
 import { forkProcessLauncherHost, ProcessLauncher, type ProcessLauncherHost } from "../src/main/process-launcher";
+import { isProcessAlive } from "./dev-automation/registry-files";
 
 const reportPath = process.env.LAUNCHER_ACP_E2E_REPORT ?? "";
 const hostPath = process.env.LAUNCHER_ACP_E2E_HOST ?? "";
@@ -36,16 +37,6 @@ function waitFor(check: () => boolean, what: string): Promise<void> {
     };
     poll();
   });
-}
-
-function processAlive(pid: number | null): boolean {
-  if (pid === null) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function folderEntries(path: string): string[] {
@@ -89,8 +80,9 @@ async function roundTrip(name: string, mode: string, launchProcess: ProcessLaunc
   const ended = connection.ended;
   await Effect.runPromise(connection.stop(Effect.void));
   const ending = ended ? await Effect.runPromise(Deferred.await(ended)) : null;
-  await waitFor(() => !processAlive(meta.pid), `${name} agent exit`);
-  if (process.platform === "win32") await waitFor(() => !processAlive(meta.grandchildPid), `${name} child exit`);
+  await waitFor(() => !isProcessAlive(meta.pid), `${name} agent exit`);
+  if (process.platform === "win32")
+    await waitFor(() => meta.grandchildPid === null || !isProcessAlive(meta.grandchildPid), `${name} child exit`);
   await waitFor(() => folderEntries(root).length === 0, `${name} temp cleanup`);
   return {
     protocolVersion: initialized.protocolVersion,
@@ -99,12 +91,8 @@ async function roundTrip(name: string, mode: string, launchProcess: ProcessLaunc
     unregisteredAfterExit: !providerProcessIds().has(meta.pid),
     tempInsideRoot: meta.temp?.startsWith(root) === true,
     tempExistedWhileRunning: meta.tempExists,
-    stderrReceived: diagnostics.includes("fake agent ready"),
     ending: ending?.ending ?? null,
-    agentAliveAfterStop: processAlive(meta.pid),
     grandchildPid: meta.grandchildPid,
-    grandchildAliveAfterStop: processAlive(meta.grandchildPid),
-    tempEntriesAfterStop: folderEntries(root).length,
     exitReports: exits,
     startBlockingMs,
   };
@@ -117,7 +105,7 @@ async function stopBeforeSpawn(launchProcess: ProcessLaunch) {
   await Effect.runPromise(connection.stop(Effect.void));
   const ending = ended ? await Effect.runPromise(Deferred.await(ended)) : null;
   await waitFor(() => folderEntries(root).length === 0, "stop-before-spawn temp cleanup");
-  return { ending: ending?.ending ?? null, tempEntriesAfterStop: folderEntries(root).length, exitReports: exits };
+  return { ending: ending?.ending ?? null, exitReports: exits };
 }
 
 async function missingProgram(launchProcess: ProcessLaunch) {
@@ -127,7 +115,7 @@ async function missingProgram(launchProcess: ProcessLaunch) {
   const ended = connection.ended;
   const ending = ended ? await Effect.runPromise(Deferred.await(ended)) : null;
   await waitFor(() => folderEntries(root).length === 0, "missing-program temp cleanup");
-  return { ending: ending?.ending ?? null, tempEntriesAfterError: folderEntries(root).length, exitReports: exits };
+  return { ending: ending?.ending ?? null, exitReports: exits };
 }
 
 async function signIn(launchProcess: ProcessLaunch) {
@@ -151,14 +139,12 @@ async function signIn(launchProcess: ProcessLaunch) {
     ),
   );
   const pid = exit._tag === "Success" ? exit.value : null;
-  if (pid !== null) await waitFor(() => !processAlive(pid), "sign-in agent exit");
+  if (pid !== null) await waitFor(() => !isProcessAlive(pid), "sign-in agent exit");
   await waitFor(() => folderEntries(root).length === 0, "sign-in temp cleanup");
   return {
     signedIn: exit._tag === "Success",
     failure: exit._tag === "Failure" ? String(exit.cause) : null,
     agentPid: pid,
-    agentAliveAfterEnd: processAlive(pid),
-    tempEntriesAfterEnd: folderEntries(root).length,
   };
 }
 

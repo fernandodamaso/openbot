@@ -110,7 +110,6 @@ export const messages = {
       "เซิร์ฟเวอร์ตอบกลับและมีเครื่องมือ {count} รายการ เซิร์ฟเวอร์ลงชื่อเข้าใช้ลงทะเบียน OpenBot เป็นแอปไม่ได้ หากต้องการลงชื่อเข้าใช้ ให้เพิ่มแอปลงชื่อเข้าใช้ในส่วนแอปลงชื่อเข้าใช้",
   },
   "mcp.panel.signInWaiting": { other: "ลงชื่อเข้าใช้ในเบราว์เซอร์ให้เสร็จ OpenBot จะหยุดรอหลังจาก {count} นาที" },
-  "mcp.panel.signInWaitingOn": { other: "กำลังเปิดหน้าลงชื่อเข้าใช้บน {host} OpenBot จะหยุดรอหลังจาก {count} นาที" },
   "mcp.panel.addSignInApp": "เพิ่มแอปลงชื่อเข้าใช้",
   "mcp.panel.appTitle": "แอปลงชื่อเข้าใช้",
   "mcp.panel.appDescription":

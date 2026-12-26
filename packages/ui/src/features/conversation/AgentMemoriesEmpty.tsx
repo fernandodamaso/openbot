@@ -1,6 +1,6 @@
 import type { AppMessages, AppTextKey } from "@openbot/i18n";
 import { Button, Plus, Trash2 } from "@openbot/ui";
-import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, For } from "solid-js";
 import { useAmbientMotion } from "../../ambient-motion";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
@@ -40,19 +40,11 @@ export interface AgentMemoriesEmptyProps {
 
 export function AgentMemoriesEmpty(props: AgentMemoriesEmptyProps) {
   const { t } = useText();
-  const [step, setStep] = createSignal(0);
-  const [still, setStill] = createSignal(false);
-  const reducedMotion = prefersReducedMotion();
+  const still = prefersReducedMotion();
+  const [step, setStep] = createSignal(still ? SAMPLE_MEMORIES.length - 1 : 0);
   const ambient = useAmbientMotion();
-  onSettled(() => {
-    if (reducedMotion) {
-      setStill(true);
-      setStep(SAMPLE_MEMORIES.length - 1);
-      return;
-    }
-  });
   createEffect(
-    () => !reducedMotion && ambient(),
+    () => !still && ambient(),
     (playing) => {
       if (!playing) return;
       const timer = window.setInterval(() => setStep((value) => value + 1), STEP_MS);
@@ -75,7 +67,7 @@ export function AgentMemoriesEmpty(props: AgentMemoriesEmptyProps) {
   };
 
   return (
-    <div class="agent-memories-empty" data-still={still() ? "" : undefined}>
+    <div class="agent-memories-empty" data-still={still ? "" : undefined}>
       <ul
         class="agent-memory-list agent-memories-empty-list"
         aria-hidden="true"

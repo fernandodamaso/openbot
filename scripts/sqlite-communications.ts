@@ -283,7 +283,6 @@ function channelWork(store: ChannelStore, channelId: string, agentId: string, re
   for (const states of [["running"], ["queued", "running"]] as const) {
     assert.equal(store.tasksInStates(channelId, states).length, 1);
     assert.equal(store.assignmentsInStates(channelId, states).length, 1);
-    assert(store.hasTaskInState(states));
     assert(store.hasAssignmentInState(states));
     assert(store.hasAgentAssignmentInState(agentId, states));
     assert.equal(store.agentWork(agentId, states).length, 1);

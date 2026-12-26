@@ -1,14 +1,9 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import type { DatabaseSync } from "node:sqlite";
+import { migrated } from "../scripts/migrated-databases";
 
 export function migratedDatabase(last?: string): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(new URL("../migrations/", import.meta.url)).sort()) {
-    if (last && name > last) break;
-    database.exec(migration(name));
-  }
-  return database;
+  return migrated("migrations", last);
 }
 
 export function migration(name: string): string {
@@ -16,10 +11,5 @@ export function migration(name: string): string {
 }
 
 export function migratedBillingDatabase(): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(new URL("../migrations-billing/", import.meta.url)).sort()) {
-    database.exec(readFileSync(new URL(`../migrations-billing/${name}`, import.meta.url), "utf8"));
-  }
-  return database;
+  return migrated("migrations-billing");
 }

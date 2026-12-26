@@ -189,7 +189,7 @@ export function decodeInstalledSkills(value: unknown): InstalledSkill[] {
       installedVersion: requiredNumber(skill, "installedVersion"),
       availableVersion: requiredNumber(skill, "availableVersion"),
       state,
-      ...(skill.enabled === false ? { enabled: false } : skill.enabled === true ? { enabled: true } : {}),
+      ...(isBoolean(skill.enabled) ? { enabled: skill.enabled } : {}),
       ...(isOneOf(INSTALLED_SKILL_ORIGINS, skill.origin) ? { origin: skill.origin } : {}),
       ...(description ? { description } : {}),
       ...(isSkillNote(skill.location) ? { location: skill.location } : {}),

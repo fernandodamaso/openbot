@@ -415,7 +415,6 @@ export function ScreenAskSurface() {
                       <IconButton
                         type="button"
                         label={t("agent.screenAsk.markup")}
-                        tooltip={t("agent.screenAsk.markup")}
                         variant="ghost"
                         disabled={blocked()}
                         onClick={() => setEditing(true)}
@@ -426,7 +425,6 @@ export function ScreenAskSurface() {
                     <IconButton
                       type="button"
                       label={t("agent.screenAsk.reselect")}
-                      tooltip={t("agent.screenAsk.reselect")}
                       variant="ghost"
                       disabled={blocked()}
                       onClick={() => select(null)}

@@ -345,7 +345,6 @@ try {
   assert.deepEqual(report.savedDelivery, { waiting: ["cancelled", "cancelled"], started: ["queued", "starting"] });
   report.passed = true;
 } catch (error) {
-  report.passed = false;
   report.error = error instanceof Error ? error.message : String(error);
   process.exitCode = 1;
 } finally {

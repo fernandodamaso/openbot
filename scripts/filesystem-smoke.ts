@@ -540,7 +540,6 @@ async function createClient(
       undefined,
       undefined,
       undefined,
-      undefined,
       stateDirectory,
     );
     return { client, model: "claude-sonnet-5", version: cli.version };

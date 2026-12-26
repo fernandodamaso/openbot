@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
+import type { Outcome } from "./process-launcher-e2e-main";
 import { type OutputReport, outputChecks } from "./process-launcher-e2e-output";
 
 const logger = createOpenBotLogger("process-launcher-e2e");
@@ -42,15 +43,6 @@ function runElectron(): Promise<number | null> {
       resolveExit(code);
     });
   });
-}
-
-interface Outcome {
-  stdout: string;
-  stdoutBytes: number;
-  stderr: string;
-  exit: { code: number | null; signal: string | null } | null;
-  error: { message: string; code: string | null } | null;
-  exitAfterError: boolean;
 }
 
 interface Timing {

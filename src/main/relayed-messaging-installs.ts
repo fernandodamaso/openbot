@@ -63,7 +63,7 @@ export class RelayedMessagingInstalls {
 
 export function completeMessagingInstall(
   messaging: Pick<MessagingService, "completeSlackWorkspace" | "completeDiscordGuild">,
-  relayed: RelayedMessagingInstalls,
+  relayed: RelayedMessagingInstalls | null,
   platform: RelayedPlatform,
   nonce: string,
   grant: string,
@@ -73,6 +73,8 @@ export function completeMessagingInstall(
       ? messaging.completeSlackWorkspace(nonce, grant)
       : messaging.completeDiscordGuild(nonce, grant);
   return completed.pipe(
-    Effect.flatMap((accepted) => (accepted ? Effect.succeed(true) : relayed.forward(platform, nonce, grant))),
+    Effect.flatMap((accepted) =>
+      accepted || !relayed ? Effect.succeed(accepted) : relayed.forward(platform, nonce, grant),
+    ),
   );
 }

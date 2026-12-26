@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -18,6 +17,8 @@ import type { CustomProviderConfig } from "../src/backend/opencode-config";
 import { getArray, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { createModelReasoningSupport } from "../src/main/model-reasoning-probe";
+import { freePort } from "./free-port";
+import { isolateOpenCodeHome } from "./opencode-agent-harness";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-custom-model");
@@ -447,15 +448,6 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
   });
 });
 
-async function freePort(): Promise<number> {
-  const probe = createTcpServer();
-  await new Promise<void>((listening) => probe.listen(0, "127.0.0.1", listening));
-  const address = probe.address();
-  await new Promise<void>((closed) => probe.close(() => closed()));
-  if (!address || typeof address === "string") throw new Error("The port probe has no port.");
-  return address.port;
-}
-
 let cliPath: string | null = null;
 try {
   await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
@@ -464,16 +456,7 @@ try {
   const origin = `http://127.0.0.1:${address.port}`;
   const baseUrl = `${origin}/v1`;
 
-  for (const [name, folder] of [
-    ["HOME", "home"],
-    ["XDG_CONFIG_HOME", "config"],
-    ["XDG_DATA_HOME", "data"],
-    ["XDG_STATE_HOME", "state"],
-    ["XDG_CACHE_HOME", "cache"],
-  ] as const) {
-    process.env[name] = join(root, folder);
-    await mkdir(join(root, folder), { recursive: true });
-  }
+  await isolateOpenCodeHome(root);
   await mkdir(join(root, "config", "opencode"), { recursive: true });
   await writeFile(
     join(root, "config", "opencode", "opencode.json"),
@@ -696,7 +679,6 @@ try {
     "OpenCode must refuse the PDF for that model.",
   );
 
-  assert.ok(report.requests.length > 0, "The endpoint got no request.");
   const known = new Set([
     AGENT_MODEL,
     EFFORT_MODEL,

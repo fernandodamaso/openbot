@@ -29,17 +29,19 @@ import { marked, type Tokens } from "marked";
 import { z } from "zod";
 import { dashboardPageToolSchema, runDashboardPageTool } from "../src/backend/agent/dashboard-page-tools";
 import { dashboardToolSchema, runDashboardTool } from "../src/backend/agent/dashboard-tools";
-import { developerInstructions } from "../src/backend/agent/developer-instructions";
+import { developerInstructionParts } from "../src/backend/agent/developer-instructions";
 import { DASHBOARD_PAGES_FILE, DashboardPagesStore } from "../src/backend/dashboard-pages-store";
 import { DashboardRefresher, dashboardCommandEnvironment, runShellCommand } from "../src/backend/dashboard-refresher";
 import { DASHBOARD_FILE, DashboardStore } from "../src/backend/dashboard-store";
+import { SKILL_OWNERSHIP_MARKER } from "../src/backend/home-skills";
 import { publishedDashboardPage } from "../src/main/dashboard-page-static";
 import { DashboardPagesService } from "../src/main/dashboard-pages-service";
 import { DashboardService } from "../src/main/dashboard-service";
-import { listManagedSkillsForChat, managedSkillsAt, OWNERSHIP_MARKER } from "../src/main/managed-skill-service";
+import { listManagedSkillsForChat, managedSkillsAt } from "../src/main/managed-skill-service";
 import { HttpError } from "../src/main/team-api/http-error";
 import { requestCapabilities, requestProtocol } from "../src/main/team-api/request-helpers";
 import { routeDashboard } from "../src/main/team-api/route-dashboard";
+import { agentSummary } from "./channel-service-e2e-support";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "chart-generation-e2e");
@@ -47,23 +49,13 @@ const SKILL = "openbot-charts";
 const DATE = "2026-04-04T00:00:00.000Z";
 
 async function installSkill(workspacePath: string) {
-  const agent: AgentSummary = {
+  const agent = agentSummary({
     id: "agent-charts",
     name: "Charts",
-    title: "",
-    description: "",
-    notifications: false,
     provider: "claude",
     model: "claude-sonnet-5-5",
-    reasoningEffort: "medium",
-    threadId: null,
     workspacePath,
-    preview: "",
-    updatedAt: null,
-    avatarSeed: "agent-charts",
-    avatarHue: null,
-    avatarUrl: null,
-  };
+  });
   const root = join(ROOT, "resources", "managed-skills");
   const source = await readFile(join(root, SKILL, "SKILL.md"), "utf8");
   const services = managedSkillsAt(root);
@@ -78,7 +70,7 @@ async function installSkill(workspacePath: string) {
     const skills = await Effect.runPromise(listManagedSkillsForChat({ ...agent, provider }));
     assert.ok(skills.some((skill) => skill.slug === SKILL && skill.enabled && skill.origin === "managed"));
   }
-  const prompt = developerInstructions(agent, workspacePath, [], workspacePath, DEFAULT_AGENT_DEFAULTS, {
+  const prompt = developerInstructionParts(agent, workspacePath, [], workspacePath, DEFAULT_AGENT_DEFAULTS, {
     agentCursorDrawn: true,
     sideThread: false,
     passwordVault: false,
@@ -87,7 +79,7 @@ async function installSkill(workspacePath: string) {
     teammatesInTurns: true,
     sectionTeammates: null,
     homeSkills: [],
-  });
+  }).instructions;
   assert.ok(prompt.includes(SKILL));
   return { agent, prompt, source };
 }
@@ -122,7 +114,7 @@ async function keepManagedSkillsSafe(agent: AgentSummary, source: string) {
   await symlink(outside, claudeFile);
   await sync();
   assert.ok((await lstat(claudeFile)).isSymbolicLink());
-  await rm(join(dirname(agentsFile), OWNERSHIP_MARKER));
+  await rm(join(dirname(agentsFile), SKILL_OWNERSHIP_MARKER));
   await writeFile(agentsFile, "A skill of the user.");
   await sync();
   assert.equal(await readFile(agentsFile, "utf8"), "A skill of the user.");

@@ -17,6 +17,7 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider} a refusé un message, OpenBot a donc arrêté son processus. Renvoyez votre message.",
   "error.provider.acpServerLost": "{provider} a perdu sa connexion. Renvoyez votre message.",
+  "error.provider.accountCheckFailed": "Impossible de vérifier {provider}. La connexion existante est conservée.",
   "error.provider.acpServerLostEnded": "{provider} a perdu sa connexion, OpenBot a donc arrêté son processus.",
   "error.provider.acpModelLimited":
     "{provider} ne peut pas utiliser ce modèle pour le moment. Réessayez dans un instant ou choisissez un autre modèle.",
@@ -123,6 +124,8 @@ export const messages = {
     "Impossible d’installer l’environnement d’exécution, car un autre programme a ses fichiers ouverts. Fermez-le et réessayez.",
   "error.provider.runtimeInstallFailed":
     "Le téléchargement est terminé, mais OpenBot n’a pas pu installer les fichiers. Un antivirus ou un autre programme peut les bloquer. Réessayez.",
+  "error.provider.runtimeStartTimedOut":
+    "Le téléchargement est terminé, mais le programme n’a pas démarré à temps. L’ordinateur est peut-être occupé. Réessayez. Si cela se reproduit, redémarrez l’ordinateur qui exécute OpenBot.",
   "error.provider.runtimeFilesNotInstalled":
     "Le téléchargement est terminé, mais OpenBot n’a pas pu installer les fichiers sur cet ordinateur. Réessayez. Si l’erreur persiste, signalez le problème à OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot n’a pas pu terminer la configuration. Réessayez.",
@@ -282,6 +285,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot n’a pas pu activer la CLI gérée.",
   "error.provider.noMainlandChinaSignIn": "{provider} n’a pas de connexion pour la Chine continentale.",
   "error.provider.cliNewVersionNotStarted": "La nouvelle version n’a pas démarré.",
+  "error.provider.cliVersionNotStarted":
+    "La version {version} ne démarre pas sur cet ordinateur. OpenBot garde la version qui fonctionne.",
   "error.provider.cliBusyReconnect": "La CLI {provider} traite un tour. Attendez la fin, puis reconnectez-vous.",
   "error.provider.signOutBusyAgents":
     "Ces agents utilisent encore {provider} : {agents}. Arrêtez leur travail ou attendez la fin, puis déconnectez-vous. Un agent ne peut pas déconnecter le fournisseur qu’il utilise.",
@@ -928,7 +933,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code a renvoyé un fournisseur de modèles inattendu.",
   "error.provider.museNoActiveTurn": "Muse Code n’a aucun tour actif à orienter.",
   "error.provider.museInvalidProtocol": "Muse Code a renvoyé une réponse de protocole non valide.",
-  "error.provider.museNotStarted": "Muse Code n’a pas démarré.",
   "error.provider.museNativeWindows": "Muse Code nécessite un exécutable natif sous Windows.",
   "error.provider.museStartTimeout": "L’initialisation de Muse Code a expiré.",
   "error.provider.museStartStopped": "Muse Code s’est arrêté pendant l’initialisation.",

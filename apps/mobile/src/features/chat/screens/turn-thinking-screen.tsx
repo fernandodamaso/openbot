@@ -452,7 +452,7 @@ export function TurnThinkingScreen() {
     [messages, progressUpdates, inChannel, agentId],
   );
   const steps = useMemo(
-    () => turnThinkingSteps(messages, turnId, lines, bubbleIds),
+    () => turnThinkingSteps(messages, turnId, lines ?? [], bubbleIds),
     [messages, turnId, lines, bubbleIds],
   );
   const times = useMemo(() => turnTimes(messages, turnId), [messages, turnId]);
@@ -606,7 +606,8 @@ export function TurnThinkingScreen() {
     scroll.current?.scrollToEnd({ animated: !reducedMotion });
   }, [reducedMotion]);
 
-  const stepCount = t("mobile.chat.thinking.steps", { count: steps.length });
+  const stepCount = steps.length > 0 ? t("mobile.chat.thinking.steps", { count: steps.length }) : null;
+  const liveDuration = elapsed === null ? "" : turnDuration(elapsed, text);
   const title =
     running || awaitingReply
       ? t("mobile.chat.thinking.titleLive")
@@ -614,10 +615,9 @@ export function TurnThinkingScreen() {
         ? t("mobile.chat.thinking.titleDone", { duration: turnDuration(seconds, text) })
         : t("mobile.app.route.thinking");
   const status = confirmed
-    ? t("mobile.chat.thinking.statusLive", {
-        steps: stepCount,
-        duration: elapsed === null ? "" : turnDuration(elapsed, text),
-      })
+    ? stepCount === null
+      ? t("mobile.chat.thinking.statusLiveNoSteps", { duration: liveDuration })
+      : t("mobile.chat.thinking.statusLive", { steps: stepCount, duration: liveDuration })
     : followedTurnId === null
       ? null
       : [stepCount, waitingKey && waitingShown ? t(waitingKey) : null].filter(Boolean).join(" · ");

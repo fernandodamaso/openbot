@@ -12,11 +12,11 @@ export interface BrowserLoadRequest {
 }
 
 export function isBrowserDisplayRoute(method: string, path: string): boolean {
-  return method === "GET" && pathname(path) === "/v1/browser/display";
+  return method === "GET" && teamRoutePathname(path) === "/v1/browser/display";
 }
 
 export function isBrowserLoadRoute(method: string, path: string): boolean {
-  return method === "POST" && pathname(path) === "/v1/browser/load";
+  return method === "POST" && teamRoutePathname(path) === "/v1/browser/load";
 }
 
 export function decodeBrowserLoadRequest(value: unknown): BrowserLoadRequest {
@@ -39,8 +39,4 @@ export function decodeBrowserDisplayResponse(value: unknown): TeamProtocolV4Base
   const tabs = decodeTeamProtocolV4BaseHttpResponse("GET", "/v1/browser/tabs", 200, value.tabs);
   if (!Array.isArray(tabs)) throw new Error("Invalid browser display response.");
   return { tabs, activeTabId: value.activeTabId };
-}
-
-function pathname(path: string): string {
-  return teamRoutePathname(path);
 }

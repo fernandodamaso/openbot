@@ -5,7 +5,6 @@ import { cx } from "./utils";
 export type RadialProgressTone = "accent" | "warning" | "danger";
 
 export interface RadialProgressProps extends JSX.HTMLAttributes<HTMLDivElement> {
-  children?: JSX.Element;
   value: number;
   tone?: RadialProgressTone;
 }

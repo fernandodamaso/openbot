@@ -56,4 +56,10 @@ if [ -n "${TURN_TLS_CERT_PATH:-}" ]; then
   ) &
 fi
 
-wait "$turn_pid"
+status=0
+wait "$turn_pid" || status=$?
+while kill -0 "$turn_pid" 2>/dev/null; do
+  status=0
+  wait "$turn_pid" || status=$?
+done
+exit "$status"

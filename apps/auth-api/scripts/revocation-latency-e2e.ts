@@ -1,19 +1,22 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { createServer as createNetServer } from "node:net";
+import { spawn } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { SQLInputValue } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { decodeSignalServerMessage } from "@openbot/contracts/signal-protocol/decode";
-import { plugin } from "bun";
+import { waitForSignalReady } from "../../../scripts/signal-e2e-support";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { freePort } from "./local-ports";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys, tokenHash } from "./test-keys";
+import { type LoadedRoute, mockWorkerModules } from "./worker-modules";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const SOURCE = join(ROOT, "apps", "auth-api");
 const OUT = join(ROOT, ".openbot-build", "revocation-latency-e2e");
-const MIGRATIONS = join(SOURCE, "migrations");
 const GATE_MS = 2_000;
 const WAIT_MS = 10_000;
 const AUTH_EVENT_CRON = "*/1 * * * *";
@@ -26,60 +29,12 @@ const HOST_ID = "host-latency";
 const OTHER_HOST_ID = "host-unrelated";
 const OWNER = "owner";
 const WEBHOOK_SECRET = randomBytes(32).toString("base64url");
-const TICKET_KEY_ID = "ticket-1";
 
-interface Check {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-}
-
-const checks: Check[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createNetServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address ? resolvePort(address.port) : reject(new Error("No port.")),
-      );
-    });
-  });
-}
-
-function tokenHash(token: string) {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
-async function migratedDatabase() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readFile(join(MIGRATIONS, name), "utf8"));
-  return database;
-}
+const { checks, check } = createChecks();
 
 function deadline<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
   const timeout = new AbortController();
   return Promise.race([promise, delay(ms, fallback, { signal: timeout.signal })]).finally(() => timeout.abort());
-}
-
-async function waitForReady(url: string, child: ChildProcess) {
-  const limit = Date.now() + 30_000;
-  while (Date.now() < limit) {
-    if (child.exitCode !== null) throw new Error(`Signal exited with code ${child.exitCode}.`);
-    const ready = await fetch(url).then(
-      (response) => response.ok,
-      () => false,
-    );
-    if (ready) return;
-    await new Promise((wake) => setTimeout(wake, 200));
-  }
-  throw new Error("Signal did not become ready.");
 }
 
 interface Peer {
@@ -139,17 +94,14 @@ function connect(url: string, label: string): Promise<Peer> {
 
 const frameType = (type: string) => (frame: string) => frame.includes(`"type":"${type}"`);
 
-const ticketKeys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-const publicJwk = { ...(await crypto.subtle.exportKey("jwk", ticketKeys.publicKey)), kid: TICKET_KEY_ID };
+const keys = await ticketKeys();
 const clientKeys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 const clientPublicKey = Buffer.from(await crypto.subtle.exportKey("spki", clientKeys.publicKey)).toString("base64");
 
-const [signalPort, healthPort, workerPort, proxyPort] = await Promise.all([
-  freePort(),
-  freePort(),
-  freePort(),
-  freePort(),
-]);
+const signalPort = await freePort();
+const healthPort = await freePort([signalPort]);
+const workerPort = await freePort([signalPort, healthPort]);
+const proxyPort = await freePort([signalPort, healthPort, workerPort]);
 const signalBase = `http://127.0.0.1:${signalPort}`;
 const signalUrl = `ws://127.0.0.1:${signalPort}/v1/signal`;
 const webhookUrl = `http://127.0.0.1:${proxyPort}/internal/auth-events`;
@@ -211,7 +163,7 @@ async function countQueries(run: () => Promise<unknown>) {
   };
 }
 
-const database = await migratedDatabase();
+const database = migratedDatabase();
 const limiter = { limit: async () => ({ success: true }) };
 const bucket = { get: async () => null, put: async () => null, delete: async () => undefined };
 const env = {
@@ -231,12 +183,7 @@ const env = {
   REMOTE_SIGNAL_URL: signalUrl.replace("ws://", "wss://"),
   REMOTE_AUTH_WEBHOOK_URLS: webhookUrl,
   REMOTE_AUTH_WEBHOOK_SECRET: WEBHOOK_SECRET,
-  REMOTE_TICKET_KEY_ID: TICKET_KEY_ID,
-  REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({
-    ...(await crypto.subtle.exportKey("jwk", ticketKeys.privateKey)),
-    kid: TICKET_KEY_ID,
-  }),
-  REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [publicJwk] }),
+  ...keys,
 };
 
 const outbound: string[] = [];
@@ -257,24 +204,8 @@ const background: Promise<unknown>[] = [];
 const keepInBackground = (promise: Promise<unknown>) => {
   background.push(promise.catch(() => undefined));
 };
-plugin({
-  name: "revocation-latency-worker",
-  setup(build) {
-    build.module("cloudflare:workers", () => ({
-      exports: { env, waitUntil: keepInBackground },
-      loader: "object",
-    }));
-    build.module("@tanstack/solid-router", () => ({
-      exports: { createFileRoute: (path: string) => (options: unknown) => ({ path, options }) },
-      loader: "object",
-    }));
-  },
-});
+mockWorkerModules({ env, waitUntil: keepInBackground });
 
-type Handler = (input: { request: Request; params: Record<string, string> }) => Promise<Response>;
-interface LoadedRoute {
-  Route: { options: { server: { handlers: Record<string, Handler> } } };
-}
 const ROUTES: [method: string, pattern: RegExp, file: string, params: string[]][] = [
   ["POST", /^\/v2\/remote\/sessions\/?$/u, "v2/remote/sessions/index.ts", []],
   ["POST", /^\/v2\/remote\/sessions\/([^/]+)\/ticket$/u, "v2/remote/sessions/$sessionId/ticket.ts", ["sessionId"]],
@@ -364,7 +295,7 @@ const child = spawn("bun", [resolve(ROOT, "remote/api/src/index.ts")], {
     REMOTE_SIGNAL_PORT: String(signalPort),
     REMOTE_HEALTH_PORT: String(healthPort),
     REMOTE_TLS_DISABLED: "true",
-    REMOTE_TICKET_PUBLIC_KEYS: JSON.stringify({ keys: [publicJwk] }),
+    REMOTE_TICKET_PUBLIC_KEYS: keys.REMOTE_TICKET_PUBLIC_JWKS,
     REMOTE_CONTROL_PLANE_URL: `http://127.0.0.1:${workerPort}`,
     REMOTE_SESSION_SECRET: randomBytes(32).toString("base64url"),
     REMOTE_AUTH_WEBHOOK_SECRET: WEBHOOK_SECRET,
@@ -395,7 +326,6 @@ function seedAccountSession(userId: string, label: string) {
   const authSessionId = randomUUID();
   insertSession.run(authSessionId, userId, tokenHash(token), seededAt + 86_400_000, seededAt, seededAt);
   tokens.set(label, { token, authSessionId });
-  return { token, authSessionId };
 }
 const MEMBERS = ["ender", "removed", "leaver", "device", "retry", "overlap"] as const;
 for (const userId of [OWNER, ...MEMBERS, "bystander"])
@@ -700,7 +630,7 @@ const idleCosts: CronCost[] = [];
 let retry: RetryResult | null = null;
 let overlap: OverlapResult | null = null;
 try {
-  await waitForReady(`http://127.0.0.1:${healthPort}/health/ready`, child);
+  await waitForSignalReady({ name: "Signal", url: `http://127.0.0.1:${healthPort}/health/ready`, child }, 200);
 
   bystanders.push(await openClient("bystander", OTHER_HOST_ID));
   bystanders.push(await openClient("owner", OTHER_HOST_ID));
@@ -909,22 +839,16 @@ try {
 }
 
 const passed = checks.every((entry) => entry.passed);
-const report = {
-  passed,
-  gateMs: GATE_MS,
-  kinds: results,
-  idleCosts,
-  retry,
-  overlap,
-  checks,
-  ...(passed ? {} : { signalOutput: serviceOutput.join("").slice(-4_000) }),
-};
-await mkdir(OUT, { recursive: true });
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const entry of checks)
-  console.log(
-    `${entry.passed ? "PASS" : "FAIL"} ${entry.name}${entry.passed ? "" : `: ${JSON.stringify(entry.detail ?? null)}`}`,
-  );
+const reported = await reportChecks(OUT, checks, {
+  fields: {
+    gateMs: GATE_MS,
+    kinds: results,
+    idleCosts,
+    retry,
+    overlap,
+    ...(passed ? {} : { signalOutput: serviceOutput.join("").slice(-4_000) }),
+  },
+});
 for (const result of results)
   console.log(
     `${result.kind}: event ${result.eventAfterResponseMs} ms, socket closed ${result.socketClosedAfterResponseMs} ms after the response`,
@@ -935,5 +859,4 @@ console.log(
   `Retry: delivered ${retry?.deliveredAfterFailureMs ?? "never"} ms after the failure, worst case ${retry?.worstCaseMs ?? "not measured"} ms.`,
 );
 console.log(`Overlap: ${overlap?.successfulDeliveries ?? "not measured"} delivery when both crons run.`);
-console.log(`Report: ${join(OUT, "report.json")}`);
-if (!passed) process.exitCode = 1;
+if (!reported) process.exitCode = 1;

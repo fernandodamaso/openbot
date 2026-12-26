@@ -1,22 +1,17 @@
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { Effect } from "effect";
-import {
-  type AuthRetentionResult,
-  authRetentionOperations,
-  authRetentionSelect,
-  pruneExpiredAuthData,
-} from "../src/server/auth-data-retention";
+import { authRetentionOperations, authRetentionSelect, pruneExpiredAuthData } from "../src/server/auth-data-retention";
 import { HOST_D1_TABLES } from "../src/server/host-d1-tables";
 import { REMOTE_AUTH_EVENT_DELIVERED, REMOTE_AUTH_EVENT_RETENTION_MS } from "../src/server/remote-control-plane";
 import { SESSION_CHANGES_RETENTION_MS } from "../src/server/session-cache";
 import { createWorkerHandler } from "../src/server/worker-handler";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "auth-retention-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const NOW = Date.UTC(2026, 10, 28, 12, 35);
 const HOST_TABLES: ReadonlySet<string> = new Set(HOST_D1_TABLES.map((table) => table.name));
 const HOUR = 60 * 60_000;
@@ -24,10 +19,7 @@ const ROWS_PER_TABLE = 240;
 const RUN_LIMIT = 10_000;
 const BACKLOG = RUN_LIMIT + 700;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 const releasedRules: { table: string; where: string; cutoff: number }[] = [
   { table: "email_login_challenges", where: "expires_at <= ?", cutoff: NOW - 24 * HOUR },
@@ -80,9 +72,8 @@ const fixedValues: Record<string, (index: number) => SQLInputValue> = {
   kind: () => "session",
 };
 
-async function migratedDatabase() {
-  const database = new DatabaseSync(":memory:");
-  for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readFile(join(MIGRATIONS, name), "utf8"));
+function unlinkedDatabase() {
+  const database = migratedDatabase();
   database.exec("PRAGMA foreign_keys = OFF");
   return database;
 }
@@ -145,7 +136,7 @@ function rowCount(database: DatabaseSync, table: string) {
 }
 
 async function checkSameRowsAsReleasedRules() {
-  const database = await migratedDatabase();
+  const database = unlinkedDatabase();
   const seed = { value: 20261128 };
   for (const rule of releasedRules) seedTable(database, rule.table, ROWS_PER_TABLE, seed);
   const expected = Object.fromEntries(
@@ -173,7 +164,7 @@ async function checkSameRowsAsReleasedRules() {
 }
 
 async function checkIndexedPlans() {
-  const database = await migratedDatabase();
+  const database = unlinkedDatabase();
   const plans = authRetentionOperations(NOW).map((operation) => ({
     table: operation.table,
     where: operation.where,
@@ -193,7 +184,7 @@ async function checkIndexedPlans() {
 }
 
 async function checkBoundedRuns() {
-  const database = await migratedDatabase();
+  const database = unlinkedDatabase();
   const insert = database.prepare(
     "INSERT INTO auth_session_changes(kind, subject_id, changed_at) VALUES ('session', ?, ?)",
   );
@@ -214,7 +205,7 @@ async function checkBoundedRuns() {
     batches.push(statements.slice(-batch.length));
     return d1.batch(batch);
   };
-  const first: AuthRetentionResult = await Effect.runPromise(pruneExpiredAuthData(counted, NOW));
+  const first = await Effect.runPromise(pruneExpiredAuthData(counted, NOW));
   const afterFirst = rowCount(database, "auth_session_changes");
   const second = await Effect.runPromise(pruneExpiredAuthData(d1, NOW));
   check(
@@ -258,7 +249,7 @@ async function checkBoundedRuns() {
 }
 
 async function checkTokenDirectoryRows() {
-  const database = await migratedDatabase();
+  const database = unlinkedDatabase();
   const signIn = database.prepare(
     "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES (?, 'user', ?, ?, 0, 0)",
   );
@@ -292,7 +283,7 @@ async function checkTokenDirectoryRows() {
 }
 
 async function checkHourlySchedule() {
-  const database = await migratedDatabase();
+  const database = unlinkedDatabase();
   const runs: number[] = [];
   const handler = createWorkerHandler(
     () => new Response(null, { status: 404 }),
@@ -317,7 +308,7 @@ async function checkHourlySchedule() {
 }
 
 async function checkRemoteSessionsEachTick() {
-  const database = await migratedDatabase();
+  const database = unlinkedDatabase();
   const tick = Date.UTC(2026, 10, 28, 1, 5);
   const insert = database.prepare(
     "INSERT INTO remote_sessions(session_id, host_id, user_id, membership_id, started_at, ended_at, expires_at) VALUES (?1, 'host', ?1, 'membership', ?2, ?3, ?4)",
@@ -380,11 +371,4 @@ await checkTokenDirectoryRows();
 await checkHourlySchedule();
 await checkRemoteSessionsEachTick();
 
-await mkdir(OUT, { recursive: true });
-const failed = checks.filter((item) => !item.passed);
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed: failed.length === 0, checks }, null, 2)}\n`);
-for (const item of checks) process.stdout.write(`${item.passed ? "ok" : "FAILED"} ${item.name}\n`);
-if (failed.length > 0) {
-  process.stdout.write(`${failed.length} checks failed; see ${join(OUT, "report.json")}\n`);
-  process.exit(1);
-}
+if (!(await reportChecks(OUT, checks))) process.exit(1);

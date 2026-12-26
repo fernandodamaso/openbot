@@ -40,11 +40,8 @@ export function spawnAgentDatabaseHost(): AgentDatabaseHostProcess {
   };
 }
 
-export function checkDatabaseIntegrityOffMainThread(
-  databasePath: string,
-  usesHost: boolean,
-): Effect.Effect<readonly unknown[] | null> {
-  return (usesHost ? checkDatabaseIntegrityInHost(databasePath) : Effect.succeed(null)).pipe(
+export function checkDatabaseIntegrityOffMainThread(databasePath: string): Effect.Effect<readonly unknown[] | null> {
+  return checkDatabaseIntegrityInHost(databasePath).pipe(
     Effect.flatMap((problems) =>
       problems === null ? checkDatabaseIntegrityInWorker(databasePath) : Effect.succeed(problems),
     ),

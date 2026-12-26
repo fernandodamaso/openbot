@@ -164,14 +164,10 @@ async function stopDevStack(record: DevStackRecord): Promise<boolean> {
 
 export type DevInstanceClaim = "ours" | "another" | "unverified";
 
-export function claimOnDevInstance(
-  instance: DevInstanceRecord,
-  record: DevStackRecord,
-  verify: (entry: { pid: number; startedAt: number }) => RecordedProcessState = verifyRecordedProcess,
-): DevInstanceClaim {
+export function claimOnDevInstance(instance: DevInstanceRecord, record: DevStackRecord): DevInstanceClaim {
   if (!record.processes.some((entry) => entry.pid === instance.pid)) return "another";
   if (!isSameWorktree(instance, record.projectRoot)) return "another";
-  const state = verify(instance);
+  const state = verifyRecordedProcess(instance);
   if (state === "live") return "another";
   return state === "unverified" ? "unverified" : "ours";
 }

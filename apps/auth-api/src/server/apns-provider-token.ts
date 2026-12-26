@@ -1,8 +1,6 @@
 import { Effect } from "effect";
 import type { ApnsProviderToken, ApnsProviderTokenValue } from "./apns-provider-token-object";
 
-export type { ApnsProviderTokenValue };
-
 export const APNS_PROVIDER_TOKEN_OBJECT_NAME = "apns-provider-token";
 export const APNS_PROVIDER_TOKEN_RENEW_SECONDS = 40 * 60;
 const APNS_PROVIDER_TOKEN_CALL_LIMIT = "2 seconds";

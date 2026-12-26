@@ -180,6 +180,7 @@ export interface AgentTasksHooks {
   backgroundWork(agentId: string, threadId: string): boolean;
   waitsForUser(agentId: string, threadId: string): boolean;
   activeRoutineIds(agentId: string): ReadonlySet<string>;
+  awaitsChannelResult?: (agentId: string, taskId: string) => boolean;
   archived(agentId: string, tasks: readonly AgentThreadRecord[]): Effect.Effect<void>;
   turnAnswer(agentId: string, threadId: string, turnId: string): string | null;
   closeTask(agentId: string, taskId: string): Effect.Effect<void, unknown>;
@@ -544,6 +545,7 @@ export class AgentTasks implements TaskLanes {
         (task) =>
           task.workflowId !== null &&
           this.#finished(task) &&
+          !this.#hooks.waitsForUser(task.agentId, task.threadId) &&
           this.#mailbox.openRequestsHeldByTask(task.agentId, task.taskId).length === 0,
       )
       .sort((left, right) => left.updatedAt.localeCompare(right.updatedAt))
@@ -1363,6 +1365,7 @@ export class AgentTasks implements TaskLanes {
         eligible(task) &&
         !this.#hooks.sideSessionActive?.(task.taskId) &&
         this.#finished(task) &&
+        !this.#hooks.waitsForUser(task.agentId, task.threadId) &&
         this.#mailbox.openRequestsHeldByTask(task.agentId, task.taskId).length === 0,
     );
     const userWrittenThreadIds = this.#store.threadIdsWithUserMessages(idleStartedTasks.map((task) => task.threadId));
@@ -1483,7 +1486,7 @@ export class AgentTasks implements TaskLanes {
   }
 
   #stepShown(taskId: string, event: Extract<AgentEvent, { type: "turn-progress" }>): void {
-    const { agentId, threadId, turnId, running, error } = event;
+    const { agentId, threadId, turnId, running, error, callId } = event;
     const detail = event.detail.slice(0, INPUT_LIMITS.agentTaskProgress);
     if (!detail.trim()) return;
     const counted = this.#steps.get(taskId);
@@ -1499,6 +1502,7 @@ export class AgentTasks implements TaskLanes {
       detail,
       ...(running ? { running } : {}),
       ...(error ? { error } : {}),
+      ...(callId ? { callId } : {}),
     });
   }
 
@@ -1977,7 +1981,8 @@ export class AgentTasks implements TaskLanes {
       !this.#mailbox.taskBusy(task.agentId, task.taskId) &&
       (task.routineId === null ||
         (!this.#hooks.backgroundWork(task.agentId, task.threadId) &&
-          !this.#mailbox.taskAwaitsTeammate(task.agentId, task.taskId)))
+          !this.#mailbox.taskAwaitsTeammate(task.agentId, task.taskId) &&
+          !this.#hooks.awaitsChannelResult?.(task.agentId, task.taskId)))
     );
   }
 
@@ -2186,12 +2191,12 @@ export function publicHold(reason: string | null): AgentTaskHold | null {
       return null;
     case "task-limit":
       return "task-limit";
-    case "agent-client-changing":
     case "provider-cli-replaced":
     case "endpoint-reload":
       return "agent-restarting";
     case "usage-limit":
       return "usage-limit";
+    case "agent-client-changing":
     case "provider-failover":
       return "agent-busy";
     case "machine":

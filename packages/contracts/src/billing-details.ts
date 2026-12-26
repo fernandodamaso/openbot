@@ -336,7 +336,8 @@ export function vatIdPrefix(country: string): string {
 export function normalizeVatId(country: string, value: string): string | null {
   if (!isEuVatCountry(country)) return null;
   const prefix = vatIdPrefix(country);
-  const compact = value.toUpperCase().replace(/[\s.\-_/]/gu, "");
+  const typed = value.toUpperCase().replace(/[\s.\-_/]/gu, "");
+  const compact = typed.startsWith(country) ? `${prefix}${typed.slice(country.length)}` : typed;
   if (!compact.startsWith(prefix) && OTHER_VAT_ID_PREFIXES.has(compact.slice(0, 2))) return null;
   const number = compact.startsWith(prefix) ? compact.slice(prefix.length) : compact;
   return VAT_NUMBER_PATTERN.test(number) ? `${prefix}${number}` : null;

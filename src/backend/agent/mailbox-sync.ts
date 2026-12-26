@@ -94,12 +94,13 @@ export class MailboxSync {
     };
   }
 
-  syncMailboxMessages(snapshot: ConversationSnapshot, mailboxMessages?: readonly ConversationMessage[]): void {
+  syncMailboxMessages(snapshot: ConversationSnapshot): void {
     if (this.#conversation.isExecutionThread(snapshot.threadId)) return;
     const fromCreatedAt = snapshot.messages[0]?.createdAt;
-    const mailboxCopies =
-      mailboxMessages ??
-      this.#mailbox.conversationMessages(snapshot.agentId, fromCreatedAt === undefined ? {} : { fromCreatedAt });
+    const mailboxCopies = this.#mailbox.conversationMessages(
+      snapshot.agentId,
+      fromCreatedAt === undefined ? {} : { fromCreatedAt },
+    );
     const deleted = snapshot.threadId
       ? this.#database.deletedConversationMessageIds(snapshot.threadId)
       : new Set<string>();
@@ -230,20 +231,10 @@ export class MailboxSync {
       ...page,
       messages: page.messages.map((message) => ({ ...message })),
     };
-    const oldest = persisted.messages[0]?.createdAt;
-    this.syncMailboxMessages(
-      persisted,
-      this.#mailbox.conversationMessages(agent.id, oldest === undefined ? {} : { fromCreatedAt: oldest }),
-    );
+    this.syncMailboxMessages(persisted);
     if (!sameStoredContent(persisted.messages, page.messages)) this.#persistMailboxChanges(threadId, page, persisted);
     const live = this.#conversation.snapshot(agent.id);
-    if (live) {
-      const liveOldest = live.messages[0]?.createdAt;
-      this.syncMailboxMessages(
-        live,
-        this.#mailbox.conversationMessages(agent.id, liveOldest === undefined ? {} : { fromCreatedAt: liveOldest }),
-      );
-    }
+    if (live) this.syncMailboxMessages(live);
     return !hasOpenOutgoingRequest(persisted.messages) && !(live && hasOpenOutgoingRequest(live.messages));
   }
 
@@ -289,7 +280,7 @@ export class MailboxSync {
     this.#emitThreadRequests();
     const affectedAgents = new Set([agentId, ...this.#mailbox.senderAgentIdsForRecipient(agentId)]);
     for (const affectedAgentId of affectedAgents) {
-      const snapshot = this.#conversation.snapshotToUpdate(affectedAgentId);
+      const snapshot = this.#conversation.snapshot(affectedAgentId);
       if (!snapshot) continue;
       const before = syncedFields(snapshot);
       this.syncMailboxMessages(snapshot);
@@ -314,7 +305,7 @@ export class MailboxSync {
           }
           yield* Effect.sync(() => {
             this.emitQueue(agentId);
-            const snapshot = this.#conversation.snapshotToUpdate(agentId);
+            const snapshot = this.#conversation.snapshot(agentId);
             if (snapshot) this.#conversation.emitConversation(snapshot);
           });
         })

@@ -28,12 +28,7 @@ function benchOptions(): { messages: number; rich: boolean; steps: boolean } {
   };
 }
 
-function stepNote(
-  turnId: string,
-  createdAt: string,
-  text: string,
-  status: "streaming" | "completed",
-): ConversationMessage {
+function stepNote(turnId: string, createdAt: string, text: string): ConversationMessage {
   return {
     id: `${turnId}-note`,
     turnId,
@@ -42,7 +37,7 @@ function stepNote(
     itemType: "commentary",
     text,
     createdAt,
-    status,
+    status: "completed",
   };
 }
 
@@ -165,9 +160,7 @@ export const createBenchWebRuntime: WebRuntimeFactory = (_accountId, events) => 
         const turnId = `bench-turn-${Math.floor(index / 2)}`;
         const createdAt = START + index * 60_000;
         if (options.steps && !user)
-          messages.push(
-            stepNote(turnId, new Date(createdAt - 30_000).toISOString(), `Checking item ${index - 1}.`, "completed"),
-          );
+          messages.push(stepNote(turnId, new Date(createdAt - 30_000).toISOString(), `Checking item ${index - 1}.`));
         messages.push({
           id: `bench-${index}`,
           turnId,
@@ -260,7 +253,7 @@ export const createBenchWebRuntime: WebRuntimeFactory = (_accountId, events) => 
       snapshot.activeTurnId = null;
       snapshot.messages = [
         ...snapshot.messages,
-        ...(steps ? [stepNote(turnId, createdAt, note, "completed")] : []),
+        ...(steps ? [stepNote(turnId, createdAt, note)] : []),
         { id: messageId, turnId, author: "assistant", source: "assistant", text, createdAt, status: "completed" },
       ];
     });

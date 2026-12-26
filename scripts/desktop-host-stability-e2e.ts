@@ -15,7 +15,6 @@ import { plugin } from "bun";
 import { Effect } from "effect";
 import { strFromU8, unzipSync } from "fflate";
 import { z } from "zod";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { MailboxStore } from "../src/backend/mailbox-store";
@@ -28,10 +27,11 @@ import {
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { BrowserViewGateway } from "../src/main/browser-view-gateway";
 import { writeDirectoryZip } from "../src/main/directory-zip";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { HttpError } from "../src/main/team-api/http-error";
 import { readBinary } from "../src/main/team-api/request-helpers";
 import { TeamStore } from "../src/main/team-store";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { idleAgentBrowser, idleTeamBrowser, waitForProvider } from "./provider-fakes/host";
 
 plugin({
   name: "desktop-host-ipc",
@@ -44,84 +44,23 @@ const { TeamApiServer } = await import("../src/main/team-api-server");
 const OUT = resolve(import.meta.dirname, "../.openbot-build/desktop-host-stability-e2e");
 const root = mkdtempSync(join(tmpdir(), "openbot-desktop-host-stability-e2e-"));
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
-
 function fakeIncomingMessage(headers: Record<string, string> = {}): IncomingMessage {
   const message = new IncomingMessage(new Socket());
   message.headers = headers;
   return message;
 }
 
-function isPidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function waitFor(predicate: () => boolean, timeoutMs = 5_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error("Timed out waiting for condition.");
-    await new Promise((done) => setTimeout(done, 20));
-  }
-}
+const viewHost = {
+  browser: {
+    startView: () => Effect.succeed(() => Effect.void),
+    dispatchViewInput: () => Effect.void,
+    copyViewSelection: () => Effect.succeed(""),
+    answerViewDialog: () => Effect.void,
+    answerViewFileChooser: () => Effect.void,
+  },
+  uploadFiles: () => Effect.void,
+  discardFiles: () => Effect.void,
+};
 
 const checks: Array<{ name: string; status: "pass" }> = [];
 
@@ -141,15 +80,7 @@ try {
   checks.push({ name: "readBinary incremental buffering and idle timeout", status: "pass" });
 
   const gateway = new BrowserViewGateway({
-    browser: {
-      startView: () => Effect.succeed(() => Effect.void),
-      dispatchViewInput: () => Effect.void,
-      copyViewSelection: () => Effect.succeed(""),
-      answerViewDialog: () => Effect.void,
-      answerViewFileChooser: () => Effect.void,
-    },
-    uploadFiles: () => Effect.void,
-    discardFiles: () => Effect.void,
+    ...viewHost,
     authenticate: () => ({ id: "member-1" }),
     maxSessions: 1,
     connectTimeoutMs: 40,
@@ -163,17 +94,18 @@ try {
         error.status === 429 &&
         error.message === sourceText("error.backend.browserViewLimit"),
     );
-    let created = false;
-    await waitFor(() => {
-      try {
-        gateway.createSession({ memberId: "member-1", teamSessionId: "sess-1", tabId: "tab-2" });
-        created = true;
-        return true;
-      } catch {
-        return false;
-      }
-    });
-    assert.equal(created, true);
+    await waitForProvider(
+      "the end of the unconnected session",
+      () => {
+        try {
+          gateway.createSession({ memberId: "member-1", teamSessionId: "sess-1", tabId: "tab-2" });
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      5_000,
+    );
   } finally {
     await Effect.runPromise(gateway.stop());
   }
@@ -192,17 +124,9 @@ try {
   await Effect.runPromise(mailbox.initialize());
   await Effect.runPromise(store.initialize());
   await Effect.runPromise(store.configure("Test Host", "alice", "correct-password-123"));
-  const agents = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+  const agents = new AgentService({ store: agentStore, mailbox, browser: idleAgentBrowser, sidebarLayout: sidebar });
   const viewGateway = new BrowserViewGateway({
-    browser: {
-      startView: () => Effect.succeed(() => Effect.void),
-      dispatchViewInput: () => Effect.void,
-      copyViewSelection: () => Effect.succeed(""),
-      answerViewDialog: () => Effect.void,
-      answerViewFileChooser: () => Effect.void,
-    },
-    uploadFiles: () => Effect.void,
-    discardFiles: () => Effect.void,
+    ...viewHost,
     authenticate: (token) => store.authenticate(token),
     maxSessions: 1,
   });
@@ -212,7 +136,7 @@ try {
     store,
     agents,
     mailbox,
-    browser: teamBrowser,
+    browser: idleTeamBrowser,
     sidebarLayout: sidebar,
     browserView: viewGateway,
   });
@@ -248,6 +172,7 @@ try {
         },
         () => false,
         () => false,
+        () => ({ cursor: false, contextMenu: false, viewport: null }),
       );
       const failure = await runTeamEffect(
         view.open(
@@ -426,7 +351,7 @@ try {
     endProcessGroupOnExit(child);
     assert.equal(isProcessGroupLeader(child), true);
     child.kill("SIGTERM");
-    await waitFor(() => !isPidAlive(child.pid ?? 0));
+    await waitForProvider("the end of the child process", () => !isProcessAlive(child.pid ?? 0), 5_000);
     checks.push({ name: "POSIX provider process group teardown", status: "pass" });
   }
 

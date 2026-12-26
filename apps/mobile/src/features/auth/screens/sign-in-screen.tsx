@@ -247,8 +247,7 @@ export function SignInScreen({ notice }: { notice?: SignInNotice }) {
             ? { shape: { kind: "header", bottom: compactBottom }, mood: "down", back: close }
             : { shape: { kind: "cover" }, mood: "think", back: close }
         : scannerMounted
-          ? // The block covers the camera again before it moves to the header, so the camera never
-            { shape: { kind: "cover" }, mood: "idle" }
+          ? { shape: { kind: "cover" }, mood: "idle" }
           : step === "options"
             ? { shape: measured ? { kind: "header", bottom: optionsBottom } : { kind: "cover" }, mood: "idle" }
             : {

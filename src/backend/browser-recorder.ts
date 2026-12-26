@@ -49,7 +49,6 @@ interface RecorderSession {
   tabId: string;
   window: BrowserWindow;
   partition: RecorderPartition;
-  startedAt: number;
   path: string;
   file: FileHandle;
   bytes: number;
@@ -142,30 +141,21 @@ export class BrowserRecorder {
           Effect.gen({ self: this }, function* () {
             const partition = this.#takePartition();
             openedPartition = partition;
-            const recorderWindow = yield* Effect.gen({ self: this }, function* () {
-              return yield* browserSync(
-                () =>
-                  new BrowserWindow({
-                    show: false,
-                    width: 1,
-                    height: 1,
-                    webPreferences: {
-                      sandbox: true,
-                      contextIsolation: true,
-                      nodeIntegration: false,
-                      backgroundThrottling: false,
-                      webSecurity: true,
-                      partition: partition.name,
-                    },
-                  }),
-              );
-            }).pipe(
-              Effect.catch((operationFailure) =>
-                Effect.gen({ self: this }, function* () {
-                  const error = operationFailure.cause;
-                  return yield* browserFailure(error);
+            const recorderWindow = yield* browserSync(
+              () =>
+                new BrowserWindow({
+                  show: false,
+                  width: 1,
+                  height: 1,
+                  webPreferences: {
+                    sandbox: true,
+                    contextIsolation: true,
+                    nodeIntegration: false,
+                    backgroundThrottling: false,
+                    webSecurity: true,
+                    partition: partition.name,
+                  },
                 }),
-              ),
             );
             openedWindow = recorderWindow;
             partition.session = recorderWindow.webContents.session;
@@ -183,7 +173,6 @@ export class BrowserRecorder {
               tabId,
               window: recorderWindow,
               partition,
-              startedAt,
               path,
               file,
               bytes: 0,
@@ -244,11 +233,8 @@ export class BrowserRecorder {
                 return yield* browserFailure(new Error(`${started.success.name}: ${started.success.message}`));
               this.#onStateChanged(tabId, true);
             }).pipe(
-              Effect.catch((operationFailure) =>
-                Effect.gen({ self: this }, function* () {
-                  const error = operationFailure.cause;
-                  return yield* browserFailure(new Error(`Unable to start browser recording: ${String(error)}`));
-                }),
+              Effect.catch(({ cause }) =>
+                browserFailure(new Error(`Unable to start browser recording: ${String(cause)}`)),
               ),
             );
             retained = true;
@@ -276,7 +262,6 @@ export class BrowserRecorder {
   readonly stop = Effect.fn("BrowserRecorder.stop")(function* (
     this: BrowserRecorder,
     tabId: string,
-    requestedReason: BrowserRecordingArtifact["stoppedReason"] = "requested",
   ): Effect.fn.Return<BrowserRecordingArtifact, BrowserOperationError> {
     const artifact = this.#artifacts.get(tabId);
     if (artifact) {
@@ -290,7 +275,7 @@ export class BrowserRecorder {
     }
     const session = this.#sessions.get(tabId);
     if (!session) return yield* browserFailure(new Error("This browser tab is not being recorded."));
-    const result = yield* this.#finalizeSession(session, requestedReason);
+    const result = yield* this.#finalizeSession(session, "requested");
     this.#artifacts.delete(tabId);
     return result;
   });
@@ -319,7 +304,6 @@ export class BrowserRecorder {
   readonly discard = Effect.fn("BrowserRecorder.discard")(function* (
     this: BrowserRecorder,
     tabId: string,
-    reason: BrowserRecordingArtifact["stoppedReason"] = "tab-closed",
   ): Effect.fn.Return<BrowserRecordingArtifact | undefined, BrowserOperationError> {
     const session = this.#sessions.get(tabId);
     if (session) {
@@ -328,9 +312,9 @@ export class BrowserRecorder {
         yield* Deferred.await(finalization).pipe(Effect.ignore);
       } else {
         session.discarding = true;
-        yield* Effect.gen({ self: this }, function* () {
-          yield* browserCall(() => session.window.webContents.executeJavaScript(stopScript(reason), true));
-        }).pipe(Effect.catch(() => Effect.void));
+        yield* browserCall(() => session.window.webContents.executeJavaScript(stopScript("tab-closed"), true)).pipe(
+          Effect.ignore,
+        );
         yield* this.#discardSession(session, true);
       }
     }
@@ -352,7 +336,7 @@ export class BrowserRecorder {
     this: BrowserRecorder,
   ): Effect.fn.Return<void, BrowserOperationError> {
     const tabIds = new Set([...this.#sessions.keys(), ...this.#artifacts.keys(), ...this.#errors.keys()]);
-    yield* Effect.forEach(tabIds, (tabId) => this.discard(tabId, "tab-closed").pipe(Effect.exit), {
+    yield* Effect.forEach(tabIds, (tabId) => this.discard(tabId).pipe(Effect.exit), {
       concurrency: "unbounded",
       discard: true,
     });

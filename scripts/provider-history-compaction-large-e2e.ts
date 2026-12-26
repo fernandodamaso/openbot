@@ -10,6 +10,7 @@ import { compactedItemJson } from "../src/backend/database/provider-history-stor
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase, type ProviderHistoryCompactionBatch } from "../src/backend/openbot-database";
 import { compactImportedProviderHistory } from "../src/backend/provider-history-import";
+import { argument } from "./script-arguments";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-history-compaction-large");
 const GIB = 1024 ** 3;
@@ -17,10 +18,6 @@ const MIB = 1024 ** 2;
 const BIG_ITEM_BYTES = 11 * MIB;
 const ITEMS_PER_TURN = 10;
 const TURNS_PER_SESSION = 3;
-
-function flag(name: string): string | undefined {
-  return process.argv.find((argument) => argument.startsWith(`--${name}=`))?.slice(name.length + 3);
-}
 
 function fileBytes(path: string): number {
   return existsSync(path) ? statSync(path).size : 0;
@@ -55,7 +52,7 @@ interface ChildResult {
   slowestBatch: { index: number; rows: number; bytes: number };
 }
 
-async function runCompactionChild(root: string, pauseMs: number): Promise<ChildResult> {
+async function runCompactionChild(root: string): Promise<ChildResult> {
   const database = new OpenBotDatabase(root);
   await runCauseEffect(database.initialize());
   const batchTimes: number[] = [];
@@ -72,7 +69,7 @@ async function runCompactionChild(root: string, pauseMs: number): Promise<ChildR
     },
   };
   const started = performance.now();
-  const result = await Effect.runPromise(compactImportedProviderHistory(timed, Duration.millis(pauseMs)));
+  const result = await Effect.runPromise(compactImportedProviderHistory(timed, Duration.millis(5)));
   const seconds = (performance.now() - started) / 1000;
   database.close();
   const sorted = batchTimes.toSorted((a, b) => a - b);
@@ -80,17 +77,21 @@ async function runCompactionChild(root: string, pauseMs: number): Promise<ChildR
   return { seconds, ...result, batchMs: { p50: at(0.5), p99: at(0.99), max: sorted.at(-1) ?? 0 }, slowestBatch };
 }
 
-const child = flag("child");
+const child = argument("child");
 if (child === "compact") {
-  const root = flag("root");
+  const root = argument("root");
   if (!root) throw new Error("The child needs --root.");
-  const result = await runCompactionChild(root, Number(flag("pause-ms") ?? "5"));
+  const result = await runCompactionChild(root);
   process.stdout.write(JSON.stringify(result));
   process.exit(0);
 }
 
-const sizeGb = Number(flag("size-gb") ?? "1.6");
-if (!(sizeGb > 0)) throw new Error("Usage: bun scripts/provider-history-compaction-large-e2e.ts [--size-gb=<GB>]");
+const sizeGb = Number(argument("size-gb") ?? "1.6");
+if (!(sizeGb >= 1.5)) {
+  throw new Error(
+    "Usage: bun scripts/provider-history-compaction-large-e2e.ts [--size-gb=<GB>]. The size must be at least 1.5.",
+  );
+}
 const targetBytes = sizeGb * GIB;
 const vacuum = process.argv.includes("--vacuum");
 
@@ -325,24 +326,23 @@ interface Measured<T> {
 }
 
 function parseChildResult(value: unknown): ChildResult {
-  if (!isDynamicRecord(value) || !isDynamicRecord(value.batchMs)) throw new Error("The child printed no result.");
+  if (!isDynamicRecord(value) || !isDynamicRecord(value.batchMs) || !isDynamicRecord(value.slowestBatch))
+    throw new Error("The child printed no result.");
   return {
     seconds: Number(value.seconds),
     rows: Number(value.rows),
     bytes: Number(value.bytes),
     batches: Number(value.batches),
     batchMs: { p50: Number(value.batchMs.p50), p99: Number(value.batchMs.p99), max: Number(value.batchMs.max) },
-    slowestBatch: isDynamicRecord(value.slowestBatch)
-      ? {
-          index: Number(value.slowestBatch.index),
-          rows: Number(value.slowestBatch.rows),
-          bytes: Number(value.slowestBatch.bytes),
-        }
-      : { index: -1, rows: 0, bytes: 0 },
+    slowestBatch: {
+      index: Number(value.slowestBatch.index),
+      rows: Number(value.slowestBatch.rows),
+      bytes: Number(value.slowestBatch.bytes),
+    },
   };
 }
 
-function runChild(pauseMs: number): Promise<Measured<ChildResult>> {
+function runChild(): Promise<Measured<ChildResult>> {
   return new Promise((resolvePromise, reject) => {
     const freeBefore = freeBytes(OUT);
     let peakExtraDiskBytes = 0;
@@ -352,11 +352,10 @@ function runChild(pauseMs: number): Promise<Measured<ChildResult>> {
       peakWalBytes = Math.max(peakWalBytes, fileBytes(`${databasePath}-wal`));
     };
     const timer = setInterval(sample, 25);
-    const compaction = spawn(
-      process.execPath,
-      [import.meta.filename, "--child=compact", `--root=${root}`, `--pause-ms=${pauseMs}`],
-      { env: { ...process.env, SQLITE_TMPDIR: temp, TMPDIR: temp }, stdio: ["ignore", "pipe", "inherit"] },
-    );
+    const compaction = spawn(process.execPath, [import.meta.filename, "--child=compact", `--root=${root}`], {
+      env: { ...process.env, SQLITE_TMPDIR: temp, TMPDIR: temp },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
     let output = "";
     compaction.stdout.setEncoding("utf8");
     compaction.stdout.on("data", (chunk: string) => {
@@ -393,8 +392,8 @@ const expected = expectedValues(inspect);
 inspect.close();
 
 spawnSync("sync");
-const first = await runChild(5);
-const repeat = await runChild(5);
+const first = await runChild();
+const repeat = await runChild();
 
 const after = new DatabaseSync(databasePath);
 const check = verify(after, expected);

@@ -127,7 +127,6 @@ function BrowserWindowPage() {
       liveViewRuntime={browser}
       liveViewClipboard={model().liveViewClipboard}
       canEnterPip={false}
-      canOpenWindow={false}
       onBack={() => void browser.dockWindow()}
       onEnterPip={() => undefined}
       onHttpSignIn={(tabId, answer) =>

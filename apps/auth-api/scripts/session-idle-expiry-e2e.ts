@@ -1,15 +1,12 @@
-import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
-import { getPlatformProxy } from "wrangler";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { SESSION_IDLE_TIMEOUT_MS } from "../src/server/session-policy";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { localD1 } from "./local-d1";
+import { tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
-const SOURCE = join(ROOT, "apps", "auth-api");
 const OUT_DIR = join(ROOT, ".openbot-build", "session-idle-expiry");
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -30,40 +27,12 @@ const PHONES = [
 const HOST_ID = "idle-expiry-host";
 const DEVICE_KEY = "idle-expiry-device-key";
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-const check = (name: string, passed: boolean, detail?: unknown) => {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-};
-const hash = (value: string) => createHash("sha256").update(value).digest("base64url");
+const { checks, check } = createChecks();
 
-const work = await mkdtemp(join(tmpdir(), "session-idle-expiry-e2e-"));
-const state = join(work, "state");
-const config = join(work, "wrangler.jsonc");
-await writeFile(
-  config,
-  JSON.stringify({
-    name: "session-idle-expiry-e2e",
-    compatibility_date: "2026-08-18",
-    compatibility_flags: ["nodejs_compat"],
-    d1_databases: [
-      {
-        binding: "DB",
-        database_name: "openbot-auth-idle",
-        database_id: "idle-e2e",
-        migrations_dir: join(SOURCE, "migrations"),
-      },
-    ],
-  }),
-);
-await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth-idle" });
-const proxy = await getPlatformProxy<{ DB: D1Database }>({
-  configPath: config,
-  persist: { path: join(state, "v3") },
-  envFiles: [],
-});
+const local = await localD1("session-idle-expiry-e2e");
 
 try {
-  const database = proxy.env.DB;
+  const database = local.database;
   if (process.env.HOST_D1_CAPTURE === "on")
     await database.prepare("UPDATE host_d1_capture SET enabled = 1 WHERE id = 1").run();
   await database
@@ -75,7 +44,14 @@ try {
       .prepare(
         "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?)",
       )
-      .bind(session.token, USER_ID, hash(session.token), 8_640_000_000_000_000, NOW - 200 * DAY_MS, session.lastUsedAt)
+      .bind(
+        session.token,
+        USER_ID,
+        tokenHash(session.token),
+        8_640_000_000_000_000,
+        NOW - 200 * DAY_MS,
+        session.lastUsedAt,
+      )
       .run();
   for (const phone of PHONES)
     await database
@@ -95,7 +71,7 @@ try {
       .prepare(
         "INSERT INTO mobile_connect_links(link_hash, user_id, desktop_session_id, host_id, host_fingerprint, created_at) VALUES (?, ?, ?, ?, ?, ?)",
       )
-      .bind(`link-${session.token}`, USER_ID, session.token, HOST_ID, hash(DEVICE_KEY), NOW - 200 * DAY_MS)
+      .bind(`link-${session.token}`, USER_ID, session.token, HOST_ID, tokenHash(DEVICE_KEY), NOW - 200 * DAY_MS)
       .run();
 
   const repository = new D1AuthRepository(database);
@@ -155,7 +131,7 @@ try {
       linkHash: "link-replaced",
       desktopSessionToken: SESSIONS[1].token,
       userId: USER_ID,
-      host: { hostId: HOST_ID, fingerprint: hash(DEVICE_KEY) },
+      host: { hostId: HOST_ID, fingerprint: tokenHash(DEVICE_KEY) },
       createdAt: NOW,
     }),
   );
@@ -169,11 +145,6 @@ try {
     { replaced, open: openLinks.results },
   );
 
-  const refreshed = await database
-    .prepare("SELECT last_used_at FROM auth_sessions WHERE id = ?")
-    .bind(SESSIONS[1].token)
-    .first<{ last_used_at: number }>();
-  check("use of a session restarts its idle period", refreshed?.last_used_at === NOW, refreshed?.last_used_at);
   const usedAt = async (token: string) =>
     (
       await database
@@ -181,6 +152,8 @@ try {
         .bind(token)
         .first<{ last_used_at: number }>()
     )?.last_used_at;
+  const refreshed = await usedAt(SESSIONS[1].token);
+  check("use of a session restarts its idle period", refreshed === NOW, refreshed);
   const recent = await usedAt(SESSIONS[3].token);
   const older = await usedAt(SESSIONS[4].token);
   check(
@@ -195,15 +168,7 @@ try {
   const expired = await Effect.runPromise(repository.authenticate(SESSIONS[0].token, NOW + 181 * DAY_MS));
   check("a session is refused 180 days after its last use", expired === null);
 } finally {
-  await proxy.dispose();
-  await rm(work, { recursive: true, force: true });
+  await local.dispose();
 }
 
-await mkdir(OUT_DIR, { recursive: true });
-const passed = checks.every((entry) => entry.passed);
-await writeFile(
-  join(OUT_DIR, "report.json"),
-  `${JSON.stringify({ passed, idleTimeoutMs: SESSION_IDLE_TIMEOUT_MS, checks }, null, 2)}\n`,
-);
-for (const entry of checks) console.log(`${entry.passed ? "ok  " : "FAIL"} ${entry.name}`);
-if (!passed) process.exit(1);
+if (!(await reportChecks(OUT_DIR, checks, { fields: { idleTimeoutMs: SESSION_IDLE_TIMEOUT_MS } }))) process.exit(1);

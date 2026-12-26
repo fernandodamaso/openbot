@@ -121,8 +121,7 @@ export function revealSettingRow(root: HTMLElement, label: string): boolean {
   target.scrollIntoView({ block: "center" });
   const control = target.matches("button")
     ? target
-    : // A switch is an input, so `input` also finds it.
-      target.querySelector<HTMLElement>("button:not(:disabled), input, select");
+    : target.querySelector<HTMLElement>("button:not(:disabled), input, select");
   control?.focus({ preventScroll: true });
   return true;
 }

@@ -1,16 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import {
   CREDIT_MEDIA_REQUEST_PART,
   type CreditMediaJob,
-  type CreditMediaModel,
   parseCreditMediaJobRequest,
 } from "@openbot/contracts/credit-media";
 import { Effect, Result } from "effect";
 import { CreditMediaWorkflows } from "../src/backend/workflows/credit-media";
 import { CentralAuthOperationError } from "../src/main/central-auth-effects";
 import { createCreditMediaGateway } from "../src/main/credit-media-gateway";
+import { creditMediaModel } from "./credit-media-e2e-support";
+import { type E2eCheck, finishChecks, makeRecord } from "./e2e-report";
+import { writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/credit-media-payer-switch-e2e");
 const HOST_ID = "host-1";
@@ -18,30 +19,15 @@ const SERVER = `server:${HOST_ID}`;
 const PERSONAL = "personal";
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 
-const MODEL: CreditMediaModel = {
+const MODEL = creditMediaModel({
   id: "image-one",
-  name: "Image One",
-  maker: "Maker",
-  variant: null,
   kind: "image",
-  aspects: ["1:1"],
-  defaultAspect: "1:1",
-  resolutions: [],
-  defaultResolution: null,
-  durations: [],
-  defaultDuration: null,
-  frames: 0,
-  references: 0,
-  audio: false,
-  maxCount: 1,
-  promptRequired: true,
+  name: "Image One",
   prices: [{ resolution: null, unit: "item", credits: 1.5, silentCredits: null }],
-};
+});
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push(detail === undefined ? { name, passed } : { name, passed, detail });
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 interface AccountJob {
   owner: string;
@@ -297,9 +283,6 @@ try {
   await accountPaysWithoutServer();
   passed = checks.length === 6 && checks.every((item) => item.passed);
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  await writeProviderReport(OUT, { passed, checks });
 }
-for (const item of checks) process.stdout.write(`${item.passed ? "ok  " : "FAIL"} ${item.name}\n`);
-process.stdout.write(`Report: ${join(OUT, "report.json")}\n`);
-if (!passed) process.exit(1);
+finishChecks(OUT, checks, passed);

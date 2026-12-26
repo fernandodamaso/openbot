@@ -1,11 +1,4 @@
-import {
-  createStoredHostGrantKeyPair,
-  type HostGrantKind,
-  importHostGrantPrivateKey,
-  isRawP256PublicKey,
-  openHostGrant,
-  sealHostGrant,
-} from "../host-grant";
+import { type HostGrantKind, openHostGrant, sealHostGrant } from "../host-grant";
 import { decodeSignalServerMessage } from "./decode";
 import type { SignalServerMessage } from "./messages";
 
@@ -26,10 +19,6 @@ export type QueuedSignalMessage = Extract<
 const KIND: HostGrantKind = { version: 1, info: "openbot-ingress-queue-v1" };
 
 export const INGRESS_QUEUE_CAPABILITY = "ingress-queue";
-
-export const createIngressQueueKeyPair = createStoredHostGrantKeyPair;
-export const importIngressQueuePrivateKey = importHostGrantPrivateKey;
-export const isIngressQueueKey = isRawP256PublicKey;
 
 export function sealQueuedDelivery(queueKey: string, hostId: string, message: QueuedSignalMessage): Promise<string> {
   return sealHostGrant(KIND, queueKey, hostId, message);

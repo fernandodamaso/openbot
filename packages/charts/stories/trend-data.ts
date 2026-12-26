@@ -1,10 +1,10 @@
 import type { ChartMarker, ChartRow } from "../src/chart-types";
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 const START = Date.UTC(2026, 9, 1);
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-function wave(seed: number, index: number, base: number, swing: number, trend: number): number {
+export function wave(seed: number, index: number, base: number, swing: number, trend: number): number {
   const noise = Math.sin(index * 1.7 + seed * 3.1) * 0.35 + Math.sin(index * 0.43 + seed) * 0.65;
   return Math.round(base + trend * index + noise * swing);
 }

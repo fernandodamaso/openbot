@@ -38,7 +38,6 @@ private fun seal(arguments: List<String>) {
       "sealed" to WatchJson.string(sealed),
       "digest" to WatchJson.string(digest),
       "proofMessage" to WatchJson.string(proofMessage),
-      "proof" to WatchJson.string(proofs.first()),
       "proofs" to WatchJson.array(proofs),
       "ticketProofMessage" to WatchJson.string(ticketProofMessage),
       "ticketProof" to WatchJson.string(key.proof(ticketProofMessage)),

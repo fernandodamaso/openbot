@@ -167,6 +167,24 @@ function ownerOf(cwd: string | undefined, agents: readonly BackgroundProcessAgen
   return owner?.id ?? null;
 }
 
+const resolvedWorkspaces = (agents: readonly BackgroundProcessAgent[]) =>
+  Effect.forEach(
+    agents,
+    (agent) =>
+      io(() => realpath(agent.workspacePath)).pipe(
+        Effect.orElseSucceed(() => agent.workspacePath),
+        Effect.map((workspacePath) => ({ id: agent.id, workspacePath })),
+      ),
+    { concurrency: 16 },
+  );
+
+export const agentOfFolder = Effect.fn("BackgroundProcesses.agentOfFolder")(function* (
+  folder: string,
+  agents: readonly BackgroundProcessAgent[],
+) {
+  return ownerOf(folder, yield* resolvedWorkspaces(agents));
+});
+
 export const listBackgroundProcesses = Effect.fn("BackgroundProcesses.list")(function* (
   platform: NodeJS.Platform,
   agents: readonly BackgroundProcessAgent[],
@@ -180,15 +198,7 @@ export const listBackgroundProcesses = Effect.fn("BackgroundProcesses.list")(fun
     [lsof(["-a", "-d", "cwd", "-p", roots]), lsof(["-a", "-iTCP", "-sTCP:LISTEN", "-p", everyPid])],
     { concurrency: 2 },
   );
-  const workspaces = yield* Effect.forEach(
-    agents,
-    (agent) =>
-      io(() => realpath(agent.workspacePath)).pipe(
-        Effect.orElseSucceed(() => agent.workspacePath),
-        Effect.map((workspacePath) => ({ id: agent.id, workspacePath })),
-      ),
-    { concurrency: 16 },
-  );
+  const workspaces = yield* resolvedWorkspaces(agents);
   return left
     .map(({ root, tree }): BackgroundProcess => {
       const ports = new Set<number>();

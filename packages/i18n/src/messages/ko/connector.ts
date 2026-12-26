@@ -76,6 +76,10 @@ export const messages = {
   "connector.dangerZone": "위험 구역",
   "connector.statusUnknown": "알 수 없음",
   "connector.readFailed": "OpenBot이 이 연결의 상태를 읽지 못했어요.",
+  "connector.statusReconnecting": "다시 연결 중",
+  "connector.summaryReconnecting": "OpenBot이 {app}에 다시 연결하고 있어요",
+  "connector.helpReconnecting":
+    "OpenBot이 {app}에 자동으로 다시 연결하고 있어요. 연결될 때까지 그곳의 메시지에 답변하지 않아요.",
 
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -332,10 +336,8 @@ export const messages = {
     "WhatsApp 번호를 이 서버에 연결하세요. WhatsApp 오케스트레이터가 알맞은 에이전트에게 물어보고 답해요.",
   "connector.whatsapp.statusConnected": "연결됨",
   "connector.whatsapp.statusAttention": "확인 필요",
-  "connector.whatsapp.statusReconnecting": "다시 연결 중",
   "connector.whatsapp.summaryConnected": { other: "번호 {count}개 · WhatsApp 오케스트레이터가 답변" },
   "connector.whatsapp.summaryNoAgent": { other: "번호 {count}개 · 아직 답변하는 에이전트 없음" },
-  "connector.whatsapp.summaryReconnecting": "OpenBot이 WhatsApp에 다시 연결하고 있어요",
   "connector.whatsapp.attentionTitle": { other: "번호 {count}개 확인 필요" },
   "connector.whatsapp.attentionDescription": "아래 상태에서 해야 할 일을 확인하세요.",
   "connector.whatsapp.noAgentTitle": {
@@ -375,7 +377,7 @@ export const messages = {
     "“나에게 메시지 보내기” 채팅과 허용한 사람들만 메시지를 보낼 수 있어요. 다른 사람에게는 답장하지 않아요. 끄면 OpenBot이 모르는 사람에게 코드를 답장해요.",
   "connector.whatsapp.workingMessage": "“작업 중이에요…” 메시지",
   "connector.whatsapp.workingMessageDescription":
-    "에이전트가 작업하는 동안 OpenBot이 보내고, 이후 답변으로 바꿔요. 이전 요청을 기다리는 요청에는 대기 메시지도 보내요. 이 메시지는 “나에게 메시지 보내기” 채팅에만 보내고, 다른 채팅과 그룹에는 보내지 않아요. 답변만 보내려면 끄세요.",
+    "에이전트가 작업하는 동안 OpenBot이 보내고, 이후 답변으로 바꿔요. 이전 요청을 기다리는 요청에는 대기 메시지도 보내요. 이 메시지는 “나에게 메시지 보내기” 채팅에만 보내고, 다른 채팅과 그룹에는 보내지 않아요. “개인 번호”가 꺼져 있으면 1:1 채팅에는 직접 작성한 “팀원에게 할당됨” 메시지와, 요청이 중지되거나 답변 없이 끝날 때의 짧은 메시지를 계속 보내요. 답변만 보내려면 끄세요.",
   "connector.whatsapp.statusReactions": "상태 반응",
   "connector.whatsapp.statusReactionsDescription":
     "메시지가 도착하면 OpenBot이 👀로, 답변이 준비되면 ✅로 반응해요. 반응을 보내지 않으려면 끄세요.",

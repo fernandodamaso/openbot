@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { AreaChart } from "../src/AreaChart";
 import { BarChart } from "../src/BarChart";
 import { CandlestickChart } from "../src/CandlestickChart";
 import { ComposedChart } from "../src/ComposedChart";
@@ -7,7 +6,6 @@ import { FunnelChart } from "../src/FunnelChart";
 import { GanttChart } from "../src/GanttChart";
 import { Gauge } from "../src/Gauge";
 import { HeatmapChart } from "../src/HeatmapChart";
-import { LineChart } from "../src/LineChart";
 import { PieChart } from "../src/PieChart";
 import { RadarChart } from "../src/RadarChart";
 import { RadialBarChart } from "../src/RadialBarChart";
@@ -15,21 +13,19 @@ import { RingChart } from "../src/RingChart";
 import { SankeyChart } from "../src/SankeyChart";
 import { ScatterChart } from "../src/ScatterChart";
 import { Sparkline } from "../src/Sparkline";
-import { SunburstChart } from "../src/SunburstChart";
+import { TrendChart } from "../src/TrendChart";
 import { ChartCard } from "./ChartFrame";
 import "./chart-stories.css";
 import { agentTokens, nearPriceMonth } from "./compact-data";
-import { onboardingFunnel, tokenFlow, workspaceDisk } from "./flow-data";
-import { ganttToday, projectDeadline, projectGroups, projectPlan } from "./gantt-data";
+import { onboardingFunnel, tokenFlow } from "./flow-data";
+import { projectGroups, projectPlan } from "./gantt-data";
 import { agentRuns, agentScores, agentSeries, recentRuns, scoreSeries } from "./matrix-data";
 import { creditBudgets, runsByHour, tokensByAgent } from "./radial-data";
-import { dailyUsage, monthlyRuns, toolCalls, weeklyRevenue } from "./sample-data";
+import { dailyUsage, monthlyRuns, toolCalls, usd, weeklyRevenue } from "./sample-data";
 import { routineRunsAverage } from "./trend-data";
 
-const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const nearUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 3 });
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-const megabytes = new Intl.NumberFormat("en", { style: "unit", unit: "megabyte", maximumFractionDigits: 0 });
 
 const providers = [
   { key: "claude", label: "Claude" },
@@ -48,10 +44,11 @@ function Overview() {
     <div class="openbot-chart-story">
       <div class="openbot-chart-story-grid">
         <ChartCard title="Tokens per day">
-          <LineChart title="Tokens per day by provider" data={dailyUsage} x="day" series={providers} />
+          <TrendChart variant="line" title="Tokens per day by provider" data={dailyUsage} x="day" series={providers} />
         </ChartCard>
         <ChartCard title="Weekly revenue">
-          <AreaChart
+          <TrendChart
+            variant="area"
             title="Weekly revenue"
             data={weeklyRevenue}
             x="week"
@@ -96,7 +93,6 @@ function Overview() {
             labelHeader="Agent"
             valueLabel="Tokens"
             innerRadius={0.62}
-            centerLabel="Tokens this week"
           />
         </ChartCard>
         <ChartCard title="Credit budgets">
@@ -109,7 +105,6 @@ function Overview() {
             labelHeader="Agent"
             valueLabel="Credits used"
             maxLabel="Budget"
-            centerLabel="Credits used"
           />
         </ChartCard>
         <ChartCard title="Runs per hour of day">
@@ -122,22 +117,10 @@ function Overview() {
               { key: "succeeded", label: "Succeeded" },
               { key: "failed", label: "Failed" },
             ]}
-            centerLabel="Runs"
           />
         </ChartCard>
         <ChartCard title="Credits this month">
-          <Gauge
-            title="Credits used this month"
-            label="of 2,000 credits"
-            value={1_460}
-            min={0}
-            max={2_000}
-            thresholds={[
-              { value: 0, tone: "success", label: "Normal" },
-              { value: 1_200, tone: "warning", label: "Warning" },
-              { value: 1_700, tone: "danger", label: "Limit" },
-            ]}
-          />
+          <Gauge title="Credits used this month" label="of 2,000 credits" value={1_460} min={0} max={2_000} />
         </ChartCard>
         <ChartCard title="Onboarding">
           <FunnelChart title="New user onboarding" data={onboardingFunnel} valueLabel="Users" />
@@ -148,14 +131,6 @@ function Overview() {
             data={tokenFlow}
             valueLabel="Tokens"
             formatValue={(value) => compact.format(value)}
-          />
-        </ChartCard>
-        <ChartCard title="Workspace disk use">
-          <SunburstChart
-            title="Workspace disk use by folder"
-            data={workspaceDisk}
-            valueLabel="Size"
-            formatValue={(value) => megabytes.format(value)}
           />
         </ChartCard>
         <ChartCard title="Agent runs per day">
@@ -175,17 +150,21 @@ function Overview() {
             x="duration"
             y="tokens"
             group="agent"
-            label="run"
-            labelTitle="Run"
             xLabel="Duration"
             yLabel="Tokens"
             series={agentSeries}
-            formatX={(value) => `${value} s`}
             formatValue={(value) => compact.format(value)}
           />
         </ChartCard>
         <ChartCard title="Agent scores">
-          <RadarChart title="Agent scores" data={agentScores} x="metric" xLabel="Metric" series={scoreSeries} />
+          <RadarChart
+            title="Agent scores"
+            data={agentScores}
+            x="metric"
+            xLabel="Metric"
+            series={scoreSeries}
+            max={100}
+          />
         </ChartCard>
         <ChartCard title="Tokens per day for Research Scout">
           <div class="openbot-chart-story-spark">
@@ -215,8 +194,6 @@ function Overview() {
             title="Settings sync project plan"
             tasks={projectPlan}
             groups={projectGroups}
-            today={ganttToday}
-            deadline={projectDeadline}
             scale="week"
             revealed
           />

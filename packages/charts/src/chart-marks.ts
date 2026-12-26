@@ -30,7 +30,6 @@ const NOT_MARKS = [
   ".openbot-chart-ring-track",
   ".openbot-chart-gauge-track",
   ".openbot-chart-lollipop-halo",
-  ".openbot-chart-funnel-band",
 ].join(",");
 const PAINT = [
   "fill",

@@ -74,6 +74,7 @@ export const messages = {
   "chat.subagents.progress": "{finished} de {total}",
   "chat.subagents.progressLabel": "Subagentes concluídos",
   "chat.subagents.done": { one: "{count} concluído", other: "{count} concluídos" },
+  "chat.subagents.stopped": { one: "{count} parado", other: "{count} parados" },
   "chat.subagents.failed": { one: "{count} com falha", other: "{count} com falha" },
   "chat.subagents.state.running": "Trabalhando",
   "chat.subagents.state.completed": "Concluído",
@@ -191,6 +192,10 @@ export const messages = {
     "Peça a um proprietário ou administrador para aumentá-lo, ou aguarde o próximo mês.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar e Google Drive precisam de créditos após as {free} chamadas gratuitas de cada mês.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar e Google Drive precisam de créditos após as chamadas gratuitas de cada mês.",
+  "chat.googleAppsStop.search": "Uma pesquisa conta como {search} chamadas.",
+  "chat.googleAppsStop.resets": "Novas chamadas gratuitas começam em {date}.",
   "chat.googleAppsStop.balance": "Este servidor tem {amount}.",
   "chat.googleAppsStop.creditsMember": "Peça a um proprietário ou administrador para comprar créditos.",
   "chat.googleAppsStop.thanks": "Obrigado!",
@@ -576,7 +581,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "Abrir {name} na loja",
   "chat.suggestion.dismissed": "Sugestão de {name} dispensada.",
   "chat.suggestion.undo": "Desfazer",
-  "chat.suggestion.localOnly": "Conecte {name} no OpenBot do seu próprio computador.",
   "chat.suggestion.unavailable": "Este servidor não pode conectar {name}.",
   "chat.suggestion.notAllowed": "Só o proprietário do servidor ou um administrador pode conectar {name}.",
   "chat.mcpSignIn.notNeeded": "{name} já funciona sem login.",

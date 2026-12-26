@@ -50,7 +50,7 @@ export const messages = {
   "channel.conversation.askSomeoneElse": "다른 멤버에게 묻기",
   "channel.conversation.waitWork": "대기 중 - 지금 하는 작업이 끝나면 {name}이(가) 시작해요",
   "channel.conversation.waitStart": "대기 중 - {name}이(가) 아직 시작하지 않았어요",
-  "channel.conversation.waitRestart": "대기 중 - 다시 시작되면 {name}이(가) 시작해요",
+  "channel.conversation.waitRestart": "대기 중 - 실행 중인 작업이 끝나면 {name}이(가) 다시 시작돼요",
   "channel.conversation.waitServerBusy":
     "대기 중 - 이 컴퓨터가 스레드를 하나 더 실행할 수 있으면 {name}이(가) 시작해요",
   "channel.conversation.waitOneTurn": "대기 중 - {name}의 제공자는 한 번에 한 턴씩 실행해요",
@@ -63,7 +63,7 @@ export const messages = {
   "channel.conversation.waitReasonBrowser": "{holder}이(가) 브라우저를 먼저 사용해요",
   "channel.conversation.waitReasonWork": "지금 하는 작업이 끝나면 시작해요",
   "channel.conversation.waitReasonStart": "아직 시작하지 않았어요",
-  "channel.conversation.waitReasonRestart": "다시 시작되면 시작해요",
+  "channel.conversation.waitReasonRestart": "실행 중인 작업이 끝나면 다시 시작돼요",
   "channel.conversation.waitReasonServerBusy": "스레드를 하나 더 실행할 수 있으면 시작해요",
   "channel.conversation.waitReasonOneTurn": "제공자가 한 번에 한 턴씩 실행해요",
   "channel.conversation.waitReasonLimit": "사용 한도에 도달했어요",

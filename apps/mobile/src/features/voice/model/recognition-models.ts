@@ -21,7 +21,7 @@ import { createModelDownload, type ModelDownload } from "./model-download";
 import { speechNative } from "./speech-native";
 
 const unload = async () => {
-  await speechNative?.unloadRecognizer?.();
+  await speechNative?.unloadRecognizer();
 };
 
 const parakeetModel = createModelDownload({
@@ -131,10 +131,8 @@ function loaderOf(engine: LocalRecognition) {
   }
 }
 
-export const localRecognitionInBinary = (engine: LocalRecognition): boolean => typeof loaderOf(engine) === "function";
-
 export function localRecognitionSupported(engine: LocalRecognition): boolean {
-  if (!localRecognitionInBinary(engine)) return false;
+  if (!speechNative) return false;
   const minimum = engine === "whisper-turbo" ? WHISPER_MINIMUM_MEMORY_BYTES : LOCAL_MODEL_MINIMUM_MEMORY_BYTES;
   return Device.totalMemory === null || Device.totalMemory >= minimum;
 }

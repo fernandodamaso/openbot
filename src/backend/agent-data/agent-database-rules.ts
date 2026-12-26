@@ -24,23 +24,30 @@ const KEYWORD_TOKENS: Record<string, number> = {
   trigger: TRIGGER,
   end: END,
 };
+const NOTHING_YET = 0;
 const START = 1;
-const TRANSITIONS: readonly (readonly number[])[] = [
-  [1, 0, 2, 3, 4, 2, 2, 2], // nothing yet
-  [1, 1, 2, 3, 4, 2, 2, 2], // START
-  [1, 2, 2, 2, 2, 2, 2, 2], // a statement that the next `;` ends
-  [1, 3, 3, 2, 4, 2, 2, 2], // after EXPLAIN
-  [1, 4, 2, 2, 2, 4, 5, 2], // after CREATE [TEMP]
-  [6, 5, 5, 5, 5, 5, 5, 5], // in a trigger
-  [6, 6, 5, 5, 5, 5, 5, 7], // a `;` in a trigger
-  [1, 7, 5, 5, 5, 5, 5, 5], // `; END` in a trigger
-];
+const IN_STATEMENT = 2;
+const AFTER_EXPLAIN = 3;
+const AFTER_CREATE = 4;
+const IN_TRIGGER = 5;
+const TRIGGER_SEMI = 6;
+const TRIGGER_SEMI_END = 7;
+const TRANSITIONS: Readonly<Record<number, readonly number[]>> = {
+  [NOTHING_YET]: [1, 0, 2, 3, 4, 2, 2, 2],
+  [START]: [1, 1, 2, 3, 4, 2, 2, 2],
+  [IN_STATEMENT]: [1, 2, 2, 2, 2, 2, 2, 2],
+  [AFTER_EXPLAIN]: [1, 3, 3, 2, 4, 2, 2, 2],
+  [AFTER_CREATE]: [1, 4, 2, 2, 2, 4, 5, 2],
+  [IN_TRIGGER]: [6, 5, 5, 5, 5, 5, 5, 5],
+  [TRIGGER_SEMI]: [6, 6, 5, 5, 5, 5, 5, 7],
+  [TRIGGER_SEMI_END]: [1, 7, 5, 5, 5, 5, 5, 5],
+};
 
 function scanStatement(sql: string): ScannedStatement {
   const words: string[] = [];
   let depth = 0;
   let index = 0;
-  let state = 0;
+  let state = NOTHING_YET;
   let ended = false;
   let hasTrailingStatement = false;
   let placeholders: number | null = 0;

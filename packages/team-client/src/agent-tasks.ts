@@ -40,7 +40,7 @@ export function routineRunDetails(messages: readonly ConversationMessage[], runI
 
 export const TASKS_CLOSED_SHOWN = 2;
 
-export type TasksSectionId = "needsYou" | "working" | "waiting" | "unread" | "read" | "closed";
+export type TasksSectionId = "needsYou" | "working" | "waiting" | "closed";
 
 export interface TasksSection {
   id: TasksSectionId;
@@ -87,7 +87,6 @@ const newestFirst = (a: AgentTask, b: AgentTask) => Date.parse(b.updatedAt) - Da
 export function taskSections(
   tasks: readonly AgentTask[],
   showAllClosed: boolean,
-  isUnread?: (task: AgentTask) => boolean,
   waitsForYou?: (task: AgentTask) => boolean,
 ): TasksSection[] {
   const open = tasks.filter(isAgentTaskOpen).sort(newestFirst);
@@ -100,18 +99,6 @@ export function taskSections(
     count,
   });
   const closedSection = section("closed", showAllClosed ? closed : closed.slice(0, TASKS_CLOSED_SHOWN), closed.length);
-  if (isUnread) {
-    const idle = open.filter((task) => !isAgentTaskActive(task));
-    return [
-      section("working", open.filter(isAgentTaskActive)),
-      section("unread", idle.filter(isUnread)),
-      section(
-        "read",
-        idle.filter((task) => !isUnread(task)),
-      ),
-      closedSection,
-    ];
-  }
   const blocked = (task: AgentTask) => task.state === "running" && (waitsForYou?.(task) ?? false);
   return [
     section(

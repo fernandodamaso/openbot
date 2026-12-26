@@ -3,7 +3,6 @@ import {
   type PasswordManagerConnectMethod,
   type PasswordManagerStatus,
 } from "@openbot/contracts/ipc";
-import type { ProtonPassConnectorPanelProps } from "@openbot/ui/features/settings/ProtonPassConnectorPanel";
 import { currentText } from "@openbot/ui/text";
 import { createSignal, onCleanup, onSettled } from "solid-js";
 import {
@@ -12,36 +11,31 @@ import {
   createConnectorActions,
   NO_WATCH,
 } from "./connector-controller";
-import { type PasswordManagerPort, passwordManagerPort } from "./password-manager-port";
+import type { PasswordManagerPort } from "./password-manager-port";
 
-export type EnginePasswordManagerId = "protonpass";
-
-export interface PasswordManagerController extends ConnectorController {
-  readonly detail: { id: EnginePasswordManagerId; props: ProtonPassConnectorPanelProps };
-}
+const MANAGER = "protonpass";
 
 export function createPasswordManagerConnector(
-  manager: EnginePasswordManagerId,
-  port: () => PasswordManagerPort = passwordManagerPort,
+  port: () => PasswordManagerPort,
   hostName: () => string | undefined = () => undefined,
-): PasswordManagerController {
-  const [status, setStatus] = createSignal<PasswordManagerStatus>(disconnectedPasswordManager(manager));
+): ConnectorController {
+  const [status, setStatus] = createSignal<PasswordManagerStatus>(disconnectedPasswordManager(MANAGER));
   const [read, setRead] = createSignal(false);
   const [offered, setOffered] = createSignal(true);
   const [statusError, setStatusError] = createSignal<string | null>(null);
-  const actions = createConnectorActions("connector.protonPass.actionFailed", manager);
+  const actions = createConnectorActions("connector.protonPass.actionFailed", MANAGER);
   let statuses = 0;
   let openWhenReady = false;
 
   const openSignIn = () => {
     void port()
-      .openSignIn(manager)
+      .openSignIn(MANAGER)
       .catch((error: unknown) => {
         if (!actions.disposed()) actions.report(error);
       });
   };
   const show = (next: PasswordManagerStatus) => {
-    if (next.manager !== manager) return;
+    if (next.manager !== MANAGER) return;
     statuses += 1;
     setStatus(next);
     setStatusError(null);
@@ -61,9 +55,9 @@ export function createPasswordManagerConnector(
       .list()
       .then((list) => {
         if (actions.disposed()) return;
-        const next = list.find((entry) => entry.manager === manager);
+        const next = list.find((entry) => entry.manager === MANAGER);
         setOffered(next !== undefined);
-        show(next ?? disconnectedPasswordManager(manager));
+        show(next ?? disconnectedPasswordManager(MANAGER));
       })
       .catch((error: unknown) => {
         if (actions.disposed() || before !== statuses) return;
@@ -79,7 +73,7 @@ export function createPasswordManagerConnector(
 
   const connectWith = (method: PasswordManagerConnectMethod, track?: ConnectorAnalyticsAction) => {
     openWhenReady = method.kind === "browser";
-    actions.run(() => port().connect({ manager, method }), {
+    actions.run(() => port().connect({ manager: MANAGER, method }), {
       done: show,
       ...(track ? { track } : {}),
     });
@@ -87,7 +81,7 @@ export function createPasswordManagerConnector(
   const connect = () => connectWith({ kind: "browser" }, "connect_started");
 
   return {
-    id: manager,
+    id: MANAGER,
     ready: read,
     available: offered,
     busy: actions.busy,
@@ -95,7 +89,7 @@ export function createPasswordManagerConnector(
     reload,
     watch: NO_WATCH,
     detail: {
-      id: manager,
+      id: MANAGER,
       props: {
         get status() {
           return status();
@@ -115,9 +109,9 @@ export function createPasswordManagerConnector(
         onSubmitExtraPassword: (password) => connectWith({ kind: "extra-password", password }),
         onCancel: () => {
           openWhenReady = false;
-          actions.run(() => port().cancel(manager), { waits: false, done: show });
+          actions.run(() => port().cancel(MANAGER), { waits: false, done: show });
         },
-        onDisconnect: () => actions.run(() => port().disconnect(manager), { done: show, track: "disconnected" }),
+        onDisconnect: () => actions.run(() => port().disconnect(MANAGER), { done: show, track: "disconnected" }),
         onOpenSignIn: openSignIn,
       },
     },

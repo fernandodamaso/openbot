@@ -9,14 +9,17 @@ import {
   parseNearWalletCreateInput,
   parseNearWalletStatus,
 } from "@openbot/contracts/ipc";
+import { NEAR_WALLET_SIGNING_PAGE_PATH } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
 import { NearWalletService } from "../src/main/near-wallet-service";
-import { NEAR_SIGNING_PATH, NearOwnerSigning, type NearSigningResult } from "../src/main/near-wallet-signing";
+import { NearOwnerSigning, type NearSigningResult } from "../src/main/near-wallet-signing";
 import { type NearOwner, NearWalletStore } from "../src/main/near-wallet-store";
 import {
   FakeAgentApi,
+  type Fragment,
+  fragmentSchema,
   type Json,
   jsonObjectSchema,
   KeyedNearGateway,
@@ -43,30 +46,6 @@ const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest(
 function authenticatorData(flags: number, rpId = RP_ID): Buffer {
   return Buffer.concat([sha256(Buffer.from(rpId)), Buffer.from([flags]), Buffer.alloc(4)]);
 }
-
-const webauthnIntentSchema = z.object({
-  standard: z.literal("webauthn"),
-  payload: z.object({
-    challenge: z.string(),
-    rpId: z.string(),
-    allowCredentials: z.array(z.object({ id: z.string(), type: z.literal("public-key") })),
-    userVerification: z.literal("required"),
-    timeout: z.number().int().positive(),
-  }),
-});
-
-const fragmentSchema = z.object({
-  v: z.literal(1),
-  nonce: z.string(),
-  kind: z.enum(["register", "sign"]),
-  action: z.string(),
-  summary: z.string(),
-  challenge: z.string().optional(),
-  userId: z.string().optional(),
-  intent: webauthnIntentSchema.optional(),
-  port: z.number().int(),
-});
-type Fragment = z.infer<typeof fragmentSchema>;
 
 type RegisterAnswer = { kind: "flags"; flags: number } | { kind: "no-data" } | { kind: "other-rp"; flags: number };
 type CheckAnswer = { kind: "honest"; flags: number } | { kind: "other-key" } | { kind: "other-challenge" };
@@ -97,9 +76,10 @@ class PasskeyPage {
   }
 
   readonly openExternal = async (url: string): Promise<void> => {
-    const prefix = `${PAGE_ORIGIN}${NEAR_SIGNING_PATH}#`;
+    const prefix = `${PAGE_ORIGIN}${NEAR_WALLET_SIGNING_PAGE_PATH}#`;
     assert.ok(url.startsWith(prefix), `the signing page URL starts with ${prefix}`);
     const fragment = fragmentSchema.parse(JSON.parse(Buffer.from(url.slice(prefix.length), "base64url").toString()));
+    assert.ok(fragment.port, "the development fragment names the loopback port");
     const visit: Visit = { fragment, status: null };
     this.visits.push(visit);
     const run = this.#answer(visit).finally(() => this.#pending.delete(run));

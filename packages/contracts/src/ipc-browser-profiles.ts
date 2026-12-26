@@ -1,6 +1,6 @@
 import { type AvatarHue, isAvatarHue } from "./ipc-agent-identity";
 import { integerInRange, isIdentifier } from "./ipc-bounded-values";
-import { type DynamicRecord, isDynamicRecord, isString } from "./runtime-values";
+import { isDynamicRecord, isString } from "./runtime-values";
 
 export const BROWSER_PROFILE_NAME_MAX = 60;
 export const BROWSER_PROFILE_LIMIT = 100;
@@ -128,14 +128,10 @@ export function decodeHostBrowserTabProfiles(value: unknown): BrowserTabProfile[
   return decodeBrowserTabProfiles(value.tabs);
 }
 
-function requireName(value: DynamicRecord, key: string): string {
-  const name = browserProfileName(value[key]);
+export function parseBrowserProfileName(value: unknown): string {
+  const name = browserProfileName(value);
   if (name === null) throw new Error("Invalid browser profile name.");
   return name;
-}
-
-export function parseBrowserProfileName(value: unknown): string {
-  return requireName({ name: value }, "name");
 }
 
 export function parseBrowserProfileId(value: unknown): string {
@@ -151,7 +147,7 @@ export function parseUpdateBrowserProfileInput(value: unknown): UpdateBrowserPro
     if (value.hue === undefined) throw new Error("Invalid browser profile.");
     return { profileId, hue: value.hue };
   }
-  const name = requireName(value, "name");
+  const name = parseBrowserProfileName(value.name);
   return value.hue === undefined ? { profileId, name } : { profileId, name, hue: value.hue };
 }
 

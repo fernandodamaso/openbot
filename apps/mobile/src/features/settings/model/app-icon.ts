@@ -1,6 +1,5 @@
 import {
   APP_LOGO_COLOR_HEX,
-  APP_LOGO_COLORS,
   APP_LOGO_EYE_HEX,
   type AppLogoColor,
   DEFAULT_APP_LOGO_COLOR,
@@ -18,8 +17,6 @@ declare class AppIconModule extends NativeModule {
 const native = requireOptionalNativeModule<AppIconModule>("OpenBotAppIcon");
 
 const MAIN_ICON = "default";
-
-export const APP_ICONS: readonly AppLogoColor[] = APP_LOGO_COLORS;
 
 export interface AppIconLook {
   body: string;

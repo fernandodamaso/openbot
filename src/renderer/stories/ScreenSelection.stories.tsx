@@ -1,4 +1,4 @@
-import type { AgentStatus, ScreenAskRect } from "@openbot/contracts/ipc";
+import type { ScreenAskRect } from "@openbot/contracts/ipc";
 import { createSignal, onSettled, Show } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -8,12 +8,7 @@ import { ServerOnboarding } from "../src/features/onboarding/ServerOnboarding";
 import { ScreenSelection } from "../src/features/screen-ask/ScreenSelection";
 import type { ScreenPoint } from "../src/features/screen-ask/screen-targets";
 import { requireFixture, STORY_AGENTS } from "./fixtures";
-import {
-  FakeProviderDownloads,
-  lazyProviderAgentStatus,
-  lazyProviders,
-  MockedOnboardingApi,
-} from "./onboarding-fixture";
+import { FakeProviderDownloads, MockedOnboardingApi, openCodeInstalledAgentStatus } from "./onboarding-fixture";
 
 const meta = {
   title: "Screen Ask/ScreenSelection",
@@ -28,13 +23,6 @@ const research = requireFixture(
   "Research",
 );
 const agent = dockAgent(research);
-
-const providerStatus: AgentStatus = {
-  ...lazyProviderAgentStatus,
-  providers: lazyProviders.map((option) =>
-    option.id === "opencode" ? { ...option, state: "sign-in-required", version: "1.18.27" } : option,
-  ),
-};
 
 function viewport() {
   return { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
@@ -100,7 +88,7 @@ function SelectAreaStory() {
       <div ref={backdrop} inert={open()} style={{ height: "100%", isolation: "isolate" }}>
         <MockedOnboardingApi>
           <FakeProviderDownloads
-            initialAgentStatus={providerStatus}
+            initialAgentStatus={openCodeInstalledAgentStatus}
             render={(settings) => (
               <ServerOnboarding
                 serverName="OpenBot"

@@ -30,7 +30,7 @@ import {
   ShieldCheck,
   Text,
   Trash2,
-  UserRoundPlus,
+  UserPlus,
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
@@ -141,7 +141,7 @@ function changeMark(change: ServerAuditChange): { icon: () => JSX.Element; tone:
     case "role-member":
       return change.kind === "role-member" && !change.added
         ? { icon: () => <LogOut />, tone: "danger" }
-        : { icon: () => <UserRoundPlus />, tone: "success" };
+        : { icon: () => <UserPlus />, tone: "success" };
     case "member-removed":
       return { icon: () => <LogOut />, tone: "danger" };
     case "member-role":

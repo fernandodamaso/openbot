@@ -9,7 +9,6 @@ export class PasswordManagerError extends Schema.TaggedError<PasswordManagerErro
 export interface PasswordManagerDriver {
   readonly id: PasswordManagerId;
   readonly prefix: string;
-  readonly brand: string;
   readonly signInHosts: readonly string[];
   readonly vault: PasswordVault;
   status(): PasswordManagerStatus;

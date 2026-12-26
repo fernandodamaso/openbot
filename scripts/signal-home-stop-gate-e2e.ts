@@ -1,6 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { createSocket, type Socket } from "node:dgram";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
@@ -16,6 +15,17 @@ import { Effect, Schema } from "effect";
 import { CentralAuthManager } from "../src/main/central-auth-manager";
 import { RemoteWorkflowError, toRemoteWorkflowError } from "../src/main/remote-service-effects";
 import { SignalIngress } from "../src/main/signal-ingress";
+import { type E2eCheck, makeRecord } from "./e2e-report";
+import { listenOnLoopback } from "./electron-fixture";
+import {
+  metricValue,
+  signalMetrics,
+  spawnSignal,
+  startEntryDns,
+  startTurnServer,
+  until,
+  waitForEntryState as waitForSignalEntryState,
+} from "./signal-e2e-support";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "signal-home-stop-gate");
@@ -36,15 +46,8 @@ const AUTH_WEBHOOK_SECRET = randomBytes(32).toString("base64url");
 const TURN_SECRET = randomBytes(32).toString("base64url");
 const METRICS_TOKEN = randomBytes(32).toString("base64url");
 
-interface Check {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-}
-
-const checks: Check[] = [];
-const check = (name: string, passed: boolean, detail?: unknown) =>
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 const SeededRoutes = Schema.Struct({ webhookRouteId: Schema.String });
 const decodeSeeded = Schema.decodeUnknownSync(Schema.fromJsonString(SeededRoutes));
@@ -87,72 +90,9 @@ const children: ChildProcess[] = [];
 const heldPorts: Server[] = [];
 
 function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      heldPorts.push(server);
-      const address = server.address();
-      if (typeof address === "object" && address) resolvePort(address.port);
-      else reject(new Error("No port."));
-    });
-  });
-}
-
-async function waitFor(condition: () => boolean | Promise<boolean>, label: string, timeoutMs = WAIT_MS) {
-  const deadline = Date.now() + timeoutMs;
-  while (!(await condition())) {
-    if (Date.now() > deadline) throw new Error(`Timed out: ${label}.`);
-    await Bun.sleep(25);
-  }
-}
-
-function startTurnServer(): Promise<Socket> {
-  const socket = createSocket("udp4");
-  socket.on("message", (request, sender) => {
-    if (request.length < 20 || request.readUInt32BE(4) !== 0x2112a442) return;
-    const header = Buffer.alloc(20);
-    header.writeUInt16BE(request.readUInt16BE(0) | 0x0100, 0);
-    request.copy(header, 4, 4, 20);
-    socket.send(header, sender.port, sender.address);
-  });
-  return new Promise((resolveSocket) => socket.bind(0, "127.0.0.1", () => resolveSocket(socket)));
-}
-
-function startEntryDns(): Promise<Socket> {
-  const socket = createSocket("udp4");
-  socket.on("message", (query, sender) => {
-    if (query.length < 12) return;
-    const labels: string[] = [];
-    let offset = 12;
-    while (offset < query.length && query[offset] !== 0) {
-      const length = query[offset] ?? 0;
-      labels.push(query.subarray(offset + 1, offset + 1 + length).toString());
-      offset += 1 + length;
-    }
-    const questionEnd = offset + 5;
-    if (questionEnd > query.length) return;
-    const matches = labels.join(".").toLowerCase() === ENTRY_HOST && query.readUInt16BE(offset + 1) === 1;
-    const header = Buffer.alloc(12);
-    query.copy(header, 0, 0, 2);
-    header.writeUInt16BE(matches ? 0x8180 : 0x8183, 2);
-    header.writeUInt16BE(1, 4);
-    header.writeUInt16BE(matches ? 1 : 0, 6);
-    const answer = matches
-      ? Buffer.concat([
-          Buffer.from([0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 0, 0, 4]),
-          Buffer.from(ENTRY_IPV4.split(".").map(Number)),
-        ])
-      : Buffer.alloc(0);
-    socket.send(Buffer.concat([header, query.subarray(12, questionEnd), answer]), sender.port, sender.address);
-  });
-  return new Promise((resolveSocket) => socket.bind(0, "127.0.0.1", () => resolveSocket(socket)));
-}
-
-function track(child: ChildProcess, label: string) {
-  child.stdout?.on("data", (chunk: Buffer) => output.push(`[${label}] ${chunk.toString()}`));
-  child.stderr?.on("data", (chunk: Buffer) => output.push(`[${label}] ${chunk.toString()}`));
-  children.push(child);
+  const server = createServer();
+  heldPorts.push(server);
+  return listenOnLoopback(server);
 }
 
 const ports = {
@@ -163,7 +103,7 @@ const ports = {
 await Promise.all(heldPorts.map((server) => new Promise((closed) => server.close(closed))));
 const homeUrl = (id: HomeId) => `ws://127.0.0.1:${ports[id].signal}/v1/signal`;
 const turnServer = await startTurnServer();
-const dnsServer = await startEntryDns();
+const dnsServer = await startEntryDns(ENTRY_HOST, () => ENTRY_IPV4);
 const sessionRoot = mkdtempSync(join(tmpdir(), "signal-home-stop-gate-"));
 
 const shim = spawn("bun", [resolve(ROOT, "apps/auth-api/scripts/ingress-tickets-worker.ts")], {
@@ -192,22 +132,15 @@ const shimCall = async (path: string, body: { hostId: string; machineToken: stri
   (await fetch(`${accountUrl}${path}`, { method: "POST", body: JSON.stringify(body) })).text();
 
 function startHome(id: HomeId, publicIpv4: string): Home {
-  const child = spawn("bun", [resolve(ROOT, "remote/api/src/index.ts")], {
-    cwd: resolve(ROOT, "remote/api"),
-    env: {
-      PATH: process.env.PATH ?? "",
-      HOME: process.env.HOME ?? "",
-      REMOTE_SIGNAL_HOST: "127.0.0.1",
+  const child = spawnSignal(
+    {
       REMOTE_SIGNAL_PORT: String(ports[id].signal),
-      REMOTE_HEALTH_HOST: "127.0.0.1",
       REMOTE_HEALTH_PORT: String(ports[id].health),
-      REMOTE_TLS_DISABLED: "true",
       REMOTE_TICKET_PUBLIC_KEYS: JSON.stringify({ keys: [shimReady.publicJwk] }),
       REMOTE_CONTROL_PLANE_URL: accountUrl,
       REMOTE_SESSION_SECRET: SESSION_SECRET,
       REMOTE_AUTH_WEBHOOK_SECRET: AUTH_WEBHOOK_SECRET,
       TURN_SHARED_SECRET: TURN_SECRET,
-      TURN_HOST: "127.0.0.1",
       TURN_PORT: String(turnServer.address().port),
       REMOTE_METRICS_TOKEN: METRICS_TOKEN,
       REMOTE_DRAIN_SECONDS: "2",
@@ -218,51 +151,31 @@ function startHome(id: HomeId, publicIpv4: string): Home {
       SIGNAL_ENTRY_TEST_CHECK_SECONDS: "1",
       SIGNAL_INGRESS_FORWARD_TEST_LOOPBACK: "true",
     },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  track(child, id);
+    (text) => output.push(`[${id}] ${text}`),
+  );
+  children.push(child);
   const exited = new Promise<string>((resolveExit) =>
     child.once("exit", (code, signal) => resolveExit(signal ?? String(code))),
   );
   return { id, signalPort: ports[id].signal, healthPort: ports[id].health, url: homeUrl(id), child, exited };
 }
 
-async function metrics(home: Home): Promise<string> {
-  const response = await fetch(`http://127.0.0.1:${home.healthPort}/metrics`, {
-    headers: { Authorization: `Bearer ${METRICS_TOKEN}` },
-  });
-  return response.text();
-}
-
-function metric(text: string, name: string): number {
-  const line = text.split("\n").find((value) => value.startsWith(`${name} `));
-  return line ? Number(line.slice(name.length + 1)) : Number.NaN;
-}
+const metrics = (home: Home) => signalMetrics(home.healthPort, METRICS_TOKEN);
 
 async function forwardCounters(home: Home) {
   const text = await metrics(home).catch(() => "");
   return {
-    forwarded: metric(text, 'openbot_remote_ingress_forwards_total{result="forwarded"}'),
-    failed: metric(text, 'openbot_remote_ingress_forwards_total{result="failed"}'),
-    received: metric(text, 'openbot_remote_ingress_forwards_received_total{result="accepted"}'),
+    forwarded: metricValue(text, 'openbot_remote_ingress_forwards_total{result="forwarded"}'),
+    failed: metricValue(text, 'openbot_remote_ingress_forwards_total{result="failed"}'),
+    received: metricValue(text, 'openbot_remote_ingress_forwards_received_total{result="accepted"}'),
   };
 }
 
-async function waitForEntryState(home: Home, isEntry: boolean) {
-  await waitFor(async () => {
-    if (home.child.exitCode !== null) {
-      const homeOutput = output.filter((chunk) => chunk.startsWith(`[${home.id}] `)).join("");
-      throw new Error(`Signal ${home.id} exited with code ${home.child.exitCode}: ${homeOutput.slice(-800)}`);
-    }
-    const ready = await fetch(`http://127.0.0.1:${home.healthPort}/health/ready`).then(
-      (response) => response.ok,
-      () => false,
-    );
-    if (!ready) return false;
-    const text = await metrics(home).catch(() => "");
-    return metric(text, `openbot_remote_signal_entry{signal="${home.id}"}`) === (isEntry ? 1 : 0);
-  }, `Signal ${home.id} entry state ${isEntry}`);
-}
+const waitForEntryState = (home: Home, isEntry: boolean) =>
+  waitForSignalEntryState(home, METRICS_TOKEN, isEntry, () => {
+    const homeOutput = output.filter((chunk) => chunk.startsWith(`[${home.id}] `)).join("");
+    return `: ${homeOutput.slice(-800)}`;
+  });
 
 const machineToken = randomBytes(24).toString("base64url");
 const delivered: Delivered[] = [];
@@ -343,7 +256,7 @@ async function retryingSender(home: Home, routeId: string, label: string, stoppe
 async function sendOnce(home: Home, routeId: string, label: string): Promise<SentOnce> {
   const deliveryId = nextDeliveryId(`${label}-${home.id}`);
   const status = await postWebhook(home, routeId, deliveryId);
-  await waitFor(() => delivered.some((entry) => entry.deliveryId === deliveryId), deliveryId, 5_000).catch(
+  await until(() => delivered.some((entry) => entry.deliveryId === deliveryId), deliveryId, 5_000).catch(
     () => undefined,
   );
   return { home: home.id, status, reached: delivered.some((entry) => entry.deliveryId === deliveryId) };
@@ -485,7 +398,7 @@ try {
     }),
   );
   releaseWebhooks = desktop.acquireWebhooks();
-  await waitFor(() => desktop.state() === "online" && desktop.webhookReady(), "the desktop ingress online");
+  await until(() => desktop.state() === "online" && desktop.webhookReady(), "the desktop ingress online", WAIT_MS);
   const firstHome = homeOfUrl(accountCalls.at(-1)?.signalUrl ?? "");
   check(
     "Setup: the real desktop SignalIngress asks for a placed home and opens its socket on home b",

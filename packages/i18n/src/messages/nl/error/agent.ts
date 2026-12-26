@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Ongeldige argumenten voor het zoeken naar tools. Gebruik het opgegeven schema en een oorspronkelijke, volledige toolnaam.",
   "error.agent.mcpTaskToolsOff":
-    "De tool is niet uitgevoerd. OpenBot-tools staan uit in een taak die een andere server of een app heeft gestuurd. Alleen delegatie werkt, als de toegang van de afzender dat toestaat. Probeer geen andere OpenBot-tools in deze taak. Geef je antwoord als tekst. Als een tool van de server die de taak stuurde bestanden aanneemt, kun je daarmee bestanden sturen.",
+    "De tool is niet uitgevoerd. OpenBot-tools staan uit in een taak die een andere server of een app heeft gestuurd. Alleen delegatie werkt, als de toegang van de afzender dat toestaat. Probeer geen andere OpenBot-tools in deze taak. Geef je antwoord als tekst.",
   "error.agent.toolCallArgumentsNotObject":
     "De tool is niet uitgevoerd. In tool_call moet arguments een JSON-object zijn, geen tekst. Stuur de aanroep opnieuw met arguments als object.",
   "error.agent.toolCallDiscoveryTool":
@@ -236,6 +236,19 @@ export const messages = {
     "Geen reservemodel kan het nu overnemen: op Windows en Linux werken de reservemodellen van deze agent niet met Alleen werkruimte. Zet Machtigingen op Volledige toegang in de agentinstellingen, voeg een reservemodel van Claude of ChatGPT toe om nu verder te gaan, of wacht tot de limiet wordt hersteld.",
   "error.agent.backupModelsProviderPaused":
     "Geen reservemodel kan het nu overnemen: de provider van een reservemodel is meerdere keren achter elkaar niet gestart. OpenBot probeert hem opnieuw te starten. Zodra hij start, stuur je bericht opnieuw. Start hij niet, vernieuw dan de providers of wacht op de reset.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nGeen reservemodel heeft het overgenomen: elk model zit aan zijn limiet of is kort geleden mislukt. Voeg er in de agentinstellingen een van een andere provider toe.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nGeen reservemodel heeft het overgenomen: een reservemodel werkt hier niet met Alleen werkruimte. Voeg in de agentinstellingen een reservemodel van Claude of ChatGPT toe.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nGeen reservemodel heeft het overgenomen: de provider van een reservemodel is meerdere keren achter elkaar niet gestart. OpenBot probeert hem opnieuw te starten.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nGeen reservemodel heeft het overgenomen: de provider van een reservemodel was nog aan het starten. Probeer het zo opnieuw.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nGeen reservemodel heeft het overgenomen: je moet inloggen bij de provider van een reservemodel. Log in en probeer het daarna opnieuw.",
+  "error.agent.backupNoteShort": "{detail}\n\nEr was geen reservemodel klaar.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nGeen reservemodel heeft het overgenomen: er is er nu geen beschikbaar. Controleer Reservemodellen in de agentinstellingen.",
   "error.agent.taskLimitLocalOnly": "De takenlimiet kun je alleen instellen op de computer waarop de agent draait.",
   "error.agent.localScriptsOff": "Deze agent staat geen lokale scripts toe.",
   "error.agent.localScriptsRateLimited":

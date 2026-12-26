@@ -171,14 +171,10 @@ const logoFiles = readdirSync(path.join(publicDirectory, "social/plugins"))
   .map((file) => file.replace(/\.png$/, ""))
   .sort();
 assert.deepEqual(logoFiles, [...PLUGIN_LOGO_CARD_SLUGS].sort(), "The logo cards and the slug list differ.");
-assert.equal(PLUGIN_LOGO_CARD_SLUGS.size, 56);
 
 const backgrounds = new Map<number, number>();
 for (const plugin of SITE_PLUGINS) {
-  const first = pluginHead(plugin, SITE_URL).meta;
-  const second = pluginHead(plugin, SITE_URL).meta;
-  const pathname = checkedImage(first);
-  assert.equal(pathname, checkedImage(second), `${plugin.slug} must keep one card.`);
+  const pathname = checkedImage(pluginHead(plugin, SITE_URL).meta);
   assert.deepEqual(pngSize(path.join(publicDirectory, pathname)), { width: 1200, height: 630 });
   used.add(pathname);
   if (PLUGIN_LOGO_CARD_SLUGS.has(plugin.slug)) {

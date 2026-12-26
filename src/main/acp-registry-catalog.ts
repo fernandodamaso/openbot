@@ -1,6 +1,6 @@
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Schema } from "effect";
-import { ProviderRuntimeFailure, runtimeIO } from "./provider-runtime-effects";
+import { ProviderRuntimeFailure, runtimeIO, runtimeSync } from "./provider-runtime-effects";
 
 const ACP_REGISTRY_URL = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 const text = (limit: number) => Schema.String.check(Schema.isMaxLength(limit));
@@ -57,7 +57,7 @@ const decodeAgent = Schema.decodeUnknownOption(RegistryAgent);
 
 export const readAcpRegistry = Effect.fn("AcpRegistry.catalog")(function* () {
   const bytes = yield* registryDownload(ACP_REGISTRY_URL, 8 * 1024 * 1024);
-  const raw = yield* runtimeIO(() => Promise.resolve(JSON.parse(bytes.toString("utf8"))));
+  const raw = yield* runtimeSync(() => JSON.parse(bytes.toString("utf8")));
   const catalog = yield* decodeCatalog(raw).pipe(
     Effect.mapError(
       () => new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.registryInvalid")) }),

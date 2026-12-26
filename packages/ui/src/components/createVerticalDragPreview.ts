@@ -22,7 +22,7 @@ export function createVerticalDragPreview() {
   let horizontal = false;
   let startClientX = 0;
 
-  function render(clientY: number, clientX = startClientX): void {
+  function move(clientY: number, clientX = startClientX): void {
     if (!preview || !boundsRect) return;
     const left = horizontal
       ? Math.min(
@@ -35,11 +35,6 @@ export function createVerticalDragPreview() {
       Math.max(boundsRect.top, boundsRect.bottom - previewHeight),
     );
     preview.style.transform = `translate3d(${left - previewLeft}px, ${top}px, 0)`;
-  }
-
-  function move(clientY: number, clientX?: number): void {
-    if (!preview) return;
-    render(clientY, clientX);
   }
 
   function track(event: DragEvent): void {
@@ -96,7 +91,7 @@ export function createVerticalDragPreview() {
       Math.max(boundsRect.left, boundsRect.right - previewWidth),
     );
     clone.style.left = `${previewLeft}px`;
-    render(event.clientY);
+    move(event.clientY);
     window.addEventListener("dragover", track);
 
     if (event.dataTransfer?.setDragImage) {

@@ -33,8 +33,8 @@ function routineEndedState(routine: RoutineEndState): RoutineEnded | undefined {
   return routine.active ? undefined : routine.ended;
 }
 
-export function routineEndTimePassed(routine: RoutineEndState, now = Date.now()): boolean {
-  return !routine.active && routine.endsAt !== undefined && Date.parse(routine.endsAt) <= now;
+export function routineEndTimePassed(routine: RoutineEndState): boolean {
+  return !routine.active && routine.endsAt !== undefined && Date.parse(routine.endsAt) <= Date.now();
 }
 
 export function sameRoutineEndTime(left: string | null, right: string | null): boolean {

@@ -286,9 +286,21 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "חודשים שאין בהם יום {day} מדולגים.",
   "mobile.agent.record.cronHint":
     "חמישה שדות: דקה, שעה, יום בחודש, חודש ויום בשבוע. לדוגמה, 0 9 * * 1-5 רץ בשעה 9:00 בימי חול.",
-  "mobile.agent.record.intervalMinutes": "כל {amount} דקות",
-  "mobile.agent.record.intervalHours": "כל {amount} שעות",
-  "mobile.agent.record.intervalDays": "כל {amount} ימים",
+  "mobile.agent.record.intervalMinutes": {
+    one: "כל דקה",
+    two: "כל שתי דקות",
+    other: "כל {count} דקות",
+  },
+  "mobile.agent.record.intervalHours": {
+    one: "כל שעה",
+    two: "כל שעתיים",
+    other: "כל {count} שעות",
+  },
+  "mobile.agent.record.intervalDays": {
+    one: "כל יום",
+    two: "כל יומיים",
+    other: "כל {count} ימים",
+  },
   "mobile.agent.record.intervalFirstRun": "הריצה הראשונה: {start}",
   "mobile.agent.record.intervalStarted": "התחלה: {start}",
   "mobile.agent.record.problem.invalidDate": "בחודש הזה אין את היום הזה.",
@@ -596,7 +608,11 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} טוקנים",
   "mobile.agent.usage.noDailyCost": "אין הערכות עלות יומיות זמינות בטווח הזה.",
   "mobile.agent.usage.noDailyTokens": "לא נרשם שימוש יומי בטוקנים בטווח הזה.",
-  "mobile.agent.usage.selectedDay": "{date} · {tokens} טוקנים · {cost} · {sessions} סשנים",
+  "mobile.agent.usage.selectedDay": {
+    one: "{date} · {tokens} טוקנים · {cost} · סשן אחד",
+    two: "{date} · {tokens} טוקנים · {cost} · שני סשנים",
+    other: "{date} · {tokens} טוקנים · {cost} · {sessions} סשנים",
+  },
   "mobile.agent.usage.selectDay": "יש לבחור יום כדי לראות את הסיכומים שלו.",
   "mobile.agent.usage.tryOtherRange": "יש לנסות טווח תאריכים אחר כדי לראות פעילות מוקדמת יותר.",
   "mobile.agent.usage.activity": "פעילות",

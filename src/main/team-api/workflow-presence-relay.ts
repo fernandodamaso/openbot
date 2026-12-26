@@ -33,16 +33,13 @@ export class WorkflowPresenceRelay<Key> {
   readonly #seats = new Map<Key, SeatState>();
   readonly #canView: (key: Key, workflowId: string) => Promise<boolean>;
   readonly #staleMs: number;
-  readonly #now: () => number;
 
   constructor(
     canView: (key: Key, workflowId: string) => Promise<boolean>,
     staleMs: number = WORKFLOW_PRESENCE_LIMITS.staleMs,
-    now: () => number = Date.now,
   ) {
     this.#canView = canView;
     this.#staleMs = staleMs;
-    this.#now = now;
   }
 
   update(key: Key, seat: WorkflowPresenceSeat, input: WorkflowSpotInput): void {
@@ -55,13 +52,13 @@ export class WorkflowPresenceRelay<Key> {
     }
     const spot = { at: input.at, selected: input.selected };
     if (workflowId === state.workflowId) {
-      state.seenAt = this.#now();
+      state.seenAt = Date.now();
       if (sameSpot(state.spot, spot)) {
         if (state.seenAt - state.publishedAt >= WORKFLOW_PRESENCE_LIMITS.keepAliveMs / 2) this.#schedule(state);
         return;
       }
       state.spot = spot;
-      state.changedAt = this.#now();
+      state.changedAt = Date.now();
       this.#schedule(state);
       return;
     }
@@ -157,7 +154,7 @@ export class WorkflowPresenceRelay<Key> {
     }
     state.workflowId = workflowId;
     state.spot = spot;
-    state.changedAt = this.#now();
+    state.changedAt = Date.now();
     state.seenAt = state.changedAt;
     for (const event of this.#snapshot(state, workflowId)) state.seat.deliver(event);
     this.#schedule(state);
@@ -168,7 +165,7 @@ export class WorkflowPresenceRelay<Key> {
     state.expiry = setTimeout(() => {
       state.expiry = null;
       if (state.workflowId === null) return;
-      const left = state.seenAt + this.#staleMs - this.#now();
+      const left = state.seenAt + this.#staleMs - Date.now();
       if (left > 0) this.#watch(state, left);
       else this.#exit(state);
     }, wait);
@@ -187,7 +184,7 @@ export class WorkflowPresenceRelay<Key> {
 
   #schedule(state: SeatState): void {
     if (state.trailing) return;
-    const wait = state.publishedAt + RELAY_INTERVAL_MS - this.#now();
+    const wait = state.publishedAt + RELAY_INTERVAL_MS - Date.now();
     if (wait <= 0) {
       this.#publish(state);
       return;
@@ -202,7 +199,7 @@ export class WorkflowPresenceRelay<Key> {
   #publish(state: SeatState): void {
     const workflowId = state.workflowId;
     if (workflowId === null) return;
-    state.publishedAt = this.#now();
+    state.publishedAt = Date.now();
     this.#broadcast(workflowId, state.seat.memberId, this.#event(workflowId, state.seat.memberId, state.spot));
   }
 

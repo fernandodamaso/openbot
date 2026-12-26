@@ -90,13 +90,13 @@ export function MatchupPage(props: MatchupPageProps) {
         </p>
         <div class="compare-table-frame">
           <table class="compare-table">
-            <caption class="landing-visually-hidden">
+            <caption class="sr-only">
               {sideA().name} and {sideB().name} compared, as checked on {formatArticleDate(props.matchup.checkedAt)}
             </caption>
             <thead>
               <tr>
                 <th scope="col">
-                  <span class="landing-visually-hidden">Topic</span>
+                  <span class="sr-only">Topic</span>
                 </th>
                 <For each={[sideA(), sideB()]}>
                   {(side) => (

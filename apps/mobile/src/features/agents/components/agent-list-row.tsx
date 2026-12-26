@@ -13,7 +13,13 @@ import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { AgentDragPreview, useChatDrag, useHoldMenu } from "@/features/agents/components/chat-drag";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import { useChatRowBackground } from "@/features/agents/components/chat-list-pane-context";
-import { CHAT_ROW_AVATAR_SIZE, ChatRowHeading, ChatRowTime } from "@/features/agents/components/chat-row";
+import {
+  CHAT_ROW_AVATAR_SIZE,
+  CHAT_ROW_LEFT_INSET,
+  CHAT_ROW_RIGHT_INSET,
+  ChatRowHeading,
+  ChatRowTime,
+} from "@/features/agents/components/chat-row";
 import { useChatRowDormant } from "@/features/agents/components/chat-row-activation";
 import { useAgentChatPrefetch } from "@/features/agents/components/use-agent-chat-prefetch";
 import { useChatFolderPinMark } from "@/features/agents/components/use-chat-folder-pin";
@@ -49,15 +55,9 @@ function agentRowHref(
 
 interface AgentListRowProps {
   agent: MobileAgent;
-  leftInset?: number;
-  rightInset?: number;
 }
 
-export const AgentListRow = memo(function AgentListRow({
-  agent: listed,
-  leftInset = 20,
-  rightInset = 20,
-}: AgentListRowProps) {
+export const AgentListRow = memo(function AgentListRow({ agent: listed }: AgentListRowProps) {
   const agent = useAgentRecord(listed);
   const pinBlocked = useMobileWorkspaceSelector(
     ({ pinnedAgentIds, pinnedChannelIds }) => !canToggleChatPin(pinnedAgentIds, pinnedChannelIds, agent.id),
@@ -85,8 +85,6 @@ export const AgentListRow = memo(function AgentListRow({
       <AgentRowBody
         agent={agent}
         dormant={dormant}
-        leftInset={leftInset}
-        rightInset={rightInset}
         menuKey={menuKey}
         onMenuClose={closeMenu}
         onLongPress={holdMenu.onLongPress}
@@ -100,8 +98,6 @@ export const AgentListRow = memo(function AgentListRow({
 const AgentRowBody = memo(function AgentRowBody({
   agent,
   dormant,
-  leftInset,
-  rightInset,
   menuKey,
   onMenuClose,
   onLongPress,
@@ -110,8 +106,6 @@ const AgentRowBody = memo(function AgentRowBody({
 }: {
   agent: MobileAgent;
   dormant: boolean;
-  leftInset: number;
-  rightInset: number;
   menuKey: number;
   onMenuClose: () => void;
   onLongPress: () => void;
@@ -198,8 +192,8 @@ const AgentRowBody = memo(function AgentRowBody({
           style={{
             backgroundColor: background,
             opacity: pressed ? 0.58 : 1,
-            paddingLeft: leftInset,
-            paddingRight: rightInset,
+            paddingLeft: CHAT_ROW_LEFT_INSET,
+            paddingRight: CHAT_ROW_RIGHT_INSET,
           }}
         >
           {avatar}

@@ -122,10 +122,6 @@ export const messages = {
     one: "Terminez la connexion dans votre navigateur. OpenBot cesse d’attendre après {count} minute.",
     other: "Terminez la connexion dans votre navigateur. OpenBot cesse d’attendre après {count} minutes.",
   },
-  "mcp.panel.signInWaitingOn": {
-    one: "Ouverture de la page de connexion sur {host}. OpenBot cesse d’attendre après {count} minute.",
-    other: "Ouverture de la page de connexion sur {host}. OpenBot cesse d’attendre après {count} minutes.",
-  },
   "mcp.panel.addSignInApp": "Ajouter une app de connexion",
   "mcp.panel.appTitle": "App de connexion",
   "mcp.panel.appDescription":

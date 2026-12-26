@@ -18,6 +18,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { createBrowserProfileService } from "../src/main/browser-profile-service";
+import { type E2eStep, makeStep } from "./e2e-report";
 import { idleAgentBrowser as agentBrowser } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-browser-profile-tool-e2e");
@@ -26,26 +27,9 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 mkdirSync(home, { recursive: true });
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
 
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
-
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  try {
-    const value = await run();
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
-}
+const step = makeStep(report.steps);
 
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);

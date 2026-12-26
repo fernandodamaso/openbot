@@ -2,19 +2,19 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import type { BrowserSignInCookie } from "@openbot/contracts/team-protocol/browser-sign-in-v1";
-import { redactText } from "@openbot/logging";
 import { app, type BrowserWindow, session, type WebContents, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { LocalSignInWindows } from "../src/main/local-sign-in-window";
 import {
   argument,
-  destroyFixture,
+  closeFixture,
   fixturePaths,
   fixtureProgress,
   hiddenFixtureWindow,
   launchFixture,
   listenOnLoopback,
+  nextWindow,
   writeFixtureReport,
 } from "./browser-electron-fixture";
 
@@ -26,7 +26,7 @@ function assertSandboxed(contents: WebContents, name: string): void {
 const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const SESSION_VALUE = "fixture-session";
 const TOKEN_VALUE = "fixture-token";
 
@@ -381,44 +381,24 @@ async function main(): Promise<void> {
     await runCauseEffect(signIns.discard());
     await selfOpened;
 
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
-      scope:
-        "Owned hidden native process, temporary profile, and loopback pages on two host names. The sign-in window on this computer and BrowserHost.importSignIn. No Team API transport, no remote host, no real site.",
-    };
-    await writeFixtureReport(reportPath, report);
+    await writeFixtureReport(
+      reportPath,
+      passedReport({
+        scope:
+          "Owned hidden native process, temporary profile, and loopback pages on two host names. The sign-in window on this computer and BrowserHost.importSignIn. No Team API transport, no remote host, no real site.",
+      }),
+    );
   } catch (error) {
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
     await runCauseEffect(signIns.discard());
-    await destroyFixture(browser, window);
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    app.exit(Number(process.exitCode ?? 0));
+    await closeFixture(browser, window, server);
   }
 }
 
 function names(cookies: readonly { name: string }[]): string[] {
   return cookies.map((cookie) => cookie.name).sort();
-}
-
-function nextWindow(): Promise<BrowserWindow> {
-  return new Promise((resolve) => app.once("browser-window-created", (_event, created) => resolve(created)));
 }
 
 function loaded(contents: WebContents): Promise<void> {

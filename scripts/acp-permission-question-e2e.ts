@@ -5,23 +5,15 @@ import { join, resolve } from "node:path";
 import type { ConversationSnapshot } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
 import { AttentionRegistry } from "../src/backend/agent/attention-registry";
 import { promptQuestions } from "../src/backend/agent/prompts";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import {
-  type AppServerNotification,
-  type AppServerRequest,
-  getString,
-  PROVIDER_STOPPED_WAITING,
-} from "../src/backend/protocol";
-import { requireProviderDriver } from "../src/backend/provider-drivers";
-import { CustomAgentStore } from "../src/main/custom-agent-store";
-import { installFakeAgent, readJsonl, startThread, stopClients, xorCipher } from "./provider-fakes/host";
+import { type AppServerRequest, PROVIDER_STOPPED_WAITING } from "../src/backend/protocol";
+import { abortOf, nextRequest, startCustomAgents, turnEnd, within } from "./provider-fakes/custom-agents";
+import { idleAttentionOptions, installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-permission-question-e2e");
-const WAIT_MS = 15_000;
 
 type Mode =
   | "pick first"
@@ -73,6 +65,8 @@ const snapshot: ConversationSnapshot = {
   messages: [],
 };
 const registry = new AttentionRegistry({
+  ...idleAttentionOptions,
+  emit: () => {},
   conversation: {
     agentForThread: () => "agent-1",
     publicThreadId: () => "agent-thread",
@@ -81,17 +75,6 @@ const registry = new AttentionRegistry({
       snapshot.revision += 1;
     },
   },
-  browser: {
-    listTabs: () => [],
-    toolCanUseTab: () => false,
-    beginTakeover: () => Effect.succeed(false),
-    endTakeover: () => {},
-  },
-  hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
-  routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => false },
-  emit: () => {},
-  emitError: () => {},
-  emitRuntimeSnapshot: () => {},
   lateAnswerTarget: () => (agentThreadTakesMessages ? {} : null),
   sendLateAnswer: (_agentId, _target, text) => {
     sentToAgent.push(text);
@@ -112,50 +95,8 @@ async function answerInApp(requestId: AppServerRequest["id"], answer: string[]):
   }
 }
 
-function within<T>(promise: Promise<T>, what: string): Promise<T> {
-  return new Promise<T>((done, fail) => {
-    const timer = setTimeout(() => fail(new Error(`Timed out: ${what}.`)), WAIT_MS);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        done(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        fail(error);
-      },
-    );
-  });
-}
-
-function nextCard(client: AgentClient): Promise<AppServerRequest> {
-  return new Promise((asked) => {
-    const listener = (request: AppServerRequest) => {
-      if (!request.method.endsWith("/requestApproval") && request.method !== "item/tool/requestUserInput") return;
-      client.off("request", listener);
-      asked(request);
-    };
-    client.on("request", listener);
-  });
-}
-
-function abortOf(signal: AbortSignal | undefined): Promise<string> {
-  if (!signal) return Promise.reject(new Error("The card request has no signal."));
-  if (signal.aborted) return Promise.resolve(String(signal.reason));
-  return new Promise((aborted) =>
-    signal.addEventListener("abort", () => aborted(String(signal.reason)), { once: true }),
-  );
-}
-
-function turnEnd(client: AgentClient, thread: string): Promise<void> {
-  return new Promise((finish) => {
-    const listener = (notification: AppServerNotification) => {
-      if (getString(notification.params, "threadId") !== thread || notification.method !== "turn/completed") return;
-      client.off("notification", listener);
-      finish();
-    };
-    client.on("notification", listener);
-  });
+function opensCard(method: string): boolean {
+  return method.endsWith("/requestApproval") || method === "item/tool/requestUserInput";
 }
 
 function answerOf(mode: Mode): DynamicRecord {
@@ -167,7 +108,7 @@ function answerOf(mode: Mode): DynamicRecord {
 }
 
 async function runCase(client: AgentClient, thread: string, flags: string, log: string, mode: Mode): Promise<Case> {
-  const card = nextCard(client);
+  const card = nextRequest(client, opensCard);
   const ended = turnEnd(client, thread);
   await runCauseEffect(
     client.request(
@@ -217,10 +158,8 @@ try {
   await mkdir(flags);
   await installFakeAgent(executable, "permission-question");
 
-  const store = new CustomAgentStore({ path: join(root, "custom-agents.json"), cipher: xorCipher });
-  await runCauseEffect(store.load());
-  await runCauseEffect(
-    store.save({
+  const client = await startCustomAgents(root, [
+    {
       id: "fakecmd",
       name: "Fake Command Code",
       command: executable,
@@ -230,18 +169,9 @@ try {
         { name: "FAKE_FLAGS", value: flags },
       ],
       usagePrompt: null,
-    }),
-  );
-  const driver = requireProviderDriver("acp");
-  const cli = await runCauseEffect(driver.resolveCli());
-  const client = driver.createClient(
-    cli,
-    20_000,
-    { apiKey: () => null, customProviders: () => [], mcpServers: () => [], customAgents: () => store.configs() },
-    undefined,
-  );
+    },
+  ]);
   clients.push(client);
-  client.start();
   const thread = await startThread(client, { model: "fakecmd/fake", cwd: workspace });
 
   const first = await runCase(client, thread, flags, log, "pick first");

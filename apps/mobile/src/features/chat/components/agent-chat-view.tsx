@@ -129,6 +129,7 @@ export function MobileChatView({
   useAgentBackdrops({
     serverId: agent.serverId,
     agentId: agent.id,
+    online: server?.state === "online" && foreground,
     messages: conversation?.messages,
     memberId,
     accountUserId,

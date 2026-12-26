@@ -2,6 +2,7 @@ import { rewriteAttachmentReferences } from "@openbot/contracts/attachment-refer
 import { type DraftAttachment, isAttachmentSummary } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { createEffect, onCleanup } from "solid-js";
+import { saveLocalStorageToDisk } from "../../local-storage-save";
 import { EMPTY_DRAFT } from "./composer-draft";
 import { composerDraftKey } from "./conversation-keys";
 import type { ComposerDraft } from "./conversation-types";
@@ -86,6 +87,7 @@ export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {
           threads: storableThreadDrafts(threads),
         }),
       );
+      saveLocalStorageToDisk();
     } catch {}
   };
   createEffect(

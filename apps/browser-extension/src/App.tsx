@@ -15,7 +15,7 @@ import {
   endSession,
   readAccount,
   SignInIssue,
-  saveAnalyticsAnswer,
+  sendAnalyticsAnswer,
   signInOutcome,
   startEmailSignIn,
   verifyEmailCode,
@@ -23,8 +23,9 @@ import {
 import { identify, type SignInMethod, track } from "./analytics";
 import { BrowserAsks } from "./BrowserSharing";
 import { ChannelScreen } from "./ChannelScreen";
-import { ChatScreen } from "./ChatScreen";
+import { ChatScreen, SLIDE_MS } from "./ChatScreen";
 import { ConnectingScreen } from "./ConnectingScreen";
+import { conversationKey } from "./chat-drafts";
 import { type ClientBrowserLink, createClientBrowserLink } from "./client-browser-link";
 import { OFFSCREEN_TARGET_RETRY_MS } from "./client-browser-messages";
 import {
@@ -108,6 +109,7 @@ export function App() {
       return;
     }
     try {
+      await sendAnalyticsAnswer(saved);
       const user = await readAccount(saved.token);
       if (!user) {
         await clearSession();
@@ -258,6 +260,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
   const [presence, setPresence] = createSignal<ClientBrowserPresence>({ sharing: false, tabs: [] });
   const [canShare, setCanShare] = createSignal(false);
   const connectStep = createSlowStep();
+  let hiddenChatsTimer: number | undefined;
 
   const host = () => view.hosts.find((entry) => entry.hostId === view.hostId) ?? null;
   const agentHost = (): FirstAgentHost | undefined => {
@@ -536,6 +539,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
       window.removeEventListener("online", networkBack);
       window.removeEventListener("focus", panelFocused);
       attempt += 1;
+      window.clearTimeout(hiddenChatsTimer);
       reconnects.stop();
       browserLink?.dispose();
       workspace()?.dispose();
@@ -546,6 +550,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
   function push(kind: Exclude<PushedScreen["kind"], "agent-settings">) {
     setScreen({ kind });
     setPushed(true);
+    closeHiddenChatsSoon();
   }
   function openAgent(agentId: string, taskId: string | null = null) {
     workspace()?.openChat(agentId, taskId);
@@ -561,10 +566,23 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     if (current.threadsAvailable()) current.newThread(agentId);
     else current.openChat(agentId, null);
     push("chat");
-    void current.send(text).catch(() => undefined);
+    const key = current.state.chat && conversationKey(current.state.chat);
+    void current.send(text).catch(() => {
+      if (key) current.drafts.putBack(key, text);
+    });
   }
   function back() {
     setPushed(false);
+    closeHiddenChatsSoon();
+  }
+  function closeHiddenChatsSoon() {
+    window.clearTimeout(hiddenChatsTimer);
+    hiddenChatsTimer = window.setTimeout(() => {
+      const current = workspace();
+      const shown = pushed() ? screen().kind : null;
+      if (current?.state.chat && shown !== "chat" && shown !== "agent-settings") current.closeChat();
+      if (current?.state.channel && shown !== "channel") current.closeChannel();
+    }, SLIDE_MS);
   }
 
   return (
@@ -639,7 +657,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
                         <SettingsScreen
                           canShare={canShare()}
                           onBack={back}
-                          onAnalyticsChanged={(enabled) => void saveAnalyticsAnswer(props.session.token, enabled)}
+                          onAnalyticsChanged={() => void sendAnalyticsAnswer(props.session)}
                         />
                       </Match>
                       <Match when={shown.kind === "new-folder"}>

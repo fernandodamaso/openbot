@@ -47,6 +47,10 @@ export function SidebarPeopleSection(sectionProps: { sectionId: string }) {
             <For each={shownPeople()}>
               {(member) => {
                 const thread = () => directThreadByMember().get(member.id);
+                const unreadLabel = () => {
+                  const count = thread()?.unreadCount ?? 0;
+                  return count > 0 ? `. ${t("sidebar.people.unread", { count })}` : "";
+                };
                 const unreadBadge = createMemo(() => sidebarUnreadBadge(thread()?.unreadCount ?? 0));
                 return (
                   /* biome-ignore lint/a11y/noStaticElementInteractions: Native drag belongs to the wrapper around the accessible button. */
@@ -71,7 +75,7 @@ export function SidebarPeopleSection(sectionProps: { sectionId: string }) {
                           "agent-row person-row",
                           { "agent-row-active": props.activeDirectMemberId === member.id },
                         ]}
-                        aria-label={`${teamMemberName(member)}. ${thread()?.lastMessage.text ?? presence(member.online)}`}
+                        aria-label={`${teamMemberName(member)}. ${thread()?.lastMessage.text ?? presence(member.online)}${unreadLabel()}`}
                         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                         aria-pressed={props.activeDirectMemberId === member.id ? "true" : "false"}
                         data-cuelume-tap="navigate"
@@ -103,11 +107,6 @@ export function SidebarPeopleSection(sectionProps: { sectionId: string }) {
                           </span>
                           <span class="agent-row-preview">{thread()?.lastMessage.text ?? presence(member.online)}</span>
                         </span>
-                        <Show when={(thread()?.unreadCount ?? 0) > 0}>
-                          <span class="sr-only">
-                            {t("sidebar.people.unread", { count: thread()?.unreadCount ?? 0 })}
-                          </span>
-                        </Show>
                       </Button>
                     </SidebarNameTooltip>
                   </div>

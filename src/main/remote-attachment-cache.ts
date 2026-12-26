@@ -4,12 +4,10 @@ import type { RemoteWorkflowError } from "./remote-service-effects";
 
 const REMOTE_ATTACHMENT_CACHE_BYTES = 64 * 1024 * 1024;
 const REMOTE_ATTACHMENT_CACHE_ENTRY_BYTES = 16 * 1024 * 1024;
-const REMOTE_ATTACHMENT_CACHE_MEDIA_BYTES = REMOTE_ATTACHMENT_CACHE_BYTES;
 
 export function canAnswerRemoteRanges(attachment: RemoteAttachment): boolean {
   return (
-    playableMediaKind(attachment.mimeType) !== null &&
-    attachment.bytes.byteLength <= REMOTE_ATTACHMENT_CACHE_MEDIA_BYTES
+    playableMediaKind(attachment.mimeType) !== null && attachment.bytes.byteLength <= REMOTE_ATTACHMENT_CACHE_BYTES
   );
 }
 const REMOTE_ATTACHMENT_CACHE_TTL_MS = 10 * 60_000;

@@ -75,7 +75,7 @@ export function ContextUsageScreen() {
     );
   const compactSection =
     agent && canCompactHere && !viewOnly && canCompact(usage) ? (
-      <AgentCompactSection agent={agent} available taskId={taskId} compacting={usage.compacting} />
+      <AgentCompactSection agent={agent} taskId={taskId} compacting={usage.compacting} />
     ) : null;
   const newChatSection =
     agent && !taskId && canStartNewChat && !viewOnly ? (

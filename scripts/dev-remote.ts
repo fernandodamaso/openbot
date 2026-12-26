@@ -9,6 +9,7 @@ import { z } from "zod";
 import { developmentInstanceIdForWorktree, developmentUserDataName } from "../src/main/development-profile";
 import { readDevStackRecords } from "./dev-automation/stack-registry";
 import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
+import { shellQuote } from "./hosting/shell-quote";
 import { OPEN_T3_THREAD_CONDITION, T3_STATE_FILE } from "./t3-threads";
 
 const logger = createOpenBotLogger("dev-remote");
@@ -104,10 +105,6 @@ function parseRemoteInvocation(args: string[]): RemoteInvocation {
   }
   const root = args.find((argument) => argument.startsWith("--root="))?.slice("--root=".length) ?? DEFAULT_REMOTE_ROOT;
   return { host, selector: selector ?? null, root, prune, dryRun: args.includes("--dry-run") };
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
 function remotePath(value: string): string {
@@ -572,9 +569,7 @@ async function main(): Promise<void> {
   });
 }
 
-if (import.meta.main) {
-  main().catch((error: unknown) => {
-    logger.error(error instanceof Error ? error.message : String(error));
-    process.exit(1);
-  });
-}
+main().catch((error: unknown) => {
+  logger.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+});

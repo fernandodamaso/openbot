@@ -37,10 +37,6 @@ export interface WaveStyle {
   linger: number;
   rimFade: number;
   returnSpeed: number;
-  easeX1?: number;
-  easeY1?: number;
-  easeX2?: number;
-  easeY2?: number;
   pull: number;
   inhale: number;
   gatherGlow: number;
@@ -282,25 +278,7 @@ export function bezierEase(x1: number, y1: number, x2: number, y2: number): (x: 
   };
 }
 
-const defaultEase = bezierEase(0.22, 1, 0.36, 1);
-let cachedEasePoints = [0.22, 1, 0.36, 1];
-let cachedEase = defaultEase;
-
-const clampUnit = (value: number) => Math.min(Math.max(value, 0), 1);
-
-export function styleEase(style: WaveStyle): (x: number) => number {
-  const x1 = style.easeX1 ?? 0.22;
-  const y1 = style.easeY1 ?? 1;
-  const x2 = style.easeX2 ?? 0.36;
-  const y2 = style.easeY2 ?? 1;
-  if (x1 === 0.22 && y1 === 1 && x2 === 0.36 && y2 === 1) return defaultEase;
-  const [cachedX1, cachedY1, cachedX2, cachedY2] = cachedEasePoints;
-  if (x1 !== cachedX1 || y1 !== cachedY1 || x2 !== cachedX2 || y2 !== cachedY2) {
-    cachedEasePoints = [x1, y1, x2, y2];
-    cachedEase = bezierEase(clampUnit(x1), y1, clampUnit(x2), y2);
-  }
-  return cachedEase;
-}
+export const defaultEase = bezierEase(0.22, 1, 0.36, 1);
 
 export const easeInOut = bezierEase(0.42, 0, 0.58, 1);
 

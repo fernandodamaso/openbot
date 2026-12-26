@@ -88,7 +88,7 @@ export function parseVisibility(value: unknown): BrowserVisibilityInput {
   }
   return {
     visible: value.visible,
-    ...(value.bounds === undefined ? {} : { bounds: parseBounds(value.bounds) }),
+    ...(value.bounds === undefined ? {} : { bounds: parseBrowserBounds(value.bounds) }),
     ...(value.target === undefined ? {} : { target: parseBrowserViewTarget(value.target) }),
     ...(value.focus === true ? { focus: true } : {}),
     ...(value.offersUserControl === true ? { offersUserControl: true } : {}),
@@ -116,16 +116,12 @@ function isWholeNumberWithin(value: unknown, min: number, max: number): value is
   return isNumber(value) && Number.isInteger(value) && value >= min && value <= max;
 }
 
-export function parseBrowserBounds(value: unknown): BrowserBounds {
-  return parseBounds(value);
-}
-
 function parseBrowserViewTarget(value: unknown): "main" | "picture-in-picture" {
   if (value === "main" || value === "picture-in-picture") return value;
   throw new Error("Invalid browser view target.");
 }
 
-function parseBounds(value: unknown): BrowserBounds {
+export function parseBrowserBounds(value: unknown): BrowserBounds {
   if (!isObject(value)) throw new Error("Invalid browser bounds.");
   return {
     x: finiteBound(value.x, "x"),

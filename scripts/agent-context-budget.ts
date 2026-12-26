@@ -2,7 +2,7 @@ import "./agent-context-platform";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { type AgentModelOption, type AgentSummary, DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
-import { developerInstructions } from "../src/backend/agent/developer-instructions";
+import { developerInstructionParts } from "../src/backend/agent/developer-instructions";
 import { listModelsPayload } from "../src/backend/agent/model-tools";
 import { BUILTIN_TOOL_CATALOG, visibleDynamicTools } from "../src/backend/agent/tool-catalog";
 import { toolGuidance } from "../src/backend/agent/tool-guidance";
@@ -30,7 +30,7 @@ const agent: AgentSummary = {
 };
 
 function instructions(provider: "claude" | "codex"): string {
-  return developerInstructions({ ...agent, provider }, "/shared", [], "/automation", DEFAULT_AGENT_DEFAULTS, {
+  return developerInstructionParts({ ...agent, provider }, "/shared", [], "/automation", DEFAULT_AGENT_DEFAULTS, {
     platform: "linux",
     agentCursorDrawn: true,
     sideThread: false,
@@ -40,7 +40,7 @@ function instructions(provider: "claude" | "codex"): string {
     teammatesInTurns: true,
     sectionTeammates: null,
     homeSkills: [],
-  });
+  }).instructions;
 }
 
 function syntheticModels(): AgentModelOption[] {

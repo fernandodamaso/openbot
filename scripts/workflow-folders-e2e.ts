@@ -4,7 +4,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
-  type AgentAccessChange,
   decodeWorkflowFoldersSnapshot,
   WORKFLOW_FOLDER_LIMITS,
   type WorkflowFolderAction,
@@ -13,13 +12,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import {
-  TEAM_APP_VERSION_HEADER,
-  TEAM_PROTOCOL_V1_WEBSOCKET,
-  TEAM_PROTOCOL_VERSION_HEADER,
-} from "@openbot/contracts/team-protocol";
-import { AGENT_ACCESS_CODECS, AGENT_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-access-v1";
-import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
+import { TEAM_PROTOCOL_V1_WEBSOCKET } from "@openbot/contracts/team-protocol";
 import { TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import {
@@ -29,9 +22,7 @@ import {
 } from "@openbot/contracts/team-protocol/workflow-folders-v1";
 import { WORKFLOWS_CAPABILITY, WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -44,8 +35,11 @@ import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { WorkflowFoldersService } from "../src/main/workflow-folders-service";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser as agentBrowser, idleTeamBrowser as teamBrowser } from "./provider-fakes/host";
+import { createTeamApiCall, login, setAgentLevels, stopTeamApiHost } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-folders-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -53,46 +47,13 @@ const OWNER = { username: "owner-user", password: "owner-password-123" };
 const MEMBER = { username: "member-user", password: "member-password-123" };
 const STEP_DEADLINE_MS = 30_000;
 
-plugin({
-  name: "workflow-folders-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("workflow-folders-electron-boundary", HOST_VERSION);
 
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { AGENT_ACCESS_FILE, AgentAccessStore } = await import("../src/main/agent-access-store");
 const { TeamStore } = await import("../src/main/team-store");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "WebRTC: the clients use HTTP and the event socket, not a WebRTC data channel.",
@@ -101,89 +62,13 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(
-  name: string,
-  run: () => Promise<T>,
-  summarize: (value: T) => unknown = (value) => value,
-): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 function storedFile(path: string) {
   const file = JSON.parse(readFileSync(path, "utf8"));
   assert.ok(isDynamicRecord(file), `${path} is not an object.`);
   return file;
 }
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
 
 const root = await mkdtemp(join(tmpdir(), "openbot-workflow-folders-"));
 const userData = join(root, "user-data");
@@ -264,10 +149,7 @@ async function stopHost(): Promise<void> {
   if (!host) return;
   const stopping = host;
   host = null;
-  await Effect.runPromise(stopping.server.stop()).catch(() => undefined);
-  await Effect.runPromise(stopping.workflows.close()).catch(() => undefined);
-  await runCauseEffect(stopping.agents.stop()).catch(() => undefined);
-  stopping.database.close();
+  await stopTeamApiHost(stopping, () => Effect.runPromise(stopping.workflows.close()).catch(() => undefined));
 }
 
 function current(): Host {
@@ -275,33 +157,13 @@ function current(): Host {
   return host;
 }
 
-async function call(
-  path: string,
-  input: { token?: string; body?: unknown; protocol?: number } = {},
-): Promise<{ status: number; body: unknown }> {
-  const protocol = input.protocol ?? TEAM_PROTOCOL_V10;
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(protocol),
-    [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-    ...teamCapabilityHeaders(protocol, teamCapabilitiesForProtocol(protocol)),
-  };
-  if (input.body !== undefined) headers["Content-Type"] = "application/json";
-  if (input.token) headers.Authorization = `Bearer ${input.token}`;
-  const response = await fetch(`http://127.0.0.1:${current().port}${path}`, {
-    method: "POST",
-    headers,
-    body: input.body === undefined ? null : JSON.stringify(input.body),
-  });
-  const body = await response.text();
-  return { status: response.status, body: body ? JSON.parse(body) : null };
-}
+const call = createTeamApiCall({ port: () => current().port, version: HOST_VERSION, protocol: TEAM_PROTOCOL_V10 });
 
 async function wire(path: string, token: string, body: unknown): Promise<{ status: number; body: unknown }> {
   const codec = WORKFLOW_FOLDERS_CODECS.get(path);
   assert.ok(codec, `No workflow-folders-v1 codec for ${path}.`);
   codec.request(body);
-  const response = await call(path, { token, body });
+  const response = await call("POST", path, { token, body });
   return { status: response.status, body: codec.response(response.status, response.body) };
 }
 
@@ -318,26 +180,10 @@ async function act(token: string, action: WorkflowFolderAction): Promise<Workflo
 }
 
 async function refused(token: string, body: unknown, status: number, message: string) {
-  const response = await call(WORKFLOW_FOLDERS_ROUTES.actions, { token, body });
+  const response = await call("POST", WORKFLOW_FOLDERS_ROUTES.actions, { token, body });
   assert.equal(response.status, status, `The action returned ${response.status}: ${JSON.stringify(response.body)}`);
   assert.ok(JSON.stringify(response.body).includes(message), JSON.stringify(response.body));
   return { status: response.status, body: response.body };
-}
-
-async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call(TEAM_API_ROUTES.auth.login, { body: credentials });
-  assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  assert.ok(isDynamicRecord(response.body) && typeof response.body.sessionToken === "string", "No session token.");
-  return response.body.sessionToken;
-}
-
-async function setLevels(ownerToken: string, everyone: AgentAccessChange["everyone"]) {
-  const codec = AGENT_ACCESS_CODECS.get(AGENT_ACCESS_ROUTES.set);
-  assert.ok(codec);
-  const body: AgentAccessChange = { revision: 0, everyone, roles: [] };
-  codec.request(body);
-  const response = await call(AGENT_ACCESS_ROUTES.set, { token: ownerToken, body });
-  assert.equal(response.status, 200, `Saving the roles returned ${response.status}.`);
 }
 
 interface EventSocket {
@@ -411,7 +257,7 @@ async function hostWorkflow(title: string, agentId: string | null): Promise<stri
 
 try {
   host = await startHost();
-  const ownerToken = await login(OWNER);
+  const ownerToken = await login(call, OWNER);
 
   const setup = await step(
     "setup: an owner, a member, agents at manage, none and view, and four workflows",
@@ -427,9 +273,11 @@ try {
       const closed = await create("Closed");
       const viewer = await create("Viewer");
       const invite = await runCauseEffect(team.createInvite("member"));
-      const joined = await call(TEAM_API_ROUTES.join.server, { body: { inviteToken: invite.token, ...MEMBER } });
+      const joined = await call("POST", TEAM_API_ROUTES.join.server, {
+        body: { inviteToken: invite.token, ...MEMBER },
+      });
       assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
-      await setLevels(ownerToken, { [closed]: "none", [viewer]: "view" });
+      await setAgentLevels(call, ownerToken, { [closed]: "none", [viewer]: "view" });
       return {
         workflows: {
           open: await hostWorkflow("Open flow", open),
@@ -441,7 +289,7 @@ try {
     },
   );
   const ids = setup.workflows;
-  const memberToken = await login(MEMBER);
+  const memberToken = await login(call, MEMBER);
 
   await step("read: a new host has no folders at revision 0", async () => {
     const empty = await read(ownerToken);
@@ -600,7 +448,7 @@ try {
   });
 
   await step("prune: a deleted workflow leaves the placement on the next read", async () => {
-    const deleted = await call(WORKFLOWS_ROUTES.delete, { token: ownerToken, body: { workflowId: ids.plain } });
+    const deleted = await call("POST", WORKFLOWS_ROUTES.delete, { token: ownerToken, body: { workflowId: ids.plain } });
     assert.equal(deleted.status, 200, `The delete returned ${deleted.status}.`);
     const snapshot = await read(ownerToken);
     assert.equal(snapshot.placement[ids.plain], undefined);
@@ -630,7 +478,7 @@ try {
   });
 
   await step("old client: a client without the capability gets an update-required refusal", async () => {
-    const response = await call(WORKFLOW_FOLDERS_ROUTES.read, {
+    const response = await call("POST", WORKFLOW_FOLDERS_ROUTES.read, {
       token: ownerToken,
       body: {},
       protocol: TEAM_PROTOCOL_V9,
@@ -644,7 +492,7 @@ try {
   await step("persistence: the folders are the same after the store opens again", async () => {
     await stopHost();
     host = await startHost();
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const snapshot = await read(token);
     assert.deepEqual(snapshot, beforeRestart);
     const file = storedFile(foldersPath);
@@ -656,7 +504,7 @@ try {
     await stopHost();
     writeFileSync(foldersPath, "{ not json");
     host = await startHost();
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const snapshot = await read(token);
     assert.deepEqual(snapshot, { revision: 0, folders: [], placement: {} });
     const aside = readdirSync(userData).filter((name) => name.startsWith(`${WORKFLOW_FOLDERS_FILE}.corrupt-`));
@@ -669,7 +517,7 @@ try {
     await stopHost();
     writeFileSync(foldersPath, JSON.stringify({ revision: 3, folders: [{ id: "old", name: "Old" }], placement: {} }));
     host = await startHost();
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const snapshot = await read(token);
     assert.deepEqual(snapshot, { revision: 0, folders: [], placement: {} });
     return snapshot;
@@ -680,7 +528,7 @@ try {
     const newer = JSON.stringify({ version: 2, revision: 9, folders: [], placement: {}, future: true });
     writeFileSync(foldersPath, newer);
     host = await startHost();
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     assert.equal((await read(token)).revision, 0);
     const snapshot = await act(token, { type: "create", id: "folder-new", name: "After downgrade" });
     assert.equal(snapshot.revision, 1);

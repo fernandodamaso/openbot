@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { type AcpParams, type AcpPeer, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpParams, type AcpPeer, logEntry, mcpRequest, serveFakeAcpAgent } from "../acp-agent";
 
 if (process.argv.includes("--version")) {
   process.stdout.write(`${process.env.FAKE_VERSION ?? "1.0.0"}\n`);
@@ -11,37 +11,24 @@ type McpServers = NonNullable<AcpParams["mcpServers"]>;
 const RELEASE_POLL_MS = 50;
 const sessionServers = new Map<string, McpServers>();
 
-async function callMcp({ url, headers = [] }: McpServers[number], method: string, params: unknown): Promise<void> {
-  if (!url) return;
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      ...Object.fromEntries(headers.map(({ name, value }) => [name, value])),
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-  });
-  await response.text();
-}
-
 async function connectMcpServers(sessionId: string, servers: McpServers = []): Promise<void> {
   sessionServers.set(sessionId, servers);
   for (const server of servers) {
-    await callMcp(server, "initialize", {
+    if (!server.url) continue;
+    await mcpRequest(server, "initialize", {
       protocolVersion: "2025-06-18",
       capabilities: {},
       clientInfo: { name: "relay", version: "1.0.0" },
     });
-    await callMcp(server, "tools/list", {});
+    await mcpRequest(server, "tools/list", {});
   }
 }
 
 async function askTeammates(sessionId: string, requests: readonly (readonly [string, string])[]): Promise<void> {
   const server = sessionServers.get(sessionId)?.find(({ name }) => name === "openbot");
-  if (!server) return;
+  if (!server?.url) return;
   for (const [recipient, text] of requests)
-    await callMcp(server, "tools/call", {
+    await mcpRequest(server, "tools/call", {
       name: "send_message",
       arguments: { recipientAgentIds: [recipient], text, expectsReply: true },
     });
@@ -54,9 +41,9 @@ async function answerTwice(sessionId: string, text: string, finish: () => void):
   const server = sessionServers.get(sessionId)?.find(({ name }) => name === "openbot");
   const [, sender] = /TWICE (\S+)/u.exec(text) ?? [];
   const [, replyToMessageId] = /replyToMessageId "([^"]+)"/u.exec(text) ?? [];
-  if (!server) return;
+  if (!server?.url) return;
   const answer = (result: string) =>
-    callMcp(server, "tools/call", {
+    mcpRequest(server, "tools/call", {
       name: "send_message",
       arguments: { recipientAgentIds: [sender], text: result, replyToMessageId, expectsReply: false },
     });

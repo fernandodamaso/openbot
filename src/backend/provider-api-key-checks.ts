@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect";
 import { type Dispatcher, EnvHttpProxyAgent, errors, Pool, fetch as proxiedFetch } from "undici";
 
 const KEY_CHECK_TIMEOUT_MS = 15_000;
+const MAX_FAILURE_CAUSES = 4;
 const ANTHROPIC_API_URL = "https://api.anthropic.com";
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com";
 
@@ -83,6 +84,16 @@ function request(url: string, headers: Readonly<Record<string, string>>, variabl
       }),
     (dispatcher) => (dispatcher ? Effect.tryPromise(() => dispatcher.destroy()).pipe(Effect.ignore) : Effect.void),
   );
+}
+
+export function keyCheckFailureText(cause: unknown, key: string | null): string {
+  const reasons: string[] = [];
+  for (let current = cause; current instanceof Error && reasons.length < MAX_FAILURE_CAUSES; current = current.cause) {
+    const code = "code" in current && typeof current.code === "string" ? current.code : "";
+    reasons.push(code && !current.message.includes(code) ? `${code} ${current.message}`.trim() : current.message);
+  }
+  const text = reasons.join(": ");
+  return key ? text.replaceAll(key, "[key]") : text;
 }
 
 const checkKey = Effect.fn("Provider.checkApiKey")(function* (

@@ -4,25 +4,23 @@ import { bind, type PlayOptions, play, type SoundName, setEnabled, setTheme } fr
 const ACTION_SOUNDS_STORAGE_KEY = "openbot:action-sounds-enabled";
 const ACTION_SOUNDS_THEME_STORAGE_KEY = "openbot:action-sounds-theme";
 
-type PreferenceStorage = Pick<Storage, "getItem">;
-
 let unsavedPreference: boolean | undefined;
 let unsavedTheme: SoundTheme | undefined;
 let started = false;
 
-export function isActionSoundEnabled(storage?: PreferenceStorage): boolean {
+export function isActionSoundEnabled(): boolean {
   if (unsavedPreference !== undefined) return unsavedPreference;
   try {
-    return (storage ?? window.localStorage).getItem(ACTION_SOUNDS_STORAGE_KEY) === "true";
+    return window.localStorage.getItem(ACTION_SOUNDS_STORAGE_KEY) === "true";
   } catch {
     return false;
   }
 }
 
-export function readActionSoundTheme(storage?: PreferenceStorage): SoundTheme {
+export function readActionSoundTheme(): SoundTheme {
   if (unsavedTheme !== undefined) return unsavedTheme;
   try {
-    const saved = (storage ?? window.localStorage).getItem(ACTION_SOUNDS_THEME_STORAGE_KEY);
+    const saved = window.localStorage.getItem(ACTION_SOUNDS_THEME_STORAGE_KEY);
     return SOUND_THEMES.find((theme) => theme === saved) ?? "default";
   } catch {
     return "default";

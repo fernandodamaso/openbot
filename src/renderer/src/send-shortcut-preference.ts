@@ -20,11 +20,11 @@ export function createShortcutPreference<Value>(
   hot = import.meta.hot,
 ) {
   let pending: Value | undefined;
-  function read(storage?: Pick<Storage, "getItem" | "setItem">): Value {
+  function read(): Value {
     if (pending !== undefined) return pending;
     let stored: string | null = null;
     try {
-      stored = (storage ?? window.localStorage).getItem(key);
+      stored = window.localStorage.getItem(key);
     } catch {}
     return decode(stored);
   }

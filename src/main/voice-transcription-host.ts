@@ -114,6 +114,7 @@ interface SpeechDetectorAddon {
   voiceActivityDetectorAcceptWaveform(detector: unknown, samples: Float32Array): void;
   voiceActivityDetectorIsEmpty(detector: unknown): boolean;
   voiceActivityDetectorFlush(detector: unknown): void;
+  voiceActivityDetectorReset(detector: unknown): void;
 }
 
 interface LoadedAddon {
@@ -152,6 +153,7 @@ class HostFailure extends Error {
 let loading: { key: string; promise: Promise<LoadedRecognizer> } | null = null;
 let queue: Promise<void> = Promise.resolve();
 let loadedAddon: LoadedAddon | null = null;
+let loadedDetector: { model: string; detector: unknown } | null = null;
 
 function isAddon(value: unknown): value is SherpaOnnxAddon {
   return (
@@ -185,7 +187,9 @@ function isSpeechDetectorAddon(value: unknown): value is SpeechDetectorAddon {
     "voiceActivityDetectorIsEmpty" in value &&
     typeof value.voiceActivityDetectorIsEmpty === "function" &&
     "voiceActivityDetectorFlush" in value &&
-    typeof value.voiceActivityDetectorFlush === "function"
+    typeof value.voiceActivityDetectorFlush === "function" &&
+    "voiceActivityDetectorReset" in value &&
+    typeof value.voiceActivityDetectorReset === "function"
   );
 }
 
@@ -211,16 +215,22 @@ function hasSpeech(addonPath: string, speechDetector: string, samples: Float32Ar
   try {
     const addon = loadAddon(addonPath).speechDetector;
     if (!addon) return true;
-    const detector = addon.createVoiceActivityDetector(
-      {
-        sileroVad: { ...SPEECH_DETECTOR_CONFIG, model: speechDetector },
-        sampleRate: SAMPLE_RATE,
-        numThreads: 1,
-        provider: "cpu",
-        debug: 0,
-      },
-      SPEECH_BUFFER_SECONDS,
-    );
+    if (loadedDetector?.model !== speechDetector)
+      loadedDetector = {
+        model: speechDetector,
+        detector: addon.createVoiceActivityDetector(
+          {
+            sileroVad: { ...SPEECH_DETECTOR_CONFIG, model: speechDetector },
+            sampleRate: SAMPLE_RATE,
+            numThreads: 1,
+            provider: "cpu",
+            debug: 0,
+          },
+          SPEECH_BUFFER_SECONDS,
+        ),
+      };
+    const { detector } = loadedDetector;
+    addon.voiceActivityDetectorReset(detector);
     for (let start = 0; start < samples.length; start += SPEECH_WINDOW_SAMPLES) {
       addon.voiceActivityDetectorAcceptWaveform(detector, samples.slice(start, start + SPEECH_WINDOW_SAMPLES));
       if (!addon.voiceActivityDetectorIsEmpty(detector)) return true;
@@ -228,6 +238,7 @@ function hasSpeech(addonPath: string, speechDetector: string, samples: Float32Ar
     addon.voiceActivityDetectorFlush(detector);
     return !addon.voiceActivityDetectorIsEmpty(detector);
   } catch {
+    loadedDetector = null;
     return true;
   }
 }
@@ -555,7 +566,7 @@ function splitIntoParts(
 }
 
 const NO_SPACE_SCRIPT =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\u3000-\u303f\uff01-\uff60]/u;
 
 function joinText(left: string, right: string): string {
   if (!left || !right) return left || right;

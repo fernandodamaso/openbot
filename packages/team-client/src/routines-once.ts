@@ -100,6 +100,7 @@ export function listOnceEventRoutines(send: RoutinesOncePost, owner: EventRoutin
 export async function saveOnceEventRoutine(
   send: RoutinesOncePost,
   input: SaveEventRoutineInput,
+  movesTimezone: boolean,
 ): Promise<SaveEventRoutineResult | null> {
   const { id, owner, trigger, timezone, runIn, ...fields } = input;
   if (trigger.kind !== "schedule") return null;
@@ -123,6 +124,7 @@ export async function saveOnceEventRoutine(
     owner,
     id,
     ...fields,
+    ...(movesTimezone ? { timezone } : {}),
     schedule: trigger.schedule,
     ...place,
   });

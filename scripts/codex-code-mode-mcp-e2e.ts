@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { createServer, type Server as HttpServer } from "node:http";
+import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import {
   COMPUTER_USE_MCP_SERVER_ID,
@@ -33,8 +32,10 @@ import {
 import { decodeRecordResponse, getRecord, getString } from "../src/backend/protocol";
 import { GitHubMcpProxy } from "../src/main/github-mcp-proxy";
 import { GITHUB_PAGE_TOOL } from "../src/main/github-mcp-results";
+import { asTransport, mcpServerConfig } from "./mcp-e2e-support";
 import { CODE_MODE_MODEL, MODEL_CATALOG, SEARCH_MODEL } from "./provider-fakes/codex-code-mode-model";
-import { modelStreamServer } from "./provider-fakes/host";
+import { deadline, listenLocally, modelMessage, modelStreamServer } from "./provider-fakes/host";
+import { fakeModelConfig, initializeCodex } from "./provider-fakes/real-codex";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-code-mode-mcp-e2e");
 const NL = String.fromCharCode(10);
@@ -86,7 +87,7 @@ function modelResponse(
   results: NonNullable<ModelRequest["input"]>,
   readIssues: boolean,
 ): ModelItem {
-  const done = { type: "message", role: "assistant", id: "m", content: [{ type: "output_text", text: "done" }] };
+  const done = modelMessage("done");
   const cursor = readIssues ? /[a-f0-9-]{36}\.\d+/u.exec(JSON.stringify(results.at(-1) ?? {}))?.[0] : undefined;
   if (results.length > 0 && (!cursor || results.length >= 5)) return done;
   if (!readIssues && tools.some((tool) => tool.tools?.some((t) => t.name === GITHUB_READ))) return done;
@@ -129,10 +130,9 @@ async function startFakeModel() {
       hasImage: output.includes('"input_image"'),
       hasLastPage: output.includes(GITHUB_END),
     });
-    const item = modelResponse(tools, results, body.includes("read the issues"));
-    return item;
+    return modelResponse(tools, results, body.includes("read the issues"));
   });
-  return { offers, ...(await listen(server)) };
+  return { offers, ...(await listenLocally(server)) };
 }
 
 async function startHttpMcp() {
@@ -182,53 +182,11 @@ async function startHttpMcp() {
     await mcp.connect(asTransport(transport));
     await transport.handleRequest(request, response);
   });
-  return { calls, ...(await listen(server)) };
+  return { calls, ...(await listenLocally(server)) };
 }
 
-async function listen(server: HttpServer) {
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const address = server.address();
-  assert(address && typeof address === "object");
-  return {
-    port: address.port,
-    close: () =>
-      new Promise<void>((done) => {
-        server.closeAllConnections();
-        server.close(() => done());
-      }),
-  };
-}
-
-function asTransport(inner: StreamableHTTPServerTransport): Transport {
-  const transport: Transport = {
-    start: () => {
-      inner.onclose = () => transport.onclose?.();
-      inner.onerror = (error) => transport.onerror?.(error);
-      inner.onmessage = (message, extra) => transport.onmessage?.(message, extra);
-      return inner.start();
-    },
-    send: (message, options) => inner.send(message, options),
-    close: () => inner.close(),
-  };
-  return transport;
-}
-
-function row(name: string, fields: Partial<McpServerConfig> = {}): McpServerConfig {
-  return {
-    id: `row-${name}`,
-    name,
-    transport: "http",
-    enabled: true,
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url: httpUrl,
-    headers: [],
-    ...fields,
-  };
-}
+const row = (name: string, fields: Partial<McpServerConfig> = {}) =>
+  mcpServerConfig({ id: `row-${name}`, name, url: httpUrl, ...fields });
 
 function computerUse(url = httpUrl): McpServerConfig {
   return row(COMPUTER_USE_MCP_SERVER_NAME, { id: COMPUTER_USE_MCP_SERVER_ID, url });
@@ -264,21 +222,11 @@ async function open(home: string) {
   });
   client.start();
   try {
-    await runCauseEffect(
-      client.request(
-        "initialize",
-        {
-          clientInfo: { name: "openbot_e2e", title: "OpenBot E2E", version: "0.0.0" },
-          capabilities: { experimentalApi: true },
-        },
-        decodeRecordResponse,
-      ),
-    );
+    await initializeCodex(client, { experimentalApi: true });
   } catch (error) {
     await runCauseEffect(client.stop());
     throw error;
   }
-  client.notify("initialized");
   const turn = async (threadId: string, text = "list calendars") => {
     const done = new Promise<void>((resolveTurn) => {
       turnDone = resolveTurn;
@@ -286,7 +234,7 @@ async function open(home: string) {
     await runCauseEffect(
       client.request("turn/start", { threadId, input: [{ type: "text", text }] }, decodeRecordResponse),
     );
-    await Promise.race([done, deadline(`the turn in ${home}`)]);
+    await Promise.race([done, deadline(`the turn in ${home}`, DEADLINE_MS)]);
   };
   return { client, turn };
 }
@@ -296,18 +244,7 @@ async function run(test: Case): Promise<Outcome> {
   await mkdir(home, { recursive: true });
   await writeFile(
     join(home, "config.toml"),
-    [
-      `model = "${test.model ?? MODEL}"`,
-      `model_catalog_json = ${JSON.stringify(catalog)}`,
-      'model_provider = "fake"',
-      "[model_providers.fake]",
-      'name = "fake"',
-      `base_url = "http://127.0.0.1:${model.port}/v1"`,
-      'env_key = "FAKE_KEY"',
-      'wire_api = "responses"',
-      "",
-      test.user ?? "",
-    ].join(NL),
+    fakeModelConfig(model.port, { model: test.model ?? MODEL, catalog, user: test.user }),
   );
   let session = await open(home);
   try {
@@ -380,12 +317,6 @@ async function run(test: Case): Promise<Outcome> {
   } finally {
     await runCauseEffect(session.client.stop());
   }
-}
-
-function deadline(what: string): Promise<never> {
-  return new Promise((_, reject) => {
-    setTimeout(() => reject(new Error(`No answer for ${what} in ${DEADLINE_MS} ms.`)), DEADLINE_MS).unref();
-  });
 }
 
 const steps: Array<{ step: string; outcome: Outcome }> = [];

@@ -61,7 +61,7 @@ export class MemoryHold {
     this.#scope = Scope.makeUnsafe();
   }).bind(this);
 
-  mayDrain(_agentId: string): boolean {
+  mayDrain(): boolean {
     return (this.#memory?.level() ?? "ok") === "ok";
   }
 

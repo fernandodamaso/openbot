@@ -1,22 +1,17 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { Cause, Effect, Exit, Option, Schema } from "effect";
 import { ContaboClient } from "../src/server/contabo-client";
 import { CONTABO_SELF_PREPARE_STALE_MS, refillContaboPool } from "../src/server/contabo-pool-refill";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "hosted-pool-refill-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const MINUTE = 60_000;
 const OPERATOR_KEYS = ["ssh-ed25519 AAAAoperatorOne one", "ssh-ed25519 AAAAoperatorTwo two"];
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 const ContaboBody = Schema.Struct({
   productId: Schema.optional(Schema.String),
@@ -159,9 +154,7 @@ function decodeUserData(userData: string) {
 }
 
 async function run() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+  const database = migratedDatabase();
   database
     .prepare(
       "INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES ('owner', 'email:o@example.test', 'o@example.test', 1, 1)",
@@ -464,8 +457,4 @@ async function run() {
 }
 
 await run();
-await mkdir(OUT, { recursive: true });
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks }, null, 2)}\n`);
-for (const item of checks) console.log(`${item.passed ? "ok  " : "FAIL"} ${item.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
-if (checks.some((item) => !item.passed)) process.exitCode = 1;
+if (!(await reportChecks(OUT, checks))) process.exitCode = 1;

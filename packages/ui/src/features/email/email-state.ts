@@ -215,10 +215,6 @@ export function createEmailView(
     (overview()?.folders ?? [])
       .filter((entry) => entry.role === "inbox" && inScope(entry.accountId))
       .reduce((sum, entry) => sum + entry.unread, 0);
-  const starredCount = () =>
-    (overview()?.folders ?? [])
-      .filter((entry) => entry.role === "flagged" && inScope(entry.accountId))
-      .reduce((sum, entry) => sum + entry.total, 0);
   const viewedFolder = () => {
     const place = data.place;
     if (place.kind !== "folder" || data.query !== "") return undefined;
@@ -384,7 +380,6 @@ export function createEmailView(
     });
   const toggleCollapsed = (accountId: string, path: string) => toggleCollapsedId(folderTarget(accountId, path));
   const isCollapsed = (accountId: string, path: string) => state.collapsed.includes(folderTarget(accountId, path));
-  const toggleSection = (id: string) => toggleCollapsedId(id);
   const isSectionCollapsed = (id: string) => state.collapsed.includes(id);
 
   const startNewFolder = (accountId: string, parentPath: string | null, key?: string, sender?: boolean) =>
@@ -520,9 +515,10 @@ export function createEmailView(
     if (!item) return false;
     if (target === INBOX_TARGET) return !isInbox(item);
     if (target.startsWith("tag:")) return !item.tagIds.includes(target.slice(4));
-    return (
-      target !== folderTarget(item.accountId, item.folderPath) && target.startsWith(`folder:${item.accountId}\u001f`)
-    );
+    const prefix = folderTarget(item.accountId, "");
+    if (!target.startsWith(prefix)) return false;
+    const path = target.slice(prefix.length);
+    return path !== item.folderPath && folder(item.accountId, path)?.selectable === true;
   };
   const startDrag = (key: string) =>
     setState((draft) => {
@@ -623,10 +619,8 @@ export function createEmailView(
     state,
     accounts,
     tags,
-    tagById,
     tagsOf,
     account,
-    scope,
     scopeAccount,
     scopeAccounts,
     allInboxes,
@@ -644,7 +638,6 @@ export function createEmailView(
     ruleOf: (accountId: string, address: string) => ruleOf(overview(), accountId, address),
     rulesIn,
     inboxUnread,
-    starredCount,
     draftCount,
     isDraft,
     viewedFolder,
@@ -672,7 +665,7 @@ export function createEmailView(
     clearReply,
     toggleCollapsed,
     isCollapsed,
-    toggleSection,
+    toggleSection: toggleCollapsedId,
     isSectionCollapsed,
     canReorder,
     canMoveBy,

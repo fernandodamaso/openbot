@@ -1,8 +1,6 @@
 import { screenShortcut } from "../../global-shortcut-preference";
 import { screenAskPort } from "./screen-ask-port";
 
-export const screenAskAvailable = screenShortcut.available;
-
 export function openScreenAsk(serverId: string, agentId: string): void {
   void screenAskPort()
     .screenAsk.open({ serverId, agentId })

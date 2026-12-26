@@ -252,21 +252,6 @@
   font-size: var(--openbot-text-sm);
 }
 
-.agent-routine-active-toggle > span {
-  display: grid;
-  gap: 2px;
-}
-
-.agent-routine-active-toggle strong {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-}
-
-.agent-routine-active-toggle small {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-}
-
 .agent-routine-action-buttons {
   flex-wrap: wrap;
   gap: 7px;

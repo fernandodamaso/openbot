@@ -38,7 +38,6 @@
       "!!Shared",
       "!!.worktrees",
       "!!.agents",
-      "!src/renderer/src/vendor",
       "!packages/whatsapp/vendor",
       "!marketplace/production-catalog/bundles"
     ]
@@ -99,12 +98,7 @@
       }
     },
     {
-      "includes": [
-        "packages/contracts/src/**/*.ts",
-        "packages/team-client/src/**/*.ts",
-        "!packages/contracts/src/**/*.test.ts",
-        "!packages/team-client/src/**/*.test.ts"
-      ],
+      "includes": ["packages/contracts/src/**/*.ts", "packages/team-client/src/**/*.ts"],
       "linter": {
         "rules": {
           "correctness": {

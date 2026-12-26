@@ -16,7 +16,7 @@ import { AgentTaskMark, type AgentTaskWait, agentTaskStatus } from "@openbot/ui/
 import { ComposerAddMenu } from "@openbot/ui/features/conversation/ComposerAddMenu";
 import {
   ComposerAttachmentRow,
-  type ComposerPendingImage,
+  type ComposerPendingFile,
 } from "@openbot/ui/features/conversation/ComposerAttachmentRow";
 import {
   ComposerEditor,
@@ -69,7 +69,7 @@ interface TasksPageProps {
   onDraftChange: (text: string) => void;
   files?: readonly DraftAttachment[] | undefined;
   rowFiles?: readonly DraftAttachment[] | undefined;
-  pendingImages?: readonly ComposerPendingImage[] | undefined;
+  pendingImages?: readonly ComposerPendingFile[] | undefined;
   onRemoveFile?: ((attachment: DraftAttachment) => void) | undefined;
   onPasteFiles?:
     | ((files: File[], selection: ComposerSelection, text?: string) => Promise<ComposerPasteResult | undefined>)
@@ -316,8 +316,6 @@ const SECTION_TITLE = {
   needsYou: "conversation.tasks.section.needsYou",
   working: "conversation.tasks.section.working",
   waiting: "conversation.tasks.section.waiting",
-  unread: "conversation.tasks.section.unread",
-  read: "conversation.tasks.section.read",
   closed: "conversation.threads.archived",
 } as const satisfies Record<TasksSectionId, AppTextKey>;
 
@@ -326,7 +324,7 @@ function TasksList(props: TasksPageProps) {
   const ids = createUniqueId();
   const [view, setView] = createStore({ showAllClosed: false });
   const waitOf = (task: AgentTask) => props.waitOf?.(task);
-  const sections = () => taskSections(props.tasks, view.showAllClosed, undefined, (task) => waitOf(task) !== undefined);
+  const sections = () => taskSections(props.tasks, view.showAllClosed, (task) => waitOf(task) !== undefined);
   return (
     <For each={sections()} keyed={(section) => section.id}>
       {(section) => (

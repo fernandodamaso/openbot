@@ -65,14 +65,6 @@ function FormAnswerRows(props: { rows: AnswerRow[] }) {
   );
 }
 
-function FormIcon(props: { secret: boolean }) {
-  return (
-    <Show when={props.secret} fallback={<ListChecks />}>
-      <KeyRound />
-    </Show>
-  );
-}
-
 type FormProps = UiBlockProps<UiFormSpec>;
 
 function createFormDraft(props: FormProps) {
@@ -272,7 +264,11 @@ export function UiFormBlock(props: FormProps) {
   return (
     <UiBlockCard
       {...card}
-      icon={<FormIcon secret={asksSecret()} />}
+      icon={
+        <Show when={asksSecret()} fallback={<ListChecks />}>
+          <KeyRound />
+        </Show>
+      }
       class={cx("ui-block-form", props.class)}
       error={cardError()}
       outcome={outcome()}

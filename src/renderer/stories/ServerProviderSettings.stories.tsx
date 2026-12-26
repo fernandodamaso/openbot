@@ -27,14 +27,12 @@ import { ServerSettingsModal } from "../src/features/servers/ServerSettingsModal
 import type { HostProviderSettings } from "../src/features/settings/ProviderSettingsSection";
 import { LayoutProvider } from "../src/layout";
 import { PlatformProvider } from "../src/platform";
-import { STORY_HOST_STATUS, STORY_INVITES, STORY_PRESENCE, STORY_SERVERS } from "../src/preview/fixtures";
 import { createStoryDetection, STORY_DETECTED_PROVIDERS } from "./detected-providers-fixture";
-import { createMockOpenBot } from "./mock-openbot";
+import { STORY_CUSTOM_PROVIDERS } from "./fixtures";
 import { createFakeConnection } from "./provider-connection-fixture";
+import { STORY_LOCAL_SERVER, STORY_REMOTE_SERVER, serverSettingsArgs } from "./server-settings-story";
 import { SettingsPageStory } from "./settings-page-story";
-
-const localServer = localStoryServer();
-const teamServer = STORY_SERVERS.find((candidate) => candidate.kind === "remote") ?? localServer;
+import { useMockOpenBot } from "./use-mock-openbot";
 
 const providerAgentStatus: AgentStatus = {
   phase: "blocked",
@@ -81,13 +79,6 @@ const firstDownloadAgentStatus: AgentStatus = {
   providers: (providerUpdateAgentStatus.providers ?? []).map((provider) =>
     provider.id === "codex" ? { ...provider, state: "not-installed", version: null } : provider,
   ),
-};
-const openCodeInstalledAgentStatus: AgentStatus = {
-  ...providerUpdateAgentStatus,
-  providers: [
-    ...(providerUpdateAgentStatus.providers ?? []),
-    { id: "opencode", state: "sign-in-required", version: "1.18.27", message: null },
-  ],
 };
 const devinAgentStatus: AgentStatus = {
   ...providerUpdateAgentStatus,
@@ -223,25 +214,8 @@ function hostCodexKeys(codex: "missing" | "saved"): ProviderKeyApi {
     getProviderApiKeyState: async (provider) => ({ provider, status: provider === "codex" ? codex : "missing" }),
     setProviderApiKey: fn(async () => undefined),
     clearProviderApiKey: fn(async () => undefined),
-    openExternal: fn(async () => undefined),
   };
 }
-const STORY_CUSTOM_PROVIDERS: readonly CustomProviderSummary[] = [
-  {
-    id: "studio-local",
-    name: "Studio Local",
-    baseUrl: "http://127.0.0.1:11434/v1",
-    hasApiKey: false,
-    models: [{ id: "qwen3-coder:30b", name: "Qwen3 Coder 30B" }],
-  },
-  {
-    id: "house-router",
-    name: "House Router",
-    baseUrl: "https://models.example.com/v1",
-    hasApiKey: true,
-    models: [{ id: "gpt-oss-120b", name: "GPT OSS 120B" }],
-  },
-];
 const STORY_HOST_CUSTOM_PROVIDERS: readonly CustomProviderSummary[] = [
   {
     id: "aperture",
@@ -323,8 +297,7 @@ function ServerProvidersStory(props: {
             },
           ],
         };
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot({
+  const mock = useMockOpenBot({
     ...(props.providerUpdate
       ? {
           providerRuntimeSnapshot: {
@@ -344,18 +317,14 @@ function ServerProvidersStory(props: {
     ...(props.devinModels ? { models: DEVIN_MODELS } : {}),
   });
   const runtimes = createProviderRuntimeStore(() => (props.providerUpdate ? mock.api.providerRuntimes : undefined));
-  window.openbot = mock.api;
-  onCleanup(() => {
-    mock.dispose();
-    toast.dismiss();
-    window.openbot = previousApi;
-  });
+  onCleanup(() => toast.dismiss());
   const [preference, setPreference] = createSignal<AppSetupState>({
     completed: true,
     preferredProvider: "codex",
     preferredModel: null,
   });
   const [open, setOpen] = createSignal(true);
+  const settings = serverSettingsArgs();
   const codeConnection = createFakeConnection({ browser: fn(), finishAfterMs: 0 });
   const browserConnection = createFakeConnection({ browser: fn(), alternative: [] });
   const [customProviders, setCustomProviders] = createSignal<CustomProviderSummary[]>(
@@ -371,7 +340,6 @@ function ServerProvidersStory(props: {
   const detection = props.detection
     ? createStoryDetection(props.detection, {
         hidden: props.hiddenDetected,
-        rescan: true,
         onSaved: (saved) => {
           if (saved.kind !== "models") return;
           const { id, name, baseUrl, apiKey, models } = saved.value;
@@ -411,8 +379,8 @@ function ServerProvidersStory(props: {
 
   const switchToManageProviders = props.inactive ? fn() : undefined;
   function storyServer(): ServerSummary {
-    if (props.hostCodexKey || props.hostCustomProviders) return { ...teamServer, active: true };
-    return props.inactive ? { ...localServer, active: false } : localServer;
+    if (props.hostCodexKey || props.hostCustomProviders) return { ...STORY_REMOTE_SERVER, active: true };
+    return props.inactive ? { ...STORY_LOCAL_SERVER, active: false } : STORY_LOCAL_SERVER;
   }
 
   function providerOptions(): HostProviderSettings | undefined {
@@ -445,11 +413,9 @@ function ServerProvidersStory(props: {
             ? codeSignInAgentStatus
             : props.providerFirstDownload
               ? firstDownloadAgentStatus
-              : props.providerUpdate
+              : props.providerUpdate || props.openCodeInstalled
                 ? providerUpdateAgentStatus
-                : props.openCodeInstalled
-                  ? openCodeInstalledAgentStatus
-                  : providerAgentStatus;
+                : providerAgentStatus;
       },
       connection:
         props.codeSignIn || props.accountCode || hermes !== undefined
@@ -542,24 +508,13 @@ function ServerProvidersStory(props: {
         <SettingsPageStory title="Server settings" onEscape={() => setOpen(false)}>
           {(page) => (
             <ServerSettingsModal
+              {...settings}
               page={page()}
               open={open()}
-              platform="darwin"
               server={storyServer()}
-              hostStatus={STORY_HOST_STATUS}
-              members={STORY_PRESENCE.members}
-              invites={STORY_INVITES}
-              onRetry={fn(async () => undefined)}
-              onSaveIdentity={fn(async () => undefined)}
-              onSetPublished={fn(async () => undefined)}
               onCreateInvite={fn(async () => {
                 throw new Error("Not used in this story.");
               })}
-              onUpdateMember={fn(async () => undefined)}
-              onRemoveMember={fn(async () => undefined)}
-              onRevokeInvite={fn(async () => undefined)}
-              onOpenScreenRecordingSettings={fn(async () => undefined)}
-              onRecheckScreenRecording={fn(async () => undefined)}
               initialSection="providers"
               hostPromptCacheTtl={{}}
               claudeUserSetup={{}}
@@ -709,7 +664,7 @@ export const HostCustomProviderRemoveOnly: Story = {
 
 export const ProviderDownloads: Story = {
   render: () => <ServerProvidersStory providerDownloads />,
-  parameters: { viewport: { defaultViewport: "serverPhone" } },
+  globals: { viewport: "serverPhone" },
 };
 
 export const ProviderUpdateAvailable: Story = {
@@ -771,9 +726,3 @@ export const DevinModels: Story = {
 export const NotSelectedServer: Story = {
   render: () => <ServerProvidersStory inactive />,
 };
-
-function localStoryServer(): ServerSummary {
-  const server = STORY_SERVERS.find((candidate) => candidate.kind === "local");
-  if (!server) throw new Error("Story server fixtures need a local server.");
-  return server;
-}

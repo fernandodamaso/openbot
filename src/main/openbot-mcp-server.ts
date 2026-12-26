@@ -22,7 +22,7 @@ import { mcpCall, mcpSync } from "../backend/mcp-effects";
 import { readBodyWithin } from "./http-body";
 import { listenLoopbackExact } from "./listen-loopback";
 import { digest, McpAccess } from "./openbot-mcp-access";
-import { type McpLinkResponse, type OpenBotMcpOptions, OpenBotMcpTools } from "./openbot-mcp-tools";
+import { type McpLinkResponse, type OpenBotMcpOptions, openBotMcpToolServer } from "./openbot-mcp-tools";
 import type { McpIngressAnswer, McpIngressDelivery } from "./signal-ingress";
 
 const logger = createOpenBotLogger("openbot-mcp");
@@ -106,7 +106,6 @@ const answerJson = Effect.fn("OpenBotMcpServer.answerJson")(function* (
 export class OpenBotMcpServer {
   readonly #root: string;
   readonly #access: McpAccess;
-  readonly #tools: OpenBotMcpTools;
   readonly #scope = Scope.makeUnsafe();
   #server: Server | null = null;
   #port = 0;
@@ -118,7 +117,6 @@ export class OpenBotMcpServer {
     this.#root = root;
     this.#options = options;
     this.#access = new McpAccess(root, options);
-    this.#tools = new OpenBotMcpTools(this.#access);
   }
 
   linkAllowed(peerHostId: string): Effect.Effect<boolean> {
@@ -141,7 +139,11 @@ export class OpenBotMcpServer {
         .linkGrant(peerHostId)
         .pipe(Effect.map((latest) => !this.#stopped && latest !== null && isDeepStrictEqual(latest.grant, grant)));
     const label = (yield* this.#access.linkName(grant.name)) ?? grant.name;
-    const response = yield* answerJson(this.#tools.server(grant, senderId, active, label), body, message);
+    const response = yield* answerJson(
+      openBotMcpToolServer(this.#access, grant, senderId, active, label),
+      body,
+      message,
+    );
     return response.body.length > MCP_LINK_RESPONSE_LIMIT ? { status: 502, body: "" } : response;
   }).bind(this);
 
@@ -159,7 +161,11 @@ export class OpenBotMcpServer {
     const message = yield* jsonMessage(delivery.body);
     if (!message) return { status: 400, body: "" };
     const active = () => readGrant.pipe(Effect.map((latest) => !this.#stopped && isDeepStrictEqual(latest, grant)));
-    const response = yield* answerJson(this.#tools.server(grant, senderId, active), delivery.body, message);
+    const response = yield* answerJson(
+      openBotMcpToolServer(this.#access, grant, senderId, active),
+      delivery.body,
+      message,
+    );
     if (Buffer.byteLength(response.body) > MCP_RELAY_RESPONSE_BYTES_LIMIT) return { status: 502, body: "" };
     const status = MCP_RELAY_HOST_STATUSES.find((value) => value === response.status) ?? 502;
     return { status, body: response.body };
@@ -306,7 +312,7 @@ export class OpenBotMcpServer {
     const message = yield* mcpSync(() => JSON.parse(body.toString("utf8"))).pipe(Effect.orElseSucceed(() => null));
     if (!message || typeof message !== "object" || Array.isArray(message)) return reject(response, 400);
     const active = () => readGrant.pipe(Effect.map((latest) => !this.#stopped && isDeepStrictEqual(latest, grant)));
-    const mcp = this.#tools.server(grant, senderId, active);
+    const mcp = openBotMcpToolServer(this.#access, grant, senderId, active);
     const progress =
       message.method === "tools/call" &&
       message.params?.name === "wait_for_task" &&

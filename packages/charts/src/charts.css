@@ -91,7 +91,6 @@
   color: var(--chart-label);
   font-size: var(--openbot-text-xs);
   line-height: var(--openbot-leading-xs);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transition:
     opacity var(--openbot-duration-normal) var(--openbot-ease-out),
@@ -301,7 +300,6 @@
   fill: var(--chart-surface, var(--openbot-bg-canvas));
   font-weight: var(--openbot-weight-semibold);
   font-size: 9px;
-  font-variant-numeric: tabular-nums;
   text-anchor: middle;
   dominant-baseline: central;
   pointer-events: none;
@@ -398,7 +396,6 @@
   font-weight: var(--openbot-weight-medium);
   font-size: var(--openbot-text-xs);
   line-height: var(--openbot-leading-xs);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -514,7 +511,6 @@
   padding-inline-start: var(--openbot-space-3);
   color: var(--chart-foreground);
   font-weight: var(--openbot-weight-semibold);
-  font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
 }
@@ -598,7 +594,6 @@
   font-weight: var(--openbot-weight-medium);
   font-size: var(--openbot-text-xs);
   line-height: var(--openbot-leading-xs);
-  font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition:
     opacity var(--openbot-duration-normal) var(--openbot-ease-out),

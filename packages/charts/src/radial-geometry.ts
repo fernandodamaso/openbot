@@ -58,21 +58,11 @@ export function angleFraction(angle: number, start: number, end: number): number
   return offset <= length ? offset / length : null;
 }
 
-export function isFullTurn(start: number, end: number): boolean {
-  return Math.abs(end - start) >= TAU - FULL_TURN_EPSILON;
-}
-
-export function circlePath(radius: number, start: number, end: number): string {
+export function circlePath(radius: number): string {
   if (radius <= 0) return "";
-  const from = polar(start, radius);
-  if (isFullTurn(start, end)) {
-    const half = polar(start + Math.PI, radius);
-    return `M${from.x},${from.y}A${radius},${radius} 0 1 1 ${half.x},${half.y}A${radius},${radius} 0 1 1 ${from.x},${from.y}`;
-  }
-  const to = polar(end, radius);
-  const large = Math.abs(end - start) > Math.PI ? 1 : 0;
-  const sweep = end > start ? 1 : 0;
-  return `M${from.x},${from.y}A${radius},${radius} 0 ${large} ${sweep} ${to.x},${to.y}`;
+  const from = polar(0, radius);
+  const half = polar(Math.PI, radius);
+  return `M${from.x},${from.y}A${radius},${radius} 0 1 1 ${half.x},${half.y}A${radius},${radius} 0 1 1 ${from.x},${from.y}`;
 }
 
 export function outwardTransform(x: number, y: number, direction: Point): string {

@@ -95,7 +95,12 @@ export function createMockProviderRuntimes(options: MockProviderRuntimeOptions, 
       const current = runtimeSnapshot.providers[provider];
       if (current.phase !== "downloading") return clone(runtimeSnapshot);
       runtimeTransfers.delete(provider);
-      setRuntimeStatus(provider, { ...current, phase: "not-downloaded", progress: null, message: null });
+      setRuntimeStatus(provider, {
+        ...current,
+        phase: current.version ? "ready" : "not-downloaded",
+        progress: current.version ? 100 : null,
+        message: null,
+      });
       return clone(runtimeSnapshot);
     },
     measureDownload: async (provider) =>

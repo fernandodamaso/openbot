@@ -12,7 +12,7 @@ export const messages = {
     "歷史記錄引數不正確：{detail} 請更正引數後重試。openbot.tool_describe 可提供架構。",
   "error.agent.toolRequestInvalid": "工具發現的引數無效。請使用宣告的結構和原始的限定工具名稱。",
   "error.agent.mcpTaskToolsOff":
-    "工具未執行。在其他伺服器或應用傳送的任務中，OpenBot 工具已關閉。只有傳送方的存取權限允許時，委派才會執行。不要在該任務中嘗試其他 OpenBot 工具。以文字給出你的回答。如果傳送該任務的伺服器有接受檔案的工具，你可以用它傳送檔案。",
+    "工具未執行。在其他伺服器或應用傳送的任務中，OpenBot 工具已關閉。只有傳送方的存取權限允許時，委派才會執行。不要在該任務中嘗試其他 OpenBot 工具。以文字給出你的回答。",
   "error.agent.toolCallArgumentsNotObject":
     "工具未執行。在 tool_call 中，arguments 必須是 JSON 物件，而不是文字。請將 arguments 作為物件，再次傳送呼叫。",
   "error.agent.toolCallDiscoveryTool":
@@ -197,6 +197,17 @@ export const messages = {
     "現在沒有備用模型可以接手：在 Windows 和 Linux 上，此智慧體的備用模型不支援「僅工作區」。要現在繼續，請在智慧體設定中將權限改為「完全訪問」，新增來自 Claude 或 ChatGPT 的備用模型，或等待上限重置。",
   "error.agent.backupModelsProviderPaused":
     "現在沒有備用模型可以接手：一個備用模型的供應商連續多次啟動失敗。OpenBot 會再次嘗試啟動它。啟動後，請重新發送你的訊息。如果仍無法啟動，請重新整理供應商或等待重置。",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\n沒有備用模型接手：每個備用模型都已到上限，或剛剛失敗。請在智慧體設定中新增其他供應商的備用模型。",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\n沒有備用模型接手：一個備用模型在此處不支援「僅工作區」。請在智慧體設定中新增來自 Claude 或 ChatGPT 的備用模型。",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\n沒有備用模型接手：一個備用模型的供應商連續多次啟動失敗。OpenBot 會再次嘗試啟動它。",
+  "error.agent.backupNoteStarting": "{detail}\n\n沒有備用模型接手：一個備用模型的供應商仍在啟動。請稍後再試。",
+  "error.agent.backupNoteSignIn": "{detail}\n\n沒有備用模型接手：需要登入一個備用模型的供應商。請先登入，然後再試。",
+  "error.agent.backupNoteShort": "{detail}\n\n沒有備用模型處於就緒狀態。",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\n沒有備用模型接手：目前沒有可用的備用模型。請在智慧體設定中檢視「備用模型」。",
   "error.agent.taskLimitLocalOnly": "任務上限只能在執行該助手的電腦上設定。",
   "error.agent.localScriptsOff": "該助手不允許本機指令碼。",
   "error.agent.localScriptsRateLimited":

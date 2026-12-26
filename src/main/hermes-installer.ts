@@ -39,13 +39,9 @@ const OUTPUT_LIMIT = 64 * 1024;
 const LOGGED_OUTPUT = 2_000;
 const EXIT_PIPE_WAIT_MS = 2_000;
 
-type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
-
 export interface HermesInstallerOptions {
   downloadRoot: string;
   refreshProvider: () => Effect.Effect<unknown, unknown>;
-  platform?: NodeJS.Platform;
-  fetchImpl?: Fetch;
 }
 
 const NOT_DOWNLOADED: ProviderRuntimeStatus = {
@@ -62,8 +58,6 @@ function failedStatus(message: string): ProviderRuntimeStatus {
 export class HermesInstaller extends EventEmitter<{ status: [] }> {
   readonly #downloadRoot: string;
   readonly #refreshProvider: () => Effect.Effect<unknown, unknown>;
-  readonly #platform: NodeJS.Platform;
-  readonly #fetch: Fetch;
   readonly #scope = Scope.makeUnsafe();
   #provider: AgentProviderStatus | undefined;
   #run: ProviderRuntimeStatus | null = null;
@@ -74,12 +68,10 @@ export class HermesInstaller extends EventEmitter<{ status: [] }> {
     super();
     this.#downloadRoot = options.downloadRoot;
     this.#refreshProvider = options.refreshProvider;
-    this.#platform = options.platform ?? process.platform;
-    this.#fetch = options.fetchImpl ?? fetch;
   }
 
   #supported(): boolean {
-    return this.#platform === "darwin" || this.#platform === "linux";
+    return process.platform === "darwin" || process.platform === "linux";
   }
 
   status(): ProviderRuntimeStatus | undefined {
@@ -189,7 +181,7 @@ export class HermesInstaller extends EventEmitter<{ status: [] }> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<string, ProviderRuntimeFailure> {
       const failed = new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.hermesInstallFailed")) });
       const response = yield* runtimeIO((signal) =>
-        this.#fetch(HERMES_INSTALLER.url, {
+        fetch(HERMES_INSTALLER.url, {
           signal: AbortSignal.any([signal, AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)]),
         }),
       ).pipe(
@@ -225,7 +217,7 @@ function stageFrame(stdout: string, stage: Stage): { ok: boolean; reason: string
     try {
       frame = JSON.parse(line);
     } catch {
-      continue; // Not the frame: a log line of the stage.
+      continue;
     }
     if (isDynamicRecord(frame) && frame.stage === stage && isBoolean(frame.ok))
       return { ok: frame.ok, reason: isString(frame.reason) ? frame.reason : null };

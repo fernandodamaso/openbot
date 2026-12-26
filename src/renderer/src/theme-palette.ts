@@ -27,7 +27,6 @@ function paletteTokens({ scheme, colors }: AppThemePalette): Record<string, stri
     "--openbot-bg-control-active": mix(raised, colors.text, 8),
     "--openbot-tabs-bar-bg": tabsBar,
     "--openbot-tabs-pill-bg": scheme === "light" ? raised : mix(colors.surface, colors.text, 8),
-    "--openbot-marketplace-detail-bg": colors.frame,
     "--openbot-bg-overlay": clear(colors.canvas, 92),
     "--openbot-bg-glass": clear(raised, 76),
     "--openbot-scroll-edge-overlay": clear(colors.canvas, 72),

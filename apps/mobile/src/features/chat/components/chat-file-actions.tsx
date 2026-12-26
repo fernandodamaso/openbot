@@ -53,10 +53,6 @@ function refusedFor(error: unknown, refusals: ReadonlySet<string>): boolean {
   return error instanceof Error && matchingSourceKeys(error.message).some((key) => refusals.has(key));
 }
 
-function isFolderRefusal(error: unknown): boolean {
-  return refusedFor(error, FOLDER_REFUSALS);
-}
-
 async function localMessageFile(
   serverId: string,
   target: MessageFileTarget,
@@ -145,7 +141,7 @@ export function useMessageFileOpener(serverId: string) {
         else if (kind) await openFilePreview(kind, file, remoteContent);
         else await shareLocalAttachment(file);
       } catch (error) {
-        if (isFolderRefusal(error)) {
+        if (refusedFor(error, FOLDER_REFUSALS)) {
           showWarningAlert("turn", t("mobile.chat.markdown.openFileFailed"), t("mobile.chat.markdown.folderLink"));
         } else {
           showFileFailure(error, t("mobile.chat.markdown.openFileFailed"), { t, sourceText });

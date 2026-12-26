@@ -37,6 +37,7 @@ function createTextValue(locale: () => TranslatedLocale, formatLocale: () => str
       percent: (value, options) => current().percent(value, options),
       currencyUsd: (value, options) => current().currencyUsd(value, options),
       date: (value, options) => current().date(value, options),
+      dateRange: (from, to, options) => current().dateRange(from, to, options),
       get hour12() {
         return clockUsesDayPeriod(formatLocale());
       },

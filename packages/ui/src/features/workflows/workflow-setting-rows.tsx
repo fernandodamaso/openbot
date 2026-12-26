@@ -1,11 +1,11 @@
 import type { MessagingPlatform } from "@openbot/contracts/ipc";
 import { Bot, ChevronDown, DropdownMenu, Hash, Input, TriangleAlert } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import { For, Show, untrack } from "solid-js";
+import { For, Show } from "solid-js";
 import { useText } from "../../text";
 import { DiscordMark, SlackMark, TelegramMark, WhatsAppMark } from "../settings/brand-marks";
 import { createPickerFades, type PickerGroup, PickerHeading, PickerMenu, PickerRow } from "./WorkflowPicker";
-import { useBoard, type WfnFieldValue } from "./workflow-board";
+import { useBoard } from "./workflow-board";
 import { asString, type Choice, placeKey, useField, usePlace } from "./workflow-node-parts";
 
 export function Warning(props: { children: string }) {
@@ -224,13 +224,11 @@ export function InputRow(props: {
   );
 }
 
-export function StaticRow(props: { name: string; empty?: boolean; children: JSX.Element }) {
+export function StaticRow(props: { name: string; children: JSX.Element }) {
   return (
     <div class="wfn-row" data-static="">
       <span class="wfn-row-name">{props.name}</span>
-      <span class="wfn-row-value" data-empty={props.empty ? "" : undefined}>
-        {props.children}
-      </span>
+      <span class="wfn-row-value">{props.children}</span>
     </div>
   );
 }
@@ -239,18 +237,10 @@ export function SettingsFoot(props: { children: JSX.Element }) {
   return <div class="wfn-settings-foot">{props.children}</div>;
 }
 
-export function PlaceRow(props: {
-  id: string;
-  connectionId?: string | undefined;
-  placeId?: string | undefined;
-  disabled: boolean;
-}) {
+export function PlaceRow(props: { id: string; disabled: boolean }) {
   const board = useBoard();
   const { t } = useText();
-  const place = usePlace(
-    () => props.id,
-    untrack(() => ({ connectionId: props.connectionId, placeId: props.placeId })),
-  );
+  const place = usePlace(() => props.id);
   const choices = () =>
     board.catalogs().places.map((entry) => ({
       value: placeKey(entry.connectionId, entry.placeId),
@@ -285,19 +275,10 @@ const PLATFORM_MARKS: Record<MessagingPlatform, (props: { class?: string }) => J
 
 const channelKey = (channelId: string) => JSON.stringify([channelId]);
 
-export function OutputChannelRow(props: {
-  id: string;
-  openbot: boolean;
-  connectionId?: string | undefined;
-  placeId?: string | undefined;
-  disabled: boolean;
-}) {
+export function OutputChannelRow(props: { id: string; openbot: boolean; disabled: boolean }) {
   const board = useBoard();
   const { t } = useText();
-  const place = usePlace(
-    () => props.id,
-    untrack(() => ({ connectionId: props.connectionId, placeId: props.placeId })),
-  );
+  const place = usePlace(() => props.id);
   const [channelId] = useField<string>(() => props.id, "channelId", "", asString);
   const channels = (): Choice<string>[] =>
     (board.catalogs().channels ?? []).map((channel) => ({
@@ -346,13 +327,11 @@ export function OutputChannelRow(props: {
   );
 }
 
-const asList = (value: WfnFieldValue) => (typeof value === "string" ? value : undefined);
-
 export function useListField(
   id: () => string,
   key: string,
   initial: readonly string[],
 ): [() => string[], (values: readonly string[]) => void] {
-  const [value, setValue] = useField<string>(id, key, initial.join("\n"), asList);
+  const [value, setValue] = useField<string>(id, key, initial.join("\n"), asString);
   return [() => value().split("\n").filter(Boolean), (values) => setValue(values.join("\n"))];
 }

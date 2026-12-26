@@ -13,7 +13,11 @@ export const messages = {
   "error.import.leadNotMember": "{name}: המוביל אינו חבר, ולכן לערוץ אין מוביל.",
   "error.import.routineLimit": "{name}: רק {limit} השגרות הראשונות מיובאות.",
   "error.import.routineInvalid": '{name}: השגרה "{routine}" מדולגת כי השם, הטקסט או לוח הזמנים שלה אינם תקינים.',
-  "error.import.memoriesSkipped": "{name}: {skipped} זיכרונות מדולגים כי הם ריקים או ארוכים מ-{limit} תווים.",
+  "error.import.memoriesSkipped": {
+    one: "{name}: זיכרון אחד מדולג כי הוא ריק או ארוך מ-{limit} תווים.",
+    two: "{name}: שני זיכרונות מדולגים כי הם ריקים או ארוכים מ-{limit} תווים.",
+    other: "{name}: {count} זיכרונות מדולגים כי הם ריקים או ארוכים מ-{limit} תווים.",
+  },
   "error.import.memoryLimit": "{name}: רק {limit} הזיכרונות הראשונים מיובאים.",
   "error.import.memoryInclusionReset":
     "{name}: OpenBot לא הצליח לשחזר אילו זיכרונות משמשים בכל צ׳אט, ולכן בחר אותם מחדש.",
@@ -38,7 +42,11 @@ export const messages = {
   "error.import.remoteExpandedTooLarge": "הייצוא חייב להתרחב לפחות מ-500 MB ומ-{limit} קבצים.",
   "error.import.zipInvalid": "הקובץ שנבחר אינו .zip תקין. אם Grok Bot עדיין שומר אותו, יש להמתין ולבחור אותו שוב.",
   "error.import.entryDamaged": "הקובץ פגום בייצוא.",
-  "error.import.foldersSkipped": "{number} קבצים בתיקיות .git ו-node_modules לא נכללים. כלי יכול ליצור אותם מחדש.",
+  "error.import.foldersSkipped": {
+    one: "קובץ אחד בתיקיות .git ו-node_modules לא נכלל. כלי יכול ליצור אותו מחדש.",
+    two: "שני קבצים בתיקיות .git ו-node_modules לא נכללים. כלי יכול ליצור אותם מחדש.",
+    other: "{count} קבצים בתיקיות .git ו-node_modules לא נכללים. כלי יכול ליצור אותם מחדש.",
+  },
   "error.import.fullPathsSkipped": {
     one: "קובץ אחד לא נכלל כי השם שלו הוא נתיב מלא במחשב.",
     two: "שני קבצים לא נכללים כי השמות שלהם הם נתיבים מלאים במחשב.",
@@ -115,7 +123,11 @@ export const messages = {
     "גרסה ישנה יותר של OpenBot מייבאת רק את {limit} המיומנויות הראשונות של כל סוכן.",
   "error.import.transferSkillLimit":
     "{name}: רק {limit} המיומנויות הראשונות מתוך {total} שלו נמצאות בקובץ, כי לסוכן יכולות להיות {limit} מיומנויות.",
-  "error.import.transferFilesGone": "{number} קבצים נמחקו בזמן הייצוא, ולכן הם אינם בקובץ.",
+  "error.import.transferFilesGone": {
+    one: "קובץ אחד נמחק בזמן הייצוא, ולכן הוא אינו בקובץ.",
+    two: "שני קבצים נמחקו בזמן הייצוא, ולכן הם אינם בקובץ.",
+    other: "{count} קבצים נמחקו בזמן הייצוא, ולכן הם אינם בקובץ.",
+  },
   "error.import.transferFileBusy":
     "תוכנה אחרת משתמשת ב-״{item}״, ולכן הייצוא לא יכול לקרוא אותו. יש לסגור את התוכנה ולנסות שוב.",
   "error.import.transferFileNoAccess": "ל-OpenBot אין הרשאה לקרוא את ״{item}״. יש לשנות את ההרשאות ולנסות שוב.",
@@ -131,7 +143,11 @@ export const messages = {
     "{name}: האפליקציה נוספה במצב כבוי. יש לחבר אותה שוב ולהפעיל אותה בחנות, אפליקציות.",
   "error.import.transferValuesCleared":
     "{name}: ערכים שעשויים להכיל סוד הוסרו מהארגומנטים או מהכתובת שלו. יש להזין אותם שוב בהגדרות.",
-  "error.import.transferSharedKept": "{number} קבצים בתיקייה Shared כבר נמצאים כאן, ולכן הם נשמרים כפי שהם.",
+  "error.import.transferSharedKept": {
+    one: "קובץ אחד בתיקייה Shared כבר נמצא כאן, ולכן הוא נשמר כפי שהוא.",
+    two: "שני קבצים בתיקייה Shared כבר נמצאים כאן, ולכן הם נשמרים כפי שהם.",
+    other: "{count} קבצים בתיקייה Shared כבר נמצאים כאן, ולכן הם נשמרים כפי שהם.",
+  },
   "error.import.transferPartSkipped":
     "לא ניתן היה לייבא חלקים מהקובץ. החלקים האחרים נמצאים בשרת הזה, לכן אל תייבאו את הקובץ שוב.",
   "error.import.transferStalled": "ההעלאה נעצרה כי השרת לא ענה. בדוק את החיבור ונסה שוב.",

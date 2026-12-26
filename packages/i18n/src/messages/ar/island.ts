@@ -60,7 +60,6 @@ export const messages = {
   "island.takeover.title": "خطوة في المتصفح تحتاج إليك",
   "island.takeover.detail": "أكمل تسجيل الدخول أو التحقق أو الموافقة في المتصفح.",
   "island.approval.fallback": "راجع الإجراء المطلوب قبل تشغيله.",
-  "island.approval.openOnDesktop": "افتح هذا الطلب في تطبيق سطح المكتب لرؤية كل التفاصيل قبل الموافقة.",
   "island.approval.command": "الأمر",
   "island.approval.files": "الملفات",
   "island.approval.workspace": "مساحة عمل الوكيل",

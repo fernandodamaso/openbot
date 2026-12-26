@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useUniwind } from "uniwind";
 import { SettingsRow } from "@/features/settings/components/settings-content";
 import { localDay } from "@/shared/lib/local-day";
-import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { localDate } from "./usage-date";
 
@@ -29,7 +28,7 @@ export function RoutineTimePicker({
     <DateTimePicker
       value={value}
       mode="time"
-      display={isAndroid ? "default" : "compact"}
+      display="default"
       disabled={disabled}
       themeVariant={theme === "dark" ? "dark" : "light"}
       onDismiss={() => setOpen(false)}
@@ -45,14 +44,12 @@ export function RoutineTimePicker({
       <SettingsRow
         disabled={disabled}
         disclosure={false}
-        onPress={isAndroid ? () => setOpen(true) : undefined}
-        trailing={
-          isAndroid ? <Typography.Paragraph className="text-grouped-secondary">{time}</Typography.Paragraph> : picker
-        }
+        onPress={() => setOpen(true)}
+        trailing={<Typography.Paragraph className="text-grouped-secondary">{time}</Typography.Paragraph>}
       >
         <Typography.Paragraph>{title}</Typography.Paragraph>
       </SettingsRow>
-      {isAndroid && open ? picker : null}
+      {open ? picker : null}
     </>
   );
 }
@@ -73,7 +70,7 @@ export function RoutineDatePicker({
     <DateTimePicker
       value={localDate(date)}
       mode="date"
-      display={isAndroid ? "default" : "compact"}
+      display="default"
       disabled={disabled}
       themeVariant={theme === "dark" ? "dark" : "light"}
       onDismiss={() => setOpen(false)}
@@ -88,20 +85,16 @@ export function RoutineDatePicker({
       <SettingsRow
         disabled={disabled}
         disclosure={false}
-        onPress={isAndroid ? () => setOpen(true) : undefined}
+        onPress={() => setOpen(true)}
         trailing={
-          isAndroid ? (
-            <Typography.Paragraph className="text-grouped-secondary">
-              {format.date(localDate(date), { year: "numeric", month: "short", day: "numeric" })}
-            </Typography.Paragraph>
-          ) : (
-            picker
-          )
+          <Typography.Paragraph className="text-grouped-secondary">
+            {format.date(localDate(date), { year: "numeric", month: "short", day: "numeric" })}
+          </Typography.Paragraph>
         }
       >
         <Typography.Paragraph>{t("mobile.agent.record.date")}</Typography.Paragraph>
       </SettingsRow>
-      {isAndroid && open ? picker : null}
+      {open ? picker : null}
     </>
   );
 }

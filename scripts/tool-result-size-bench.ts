@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer, type Server as HttpServer } from "node:http";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,6 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import {
   CallToolRequestSchema,
   type CallToolResult,
@@ -24,6 +23,8 @@ import { codexMcpServers, GITHUB_TEXT_PAGES_HEADER, usableMcpServers } from "../
 import { GitHubMcpProxy } from "../src/main/github-mcp-proxy";
 import { GITHUB_PAGE_TOOL, GITHUB_RESULT_BYTES } from "../src/main/github-mcp-results";
 import { browserLauncher, sourceRevision } from "./browser-fixture";
+import { listenOnLoopback } from "./electron-fixture";
+import { asTransport, mcpServerConfig } from "./mcp-e2e-support";
 
 const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const buildRoot = await mkdtemp(join(tmpdir(), "openbot-tool-result-size-"));
@@ -106,19 +107,7 @@ async function waitForUpstream(signal: Promise<void>, request: Promise<unknown>)
 async function codexHeaders(url: string) {
   const servers = await Effect.runPromise(
     usableMcpServers([
-      {
-        id: GITHUB_CONNECTOR_MCP_SERVER_ID,
-        name: GITHUB_CONNECTOR_MCP_SERVER_NAME,
-        transport: "http",
-        enabled: true,
-        command: "",
-        args: [],
-        env: [],
-        envPassthrough: [],
-        workingDirectory: "",
-        url,
-        headers: [],
-      },
+      mcpServerConfig({ id: GITHUB_CONNECTOR_MCP_SERVER_ID, name: GITHUB_CONNECTOR_MCP_SERVER_NAME, url }),
     ]),
   );
   const [github] = Object.values(codexMcpServers(servers).servers);
@@ -214,7 +203,7 @@ async function measureGitHubProxy(): Promise<Record<string, number>> {
     await transport.handleRequest(request, response, message);
   });
   const proxy = new GitHubMcpProxy({
-    upstreamUrl: `http://127.0.0.1:${await listen(upstream)}/mcp`,
+    upstreamUrl: `http://127.0.0.1:${await listenOnLoopback(upstream)}/mcp`,
     secret: () => "bench-secret",
     userToken: () => Effect.succeed(token),
     repositoryToken: (owner, name) => repositoryTokens.get(`${owner}/${name}`.toLowerCase()) ?? null,
@@ -500,37 +489,4 @@ async function measureGitHubProxy(): Promise<Record<string, number>> {
     upstream.closeAllConnections();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));
   }
-}
-
-async function listen(server: HttpServer): Promise<number> {
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const address = server.address();
-  if (!address || typeof address !== "object") throw new Error("Loopback server address missing.");
-  return address.port;
-}
-
-function asTransport(inner: {
-  start(): Promise<void>;
-  send: Transport["send"];
-  close(): Promise<void>;
-  onclose?: (() => void) | undefined;
-  onerror?: ((error: Error) => void) | undefined;
-  onmessage?: Transport["onmessage"] | undefined;
-  setProtocolVersion?: ((version: string) => void) | undefined;
-}): Transport {
-  const transport: Transport = {
-    start: () => {
-      inner.onclose = () => transport.onclose?.();
-      inner.onerror = (error) => transport.onerror?.(error);
-      inner.onmessage = (message, extra) => transport.onmessage?.(message, extra);
-      return inner.start();
-    },
-    send: (message, options) => inner.send(message, options),
-    close: () => inner.close(),
-    setProtocolVersion: (version) => inner.setProtocolVersion?.(version),
-  };
-  return transport;
 }

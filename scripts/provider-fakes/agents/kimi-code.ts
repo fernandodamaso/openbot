@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isRecord } from "../../../src/backend/protocol";
-import { type AcpError, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpError, type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 interface StoredSession {
   sessionId: string;
@@ -86,11 +86,12 @@ function models() {
   return { availableModels: [{ modelId: MODEL, name: "Kimi for Coding" }], currentModelId: MODEL };
 }
 
-function restore(request: AcpRequest, reply: (result: unknown) => void, fail: (error: AcpError) => void): void {
+function restore(request: AcpRequest, peer: AcpPeer): void {
   const sessionId = request.params.sessionId ?? "";
   const refused = readJsonArray(refuseResumeFile).includes(sessionId);
-  if (!refused && visibleSessions().some((session) => session.sessionId === sessionId)) reply({ models: models() });
-  else fail(unknownSession(sessionId));
+  if (!refused && visibleSessions().some((session) => session.sessionId === sessionId))
+    peer.reply(request, { models: models() });
+  else peer.fail(request, unknownSession(sessionId));
 }
 
 function promptText(request: AcpRequest): string {
@@ -140,18 +141,8 @@ serveFakeAcpAgent(
       saveSessions([...sessions(), { sessionId, cwd: request.params.cwd ?? "" }]);
       peer.reply(request, { sessionId, models: models() });
     },
-    "session/load": (request, peer) =>
-      restore(
-        request,
-        (result) => peer.reply(request, result),
-        (error) => peer.fail(request, error),
-      ),
-    "session/resume": (request, peer) =>
-      restore(
-        request,
-        (result) => peer.reply(request, result),
-        (error) => peer.fail(request, error),
-      ),
+    "session/load": restore,
+    "session/resume": restore,
     "session/list": (request, peer) =>
       peer.reply(request, {
         sessions: visibleSessions()

@@ -46,8 +46,6 @@ export const messages = {
   "island.takeover.title": "Browserstap heeft je nodig",
   "island.takeover.detail": "Voltooi het inloggen, de verificatie of de toestemming in de browser.",
   "island.approval.fallback": "Controleer de gevraagde actie voordat hij wordt uitgevoerd.",
-  "island.approval.openOnDesktop":
-    "Open dit verzoek in de desktop-app om alle details te zien voordat je het goedkeurt.",
   "island.approval.command": "Commando",
   "island.approval.files": "Bestanden",
   "island.approval.workspace": "Agentwerkruimte",

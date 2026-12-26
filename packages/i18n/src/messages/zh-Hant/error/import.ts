@@ -14,7 +14,9 @@ export const messages = {
   "error.import.leadNotMember": "{name}：負責人不在成員之列，所以這個頻道沒有負責人。",
   "error.import.routineLimit": "{name}：僅匯入前 {limit} 個自動化任務。",
   "error.import.routineInvalid": "{name}：已跳過自動化任務「{routine}」，因為它的名稱、文字或計劃無效。",
-  "error.import.memoriesSkipped": "{name}：已跳過 {skipped} 條記憶，因為它們為空或超過 {limit} 個字元。",
+  "error.import.memoriesSkipped": {
+    other: "{name}：已跳過 {count} 條記憶，因為它們為空或超過 {limit} 個字元。",
+  },
   "error.import.memoryLimit": "{name}：僅匯入前 {limit} 條記憶。",
   "error.import.memoryInclusionReset": "{name}：OpenBot 無法恢復每次聊天都使用的記憶，因此重新進行了選擇。",
   "error.import.manifestMissing": "匯出內容中必須有 {manifest}。",
@@ -38,7 +40,9 @@ export const messages = {
   "error.import.remoteExpandedTooLarge": "解壓後必須小於 500 MB 且檔案數不超過 {limit}。",
   "error.import.zipInvalid": "所選檔案不是有效的 .zip。如果 Grok Bot 仍在儲存它，請稍候後重新選擇。",
   "error.import.entryDamaged": "匯出中的該檔案已損壞。",
-  "error.import.foldersSkipped": ".git 和 node_modules 資料夾中的 {number} 個檔案不會匯入，工具可以重新生成它們。",
+  "error.import.foldersSkipped": {
+    other: ".git 和 node_modules 資料夾中的 {count} 個檔案不會匯入，工具可以重新生成它們。",
+  },
   "error.import.fullPathsSkipped": {
     one: "{count} 個檔案不會匯入，因為其名稱是完整的電腦路徑。",
     other: "{count} 個檔案不會匯入，因為其名稱是完整的電腦路徑。",
@@ -107,7 +111,9 @@ export const messages = {
   "error.import.transferOlderSkillLimit": "舊版 OpenBot 只會匯入每個助手的前 {limit} 項技能。",
   "error.import.transferSkillLimit":
     "{name}：檔案中只包含它 {total} 項技能中的前 {limit} 項，因為一個助手最多可以有 {limit} 項技能。",
-  "error.import.transferFilesGone": "匯出期間有 {number} 個檔案被刪除，因此它們不在檔案中。",
+  "error.import.transferFilesGone": {
+    other: "匯出期間有 {count} 個檔案被刪除，因此它們不在檔案中。",
+  },
   "error.import.transferFileBusy": "另一個程式正在使用「{item}」，因此匯出無法讀取它。關閉該程式，然後重試。",
   "error.import.transferFileNoAccess": "OpenBot 沒有讀取「{item}」的權限。更改權限，然後重試。",
   "error.import.transferFilePathLong":
@@ -119,7 +125,9 @@ export const messages = {
     "{name}：該 MCP 伺服器已新增，但處於關閉狀態。請檢查它的命令，重新輸入它的值和完整地址，並在「市場 > 應用」中開啟它。",
   "error.import.transferMcpSignIn": "{name}：應用以關閉狀態新增。請重新連線，然後在 市場、應用 中開啟。",
   "error.import.transferValuesCleared": "{name}：它的引數或地址中可能含有機密的值已被移除。請在「設定」中重新輸入。",
-  "error.import.transferSharedKept": "共享資料夾中有 {number} 個檔案在這裡已經存在，因此保持原樣。",
+  "error.import.transferSharedKept": {
+    other: "共享資料夾中有 {count} 個檔案在這裡已經存在，因此保持原樣。",
+  },
   "error.import.transferPartSkipped": "檔案的部分內容無法匯入。其他部分已在此伺服器上，請不要再次匯入該檔案。",
   "error.import.transferStalled": "伺服器沒有響應，上傳已停止。檢查網路連線，然後重試。",
   "error.import.transferDiskFull": "伺服器上的可用磁碟空間不足，無法儲存傳輸檔案。請釋放伺服器上的空間，然後重試。",

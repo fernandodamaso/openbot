@@ -1,6 +1,5 @@
 .openbot-chart-radial {
   --chart-radial-track: color-mix(in srgb, var(--chart-foreground) 9%, transparent);
-  --chart-radial-faint-track: color-mix(in srgb, var(--chart-foreground) 6%, transparent);
   --chart-radial-fade: 0.4;
   --chart-radial-ring-fade: 0.35;
   --chart-radial-series-fade: 0.2;
@@ -31,8 +30,7 @@
 .openbot-chart-pie-slice,
 .openbot-chart-ring,
 .openbot-chart-gauge-part,
-.openbot-chart-radial-segment,
-.openbot-chart-radial-ring {
+.openbot-chart-radial-segment {
   transition: opacity var(--chart-radial-fade-duration) var(--openbot-ease-out);
 }
 
@@ -42,7 +40,6 @@
 }
 
 .openbot-chart-ring.is-faded,
-.openbot-chart-radial-ring.is-faded,
 .openbot-chart-radial-segment.is-faded {
   opacity: var(--chart-radial-ring-fade);
 }
@@ -54,10 +51,6 @@
 .openbot-chart-ring-track,
 .openbot-chart-gauge-track {
   fill: var(--chart-radial-track);
-}
-
-.openbot-chart-radial-track {
-  fill: var(--chart-radial-faint-track);
 }
 
 .openbot-chart-gauge-track {
@@ -77,7 +70,6 @@
   color: var(--chart-label);
   font-size: var(--openbot-text-xs);
   line-height: var(--openbot-leading-xs);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transition:
     opacity var(--openbot-duration-normal) var(--openbot-ease-out),
@@ -119,7 +111,6 @@
     var(--openbot-text-display)
   );
   line-height: 1.1;
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -246,7 +237,6 @@
   align-items: baseline;
   gap: var(--openbot-space-1-5);
   color: var(--chart-foreground);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -282,7 +272,6 @@
       .openbot-chart-ring,
       .openbot-chart-gauge-part,
       .openbot-chart-radial-segment,
-      .openbot-chart-radial-ring,
       .openbot-chart-radial-label,
       .openbot-chart-radial-legend-row,
       .openbot-chart-radial-legend-bar

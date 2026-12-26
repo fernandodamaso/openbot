@@ -146,10 +146,6 @@ function requireAvailable(agents: readonly AgentSummary[], id: string): AgentSum
   return agent;
 }
 
-function requireMemberCount(count: number): void {
-  if (count > INPUT_LIMITS.hostAgents) throw new Error(`A channel has at most ${INPUT_LIMITS.hostAgents} members.`);
-}
-
 function channelIcon(icon: ChannelDraft["icon"]): Pick<ChannelDraft, "icon"> {
   return icon === undefined ? {} : { icon };
 }
@@ -182,7 +178,8 @@ function updatedChannelDraft(
     .filter((id) => !removed.has(id) && !kept.some((member) => member.agentId === id))
     .map((id) => ({ agentId: requireAvailable(agents, id).id }));
   const members = [...kept, ...added];
-  requireMemberCount(members.length);
+  if (members.length > INPUT_LIMITS.hostAgents)
+    throw new Error(`A channel has at most ${INPUT_LIMITS.hostAgents} members.`);
   const leadAgentId =
     args.leadAgentId !== undefined
       ? args.leadAgentId

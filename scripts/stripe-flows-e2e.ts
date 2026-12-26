@@ -9,10 +9,12 @@ import {
   BILLING_CURRENCIES,
   BILLING_PLAN_IDS,
   type BillingCurrency,
+  type BillingInterval,
   type BillingPlanChangeRequest,
   type BillingPlanId,
   type BillingPortalRequest,
   type BillingStorageRequest,
+  billingLookupKey,
   LEGACY_MEMBER_LIMITS,
   memberLimitForPlan,
   parseBillingLookupKey,
@@ -330,6 +332,7 @@ type BrowserApiBody =
   | (LicenseCheckoutRequest & { promotionCode: string })
   | { promotionCode: string }
   | { confirmName: string }
+  | { action: "cancel" | "keep" }
   | BillingPortalRequest
   | BillingStorageRequest
   | BillingPlanChangeRequest
@@ -401,6 +404,7 @@ const d1ResultSchema = z.array(z.object({ results: z.array(z.unknown()) }));
 
 const REMOTE_D1 = process.argv.includes("--remote-d1");
 const REAL_CHECKOUT = process.argv.includes("--checkout");
+const SALES_FACTS = process.argv.includes("--sales-facts");
 
 function d1<T>(sql: string, schema: z.ZodType<T>): T[] {
   const target = REMOTE_D1 ? ["openbot-auth-test", "--remote", "--env", "test"] : ["openbot-auth", "--local"];
@@ -580,6 +584,10 @@ class Account {
     };
   }
 
+  renewal(serverId: string, cancel: boolean) {
+    return this.request("POST", `v2/hosting/servers/${serverId}/lifecycle`, { action: cancel ? "cancel" : "keep" });
+  }
+
   changePlan(subscriptionId: string, plan: BillingPlanId, prorationDate?: number) {
     return this.request("POST", "v1/me/billing/plan", {
       subscriptionId,
@@ -610,12 +618,13 @@ class Account {
   async pay(serverId: string, startedDaysAgo?: number) {
     const session = this.row(serverId)?.checkout_session_id;
     if (session) await stripe("POST", `/v1/checkout/sessions/${session}/expire`, idSchema).catch(() => null);
-    const clock =
+    const startedAt =
       startedDaysAgo === undefined
         ? null
-        : await stripe("GET", `/v1/test_helpers/test_clocks/${this.clock}`, clockSchema);
+        : (await stripe("GET", `/v1/test_helpers/test_clocks/${this.clock}`, clockSchema)).frozen_time -
+          startedDaysAgo * DAY;
     const subscription = await stripe("POST", "/v1/subscriptions", idSchema, {
-      ...(clock ? { backdate_start_date: String(clock.frozen_time - (startedDaysAgo ?? 0) * 86_400) } : {}),
+      ...(startedAt === null ? {} : { backdate_start_date: String(startedAt) }),
       customer: this.customer,
       "items[0][price]": await priceId("standard", "month"),
       currency: "eur",
@@ -986,8 +995,8 @@ async function connectWeb(account: Account, serverId: string, name: string, scre
 }
 
 const priceIds = new Map<string, string>();
-function priceId(plan: string, interval: string): Promise<string> {
-  return priceIdByLookupKey(`openbot_${plan}_${interval}`);
+function priceId(plan: BillingPlanId, interval: BillingInterval): Promise<string> {
+  return priceIdByLookupKey(billingLookupKey(plan, interval));
 }
 
 function licensePriceId(plan: LicensePlan): Promise<string> {
@@ -1008,6 +1017,8 @@ async function priceIdByLookupKey(key: string): Promise<string> {
 }
 
 const subscription = (id: string) => stripe("GET", `/v1/subscriptions/${id}`, subscriptionSchema);
+const subscriptionMetadata = (id: string) =>
+  stripe("GET", `/v1/subscriptions/${id}`, z.object({ metadata: z.record(z.string(), z.string()) }));
 
 async function invoices(subscriptionId: string) {
   const list = await stripe("GET", "/v1/invoices", invoiceListSchema, { subscription: subscriptionId, limit: "10" });
@@ -1069,11 +1080,12 @@ function factAttributes(json: string) {
 }
 
 async function recordsSales(invoiceId: string) {
+  if (!SALES_FACTS) return false;
   return waitFor(
     "payment fact",
     async () => facts(invoiceId).some((fact) => fact.fact_type === "payment_succeeded"),
     20_000,
-  ).catch(() => false);
+  );
 }
 
 async function waitFor<T>(label: string, check: () => Promise<T | null | undefined | false>, timeoutMs = 60_000) {
@@ -1141,6 +1153,16 @@ function inviteReversals(refundId: string) {
      WHERE reversal_id LIKE ${quote(`${refundId}|%`)} ORDER BY reversal_id`,
     partReversalSchema,
   );
+}
+
+function ossRow(label: string, invoiceId: string) {
+  return waitFor(label, async () => {
+    const rows = d1(
+      `SELECT country, amount_eur FROM billing_vat_oss_sales WHERE invoice_id = ${quote(invoiceId)}`,
+      z.object({ country: z.string(), amount_eur: z.number() }),
+    );
+    return rows[0] ?? null;
+  });
 }
 
 async function tickCron(api: string) {
@@ -1744,6 +1766,20 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       { keptState, schedule: released.schedule ?? null },
     );
     await account.changePlan(sub, "standard");
+    const ended = await account.renewal(server.serverId, true);
+    const endedState = await account.changePlanState(sub);
+    const endedSubscription = await subscription(sub);
+    record(
+      "plan-change-self-serve",
+      "a cancel while a downgrade waits stops the renewal and removes the scheduled plan",
+      ended.status === 204 &&
+        endedState?.scheduledPlan === undefined &&
+        !endedSubscription.schedule &&
+        endedSubscription.cancel_at_period_end,
+      { status: ended.status, endedState, schedule: endedSubscription.schedule ?? null },
+    );
+    await account.renewal(server.serverId, false);
+    await account.changePlan(sub, "standard");
     await account.advance(35);
     const downgraded = await rowWhere(account, server.serverId, "standard", (row) => row.plan === "standard", 120_000);
     const after = await account.changePlanState(sub);
@@ -1829,6 +1865,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
 
       const working = await account.useCard("pm_card_visa");
       await stripe("POST", `/v1/subscriptions/${sub}`, idSchema, { default_payment_method: working });
+      await account.changePlan(sub, "starter");
       const second = await account.buyStorage(sub, 2);
       const tier2 = second.status === 200 ? await account.storagePlan(sub, second.body) : null;
       const itemsAfter = (await subscription(sub)).items.data.length;
@@ -1841,6 +1878,15 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
           account.storageTier(server.serverId) === 2 &&
           itemsAfter === 2,
         { status: second.status, code: second.code, plan: tier2, items: itemsAfter, invoices: await invoices(sub) },
+      );
+
+      const waiting = await account.changePlanState(sub);
+      const kept = await account.changePlan(sub, "standard");
+      record(
+        "storage-tier",
+        "storage that is bought while a downgrade waits stays, and the downgrade still waits",
+        second.status === 200 && waiting?.scheduledPlan === "starter" && kept.status === 200,
+        { status: second.status, code: second.code, waiting, kept: kept.status },
       );
 
       await account.advance(32);
@@ -2103,7 +2149,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         recorded,
       );
     } else {
-      print("SKIP [refund] sales facts: the Worker has no OpenPanel client");
+      print("SKIP [refund] sales facts: pass --sales-facts when the Worker has an OpenPanel client");
     }
     const second = await account.createServer("Refund fails");
     await account.useCard("pm_card_refundFail");
@@ -2213,7 +2259,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         recorded,
       );
     } else {
-      print("SKIP [dispute] sales facts: the Worker has no OpenPanel client");
+      print("SKIP [dispute] sales facts: pass --sales-facts when the Worker has an OpenPanel client");
     }
   },
 
@@ -2277,10 +2323,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       print(`Checkout paid; returned to ${returned}`);
       return openPlan();
     };
-    const tick = () =>
-      REMOTE_D1
-        ? Promise.resolve()
-        : fetch(`${account.api}/cdn-cgi/handler/scheduled?cron=*+*+*+*+*`).catch(() => null);
+    const tick = () => (REMOTE_D1 ? Promise.resolve() : tickCron(account.api).catch(() => null));
     const runningRow = (label: string, test: (row: Row) => boolean = () => true, timeoutMs = 600_000) =>
       waitFor(
         label,
@@ -2569,12 +2612,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
   async "license-checkout"(account) {
     const opened = await account.request("POST", "v1/me/license/checkout", { users: 7, currency: "eur" });
     const url = licenseCheckoutSchema.safeParse(opened.body).data?.url ?? "";
-    const session = url
-      ? await stripe("GET", `/v1/checkout/sessions/${checkoutSessionId(url)}`, checkoutLinesSchema, {
-          "expand[0]": "line_items",
-          "expand[1]": "line_items.data.price",
-        })
-      : null;
+    const session = url ? await licenseSession(url) : null;
     const line = session?.line_items.data[0];
     record(
       "license-checkout",
@@ -2693,16 +2731,12 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     );
     const fewer = await account.request("POST", "v1/me/license/users", { users: 5 });
     const fewerInvoices = await invoices(sub);
-    const item = await stripe(
-      "GET",
-      `/v1/subscriptions/${sub}`,
-      z.object({ items: z.object({ data: z.array(z.object({ quantity: z.number() })) }) }),
-    );
+    const quantity = (await licenseItem(sub))?.quantity;
     record(
       "license-users",
       "8 → 5 users: no new invoice and no refund; the Stripe quantity is 5 for the next invoice",
-      fewer.status === 200 && fewerInvoices.length === moreInvoices.length && item.items.data[0]?.quantity === 5,
-      { status: fewer.status, invoices: fewerInvoices, quantity: item.items.data[0]?.quantity },
+      fewer.status === 200 && fewerInvoices.length === moreInvoices.length && quantity === 5,
+      { status: fewer.status, invoices: fewerInvoices, quantity },
     );
     const inUse = await account.request("POST", "v1/me/license/users", { users: 3 });
     record("license-users", "3 users while 4 people use it: 409 license_users_in_use", inUse.status === 409, {
@@ -3330,11 +3364,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       120_000,
     );
     const licenseSub = licensed.license?.subscriptionId ?? "";
-    const split = await stripe(
-      "GET",
-      `/v1/subscriptions/${licenseSub}`,
-      z.object({ metadata: z.record(z.string(), z.string()) }),
-    );
+    const split = await subscriptionMetadata(licenseSub);
     const left = await waitFor(
       "no license item on the server plan",
       async () => ((await licenseItem(planSub)) === null ? "removed" : null),
@@ -3374,7 +3404,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         recorded,
       );
     } else {
-      print("SKIP [order-bundle] sales facts: the Worker has no OpenPanel client");
+      print("SKIP [order-bundle] sales facts: pass --sales-facts when the Worker has an OpenPanel client");
     }
 
     const again = await account.orderServer("Second server", "standard", order);
@@ -3447,7 +3477,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         recorded,
       );
     } else {
-      print("SKIP [license-team-year] sales facts: the Worker has no OpenPanel client");
+      print("SKIP [license-team-year] sales facts: pass --sales-facts when the Worker has an OpenPanel client");
     }
   },
 
@@ -4131,19 +4161,11 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       120_000,
     );
     const licenseSub = licensed.license?.subscriptionId ?? "";
-    const split = await stripe(
-      "GET",
-      `/v1/subscriptions/${licenseSub}`,
-      z.object({ metadata: z.record(z.string(), z.string()) }),
-    );
+    const split = await subscriptionMetadata(licenseSub);
     const cleared = await waitFor(
       "no order metadata on the server plan",
       async () => {
-        const server = await stripe(
-          "GET",
-          `/v1/subscriptions/${planSub}`,
-          z.object({ metadata: z.record(z.string(), z.string()) }),
-        );
+        const server = await subscriptionMetadata(planSub);
         return Object.values(ORDER_METADATA).every((key) => server.metadata[key] === undefined)
           ? server.metadata
           : null;
@@ -4411,13 +4433,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       `/v1/invoices/${paid.latest_invoice}`,
       z.object({ total: z.number(), total_excluding_tax: z.number().nullable() }),
     );
-    const counted = await waitFor("OSS sale", async () => {
-      const rows = d1(
-        `SELECT country, amount_eur FROM billing_vat_oss_sales WHERE invoice_id = ${quote(paid.latest_invoice)}`,
-        z.object({ country: z.string(), amount_eur: z.number() }),
-      );
-      return rows[0] ?? null;
-    });
+    const counted = await ossRow("OSS sale", paid.latest_invoice);
     const subscriptionTax = async (id: string) => {
       const read = await stripe(
         "GET",
@@ -4487,14 +4503,6 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       const invoice = await stripe("GET", `/v1/invoices/${session.invoice}`, creditInvoiceSchema);
       return { session, invoice };
     };
-    const ossRow = (invoiceId: string) =>
-      waitFor("credit OSS sale", async () => {
-        const rows = d1(
-          `SELECT country, amount_eur FROM billing_vat_oss_sales WHERE invoice_id = ${quote(invoiceId)}`,
-          z.object({ country: z.string(), amount_eur: z.number() }),
-        );
-        return rows[0] ?? null;
-      });
 
     const before = await balance();
     const domestic = await open();
@@ -4555,7 +4563,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     if (REAL_CHECKOUT) {
       await payCheckout(german.url, account.api, "credits-e2e-checkout-de.png", "DE");
       const { invoice } = await paidInvoice(german.url);
-      const counted = await ossRow(invoice.id);
+      const counted = await ossRow("credit OSS sale", invoice.id);
       record(
         "credits",
         "a paid credit invoice of a consumer in Germany adds its net amount, not the VAT, to the One Stop Shop count",

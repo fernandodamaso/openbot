@@ -269,6 +269,11 @@ function AccountList(props: {
                     <span class="usage-rail-note">{t("provider.account.inUse")}</span>
                   </Show>
                 </span>
+                <Show when={row().sameAccountAs}>
+                  {(earlier) => (
+                    <span class="usage-rail-same-account">{t("account.usage.sameAccount", { name: earlier() })}</span>
+                  )}
+                </Show>
                 <Show
                   when={
                     open() &&

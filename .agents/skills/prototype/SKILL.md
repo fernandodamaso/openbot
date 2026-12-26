@@ -42,8 +42,8 @@ continue without the user.
    A pricing page, landing page, or article is public web. A dialog, panel,
    sidebar, or settings screen is desktop.
 
-   A public web page with the site header needs a router stand-in. Copy the
-   `WithRouter` pattern from `AgentTemplatePage.stories.tsx`.
+   A public web page with the site header needs a router stand-in. Use
+   `WithRouter` from `apps/auth-api/src/components/story-router.tsx`.
 4. Read `packages/ui/AGENTS.md` and `src/renderer/AGENTS.md`. For public web,
    also read `apps/auth-api/AGENTS.md`.
 5. Take a reference screenshot of the place where the feature lives in the

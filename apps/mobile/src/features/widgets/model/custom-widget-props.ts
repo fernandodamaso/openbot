@@ -14,10 +14,8 @@ interface CustomWidgetNotice {
 export interface CustomWidgetCard extends CustomWidgetView {
   key: string;
   name: string;
-  agent: string;
   server: string;
   at: number;
-  created: number;
   updated: string;
   url: string;
   refreshUrl: string;
@@ -44,7 +42,6 @@ export interface CustomWidgetServerInput {
   serverId: string;
   serverName: string;
   widgets: readonly CustomWidget[];
-  agentName: (agentId: string) => string;
 }
 
 export interface CustomWidgetPropsInput {
@@ -81,10 +78,8 @@ function card(
     ...customWidgetView(widget, input.text),
     key: customWidgetKey(server.serverId, widget.id),
     name: widget.name,
-    agent: server.agentName(widget.agentId),
     server: servers > 1 ? server.serverName : "",
     at,
-    created: Date.parse(widget.createdAt),
     updated: input.text.t("mobile.widget.updated", { time: time(at, input.text, input.now) }),
     url: widgetChatUrl(server.serverId, widget.agentId, widget.threadId),
     refreshUrl: widget.refresh ? widgetRefreshUrl(server.serverId, widget.id) : "",

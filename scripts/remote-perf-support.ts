@@ -135,6 +135,16 @@ export async function readSyncSink(page: Page): Promise<{ records: RemoteRequest
 
 export const delay = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
+export async function poll<T>(what: string, read: () => T | null | Promise<T | null>): Promise<T> {
+  const deadline = Date.now() + WAIT_MS;
+  for (;;) {
+    const value = await read();
+    if (value !== null) return value;
+    if (Date.now() > deadline) throw new Error(`Timed out: ${what}.`);
+    await delay(250);
+  }
+}
+
 export const MARK_PREFIX = "openbot:remote-";
 const QUIET_MS = 1_500;
 

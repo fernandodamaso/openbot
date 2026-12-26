@@ -452,7 +452,7 @@ session start get their answer from the objects, with no D1 query. It is `read` 
 
 | Route | D1 statements in `off` | Object answer in `read` | Writes that stay in D1 |
 | --- | --- | --- | --- |
-| Session ticket (`POST /v2/remote/sessions/<sessionId>/ticket` and the browser API) | One `signedInSessionSql` read on the replica, then on the primary when the replica has no settled row. | HostState `readTruthSession`: the open session, the active membership, the role, `auth_epoch` and `signal_home`. AccountLive `sessionTruthTicket`: the caller (token hash or access-token session ID) and the sign-in that owns the remote session. | `last_used_at` at most once a UTC day (`updateSessionActivity`). |
+| Session ticket (`POST /v2/remote/sessions/<sessionId>/ticket` and the browser API) | One `SIGNED_IN_SESSION_SQL` read on the replica, then on the primary when the replica has no settled row. | HostState `readTruthSession`: the open session, the active membership, the role, `auth_epoch` and `signal_home`. AccountLive `sessionTruthTicket`: the caller (token hash or access-token session ID) and the sign-in that owns the remote session. | `last_used_at` at most once a UTC day (`updateSessionActivity`). |
 | Session start (`POST /v2/remote/sessions` and the browser API) | `START_SESSION_MEMBERSHIP_SQL` on the replica, then on the primary. For a new session: one batch (`UPDATE` of expired sessions, `INSERT OR IGNORE`). | HostState `readTruthStart`: the active membership and role, and the open sessions of this user and sign-in. AccountLive `sessionTruthTicket`: the sign-in is valid. | The batch for a new session: one row for each session start. |
 | Host ticket (`POST /v2/remote/hosts/<hostId>/ticket`) | No change in this step. The HostState credential copy (`HOST_STATE_MODE`) and the host truth read mode already answer the credential. | None in this step. | None. |
 
@@ -809,7 +809,7 @@ ignores them, and `on` does not select them:
     sends no bookmark, the home row comes from a replica session (`first-unconstrained`). When that
     session has no row, the Worker reads the primary. The home row is not an auth check. A replica
     home that is less than 1 s old is the same risk that the colo cache of the homes
-    (`SIGNAL_ROUTE_CACHE_TTL_S`) and `ingressHome` accept now: one ticket can use the old home, and
+    (`signal-route-cache.ts`) and `ingressHome` accept now: one ticket can use the old home, and
     the Worker can write `ingress_signal_home` one more time.
   - When the ticket asks only for webhook and Telegram routes, the route batch runs in the session at
     the client bookmark when the host sends `X-OpenBot-D1-Bookmark`. That session shows all the writes

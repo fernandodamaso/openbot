@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
-import { idleAgentBrowser, installFakeAgent, readJsonl, xorCipher } from "./provider-fakes/host";
+import { idleAgentBrowser, installFakeAgent, readJsonl, waitForProvider, xorCipher } from "./provider-fakes/host";
+import { isIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-cut-answer-e2e");
 const SECOND_MESSAGE = "Second question.";
@@ -187,20 +188,10 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
     errorCodes.push(event.code);
     if (event.agentId) errors.push(event.message);
   });
-  const waitFor = async <T>(label: string, read: () => T | null | undefined | false | Promise<T | false>) => {
-    const deadline = Date.now() + 40_000;
-    for (;;) {
-      const value = await read();
-      if (value) return value;
-      if (Date.now() > deadline) throw new Error(`${name}: timed out waiting for ${label}.`);
-      await new Promise((done) => setTimeout(done, 50));
-    }
-  };
+  const waitFor = <T>(label: string, read: () => T | null | undefined | false | Promise<T | false>) =>
+    waitForProvider(`${name}: ${label}`, read, 40_000, 50);
   const records = () => readJsonl<{ event: string; pid: number; text?: string }>(log).catch(() => []);
-  const idle = (agentId: string) =>
-    mailbox
-      .listQueue(agentId)
-      .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status));
+  const idle = (agentId: string) => isIdle(mailbox, agentId);
   try {
     await runCauseEffect(agents.initialize());
     const ids: string[] = [];
@@ -328,22 +319,6 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
     if (options.quit) {
       await new Promise((done) => setTimeout(done, 2_500));
       await runCauseEffect(agents.stop());
-      const { deliveries } = mailbox.listQueue(first);
-      const cut = deliveries.filter((delivery) => delivery.text.includes("CUT-"));
-      return {
-        statuses: cut.map((delivery) => delivery.status),
-        deliveryErrors: cut.map((delivery) => delivery.error ?? null),
-        errors: [...errors],
-        prompts: (await records()).filter((record) => record.event === "prompt").length - before,
-        continuations: 0,
-        continuationKnowsQuestion: true,
-        notices: 0,
-        partialShown: 1,
-        streaming: 0,
-        secondPrompts: 0,
-        secondStatus: null,
-        next: "",
-      };
     }
     const settled = () => {
       if (channelId)
@@ -356,8 +331,10 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
           .every((run) => !["queued", "running"].includes(run.status));
       return ids.every(idle);
     };
-    await new Promise((done) => setTimeout(done, 3_500));
-    await waitFor("the cut turn to settle", settled);
+    if (!options.quit) {
+      await new Promise((done) => setTimeout(done, 3_500));
+      await waitFor("the cut turn to settle", settled);
+    }
     const queue = ids.flatMap((agentId) => mailbox.listQueue(agentId).deliveries);
     const cutDeliveries = queue.filter((delivery) => /CUT-|HOLD-/u.test(delivery.text));
     const run = routineId ? agents.listRoutineRuns({ agentId: first, routineId })[0] : undefined;
@@ -397,7 +374,7 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
         : {}),
       next: "",
     };
-    if (options.noRestart) return result;
+    if (options.noRestart || options.quit) return result;
     await runCauseEffect(agents.sendMessage({ agentId: target, text: "Next question." }));
     await waitFor("the next message", () => idle(target));
     result.next =
@@ -538,8 +515,8 @@ for (const [name, expected] of Object.entries(EXPECTED)) {
   try {
     assert.ok(typeof result === "object", String(result));
     assert.deepEqual({ ...result, ...expected }, result);
-    assert.equal(result.streaming, 0);
-    if (result.routineRun) assert.equal(result.routineRun.status, "failed");
+    assert.equal(result.streaming, CASES[name]?.quit ? 1 : 0);
+    if (CASES[name]?.kind === "routine") assert.equal(result.routineRun?.status, "failed", "The routine run failed.");
   } catch (error) {
     failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
   }

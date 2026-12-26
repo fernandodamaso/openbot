@@ -29,7 +29,7 @@ Options:
 
 const PROJECT_ID = "openbot";
 const DATABASE = "openpanel";
-const SSH_HOST = process.env.OPENPANEL_SSH_HOST || "sui-alexandria";
+const SSH_HOST = "sui-alexandria";
 const API_CONTAINER = "self-hosting-op-api-1";
 const REDIS_CONTAINER = "self-hosting-op-kv-1";
 const D1_DATABASE_NAME = "openbot-auth";
@@ -355,14 +355,8 @@ function mutations(
   );
 }
 
-async function waitForMutations(
-  marker: string,
-  expected: number,
-  timeoutMs: number,
-  subjects: Subjects,
-): Promise<void> {
+async function waitForMutations(marker: string, expected: number, deadline: number, subjects: Subjects): Promise<void> {
   const started = Date.now();
-  const deadline = started + timeoutMs;
   let lastReport = 0;
   const failingSince = new Map<string, number>();
   for (;;) {
@@ -393,7 +387,7 @@ async function waitForMutations(
     }
     if (Date.now() > deadline) {
       throw new Error(
-        "The mutations did not finish in time. They continue on the server. Run this command again without --apply later to check.",
+        "The mutations did not finish in time. They continue on the server. Run this command again without --apply later to check, then with --apply if rows are left.",
       );
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
@@ -478,9 +472,16 @@ async function main(): Promise<void> {
   const marker = `${MARKER_PREFIX}${randomUUID()}`;
   let deleted = 0;
   try {
-    for (const plan of targets) await clickHouseCommand(mutationSql(plan, marker), subjects);
-    process.stdout.write(`\nStarted ${targets.length} mutations. Waiting for them to finish.\n`);
-    await waitForMutations(marker, targets.length, timeoutMinutes * 60_000, subjects);
+    const deadline = Date.now() + timeoutMinutes * 60_000;
+    const holdsProfileIds = (plan: TablePlan) => plan.table === "profiles";
+    const phases = [targets.filter((plan) => !holdsProfileIds(plan)), targets.filter(holdsProfileIds)];
+    let sent = 0;
+    for (const phase of phases.filter((plans) => plans.length > 0)) {
+      for (const plan of phase) await clickHouseCommand(mutationSql(plan, marker), subjects);
+      sent += phase.length;
+      process.stdout.write(`\nStarted ${sent} of ${targets.length} mutations. Waiting for them to finish.\n`);
+      await waitForMutations(marker, sent, deadline, subjects);
+    }
   } finally {
     deleted = await redis("DEL", keys, subjects);
   }

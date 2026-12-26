@@ -9,10 +9,7 @@ import {
   decodeRetentionPreview,
   type RetentionPolicy,
 } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
-import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
 import {
   RETENTION_CAPABILITY,
   RETENTION_CODECS,
@@ -21,9 +18,7 @@ import {
 import { TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { sourceText } from "@openbot/i18n/source";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -31,7 +26,10 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { createRetentionPolicyStore, retentionSetting } from "../src/main/retention-policy-store";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
+import { createTeamApiCall, login, record } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/retention-routes-e2e");
 const HOST_VERSION = "1.0.0";
@@ -44,106 +42,13 @@ const policyFile = join(userData, "openbot-retention-v1.json");
 mkdirSync(userData, { recursive: true });
 mkdirSync(home, { recursive: true });
 
-plugin({
-  name: "retention-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("retention-electron-boundary", HOST_VERSION);
 
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
-
-const report: { passed: boolean; steps: Array<{ name: string; passed: boolean; error?: string }> } = {
-  passed: false,
-  steps: [],
-};
-
-async function step(name: string, run: () => Promise<void>): Promise<void> {
-  process.stdout.write(`- ${name}\n`);
-  try {
-    await run();
-    report.steps.push({ name, passed: true });
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
-}
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
+const step = makeStep(report.steps);
 
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
@@ -154,7 +59,7 @@ const policies = createRetentionPolicyStore(policyFile);
 const agents = new AgentService({
   store,
   mailbox,
-  browser: agentBrowser,
+  browser: idleAgentBrowser,
   sidebarLayout: sidebar,
   retention: { policy: () => policies.get(), savedFiles: () => new Set(), filesDeleted: () => {} },
 });
@@ -170,7 +75,7 @@ function hostServer(withRetention: boolean) {
     store: team,
     agents,
     mailbox,
-    browser: teamBrowser,
+    browser: idleTeamBrowser,
     sidebarLayout: sidebar,
     appVersion: HOST_VERSION,
     admin: withRetention ? { retention: retentionSetting(policies, agents) } : {},
@@ -181,43 +86,22 @@ const server = hostServer(true);
 const oldServer = hostServer(false);
 const port = await Effect.runPromise(server.start());
 
-async function call(path: string, input: { token?: string; body?: unknown; port?: number; protocol?: 9 | 10 } = {}) {
-  const protocol = input.protocol === 9 ? TEAM_PROTOCOL_V9 : TEAM_PROTOCOL_V10;
-  const response = await fetch(`http://127.0.0.1:${input.port ?? port}${path}`, {
-    method: input.body === undefined ? "GET" : "POST",
-    headers: {
-      Accept: "application/json",
-      [TEAM_PROTOCOL_VERSION_HEADER]: String(protocol),
-      [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-      ...teamCapabilityHeaders(protocol, teamCapabilitiesForProtocol(protocol)),
-      ...(input.body === undefined ? {} : { "Content-Type": "application/json" }),
-      ...(input.token ? { Authorization: `Bearer ${input.token}` } : {}),
-    },
-    body: input.body === undefined ? null : JSON.stringify(input.body),
-  });
-  const text = await response.text();
-  const body = text ? JSON.parse(text) : null;
-  return { status: response.status, body: isDynamicRecord(body) ? body : {} };
-}
+const callHost = (hostPort: number) =>
+  createTeamApiCall({ port: () => hostPort, version: HOST_VERSION, protocol: TEAM_PROTOCOL_V10 });
+const call = callHost(port);
 
-async function retention(path: string, token: string, body: unknown, at?: number) {
+async function retention(path: string, token: string, body: unknown, host = call) {
   const codec = RETENTION_CODECS.get(path);
   assert.ok(codec);
-  const response = await call(path, { token, body: codec.request(body), ...(at ? { port: at } : {}) });
+  const response = await host("POST", path, { token, body: codec.request(body) });
   return { status: response.status, body: codec.response(response.status, response.body) };
 }
 
-async function login(credentials: typeof OWNER, at?: number): Promise<string> {
-  const response = await call(TEAM_API_ROUTES.auth.login, { body: credentials, ...(at ? { port: at } : {}) });
-  assert.ok(isString(response.body.sessionToken), `Sign-in returned ${response.status}.`);
-  return response.body.sessionToken;
-}
-
 try {
-  const owner = await login(OWNER);
+  const owner = await login(call, OWNER);
   const invite = await runCauseEffect(team.createInvite("member"));
-  await call(TEAM_API_ROUTES.join.server, { body: { inviteToken: invite.token, ...MEMBER } });
-  const member = await login(MEMBER);
+  await call("POST", TEAM_API_ROUTES.join.server, { body: { inviteToken: invite.token, ...MEMBER } });
+  const member = await login(call, MEMBER);
   const policy: RetentionPolicy = {
     enabled: true,
     kinds: ["threads", "runs"],
@@ -246,9 +130,12 @@ try {
 
   await step("A member cannot read, preview or change it", async () => {
     for (const path of Object.values(RETENTION_ROUTES)) {
-      const response = await call(path, { token: member, body: path === RETENTION_ROUTES.settings ? {} : policy });
+      const response = await call("POST", path, {
+        token: member,
+        body: path === RETENTION_ROUTES.settings ? {} : policy,
+      });
       assert.equal(response.status, 403);
-      assert.equal(response.body.error, sourceText("error.team.adminRequired"));
+      assert.equal(record(response.body, "answer").error, sourceText("error.team.adminRequired"));
     }
     assert.deepEqual(policies.get(), policy);
   });
@@ -265,7 +152,7 @@ try {
       { ...policy, enabled: "yes" },
       {},
     ]) {
-      const response = await call(RETENTION_ROUTES.update, { token: owner, body });
+      const response = await call("POST", RETENTION_ROUTES.update, { token: owner, body });
       assert.equal(response.status, 400, JSON.stringify(body));
     }
     assert.deepEqual(policies.get(), policy);
@@ -282,14 +169,18 @@ try {
   });
 
   await step("Only a host with the setting offers the capability, and an older client is refused", async () => {
-    const current = await call(TEAM_API_ROUTES.compatibility);
+    const current = await call("GET", TEAM_API_ROUTES.compatibility);
     assert.ok(JSON.stringify(current.body).includes(RETENTION_CAPABILITY));
-    const older = await call(RETENTION_ROUTES.settings, { token: owner, body: {}, protocol: 9 });
+    const older = await call("POST", RETENTION_ROUTES.settings, {
+      token: owner,
+      body: {},
+      protocol: TEAM_PROTOCOL_V9,
+    });
     assert.equal(older.status, 400);
-    const oldPort = await Effect.runPromise(oldServer.start());
-    const old = await call(TEAM_API_ROUTES.compatibility, { port: oldPort });
+    const oldCall = callHost(await Effect.runPromise(oldServer.start()));
+    const old = await oldCall("GET", TEAM_API_ROUTES.compatibility);
     assert.equal(JSON.stringify(old.body).includes(RETENTION_CAPABILITY), false);
-    const refused = await retention(RETENTION_ROUTES.settings, await login(OWNER, oldPort), {}, oldPort);
+    const refused = await retention(RETENTION_ROUTES.settings, await login(oldCall, OWNER), {}, oldCall);
     assert.equal(refused.status, 400);
   });
   report.passed = true;

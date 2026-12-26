@@ -10,12 +10,6 @@ export type RadialTooltipFrame = Readonly<{ width: number; cx: number }>;
 
 const TOOLTIP_ROOM = 200;
 
-const shareFormat = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 });
-
-export function formatShare(share: number): string {
-  return shareFormat.format(Number.isFinite(share) ? share : 0);
-}
-
 export function createRadialHover(count: () => number) {
   const hover = createChartHover(() => ({ start: 0, end: count() - 1 }));
   const [pointer, setPointer] = createSignal<Point | null>(null);

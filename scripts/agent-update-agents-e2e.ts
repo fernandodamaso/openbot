@@ -15,32 +15,17 @@ import { handleUpdateAgentsTool } from "../src/backend/agent/update-agents-tool"
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { toolResponseBody } from "./tool-response";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "agent-update-agents-e2e");
 const NEW_MODEL = "gpt-e2e-new";
 const ENDPOINT_MODEL = "nvidia/moonshotai/kimi-k3.1-pro";
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
 
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
-
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  try {
-    const value = await run();
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
-}
+const step = makeStep(report.steps);
 
 const root = await mkdtemp(join(tmpdir(), "openbot-update-agents-"));
 const database = new OpenBotDatabase(join(root, "state"));
@@ -79,6 +64,7 @@ try {
   const hooks = {
     listAgents: () => store.list(),
     listModels: () => models,
+    hiddenModels: () => undefined,
     agentModels: () => models,
     providerAccounts: () => undefined,
     providerStatuses: () => [],
@@ -105,11 +91,7 @@ try {
         ),
       ),
     );
-    const item = response.contentItems[0];
-    assert.ok(item && item.type === "inputText", "The answer is text.");
-    const value = JSON.parse(item.text);
-    assert.ok(isDynamicRecord(value), "The answer is a JSON object.");
-    return { success: response.success, value };
+    return toolResponseBody(response);
   };
   const agent = (id: string) => {
     const found = store.list().find((candidate) => candidate.id === id);

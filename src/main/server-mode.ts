@@ -73,14 +73,12 @@ export interface ServerModeOptions {
   >;
   memory: (Pick<ServerMemory, "level" | "sample"> & { turnLimit(): number | "unlimited" }) | null;
   onError: (message: string, error: unknown) => void;
-  uid?: number;
 }
 
 export interface ServerModeAnswer {
   status: number;
   lines: Record<string, string | number | null>;
 }
-type Answer = ServerModeAnswer;
 
 export class ServerMode {
   readonly #options: ServerModeOptions;
@@ -97,7 +95,7 @@ export class ServerMode {
   readonly listen = Effect.fn("ServerMode.listen")(function* (this: ServerMode) {
     const path = this.#options.environment.controlSocketPath;
     const directory = yield* remoteCall(() => lstat(dirname(path)));
-    const uid = this.#options.uid ?? process.getuid?.();
+    const uid = process.getuid?.();
     if (!directory.isDirectory() || directory.uid !== uid || (directory.mode & 0o077) !== 0) {
       return yield* new RemoteWorkflowError({
         cause: new Error("The server runtime directory must be a private directory of the service user."),
@@ -198,7 +196,7 @@ export class ServerMode {
     }
   };
 
-  #setupRefusal(allowed: readonly CentralAuthState["status"][]): Effect.Effect<Answer> | null {
+  #setupRefusal(allowed: readonly CentralAuthState["status"][]): Effect.Effect<ServerModeAnswer> | null {
     const { centralAuth } = this.#options;
     const status = centralAuth.getState().status;
     if (status === "signed_in") return Effect.succeed(failure(409, "signed_in"));
@@ -206,7 +204,7 @@ export class ServerMode {
     return null;
   }
 
-  #verifySetupLogin(challenge: string, code: string): Effect.Effect<Answer, RemoteWorkflowError> {
+  #verifySetupLogin(challenge: string, code: string): Effect.Effect<ServerModeAnswer, RemoteWorkflowError> {
     const state = this.#options.centralAuth.getState();
     if (state.status === "code_sent" && state.challengeId !== challenge.trim()) {
       return Effect.succeed(failure(409, "challenge_replaced", sourceText("error.auth.codeNotVerified")));
@@ -214,7 +212,7 @@ export class ServerMode {
     return this.#verifyLogin(challenge, code, null);
   }
 
-  #retrySetup(): Effect.Effect<Answer, RemoteWorkflowError> {
+  #retrySetup(): Effect.Effect<ServerModeAnswer, RemoteWorkflowError> {
     return Effect.suspend(() => {
       const { centralAuth } = this.#options;
       if (centralAuth.getState().status !== "error") return Effect.sync(() => this.#status());
@@ -226,7 +224,7 @@ export class ServerMode {
   }
 
   async #handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    let answer: Answer;
+    let answer: ServerModeAnswer;
     try {
       const body = await readBody(request);
       answer = body === null ? failure(413, "too_large") : await this.#route(request.method, request.url, body);
@@ -239,7 +237,7 @@ export class ServerMode {
       .end(formatLines(answer.lines));
   }
 
-  async #route(method: string | undefined, url: string | undefined, body: URLSearchParams): Promise<Answer> {
+  async #route(method: string | undefined, url: string | undefined, body: URLSearchParams): Promise<ServerModeAnswer> {
     const path = url?.split("?")[0] ?? "";
     const route = `${method ?? ""} ${path}`;
     switch (route) {
@@ -265,7 +263,7 @@ export class ServerMode {
     }
   }
 
-  #status(): Answer {
+  #status(): ServerModeAnswer {
     const account = this.#options.centralAuth.getState();
     const host = this.#options.host.getStatus();
     return {
@@ -285,7 +283,7 @@ export class ServerMode {
     };
   }
 
-  #memoryLines(): Answer["lines"] {
+  #memoryLines(): ServerModeAnswer["lines"] {
     const memory = this.#options.memory;
     const sample = memory?.sample();
     if (!memory || !sample) return {};
@@ -301,7 +299,7 @@ export class ServerMode {
     this: ServerMode,
     email: string,
     name: string | null,
-  ): Effect.fn.Return<Answer, RemoteWorkflowError> {
+  ): Effect.fn.Return<ServerModeAnswer, RemoteWorkflowError> {
     const normalized = email.trim();
     if (!normalized.includes("@") || normalized.length > MAX_EMAIL_LENGTH) return failure(400, "invalid_email");
     if (name !== null && !parseHostedServerName(name)) return nameFailure(name);
@@ -327,7 +325,7 @@ export class ServerMode {
     challenge: string,
     code: string,
     name: string | null,
-  ): Effect.fn.Return<Answer, RemoteWorkflowError> {
+  ): Effect.fn.Return<ServerModeAnswer, RemoteWorkflowError> {
     if (!challenge.trim() || !code.trim()) return failure(400, "invalid_request");
     if (this.#options.centralAuth.getState().status === "signed_in") return failure(409, "signed_in");
     if (name !== null) {
@@ -346,7 +344,7 @@ export class ServerMode {
     this: ServerMode,
     claim: string,
     name: string | null,
-  ): Effect.fn.Return<Answer, RemoteWorkflowError> {
+  ): Effect.fn.Return<ServerModeAnswer, RemoteWorkflowError> {
     if (!claim.trim()) return failure(400, "invalid_request");
     let serverName: string | null = null;
     if (name !== null) {
@@ -372,7 +370,7 @@ export class ServerMode {
 
   readonly #mobileConnect = Effect.fn("ServerMode.mobileConnect")(function* (
     this: ServerMode,
-  ): Effect.fn.Return<Answer, RemoteWorkflowError> {
+  ): Effect.fn.Return<ServerModeAnswer, RemoteWorkflowError> {
     const account = this.#options.centralAuth.getState();
     if (account.status !== "signed_in") return issueFailure(account);
     yield* this.publish();
@@ -384,7 +382,7 @@ export class ServerMode {
   readonly #rename = Effect.fn("ServerMode.rename")(function* (
     this: ServerMode,
     name: string,
-  ): Effect.fn.Return<Answer, RemoteWorkflowError> {
+  ): Effect.fn.Return<ServerModeAnswer, RemoteWorkflowError> {
     const serverName = parseHostedServerName(name);
     if (!serverName) return nameFailure(name);
     const { host } = this.#options;
@@ -403,16 +401,16 @@ async function readBody(request: IncomingMessage): Promise<URLSearchParams | nul
   return body === null ? null : new URLSearchParams(body.toString("utf8"));
 }
 
-function failure(status: number, error: string, message: string | null = null): Answer {
+function failure(status: number, error: string, message: string | null = null): ServerModeAnswer {
   return { status, lines: { error, message } };
 }
 
-function nameFailure(name: string): Answer {
+function nameFailure(name: string): ServerModeAnswer {
   const issue = serverNameIssue(name);
   return failure(400, "invalid_name", issue && serverNameIssueText(issue));
 }
 
-function issueFailure(state: CentralAuthState): Answer {
+function issueFailure(state: CentralAuthState): ServerModeAnswer {
   if ((state.status === "code_sent" || state.status === "error") && state.issue) {
     const answer = failure(state.status === "error" ? 502 : 400, state.issue.code, state.issue.message);
     return { ...answer, lines: { ...answer.lines, retry_after: state.issue.retryAfterSeconds ?? null } };
@@ -420,7 +418,7 @@ function issueFailure(state: CentralAuthState): Answer {
   return failure(409, `account_${state.status}`);
 }
 
-function formatLines(lines: Answer["lines"]): string {
+function formatLines(lines: ServerModeAnswer["lines"]): string {
   return Object.entries(lines)
     .filter((entry): entry is [string, string | number] => entry[1] !== null && entry[1] !== "")
     .map(([key, value]) => `${key}=${String(value).replace(/[\r\n]+/gu, " ")}\n`)

@@ -72,6 +72,9 @@ export const messages = {
   "connector.dangerZone": "โซนอันตราย",
   "connector.statusUnknown": "ไม่ทราบ",
   "connector.readFailed": "OpenBot อ่านสถานะของการเชื่อมต่อนี้ไม่สำเร็จ",
+  "connector.statusReconnecting": "กำลังเชื่อมต่ออีกครั้ง",
+  "connector.summaryReconnecting": "OpenBot กำลังเชื่อมต่อ {app} อีกครั้ง",
+  "connector.helpReconnecting": "OpenBot กำลังเชื่อมต่อ {app} อีกครั้งเอง ระหว่างนี้จะยังไม่ตอบข้อความที่นั่น",
   "connector.slack.title": "Slack",
   "connector.slack.description":
     "ผู้คนเมนชัน @OpenBot ใน Slack หรือส่งข้อความส่วนตัวถึง ผู้ประสานงาน Slack จะถามเอเจนต์ที่เหมาะสมแล้วตอบกลับ",
@@ -307,10 +310,8 @@ export const messages = {
     "เชื่อมโยงหมายเลข WhatsApp กับเซิร์ฟเวอร์นี้ ผู้ประสานงาน WhatsApp จะถามเอเจนต์ที่เหมาะสมแล้วตอบกลับ",
   "connector.whatsapp.statusConnected": "เชื่อมต่อแล้ว",
   "connector.whatsapp.statusAttention": "ต้องตรวจสอบ",
-  "connector.whatsapp.statusReconnecting": "กำลังเชื่อมต่ออีกครั้ง",
   "connector.whatsapp.summaryConnected": { other: "{count} หมายเลข · ผู้ประสานงาน WhatsApp ตอบกลับ" },
   "connector.whatsapp.summaryNoAgent": { other: "{count} หมายเลข · ยังไม่มีเอเจนต์ตอบกลับ" },
-  "connector.whatsapp.summaryReconnecting": "OpenBot กำลังเชื่อมต่อ WhatsApp อีกครั้ง",
   "connector.whatsapp.attentionTitle": { other: "{count} หมายเลขต้องตรวจสอบ" },
   "connector.whatsapp.attentionDescription": "สถานะด้านล่างบอกว่าต้องทำอะไร",
   "connector.whatsapp.noAgentTitle": {
@@ -346,7 +347,7 @@ export const messages = {
     "เฉพาะแชท “ส่งข้อความหาตัวเอง” ของคุณและผู้ที่คุณอนุญาตเท่านั้นที่เขียนได้ คนอื่นจะไม่ได้รับคำตอบ เมื่อปิดไว้ OpenBot จะตอบคนที่ไม่รู้จักด้วยโค้ด",
   "connector.whatsapp.workingMessage": "ข้อความ “กำลังดำเนินการ…”",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot จะโพสต์ข้อความนี้ระหว่างที่เอเจนต์ทำงาน แล้วแทนที่ด้วยคำตอบ คำขอที่รอคำขอก่อนหน้าจะได้รับข้อความรอด้วย เฉพาะแชท “ส่งข้อความหาตัวเอง” เท่านั้นที่ได้รับข้อความเหล่านี้ แชทและกลุ่มอื่นจะไม่ได้รับ ปิดเพื่อโพสต์เฉพาะคำตอบ",
+    "OpenBot จะโพสต์ข้อความนี้ระหว่างที่เอเจนต์ทำงาน แล้วแทนที่ด้วยคำตอบ คำขอที่รอคำขอก่อนหน้าจะได้รับข้อความรอด้วย เฉพาะแชท “ส่งข้อความหาตัวเอง” เท่านั้นที่ได้รับข้อความเหล่านี้ แชทและกลุ่มอื่นจะไม่ได้รับ เมื่อปิด “หมายเลขส่วนตัว” แชทโดยตรงจะยังได้รับข้อความ “มอบหมายให้เพื่อนร่วมทีมแล้ว” ที่คุณเขียนเอง และข้อความสั้นๆ เมื่อคำขอหยุดหรือจบโดยไม่มีคำตอบ ปิดเพื่อโพสต์เฉพาะคำตอบ",
   "connector.whatsapp.statusReactions": "รีแอ็กชันแสดงสถานะ",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot จะรีแอ็กด้วย 👀 เมื่อข้อความมาถึง และด้วย ✅ เมื่อคำตอบพร้อม ปิดเพื่อไม่ส่งรีแอ็กชัน",

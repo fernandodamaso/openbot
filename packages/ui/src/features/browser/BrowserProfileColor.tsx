@@ -5,15 +5,11 @@ import { AVATAR_HUE_CHOICES, avatarHueSwatch } from "../../bloub-avatar";
 import { useText } from "../../text";
 import { AVATAR_HUE_LABEL } from "../agents/avatar-hue-label";
 
-export function browserProfileColor(hue: AvatarHue): string {
-  return avatarHueSwatch(hue);
-}
-
 export function BrowserProfileDot(props: { hue: AvatarHue | "shared" }) {
   return (
     <span
       class={props.hue === "shared" ? "browser-profile-dot browser-profile-dot-shared" : "browser-profile-dot"}
-      style={props.hue === "shared" ? undefined : { background: browserProfileColor(props.hue) }}
+      style={props.hue === "shared" ? undefined : { background: avatarHueSwatch(props.hue) }}
       aria-hidden="true"
     />
   );

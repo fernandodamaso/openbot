@@ -11,7 +11,7 @@ export const messages = defineMessages("error.agent", {
   "error.agent.toolRequestInvalid":
     "Invalid tool discovery arguments. Use the declared schema and an original qualified tool name.",
   "error.agent.mcpTaskToolsOff":
-    "The tool did not run. OpenBot tools are off in a task that another server or an app sent. Only delegation runs, when the access of the sender permits it. Do not try other OpenBot tools in this task. Give your answer as text. If a tool of the server that sent the task takes files, you can send files with it.",
+    "The tool did not run. OpenBot tools are off in a task that another server or an app sent. Only delegation runs, when the access of the sender permits it. Do not try other OpenBot tools in this task. Give your answer as text.",
   "error.agent.toolCallArgumentsNotObject":
     "The tool did not run. In tool_call, arguments must be a JSON object, not text. Send the call again with arguments as an object.",
   "error.agent.toolCallDiscoveryTool":
@@ -220,6 +220,19 @@ export const messages = defineMessages("error.agent", {
     "No backup model can take over now: on Windows and Linux, the backup models of this agent do not work with Workspace only. To continue now, change Permissions to Full access in the agent settings, add a backup model from Claude or ChatGPT, or wait for the reset.",
   "error.agent.backupModelsProviderPaused":
     "No backup model can take over now: the provider of a backup model did not start several times in a row. OpenBot tries to start it again. When it starts, send your message again. If it does not start, refresh the providers or wait for the reset.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nNo backup model took over: each one is at its limit or failed a short time ago. Add one from another provider in the agent settings.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nNo backup model took over: a backup model does not work with Workspace only here. Add one from Claude or ChatGPT in the agent settings.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nNo backup model took over: the provider of a backup model did not start several times in a row. OpenBot tries to start it again.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nNo backup model took over: the provider of a backup model was still starting. Try again in a moment.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nNo backup model took over: you need to sign in to the provider of a backup model. Sign in, then try again.",
+  "error.agent.backupNoteShort": "{detail}\n\nNo backup model was ready.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nNo backup model took over: none is available now. Check Backup models in the agent settings.",
   "error.agent.taskLimitLocalOnly": "The task limit can only be set on the computer that runs the agent.",
   "error.agent.avatarFrameLocalOnly": "Avatar frame shape can only be changed on the computer that runs the agent.",
   "error.agent.localScriptsOff": "This agent does not allow local scripts.",

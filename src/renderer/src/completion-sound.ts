@@ -11,27 +11,24 @@ const COMPLETION_SOUND_DURATION_SECONDS = 0.22;
 let completionAudioContext: AudioContext | undefined;
 
 type NotificationAgent = Pick<ClientAgentSummary, "id" | "notifications">;
-type PreferenceStorage = Pick<Storage, "getItem">;
 
 let unsavedPreference: TaskSoundChoice | undefined;
 
-export function readTaskSound(storage?: PreferenceStorage): TaskSoundChoice {
+export function readTaskSound(): TaskSoundChoice {
   if (unsavedPreference !== undefined) return unsavedPreference;
   try {
-    const source = storage ?? window.localStorage;
-    if (source.getItem(COMPLETION_SOUND_STORAGE_KEY) === "false") return "off";
-    const saved = source.getItem(TASK_SOUND_STORAGE_KEY);
+    if (window.localStorage.getItem(COMPLETION_SOUND_STORAGE_KEY) === "false") return "off";
+    const saved = window.localStorage.getItem(TASK_SOUND_STORAGE_KEY);
     return TASK_SOUND_CHOICES.find((choice) => choice === saved && choice !== "off") ?? "classic";
   } catch {
     return "classic";
   }
 }
 
-export function setTaskSound(choice: TaskSoundChoice, storage?: Pick<Storage, "setItem">): void {
+export function setTaskSound(choice: TaskSoundChoice): void {
   try {
-    const target = storage ?? window.localStorage;
-    target.setItem(COMPLETION_SOUND_STORAGE_KEY, String(choice !== "off"));
-    target.setItem(TASK_SOUND_STORAGE_KEY, choice);
+    window.localStorage.setItem(COMPLETION_SOUND_STORAGE_KEY, String(choice !== "off"));
+    window.localStorage.setItem(TASK_SOUND_STORAGE_KEY, choice);
     unsavedPreference = undefined;
   } catch {
     unsavedPreference = choice;
@@ -44,12 +41,8 @@ function shouldPlayCompletionSound(event: AgentEvent, agents: NotificationAgent[
   return agents.some((agent) => agent.id === event.agentId && agent.notifications);
 }
 
-export function playCompletionSoundForAgentEvent(
-  event: AgentEvent,
-  agents: NotificationAgent[],
-  storage?: PreferenceStorage,
-): void {
-  if (shouldPlayCompletionSound(event, agents)) playSoundChoice(readTaskSound(storage));
+export function playCompletionSoundForAgentEvent(event: AgentEvent, agents: NotificationAgent[]): void {
+  if (shouldPlayCompletionSound(event, agents)) playSoundChoice(readTaskSound());
 }
 
 export function playSoundChoice(choice: TaskSoundChoice): void {

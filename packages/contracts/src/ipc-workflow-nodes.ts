@@ -31,7 +31,6 @@ export const WORKFLOW_STEP_THREAD_FORMAT = 6;
 export type WorkflowIdKind = "agent" | "channel" | "connection" | "place" | "file" | "account";
 
 interface WorkflowFieldSpec {
-  readonly runtime?: true;
   readonly template?: true;
   readonly values?: readonly string[];
   readonly list?: true;
@@ -46,12 +45,12 @@ function known(...lists: readonly (readonly string[])[]): readonly string[] {
   return [...new Set(lists.flat())];
 }
 
-const RUNTIME: WorkflowFieldSpec = { runtime: true };
-const TEMPLATE: WorkflowFieldSpec = { runtime: true, template: true };
-const EFFORT: WorkflowFieldSpec = { runtime: true, values: WORKFLOW_REASONING_EFFORTS };
-const CONNECTION: WorkflowFieldSpec = { runtime: true, id: "connection" };
-const PLACE: WorkflowFieldSpec = { runtime: true, id: "place" };
-const STEP: WorkflowFieldSpec = { runtime: true, step: true };
+const RUNTIME: WorkflowFieldSpec = {};
+const TEMPLATE: WorkflowFieldSpec = { template: true };
+const EFFORT: WorkflowFieldSpec = { values: WORKFLOW_REASONING_EFFORTS };
+const CONNECTION: WorkflowFieldSpec = { id: "connection" };
+const PLACE: WorkflowFieldSpec = { id: "place" };
+const STEP: WorkflowFieldSpec = { step: true };
 const FROM_TRIGGER = "trigger";
 const TRIGGER_LINKED: ReadonlySet<WorkflowIdKind> = new Set(["connection", "place"]);
 const CHAT_APPS = ["github", "discord", "telegram", "slack", "email"] as const;
@@ -59,14 +58,13 @@ const TEXT_ONLY: WorkflowNodeSpec = { text: RUNTIME };
 
 const WORKFLOW_NODE_REGISTRY: Readonly<Record<WorkflowNodeKind, WorkflowNodeSpec>> = {
   trigger: {
-    trigger: { runtime: true, values: WORKFLOW_TRIGGER_TYPES, admin: CHAT_APPS },
+    trigger: { values: WORKFLOW_TRIGGER_TYPES, admin: CHAT_APPS },
     timezone: RUNTIME,
     repositories: RUNTIME,
     event: {
-      runtime: true,
       values: known(WORKFLOW_GITHUB_EVENTS, WORKFLOW_DISCORD_EVENTS, WORKFLOW_TELEGRAM_EVENTS, WORKFLOW_SLACK_EVENTS),
     },
-    filters: { runtime: true, values: WORKFLOW_GITHUB_FILTERS, list: true },
+    filters: { values: WORKFLOW_GITHUB_FILTERS, list: true },
     labels: RUNTIME,
     titleText: RUNTIME,
     branch: RUNTIME,
@@ -76,14 +74,14 @@ const WORKFLOW_NODE_REGISTRY: Readonly<Record<WorkflowNodeKind, WorkflowNodeSpec
     text: RUNTIME,
     folder: RUNTIME,
     from: RUNTIME,
-    files: { runtime: true, values: WORKFLOW_EMAIL_FILES },
+    files: { values: WORKFLOW_EMAIL_FILES },
     answer: RUNTIME,
   },
   agent: {
-    agentId: { runtime: true, id: "agent" },
+    agentId: { id: "agent" },
     task: TEMPLATE,
     answer: RUNTIME,
-    runIn: { runtime: true, values: ROUTINE_RUN_PLACES },
+    runIn: { values: ROUTINE_RUN_PLACES },
   },
   llm: {
     provider: RUNTIME,
@@ -104,14 +102,13 @@ const WORKFLOW_NODE_REGISTRY: Readonly<Record<WorkflowNodeKind, WorkflowNodeSpec
     question: TEMPLATE,
   },
   output: {
-    target: { runtime: true, values: WORKFLOW_OUTPUT_TARGETS, admin: [...CHAT_APPS, "chat-channel"] },
+    target: { values: WORKFLOW_OUTPUT_TARGETS, admin: [...CHAT_APPS, "chat-channel"] },
     connectionId: CONNECTION,
     placeId: PLACE,
-    channelId: { runtime: true, id: "channel" },
+    channelId: { id: "channel" },
     repository: RUNTIME,
-    item: { runtime: true, values: ["event", "input"] },
+    item: { values: ["event", "input"] },
     action: {
-      runtime: true,
       values: known(
         WORKFLOW_GITHUB_ACTIONS,
         WORKFLOW_DISCORD_ACTIONS,
@@ -121,15 +118,14 @@ const WORKFLOW_NODE_REGISTRY: Readonly<Record<WorkflowNodeKind, WorkflowNodeSpec
       ),
     },
     to: TEMPLATE,
-    mode: { runtime: true, values: WORKFLOW_EMAIL_MODES },
+    mode: { values: WORKFLOW_EMAIL_MODES },
     labels: TEMPLATE,
-    labelsFrom: { runtime: true, values: ["agent", "list"] },
+    labelsFrom: { values: ["agent", "list"] },
     person: TEMPLATE,
-    reason: { runtime: true, values: WORKFLOW_GITHUB_CLOSE_REASONS },
+    reason: { values: WORKFLOW_GITHUB_CLOSE_REASONS },
     title: TEMPLATE,
     message: TEMPLATE,
     emoji: {
-      runtime: true,
       values: known(WORKFLOW_DISCORD_EMOJI, WORKFLOW_TELEGRAM_EMOJI, WORKFLOW_SLACK_EMOJI),
     },
   },
@@ -138,23 +134,23 @@ const WORKFLOW_NODE_REGISTRY: Readonly<Record<WorkflowNodeKind, WorkflowNodeSpec
   note: TEXT_ONLY,
   shape: TEXT_ONLY,
   asset: {
-    fileId: { runtime: true, id: "file" },
-    media: { runtime: true, values: WORKFLOW_ASSET_CLIP_MEDIA },
+    fileId: { id: "file" },
+    media: { values: WORKFLOW_ASSET_CLIP_MEDIA },
   },
   image: {
-    media: { runtime: true, values: WORKFLOW_MEDIA_KINDS },
+    media: { values: WORKFLOW_MEDIA_KINDS },
     model: RUNTIME,
-    account: { runtime: true, id: "account" },
+    account: { id: "account" },
     prompt: RUNTIME,
-    aspect: { runtime: true, values: [...WORKFLOW_MEDIA_ASPECTS, WORKFLOW_MEDIA_CUSTOM_ASPECT] },
+    aspect: { values: [...WORKFLOW_MEDIA_ASPECTS, WORKFLOW_MEDIA_CUSTOM_ASPECT] },
     width: RUNTIME,
     height: RUNTIME,
-    background: { runtime: true, values: ["solid", "transparent"] },
+    background: { values: ["solid", "transparent"] },
     duration: RUNTIME,
     resolution: RUNTIME,
     firstFrame: STEP,
     lastFrame: STEP,
-    voice: { runtime: true, values: WORKFLOW_VIDEO_VOICES.map((voice) => voice.id) },
+    voice: { values: WORKFLOW_VIDEO_VOICES.map((voice) => voice.id) },
     options: RUNTIME,
   },
 };
@@ -181,9 +177,7 @@ function byKind(has: (spec: WorkflowFieldSpec) => boolean): Record<WorkflowNodeK
   };
 }
 
-export const WORKFLOW_RUNTIME_FIELDS: Readonly<Record<WorkflowNodeKind, readonly string[]>> = byKind(
-  (spec) => spec.runtime === true,
-);
+export const WORKFLOW_RUNTIME_FIELDS: Readonly<Record<WorkflowNodeKind, readonly string[]>> = byKind(() => true);
 
 export const WORKFLOW_TEMPLATE_FIELDS: Readonly<Partial<Record<WorkflowNodeKind, readonly string[]>>> =
   Object.fromEntries(Object.entries(byKind((spec) => spec.template === true)).filter(([, names]) => names.length > 0));

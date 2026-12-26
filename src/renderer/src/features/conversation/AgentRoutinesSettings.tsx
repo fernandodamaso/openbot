@@ -33,7 +33,7 @@ import {
   ConfirmDialog,
   Input,
   ItemGroup,
-  Link,
+  Link2,
   Plus,
   Select,
   SelectContent,
@@ -69,6 +69,7 @@ import {
 } from "@openbot/ui/features/conversation/RoutineWebhookTrigger";
 import {
   parseRoutineDateKey,
+  ROUTINE_DRAFT_KINDS,
   ROUTINE_EVERY_DAY,
   type RoutineScheduleDraft,
   routineDateKey,
@@ -76,7 +77,6 @@ import {
   switchDraftKind,
 } from "@openbot/ui/features/conversation/routine-schedule-draft";
 import {
-  ROUTINE_LOCAL_DRAFT_KINDS,
   ROUTINE_SAVED_DRAFT_KINDS,
   routineDraftProblem,
   routineOnceCompleted,
@@ -352,9 +352,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
 
   async function loadRuns(routineId: string): Promise<void> {
     try {
-      setRuns(await props.port.listRuns(routineId, 10));
+      const listed = await props.port.listRuns(routineId, 10);
+      if (draft()?.id === routineId) setRuns(listed);
     } catch (caught) {
-      setError(errorMessage(caught, t("routine.settings.loadRunsFailed")));
+      if (draft()?.id === routineId) setError(errorMessage(caught, t("routine.settings.loadRunsFailed")));
     }
   }
 
@@ -1008,7 +1009,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   }
 
   function scheduleKinds() {
-    return props.port.onceSchedule ? ROUTINE_LOCAL_DRAFT_KINDS : ROUTINE_SAVED_DRAFT_KINDS;
+    return props.port.onceSchedule ? ROUTINE_DRAFT_KINDS : ROUTINE_SAVED_DRAFT_KINDS;
   }
 
   function sendTestEvent(): (() => Promise<WebhookTestResult>) | undefined {
@@ -1261,7 +1262,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                                     when={routineTriggerKind(routine()) === "webhook"}
                                     fallback={<Clock3 aria-hidden="true" />}
                                   >
-                                    <Link aria-hidden="true" />
+                                    <Link2 aria-hidden="true" />
                                   </Show>
                                 </Show>
                               </span>

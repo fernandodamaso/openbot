@@ -1,11 +1,4 @@
-import {
-  type D1Split,
-  type D1SplitTable,
-  d1SplitInsertRows,
-  d1SplitQueryTables,
-  d1SplitRowJson,
-  d1SplitTable,
-} from "./d1-split-tables";
+import { type D1Split, type D1SplitTable, d1SplitQueryTables, d1SplitTable } from "./d1-split-tables";
 
 export const BILLING_D1_TABLES: readonly D1SplitTable[] = [
   d1SplitTable(
@@ -171,10 +164,6 @@ export const BILLING_D1: D1Split = {
 };
 
 const BILLING_D1_TABLE_NAMES: ReadonlySet<string> = new Set(BILLING_D1_TABLES.map((entry) => entry.name));
-
-export const billingD1RowJson = d1SplitRowJson;
-
-export const billingD1InsertRows = d1SplitInsertRows;
 
 export function billingD1QueryTables(sql: string): readonly string[] | null {
   return d1SplitQueryTables(sql, BILLING_D1_TABLE_NAMES);

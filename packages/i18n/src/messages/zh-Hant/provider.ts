@@ -275,7 +275,6 @@ export const messages = {
   "provider.account.moreActions": "{name} 的其他操作",
   "provider.account.renameLabel": "{name} 的名字",
   "provider.account.signInAgain": "再次登入",
-  "provider.account.cancelSignIn": "放棄登入",
   "provider.account.finishSignIn": "請回到瀏覽器裡完成登入。",
   "provider.account.remove": "移除帳戶",
   "provider.account.disconnect": "斷開連線",

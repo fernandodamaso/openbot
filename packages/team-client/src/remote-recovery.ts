@@ -1,4 +1,3 @@
-import type { ConversationSnapshot } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { SIDEBAR_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-folders-v1";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
@@ -317,7 +316,7 @@ export function createRemoteConnectionRecovery(
       const result = yield* recoveryCall(() => connect(check)).pipe(Effect.result);
       if (Result.isFailure(result)) {
         const error = result.failure;
-        if (error instanceof Error && error.message === sourceText("error.remote.appInBackground")) {
+        if (error.message === sourceText("error.remote.appInBackground")) {
           interrupted = true;
           retryRequested = false;
           retryAt = null;
@@ -509,22 +508,6 @@ export function mergeRemoteUnreadIds(current: string[], reads: Record<string, { 
   ];
   return next.length === current.length && next.every((id, index) => id === current[index]) ? current : next;
 }
-
-export const resyncRemoteConversations = Effect.fn("RemoteRecovery.resyncConversations")(function* <E>(input: {
-  agentIds: string[];
-  cached: Record<string, ConversationSnapshot>;
-  load: (agentId: string) => Effect.Effect<ConversationSnapshot, E>;
-  apply: (snapshot: ConversationSnapshot) => void;
-  isCurrent: () => boolean;
-}) {
-  for (const agentId of input.agentIds) {
-    if (!input.isCurrent()) return;
-    if (!input.cached[agentId]) continue;
-    const snapshot = yield* input.load(agentId);
-    if (!input.isCurrent()) return;
-    input.apply(snapshot);
-  }
-});
 
 const REMOTE_ANSWER_IDLE_MAX_MILLISECONDS = 60_000;
 

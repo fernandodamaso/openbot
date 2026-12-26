@@ -1,8 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect, Result } from "effect";
 import {
@@ -27,37 +25,21 @@ import {
   POOL_RESTORE_MAX_FAILURES,
   POOL_RESTORE_VERSION,
 } from "../src/server/hosted-server-service";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { HOSTED_TEST_OWNER, insertHostedTestOwner } from "./hosted-test-owner";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "hosted-pool-restore-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const ALERT_URL = "https://alerts.example/webhook";
-const OWNER = {
-  id: "owner",
-  email: "owner@example.test",
-  name: null,
-  avatarUrl: null,
-  analyticsEnabled: null,
-  chatColor: null,
-};
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const WRAP_SECRET = randomBytes(32);
 const B2_WORKER = { id: "003worker-key-id", secret: "worker-application-key" };
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function migratedDatabase(): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
-  return database;
-}
+const { checks, check } = createChecks();
 
 async function failure(call: Effect.Effect<unknown, unknown>) {
   const result = await Effect.runPromise(Effect.result(call));
@@ -82,6 +64,33 @@ function storedArchive(serverId: string, createdAt: number, suffix = ".tar.age")
       wrapped_key: wrapArchiveKey(WRAP_SECRET, key.identity, serverId, objectKey),
     },
   };
+}
+
+function insertArchive(
+  database: DatabaseSync,
+  archive: ReturnType<typeof storedArchive>["archive"],
+  planEndedAt: number,
+  createdAt: number,
+) {
+  database
+    .prepare(
+      `INSERT INTO hosted_server_archives(object_key, server_id, region, bucket, version_id, size_bytes, sha256,
+         wrapped_key, plan_ended_at, delete_after, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      archive.object_key,
+      archive.server_id,
+      archive.region,
+      archive.bucket,
+      archive.version_id,
+      archive.size_bytes,
+      archive.sha256,
+      archive.wrapped_key,
+      planEndedAt,
+      planEndedAt + OPERATOR_HOST_DATA_KEPT_MS,
+      createdAt,
+    );
 }
 
 async function workerOpensTheNodeArchive() {
@@ -159,9 +168,7 @@ function world(options: { archiveKeys?: boolean } = {}) {
   const database = migratedDatabase();
   const t0 = Date.UTC(2026, 10, 19, 12);
   const clock = { now: t0 };
-  database
-    .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
-    .run(OWNER.id, `email:${OWNER.email}`, OWNER.email);
+  insertHostedTestOwner(database);
   const alerts: string[] = [];
   const sandboxes: string[] = [];
   const boatFetch = async (input: string, init: RequestInit) => {
@@ -263,7 +270,7 @@ function world(options: { archiveKeys?: boolean } = {}) {
          ) VALUES (?, ?, 'Archived', NULL, NULL, 'default', 'standard', 'month', 'eur', 'stopped', 'stopped',
            'plan_ended', ?, ?, 1, ?)`,
       )
-      .run(serverId, OWNER.id, `key-${serverId}`, planEndedAt, planEndedAt);
+      .run(serverId, HOSTED_TEST_OWNER.id, `key-${serverId}`, planEndedAt, planEndedAt);
     database
       .prepare(
         `INSERT INTO billing_subscriptions(
@@ -271,27 +278,9 @@ function world(options: { archiveKeys?: boolean } = {}) {
            current_period_end, cancel_at_period_end, updated_at
          ) VALUES (?, ?, 'cus_1', ?, 'standard', 'month', 'eur', 900, 'canceled', ?, 0, ?)`,
       )
-      .run(`sub_${serverId}`, OWNER.id, serverId, planEndedAt, planEndedAt);
+      .run(`sub_${serverId}`, HOSTED_TEST_OWNER.id, serverId, planEndedAt, planEndedAt);
     const { identity, archive } = storedArchive(serverId, planEndedAt + HOUR, suffix);
-    database
-      .prepare(
-        `INSERT INTO hosted_server_archives(object_key, server_id, region, bucket, version_id, size_bytes, sha256,
-           wrapped_key, plan_ended_at, delete_after, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        archive.object_key,
-        serverId,
-        archive.region,
-        archive.bucket,
-        archive.version_id,
-        archive.size_bytes,
-        archive.sha256,
-        archive.wrapped_key,
-        planEndedAt,
-        planEndedAt + OPERATOR_HOST_DATA_KEPT_MS,
-        planEndedAt + HOUR,
-      );
+    insertArchive(database, archive, planEndedAt, planEndedAt + HOUR);
     return { serverId, identity, archive };
   };
   const subscription = async (serverId: string, status: "active" | "canceled") => {
@@ -303,7 +292,7 @@ function world(options: { archiveKeys?: boolean } = {}) {
     await Effect.runPromise(
       service.onSubscriptionSynced({
         subscriptionId: `sub_${serverId}`,
-        userId: OWNER.id,
+        userId: HOSTED_TEST_OWNER.id,
         serverId,
         status,
         plan: "standard",
@@ -324,8 +313,8 @@ function world(options: { archiveKeys?: boolean } = {}) {
   const archiveRow = (serverId: string) =>
     database.prepare("SELECT restored_at, deleted_at FROM hosted_server_archives WHERE server_id = ?").get(serverId);
   const listed = async (serverId: string) =>
-    (await Effect.runPromise(service.list(OWNER))).servers.find((server) => server.serverId === serverId);
-  const status = (serverId: string) => Effect.runPromise(service.status(OWNER, serverId));
+    (await Effect.runPromise(service.list(HOSTED_TEST_OWNER))).servers.find((server) => server.serverId === serverId);
+  const status = (serverId: string) => Effect.runPromise(service.status(HOSTED_TEST_OWNER, serverId));
   const tick = async (at: number) => {
     clock.now = at;
     await Effect.runPromise(service.tick(at));
@@ -842,7 +831,7 @@ async function planMoveRestoresOnTheNewPlan() {
          desired_state, observed_state, idempotency_key, move_started_at, created_at, updated_at
        ) VALUES (?, ?, 'Moving', NULL, ?, 'default', 'standard', 'month', 'eur', 'running', 'stopping', ?, ?, 1, ?)`,
     )
-    .run(serverId, OWNER.id, old, `key-${serverId}`, moveStartedAt, moveStartedAt);
+    .run(serverId, HOSTED_TEST_OWNER.id, old, `key-${serverId}`, moveStartedAt, moveStartedAt);
   w.database
     .prepare(
       `INSERT INTO billing_subscriptions(
@@ -850,7 +839,7 @@ async function planMoveRestoresOnTheNewPlan() {
          current_period_end, cancel_at_period_end, updated_at
        ) VALUES (?, ?, 'cus_1', ?, 'standard', 'month', 'eur', 5000, 'active', ?, 0, ?)`,
     )
-    .run(`sub_${serverId}`, OWNER.id, serverId, w.t0 + 20 * DAY, w.t0);
+    .run(`sub_${serverId}`, HOSTED_TEST_OWNER.id, serverId, w.t0 + 20 * DAY, w.t0);
   const saving = await w.listed(serverId);
   const savingStatus = await w.status(serverId);
   check(
@@ -866,25 +855,7 @@ async function planMoveRestoresOnTheNewPlan() {
   );
 
   const { identity, archive } = storedArchive(serverId, moveStartedAt + 5 * MINUTE);
-  w.database
-    .prepare(
-      `INSERT INTO hosted_server_archives(object_key, server_id, region, bucket, version_id, size_bytes, sha256,
-         wrapped_key, plan_ended_at, delete_after, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      archive.object_key,
-      serverId,
-      archive.region,
-      archive.bucket,
-      archive.version_id,
-      archive.size_bytes,
-      archive.sha256,
-      archive.wrapped_key,
-      moveStartedAt,
-      moveStartedAt + OPERATOR_HOST_DATA_KEPT_MS,
-      moveStartedAt + 5 * MINUTE,
-    );
+  insertArchive(w.database, archive, moveStartedAt, moveStartedAt + 5 * MINUTE);
   w.database
     .prepare(
       `UPDATE hosted_servers SET operator_host = NULL, observed_state = 'awaiting_payment', updated_at = ?
@@ -936,6 +907,78 @@ async function planMoveRestoresOnTheNewPlan() {
   );
 }
 
+async function lateMoveAlertsAfterItsLimit() {
+  const w = await world();
+  const serverId = randomUUID();
+  const started = w.t0;
+  const minutesAfterStart = (minutes: number) => started + minutes * MINUTE;
+  const host = await w.machine(3101);
+  w.database
+    .prepare(
+      `INSERT INTO hosted_servers(
+         server_id, owner_user_id, name, provider_template, operator_host, size, plan, billing_interval, currency,
+         desired_state, observed_state, idempotency_key, move_started_at, move_due_at, created_at, updated_at
+       ) VALUES (?, ?, 'Moving', NULL, ?, 'default', 'pro', 'month', 'eur', 'running', 'running', ?, ?, ?, 1, ?)`,
+    )
+    .run(serverId, HOSTED_TEST_OWNER.id, host, `key-${serverId}`, started, minutesAfterStart(230), started);
+  w.database
+    .prepare(
+      `INSERT INTO billing_subscriptions(
+         stripe_subscription_id, user_id, stripe_customer_id, server_id, plan, interval, currency, amount, status,
+         current_period_end, cancel_at_period_end, updated_at
+       ) VALUES (?, ?, 'cus_1', ?, 'pro', 'month', 'eur', 9000, 'active', ?, 0, ?)`,
+    )
+    .run(`sub_${serverId}`, HOSTED_TEST_OWNER.id, serverId, w.t0 + 20 * DAY, w.t0);
+  const alertsAt = async (minutes: number) => {
+    const before = w.alerts.length;
+    await w.tick(minutesAfterStart(minutes));
+    return w.alerts.slice(before).filter((alert) => alert.includes("Move not finished"));
+  };
+  const setMove = (state: string, due: number | null) =>
+    w.database
+      .prepare("UPDATE hosted_servers SET observed_state = ?, move_due_at = ? WHERE server_id = ?")
+      .run(state, due, serverId);
+  const text = (minutes: number, late: number, server: string) =>
+    [
+      "🔴 **Move not finished** · pro server",
+      serverId.slice(0, 8),
+      `started ${minutes} min ago`,
+      `${late} min after its limit`,
+      server,
+      host,
+      "examine the pool operator",
+    ].join(" · ");
+  const reads = (alerts: string[], expected: string) => alerts.length === 1 && alerts[0]?.endsWith(expected) === true;
+
+  const large = [await alertsAt(60), await alertsAt(120), await alertsAt(225)];
+  check(
+    "a move of a large server gives no alert before its own limit",
+    large.every((alerts) => alerts.length === 0),
+    large,
+  );
+  const running = await alertsAt(230);
+  const quiet = await alertsAt(235);
+  setMove("stopping", minutesAfterStart(230));
+  const again = await alertsAt(290);
+  check(
+    "a late move gives one alert at its limit and one each hour after it, with the state of the server",
+    reads(running, text(230, 0, "the server still runs")) &&
+      quiet.length === 0 &&
+      reads(again, text(290, 60, "the server is offline")),
+    { running, quiet, again },
+  );
+  const withoutLimit = [];
+  for (const due of [null, started - HOUR, minutesAfterStart(30)]) {
+    setMove("stopping", due);
+    withoutLimit.push({ due, early: await alertsAt(55), late: await alertsAt(60) });
+  }
+  check(
+    "a move with no limit, an old limit or a short limit gives its first alert after 60 minutes",
+    withoutLimit.every(({ early, late }) => early.length === 0 && reads(late, text(60, 0, "the server is offline"))),
+    withoutLimit,
+  );
+}
+
 function noStripeCalls() {
   check(
     "the restore makes no Stripe call",
@@ -944,6 +987,7 @@ function noStripeCalls() {
   );
 }
 
+let completed = false;
 let passed = false;
 try {
   await workerOpensTheNodeArchive();
@@ -954,12 +998,10 @@ try {
   await machineFaultIsNotCounted();
   await restoreWaitEndsWithThePlan();
   await planMoveRestoresOnTheNewPlan();
+  await lateMoveAlertsAfterItsLimit();
   noStripeCalls();
-  passed = checks.every((item) => item.passed);
+  completed = true;
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  passed = await reportChecks(OUT, checks, { completed });
 }
-for (const item of checks) console.log(`${item.passed ? "ok  " : "FAIL"} ${item.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
 if (!passed) process.exit(1);

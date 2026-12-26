@@ -1,7 +1,7 @@
 import type { TeamPresenceMember } from "@openbot/contracts/ipc";
 import { unloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
 import { useText } from "@openbot/ui/text";
-import { Loading } from "solid-js";
+import { LatePage } from "../../LateScreen";
 import { DirectConversation } from "../../lazy-views";
 import { usePlatform } from "../../platform";
 import { deviceSendShortcut } from "../../send-shortcut-preference";
@@ -33,7 +33,7 @@ export function WorkspaceDirectConversation(props: { member: TeamPresenceMember 
   const { t } = useText();
 
   return (
-    <Loading
+    <LatePage
       fallback={
         <main class="direct-conversation" aria-label={t("conversation.direct.loadingLabel")}>
           <div class="direct-conversation-state" role="status">
@@ -64,6 +64,6 @@ export function WorkspaceDirectConversation(props: { member: TeamPresenceMember 
         onTypingChange={setDirectTyping}
         sendShortcut={shortcut()}
       />
-    </Loading>
+    </LatePage>
   );
 }

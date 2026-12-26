@@ -1,24 +1,16 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
-import {
-  type AppServerNotification,
-  type AppServerRequest,
-  isRecord,
-  type RequestId,
-  type ResponseDecoder,
-} from "../src/backend/protocol";
-import { providerSync } from "../src/backend/provider-client-effects";
-import type { ReadProviderHistory } from "../src/backend/provider-history";
+import { type AppServerNotification, isRecord, type ResponseDecoder } from "../src/backend/protocol";
 import { completeLines } from "./complete-lines";
+import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
+import { claudeProgram, claudeTranscript } from "./provider-fakes/claude-program";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const EXIT_MID = process.argv.includes("--exit-mid");
 const DROP = EXIT_MID || process.argv.includes("--drop");
@@ -65,30 +57,10 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const STAND_IN_CLAUDE = `#!${process.execPath}
-const fs = require("node:fs");
-const { join } = require("node:path");
-const { randomUUID } = require("node:crypto");
-const args = process.argv.slice(2);
-if (args.includes("--version")) {
-  process.stdout.write("2.1.330 (Claude Code)\\n");
-  process.exit(0);
-}
-const option = (name) => {
-  const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
-  if (index < 0) return null;
-  return args[index] === name ? (args[index + 1] ?? null) : args[index].slice(name.length + 1);
-};
-const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
-const transcript = join(${JSON.stringify(projectsDir)}, sessionId + ".jsonl");
+const STAND_IN_CLAUDE = claudeProgram({
+  version: "2.1.330",
+  body: `${claudeTranscript(projectsDir)}
 const log = (event) => fs.appendFileSync(${JSON.stringify(eventLog)}, JSON.stringify({ pid: process.pid, sessionId, ...event }) + "\\n");
-const write = (message, done) => process.stdout.write(JSON.stringify(message) + "\\n", done);
-let parentUuid = null;
-const save = (entry) => {
-  fs.appendFileSync(transcript, JSON.stringify({ ...entry, parentUuid, sessionId, timestamp: new Date().toISOString(), isSidechain: false }) + "\\n");
-  parentUuid = entry.uuid;
-};
-const frame = (message) => ({ ...message, parent_tool_use_id: null, session_id: sessionId });
 const begin = (message, text) => {
   save({ type: "user", uuid: message.uuid, message: message.message });
   write(frame({ type: "stream_event", uuid: randomUUID(), user_message_uuid: message.uuid, user_message_uuids: [message.uuid],
@@ -102,10 +74,10 @@ const finish = (message, text, done) => {
     content: [{ type: "text", text }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
   save({ type: "assistant", uuid, message: reply });
   write(frame({ type: "assistant", uuid, message: reply, user_message_uuid: message.uuid }));
-  write(frame({ uuid: randomUUID(), duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0,
+  process.stdout.write(JSON.stringify(frame({ uuid: randomUUID(), duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0,
     usage: { input_tokens: 1, output_tokens: 1 }, permission_denials: [], user_message_uuid: message.uuid,
     user_message_uuids: [message.uuid], subtype: "success", is_error: false, result: text, terminal_reason: "completed",
-    type: "result" }), done);
+    type: "result" })) + "\\n", done);
 };
 const answerWhenTeammateDone = (message) => {
   const timer = setInterval(() => {
@@ -177,144 +149,28 @@ const turn = (message) => {
   const answer = text.includes(${JSON.stringify(STEERED_MESSAGE)}) ? ${JSON.stringify(LATE_ANSWER)} : "Done.";
   begin(message, answer);
   finish(message, answer);
-};
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline).trim();
-    buffer = buffer.slice(newline + 1);
-    newline = buffer.indexOf("\\n");
-    if (!line) continue;
-    const message = JSON.parse(line);
-    if (message.type === "control_request")
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "user") turn(message);
-  }
+};`,
+  onEnd: `log({ event: "stdin-end" });
+  process.exit(0);`,
 });
-process.stdin.on("end", () => {
-  log({ event: "stdin-end" });
-  process.exit(0);
-});
-`;
 
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
-class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "claude";
-  readonly contextCompaction = "native";
-  readonly #real: InstanceType<typeof ClaudeAgentClient>;
-  readonly readHistory: ReadProviderHistory;
+class SteerRaceStandIn extends ClaudeStandIn {
   readonly #ownTurnStarted = Promise.withResolvers<void>();
 
-  constructor(cli: ClaudeCliInfo) {
-    super();
-    this.#real = new ClaudeAgentClient(cli);
-    this.readHistory = this.#real.readHistory;
-    this.#real.on("notification", (notification) => {
-      const { params } = notification;
-      if (notification.method === "turn/started" && isRecord(params) && params.unprompted === true)
-        this.#ownTurnStarted.resolve();
-      this.emit("notification", notification);
-    });
-    this.#real.on("request", (request) => {
-      this.emit("request", request);
-    });
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-    this.#real.on("exit", (error) => this.emit("exit", error));
+  protected override passNotification(notification: AppServerNotification): void {
+    const { params } = notification;
+    if (notification.method === "turn/started" && isRecord(params) && params.unprompted === true)
+      this.#ownTurnStarted.resolve();
+    super.passNotification(notification);
   }
 
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
-  }
-
-  canReleaseProcess = () => this.#real.canReleaseProcess();
-
-  releaseThread(externalThreadId: string) {
-    return this.#real.releaseThread(externalThreadId);
-  }
-
-  releaseIdleThreads() {
-    return this.#real.releaseIdleThreads();
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
-      case "thread/resume":
-        if (RESTART !== "race") return this.#real.request(method, params, decoder, timeoutMs);
-        return Effect.promise(() => {
-          writeFileSync(listMarker, "list");
-          return this.#ownTurnStarted.promise;
-        }).pipe(Effect.andThen(this.#real.request(method, params, decoder, timeoutMs)));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(): void {
-    this.#real.notify();
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
-  }
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
+  override request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
+    const answer = super.request(method, params, decoder, timeoutMs);
+    if (!this.running || RESTART !== "race" || method !== "thread/resume") return answer;
+    return Effect.promise(() => {
+      writeFileSync(listMarker, "list");
+      return this.#ownTurnStarted.promise;
+    }).pipe(Effect.andThen(answer));
   }
 }
 
@@ -360,7 +216,7 @@ const agents = new AgentService({
   preferredProvider: "claude",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
   busyMessageMode: () => "steer",
-  clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
+  clientFactory: (_provider, cli) => new SteerRaceStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
 });
 const shown = (agentId: string, threadId: string) =>
   database

@@ -1,7 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { ACCOUNT_BOOKMARK_HEADER, ACCOUNT_HOST_BOOKMARK_HEADER } from "@openbot/contracts/account-bookmark";
 import {
   accountBookmark,
@@ -13,183 +11,38 @@ import { Effect, Schema } from "effect";
 import { CentralAuthTransport } from "../../../src/main/central-auth-effects";
 import { observedD1, primaryD1 } from "../src/server/observed-d1";
 import { createWorkerHandler } from "../src/server/worker-handler";
-import { sqliteD1 } from "./sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { migrated } from "./migrated-databases";
+import { bookmarkAt, RequestReplicatedD1 } from "./replicated-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "host-d1-bookmarks");
-const MAIN_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const HOST_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations-hosts");
 const API = "https://account.openbot.test";
 const CLIENT_API = "https://client.openbot.test";
-const WRITE_SQL = /^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/iu;
 const MAIN_VERSION_BASE = 0x00000001;
 const HOST_VERSION_BASE = 0x40000001;
 const auth = { Authorization: "Bearer session-token" };
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
-type Instance = "primary" | "replica";
-
-interface Route {
-  readonly request: string;
-  readonly instance: Instance;
-  readonly write: boolean;
-}
-
-interface SessionStart {
-  readonly request: string;
-  readonly start: string;
-}
-
-function bookmarkAt(version: number): string {
-  return `${version.toString(16).padStart(8, "0")}-00000000-00000000-${"0".repeat(32)}`;
-}
-
-function versionOf(bookmark: string): number {
-  return Number.parseInt(bookmark.slice(0, 8), 16);
-}
-
-function sqlValue(value: unknown): SQLInputValue {
-  if (value === null || typeof value === "string" || typeof value === "number") return value;
-  throw new Error("Invalid binding");
-}
-
-function migrated(directory: string, seed: (database: DatabaseSync) => void): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(directory).sort()) database.exec(readFileSync(join(directory, name), "utf8"));
-  seed(database);
-  return database;
-}
-
-function seedMain(database: DatabaseSync): void {
+function mainDatabase(): DatabaseSync {
+  const database = migrated("migrations");
   database
     .prepare("INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)")
     .run("user", "email:user", "user@example.test", "Old user");
+  return database;
 }
 
-function seedHost(database: DatabaseSync): void {
+function hostDatabase(): DatabaseSync {
+  const database = migrated("migrations-hosts");
   database
     .prepare("INSERT INTO remote_hosts(host_id, owner_user_id, name, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
     .run("host", "user", "Old host");
+  return database;
 }
 
-class ReplicatedD1 {
-  readonly routes: Route[] = [];
-  readonly sessions: SessionStart[] = [];
-  readonly issued = new Set<string>();
-  readonly #pending: { sql: string; values: SQLInputValue[] }[] = [];
-  readonly #primary: DatabaseSync;
-  readonly #replica: DatabaseSync;
-  #primaryVersion: number;
-  #replicaVersion: number;
-  #request = "outside";
-
-  constructor(directory: string, seed: (database: DatabaseSync) => void, versionBase: number) {
-    this.#primary = migrated(directory, seed);
-    this.#replica = migrated(directory, seed);
-    this.#primaryVersion = versionBase;
-    this.#replicaVersion = versionBase;
-  }
-
-  get primaryBookmark(): string {
-    return bookmarkAt(this.#primaryVersion);
-  }
-
-  forRequest(name: string): void {
-    this.#request = name;
-  }
-
-  routesOf(name: string): Route[] {
-    return this.routes.filter((route) => route.request === name);
-  }
-
-  sessionsOf(name: string): string[] {
-    return this.sessions.filter((session) => session.request === name).map((session) => session.start);
-  }
-
-  syncReplica(): void {
-    for (const write of this.#pending.splice(0)) this.#replica.prepare(write.sql).run(...write.values);
-    this.#replicaVersion = this.#primaryVersion;
-  }
-
-  database(): D1Database {
-    return {
-      prepare: (sql) => this.#statement(sql, [], () => "primary"),
-      batch: <T>(statements: D1PreparedStatement[]) => Promise.all(statements.map((statement) => statement.all<T>())),
-      exec: () => Promise.reject(new Error("Unused")),
-      withSession: (constraint) => this.#session(constraint ?? "first-unconstrained"),
-      dump: () => Promise.reject(new Error("Unused")),
-    };
-  }
-
-  #issue(version: number): string {
-    const bookmark = bookmarkAt(version);
-    this.issued.add(bookmark);
-    return bookmark;
-  }
-
-  #session(start: string): D1DatabaseSession {
-    this.sessions.push({ request: this.#request, start });
-    let bookmark: string | null = start.startsWith("first-") ? null : start;
-    let first = true;
-    const pick = (write: boolean): Instance => {
-      const firstQuery = first;
-      first = false;
-      if (write) return "primary";
-      if (firstQuery && start === "first-primary") return "primary";
-      if (bookmark === null) return "replica";
-      return this.#replicaVersion >= versionOf(bookmark) ? "replica" : "primary";
-    };
-    const advance = (instance: Instance) => {
-      const reached = this.#issue(instance === "primary" ? this.#primaryVersion : this.#replicaVersion);
-      if (bookmark === null || reached > bookmark) bookmark = reached;
-    };
-    return {
-      prepare: (sql) => this.#statement(sql, [], pick, advance),
-      batch: <T>(statements: D1PreparedStatement[]) => Promise.all(statements.map((statement) => statement.all<T>())),
-      getBookmark: () => bookmark,
-    };
-  }
-
-  #statement(
-    sql: string,
-    values: SQLInputValue[],
-    pick: (write: boolean) => Instance,
-    advance: (instance: Instance) => void = () => undefined,
-  ): D1PreparedStatement {
-    const execute = async <T>(call: (statement: D1PreparedStatement) => Promise<T>): Promise<T> => {
-      const write = WRITE_SQL.test(sql);
-      const instance = pick(write);
-      this.routes.push({ request: this.#request, instance, write });
-      const target = sqliteD1(instance === "primary" ? this.#primary : this.#replica);
-      const result = await call(target.prepare(sql).bind(...values));
-      if (write) {
-        this.#primaryVersion += 1;
-        this.#pending.push({ sql, values });
-      }
-      advance(instance);
-      return result;
-    };
-    return {
-      bind: (...input: unknown[]) => this.#statement(sql, input.map(sqlValue), pick, advance),
-      first<T>(column?: string): Promise<T | null> {
-        return execute((statement) => (column === undefined ? statement.first<T>() : statement.first<T>(column)));
-      },
-      all: <T>() => execute((statement) => statement.all<T>()),
-      run: <T>() => execute((statement) => statement.run<T>()),
-      raw: () => {
-        throw new Error("Unused raw");
-      },
-    };
-  }
-}
-
-const mainD1 = new ReplicatedD1(MAIN_MIGRATIONS, seedMain, MAIN_VERSION_BASE);
-const hostD1 = new ReplicatedD1(HOST_MIGRATIONS, seedHost, HOST_VERSION_BASE);
+const mainD1 = new RequestReplicatedD1(mainDatabase, MAIN_VERSION_BASE);
+const hostD1 = new RequestReplicatedD1(hostDatabase, HOST_VERSION_BASE);
 const DB = mainD1.database();
 const HOST_DB = hostD1.database();
 
@@ -495,7 +348,7 @@ async function run() {
     { before, adopted, afterFailure },
   );
 
-  const foreignStarts = (database: ReplicatedD1) =>
+  const foreignStarts = (database: RequestReplicatedD1) =>
     database.sessions.filter(
       (session) =>
         session.request !== "swapped-read" &&
@@ -510,14 +363,7 @@ async function run() {
     { mainForeign, hostForeign },
   );
 
-  const passed = checks.every((entry) => entry.passed);
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
-  for (const entry of checks) console.log(`${entry.passed ? "ok" : "FAIL"} ${entry.name}`);
-  if (!passed) {
-    for (const entry of checks.filter((item) => !item.passed)) console.log(JSON.stringify(entry.detail, null, 2));
-    process.exit(1);
-  }
+  if (!(await reportChecks(OUT, checks))) process.exit(1);
 }
 
 await run();

@@ -1,5 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, closeSync, lstatSync, mkdirSync, openSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
 
 export interface DirectoryOwnership {
   uid: number;
@@ -18,11 +31,8 @@ function rejectForeignOwner(directory: string): never {
   throw registryUnavailable(`${directory} is not owned by this user`);
 }
 
-export function assertOwnerOnlyDirectory(
-  directory: string,
-  stats: DirectoryOwnership,
-  owner = process.getuid?.(),
-): void {
+export function assertOwnerOnlyDirectory(directory: string, stats: DirectoryOwnership): void {
+  const owner = process.getuid?.();
   if (stats.symbolicLink || (owner !== undefined && stats.uid !== owner)) rejectForeignOwner(directory);
   if ((stats.mode & 0o077) !== 0) {
     throw new Error(
@@ -116,6 +126,25 @@ export function writeRegistryFile(target: string, contents: string): void {
   renameSync(staging, target);
 }
 
+export function readRegistryRecords<Entry>(
+  directory: string,
+  parse: (raw: unknown) => Entry | null,
+  isAlive: (record: Entry) => boolean,
+): Entry[] {
+  if (!existsSync(directory)) return [];
+  assertRegistryDirectoryOwnership(directory);
+  const records: Entry[] = [];
+  for (const entry of readdirSync(directory)) {
+    if (!entry.endsWith(".json")) continue;
+    let record: Entry | null = null;
+    try {
+      record = parse(JSON.parse(readFileSync(join(directory, entry), "utf8")));
+    } catch {}
+    if (record && isAlive(record)) records.push(record);
+  }
+  return records;
+}
+
 export function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -154,16 +183,7 @@ export function isLiveRecordedProcess(entry: { pid: number; startedAt: number })
 
 function readWindowsProcessStartedAt(pid: number): number | null {
   try {
-    const reported = execFileSync(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        `(Get-Process -Id ${pid}).StartTime.ToUniversalTime().ToString('o')`,
-      ],
-      { encoding: "utf8", timeout: 5_000, stdio: ["ignore", "pipe", "ignore"] },
-    ).trim();
+    const reported = powershell(`(Get-Process -Id ${pid}).StartTime.ToUniversalTime().ToString('o')`);
     const parsed = Date.parse(reported);
     return Number.isNaN(parsed) ? null : parsed;
   } catch {
@@ -173,12 +193,9 @@ function readWindowsProcessStartedAt(pid: number): number | null {
 
 export type RecordedProcessState = "live" | "gone" | "unverified";
 
-export function verifyRecordedProcess(
-  entry: { pid: number; startedAt: number },
-  readStartedAt: (pid: number) => number | null = readProcessStartedAt,
-): RecordedProcessState {
+export function verifyRecordedProcess(entry: { pid: number; startedAt: number }): RecordedProcessState {
   if (!isProcessAlive(entry.pid)) return "gone";
-  const startedAt = readStartedAt(entry.pid);
+  const startedAt = readProcessStartedAt(entry.pid);
   if (startedAt === null) return "unverified";
   return isRecordedProcess(entry, startedAt) ? "live" : "gone";
 }
@@ -201,8 +218,8 @@ function hasWindowsChildProcess(pid: number) {
   }
 }
 
-export function isProcessGroupAlive(pid: number, platform: NodeJS.Platform = process.platform): boolean {
-  if (platform === "win32") {
+export function isProcessGroupAlive(pid: number): boolean {
+  if (process.platform === "win32") {
     return hasWindowsChildProcess(pid);
   }
   try {
@@ -222,6 +239,6 @@ function processExists(pid: number): boolean {
   }
 }
 
-export function outlivedProcessGroup(pid: number, platform: NodeJS.Platform = process.platform): boolean {
-  return (platform === "win32" || !processExists(pid)) && isProcessGroupAlive(pid, platform);
+export function outlivedProcessGroup(pid: number): boolean {
+  return (process.platform === "win32" || !processExists(pid)) && isProcessGroupAlive(pid);
 }

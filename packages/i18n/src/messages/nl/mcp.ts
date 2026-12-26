@@ -122,10 +122,6 @@ export const messages = {
     one: "Rond het inloggen af in je browser. OpenBot stopt met wachten na {count} minuut.",
     other: "Rond het inloggen af in je browser. OpenBot stopt met wachten na {count} minuten.",
   },
-  "mcp.panel.signInWaitingOn": {
-    one: "De inlogpagina wordt geopend op {host}. OpenBot stopt met wachten na {count} minuut.",
-    other: "De inlogpagina wordt geopend op {host}. OpenBot stopt met wachten na {count} minuten.",
-  },
   "mcp.panel.addSignInApp": "Inlog-app toevoegen",
   "mcp.panel.appTitle": "Inlog-app",
   "mcp.panel.appDescription":

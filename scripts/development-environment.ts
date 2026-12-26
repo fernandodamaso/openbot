@@ -13,9 +13,11 @@ const LOCAL_IDENTITY_KEYS = [
   "SKILLS_ADMIN_TOKEN",
 ] as const;
 
+const DOTENVX = { strict: true, quiet: true, noArmor: true, noNative: true, no1Password: true, noBitwarden: true };
+
 const MANUAL_TEST_KEYS = new Set(["INCEPTION_API_KEY", "DEV_TEST_GMAIL_ADDRESS", "DEV_TEST_GMAIL_PASSWORD"]);
 
-export function withoutDecryptionKeys(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function withoutDecryptionKeys<Value>(environment: Record<string, Value>): Record<string, Value> {
   return Object.fromEntries(Object.entries(environment).filter(([key]) => !key.startsWith("DOTENV_")));
 }
 
@@ -44,15 +46,10 @@ async function decryptEnvironment(
       envs: [{ type: "env", value: readFileSync(path, "utf8") }],
       processEnv: values,
       envKeysFile: devNull,
-      strict: true,
-      quiet: true,
-      noArmor: true,
-      noNative: true,
-      no1Password: true,
-      noBitwarden: true,
+      ...DOTENVX,
     });
     if (result.error || Object.values(values).some((value) => value.startsWith("encrypted:"))) throw new Error(message);
-    return Object.fromEntries(Object.entries(values).filter(([key]) => !key.startsWith("DOTENV_")));
+    return withoutDecryptionKeys(values);
   } catch {
     throw new Error(message);
   }
@@ -92,12 +89,7 @@ export async function loadTestDeploymentEnvironment(
       path: join(projectRoot, "apps/auth-api/.env.production"),
       envKeysFile: join(projectRoot, ".env.keys"),
       processEnv: values,
-      strict: true,
-      quiet: true,
-      noArmor: true,
-      noNative: true,
-      no1Password: true,
-      noBitwarden: true,
+      ...DOTENVX,
     });
     production = values;
   } catch {

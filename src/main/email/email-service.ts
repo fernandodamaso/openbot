@@ -292,7 +292,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   let disposed = false;
   let arrivalListener: EmailArrivalListener | null = null;
 
-  const sync: EmailSync<ListedPage> = createEmailSync<ListedPage>(
+  const sync: EmailSync = createEmailSync(
     {
       accountIds: () => accounts.list().flatMap((entry) => (entry.password === null ? [] : [entry.account.id])),
       listFolders: (accountId) => withSession(accountId, (session) => listFolders(session, accountId)),
@@ -410,7 +410,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     persistThreadsLater();
   }
 
-  function restoreListings(pages: EmailSyncSnapshot<ListedPage>["pages"]): void {
+  function restoreListings(pages: EmailSyncSnapshot["pages"]): void {
     for (const { input, page, version } of pages) {
       const uidValidity = version?.split(":")[0];
       if (!uidValidity || !accounts.get(input.accountId)) continue;
@@ -917,13 +917,12 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const depends = [
       ...new Set([...refFolders, ...(sent === null ? [] : [sent]), ...(drafts === null ? [] : [drafts])]),
     ];
-    const read = { found, depends };
     const cached: CachedThread = {
       accountId,
       folders: refFolders,
-      reads: read.found.reads,
-      validity: read.found.validity,
-      versions: Object.fromEntries(read.depends.map((path) => [path, versions[path] ?? null])),
+      reads: found.reads,
+      validity: found.validity,
+      versions: Object.fromEntries(depends.map((path) => [path, versions[path] ?? null])),
       at: Date.now(),
     };
     if (!caching() || !threads.setIfCurrent(key, cached, mark)) return threadView(cached);
@@ -1158,10 +1157,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       }),
     );
     const known: FolderList | null = folders;
-    if (result.ok && rules && known) {
-      const list = known;
-      yield* preferences.update((current) => rules(current, list));
-    }
+    if (result.ok && rules && known) yield* preferences.update((current) => rules(current, known));
     return result;
   });
 

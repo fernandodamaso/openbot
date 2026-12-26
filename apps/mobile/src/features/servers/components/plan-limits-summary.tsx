@@ -2,6 +2,7 @@ import type { PlanLimitRow, PlanLimits } from "@openbot/team-client/plan-limits"
 import { Typography } from "heroui-native";
 import { View } from "react-native";
 import { PLAN_LIMIT_TONE_TEXT, PlanLimitRing } from "@/features/servers/components/plan-limit-ring";
+import { PlanLimitSameAccount } from "@/features/servers/components/plan-limit-same-account";
 import {
   lowestPlanLimitsFirst,
   PLAN_LIMIT_RESET_FORMAT,
@@ -9,6 +10,7 @@ import {
   planLimitMoney,
   planLimitName,
   planLimitResetDate,
+  planLimitSameAccountText,
   planLimitUnavailableText,
   planLimitWindowKey,
   usePlanLimits,
@@ -45,6 +47,7 @@ export function PlanLimitDetails({ row, accounts }: { row: PlanLimitRow; account
       <View className="flex-row items-center" style={{ gap: RING_GAP }}>
         <PlanLimitRing row={row} size={RING_SIZE} />
         <View className="min-w-0 flex-1 gap-1">
+          <PlanLimitSameAccount text={planLimitSameAccountText(row, accounts, t)} />
           {row.unavailable ? (
             <Typography type="body-sm" className="text-grouped-secondary">
               {planLimitUnavailableText(row.unavailable, t)}

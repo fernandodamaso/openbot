@@ -15,8 +15,9 @@ export const messages = {
   "error.import.routineLimit": "{name}: hanya {limit} rutinitas pertama yang diimpor.",
   "error.import.routineInvalid":
     "{name}: rutinitas “{routine}” dilewati karena nama, teks, atau jadwalnya tidak valid.",
-  "error.import.memoriesSkipped":
-    "{name}: {skipped} memori dilewati karena kosong atau lebih panjang dari {limit} karakter.",
+  "error.import.memoriesSkipped": {
+    other: "{name}: {count} memori dilewati karena kosong atau lebih panjang dari {limit} karakter.",
+  },
   "error.import.memoryLimit": "{name}: hanya {limit} memori pertama yang diimpor.",
   "error.import.memoryInclusionReset":
     "{name}: OpenBot tidak dapat memulihkan memori mana yang digunakan di setiap obrolan, jadi OpenBot memilihnya lagi.",
@@ -44,8 +45,9 @@ export const messages = {
   "error.import.zipInvalid":
     "File yang dipilih bukan .zip yang valid. Jika Grok Bot masih menyimpannya, tunggu lalu pilih lagi.",
   "error.import.entryDamaged": "File dalam ekspor rusak.",
-  "error.import.foldersSkipped":
-    "Sebanyak {number} file di folder .git dan node_modules tidak disertakan. Alat dapat membuatnya kembali.",
+  "error.import.foldersSkipped": {
+    other: "Sebanyak {count} file di folder .git dan node_modules tidak disertakan. Alat dapat membuatnya kembali.",
+  },
   "error.import.fullPathsSkipped": {
     other: "Sebanyak {count} file tidak disertakan karena namanya berupa path lengkap komputer.",
   },
@@ -121,8 +123,9 @@ export const messages = {
     "Versi OpenBot yang lebih lama hanya mengimpor {limit} keahlian pertama dari setiap agen.",
   "error.import.transferSkillLimit":
     "{name}: hanya {limit} keahlian pertama dari {total} keahlian yang disertakan dalam file karena satu agen dapat memiliki {limit} keahlian.",
-  "error.import.transferFilesGone":
-    "Sebanyak {number} file dihapus selama ekspor sehingga tidak disertakan dalam file hasil ekspor.",
+  "error.import.transferFilesGone": {
+    other: "Sebanyak {count} file dihapus selama ekspor sehingga tidak disertakan dalam file hasil ekspor.",
+  },
   "error.import.transferFileBusy":
     "Program lain sedang menggunakan “{item}”, sehingga ekspor tidak dapat membacanya. Tutup program tersebut, lalu coba lagi.",
   "error.import.transferFileNoAccess":
@@ -139,8 +142,9 @@ export const messages = {
     "{name}: aplikasi ditambahkan dalam keadaan nonaktif. Hubungkan kembali dan aktifkan di Marketplace > Aplikasi.",
   "error.import.transferValuesCleared":
     "{name}: nilai yang mungkin berisi rahasia telah dihapus dari argumen atau alamat. Masukkan kembali di Pengaturan.",
-  "error.import.transferSharedKept":
-    "Sebanyak {number} file di folder Bersama sudah ada di sini sehingga tetap dipertahankan.",
+  "error.import.transferSharedKept": {
+    other: "Sebanyak {count} file di folder Bersama sudah ada di sini sehingga tetap dipertahankan.",
+  },
   "error.import.transferPartSkipped":
     "Beberapa bagian file gagal diimpor. Bagian lainnya sudah ada di server ini. Jangan impor ulang file.",
   "error.import.transferChannelInvalid": "Saluran nomor {number} dalam file tidak valid sehingga dilewati.",
@@ -165,8 +169,10 @@ export const messages = {
     "{name}: “Agen memulai obrolan baru” sebelumnya aktif untuk agen ini. Aktifkan kembali di pengaturan agen jika Anda memercayai file ini.",
   "error.import.transferAlwaysAllow":
     "{name}: Anda selalu mengizinkan agen ini di komputer lain. Di sini, agen akan meminta izin terlebih dahulu hingga Anda mengizinkannya kembali.",
-  "error.import.transferFolders":
-    "{name}: agen menggunakan {number} folder di luar ruang kerjanya. Tambahkan kembali di bagian Folder dalam pengaturan agen.",
+  "error.import.transferFolders": {
+    other:
+      "{name}: agen menggunakan {count} folder di luar ruang kerjanya. Tambahkan kembali di bagian Folder dalam pengaturan agen.",
+  },
   "error.import.transferPartsClosed": "Transfer dengan server berhenti. Coba lagi.",
   "error.import.transferPartInvalid": "Sebagian file transfer tidak diterima dengan benar. Coba lagi.",
   "error.import.transferStalled": "Unggahan berhenti karena server tidak merespons. Periksa koneksi dan coba lagi.",

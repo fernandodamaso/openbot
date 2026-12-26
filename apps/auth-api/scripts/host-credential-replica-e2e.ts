@@ -1,42 +1,27 @@
-import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { Effect, Exit } from "effect";
 import { HostCredentialCache } from "../src/server/host-credential-cache";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys, tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "host-credential-replica-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
-const ticketKeyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-const ticketKeys = {
-  REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({
-    ...(await crypto.subtle.exportKey("jwk", ticketKeyPair.privateKey)),
-    kid: "ticket-1",
-  }),
-  REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-    keys: [{ ...(await crypto.subtle.exportKey("jwk", ticketKeyPair.publicKey)), kid: "ticket-1" }],
-  }),
-  REMOTE_TICKET_KEY_ID: "ticket-1",
-  SLACK_ROUTE_PRIVATE_JWK: JSON.stringify({
-    ...(await crypto.subtle.exportKey("jwk", ticketKeyPair.privateKey)),
-    kid: "ticket-1",
-  }),
-  SLACK_ROUTE_KEY_ID: "ticket-1",
+const ticket = await ticketKeys();
+const routeKeys = {
+  ...ticket,
+  SLACK_ROUTE_PRIVATE_JWK: ticket.REMOTE_TICKET_PRIVATE_JWK,
+  SLACK_ROUTE_KEY_ID: ticket.REMOTE_TICKET_KEY_ID,
 };
 
-async function migratedDatabase() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readFile(join(MIGRATIONS, name), "utf8"));
+function databaseWithOwners() {
+  const database = migratedDatabase();
   database
     .prepare(
       "INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES ('owner', 'email:owner', ?, 1, 1)",
@@ -48,10 +33,6 @@ async function migratedDatabase() {
     )
     .run("next@example.test");
   return database;
-}
-
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
 }
 
 function storeHost(database: DatabaseSync, hostId: string, token: string | null) {
@@ -104,11 +85,11 @@ async function credentialAccepted(plane: RemoteControlPlane, hostId: string, tok
 }
 
 async function scenario() {
-  const primary = await migratedDatabase();
-  const replica = await migratedDatabase();
+  const primary = databaseWithOwners();
+  const replica = databaseWithOwners();
   const reads: string[] = [];
   const plane = new RemoteControlPlane(
-    { DB: withStaleReplica(primary, replica, reads), ...ticketKeys },
+    { DB: withStaleReplica(primary, replica, reads), ...routeKeys },
     { hostCredentials: new HostCredentialCache() },
   );
   const readsFor = async (hostId: string, token: string) => {
@@ -159,7 +140,7 @@ async function scenario() {
   check("a host with no token refuses an empty token", !cleared.accepted, cleared);
 
   const full = new RemoteControlPlane(
-    { DB: withStaleReplica(primary, replica, reads), ...ticketKeys },
+    { DB: withStaleReplica(primary, replica, reads), ...routeKeys },
     { hostCredentials: new HostCredentialCache() },
   );
   reads.length = 0;
@@ -188,7 +169,7 @@ async function scenario() {
     {
       DB: withStaleReplica(primary, replica, reads),
       REMOTE_SIGNAL_URL: "wss://signal.test",
-      ...ticketKeys,
+      ...routeKeys,
     },
     { hostCredentials: new HostCredentialCache() },
   );
@@ -244,9 +225,4 @@ try {
   check("scenario", false, { error: error instanceof Error ? error.message : String(error) });
 }
 
-await mkdir(OUT, { recursive: true });
-const report = { passed: checks.length > 0 && checks.every((entry) => entry.passed), checks };
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
-if (!report.passed) process.exitCode = 1;
+if (!(await reportChecks(OUT, checks))) process.exitCode = 1;

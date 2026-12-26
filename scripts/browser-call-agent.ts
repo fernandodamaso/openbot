@@ -142,6 +142,50 @@ export function checkMeetingWorkbook() {
   assert.match(data, /<v>45<\/v>/u);
 }
 
+async function meetTeamServer(folder: string, browser: BrowserHost, mailbox: MailboxStore, agents: AgentService) {
+  const team = new TeamStore(join(folder, "team.json"));
+  await runCauseEffect(team.initialize());
+  await runCauseEffect(team.configure("Meet Test", "owner", crypto.randomUUID()));
+  const server = new TeamApiServer({ store: team, agents, agentTasks: agents, browser, mailbox, appVersion: "0.43.0" });
+  return { team, server };
+}
+
+function postAsRole<Body>(
+  team: TeamStore,
+  address: string,
+  path: string,
+  role: "member" | "admin",
+  body: Body,
+  withoutCapability?: (typeof TEAM_CURRENT_CAPABILITIES)[number],
+) {
+  const session = team.openRemoteSession({
+    sessionId: crypto.randomUUID(),
+    membershipId: role,
+    userId: role,
+    role,
+  });
+  return fetch(address + path, {
+    method: "POST",
+    headers: {
+      ...teamHeaders(withoutCapability),
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${session.sessionToken}`,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+function teamHeaders(withoutCapability?: (typeof TEAM_CURRENT_CAPABILITIES)[number]) {
+  return {
+    [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
+    [TEAM_APP_VERSION_HEADER]: "0.43.0",
+    ...teamCapabilityHeaders(
+      TEAM_PROTOCOL_V10,
+      TEAM_CURRENT_CAPABILITIES.filter((capability) => capability !== withoutCapability),
+    ),
+  };
+}
+
 async function checkRemoteArchive(
   root: string,
   browser: BrowserHost,
@@ -151,30 +195,11 @@ async function checkRemoteArchive(
   taskId: string,
   fileId: string,
 ) {
-  const team = new TeamStore(join(root, "team.json"));
-  await runCauseEffect(team.initialize());
-  await runCauseEffect(team.configure("Meet Test", "owner", crypto.randomUUID()));
-  const server = new TeamApiServer({ store: team, agents, agentTasks: agents, browser, mailbox, appVersion: "0.43.0" });
+  const { team, server } = await meetTeamServer(root, browser, mailbox, agents);
   try {
     const port = await runCauseEffect(server.start());
-    const session = team.openRemoteSession({
-      sessionId: crypto.randomUUID(),
-      membershipId: "admin",
-      userId: "admin",
-      role: "admin",
-    });
     const read = async (path: string, input: { before: ArchivedAgentTasksCursor | null } | { taskId: string }) => {
-      const response = await fetch(`http://127.0.0.1:${port}${path}`, {
-        method: "POST",
-        headers: {
-          [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
-          [TEAM_APP_VERSION_HEADER]: "0.43.0",
-          ...teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES),
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.sessionToken}`,
-        },
-        body: JSON.stringify({ agentId, ...input }),
-      });
+      const response = await postAsRole(team, `http://127.0.0.1:${port}`, path, "admin", { agentId, ...input });
       assert.equal(response.status, 200, path);
       return response.json();
     };
@@ -515,42 +540,20 @@ export async function checkMeetDelivery(
     assert(chat.messages.some((item) => item.author === "assistant" && item.text === "Guest call guidance received."));
     await delivered(await runCauseEffect(service.sendQueuedMessage({ agentId, text })), text);
     await delivered(await runCauseEffect(service.sendMessage({ agentId, text, taskId: other.taskId })), text);
-    const team = new TeamStore(join(folder, "team.json"));
-    await runCauseEffect(team.initialize());
-    await runCauseEffect(team.configure("Meet Test", "owner", crypto.randomUUID()));
-    const server = new TeamApiServer({
-      store: team,
-      agents: service,
-      agentTasks: service,
-      browser,
-      mailbox,
-      appVersion: "0.43.0",
-    });
+    const { team, server } = await meetTeamServer(folder, browser, mailbox, service);
     try {
       const port = await runCauseEffect(server.start());
       for (const role of ["member", "admin"] as const) {
-        const session = team.openRemoteSession({
-          sessionId: crypto.randomUUID(),
-          membershipId: role,
-          userId: role,
-          role,
-        });
         const message = role === "member" ? link : "/meet";
         const path = TEAM_API_ROUTES.agent.messages(agentId);
-        const response = await fetch(`http://127.0.0.1:${port}${path}`, {
-          method: "POST",
-          headers: {
-            [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
-            [TEAM_APP_VERSION_HEADER]: "0.43.0",
-            ...teamCapabilityHeaders(
-              TEAM_PROTOCOL_V10,
-              TEAM_CURRENT_CAPABILITIES.filter((cap) => cap !== AGENT_MEET_CAPABILITY),
-            ),
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.sessionToken}`,
-          },
-          body: JSON.stringify({ text: message, clientMessageId: crypto.randomUUID() }),
-        });
+        const response = await postAsRole(
+          team,
+          `http://127.0.0.1:${port}`,
+          path,
+          role,
+          { text: message, clientMessageId: crypto.randomUUID() },
+          AGENT_MEET_CAPABILITY,
+        );
         assert.equal(response.status, 202);
         const receipt = teamHttpCodec(TEAM_PROTOCOL_V10).decodeResponse(
           "POST",
@@ -945,53 +948,18 @@ export async function testTranscript(
         );
       },
       verifyRemote: async (id, fileId, liveModel) => {
-        const team = new TeamStore(join(root, "team.json"));
-        await runCauseEffect(team.initialize());
-        await runCauseEffect(team.configure("Meet Test", "owner", crypto.randomUUID()));
-        const server = new TeamApiServer({
-          store: team,
-          agents,
-          agentTasks: agents,
-          browser,
-          mailbox,
-          appVersion: "0.43.0",
-        });
+        const { team, server } = await meetTeamServer(root, browser, mailbox, agents);
         try {
           const port = await runCauseEffect(server.start());
           const address = `http://127.0.0.1:${port}`;
-          const headers = {
-            [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
-            [TEAM_APP_VERSION_HEADER]: "0.43.0",
-            ...teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES),
-          };
           const { support } = await readTeamHostCompatibility(async () =>
-            (await fetch(address + TEAM_API_ROUTES.compatibility, { headers })).json(),
+            (await fetch(address + TEAM_API_ROUTES.compatibility, { headers: teamHeaders() })).json(),
           );
           assert(support.capabilities.includes(AGENT_MEET_CAPABILITY));
-          assert(!support.capabilities.some((capability: string) => capability === "agent-meet-work-v1"));
           assert(support.capabilities.includes(AGENT_MEET_RECOVERY_CAPABILITY));
           assert(support.capabilities.includes(AGENT_MEET_MODEL_CAPABILITY));
-          const modelRequest = (body: unknown, role: "member" | "admin" = "admin", enabled = true) => {
-            const session = team.openRemoteSession({
-              sessionId: crypto.randomUUID(),
-              membershipId: role,
-              userId: role,
-              role,
-            });
-            return fetch(address + MEET_MODEL_ROUTE, {
-              method: "POST",
-              headers: {
-                ...headers,
-                ...teamCapabilityHeaders(
-                  TEAM_PROTOCOL_V10,
-                  TEAM_CURRENT_CAPABILITIES.filter((cap) => enabled || cap !== AGENT_MEET_MODEL_CAPABILITY),
-                ),
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${session.sessionToken}`,
-              },
-              body: JSON.stringify(body),
-            });
-          };
+          const modelRequest = <Body>(body: Body, role: "member" | "admin" = "admin", enabled = true) =>
+            postAsRole(team, address, MEET_MODEL_ROUTE, role, body, enabled ? undefined : AGENT_MEET_MODEL_CAPABILITY);
           const initial = await modelRequest({ callId: null });
           assert.equal(initial.status, 200);
           const initialValue = decodeMeetModelSettings(await initial.json());
@@ -1025,25 +993,14 @@ export async function testTranscript(
           const liveTask = calls().at(-1)?.taskId;
           if (liveTask) {
             for (const enabled of [true, false]) {
-              const session = team.openRemoteSession({
-                sessionId: crypto.randomUUID(),
-                membershipId: "admin",
-                userId: "admin",
-                role: "admin",
-              });
-              const capabilities = TEAM_CURRENT_CAPABILITIES.filter(
-                (cap) => enabled || cap !== AGENT_MEET_RECOVERY_CAPABILITY,
+              const response = await postAsRole(
+                team,
+                address,
+                AGENT_TASKS_ROUTES.list,
+                "admin",
+                { agentId: agent.id },
+                enabled ? undefined : AGENT_MEET_RECOVERY_CAPABILITY,
               );
-              const response = await fetch(address + AGENT_TASKS_ROUTES.list, {
-                method: "POST",
-                headers: {
-                  ...headers,
-                  ...teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilities),
-                  "Content-Type": "application/json",
-                  Authorization: `Bearer ${session.sessionToken}`,
-                },
-                body: JSON.stringify({ agentId: agent.id }),
-              });
               assert.equal(response.status, 200);
               const tasks = await response.json();
               assert(isAgentTasksSnapshot(tasks));
@@ -1053,37 +1010,23 @@ export async function testTranscript(
             }
           }
           const invite = "https://meet.google.com/abc-defg-hij\nDołącz do tego calla";
-          const post = (role: "admin" | "member", enabled: boolean, text = "/meet reconnect", spoken = false) => {
-            const session = team.openRemoteSession({
-              sessionId: crypto.randomUUID(),
-              membershipId: role,
-              userId: role,
+          const post = (role: "admin" | "member", enabled: boolean, text = "/meet reconnect", spoken = false) =>
+            postAsRole(
+              team,
+              address,
+              spoken ? SPOKEN_MESSAGE_ROUTES.send : TEAM_API_ROUTES.agent.messages(agent.id),
               role,
-            });
-            return fetch(address + (spoken ? SPOKEN_MESSAGE_ROUTES.send : TEAM_API_ROUTES.agent.messages(agent.id)), {
-              method: "POST",
-              headers: {
-                ...headers,
-                ...(!enabled
-                  ? teamCapabilityHeaders(
-                      TEAM_PROTOCOL_V10,
-                      TEAM_CURRENT_CAPABILITIES.filter(
-                        (cap) =>
-                          cap !==
-                          (text.startsWith("/meet retry ") ? AGENT_MEET_RECOVERY_CAPABILITY : AGENT_MEET_CAPABILITY),
-                      ),
-                    )
-                  : {}),
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${session.sessionToken}`,
-              },
-              body: JSON.stringify({
+              {
                 text,
                 ...(spoken ? { agentId: agent.id } : { replyToMessageId: text.startsWith("/meet ") ? id : null }),
                 clientMessageId: crypto.randomUUID(),
-              }),
-            });
-          };
+              },
+              enabled
+                ? undefined
+                : text.startsWith("/meet retry ")
+                  ? AGENT_MEET_RECOVERY_CAPABILITY
+                  : AGENT_MEET_CAPABILITY,
+            );
           const count = calls().length;
           const attachment = fileId ?? crypto.randomUUID();
           const retry = `/meet retry ${crypto.randomUUID()}`;

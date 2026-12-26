@@ -26,7 +26,7 @@ import {
 } from "./host-installation";
 import {
   bundleProcesses,
-  hostCommand,
+  command,
   isNewerRelease,
   macHostOperations,
   SHARED_APP,
@@ -48,7 +48,7 @@ const createdSchema = z
   })
   .strict();
 
-export async function verifyInstalledHostFile(path: string): Promise<void> {
+async function verifyInstalledHostFile(path: string): Promise<void> {
   await verifyHostPath(dirname(path));
   const info = await lstat(path);
   if (
@@ -65,7 +65,7 @@ export async function verifyInstalledHostFile(path: string): Promise<void> {
 async function verifyInstallation(): Promise<void> {
   for (const path of HOST_FILES) await verifyInstalledHostFile(path);
   for (const name of HOST_EXECUTABLES) {
-    await hostCommand("/usr/bin/codesign", [
+    await command("/usr/bin/codesign", [
       "--verify",
       "--strict",
       "--verbose=2",
@@ -75,14 +75,14 @@ async function verifyInstallation(): Promise<void> {
     ]);
   }
   await runCauseEffect(readOwnedJson(join(ROOT, "host-release.json"), 0, hostReleaseSchema));
-  for (const path of [HOST_AGENT_PLIST, HOST_DAEMON_PLIST]) await hostCommand("/usr/bin/plutil", ["-lint", path]);
+  for (const path of [HOST_AGENT_PLIST, HOST_DAEMON_PLIST]) await command("/usr/bin/plutil", ["-lint", path]);
   if (
-    (await hostCommand("/usr/bin/plutil", ["-extract", "UserName", "raw", HOST_DAEMON_PLIST])) !== "root" ||
-    (await hostCommand("/usr/bin/plutil", ["-extract", "ProgramArguments.0", "raw", HOST_DAEMON_PLIST])) !==
+    (await command("/usr/bin/plutil", ["-extract", "UserName", "raw", HOST_DAEMON_PLIST])) !== "root" ||
+    (await command("/usr/bin/plutil", ["-extract", "ProgramArguments.0", "raw", HOST_DAEMON_PLIST])) !==
       join(ROOT, "host-manager") ||
-    (await hostCommand("/usr/bin/plutil", ["-extract", "ProgramArguments.0", "raw", HOST_AGENT_PLIST])) !==
+    (await command("/usr/bin/plutil", ["-extract", "ProgramArguments.0", "raw", HOST_AGENT_PLIST])) !==
       join(ROOT, "openbot-relaunch.sh") ||
-    (await hostCommand("/usr/bin/plutil", ["-extract", "LimitLoadToSessionType", "raw", HOST_AGENT_PLIST])) !== "Aqua"
+    (await command("/usr/bin/plutil", ["-extract", "LimitLoadToSessionType", "raw", HOST_AGENT_PLIST])) !== "Aqua"
   ) {
     throw new Error("Unexpected launchd definition.");
   }
@@ -105,7 +105,7 @@ async function prepareApplication(): Promise<void> {
   const checkOwner = async (path: string): Promise<void> => {
     const info = await lstat(path);
     if (!admins.has(info.uid)) {
-      const groups = await hostCommand("/usr/bin/id", ["-G", String(info.uid)]);
+      const groups = await command("/usr/bin/id", ["-G", String(info.uid)]);
       if (!groups.split(/\s+/).includes("80")) throw new Error("App bundle must be owned by root or an administrator.");
       admins.add(info.uid);
     }
@@ -115,12 +115,12 @@ async function prepareApplication(): Promise<void> {
     if (info.isDirectory()) for (const entry of await readdir(path)) await checkOwner(join(path, entry));
   };
   await checkOwner(SHARED_APP);
-  await hostCommand("/usr/sbin/chown", ["-Rh", "root:wheel", SHARED_APP]);
-  await hostCommand("/bin/chmod", ["-R", "-P", "go-w", SHARED_APP]);
+  await command("/usr/sbin/chown", ["-Rh", "root:wheel", SHARED_APP]);
+  await command("/bin/chmod", ["-R", "-P", "go-w", SHARED_APP]);
   await verifyApplication();
 }
 
-export function validateTenantMetadata(input: {
+function validateTenantMetadata(input: {
   name: string;
   uid: number;
   groups: string;
@@ -147,12 +147,12 @@ export function validateTenantMetadata(input: {
 
 async function inspectTenant(name: string): Promise<HostTenant> {
   validateHostNames([name]);
-  const uid = Number(await hostCommand("/usr/bin/id", ["-u", name]));
-  const groups = await hostCommand("/usr/bin/id", ["-G", name]);
+  const uid = Number(await command("/usr/bin/id", ["-u", name]));
+  const groups = await command("/usr/bin/id", ["-G", name]);
   const home = `/Users/${name}`;
-  const homeAttribute = await hostCommand("/usr/bin/dscl", [".", "-read", `/Users/${name}`, "NFSHomeDirectory"]);
+  const homeAttribute = await command("/usr/bin/dscl", [".", "-read", `/Users/${name}`, "NFSHomeDirectory"]);
   const info = await lstat(home);
-  const acl = await hostCommand("/bin/ls", ["-lde", home]);
+  const acl = await command("/bin/ls", ["-lde", home]);
   return validateTenantMetadata({
     name,
     uid,
@@ -181,7 +181,7 @@ async function verifyIsolation(tenants: HostTenant[]): Promise<void> {
     for (const owner of tenants)
       for (const reader of tenants) {
         const same = owner.uid === reader.uid;
-        await hostCommand("/usr/bin/sudo", [
+        await command("/usr/bin/sudo", [
           "-n",
           "-u",
           `#${reader.uid}`,
@@ -217,7 +217,7 @@ export function macHostAdminOperations(): HostAdminOperations {
     },
     checkNewUsers: async (names) => {
       if (!names.length) return;
-      const existing = (await hostCommand("/usr/bin/dscl", [".", "-list", "/Users"])).split("\n");
+      const existing = (await command("/usr/bin/dscl", [".", "-list", "/Users"])).split("\n");
       for (const name of names) {
         if (existing.includes(name)) throw new Error("Requested account already exists.");
         try {
@@ -252,20 +252,20 @@ export function macHostAdminOperations(): HostAdminOperations {
       return created.credentials.map(({ username: name, uid, password }) => ({ name, uid, password }));
     },
     register: async (uids) => {
-      await hostCommand(join(ROOT, "host-manager"), ["--setup", ...uids.map(String)]);
+      await command(join(ROOT, "host-manager"), ["--setup", ...uids.map(String)]);
     },
     startJobs: async (tenants) => {
-      await hostCommand("/bin/launchctl", ["bootstrap", "system", HOST_DAEMON_PLIST]);
+      await command("/bin/launchctl", ["bootstrap", "system", HOST_DAEMON_PLIST]);
       for (const tenant of tenants) {
         try {
-          await hostCommand("/bin/launchctl", ["print", `gui/${tenant.uid}`]);
+          await command("/bin/launchctl", ["print", `gui/${tenant.uid}`]);
         } catch {
           continue;
         } // Logged-out users load the global Aqua agent at next GUI login.
         try {
-          await hostCommand("/bin/launchctl", ["print", `gui/${tenant.uid}/app.openbot.desktop.relaunch`]);
+          await command("/bin/launchctl", ["print", `gui/${tenant.uid}/app.openbot.desktop.relaunch`]);
         } catch {
-          await hostCommand("/bin/launchctl", ["bootstrap", `gui/${tenant.uid}`, HOST_AGENT_PLIST]);
+          await command("/bin/launchctl", ["bootstrap", `gui/${tenant.uid}`, HOST_AGENT_PLIST]);
         }
       }
     },
@@ -289,7 +289,7 @@ export function macHostAdminOperations(): HostAdminOperations {
     tenantForUid: async (uid) => {
       const cached = names.get(uid);
       if (cached !== undefined) return { uid, name: cached };
-      const name = await hostCommand("/usr/bin/id", ["-un", String(uid)]);
+      const name = await command("/usr/bin/id", ["-un", String(uid)]);
       names.set(uid, name);
       return { uid, name };
     },
@@ -318,7 +318,7 @@ export function macHostAdminOperations(): HostAdminOperations {
       await verifyNoWriteAcl(join(ROOT, "state.json"));
     },
     verifyDaemon: async () => {
-      const output = await hostCommand("/bin/launchctl", ["print", "system/app.openbot.host-manager"]);
+      const output = await command("/bin/launchctl", ["print", "system/app.openbot.host-manager"]);
       if (!/^\s*state = running\s*$/m.test(output) || !/^\s*pid = \d+\s*$/m.test(output))
         throw new Error("Host daemon is not running.");
     },

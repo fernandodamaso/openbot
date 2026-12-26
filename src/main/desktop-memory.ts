@@ -69,20 +69,16 @@ export class DesktopMemory implements HostMemory {
     return () => this.#listeners.delete(listener);
   }
 
-  tick(): Effect.Effect<void> {
-    return this.#tick();
-  }
-
   #sample(): void {
     if (this.#pending) return;
-    const fiber = Effect.runFork(this.#tick());
+    const fiber = Effect.runFork(this.tick());
     this.#pending = fiber;
     fiber.addObserver(() => {
       if (this.#pending === fiber) this.#pending = null;
     });
   }
 
-  #tick = Effect.fn("DesktopMemory.tick")(function* (this: DesktopMemory) {
+  readonly tick = Effect.fn("DesktopMemory.tick")(function* (this: DesktopMemory) {
     const pressure = yield* Effect.result(this.#readPressure);
     if (pressure._tag === "Success") this.#level = this.#nextLevel(pressure.success);
     else if (!this.#readErrorLogged) {
@@ -96,7 +92,7 @@ export class DesktopMemory implements HostMemory {
         this.#options.onError("A computer memory listener failed.", error);
       }
     }
-  });
+  }).bind(this);
 
   #nextLevel(pressure: number): HostMemoryLevel {
     const now = this.#now();

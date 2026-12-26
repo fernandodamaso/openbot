@@ -19,22 +19,26 @@ export function polledOnePasswordConnectorPort(actions: HostOnePasswordActions):
   const listeners = new Set<(status: OnePasswordConnectorStatus) => void>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let reads = 0;
+  let waiting = false;
   const stop = () => {
     if (timer !== null) clearTimeout(timer);
     timer = null;
   };
+  const schedule = () => {
+    if (!waiting || timer !== null || listeners.size === 0 || reads >= HOST_POLL_LIMIT) return;
+    timer = setTimeout(() => {
+      timer = null;
+      reads += 1;
+      void actions.status().then(seen, schedule);
+    }, HOST_POLL_MS);
+  };
   const seen = (status: OnePasswordConnectorStatus) => {
     for (const listener of listeners) listener(status);
-    const waiting = status.state === "connecting" || (status.state === "connected" && status.loginCount === null);
+    waiting = status.state === "connecting" || (status.state === "connected" && status.loginCount === null);
     if (!waiting) {
       stop();
       reads = 0;
-    } else if (timer === null && listeners.size > 0 && reads < HOST_POLL_LIMIT)
-      timer = setTimeout(() => {
-        timer = null;
-        reads += 1;
-        void actions.status().then(seen, () => undefined);
-      }, HOST_POLL_MS);
+    } else schedule();
     return status;
   };
   const unsupported = () => Promise.reject(new Error(sourceText("error.team.connectorsUnsupported")));

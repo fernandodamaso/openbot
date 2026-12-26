@@ -9,10 +9,8 @@ import { Brain, ChevronRight, Puzzle, Sparkles } from "../../icons";
 import { type TextValue, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { ActivityShine } from "./ActivityShine";
-import { useDuration } from "./RunGroup";
+import { useTurnDuration } from "./RunGroup";
 import { type TraceKeyboard, TraceWaterfallDialog } from "./TraceWaterfall";
-
-export type { AgentStep, AgentStepsFacts } from "../../data";
 
 const STEPS_MAX_HEIGHT = 220;
 
@@ -238,16 +236,32 @@ function centerStep(panel: HTMLElement, id: string): void {
   viewport.scrollBy({ top: offset, behavior: prefersReducedMotion() ? "auto" : "smooth" });
 }
 
+function AgentStepsTotal(props: { steps: readonly AgentStep[]; durationMs: number }) {
+  const text = useText();
+  const turnTime = useTurnDuration();
+  return (
+    <div class="agent-steps-total">
+      <span class="agent-steps-duration">
+        {text.t("chat.trace.duration")} {turnTime(props.durationMs)}
+      </span>
+      <span aria-hidden="true">·</span>
+      <span class="agent-steps-summary">{stepsSummary(props.steps, text)}</span>
+    </div>
+  );
+}
+
 export function MessageAgentSteps(props: {
   steps: readonly AgentStep[];
   control: AgentStepsControl;
   list: boolean;
   onReveal?: ((steps: HTMLElement) => void) | undefined;
   trace?: AgentStepsTrace | undefined;
+  facts?: AgentStepsFacts | undefined;
   panelId?: string | undefined;
 }) {
   const [focus, setFocus] = createSignal<{ id: string } | null>(null);
   let panel: HTMLDivElement | undefined;
+  const finishedFacts = () => (props.facts?.closesTurn ? props.facts : undefined);
   const openedByReader = createMemo(() => props.list && props.control.openedByReader());
   createEffect(
     () => ({ opened: openedByReader(), focus: focus() }),
@@ -300,6 +314,9 @@ export function MessageAgentSteps(props: {
       </Show>
       <Show when={props.list && props.control.open()}>
         <div class="agent-steps-panel" ref={panel}>
+          <Show when={finishedFacts()}>
+            {(facts) => <AgentStepsTotal steps={props.steps} durationMs={facts().durationMs} />}
+          </Show>
           <AgentStepList id={props.panelId} steps={props.steps} live={false} focus={focus()} />
         </div>
       </Show>
@@ -315,8 +332,7 @@ export function AgentStepsDisclosure(props: {
   facts?: AgentStepsFacts | undefined;
 }) {
   const text = useText();
-  const duration = useDuration();
-  const turnTime = (ms: number) => duration(Math.round(ms / 1_000) * 1_000);
+  const turnTime = useTurnDuration();
   const panelId = createUniqueId();
   const control = createAgentStepsControl(() => props.defaultOpen);
   let disclosure: HTMLDivElement | undefined;

@@ -56,6 +56,10 @@ export const messages = {
   "error.voice.live.unavailable": "OpenAI gagal memulai suara langsung. Masalah ada di pihak OpenAI. Coba lagi nanti.",
   "error.voice.live.refused":
     "OpenAI menolak memulai suara langsung. Coba lagi nanti atau nonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
+  "error.voice.live.signInRefused":
+    "Suara langsung tidak menerima login Codex. Masuk lagi ke Codex dan pastikan paket ChatGPT mencakup suara, atau nonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
+  "error.voice.live.limited":
+    "Suara langsung mencapai batas. Coba lagi nanti atau nonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
   "error.voice.live.off": "Suara langsung Codex nonaktif. Aktifkan di Pengaturan → Suara.",
   "error.voice.geminiLive.off": "Suara langsung Gemini nonaktif. Aktifkan di Pengaturan → Suara.",
   "error.voice.geminiLive.serverKeyRequired":

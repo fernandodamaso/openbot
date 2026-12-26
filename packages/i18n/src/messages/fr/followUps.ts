@@ -162,6 +162,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Le fournisseur ne précise pas le quota restant. Réglez la réserve sur 0 % pour autoriser les vérifications.",
   "followUps.modelPause": "Sélectionnez à nouveau l’agent et le modèle pour reprendre les vérifications.",
+  "followUps.selectAgain": "À choisir à nouveau",
   "followUps.reviewFailed": "Le modèle n’a pas pu terminer cette vérification.",
   "followUps.conflict": "Conflit d’horaires",
   "followUps.conflictTiming": "Votre rendez-vous commence à {meeting}. Vous arrivez à {arrival}.",

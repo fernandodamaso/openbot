@@ -146,14 +146,14 @@ function collectRules(config: PermissionRules, rules: { tools: string[]; skills:
 
 const warnedFiles = new Set<string>();
 
-function globalConfigFolders(env: NodeJS.ProcessEnv, home: string): string[] {
-  const folders = [join(env.XDG_CONFIG_HOME?.trim() || join(home, ".config"), "opencode")];
+function globalConfigFolders(env: NodeJS.ProcessEnv): string[] {
+  const folders = [join(env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"), "opencode")];
   const configDirectory = env.OPENCODE_CONFIG_DIR?.trim();
   if (configDirectory && !folders.includes(configDirectory)) folders.push(configDirectory);
   return folders;
 }
 
-function readUserRules(env: NodeJS.ProcessEnv, home: string): UserRules | null {
+function readUserRules(env: NodeJS.ProcessEnv): UserRules | null {
   const rules: {
     tools: string[];
     skills: string[];
@@ -167,7 +167,7 @@ function readUserRules(env: NodeJS.ProcessEnv, home: string): UserRules | null {
     allTools: false,
     setsIdleFolderUnload: false,
   };
-  for (const folder of globalConfigFolders(env, home)) {
+  for (const folder of globalConfigFolders(env)) {
     for (const name of GLOBAL_CONFIG_FILES) {
       const file = join(folder, name);
       let text: string;
@@ -218,10 +218,10 @@ function configHasMediaSetup(text: string, paysForMedia: (provider: string) => b
   );
 }
 
-export function openCodeUserConfigFiles(env: NodeJS.ProcessEnv, home = homedir()): string[] {
+export function openCodeUserConfigFiles(env: NodeJS.ProcessEnv): string[] {
   const userFile = env.OPENCODE_CONFIG?.trim();
   return [
-    ...globalConfigFolders(env, home).flatMap((folder) => GLOBAL_CONFIG_FILES.map((name) => join(folder, name))),
+    ...globalConfigFolders(env).flatMap((folder) => GLOBAL_CONFIG_FILES.map((name) => join(folder, name))),
     ...(userFile ? [userFile] : []),
   ];
 }
@@ -229,9 +229,8 @@ export function openCodeUserConfigFiles(env: NodeJS.ProcessEnv, home = homedir()
 export function openCodeUserConfigHasMediaSetup(
   env: NodeJS.ProcessEnv,
   paysForMedia: (provider: string) => boolean,
-  home = homedir(),
 ): boolean {
-  return openCodeUserConfigFiles(env, home).some((file) => {
+  return openCodeUserConfigFiles(env).some((file) => {
     const text = readTextOrNull(file);
     return text !== null && configHasMediaSetup(text, paysForMedia);
   });
@@ -277,15 +276,15 @@ function latestExperimental(files: readonly string[]): Schema.JsonObject {
   }, {});
 }
 
-function globalExperimentalFiles(env: NodeJS.ProcessEnv, home: string): string[] {
+function globalExperimentalFiles(env: NodeJS.ProcessEnv): string[] {
   const folder =
-    env.OPENCODE_CONFIG_DIR?.trim() || join(env.XDG_CONFIG_HOME?.trim() || join(home, ".config"), "opencode");
+    env.OPENCODE_CONFIG_DIR?.trim() || join(env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"), "opencode");
   return OPENCODE_SECOND_MAJOR_CONFIG_FILES.map((name) => join(folder, name));
 }
 
-export function openCodeUserExperimental(env: NodeJS.ProcessEnv, home = homedir()): Schema.JsonObject {
+export function openCodeUserExperimental(env: NodeJS.ProcessEnv): Schema.JsonObject {
   const userFile = env.OPENCODE_CONFIG?.trim();
-  return latestExperimental([...globalExperimentalFiles(env, home), ...(userFile ? [userFile] : [])]);
+  return latestExperimental([...globalExperimentalFiles(env), ...(userFile ? [userFile] : [])]);
 }
 
 function readTextOrNull(file: string): string | null {
@@ -305,8 +304,8 @@ export function writeWhenChanged(folder: string, name: string, content: string):
   renameSync(temporary, file);
 }
 
-function hasWebSearchAnswer(env: NodeJS.ProcessEnv, home: string): boolean | null {
-  const path = openCodeDatabasePath(env, home);
+function hasWebSearchAnswer(env: NodeJS.ProcessEnv): boolean | null {
+  const path = openCodeDatabasePath(env);
   if (!path || !existsSync(path)) return false;
   try {
     return readOpenCodeDatabase(path, (database) => {
@@ -363,12 +362,11 @@ export function openCodeAgentDefaultsEnv(
   env: NodeJS.ProcessEnv,
   cliVersion: string,
   approvals: "provider-asks" | "confined",
-  home = homedir(),
 ): Record<string, string> {
   if (!stateDirectory || env.OPENCODE_CONFIG?.trim()) return {};
-  const rules = readUserRules(env, home);
+  const rules = readUserRules(env);
   const secondMajor = Number.parseInt(cliVersion, 10) >= 2;
-  const webSearch = secondMajor && rules?.webSearch === false && hasWebSearchAnswer(env, home) === false;
+  const webSearch = secondMajor && rules?.webSearch === false && hasWebSearchAnswer(env) === false;
   const asksBeforeChanges = secondMajor && approvals === "provider-asks";
   const unloadsIdleFolders =
     rules?.setsIdleFolderUnload === false &&
@@ -382,7 +380,7 @@ export function openCodeAgentDefaultsEnv(
           experimental: {
             todo: true,
             ...(unloadsIdleFolders ? OPENCODE_IDLE_FOLDER_UNLOAD : {}),
-            ...latestExperimental(globalExperimentalFiles(env, home)),
+            ...latestExperimental(globalExperimentalFiles(env)),
           },
         }
       : ruleLayer;

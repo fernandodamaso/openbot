@@ -1,5 +1,36 @@
 [
   {
+    "version": "0.96.6",
+    "date": "2026-12-26",
+    "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.6 untuk menggunakan fitur dan perbaikan server baru."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Skrip lokal dapat melihat apa yang dilakukan setiap agen. Perintah “openbot-cli list --json” menampilkan apakah agen siap, sedang bekerja, mengantre, atau menunggu seseorang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Setiap server kini mendapat 50.000 panggilan gratis Gmail, Google Calendar, dan Google Drive setiap bulan. Sebelumnya, jumlahnya 5.000.",
+          "Tampilan komputer pada server yang Anda ikuti terbuka lebih cepat. Ini paling terasa pada koneksi yang lambat."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agen Claude tidak lagi tertahan di “Sedang bekerja” setelah selesai. Agen itu menerima pesan Anda berikutnya.",
+          "Teks yang belum terkirim kembali setelah crash atau keluar paksa. Hanya satu atau dua detik terakhir yang bisa hilang.",
+          "Model yang Anda matikan tetap mati saat file berisi pilihan Anda rusak. OpenBot memakai pilihan dari terakhir kali berjalan normal.",
+          "Kata sandi yang diketik saat “Simpan ke Brankas” aktif tetap disimpan saat OpenBot tidak dapat menyelesaikan formulir.",
+          "Aplikasi desktop tersambung lagi ke server yang Anda ikuti secara otomatis saat server berhenti merespons.",
+          "Agen OpenRouter, DeepSeek, dan Inception tetap bekerja setelah OpenBot memperbarui Pi."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.5",
     "date": "2026-12-25",
     "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.5 untuk menggunakan fitur dan perbaikan server baru."],

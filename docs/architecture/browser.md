@@ -144,6 +144,15 @@ the first number, the tool explains how to copy the full reference. It sends no 
 The Chrome extension gives references such as `e2`. Both forms pass the shared argument check, because
 a `run_script` step does not name its tab. The browser that owns the tab then looks up the reference.
 
+Chromium gives a frame from another site its own debugger session. The host asks for these sessions on
+the page and again on each frame that attaches, because one request covers only the frames directly
+inside it. Nested frames are often ads, so they never change how the host reads the page itself. A
+snapshot reads the page and its direct frames first and decides on waits, images and the empty page
+note. Then it adds the nested frames, in the same limit of 12 documents. A role, text or CSS target and
+a text wait look in nested frames only when the page and its direct frames have no match. Each of these
+reads of a nested frame stops after 1 second, so a frozen ad cannot hold the page. A wait for a quiet
+page ignores nested frames.
+
 Targeted typing checks that the target still holds focus before the End key, the text, and the
 Enter key. A page focus or input handler that moves focus stops it with an error that says if the
 text is already in the field. The check also reads each frame element that holds the target,
@@ -1043,9 +1052,10 @@ that the page added before the picker starts still gets them. A click on an elem
 note keeps the note text, the element label, the page URL (with no fragment), a CSS selector, a short
 part of the outer HTML, the element text and, when the page has one, its source location. The host
 removes secrets from the text with the tab's `scrubText`, and the limits are in
-`BROWSER_ELEMENT_NOTE_LIMITS`. A secret tab or a tab with a typed secret cannot pick. An agent
-input action on the tab (`act`, an input tool or step, `fill_card`) stops the picker first, so the
-picker does not catch the agent's clicks and keys. The notes stay.
+`BROWSER_ELEMENT_NOTE_LIMITS`. A tab has at most 20 notes: the picker stops when note 20 is saved, and
+a new start then fails with a message. A secret tab or a tab with a typed secret cannot pick. An agent
+input action on the tab (`act`, an input tool or step, `fill_card`, `submit_secret`) stops the picker
+first, so the picker does not catch the agent's clicks and keys. The notes stay.
 
 When the picker stops and the page has unsent notes, the numbered pins stay on the page as a passive
 layer, so the user can still see which elements the notes refer to. The passive layer is `inert` and
@@ -1177,6 +1187,11 @@ not count toward the limits. The tool result tells the agent to keep the files a
 finishes. If a file changes after the page gets it, Chromium refuses to send it. OpenBot never deletes an
 original file. `bun run test:browser --scenario=upload-quota` covers both paths.
 
+The target can be a point, for a drop area that has no ref in the snapshot. OpenBot clicks the point and
+catches the file window in every frame of the page, because a frame of another site reports it in its own
+debugger session. Such an upload belongs to the top document of the tab, not to one file input (#41085).
+`bun run test:browser --scenario=file-input-pages` covers the frame types.
+
 ### Several live views of one tab
 
 A tab can have more than one live view, for example on a phone and on a desktop. Chromium 156 refuses a
@@ -1286,6 +1301,12 @@ released route keeps its fields. A host with `vault-member-save-v1` takes the sa
 an older host takes it only from an owner or admin. The card shows the save box checked on every
 password request, and for a member of an older host, or an older host without the route, it shows
 the box off with the reason.
+The host saves the password as soon as the entry ends, also when it could not confirm the entry and the
+page goes to the user. After an unconfirmed entry it does not replace a different password of a login
+with the same site and user name, and it saves nothing when the field did not keep the password. The
+chat then shows that the password was not saved, and the agent gets the reason. The Vault service
+remembers in memory which password it saved after an unconfirmed entry. The next typed password can
+replace that one, until OpenBot fills it.
 
 `openbot_browser.request_vault_item` asks the user to add a login, a card or contact info that the
 Vault does not have. The attention registry surfaces a `form` UI block with `uiBlock.vault.kind`.

@@ -1007,18 +1007,6 @@ export class ChannelStore {
     ).map((row) => decodeAssignment(JSON.parse(requiredStringColumn(row, "assignment_json"))));
   }
 
-  hasTaskInState(states: readonly ChannelTask["state"][]): boolean {
-    if (!states.length) return false;
-    const placeholders = states.map(() => "?").join(", ");
-    return (
-      this.database.connection
-        .prepare(
-          `SELECT 1 FROM projection_channel_tasks WHERE json_extract(task_json, '$.state') IN (${placeholders}) LIMIT 1`,
-        )
-        .get(...states) !== undefined
-    );
-  }
-
   channelIdsWithTaskInState(states: readonly ChannelTask["state"][]): string[] {
     if (!states.length) return [];
     const placeholders = states.map(() => "?").join(", ");
@@ -1098,8 +1086,8 @@ export class ChannelStore {
     return page.olderCursor === null ? page : { ...page, ...this.olderExtent(channelId, page.olderCursor) };
   }
 
-  shownPage(channelId: string, before?: number, limit = 100): ChannelPage {
-    const page = this.pageWithoutTasks(channelId, before, limit);
+  shownPage(channelId: string, before?: number): ChannelPage {
+    const page = this.pageWithoutTasks(channelId, before);
     const tasks =
       before === undefined
         ? this.#newestPageTasks(channelId, page.messages)
@@ -1709,11 +1697,11 @@ export class ChannelStore {
     ).map((row) => requiredStringColumn(row, "thread_id"));
   }
 
-  delete(channelId: string, operationId: string = randomUUID()): void {
+  delete(channelId: string): void {
     if (!this.exists(channelId)) throw new Error(sourceText("error.backend.channelNotFound"));
     const threadIds = this.contextThreads(channelId);
     this.database.dispatch(
-      `channel-delete:${operationId}`,
+      `channel-delete:${randomUUID()}`,
       [
         {
           aggregateType: "channel",

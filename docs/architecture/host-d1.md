@@ -641,15 +641,14 @@ statement or batch that names a host table (`host-d1-tables.ts`) and a table of 
 
 - `HOST_D1_KEPT_STATEMENTS`: a write that must stay atomic while truth is on the main D1, with the
   plan for it.
-- `HOST_D1_PENDING_STATEMENTS`: a read that must still move. It is empty after this step.
 
-A kept entry can have `writeModeTest`: the name of the E2E script that proves the path that runs in
+Each kept entry has a `writeModeTest`: the name of the E2E script that proves the path that runs in
 `write` mode in place of the crossing. The crossing then runs only while truth is on the main D1.
 
 The scan fails when a crossing is not listed, when an entry does not match a statement, when a read
-is kept, when a `writeModeTest` has no E2E script or no package script, or when `HostD1Mode` has a
-`write` mode while a kept entry without `writeModeTest` or a pending entry remains. This last check
-is the guard for the host writes, as the mixed-batch check (`routedBatch`) is for Apps D1. It writes
+is kept, or when a `writeModeTest` has no E2E script or no package script. The type check refuses a
+kept entry without `writeModeTest`. This is the guard for the host writes, as the mixed-batch check
+(`routedBatch`) is for Apps D1. The scan writes
 `.openbot-build/host-d1-statements/report.json` with each crossing, its tables, its lines and its
 state.
 
@@ -664,7 +663,7 @@ These statements read one database now. The host part reads `dependencies.hosts`
 | `remote-control-plane.ts` | `validateResumeClaims`, `validateResumeClaimsBatch` | `remote_sessions`, `remote_memberships`, `remote_hosts` | `auth_sessions` | The session read gives `auth_session_hash`. One `sessionsSignedIn` read checks all claimed sessions. |
 | `remote-control-plane.ts` | `findSignedInSession` | `remote_sessions`, `remote_memberships`, `remote_hosts` | `auth_sessions`, `users` | The account read and the session read run in parallel, each on its own database, and join on the user and the account session hash. |
 | `remote-control-plane.ts` | `issueSessionTicket`, `sessionOpen` | `remote_sessions`, `remote_memberships`, `remote_hosts` | `auth_sessions` | The session read, then `sessionsSignedIn`. `sessionOpen` checks the replica pair first, then the primary pair. |
-| `remote-control-plane.ts` | `hostCopyRows`, `#hostCopies` | `remote_host_credentials`, `remote_sessions` | `auth_sessions` | `auth_live` is not a column. `hostCopyRows` reads the account session owners on the main D1 with the bookmark or `first-primary` of the session read, and sets `auth_live`. |
+| `remote-control-plane.ts` | `hostCopyRows`, `#hostCopies` | `remote_hosts`, `remote_sessions` | `auth_sessions` | `auth_live` is not a column. `hostCopyRows` reads the account session owners on the main D1 with the bookmark or `first-primary` of the session read, and sets `auth_live`. |
 | `d1-auth-repository.ts` | `redeemMobileAuthTicket` | `remote_hosts` | `team_auth_tickets` | The ticket read on the main D1, then `#bindingHost` when the ticket has a host. |
 | `d1-auth-repository.ts` | `redeemMobileConnectLink` | `mobile_connect_links`, `remote_hosts` | `auth_sessions` | The link and its host on the host database, then the desktop account session on the main D1. |
 | `d1-auth-repository.ts` | `listMobileAuthDevices` | `remote_memberships`, `remote_hosts` | `auth_sessions`, `mobile_auth_sessions` | With a host, the host check first. No row gives no devices. Then the devices read without the `EXISTS`. |
@@ -722,7 +721,7 @@ counts when the host reads are on `HOST_DB`, which needs the mode `write`.
 | Host list (`listHosts`, `listHostsWithTransfers`) with servers | 1 | 2, + 1 with a pending incoming transfer | 1-2 + 1 |
 | Host list of an account with no server | 1 | 1, + 1 with a pending incoming transfer | 0-1 + 1 |
 | `getServerEntitlement` (member limits, registration) | 1 | 2, in parallel | 1 + 1 |
-| Credit spend from a user wallet (`spenderAllowed`) | 1 | 2, in parallel | 1 + 1 |
+| Credit spend from a user wallet | 1 | 2, in parallel | 1 + 1 |
 | Credit spend from a server wallet | 1 | 1 | 0 + 1 |
 | Server usage report | 1 | 2, in parallel | 1 + 1 |
 | License state (`getState`) | 2 | 3-4 | 2 + 1-2 |
@@ -1073,7 +1072,7 @@ Failure and retry for each function:
   changes no row (the claim expired or another redeem won), the old session stays revoked.
 
   When step 1 revoked a session and step 2 or step 3 fails or changes no row, the redeem calls
-  `sessionTruth.changedNow` and `flushSessionRevocations` before it returns `invalid_claim`, as a
+  `sessionTruth.changedNow` and `flushSessionRevocations` before it returns `server_claim_invalid`, as a
   successful redeem does. So the session caches drop the old session at once. The server then has
   no live session until it redeems a claim:
 
@@ -1281,7 +1280,7 @@ These sites read the gate:
 - `request-auth.ts` gives it as `hostTruth` to `D1AuthRepository` (also the one of the contact
   message route), `CompanySignInService`, `SlackAppService` and `DiscordAppService`, and gives
   `hostD1Rows` as the host database of account deletion, the hosted site scope, the hosted site
-  service, the unlinked site adoption, `CreditMediaService` and `GoogleAppsCreditService`.
+  service, the unlinked site adoption, `CreditMediaService` and `GoogleAppsCreditsService`.
 - `AccountLive` (`account-live-object.ts`) gives it as `hostTruth` to its `D1AuthRepository`.
 - The five-minute cron gives `hostD1Rows` as the `hosts` database of the credit hold sweep
   (`CreditMediaService`) and of the credit grant sweep (`CreditGrants`).
@@ -1577,7 +1576,7 @@ Open points for the step that sets the option:
   (2 rows) and writes 1 row, and each switch writes the bookmark of each truth row again. A source
   that changes at each sync (an old and a new version that run at the same time) writes these rows
   at each sync.
-- `HostTruth` keeps the flush bookmarks and the database of the last flush (`#copiedTo`) only in
+- `HostTruthTables` keeps the flush bookmarks and the database of the last flush (`#copiedTo`) only in
   memory, as the one flush bookmark before this step. After a restart, a snapshot uses the time rule
   of the last flush (`HOST_TRUTH_MARK_SLACK_MS`), as before.
 
@@ -1822,7 +1821,7 @@ does not stop the next group.
 
 Each truth copy keeps one bookmark for each database:
 
-- `HostTruth` (`host-truth-object.ts`) keeps the bookmark of the last outbox flush for each
+- `HostTruthTables` (`host-truth-object.ts`) keeps the bookmark of the last outbox flush for each
   database. A snapshot writes the sessions only when its bookmark is not older than the flush
   bookmark of its own database. A snapshot of one database never meets a bookmark of the other. When
   the last flush went to the other database, the snapshot does not change the sessions, because it
@@ -1873,7 +1872,7 @@ The auth event outbox does this. With `hostTruth`, the host batch writes the eve
 
 ### Pending reads
 
-None. `HOST_D1_PENDING_STATEMENTS` is empty. A new read that joins a host table with another
+None. A new read that joins a host table with another
 database fails the scan.
 
 ## Later steps

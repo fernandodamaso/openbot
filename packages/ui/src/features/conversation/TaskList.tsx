@@ -18,7 +18,6 @@ export interface TaskListProps {
   items: readonly TaskListItem[];
   title?: string;
   defaultOpen?: boolean;
-  class?: string;
 }
 
 const STATE_LABEL = {
@@ -39,11 +38,7 @@ export function TaskList(props: TaskListProps) {
   const done = () => props.items.filter((item) => item.state === "done").length;
   const active = () => props.items.find((item) => item.state === "active");
   return (
-    <section
-      style={{ "--task-list-play-state": playState() }}
-      class={["task-list", props.class]}
-      data-open={open() ? "" : undefined}
-    >
+    <section style={{ "--task-list-play-state": playState() }} class="task-list" data-open={open() ? "" : undefined}>
       <TaskListHeader
         open={open()}
         onToggle={() => setOpen((value) => !value)}

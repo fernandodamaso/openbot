@@ -41,8 +41,8 @@ function slideInEntering(motion: OnboardingMotion, offset: number, duration: num
   };
 }
 
-export function stepEntering(motion: OnboardingMotion, direction: 1 | -1, delay = 0) {
-  return slideInEntering(motion, STEP_SHIFT * direction, STEP_ENTER_MS, delay);
+export function stepEntering(motion: OnboardingMotion, direction: 1 | -1) {
+  return slideInEntering(motion, STEP_SHIFT * direction, STEP_ENTER_MS, 0);
 }
 
 export function stepExiting(motion: OnboardingMotion, direction: 1 | -1) {

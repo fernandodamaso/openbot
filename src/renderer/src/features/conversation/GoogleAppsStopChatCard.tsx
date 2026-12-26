@@ -1,9 +1,10 @@
 import {
   GOOGLE_APP_NAMES,
   GOOGLE_APPS_BLOCK_CREDITS,
-  GOOGLE_APPS_FREE_CALLS,
+  googleAppsCallsRemain,
   googleAppsLimitReached,
   googleAppsMonth,
+  googleAppsMonthEnd,
 } from "@openbot/contracts/google-apps-usage";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import type { ChatActionMarkerModel } from "@openbot/ui/data";
@@ -20,9 +21,12 @@ type GoogleAppsStopMarker = Extract<ChatActionMarkerModel, { kind: "google-apps-
 
 type Phase = "unknown" | "stopped" | "thanks" | "resolved";
 
-type StopState = "unknown" | "stopped" | "clear";
+type StopState = "unknown" | "stopped" | "clear" | "free";
+
+const stopsWithReadUsage = new Set<string>();
 
 function nextPhase(phase: Phase, state: StopState): Phase {
+  if (state === "free") return phase === "thanks" ? "thanks" : "resolved";
   if (phase === "unknown" && state !== "unknown") return state === "stopped" ? "stopped" : "resolved";
   if (phase === "stopped" && state === "clear") return "thanks";
   return phase;
@@ -45,13 +49,15 @@ export function GoogleAppsStopChatCard(props: GoogleAppsStopChatCardProps) {
     return serverId ? googleAppsUsage(serverId) : undefined;
   };
   const balance = () => view.mediaApproval?.hold?.balance();
+  const [usageRead, setUsageRead] = createSignal(untrack(() => stopsWithReadUsage.has(props.messageId)));
   const stopState = (): StopState => {
+    const current = usage();
     if (props.marker.stop === "credits") {
+      if (usageRead() && current && googleAppsCallsRemain(current)) return "free";
       const credits = balance();
       if (typeof credits !== "number") return "unknown";
       return credits < GOOGLE_APPS_BLOCK_CREDITS ? "stopped" : "clear";
     }
-    const current = usage();
     if (!current) return "unknown";
     return googleAppsLimitReached(current) ? "stopped" : "clear";
   };
@@ -64,14 +70,21 @@ export function GoogleAppsStopChatCard(props: GoogleAppsStopChatCardProps) {
   const thisMonth = () => props.marker.timestamp.slice(0, 7) === googleAppsMonth(new Date());
   const shown = () =>
     props.latest && thisMonth() && phase() !== "resolved" && !googleAppsStopDismissed(props.messageId);
-  const limitCredits = () => usage()?.limitCredits;
   const usageServerId = () => {
     const serverId = server()?.id;
-    return shown() && admin() && props.marker.stop === "limit" ? serverId : undefined;
+    return shown() && admin() ? serverId : undefined;
   };
   createEffect(usageServerId, (serverId) => {
     const calls = untrack(() => view.googleAppsUsageCalls);
-    if (serverId && calls) loadGoogleAppsUsage(serverId, calls).catch(() => undefined);
+    const messageId = untrack(() => props.messageId);
+    if (!serverId || !calls) return;
+    loadGoogleAppsUsage(serverId, calls).then(
+      () => {
+        stopsWithReadUsage.add(messageId);
+        setUsageRead(true);
+      },
+      () => undefined,
+    );
   });
   const buy = () => {
     const hold = view.mediaApproval?.hold;
@@ -101,8 +114,9 @@ export function GoogleAppsStopChatCard(props: GoogleAppsStopChatCardProps) {
         app={props.marker.app}
         admin={admin()}
         phase={phase() === "thanks" ? "thanks" : "stopped"}
-        freeCalls={usage()?.freeCalls ?? GOOGLE_APPS_FREE_CALLS}
-        limitCredits={limitCredits()}
+        freeCalls={usage()?.freeCalls}
+        resetsAt={googleAppsMonthEnd(googleAppsMonth(new Date()))}
+        limitCredits={usage()?.limitCredits}
         balance={admin() ? balance() : undefined}
         onClose={() => dismissGoogleAppsStop(props.messageId)}
         onBuy={buy()}

@@ -60,13 +60,13 @@ export interface RemoteEventRefreshOptions {
   request: RemoteRequestFn;
   hasServer: (serverId: string) => boolean;
   emit: (serverId: string, event: AgentEvent, bufferedLive?: boolean) => void;
-  onReceivedRuntimeSnapshot?: (serverId: string, snapshot: AgentRuntimeSnapshot) => void;
-  onMemberChatColors?: (serverId: string) => void;
-  hasUsageLimits?: (serverId: string) => boolean;
-  hasModelSources?: (serverId: string) => boolean;
-  hasAgentWaits?: (serverId: string) => boolean;
-  hasSyncedQueue?: (serverId: string, agentId: string) => boolean;
-  hasSyncedConversation?: (serverId: string, agentId: string) => boolean;
+  onReceivedRuntimeSnapshot: (serverId: string, snapshot: AgentRuntimeSnapshot) => void;
+  onMemberChatColors: (serverId: string) => void;
+  hasUsageLimits: (serverId: string) => boolean;
+  hasModelSources: (serverId: string) => boolean;
+  hasAgentWaits: (serverId: string) => boolean;
+  hasSyncedQueue: (serverId: string, agentId: string) => boolean;
+  hasSyncedConversation: (serverId: string, agentId: string) => boolean;
 }
 
 export class RemoteEventRefresh {
@@ -108,13 +108,13 @@ export class RemoteEventRefresh {
     this.#request = options.request;
     this.#hasServer = options.hasServer;
     this.#emit = options.emit;
-    this.#onReceivedRuntimeSnapshot = options.onReceivedRuntimeSnapshot ?? (() => undefined);
-    this.#onMemberChatColors = options.onMemberChatColors ?? (() => undefined);
-    this.#hasUsageLimits = options.hasUsageLimits ?? (() => false);
-    this.#hasModelSources = options.hasModelSources ?? (() => false);
-    this.#hasAgentWaits = options.hasAgentWaits ?? (() => false);
-    this.#hasSyncedQueue = options.hasSyncedQueue ?? (() => false);
-    this.#hasSyncedConversation = options.hasSyncedConversation ?? (() => false);
+    this.#onReceivedRuntimeSnapshot = options.onReceivedRuntimeSnapshot;
+    this.#onMemberChatColors = options.onMemberChatColors;
+    this.#hasUsageLimits = options.hasUsageLimits;
+    this.#hasModelSources = options.hasModelSources;
+    this.#hasAgentWaits = options.hasAgentWaits;
+    this.#hasSyncedQueue = options.hasSyncedQueue;
+    this.#hasSyncedConversation = options.hasSyncedConversation;
   }
 
   readonly forward = Effect.fn("RemoteEvents.forward")(function* (
@@ -274,8 +274,7 @@ export class RemoteEventRefresh {
     serverId: string,
   ) {
     const generation = this.#advance(serverId);
-    const request = { request: this.#request };
-    const agents = yield* request.request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries);
+    const agents = yield* this.#request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries);
     if (this.#generations.get(serverId) !== generation) return;
     this.#emitRoster(serverId, agents);
     yield* Effect.forEach(
@@ -285,7 +284,7 @@ export class RemoteEventRefresh {
           const [page, queue] = yield* Effect.all(
             [
               this.#conversationPageEffect(serverId, agent.id, FALLBACK_CONVERSATION_LIMIT),
-              request.request(serverId, TEAM_API_ROUTES.agent.queue(agent.id), decodeQueueSnapshot),
+              this.#request(serverId, TEAM_API_ROUTES.agent.queue(agent.id), decodeQueueSnapshot),
             ],
             { concurrency: "unbounded" },
           );

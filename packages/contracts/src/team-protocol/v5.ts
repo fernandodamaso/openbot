@@ -4,20 +4,12 @@ import { teamRoutePathname } from "./route-pathname";
 import {
   decodeTeamProtocolV5BaseHttpRequest,
   decodeTeamProtocolV5BaseHttpResponse,
-  TEAM_PROTOCOL_V5Base_CAPABILITIES,
   type TeamProtocolV5BaseJsonObject,
   type TeamProtocolV5BaseJsonValue,
 } from "./v5-base";
 
 export const TEAM_PROTOCOL_V5 = 5 as const;
 export const TEAM_LOCAL_PROVIDERS_CAPABILITY = "local-providers";
-export const TEAM_PROTOCOL_V5_CAPABILITIES = [
-  ...TEAM_PROTOCOL_V5Base_CAPABILITIES,
-  "agent-duplication",
-  "opencode",
-  TEAM_LOCAL_PROVIDERS_CAPABILITY,
-] as const;
-export type TeamProtocolV5Capability = (typeof TEAM_PROTOCOL_V5_CAPABILITIES)[number];
 
 export function decodeTeamProtocolV5HttpRequest(
   method: string,

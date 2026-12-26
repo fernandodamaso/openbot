@@ -3,16 +3,16 @@ export type SidebarCollapsedByServer = Record<string, string[]>;
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "openbot:sidebar-collapsed:v1";
 
-type SidebarCollapsedStorage = Pick<Storage, "getItem" | "setItem">;
-
 const collapsedSchema = z.record(
   z.string().trim().min(1),
   z.array(z.string().trim().min(1).nullable().catch(null)).catch([]),
 );
 
-export function readSidebarCollapsed(storage: SidebarCollapsedStorage = window.localStorage): SidebarCollapsedByServer {
+export function readSidebarCollapsed(): SidebarCollapsedByServer {
   try {
-    const parsed = collapsedSchema.safeParse(JSON.parse(storage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) ?? "{}"));
+    const parsed = collapsedSchema.safeParse(
+      JSON.parse(window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) ?? "{}"),
+    );
     if (!parsed.success) return {};
     return Object.fromEntries(
       Object.entries(parsed.data).flatMap(([serverId, values]) => {
@@ -25,11 +25,8 @@ export function readSidebarCollapsed(storage: SidebarCollapsedStorage = window.l
   }
 }
 
-export function writeSidebarCollapsed(
-  collapsedByServer: SidebarCollapsedByServer,
-  storage: SidebarCollapsedStorage = window.localStorage,
-): void {
+export function writeSidebarCollapsed(collapsedByServer: SidebarCollapsedByServer): void {
   try {
-    storage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, JSON.stringify(collapsedByServer));
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, JSON.stringify(collapsedByServer));
   } catch {}
 }

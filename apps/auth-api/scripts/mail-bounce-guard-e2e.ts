@@ -1,13 +1,10 @@
 import { execFile } from "node:child_process";
 import { createSign, generateKeyPairSync, type KeyObject } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import { getPlatformProxy } from "wrangler";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
 import { pruneExpiredAuthData } from "../src/server/auth-data-retention";
 import { AuthService, AuthServiceError } from "../src/server/auth-service";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
@@ -17,10 +14,11 @@ import { createD1MailGuard, humanCheckTokens, mailAddressHasher } from "../src/s
 import { checkMailReputation } from "../src/server/mail-reputation-alert";
 import { handleResendWebhook, ResendWebhookError } from "../src/server/resend-webhook";
 import { handleSesWebhook, SesWebhookError } from "../src/server/ses-webhook";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { localD1 } from "./local-d1";
 
 const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
-const SOURCE = join(ROOT, "apps", "auth-api");
 const OUT_DIR = join(ROOT, ".openbot-build", "mail-bounce-guard");
 const DAY_MS = 24 * 60 * 60_000;
 const START = Date.UTC(2026, 11, 9, 1, 0, 0);
@@ -32,10 +30,7 @@ const TURNSTILE_FAIL_SECRET = "2x0000000000000000000000000000000AA";
 const TURNSTILE_TEST_RESPONSE = "XXXX.DUMMY.TOKEN.XXXX";
 const SUBSCRIBE_URL = `${SNS_ORIGIN}/?Action=ConfirmSubscription&TopicArn=${encodeURIComponent(SES_TOPIC)}&Token=e2e-token`;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-const check = (name: string, passed: boolean, detail?: unknown) => {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-};
+const { checks, check } = createChecks();
 
 type Outcome =
   | { accepted: true; value: string | null }
@@ -141,34 +136,10 @@ function signSns(type: SnsType, fields: Readonly<Record<string, string>>, key: s
   return createSign("RSA-SHA256").update(text).sign(key, "base64");
 }
 
-const work = await mkdtemp(join(tmpdir(), "mail-bounce-guard-e2e-"));
-const state = join(work, "state");
-const config = join(work, "wrangler.jsonc");
-await writeFile(
-  config,
-  JSON.stringify({
-    name: "mail-bounce-guard-e2e",
-    compatibility_date: "2026-08-18",
-    compatibility_flags: ["nodejs_compat"],
-    d1_databases: [
-      {
-        binding: "DB",
-        database_name: "openbot-auth-mail-bounce",
-        database_id: "mail-bounce-e2e",
-        migrations_dir: join(SOURCE, "migrations"),
-      },
-    ],
-  }),
-);
-await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth-mail-bounce" });
-const proxy = await getPlatformProxy<{ DB: D1Database }>({
-  configPath: config,
-  persist: { path: join(state, "v3") },
-  envFiles: [],
-});
+const local = await localD1("mail-bounce-guard-e2e");
 
 try {
-  const database = proxy.env.DB;
+  const database = local.database;
   const addressHash = mailAddressHasher("mail-bounce-guard-e2e-secret");
   const mailGuard = createD1MailGuard(database, addressHash);
   const webhookSecret = randomSecret();
@@ -442,18 +413,18 @@ try {
       "rsa:2048",
       "-nodes",
       "-keyout",
-      join(work, "sns-key.pem"),
+      join(local.work, "sns-key.pem"),
       "-out",
-      join(work, "sns-cert.pem"),
+      join(local.work, "sns-cert.pem"),
       "-subj",
       "/CN=sns.amazonaws.com",
       "-days",
       "1",
     ],
-    { cwd: work },
+    { cwd: local.work },
   );
-  const snsKey = await readFile(join(work, "sns-key.pem"), "utf8");
-  const snsCertificate = await readFile(join(work, "sns-cert.pem"), "utf8");
+  const snsKey = await readFile(join(local.work, "sns-key.pem"), "utf8");
+  const snsCertificate = await readFile(join(local.work, "sns-cert.pem"), "utf8");
   const strangerKey = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
   const fetched: string[] = [];
   const snsFetch = async (input: string) => {
@@ -672,12 +643,7 @@ try {
     );
 
   const capped = "capped@gmail.com";
-  await database
-    .prepare(
-      "INSERT INTO users(id, identity_key, email, name, avatar_url, created_at, updated_at) VALUES (?, ?, ?, NULL, NULL, ?, ?)",
-    )
-    .bind("capped-user", `email:${capped}`, capped, clock, clock)
-    .run();
+  await addAccount("capped-user", capped);
   clock = startOfNextDay();
   const capResults: Outcome[] = [];
   for (let attempt = 0; attempt < 10; attempt += 1) {
@@ -930,15 +896,10 @@ try {
     mailGuard,
   });
   const failing = "failing@gmail.com";
-  const failingHash = await Effect.runPromise(addressHash(failing));
   const failedSend = await outcome(failingAuth.startEmailSignIn(failing, nextSourceIp()));
   check(
     "a failed send does not use the daily quota",
-    !failedSend.accepted &&
-      (await countRows(
-        "SELECT COALESCE(SUM(sends), 0) AS n FROM mail_recipient_days WHERE address_hash = ?",
-        failingHash,
-      )) === 0,
+    !failedSend.accepted && (await sendsTo(failing)) === 0,
     failedSend,
   );
 
@@ -1039,13 +1000,7 @@ try {
     pruned,
   );
 } finally {
-  await proxy.dispose();
-  await rm(work, { recursive: true, force: true });
+  await local.dispose();
 }
 
-await mkdir(OUT_DIR, { recursive: true });
-const report = { checkedAt: new Date().toISOString(), passed: checks.every((item) => item.passed), checks };
-await writeFile(join(OUT_DIR, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const item of checks) process.stdout.write(`${item.passed ? "pass" : "FAIL"}  ${item.name}\n`);
-process.stdout.write(`Report: ${join(OUT_DIR, "report.json")}\n`);
-if (!report.passed) process.exitCode = 1;
+if (!(await reportChecks(OUT_DIR, checks, { fields: { checkedAt: new Date().toISOString() } }))) process.exitCode = 1;

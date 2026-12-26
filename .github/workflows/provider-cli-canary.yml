@@ -73,8 +73,7 @@ jobs:
             --jq "[.[] | select(.title == \"$title\" and .user.login == \"github-actions[bot]\")][0].number // empty")
           if [ "$FAILED" = "true" ]; then
             if [ -n "$open" ]; then exit 0; fi
-            # A free model can be busy for one run, so open the issue only on the second failure. Only
-            # that run opens it: a person can close the issue while the canary still fails.
+            # Open the issue only on the second failure. Only that run opens it: a person can close the issue while the canary still fails.
             canary_failed() {
               [ -n "$1" ] || return 1
               count=$(gh api -X GET "repos/$GH_REPO/actions/runs/$1/jobs" \

@@ -16,10 +16,6 @@ export function appearanceSelectValue(preference: {
   return preference.palette === null ? preference.appearance : `${PALETTE_PREFIX}${preference.palette}`;
 }
 
-function paletteOfSelectValue(value: AppearanceSelectValue): string | null {
-  return isAppAppearance(value) ? null : value.slice(PALETTE_PREFIX.length);
-}
-
 export function appearanceChangeOfSelectValue(
   value: AppearanceSelectValue,
 ): { appearance: AppAppearance; palette: null } | { palette: string } {
@@ -62,7 +58,7 @@ export function AppearanceSelect(props: AppearanceSelectProps): JSX.Element {
   const label = (value: AppearanceSelectValue | undefined) => {
     if (value === undefined) return "";
     if (isAppAppearance(value)) return t(APPEARANCE_KEYS[value]);
-    const id = paletteOfSelectValue(value);
+    const id = value.slice(PALETTE_PREFIX.length);
     return props.palettes?.find((palette) => palette.id === id)?.name ?? "";
   };
 

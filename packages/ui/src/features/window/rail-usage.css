@@ -206,6 +206,7 @@
 
 .usage-rail-panel .usage-rail-labels,
 .usage-rail-panel .usage-rail-note,
+.usage-rail-panel .usage-rail-same-account,
 .usage-rail-panel .usage-rail-outside {
   font-size: var(--openbot-text-xs);
   font-weight: var(--openbot-weight-regular);
@@ -225,6 +226,11 @@
 .usage-rail-panel .usage-rail-row-name .usage-rail-note {
   color: color-mix(in srgb, var(--usage-rail-mint) 78%, var(--openbot-text-primary));
   flex: none;
+}
+
+.usage-rail-panel .usage-rail-same-account {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .usage-rail-panel .usage-rail-entry[data-open="true"] {

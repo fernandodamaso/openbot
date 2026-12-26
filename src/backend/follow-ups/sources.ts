@@ -11,7 +11,7 @@ import type { OpenBotDatabase } from "../openbot-database";
 import { fingerprint } from "./assistance-store";
 import type { CalendarCheck } from "./calendar";
 import { DAY, HOUR, iso, MINUTE } from "./policy";
-import { insertEntry, itemCapacity, safeItem } from "./review";
+import { insertEntry, safeItem } from "./review";
 import {
   type FollowUpEntry,
   type FollowUpMail,
@@ -585,7 +585,7 @@ export function applyPull(
       items = insertEntry(
         items.filter((entry) => entry !== existing),
         { item, mail: null, notified: false, edited: false, verifyAt: null },
-        itemCapacity(state),
+        { state, now, redact },
       );
     }
   }

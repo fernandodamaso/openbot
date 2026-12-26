@@ -88,14 +88,13 @@ const bubbleReactionsVariants = cva("ui-bubble-reactions", {
 
 export interface BubbleReactionsProps extends JSX.HTMLAttributes<HTMLDivElement> {
   align?: "start" | "end";
-  overflowCount?: number | undefined;
   side?: "top" | "bottom";
 }
 
 export function BubbleReactions(props: BubbleReactionsProps): JSX.Element {
   const align = () => props.align ?? "end";
   const side = () => props.side ?? "bottom";
-  const others = omit(props, "align", "children", "class", "overflowCount", "side");
+  const others = omit(props, "align", "children", "class", "side");
   return (
     <div
       data-slot="bubble-reactions"
@@ -105,11 +104,6 @@ export function BubbleReactions(props: BubbleReactionsProps): JSX.Element {
       {...others}
     >
       {props.children}
-      {props.overflowCount && props.overflowCount > 0 ? (
-        <span data-slot="bubble-reaction-overflow" class="ui-bubble-reaction-overflow" aria-hidden="true">
-          +{props.overflowCount}
-        </span>
-      ) : null}
     </div>
   );
 }

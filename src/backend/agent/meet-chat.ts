@@ -157,16 +157,6 @@ export class MeetChatReplies {
     for (const name of names) this.#discussion.participants.add(name);
   }
 
-  readonly chat = Effect.fn("MeetChatReplies.chat")(function* (
-    this: MeetChatReplies,
-    name: string,
-    message: string,
-    id?: string,
-  ) {
-    this.queueChat(name, message, id);
-    yield* this.start();
-  }).bind(this);
-
   queueChat(name: string, message: string, id?: string) {
     const discussion = this.#discussion;
     if (id && discussion.messages.has(id)) return;

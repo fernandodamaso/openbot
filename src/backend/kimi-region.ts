@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { kimiHomeDirectory } from "./process-confinement";
 
@@ -18,13 +17,10 @@ export function kimiPythonLoginEnv(region: SignInRegion): Record<string, string>
   return region === "global" ? { ...PYTHON_GLOBAL_ENV } : {};
 }
 
-export function kimiPythonSavedRegionEnv(
-  env: NodeJS.ProcessEnv = process.env,
-  home = homedir(),
-): Record<string, string> {
+export function kimiPythonSavedRegionEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   let config: string;
   try {
-    config = readFileSync(join(kimiHomeDirectory(env, home), "config.toml"), "utf8");
+    config = readFileSync(join(kimiHomeDirectory(env), "config.toml"), "utf8");
   } catch {
     return {};
   }

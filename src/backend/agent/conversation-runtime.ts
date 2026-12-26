@@ -178,19 +178,14 @@ export class ConversationRuntime {
     }
     const evicted = this.#evictedSnapshots.get(agentId);
     if (!evicted) return undefined;
-    const retained = evicted.snapshot?.deref();
-    const snapshot = retained ?? this.#store.database.readLatestConversation(agentId, evicted.threadId);
-    if (retained) this.#restoreEvictedSnapshot(agentId, snapshot);
-    else this.#keepSnapshot(agentId, snapshot);
+    const snapshot =
+      evicted.snapshot?.deref() ?? this.#store.database.readLatestConversation(agentId, evicted.threadId);
+    this.#keepSnapshot(agentId, snapshot);
     return this.#snapshots.get(agentId) ?? snapshot;
   }
 
   loadedSnapshot(agentId: string): ConversationSnapshot | undefined {
     return this.#snapshots.get(agentId);
-  }
-
-  snapshotToUpdate(agentId: string): ConversationSnapshot | undefined {
-    return this.snapshot(agentId);
   }
 
   setSnapshot(agentId: string, snapshot: ConversationSnapshot): void {
@@ -275,11 +270,6 @@ export class ConversationRuntime {
     this.#evictCachedSnapshots();
   }
 
-  #restoreEvictedSnapshot(agentId: string, snapshot: ConversationSnapshot): void {
-    this.#evictedSnapshots.delete(agentId);
-    this.#keepSnapshot(agentId, snapshot);
-  }
-
   #dropCachedSnapshot(agentId: string): void {
     const cached = this.#cachedSnapshots.get(agentId);
     if (!cached) return;
@@ -332,7 +322,6 @@ export class ConversationRuntime {
       if (oldest.kind === "agent") {
         const cached = this.#cachedSnapshots.get(oldest.id);
         if (cached?.snapshot.activeTurnId) trim(cached);
-        else if (cached?.snapshot.messages.some(hasActiveDelivery)) untrimmable.add(cached);
         else {
           if (cached?.snapshot.threadId) {
             this.#evictedSnapshots.set(oldest.id, evictedSnapshot(cached.snapshot.threadId, cached.snapshot, cached));
@@ -1219,7 +1208,6 @@ interface PendingReplacedMessageEmit {
 }
 
 interface MessageDigests {
-  readonly json: (message: ConversationMessage) => string;
   readonly hash: (message: ConversationMessage) => string;
   readonly signature: (message: ConversationMessage) => string;
   readonly bytes: (message: ConversationMessage) => number;
@@ -1256,7 +1244,6 @@ function messageDigests(): MessageDigests {
     return size;
   };
   return {
-    json,
     hash,
     signature: (message) => {
       let signature = signatures.get(message);

@@ -284,10 +284,9 @@ export class MobileChannelStore {
       ...(supported ? {} : { listed: true, channels: [], pages: new Map() }),
     });
   }
-  restore(serverId: string, capabilities: readonly string[], channels: ChannelSummary[], pages: ChannelPage[]) {
+  restore(serverId: string, capabilities: readonly string[], channels: ChannelSummary[]) {
     const entry = this.entry(serverId);
     if (entry.state.listed || entry.state.channels.length || !capabilities.includes(CHANNEL_CHATS_CAPABILITY)) return;
-    const ids = new Set(channels.map((channel) => channel.id));
     this.publish(entry, {
       supported: true,
       canDelete: capabilities.includes(CHANNEL_DELETE_CAPABILITY),
@@ -300,7 +299,7 @@ export class MobileChannelStore {
       canUseOnceRoutines: capabilities.includes(ROUTINES_ONCE_CAPABILITY),
       canCheckCompact: capabilities.includes(CHANNEL_COMPACT_AVAILABILITY_CAPABILITY),
       channels,
-      pages: new Map(pages.filter((page) => ids.has(page.channel.id)).map((page) => [page.channel.id, page])),
+      pages: new Map(),
     });
   }
   restorePages(serverId: string, pages: ChannelPage[], warmedIds?: ReadonlySet<string>) {
@@ -947,16 +946,6 @@ export class MobileChannelStore {
       this.publish(entry, { pages });
     }
     await this.refresh(serverId, channelId);
-  }
-  async delete(serverId: string, channelId: string) {
-    const entry = this.entry(serverId);
-    if (!entry.state.canDelete) throw new Error(sourceText("error.remote.channelDeleteUnsupported"));
-    await this.request("POST", CHANNEL_ROUTES.delete, () => undefined, { channelId }, serverId);
-    entry.writes += 1;
-    const pages = new Map(entry.state.pages);
-    pages.delete(channelId);
-    this.publish(entry, { channels: entry.state.channels.filter((channel) => channel.id !== channelId), pages });
-    void this.refresh(serverId);
   }
 }
 

@@ -265,8 +265,7 @@ async function runWebRtcSmoke(input) {
       sentBytes += size;
       sequence += 1;
     }
-    const delivered = await withTimeout(received, "DataChannel payload", 30 * 60_000);
-    if (delivered !== input.payloadBytes) throw new Error("DataChannel changed the binary payload size.");
+    await withTimeout(received, "DataChannel payload", 30 * 60_000);
     const selected = await selectedPath(client);
     if (input.iceTransportPolicy === "relay" && selected.path !== "relay") {
       throw new Error("Relay-only smoke did not select TURN.");

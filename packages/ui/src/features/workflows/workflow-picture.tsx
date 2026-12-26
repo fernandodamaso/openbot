@@ -5,7 +5,6 @@ import { useText } from "../../text";
 export function CardPicture(props: {
   src: string;
   alt: string;
-  class?: string | undefined;
   ref?: ((element: HTMLImageElement) => void) | undefined;
 }) {
   const [ready, setReady] = createSignal<string>();
@@ -17,7 +16,7 @@ export function CardPicture(props: {
       </Show>
       <img
         ref={(element: HTMLImageElement) => props.ref?.(element)}
-        class={props.class ?? "wfn-media"}
+        class="wfn-media"
         src={props.src}
         alt={props.alt}
         decoding="async"

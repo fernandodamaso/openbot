@@ -20,11 +20,14 @@ import {
   OPENCODE_RECOMMENDED_FREE_MODELS,
   savedCustomModelId,
 } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { Clock, Effect, Result, Semaphore } from "effect";
-import { isMissingFileError } from "../backend/file-errors";
+import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { createOpenBotLogger } from "@openbot/logging";
+import { Clock, Effect, Semaphore } from "effect";
 import { MODEL_EFFORT_VARIANT, openCodeModelFiles } from "../backend/opencode-model-inputs";
-import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
+import { readVersionedJsonFile, type VersionedJsonFormat } from "../backend/versioned-json-store";
+import { writePreferenceFile } from "./preference-file";
+
+const logger = createOpenBotLogger("model-visibility");
 
 const SHORT_LIST = 12;
 const NEWEST_FAMILIES = 12;
@@ -382,29 +385,26 @@ export interface ModelVisibilityOptions {
 
 export class ModelVisibility {
   readonly #options: ModelVisibilityOptions;
+  #writePath: string;
   #hidden = new Map<string, ReadonlySet<string>>();
   #writes = Semaphore.makeUnsafe(1);
 
   constructor(options: ModelVisibilityOptions) {
     this.#options = options;
+    this.#writePath = options.path;
   }
 
-  load(): Effect.Effect<void, PreferenceFileFailure> {
+  load(): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
-      const loaded = yield* Effect.result(readPreferenceFile(this.#options.path, decodeHidden));
-      if (Result.isSuccess(loaded)) {
-        if (loaded.success) this.#hidden = loaded.success;
-      } else if (!isMissingFileError(loaded.failure.cause) && !(loaded.failure.cause instanceof SyntaxError))
-        return yield* loaded.failure;
+      const loaded = yield* readVersionedJsonFile(this.#options.path, MODEL_VISIBILITY_FORMAT);
+      this.#writePath = loaded.writePath;
+      if (loaded.value) this.#hidden = loaded.value;
+      if (loaded.state !== "loaded" && loaded.state !== "missing")
+        logger.warn("The saved list of turned-off models did not load normally.", {
+          state: loaded.state,
+          restored: loaded.value !== null,
+        });
     });
-  }
-
-  settings(provider: AgentProviderRef): Effect.Effect<ProviderModelVisibility> {
-    return this.#settings(provider);
-  }
-
-  set(change: ProviderModelVisibilityChange): Effect.Effect<ProviderModelVisibility, PreferenceFileFailure> {
-    return this.#set(change);
   }
 
   hiddenIn(provider: string): ReadonlySet<string> | undefined {
@@ -415,13 +415,7 @@ export class ModelVisibility {
     return [...this.#hidden].map(([provider, ids]) => ({ provider, hidden: [...ids] }));
   }
 
-  replaceHidden(
-    models: readonly { provider: string; hidden: readonly string[] }[],
-  ): Effect.Effect<void, PreferenceFileFailure> {
-    return this.#replaceHidden(models);
-  }
-
-  readonly #replaceHidden = Effect.fn("ModelVisibility.replaceHidden")(function* (
+  readonly replaceHidden = Effect.fn("ModelVisibility.replaceHidden")(function* (
     this: ModelVisibility,
     models: readonly { provider: string; hidden: readonly string[] }[],
   ) {
@@ -429,7 +423,7 @@ export class ModelVisibility {
     for (const entry of models) if (entry.hidden.length > 0) next.set(entry.provider, new Set(entry.hidden));
     yield* this.#writes.withPermit(
       Effect.uninterruptible(
-        writePreferenceFile(this.#options.path, encodeHidden(next)).pipe(
+        writePreferenceFile(this.#writePath, encodeHidden(next)).pipe(
           Effect.tap(() =>
             Effect.sync(() => {
               this.#hidden = next;
@@ -439,7 +433,7 @@ export class ModelVisibility {
       ),
     );
     this.#options.modelsChanged();
-  });
+  }).bind(this);
 
   picker<Model extends { provider: string; id: string; listing?: AgentModelListing; inputs?: AgentModelInput[] }>(
     models: readonly Model[],
@@ -467,7 +461,7 @@ export class ModelVisibility {
     );
   }
 
-  readonly #settings = Effect.fn("ModelVisibility.settings")(function* (
+  readonly settings = Effect.fn("ModelVisibility.settings")(function* (
     this: ModelVisibility,
     provider: AgentProviderRef,
   ) {
@@ -482,9 +476,9 @@ export class ModelVisibility {
       changed: hidden !== undefined && hidden.size > 0,
     };
     return visibility;
-  });
+  }).bind(this);
 
-  readonly #set = Effect.fn("ModelVisibility.set")(function* (
+  readonly set = Effect.fn("ModelVisibility.set")(function* (
     this: ModelVisibility,
     change: ProviderModelVisibilityChange,
   ) {
@@ -508,14 +502,14 @@ export class ModelVisibility {
             if (hidden.size > 0) next.set(change.provider, hidden);
             else next.delete(change.provider);
           }
-          yield* writePreferenceFile(this.#options.path, encodeHidden(next));
+          yield* writePreferenceFile(this.#writePath, encodeHidden(next));
           this.#hidden = next;
         }),
       ),
     );
     this.#options.modelsChanged();
-    return yield* this.#settings(change.provider);
-  });
+    return yield* this.settings(change.provider);
+  }).bind(this);
 
   readonly #picker = Effect.fn("ModelVisibility.picker")(function* <
     Model extends { provider: string; id: string; listing?: AgentModelListing; inputs?: AgentModelInput[] },
@@ -592,8 +586,14 @@ function withCatalogInputs<Model extends { provider: string; id: string; inputs?
   return inputs ? { ...model, inputs } : model;
 }
 
-function decodeHidden(parsed: unknown): Map<string, ReadonlySet<string>> | null {
-  if (!isDynamicRecord(parsed) || parsed.version !== 1 || !isDynamicRecord(parsed.providers)) return null;
+const MODEL_VISIBILITY_FORMAT: VersionedJsonFormat<Map<string, ReadonlySet<string>>> = {
+  current: 1,
+  keepLastGood: true,
+  releases: { 1: decodeHidden },
+};
+
+function decodeHidden(parsed: DynamicRecord): Map<string, ReadonlySet<string>> {
+  if (!isDynamicRecord(parsed.providers)) throw new Error("Invalid model visibility state.");
   const hidden = new Map<string, ReadonlySet<string>>();
   for (const [provider, entry] of Object.entries(parsed.providers)) {
     if (!isDynamicRecord(entry) || !Array.isArray(entry.hidden)) continue;

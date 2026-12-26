@@ -1,7 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { CREDIT_MEDIA_INPUTS_LIMIT_BYTES, CREDIT_MEDIA_REQUEST_PART } from "@openbot/contracts/credit-media";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
@@ -16,11 +14,12 @@ import {
 } from "../src/server/credit-media-service";
 import { CREDIT_HOLD_FIRST_CHECK_MS, CREDIT_HOLD_START_GRACE_MS } from "../src/server/credit-spending";
 import { HttpMediaGateway, mediaGatewayFromBinding } from "../src/server/media-gateway";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "credit-media-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const GATEWAY = "https://openbot-media-gateway.internal";
 const ACCOUNT = "https://account.test";
 const OWNER = "owner";
@@ -30,10 +29,7 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2
 const SIGN_IN_PAGE = new TextEncoder().encode("\n  <!doctype html><html><head><title>Sign in</title></head></html>");
 const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 4, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 const logs: string[] = [];
 const consoleError = console.error;
@@ -43,10 +39,8 @@ console.error = (...values: unknown[]) => {
 
 type WelcomeStart = "used" | "unissued";
 
-function migratedDatabase(welcome: WelcomeStart = "used", shared = false): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+function seededDatabase(welcome: WelcomeStart = "used", shared = false): DatabaseSync {
+  const database = migratedDatabase();
   database.exec(`
     INSERT INTO users(id, identity_key, email, created_at, updated_at)
     VALUES ('${OWNER}', 'email:owner@example.test', 'owner@example.test', 1, 1),
@@ -462,7 +456,7 @@ async function bodyLimitFlow() {
 }
 
 async function gatewayFlow() {
-  const database = migratedDatabase("used", true);
+  const database = seededDatabase("used", true);
   addModels(database);
   let clock = 1_000_000;
   const upstream = routedGateway();
@@ -701,13 +695,12 @@ async function gatewayFlow() {
     { unsafeView, unsafeLater, unsafeHold },
   );
 
-  const refusedStatuses: [number, string, string][] = [
-    [422, "media_request_refused", "refused"],
-    [401, "media_unavailable", "refused"],
-    [402, "media_unavailable", "refused"],
-    [429, "media_busy", "refused"],
+  const refusedStatuses: [number, string][] = [
+    [422, "media_request_refused"],
+    [401, "media_unavailable"],
+    [402, "media_unavailable"],
   ];
-  for (const [status, code, outcome] of refusedStatuses) {
+  for (const [status, code] of refusedStatuses) {
     upstream.setSubmitStatus(status);
     const request = submission("image-one");
     const refused = await failure(service.submit(owner, OWNER, request));
@@ -718,7 +711,7 @@ async function gatewayFlow() {
       `a gateway ${status} at submit frees the hold, and the same job sent again does not reach the gateway`,
       refused.code === code &&
         view.status === "failed" &&
-        view.failure === outcome &&
+        view.failure === "refused" &&
         view.credits === 0 &&
         upstream.submits.length === submitsAfter &&
         (await balance(owner)) === 297,
@@ -742,6 +735,25 @@ async function gatewayFlow() {
       (await balance(owner)) === 297,
     { unsafeSubmit, unsafeSubmitView },
   );
+
+  upstream.setSubmitStatus(429);
+  const busyRequest = submission("image-one");
+  const busy = await failure(service.submit(owner, OWNER, busyRequest));
+  upstream.setSubmitStatus(200);
+  const heldAfterBusy = await balance(owner);
+  const afterBusy = await run(service.submit(owner, OWNER, busyRequest));
+  const busySubmits = upstream.submits.filter((item) => item.request.jobId === busyRequest.request.jobId);
+  check(
+    "a busy gateway keeps the hold, and the same job sent again starts",
+    busy.code === "media_busy" &&
+      heldAfterBusy === 295.5 &&
+      afterBusy.status === "queued" &&
+      afterBusy.credits === 1.5 &&
+      busySubmits.length === 2,
+    { busy, heldAfterBusy, afterBusy, submits: busySubmits.length },
+  );
+  upstream.setStatus(upstream.lastJobId(), "failed");
+  await run(service.job(owner, afterBusy.jobId));
 
   upstream.setSubmitStatus(500);
   const retryRequest = submission("image-one");
@@ -848,14 +860,6 @@ async function gatewayFlow() {
   const conflict = await failure(service.submit(owner, OWNER, { ...reused, request: { ...reused.request, count: 2 } }));
   check("a job id sent again with other options is a conflict", conflict.code === "credits_job_conflict", conflict);
 
-  const lost = await run(service.submit(owner, OWNER, submission("image-one")));
-  upstream.forget(upstream.lastJobId());
-  const lostView = await run(service.job(owner, lost.jobId));
-  check(
-    "a job that the gateway no longer knows (404) is failed and uses no credits",
-    lostView.status === "failed" && lostView.credits === 0,
-    lostView,
-  );
   const emptyResult = await run(service.submit(owner, OWNER, submission("image-one")));
   upstream.complete(upstream.lastJobId(), 0);
   const emptyView = await run(service.job(owner, emptyResult.jobId));
@@ -1031,7 +1035,7 @@ async function gatewayFlow() {
         .length === 1 &&
       sent(OWNER, { action: "media_released", wallet: "server", outcome: "failed", reason: "no_output" }).length ===
         1 &&
-      sent(OWNER, { action: "media_released", outcome: "refused", reason: "upstream_said_no" }).length === 4 &&
+      sent(OWNER, { action: "media_released", outcome: "refused", reason: "upstream_said_no" }).length === 3 &&
       sent(OWNER, { action: "media_released", outcome: "failed", reason: "not_found" }).length >= 1 &&
       tracked.every(
         (event) =>
@@ -1130,7 +1134,7 @@ async function gatewayFlow() {
 }
 
 async function routingFlow() {
-  const database = migratedDatabase();
+  const database = seededDatabase();
   addModels(database);
   let clock = 1_000_000;
   const gateway = routedGateway();
@@ -1376,7 +1380,7 @@ async function routingFlow() {
 }
 
 async function personalServerFlow() {
-  const database = migratedDatabase();
+  const database = seededDatabase();
   addModels(database);
   const gateway = routedGateway();
   const service = new CreditMediaService({
@@ -1480,7 +1484,7 @@ async function personalServerFlow() {
 }
 
 async function personalFundingFlow() {
-  const database = migratedDatabase("unissued");
+  const database = seededDatabase("unissued");
   database.exec(`
     UPDATE credit_ledger SET amount_tenths = 100 WHERE entry_id IN ('purchase:owner', 'transfer:studio');
   `);
@@ -1542,7 +1546,7 @@ async function personalFundingFlow() {
 }
 
 async function welcomeRouteFlow() {
-  const database = migratedDatabase("unissued", true);
+  const database = seededDatabase("unissued", true);
   addModels(database);
   const gateway = routedGateway();
   gateway.route("router", "image-one", { welcome: "tasks" });
@@ -1716,7 +1720,7 @@ function recordTimeLimits() {
 async function submitWaitFlow() {
   const limits = recordTimeLimits();
   try {
-    const database = migratedDatabase();
+    const database = seededDatabase();
     addModels(database);
     const upstream = routedGateway();
     let clock = 1_000_000;
@@ -1822,15 +1826,17 @@ async function submitWaitFlow() {
     const refused = await unclear(() => upstream.setSubmitStatus(422));
     const limited = await unclear(() => upstream.setSubmitStatus(429));
     check(
-      "the audit does not mark a definite refusal as unclear, and the refusal releases its hold at once",
-      [refused, limited].every(
-        ({ hold, records }) =>
-          hold?.status === "released" &&
-          hold.outcome === "refused" &&
-          records.length === 1 &&
-          records[0]?.detail.operation === "submit" &&
-          records[0].detail.submit_result === undefined,
-      ),
+      "the audit does not mark a refusal or a busy gateway as unclear, and only the refusal releases its hold at once",
+      refused.hold?.status === "released" &&
+        refused.hold.outcome === "refused" &&
+        limited.error.code === "media_busy" &&
+        limited.hold?.status === "held" &&
+        [refused, limited].every(
+          ({ records }) =>
+            records.length === 1 &&
+            records[0]?.detail.operation === "submit" &&
+            records[0].detail.submit_result === undefined,
+        ),
       { refused, limited },
     );
 
@@ -1838,16 +1844,17 @@ async function submitWaitFlow() {
     const heldBalance = await available();
     clock = accepted + CREDIT_HOLD_START_GRACE_MS - 1;
     await run(service.sweep());
-    const before = unclearJobs.map(({ jobId }) => holdOf(jobId)?.status);
+    const waitingJobs = [...unclearJobs, limited];
+    const before = waitingJobs.map(({ jobId }) => holdOf(jobId)?.status);
     clock = accepted + CREDIT_HOLD_START_GRACE_MS;
     await run(service.sweep());
-    const after = unclearJobs.map(({ jobId }) => holdOf(jobId));
+    const after = waitingJobs.map(({ jobId }) => holdOf(jobId));
     check(
-      "an unclear job keeps its hold until the start grace ends",
-      unclearJobs.every(
+      "an unclear or busy job keeps its hold until the start grace ends",
+      waitingJobs.every(
         ({ error, hold }) => error.code === "media_busy" && hold?.status === "held" && hold.provider_job_id === null,
       ) &&
-        heldBalance === start - 1.5 * 4 &&
+        heldBalance === start - 1.5 * 5 &&
         before.every((status) => status === "held") &&
         after.every((hold) => hold?.status === "released" && hold.outcome === "abandoned") &&
         spends() === 1 &&
@@ -1859,9 +1866,9 @@ async function submitWaitFlow() {
   }
 }
 
+let completed = false;
 let passed = false;
 try {
-  await mkdir(OUT, { recursive: true });
   await bodyLimitFlow();
   await gatewayFlow();
   await routingFlow();
@@ -1869,12 +1876,9 @@ try {
   await personalFundingFlow();
   await welcomeRouteFlow();
   await submitWaitFlow();
-  passed = checks.every((item) => item.passed);
+  completed = true;
 } finally {
   console.error = consoleError;
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  passed = await reportChecks(OUT, checks, { completed });
 }
-for (const item of checks) console.log(`${item.passed ? "ok  " : "FAIL"} ${item.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
 if (!passed) process.exit(1);

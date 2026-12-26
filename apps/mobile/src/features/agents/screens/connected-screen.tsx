@@ -52,6 +52,7 @@ import {
   useChatDropTarget,
 } from "@/features/agents/components/chat-drag";
 import { ChatListRail } from "@/features/agents/components/chat-list-rail";
+import { CHAT_ROW_LEFT_INSET, CHAT_ROW_RIGHT_INSET } from "@/features/agents/components/chat-row";
 import { ChatRowActivationContext, createChatRowActivation } from "@/features/agents/components/chat-row-activation";
 import { EmptyAgentsScene, type WelcomeHandOff } from "@/features/agents/components/empty-agents-scene";
 import {
@@ -262,7 +263,7 @@ const TransitioningChatRow = memo(function TransitioningChatRow({
         <AgentListRowReveal index={index} reveal={reveal} skip={motion === "unpin"}>
           {agent ? (
             <>
-              <AgentListRow agent={agent} leftInset={15} rightInset={24} />
+              <AgentListRow agent={agent} />
               {replies && serverId ? <AgentThreadReplies serverId={serverId} entries={replies} /> : null}
             </>
           ) : channel && serverId && channelAgents ? (
@@ -270,8 +271,8 @@ const TransitioningChatRow = memo(function TransitioningChatRow({
               channel={channel}
               serverId={serverId}
               agents={channelAgents}
-              leftInset={15}
-              rightInset={24}
+              leftInset={CHAT_ROW_LEFT_INSET}
+              rightInset={CHAT_ROW_RIGHT_INSET}
             />
           ) : null}
         </AgentListRowReveal>
@@ -296,7 +297,7 @@ function applyChatDrop(workspace: MobileWorkspaceActions, serverId: string, chan
     const text = currentText();
     showFailureAlert(
       error,
-      "turn",
+      "agent",
       text.t("mobile.agent.section.moveFailed"),
       text.errorMessage(error, text.t("mobile.agent.section.tryAgain")),
     );
@@ -345,7 +346,6 @@ function sameReplyEntries(
   }
   return true;
 }
-const NO_WAITING_AGENT_IDS: ReadonlySet<string> = new Set();
 
 function listRowKey(row: ChatListRow) {
   return row.key;
@@ -561,7 +561,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   }, [unreadAgentIds, replyEntries, mutedAgentIds]);
   const canMarkAllRead = (hasUnread || replyEntries.size > 0) && !markingAllRead && activeServerOnline;
   const queueAgentIds = useMemo<ReadonlySet<string>>(
-    () => (queueEntries.length > 0 ? new Set(queueEntries.map((entry) => entry.agent.id)) : NO_WAITING_AGENT_IDS),
+    () => (queueEntries.length > 0 ? new Set(queueEntries.map((entry) => entry.agent.id)) : NO_CHAT_IDS),
     [queueEntries],
   );
   const listedWaitingAgentIds = useWaitingAgentIds();
@@ -569,7 +569,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     attentionQueue.supported &&
     !attentionQueue.isPending &&
     (attentionQueue.online || attentionQueue.data !== undefined);
-  const waitingAgentIds = queueShown ? NO_WAITING_AGENT_IDS : listedWaitingAgentIds;
+  const waitingAgentIds = queueShown ? NO_CHAT_IDS : listedWaitingAgentIds;
   const agentIdsOutOfList = queueShown ? queueAgentIds : listedWaitingAgentIds;
   const unreadChatIds = useMemo(
     () =>
@@ -586,8 +586,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     const layout = sidebar?.layout ?? null;
     const listedAgents = unpinnedAgents.filter((agent) => !agentIdsOutOfList.has(agent.id));
     const listedChannels = openChannels.filter((channel) => !pinnedChannelIds.includes(channel.id));
-    const unread = unreadChatIds;
-    const aside = chatOrder === "unread-group" ? unread : null;
+    const aside = chatOrder === "unread-group" ? unreadChatIds : null;
     return [
       ...mobileWaitingItems(
         layout,
@@ -600,9 +599,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
             listedChannels.filter((channel) => aside.has(channel.id)),
           )
         : []),
-      ...mobileSidebarItems(layout, listedAgents, listedChannels, undefined, t, {
+      ...mobileSidebarItems(layout, listedAgents, listedChannels, t, {
         recent: chatOrder === "recent",
-        unreadFirst: chatOrder === "unread-first" ? unread : null,
+        unreadFirst: chatOrder === "unread-first" ? unreadChatIds : null,
         aside,
         folderPins,
       }),
@@ -633,13 +632,13 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const { headerHeight } = scroll;
   const search = useHomeSearch();
   const searchBarOffset = Math.max(0, headerHeight - insets.top);
-  const listServerId = activeServer.id;
+  const serverId = activeServer.id;
   useEffect(() => {
-    if (listServerId) scroll.scrolled.set(0);
-  }, [listServerId, scroll.scrolled]);
+    if (serverId) scroll.scrolled.set(0);
+  }, [serverId, scroll.scrolled]);
   useEffect(() => {
-    if (listReady && hasSelectedServer) serverOpenShown(listServerId, activeServerOnline ? "live" : "saved");
-  }, [listReady, hasSelectedServer, listServerId, activeServerOnline]);
+    if (listReady && hasSelectedServer) serverOpenShown(serverId, activeServerOnline ? "live" : "saved");
+  }, [listReady, hasSelectedServer, serverId, activeServerOnline]);
   const showAgentsScene =
     hasSelectedServer &&
     activeServerOnline &&
@@ -683,7 +682,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const layoutStage = useCallback(
     (height: number) => {
       const edge = height - HOME_CARD_RADIUS;
-      const serverId = activeServer.id;
       if (cardServer.get() === serverId || cardEdge.get() < 0 || cardMotionOff) {
         cancelAnimation(cardEdge);
         cardEdge.set(edge);
@@ -700,29 +698,28 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
         }),
       );
     },
-    [activeServer.id, cardEdge, cardMotionOff, cardServer],
+    [serverId, cardEdge, cardMotionOff, cardServer],
   );
   const [collapseLayout, setCollapseLayout] = useState<SidebarLayoutSnapshot | null>(null);
   const unreadCounts = useUnreadCounts();
   const activeAgentIds = useMemo(() => activeAgents.map((agent) => agent.id), [activeAgents]);
   useHomeThreadState(activeServer.id, activeAgentIds);
   const keptRows = useRef<{ serverId: string; rows: readonly ChatListRow[] }>({ serverId: "", rows: NO_ROWS });
-  const rowsServerId = activeServer.id;
   const rows = useMemo(() => {
-    const previous = keptRows.current.serverId === rowsServerId ? keptRows.current.rows : NO_ROWS;
+    const previous = keptRows.current.serverId === serverId ? keptRows.current.rows : NO_ROWS;
     const next = chatListRows(
       { items, collapsedSectionIds, unreadAgentIds: listedUnreadAgentIds, unreadCounts },
       previous,
     );
-    keptRows.current = { serverId: rowsServerId, rows: next };
+    keptRows.current = { serverId, rows: next };
     return next;
-  }, [items, collapsedSectionIds, listedUnreadAgentIds, unreadCounts, rowsServerId]);
+  }, [items, collapsedSectionIds, listedUnreadAgentIds, unreadCounts, serverId]);
   const [rowActivation] = useState(createChatRowActivation);
   useEffect(() => {
-    if (!listServerId) return;
+    if (!serverId) return;
     rowActivation.reset();
     orderHold.cancel();
-  }, [rowActivation, orderHold, listServerId]);
+  }, [rowActivation, orderHold, serverId]);
   useEffect(() => {
     rowActivation.setKeys(rows.map(listRowKey));
   }, [rowActivation, rows]);
@@ -743,7 +740,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     return keptSectionIds.current;
   }, [rows]);
   const sidebarLayout = sidebar?.layout ?? null;
-  const serverId = activeServer.id;
   const toggleSection = useCallback(
     (sectionId: string) => {
       setCollapseLayout(sidebarLayout);
@@ -842,7 +838,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     [offsetRest],
   );
   const dragScroll = useRef({ offset: 0, content: 0, viewport: 0 });
-  const scrollRest = scroll.ownsInset ? 0 : -headerHeight;
   const pinCount = pinnedAgentIds.length + pinnedChannelIds.length;
   const editableLayout = activeServerOnline ? sidebarLayout : null;
   const dragScreen = useMemo<ChatDragScreen>(
@@ -857,12 +852,12 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       canPin: canAddChatPin(pinCount),
       scrollInsets: { top: headerHeight, bottom: insets.bottom + HOME_SEARCH_HEIGHT },
       beginScroll: () => {
-        dragScroll.current.offset = scroll.scrolled.get() + scrollRest;
+        dragScroll.current.offset = scroll.scrolled.get() + offsetRest;
       },
       scrollBy: (delta) => {
         const state = dragScroll.current;
-        const end = Math.max(scrollRest, state.content - state.viewport + (scroll.ownsInset ? 0 : insets.bottom));
-        const offset = Math.min(end, Math.max(scrollRest, state.offset + delta));
+        const end = Math.max(offsetRest, state.content - state.viewport + (scroll.ownsInset ? 0 : insets.bottom));
+        const offset = Math.min(end, Math.max(offsetRest, state.offset + delta));
         if (Math.abs(offset - state.offset) < 0.5) return false;
         state.offset = offset;
         void listRef.current?.scrollToOffset({ offset, animated: false });
@@ -885,7 +880,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       insets.bottom,
       scroll.scrolled,
       scroll.ownsInset,
-      scrollRest,
+      offsetRest,
       serverId,
       workspace,
     ],
@@ -1151,7 +1146,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                         animateLayout={!updateHeader.moving && !otaBanner.moving && !lowPowerBanner.moving}
                         dropZone={dragging && !hasPins}
                         reveal={listReveal}
-                        revealOffset={1}
                       >
                         {pinnedChannels.length > 0
                           ? pinnedChannels.map((channel) => (

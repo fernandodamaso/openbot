@@ -1,4 +1,5 @@
 import { Bubble, BubbleContent } from "@openbot/ui";
+import { settingsPanelMaxWidth } from "@openbot/ui/components/SettingsPanel";
 import type { AgentMessage } from "@openbot/ui/data";
 import { MessageBody } from "@openbot/ui/features/conversation/MessageRendering";
 import { createSignal, For, Show } from "solid-js";
@@ -71,9 +72,6 @@ const MESSAGES: AgentMessage[] = [
   },
 ];
 
-const CONVERSATION_MIN = 320;
-const PANEL_MIN = 220;
-const PANEL_MAX = 900;
 const PANEL_DEFAULT = 480;
 
 function FilePreviewChat(props: {
@@ -86,7 +84,6 @@ function FilePreviewChat(props: {
   const [openName, setOpenName] = createSignal(() => props.openFile ?? null);
   const [width, setWidth] = createSignal(PANEL_DEFAULT);
   let stage: HTMLDivElement | undefined;
-  const stageWidth = () => stage?.clientWidth || window.innerWidth;
   const preview = () => WORKSPACE_FILE_PREVIEWS.find((file) => file.name === openName()) ?? null;
   const hostedPage = () => (preview()?.mimeType === "text/html" ? props.htmlPageUrl : undefined);
   const openPath = (path: string) => {
@@ -131,7 +128,7 @@ function FilePreviewChat(props: {
             preview={file()}
             pageUrl={hostedPage()}
             agents={STORY_AGENTS}
-            maxWidth={() => Math.min(PANEL_MAX, Math.max(PANEL_MIN, stageWidth() - CONVERSATION_MIN))}
+            maxWidth={() => settingsPanelMaxWidth(stage)}
             onWidthChange={(next) => {
               setWidth(next);
               props.onWidthChange(next);

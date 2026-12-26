@@ -98,7 +98,7 @@ export interface McpToolRuntimePreparation {
 
 export const prepareToolRuntimeForTest = Effect.fn("Mcp.prepareToolRuntimeForTest")(function* (
   config: McpServerConfig,
-  preparation: McpToolRuntimePreparation,
+  preparation: Omit<McpToolRuntimePreparation, "startToolRuntimes">,
 ) {
   if (preparation.loadCatalogApp) yield* preparation.loadCatalogApp(config);
   if (yield* needsManagedRuntime(config, preparation.toolRuntimes())) {
@@ -288,7 +288,6 @@ export function mcpServerIpcHandlers({
         local: async (parsed) => {
           await runCauseEffect(
             prepareToolRuntimeForTest(parsed.config, {
-              startToolRuntimes,
               ensureToolRuntimesReady,
               toolRuntimes,
             }),

@@ -208,7 +208,6 @@ export class ConversationWriter {
     messageId: string;
     eventType: string;
     detail?: unknown;
-    commandId?: string;
   }): number {
     const { snapshot } = input;
     const threadId = snapshot.threadId;
@@ -222,7 +221,7 @@ export class ConversationWriter {
     if (!message) return this.#threadRevision(threadId);
     keepNewMessagesAfterStored(this.#core.connection, threadId, [message]);
     return this.#core.dispatch(
-      input.commandId ?? `conversation:${input.eventType}:${randomUUID()}`,
+      `conversation:${input.eventType}:${randomUUID()}`,
       [
         {
           aggregateType: "thread",
@@ -589,18 +588,12 @@ export class ConversationWriter {
           `)
             .run(input.activeTurnId, input.threadId, input.threadId, new Date().toISOString(), sequence);
         }
-        if (
-          isTurnEndEvent(input.eventType) &&
-          isDynamicRecord(input.detail) &&
-          "turnId" in input.detail &&
-          isString(input.detail.turnId)
-        ) {
-          const status =
-            "status" in input.detail && isString(input.detail.status)
-              ? input.detail.status
-              : input.eventType === "turn.interrupted-by-restart"
-                ? "interrupted"
-                : "completed";
+        if (isTurnEndEvent(input.eventType) && isDynamicRecord(input.detail) && isString(input.detail.turnId)) {
+          const status = isString(input.detail.status)
+            ? input.detail.status
+            : input.eventType === "turn.interrupted-by-restart"
+              ? "interrupted"
+              : "completed";
           this.#core
             .statement(
               `UPDATE projection_turns
@@ -685,7 +678,6 @@ export class ConversationWriter {
     message: ConversationMessage;
     eventType?: string;
     detail?: unknown;
-    commandId?: string;
   }): number {
     const eventType = input.eventType ?? "provider-history.message-imported";
     if (isDeletedThreadMessage(this.#core.connection, input.threadId, input.message.id)) {
@@ -711,7 +703,7 @@ export class ConversationWriter {
       }
     }
     const result = this.#core.dispatch(
-      input.commandId ?? `conversation:${eventType}:${randomUUID()}`,
+      `conversation:${eventType}:${randomUUID()}`,
       [
         {
           aggregateType: "thread",

@@ -16,14 +16,11 @@ export interface PickerOption<T extends string> {
   kind?: string;
   chips?: readonly PickerChip[];
   searchText?: string;
-  danger?: boolean;
-  afterClose?: boolean;
   submenu?: readonly PickerOption<T>[];
 }
 
 export interface PickerGroup<T extends string> {
   label?: string;
-  icon?: () => JSX.Element;
   options: readonly PickerOption<T>[];
 }
 
@@ -37,11 +34,10 @@ const searchOptions = <T extends string>({ submenu, ...option }: PickerOption<T>
     ? [option, ...submenu.map((entry) => ({ ...entry, chips: [...(entry.chips ?? []), { text: option.label }] }))]
     : [option];
 
-export function PickerHeading(props: { group: Pick<PickerGroup<string>, "label" | "icon"> }) {
+export function PickerHeading(props: { group: Pick<PickerGroup<string>, "label"> }) {
   return (
     <Show when={props.group.label}>
       <div class="wfn-picker-heading" aria-hidden="true">
-        {props.group.icon?.()}
         <span>{props.group.label}</span>
       </div>
     </Show>
@@ -261,20 +257,10 @@ export function PickerChecks<T extends string>(props: {
   );
 }
 
-function PickerAction<T extends string>(props: {
-  option: PickerOption<T>;
-  onSelect: (value: T) => void;
-  current: T | undefined;
-}) {
+function PickerAction<T extends string>(props: { option: PickerOption<T>; onSelect: (value: T) => void }) {
   return (
-    <DropdownMenu.Item
-      class={props.option.danger ? "wfn-picker-row ui-action-menu-danger" : "wfn-picker-row"}
-      data-checked={props.option.value === props.current ? "" : undefined}
-      {...(props.option.afterClose
-        ? { onSelectAfterClose: () => props.onSelect(props.option.value) }
-        : { onSelect: () => props.onSelect(props.option.value) })}
-    >
-      <PickerRow option={props.option} checked={props.option.value === props.current} />
+    <DropdownMenu.Item class="wfn-picker-row" onSelect={() => props.onSelect(props.option.value)}>
+      <PickerRow option={props.option} />
     </DropdownMenu.Item>
   );
 }
@@ -283,7 +269,6 @@ function PickerSubmenu<T extends string>(props: {
   option: PickerOption<T>;
   entries: readonly PickerOption<T>[];
   onSelect: (value: T) => void;
-  current: T | undefined;
 }) {
   return (
     <DropdownMenu.Sub>
@@ -299,9 +284,7 @@ function PickerSubmenu<T extends string>(props: {
         >
           <div class="wfn-picker-list">
             <fieldset class="wfn-picker-group" aria-label={props.option.label}>
-              <For each={props.entries}>
-                {(entry) => <PickerAction option={entry} onSelect={props.onSelect} current={props.current} />}
-              </For>
+              <For each={props.entries}>{(entry) => <PickerAction option={entry} onSelect={props.onSelect} />}</For>
             </fieldset>
           </div>
         </DropdownMenu.SubContent>
@@ -315,7 +298,6 @@ export function PickerActions<T extends string>(props: {
   groups: readonly PickerGroup<T>[];
   onSelect: (value: T) => void;
   search?: string;
-  current?: T;
 }) {
   return (
     <PickerShell label={props.label} groups={props.groups} search={props.search}>
@@ -324,18 +306,8 @@ export function PickerActions<T extends string>(props: {
           <PickerHeading group={group} />
           <For each={group.options}>
             {(option) => (
-              <Show
-                when={option.submenu}
-                fallback={<PickerAction option={option} onSelect={props.onSelect} current={props.current} />}
-              >
-                {(entries) => (
-                  <PickerSubmenu
-                    option={option}
-                    entries={entries()}
-                    onSelect={props.onSelect}
-                    current={props.current}
-                  />
-                )}
+              <Show when={option.submenu} fallback={<PickerAction option={option} onSelect={props.onSelect} />}>
+                {(entries) => <PickerSubmenu option={option} entries={entries()} onSelect={props.onSelect} />}
               </Show>
             )}
           </For>

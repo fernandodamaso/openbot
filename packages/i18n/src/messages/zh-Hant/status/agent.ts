@@ -154,6 +154,7 @@ export const messages = {
   "status.agent.browserActing": "正在使用網頁…",
   "status.agent.browserPaying": "正在傳送付款…",
   "status.agent.browserReviewing": "正在檢視網頁…",
+  "status.agent.sharedComputerWaiting": "正在等待 {computer}。如果它詢問，請在那台電腦上允許此操作。",
   "status.agent.memoriesSearching": "正在搜尋它的記憶…",
   "status.agent.chatsSearching": "正在搜尋以往的對話…",
   "status.agent.memoriesSearched": {
@@ -217,6 +218,7 @@ export const messages = {
   "status.agent.vaultAdded": "已存入保險庫：{name}",
   "status.agent.vaultUpdated": "保險庫中已更改：{name}",
   "status.agent.vaultDeleted": "已從保險庫中移除：{name}",
+  "status.agent.vaultPasswordNotSaved": "密碼未存入保險庫：{name}",
   "status.agent.vaultSave": "儲存到保險庫",
   "status.agent.apiKeyScope.label": "儲存給",
   "status.agent.apiKeyScope.vault": "所有助手（保險庫）",

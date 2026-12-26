@@ -149,7 +149,6 @@ export function BillingManagedServer(props: {
         planDescription={planDescription()}
         price={price()}
         paidThrough={props.server.deletionScheduledAt ?? props.paidThrough}
-        running={props.server.state === "running"}
         statusLabel={
           props.server.movingTo
             ? t("settings.hostedServers.state.moving", { plan: t(planNames[props.server.movingTo]) })

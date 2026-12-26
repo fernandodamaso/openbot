@@ -422,6 +422,7 @@ export function AgentDockSurface() {
         prompt: chat.prompt,
         takeover: chat.takeover,
         usageLimit: chat.usageLimit,
+        loadFailed: chat.loadFailed,
       });
     }
     return bySeat;
@@ -489,12 +490,12 @@ export function AgentDockSurface() {
     },
     takeoverDone: ({ request }) => server === LOCAL_SERVER_ID || request.reason !== "sign-in-blocked",
     openTakeover: ({ request }) =>
-      void perform({
+      perform({
         type: "open-browser-takeover",
         serverId: server,
         agentId: request.agentId,
         tabId: request.tabId,
-      }).catch(() => undefined),
+      }),
     secret: (_takeover, input) => agentDockPort().agent.respondToBrowserSecret(input, server),
     usageLimitSend: async (limit, option, remember) => {
       await perform({
@@ -506,8 +507,7 @@ export function AgentDockSurface() {
       });
       await new Promise<never>(() => undefined);
     },
-    usageLimitWait: (limit) =>
-      void perform({ type: "usage-limit-wait", serverId: server, agentId: limit.agentId }).catch(() => undefined),
+    usageLimitWait: (limit) => perform({ type: "usage-limit-wait", serverId: server, agentId: limit.agentId }),
   });
 
   const serverId = createMemo(() => presentation()?.serverId ?? null);

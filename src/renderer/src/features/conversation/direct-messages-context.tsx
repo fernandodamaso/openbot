@@ -494,7 +494,6 @@ const DirectMessages = createSimpleContext({
       conversationVisible,
       setDirectTyping,
       clearDirectSelection,
-      cancelDirectConversationRequests,
     };
   },
 });

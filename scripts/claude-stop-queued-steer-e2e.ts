@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
-import { providerSync } from "../src/backend/provider-client-effects";
-import type { ReadProviderHistory } from "../src/backend/provider-history";
+import { readJsonLines } from "./complete-lines";
+import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
+import { claudeProgram, claudeTranscript } from "./provider-fakes/claude-program";
 import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-stop-queued-steer-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-stop-queued-steer-"));
@@ -42,31 +40,11 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const STAND_IN_CLAUDE = `#!${process.execPath}
-const fs = require("node:fs");
-const { join } = require("node:path");
-const { randomUUID } = require("node:crypto");
-const args = process.argv.slice(2);
-if (args.includes("--version")) {
-  process.stdout.write("2.1.302 (Claude Code)\\n");
-  process.exit(0);
-}
-const option = (name) => {
-  const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
-  if (index < 0) return null;
-  return args[index] === name ? (args[index + 1] ?? null) : args[index].slice(name.length + 1);
-};
+const STAND_IN_CLAUDE = claudeProgram({
+  version: "2.1.302",
+  body: `${claudeTranscript(projectsDir)}
 const capabilities = ${JSON.stringify(OLD_CLI ? ["interrupt_receipt_v1"] : ["interrupt_receipt_v1", "interrupt_cancel_queued_v1"])};
-const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
-const transcript = join(${JSON.stringify(projectsDir)}, sessionId + ".jsonl");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const log = (event) => fs.appendFileSync(${JSON.stringify(cliLog)}, JSON.stringify(event) + "\\n");
-let parentUuid = null;
-const save = (entry) => {
-  fs.appendFileSync(transcript, JSON.stringify({ ...entry, parentUuid, sessionId, timestamp: new Date().toISOString(), isSidechain: false }) + "\\n");
-  parentUuid = entry.uuid;
-};
-const frame = (message) => ({ ...message, parent_tool_use_id: null, session_id: sessionId });
 const begin = (message) => {
   save({ type: "user", uuid: message.uuid, message: message.message });
   write(frame({ type: "system", subtype: "init", capabilities, uuid: randomUUID() }));
@@ -139,19 +117,8 @@ const turn = (message) => {
   write(frame({ type: "stream_event", uuid: randomUUID(),
     event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: ${JSON.stringify(AFTER_STOP_ANSWER)} } } }));
   finish(message, ${JSON.stringify(AFTER_STOP_ANSWER)});
-};
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline).trim();
-    buffer = buffer.slice(newline + 1);
-    newline = buffer.indexOf("\\n");
-    if (!line) continue;
-    const message = JSON.parse(line);
-    if (message.type === "control_request") {
+};`,
+  onMessage: `    if (message.type === "control_request") {
       const request = message.request ?? {};
       let response = {};
       let after = null;
@@ -173,83 +140,9 @@ process.stdin.on("data", (chunk) => {
       }
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response } });
       if (after) after();
-    } else if (message.type === "user") turn(message);
-  }
+      continue;
+    }`,
 });
-process.stdin.on("end", () => process.exit(0));
-`;
-
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
-class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "claude";
-  readonly contextCompaction = "native";
-  readonly #real: InstanceType<typeof ClaudeAgentClient>;
-  readonly readHistory: ReadProviderHistory;
-
-  constructor(cli: ClaudeCliInfo) {
-    super();
-    this.#real = new ClaudeAgentClient(cli);
-    this.readHistory = this.#real.readHistory;
-    this.#real.on("notification", (notification) => this.emit("notification", notification));
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-    this.#real.on("exit", (error) => this.emit("exit", error));
-  }
-
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
-  }
-
-  canReleaseProcess = () => this.#real.canReleaseProcess();
-
-  releaseThread(externalThreadId: string) {
-    return this.#real.releaseThread(externalThreadId);
-  }
-
-  releaseIdleThreads() {
-    return this.#real.releaseIdleThreads();
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(): void {
-    this.#real.notify();
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
-  }
-}
 
 const report: {
   mode: string;
@@ -270,20 +163,7 @@ type CliEvent = {
   stillQueued?: string[];
 };
 
-const parseCliEvent = (line: string): CliEvent => JSON.parse(line);
-
-const cliEvents = (): CliEvent[] =>
-  existsSync(cliLog) ? readFileSync(cliLog, "utf8").split("\n").filter(Boolean).map(parseCliEvent) : [];
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
+const cliEvents = () => readJsonLines<CliEvent>(cliLog);
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
@@ -298,15 +178,13 @@ const agents = new AgentService({
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
   busyMessageMode: () => "steer",
   clientFactory: (_provider, cli) => {
-    const standIn = new ClaudeStandIn(cli);
+    const standIn = new ClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL);
     standIns.push(standIn);
     return standIn;
   },
 });
 const shownTexts = (agentId: string, threadId: string) =>
   database.readConversationPage(agentId, threadId, { type: "latest" }, 100).messages.map((message) => message.text);
-const idle = (agentId: string) =>
-  !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
 try {
   await runCauseEffect(agents.initialize());
   const agent = await runCauseEffect(
@@ -339,7 +217,7 @@ try {
   const drained = await waitFor("the stand-in to end the stopped turn", () =>
     cliEvents().find((entry) => entry.event === "drained"),
   );
-  await waitFor("the agent to be idle after Stop", () => idle(agent.id));
+  await waitFor("the agent to be idle after Stop", () => isIdle(agents, agent.id));
   report.cliEvents = cliEvents();
   report.steerAnswers = shownTexts(agent.id, threadId).filter((text) => text === STEER_ANSWER).length;
   if (OPENBOT_STOP) {
@@ -366,7 +244,7 @@ try {
     );
     report.afterStopAnswered = true;
     if (OLD_CLI) {
-      await waitFor("the next message to finish", () => idle(agent.id));
+      await waitFor("the next message to finish", () => isIdle(agents, agent.id));
       const before = cliEvents().length;
       await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "stop-steer finish-before-cancel" }));
       const finishingId = await waitFor("the second tool step", () => {
@@ -377,10 +255,10 @@ try {
       const events = () => cliEvents().slice(before);
       await waitFor("a second queued message", () => events().some((entry) => entry.event === "queued"));
       const stopping = runCauseEffect(agents.interrupt(agent.id, finishingId, undefined, { dropsQueued: true }));
-      await waitFor("the first turn to finish before the cancel reply", () => idle(agent.id));
+      await waitFor("the first turn to finish before the cancel reply", () => isIdle(agents, agent.id));
       await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: AFTER_STOP_MESSAGE }));
       await stopping;
-      await waitFor("the new turn to finish", () => idle(agent.id));
+      await waitFor("the new turn to finish", () => isIdle(agents, agent.id));
       report.cliEvents = cliEvents();
       assert.ok(events().some((entry) => entry.event === "reply-on-next-turn"));
       assert.ok(!events().some((entry) => entry.event === "interrupt"), "Stop must not interrupt the next turn.");

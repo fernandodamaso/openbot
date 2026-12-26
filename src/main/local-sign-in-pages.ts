@@ -14,16 +14,14 @@ const refuse = (key: "error.mcp.relayEnded" | "error.mcp.relayAddressInvalid") =
 export class LocalSignInPages {
   readonly #pages = new Map<AgentProviderId, string>();
   readonly #signingIn: (provider: AgentProviderId) => boolean;
-  readonly #platform: string;
 
-  constructor(signingIn: (provider: AgentProviderId) => boolean, platform: string = process.platform) {
+  constructor(signingIn: (provider: AgentProviderId) => boolean) {
     this.#signingIn = signingIn;
-    this.#platform = platform;
   }
 
   opened(provider: AgentProviderId, url: string): void {
     this.#pages.delete(provider);
-    if (!browserAddressPasteSupported(provider, this.#platform) || !loopbackCallback(url)) return;
+    if (!browserAddressPasteSupported(provider, process.platform) || !loopbackCallback(url)) return;
     if (new URL(url).searchParams.get("state")) this.#pages.set(provider, url);
   }
 
@@ -31,11 +29,7 @@ export class LocalSignInPages {
     this.#pages.delete(provider);
   }
 
-  paste(provider: AgentProviderId, address: string) {
-    return this.#paste(provider, address);
-  }
-
-  readonly #paste = Effect.fn("LocalSignInPages.paste")(function* (
+  readonly paste = Effect.fn("LocalSignInPages.paste")(function* (
     this: LocalSignInPages,
     provider: AgentProviderId,
     address: string,

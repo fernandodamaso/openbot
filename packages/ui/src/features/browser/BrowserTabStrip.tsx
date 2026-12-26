@@ -13,8 +13,8 @@ import {
 import { useText } from "@openbot/ui/text";
 import { clamp, motionDuration, prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createSignal, For, flush, onSettled, Show } from "solid-js";
+import { avatarHueSwatch } from "../../bloub-avatar";
 import { createTabRow } from "../../components/createTabRow";
-import { browserProfileColor } from "./BrowserProfileColor";
 import { BrowserTabIcon, useBrowserTabTitle } from "./BrowserTabIcon";
 import { BrowserTabMenu } from "./BrowserTabMenu";
 import { type BrowserFullViewProps, browserTabProfileLabel } from "./browser-full-view-types";
@@ -36,7 +36,7 @@ interface TabDrag {
 }
 
 function tabProfileColor(profile: BrowserTabProfile | undefined): string | undefined {
-  return profile?.hue == null ? undefined : browserProfileColor(profile.hue);
+  return profile?.hue == null ? undefined : avatarHueSwatch(profile.hue);
 }
 
 function motionTiming(): KeyframeAnimationOptions {

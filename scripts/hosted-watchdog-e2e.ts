@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { createOpenBotLogger } from "@openbot/logging";
+import { waitFor } from "./wait-for";
 
 const NAME = "hosted-watchdog-e2e";
 const ROOT = resolve(import.meta.dirname, "..");
@@ -16,9 +16,16 @@ const LIMIT = 3;
 const BEATS_BEFORE_FREEZE = 3;
 const DEADLINE_MS = 60_000;
 const POLL_MS = 50;
-const HEARTBEAT_LOOP =
-  'i=0; while :; do i=$((i + 1)); printf \'{"state":"%s","beat":%s}\\n\' "$2" "$i" >"$1.tmp" && /bin/mv -f "$1.tmp" "$1"; sleep 0.2; done';
+const BEAT =
+  'beat() { i=$((i + 1)); printf \'{"state":"%s","beat":%s}\\n\' "$2" "$i" >"$1.tmp" && /bin/mv -f "$1.tmp" "$1"; sleep 0.2; }; i=0;';
 const IDLE_LOOP = "while :; do sleep 0.2; done";
+const APP_SCRIPTS = {
+  beats: `${BEAT} while :; do beat "$@"; done`,
+  idles: IDLE_LOOP,
+  blocksInStart: `${BEAT} mkfifo "$1.fifo"; while [ "$i" -lt ${BEATS_BEFORE_FREEZE} ]; do beat "$@"; done; : <"$1.fifo"`,
+  worksInStart: `${BEAT} while [ "$i" -lt ${BEATS_BEFORE_FREEZE} ]; do beat "$@"; done; ${IDLE_LOOP}`,
+} as const;
+const SEES_THREADS = existsSync("/proc/self/task");
 const logger = createOpenBotLogger(NAME);
 
 rmSync(OUT, { recursive: true, force: true });
@@ -33,7 +40,7 @@ interface Exit {
 
 interface CaseOptions {
   binary: "openbot" | "not-openbot";
-  beats: boolean;
+  app: keyof typeof APP_SCRIPTS;
   state: "running" | "quitting";
   startFinished: boolean;
 }
@@ -67,14 +74,6 @@ function withDeadline<T>(promise: Promise<T>, what: string): Promise<T> {
   });
 }
 
-async function until(check: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + DEADLINE_MS;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`${what} did not happen in ${DEADLINE_MS} ms.`);
-    await delay(POLL_MS);
-  }
-}
-
 const sleeping = (watchdog: ChildProcess): boolean =>
   spawnSync("pgrep", ["-P", String(watchdog.pid), "-x", "sleep"], { stdio: "ignore" }).status === 0;
 
@@ -94,10 +93,10 @@ async function startCase(name: string, options: CaseOptions): Promise<Case> {
   const stderr: string[] = [];
   watchdog.stderr?.setEncoding("utf8").on("data", (chunk: string) => stderr.push(chunk));
   const watchdogExit = exitOf(watchdog);
-  await until(() => sleeping(watchdog), `${name}: the first watchdog read`);
+  await waitFor(`${name}: the first watchdog read`, () => sleeping(watchdog), DEADLINE_MS, POLL_MS);
   const app = spawn(
     join(OUT, options.binary),
-    ["-c", options.beats ? HEARTBEAT_LOOP : IDLE_LOOP, options.binary, heartbeat, options.state],
+    ["-c", APP_SCRIPTS[options.app], options.binary, heartbeat, options.state],
     { stdio: "ignore" },
   );
   assert.ok(app.pid, `${name}: the fake app did not start.`);
@@ -110,8 +109,16 @@ function beat(testCase: Case): number {
   return match ? Number(match[1]) : 0;
 }
 
+const heartbeats = (testCase: Case): Promise<true> =>
+  waitFor(
+    `${testCase.name}: ${BEATS_BEFORE_FREEZE} heartbeats`,
+    () => beat(testCase) >= BEATS_BEFORE_FREEZE,
+    DEADLINE_MS,
+    POLL_MS,
+  );
+
 async function freezeAfterBeats(testCase: Case): Promise<void> {
-  await until(() => beat(testCase) >= BEATS_BEFORE_FREEZE, `${testCase.name}: ${BEATS_BEFORE_FREEZE} heartbeats`);
+  await heartbeats(testCase);
   testCase.app.kill("SIGSTOP");
 }
 
@@ -125,43 +132,62 @@ const started = async (name: string, options: CaseOptions): Promise<Case> => {
 };
 
 try {
-  const healthy = await started("healthy", { binary: "openbot", beats: true, state: "running", startFinished: true });
+  const healthy = await started("healthy", { binary: "openbot", app: "beats", state: "running", startFinished: true });
   const neverArmed = await started("never-armed", {
     binary: "openbot",
-    beats: false,
+    app: "idles",
     state: "running",
     startFinished: true,
   });
   const otherProcess = await started("other-process", {
     binary: "not-openbot",
-    beats: true,
+    app: "beats",
     state: "running",
     startFinished: true,
   });
-  const starting = await started("starting", {
+  const workingStart = await started("working-start", {
     binary: "openbot",
-    beats: true,
+    app: "worksInStart",
+    state: "running",
+    startFinished: false,
+  });
+  const blockedStart = await started("blocked-start", {
+    binary: "openbot",
+    app: "blocksInStart",
     state: "running",
     startFinished: false,
   });
   const quitting = await started("quitting", {
     binary: "openbot",
-    beats: true,
+    app: "beats",
     state: "quitting",
     startFinished: true,
   });
-  const frozen = await started("frozen", { binary: "openbot", beats: true, state: "running", startFinished: true });
-  const notKilled = [healthy, neverArmed, otherProcess, starting, quitting];
+  const frozen = await started("frozen", { binary: "openbot", app: "beats", state: "running", startFinished: true });
+  const notKilled = [
+    healthy,
+    neverArmed,
+    otherProcess,
+    workingStart,
+    quitting,
+    ...(SEES_THREADS ? [] : [blockedStart]),
+  ];
 
-  for (const testCase of [otherProcess, starting, quitting, frozen]) await freezeAfterBeats(testCase);
+  for (const testCase of [otherProcess, quitting, frozen]) await freezeAfterBeats(testCase);
+  for (const testCase of [workingStart, blockedStart]) await heartbeats(testCase);
 
   const frozenExit = await withDeadline(frozen.appExit, "frozen: the watchdog kill");
   const frozenWatchdogExit = await withDeadline(frozen.watchdogExit, "frozen: the watchdog exit");
   const frozenMessage = frozen.stderr.join("");
 
+  const blockedStartExit = SEES_THREADS
+    ? await withDeadline(blockedStart.appExit, "blocked-start: the watchdog kill")
+    : null;
+  const blockedStartMessage = blockedStart.stderr.join("");
+
   const later = await started("frozen-later", {
     binary: "openbot",
-    beats: true,
+    app: "beats",
     state: "running",
     startFinished: true,
   });
@@ -172,6 +198,10 @@ try {
   assert.equal(laterExit.signal, "SIGKILL", "The watchdog did not kill the second frozen app with SIGKILL.");
   assert.equal(frozenWatchdogExit.code, 0, "The watchdog did not exit with 0 after the kill.");
   assert.match(frozenMessage, /did not update its heartbeat for 3 seconds/u);
+  if (blockedStartExit) {
+    assert.equal(blockedStartExit.signal, "SIGKILL", "The watchdog did not kill the blocked start with SIGKILL.");
+    assert.match(blockedStartMessage, /did not finish its start, and its main thread did nothing for 3 seconds/u);
+  }
   for (const testCase of notKilled) {
     assert.ok(alive(testCase.app), `${testCase.name}: the watchdog stopped the app.`);
     assert.ok(alive(testCase.watchdog), `${testCase.name}: the watchdog stopped.`);
@@ -181,6 +211,9 @@ try {
     intervalSeconds: INTERVAL_SECONDS,
     limit: LIMIT,
     frozen: { appExit: frozenExit, watchdogExit: frozenWatchdogExit, message: frozenMessage.trim() },
+    blockedStart: blockedStartExit
+      ? { appExit: blockedStartExit, message: blockedStartMessage.trim() }
+      : "not checked: this computer has no /proc",
     frozenLater: { appExit: laterExit },
     notKilled: Object.fromEntries(notKilled.map((testCase) => [testCase.name, { appAlive: alive(testCase.app) }])),
     healthyBeats: beat(healthy),

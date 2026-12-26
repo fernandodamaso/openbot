@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "Los metadatos iniciales de SKILL.md no son YAML válido.",
   "error.skill.descriptionLength": "SKILL.md necesita una descripción de entre 1 y {limit} caracteres.",
   "error.skill.nameMismatch": "SKILL.md necesita «name: {slug}», igual que el nombre de su carpeta.",
-  "error.skill.draftExpired": "El paquete de habilidades seleccionado caducó. Selecciónalo de nuevo.",
   "error.skill.localHasNoVersion": "Una habilidad local no tiene una versión publicada.",
   "error.skill.publishLocalFirst": "Publica las habilidades locales por separado antes de publicar este agente.",
   "error.skill.bundleMismatch": "La habilidad descargada no coincidió con su registro firmado del catálogo.",
@@ -60,6 +59,8 @@ export const messages = {
   "error.skill.localNotFound": "Esta habilidad local no existe. Comprueba su ID en la lista de habilidades locales.",
   "error.skill.localRevisionNotFound":
     "Esta habilidad local no tiene la revisión {revision}. Su última revisión es {latest}.",
+  "error.skill.localRevisionDamaged":
+    "La revisión {revision} de esta habilidad está dañada. Guarda la habilidad de nuevo desde su carpeta. Si no funciona, copia su carpeta, desinstala la habilidad y créala otra vez desde la copia.",
   "error.skill.localRevisionAhead":
     "La revisión {revision} de esta habilidad aún no existe. Su última revisión es {latest}. Pon {latest} en expectedRevision.",
   "error.skill.localRevisionChanged":

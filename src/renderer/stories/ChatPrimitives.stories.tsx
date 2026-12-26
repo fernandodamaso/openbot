@@ -1,11 +1,8 @@
-import type { MessageReaction } from "@openbot/contracts/ipc";
 import {
   Bubble,
   BubbleContent,
   BubbleGroup,
   BubbleReactions,
-  type BubbleVariant,
-  Button,
   Heading,
   Message,
   MessageAvatar,
@@ -16,8 +13,7 @@ import {
   Text,
 } from "@openbot/ui";
 import type { AgentMessage } from "@openbot/ui/data";
-import { MessageActions, MessageBody, MessageMenuItems } from "@openbot/ui/features/conversation/MessageRendering";
-import { createMemo, createSignal, Show } from "solid-js";
+import { MessageBody } from "@openbot/ui/features/conversation/MessageRendering";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { toAgentMessage } from "../src/app-message-projection";
@@ -31,20 +27,8 @@ const messageBodyCallbacks = {
   onDownload: fn(),
 };
 
-function PrototypeMessage(props: {
-  message: AgentMessage;
-  referencedMessage?: AgentMessage;
-  variant?: BubbleVariant;
-  actions?: boolean;
-  reaction?: MessageReaction;
-  onReply?: () => void;
-}) {
-  const [pickerOpen, setPickerOpen] = createSignal(false);
-  const [expandedEmoji, setExpandedEmoji] = createSignal(false);
-  const [reaction, setReaction] = createSignal<MessageReaction | null | undefined>(props.reaction);
-  const message = createMemo<AgentMessage>(() => ({ ...props.message, reaction: reaction() }));
+function PrototypeMessage(props: { message: AgentMessage }) {
   const own = () => props.message.author === "you";
-  const variant = () => props.variant ?? (own() ? "secondary" : "muted");
 
   return (
     <Message
@@ -57,52 +41,15 @@ function PrototypeMessage(props: {
         <div class="message-shell">
           <Bubble
             align={own() ? "end" : "start"}
-            variant={variant()}
+            variant={own() ? "secondary" : "muted"}
             data-author={own() ? "user" : "assistant"}
             data-streaming={props.message.streaming ? "" : undefined}
           >
             <BubbleContent>
-              <MessageBody
-                message={message()}
-                referencedMessage={props.referencedMessage}
-                agents={STORY_AGENTS}
-                {...messageBodyCallbacks}
-              />
+              <MessageBody message={props.message} agents={STORY_AGENTS} {...messageBodyCallbacks} />
             </BubbleContent>
-            <Show when={reaction()}>
-              {(value) => (
-                <BubbleReactions class="message-reaction-anchor" align={own() ? "start" : "end"}>
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    class="message-reaction-pill"
-                    aria-label={`Remove reaction ${value()}`}
-                    onClick={() => setReaction(undefined)}
-                  >
-                    {value()}
-                  </Button>
-                </BubbleReactions>
-              )}
-            </Show>
           </Bubble>
         </div>
-        <Show when={props.actions}>
-          <div class="message-action-row">
-            <MessageActions
-              message={message()}
-              pickerOpen={pickerOpen()}
-              expandedEmoji={expandedEmoji()}
-              onTogglePicker={() => setPickerOpen((current) => !current)}
-              onExpandEmoji={() => setExpandedEmoji((current) => !current)}
-              onReact={(value) => {
-                setReaction(value ?? undefined);
-                setPickerOpen(false);
-              }}
-              onReply={props.onReply ?? fn()}
-              menu={() => <MessageMenuItems message={message()} onReact={setReaction} onCopy={fn()} />}
-            />
-          </div>
-        </Show>
         <MessageFooter>{props.message.streaming ? "Writing…" : props.message.time}</MessageFooter>
       </MessageContent>
     </Message>
@@ -143,7 +90,7 @@ export const BubbleGallery: Story = {
         ))}
         <Bubble variant="muted">
           <BubbleContent>Reactions stay anchored to the surface.</BubbleContent>
-          <BubbleReactions overflowCount={2} role="img" aria-label="Reactions: eyes, rocket, and two more">
+          <BubbleReactions role="img" aria-label="Reactions: eyes, rocket">
             <span aria-hidden="true">👀</span>
             <span aria-hidden="true">🚀</span>
           </BubbleReactions>

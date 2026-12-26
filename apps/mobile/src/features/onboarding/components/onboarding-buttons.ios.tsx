@@ -89,13 +89,7 @@ function GlassControl({
   );
 }
 
-export function OnboardingPrimaryButton({
-  label,
-  onPress,
-  disabled = false,
-  color,
-  appearDelay,
-}: OnboardingPrimaryButtonProps) {
+export function OnboardingPrimaryButton({ label, onPress, disabled = false, color }: OnboardingPrimaryButtonProps) {
   const motion = useOnboardingMotion();
   const action = String(useCSSVariable("--openbot-action") ?? "#f0f0f0");
   const actionForeground = String(useCSSVariable("--openbot-action-foreground") ?? "#141414");
@@ -107,7 +101,6 @@ export function OnboardingPrimaryButton({
       fill={color ?? action}
       height={LARGE}
       width="100%"
-      appearDelay={appearDelay}
     >
       <LayoutAnimationConfig skipEntering>
         <Animated.View

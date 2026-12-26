@@ -24,8 +24,6 @@ export const Gallery: Story = {
       </div>
       <div class="foundation-story-row">
         <Badge variant="outline">Outline</Badge>
-        <Badge variant="success-outline">Success outline</Badge>
-        <Badge variant="warning-outline">Warning outline</Badge>
       </div>
     </main>
   ),

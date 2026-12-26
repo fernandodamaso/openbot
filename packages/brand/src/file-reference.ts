@@ -49,12 +49,12 @@ const RED_EXTENSIONS = new Set(["rb", "pdf"]);
 const PINK_EXTENSIONS = new Set([...IMAGE_BADGES, ...MEDIA_BADGES]);
 
 function fileReferenceExtension(name: string): string {
-  return name.split(".").at(-1)?.toLocaleLowerCase() ?? "";
+  return name.split(".").at(-1)?.toLowerCase() ?? "";
 }
 
 export function fileReferenceBadge(name: string): string | null {
   const extension = fileReferenceExtension(name);
-  return BADGED_EXTENSIONS.has(extension) ? extension.slice(0, 4).toLocaleUpperCase() : null;
+  return BADGED_EXTENSIONS.has(extension) ? extension.slice(0, 4).toUpperCase() : null;
 }
 
 export function fileReferenceTone(name: string): FileReferenceTone {

@@ -13,7 +13,7 @@ import {
   windowsLauncherScriptTarget,
 } from "../src/backend/cli";
 import type { ProcessLaunch } from "../src/backend/process-launch";
-import { launchedProcessOutput } from "../src/backend/process-launch-output";
+import { type LaunchedProcessOutputOptions, launchedProcessOutput } from "../src/backend/process-launch-output";
 
 const execFileAsync = promisify(execFile);
 const MISSING_PROGRAM = "/openbot-missing/program";
@@ -69,16 +69,10 @@ export interface OutputReport {
   stdinScript: StdinScriptReport | null;
 }
 
-interface CaseInput {
-  command: string;
-  args: readonly string[];
-  env: NodeJS.ProcessEnv;
-  timeoutMs?: number;
-  maxBuffer?: number;
-  windowsVerbatimArguments?: boolean;
-}
-
-function nodeProgram(source: string, extra: Partial<CaseInput> = {}): CaseInput {
+export function nodeProgram(
+  source: string,
+  extra: Partial<LaunchedProcessOutputOptions> = {},
+): LaunchedProcessOutputOptions {
   return {
     command: process.execPath,
     args: ["-e", source],
@@ -89,7 +83,7 @@ function nodeProgram(source: string, extra: Partial<CaseInput> = {}): CaseInput 
 
 const CASE_NAMES = ["success", "exitFailure", "timeout", "missing", "maxBuffer"] as const;
 
-const CASES: Record<keyof OutputCases, CaseInput> = {
+const CASES: Record<keyof OutputCases, LaunchedProcessOutputOptions> = {
   success: nodeProgram("process.stdout.write('version 1.2.3\\n'); process.stderr.write('note');"),
   exitFailure: nodeProgram("process.stdout.write('partial'); process.stderr.write('bad input'); process.exit(5);"),
   timeout: nodeProgram("setInterval(() => {}, 1000);", { timeoutMs: TIMEOUT_MS }),
@@ -131,12 +125,12 @@ function failureCase(error: unknown): OutputCase {
   };
 }
 
-async function launchedCase(launch: ProcessLaunch, input: CaseInput): Promise<OutputCase> {
+async function launchedCase(launch: ProcessLaunch, input: LaunchedProcessOutputOptions): Promise<OutputCase> {
   const result = await Effect.runPromise(Effect.result(launchedProcessOutput(launch, input)));
   return Result.isSuccess(result) ? successCase(result.success) : failureCase(result.failure.cause);
 }
 
-async function execFileCase(input: CaseInput): Promise<OutputCase> {
+async function execFileCase(input: LaunchedProcessOutputOptions): Promise<OutputCase> {
   try {
     return successCase(
       await execFileAsync(input.command, input.args, {
@@ -153,7 +147,7 @@ async function execFileCase(input: CaseInput): Promise<OutputCase> {
   }
 }
 
-async function runCases(run: (input: CaseInput) => Promise<OutputCase>): Promise<OutputCases> {
+async function runCases(run: (input: LaunchedProcessOutputOptions) => Promise<OutputCase>): Promise<OutputCases> {
   return {
     success: await run(CASES.success),
     exitFailure: await run(CASES.exitFailure),
@@ -173,7 +167,7 @@ async function cliVersion(script: string, launch: ProcessLaunch | undefined): Pr
 
 async function launcherScriptSource(
   script: string,
-  run: (input: CaseInput) => Promise<OutputCase>,
+  run: (input: LaunchedProcessOutputOptions) => Promise<OutputCase>,
   launch: ProcessLaunch | undefined,
 ): Promise<LauncherScriptSource> {
   return {

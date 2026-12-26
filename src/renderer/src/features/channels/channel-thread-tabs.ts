@@ -66,12 +66,11 @@ export function createChannelThreadTabs(channels: ChannelsController, serverId: 
     writeStored(serverId, { ...snapshot(state.tabs), [channelId]: next });
   }
   const without = (ids: readonly string[], id: string) => ids.filter((entry) => entry !== id);
-  const parentOf = (threadId: string) => channels.parentOf(threadId);
 
   createEffect(
     () => {
       const threadId = channels.state.selectedId;
-      const channelId = parentOf(threadId ?? "");
+      const channelId = channels.parentOf(threadId ?? "");
       if (!threadId || !channelId || channels.isDraft(threadId)) return null;
       return tabsOf(channelId).open.includes(threadId) ? null : { channelId, threadId };
     },

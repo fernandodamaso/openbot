@@ -76,6 +76,9 @@ export const messages = {
   "connector.dangerZone": "危险区域",
   "connector.statusUnknown": "未知状态",
   "connector.readFailed": "OpenBot 无法读取此连接的状态。",
+  "connector.statusReconnecting": "正在重新连接",
+  "connector.summaryReconnecting": "OpenBot 正在重新连接 {app}",
+  "connector.helpReconnecting": "OpenBot 正在自动重新连接 {app}。在此之前，它不会回复那里的消息。",
   "connector.slack.title": "Slack",
   "connector.slack.description": "人们在 Slack 中提及 @OpenBot 或给它发私信。Slack 调度助手会询问合适的助手并回答。",
   "connector.slack.statusConnected": "已接入",
@@ -333,7 +336,6 @@ export const messages = {
     "把一个 WhatsApp 号码关联到这台服务器。WhatsApp 调度助手会找到合适的助手来回答。",
   "connector.whatsapp.statusConnected": "已连接",
   "connector.whatsapp.statusAttention": "需要关注",
-  "connector.whatsapp.statusReconnecting": "正在重新连接",
   "connector.whatsapp.summaryConnected": {
     one: "{count} 个号码 · 由 WhatsApp 调度助手回答",
     other: "{count} 个号码 · 由 WhatsApp 调度助手回答",
@@ -342,7 +344,6 @@ export const messages = {
     one: "{count} 个号码 · 还没有助手回答",
     other: "{count} 个号码 · 还没有助手回答",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot 正在重新连接 WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} 个号码需要关注",
     other: "{count} 个号码需要关注",
@@ -383,7 +384,7 @@ export const messages = {
     "只有你的“给自己发消息”聊天和你允许的人可以发消息。其他人不会收到回复。关闭后，OpenBot 会给陌生人回复一个代码。",
   "connector.whatsapp.workingMessage": "“正在处理…”消息",
   "connector.whatsapp.workingMessageDescription":
-    "代理工作时，OpenBot 会发送这条消息，随后用回答替换它。等待之前请求的新请求也会收到一条等待消息。只有你的“给自己发消息”聊天会收到这些消息，其他聊天和群组不会收到。关闭后只发送回答。",
+    "代理工作时，OpenBot 会发送这条消息，随后用回答替换它。等待之前请求的新请求也会收到一条等待消息。只有你的“给自己发消息”聊天会收到这些消息，其他聊天和群组不会收到。关闭“个人号码”时，私聊仍会收到你自己填写的“已交给队友”消息，并在请求停止或没有回答就结束时收到一条简短消息。关闭后只发送回答。",
   "connector.whatsapp.statusReactions": "状态表情回应",
   "connector.whatsapp.statusReactionsDescription":
     "消息到达时，OpenBot 会用 👀 回应；回答准备好后用 ✅ 回应。关闭后不发送任何表情回应。",

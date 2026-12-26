@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,18 +13,16 @@ import {
   runClientBrowserTool,
   withClientTabs,
 } from "../src/backend/agent/client-browser-tools";
+import { buildTestExtension, extensionFlags, extensionTabId, htmlPage } from "./browser-extension-fixture";
 
 const NAME = "browser-extension-frames-e2e";
 const OUT = resolve(import.meta.dirname, `../.openbot-build/${NAME}`);
-const EXTENSION = resolve(OUT, "extension");
 const EXECUTOR = resolve(import.meta.dirname, "../apps/browser-extension/src/client-browser-executor.ts");
 const run = crypto.randomUUID().slice(0, 6);
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(EXTENSION, { recursive: true });
 
-const entry = resolve(OUT, "entry.ts");
-writeFileSync(
-  entry,
+const EXTENSION = await buildTestExtension(
+  OUT,
+  "OpenBot frames test",
   `import { installExecutor, runCommand } from ${JSON.stringify(EXECUTOR)};
 installExecutor();
 const asks = [];
@@ -49,26 +47,12 @@ Object.assign(globalThis, {
 });
 `,
 );
-const built = await Bun.build({ entrypoints: [entry], outdir: EXTENSION, naming: "background.js", target: "browser" });
-assert.ok(built.success, built.logs.map(String).join("\n"));
-writeFileSync(
-  resolve(EXTENSION, "manifest.json"),
-  JSON.stringify({
-    manifest_version: 3,
-    name: "OpenBot frames test",
-    version: "1.0.0",
-    permissions: ["debugger", "tabs", "tabGroups"],
-    background: { service_worker: "background.js", type: "module" },
-  }),
-);
 
-const html = (body: string) =>
-  new Response(`<!doctype html><meta charset="utf-8">${body}`, { headers: { "content-type": "text/html" } });
 const framed = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
   fetch: () =>
-    html(`<title>Report</title><table><tr><td>Quarterly report ${run}</td><td>42</td></tr></table>
+    htmlPage(`<title>Report</title><table><tr><td>Quarterly report ${run}</td><td>42</td></tr></table>
 <button type="button" onclick="document.body.dataset.clicked='yes'">Export</button>
 <input aria-label="Card number" autocomplete="cc-number">
 <div contenteditable="true" aria-label="Comment" style="min-height:30px;border:1px solid #999"></div>
@@ -80,7 +64,7 @@ const top = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
   fetch: () =>
-    html(`<title>Outer ${run}</title><h1>Outer page</h1>
+    htmlPage(`<title>Outer ${run}</title><h1>Outer page</h1>
 <iframe src="${framedOrigin}/report" style="width:600px;height:240px;border:4px solid #888"></iframe>
 <iframe title="Text editor area" srcdoc="${editor}" style="width:600px;height:120px"></iframe>`),
 });
@@ -97,10 +81,10 @@ const opener = Bun.serve({
   fetch: (request) => {
     const how = new URL(request.url).pathname.slice(1);
     if (how === "sandboxed")
-      return html(
+      return htmlPage(
         `<iframe sandbox="allow-scripts allow-popups" srcdoc="<button onclick=&quot;window.open('')&quot;>Open</button>"></iframe>`,
       );
-    return html(
+    return htmlPage(
       `<title>App</title><button>Open</button><script>const page = ${JSON.stringify(madePage)};
 document.querySelector("button").onclick = () => { ${OPENS[how] ?? ""} };</script>`,
     );
@@ -113,7 +97,7 @@ const profile = resolve(tmpdir(), `${NAME}-${run}`);
 const context = await chromium.launchPersistentContext(profile, {
   channel: "chromium",
   headless: true,
-  args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`, "--site-per-process"],
+  args: [...extensionFlags(EXTENSION), "--site-per-process"],
 });
 interface Ask {
   kind: string;
@@ -146,10 +130,7 @@ try {
   const page = await context.newPage();
   await page.goto(topUrl);
   await page.frameLocator("iframe").first().getByText(`Quarterly report ${run}`).waitFor();
-  const tabId = await worker.evaluate<unknown>(
-    `chrome.tabs.query({ url: ${JSON.stringify(topUrl)} }).then(([tab]) => String(tab?.id))`,
-  );
-  assert.ok(isString(tabId));
+  const tabId = await extensionTabId(worker, topUrl);
   const command = async (value: ClientBrowserCommand): Promise<string> => {
     const answer = await worker.evaluate<unknown>(`globalThis.run(${JSON.stringify(value)})`);
     assert.ok(isDynamicRecord(answer) && isString(answer.text), `The ${value.kind} command gave no text.`);

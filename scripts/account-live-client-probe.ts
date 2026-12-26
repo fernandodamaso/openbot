@@ -10,7 +10,7 @@ import { RemoteTeamDirectoryClient } from "@openbot/team-client/remote-directory
 import { Effect } from "effect";
 import WebSocket from "ws";
 
-export interface ClientProbeInput {
+interface ClientProbeInput {
   readonly origin: string;
   readonly liveUrl: string;
   readonly bearer: string;
@@ -23,7 +23,7 @@ export interface ClientProbeInput {
   readonly userId: string;
 }
 
-export interface ClientProbeStep {
+interface ClientProbeStep {
   readonly name: string;
   readonly passed: boolean;
   readonly detail?: unknown;
@@ -115,7 +115,7 @@ async function listedHosts(input: ClientProbeInput, bearer: string, client: Acco
   return { hosts: JSON.stringify(hosts), count: hosts.length, httpLists: lists.length };
 }
 
-export async function runHostListProbe(input: ClientProbeInput): Promise<ClientProbeStep[]> {
+async function runHostListProbe(input: ClientProbeInput): Promise<ClientProbeStep[]> {
   const steps: ClientProbeStep[] = [];
   const check = (name: string, passed: boolean, detail?: unknown) => {
     steps.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
@@ -218,7 +218,7 @@ async function signInReadSteps(
   }
 }
 
-export async function runClientProbe(input: ClientProbeInput): Promise<ClientProbeStep[]> {
+async function runClientProbe(input: ClientProbeInput): Promise<ClientProbeStep[]> {
   const steps: ClientProbeStep[] = [];
   const check = (name: string, passed: boolean, detail?: unknown) => {
     steps.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
@@ -300,7 +300,5 @@ export async function runClientProbe(input: ClientProbeInput): Promise<ClientPro
   return steps;
 }
 
-if (import.meta.main) {
-  const input: ClientProbeInput = JSON.parse(await Bun.stdin.text());
-  process.stdout.write(JSON.stringify([...(await runClientProbe(input)), ...(await runHostListProbe(input))]));
-}
+const input: ClientProbeInput = JSON.parse(await Bun.stdin.text());
+process.stdout.write(JSON.stringify([...(await runClientProbe(input)), ...(await runHostListProbe(input))]));

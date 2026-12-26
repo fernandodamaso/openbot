@@ -118,11 +118,6 @@ export const messages = {
     two: "יש לסיים את ההתחברות בדפדפן. OpenBot מפסיק להמתין אחרי שתי דקות.",
     other: "יש לסיים את ההתחברות בדפדפן. OpenBot מפסיק להמתין אחרי {count} דקות.",
   },
-  "mcp.panel.signInWaitingOn": {
-    one: "פותח את דף ההתחברות ב-{host}. OpenBot מפסיק להמתין אחרי דקה.",
-    two: "פותח את דף ההתחברות ב-{host}. OpenBot מפסיק להמתין אחרי שתי דקות.",
-    other: "פותח את דף ההתחברות ב-{host}. OpenBot מפסיק להמתין אחרי {count} דקות.",
-  },
   "mcp.panel.addSignInApp": "הוספת אפליקציית התחברות",
   "mcp.panel.appTitle": "אפליקציית התחברות",
   "mcp.panel.appDescription":

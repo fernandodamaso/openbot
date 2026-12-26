@@ -439,7 +439,6 @@ export function ComposeEditor({
   const canUndo = lastRewrite !== undefined && lastRewrite.after === body;
 
   const bridgeValue = {
-    serverId,
     hasText: () => withoutSignature(textRef.current, signatureRef.current).trim().length > 0,
     suggest: (request: { instruction: string; fresh: boolean }) =>
       suggest({ instruction: request.instruction, draft: "", rewrite: null }, request.fresh),
@@ -450,7 +449,6 @@ export function ComposeEditor({
   bridgeRef.current = bridgeValue;
   useEffect(() => {
     bridge.current = {
-      serverId,
       hasText: () => bridgeRef.current.hasText(),
       suggest: (request) => bridgeRef.current.suggest(request),
       pickReply: (reply) => bridgeRef.current.pickReply(reply),
@@ -459,7 +457,7 @@ export function ComposeEditor({
     return () => {
       bridge.current = null;
     };
-  }, [bridge, serverId]);
+  }, [bridge]);
 
   const pickTemplate = (choice: ComposeTemplate | null, filled: { subject: string; text: string } | null) => {
     setTemplate(choice);
@@ -555,8 +553,8 @@ export function ComposeEditor({
     setFrom(address);
     setOther(null);
   };
-  const changeOther = (next: string | null) => {
-    if (next !== null && catchAllAccount && catchAllAccount.id !== accountId) setAccountId(catchAllAccount.id);
+  const changeOther = (next: string) => {
+    if (catchAllAccount && catchAllAccount.id !== accountId) setAccountId(catchAllAccount.id);
     setOther(next);
   };
   useEffect(() => {

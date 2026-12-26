@@ -152,6 +152,7 @@ export const messages = {
   "followUps.reservePause": "为保留套餐余量，已暂停检查。",
   "followUps.reserveUnknown": "提供商未报告剩余额度。请将预留比例设为 0% 以允许检查。",
   "followUps.modelPause": "请重新选择助手和模型以恢复检查。",
+  "followUps.selectAgain": "请重新选择",
   "followUps.reviewFailed": "模型未能完成这次检查。",
   "followUps.conflict": "日程冲突",
   "followUps.conflictTiming": "你约的见面时间是 {meeting}，但你要到 {arrival} 才能到。",

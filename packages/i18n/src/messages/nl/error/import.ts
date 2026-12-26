@@ -15,8 +15,10 @@ export const messages = {
   "error.import.routineLimit": "{name}: alleen de eerste {limit} routines zijn geïmporteerd.",
   "error.import.routineInvalid":
     "{name}: routine “{routine}” is overgeslagen, omdat de naam, tekst of planning ongeldig is.",
-  "error.import.memoriesSkipped":
-    "{name}: {skipped} herinneringen zijn overgeslagen, omdat ze leeg zijn of langer dan {limit} tekens.",
+  "error.import.memoriesSkipped": {
+    one: "{name}: {count} herinnering is overgeslagen, omdat ze leeg is of langer dan {limit} tekens.",
+    other: "{name}: {count} herinneringen zijn overgeslagen, omdat ze leeg zijn of langer dan {limit} tekens.",
+  },
   "error.import.memoryLimit": "{name}: alleen de eerste {limit} herinneringen zijn geïmporteerd.",
   "error.import.memoryInclusionReset":
     "{name}: OpenBot kon niet herstellen welke herinneringen in elke chat worden gebruikt en heeft ze opnieuw gekozen.",
@@ -43,8 +45,10 @@ export const messages = {
   "error.import.zipInvalid":
     "Het gekozen bestand is geen geldige .zip. Als Grok Bot het nog opslaat, wacht dan en kies het opnieuw.",
   "error.import.entryDamaged": "Het bestand is beschadigd in de export.",
-  "error.import.foldersSkipped":
-    "{number} bestanden in .git- en node_modules-mappen worden weggelaten. Een tool kan ze opnieuw maken.",
+  "error.import.foldersSkipped": {
+    one: "{count} bestand in .git- en node_modules-mappen wordt weggelaten. Een tool kan het opnieuw maken.",
+    other: "{count} bestanden in .git- en node_modules-mappen worden weggelaten. Een tool kan ze opnieuw maken.",
+  },
   "error.import.fullPathsSkipped": {
     one: "{count} bestand wordt overgeslagen, omdat de naam een volledig computerpad is.",
     other: "{count} bestanden worden overgeslagen, omdat hun namen volledige computerpaden zijn.",
@@ -127,8 +131,10 @@ export const messages = {
     "Een oudere OpenBot-versie importeert alleen de eerste {limit} vaardigheden van elke agent.",
   "error.import.transferSkillLimit":
     "{name}: alleen de eerste {limit} van de {total} vaardigheden staan in het bestand, omdat een agent {limit} vaardigheden kan hebben.",
-  "error.import.transferFilesGone":
-    "{number} bestanden zijn verwijderd terwijl de export liep, dus ze staan niet in het bestand.",
+  "error.import.transferFilesGone": {
+    one: "{count} bestand is verwijderd terwijl de export liep, dus het staat niet in het bestand.",
+    other: "{count} bestanden zijn verwijderd terwijl de export liep, dus ze staan niet in het bestand.",
+  },
   "error.import.transferFileBusy":
     "Een ander programma gebruikt “{item}”, dus de export kan het niet lezen. Sluit dat programma en probeer het opnieuw.",
   "error.import.transferFileNoAccess":
@@ -145,7 +151,10 @@ export const messages = {
     "{name}: de app is uitgeschakeld toegevoegd. Verbind hem opnieuw en zet hem aan in Marktplaats, Apps.",
   "error.import.transferValuesCleared":
     "{name}: waarden die een geheim kunnen bevatten, zijn verwijderd uit de argumenten of het adres. Voer ze opnieuw in bij Instellingen.",
-  "error.import.transferSharedKept": "{number} bestanden in de map Shared staan hier al, dus ze blijven zoals ze zijn.",
+  "error.import.transferSharedKept": {
+    one: "{count} bestand in de map Shared staat hier al, dus het blijft zoals het is.",
+    other: "{count} bestanden in de map Shared staan hier al, dus ze blijven zoals ze zijn.",
+  },
   "error.import.transferPartSkipped":
     "Sommige delen van het bestand konden niet worden geïmporteerd. De andere delen staan op deze server, dus importeer het bestand niet opnieuw.",
   "error.import.transferStalled":

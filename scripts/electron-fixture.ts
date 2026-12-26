@@ -1,7 +1,9 @@
+import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
 import type { Server } from "node:net";
 import { dirname } from "node:path";
+import type { DynamicToolResult } from "../src/backend/protocol";
 
 export function argument(name: string) {
   const prefix = `--${name}=`;
@@ -32,8 +34,18 @@ interface FixtureReport {
   runId: string;
 }
 
-export async function writeFixtureReport<Report extends FixtureReport>(path: string, record: Report) {
+export async function writeJsonReport<Report>(path: string, record: Report) {
   const json = JSON.stringify(record, null, 2);
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, `${json}\n`);
+}
+
+export async function writeFixtureReport<Report extends FixtureReport>(path: string, record: Report) {
+  await writeJsonReport(path, record);
+}
+
+export function toolText(result: DynamicToolResult): string {
+  const item = result.contentItems.find((content) => content.type === "inputText");
+  assert(item?.type === "inputText", "Missing fixture tool text.");
+  return item.text;
 }

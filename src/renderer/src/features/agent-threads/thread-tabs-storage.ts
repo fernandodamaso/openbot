@@ -11,8 +11,6 @@ export type ThreadTabsByServer = Record<string, Record<string, AgentThreadTabs>>
 const THREAD_TABS_STORAGE_KEY = "openbot:thread-tabs:v1";
 const MAX_STORED_TABS = 50;
 
-type ThreadTabsStorage = Pick<Storage, "getItem" | "setItem">;
-
 const id = z.string().trim().min(1).max(200);
 const idList = z.array(id.nullable().catch(null)).catch([]);
 const agentTabsSchema = z.object({
@@ -22,9 +20,9 @@ const agentTabsSchema = z.object({
 });
 const threadTabsSchema = z.record(id, z.record(id, agentTabsSchema.nullable().catch(null)).catch({}));
 
-export function readThreadTabs(storage: ThreadTabsStorage = window.localStorage): ThreadTabsByServer {
+export function readThreadTabs(): ThreadTabsByServer {
   try {
-    const parsed = threadTabsSchema.safeParse(JSON.parse(storage.getItem(THREAD_TABS_STORAGE_KEY) ?? "{}"));
+    const parsed = threadTabsSchema.safeParse(JSON.parse(window.localStorage.getItem(THREAD_TABS_STORAGE_KEY) ?? "{}"));
     if (!parsed.success) return {};
     const result: ThreadTabsByServer = {};
     for (const [serverId, agents] of Object.entries(parsed.data)) {
@@ -47,7 +45,7 @@ function uniqueIds(ids: readonly (string | null)[]): string[] {
   return [...new Set(ids.flatMap((tab) => (tab ? [tab] : [])))].slice(0, MAX_STORED_TABS);
 }
 
-export function writeThreadTabs(tabs: ThreadTabsByServer, storage: ThreadTabsStorage = window.localStorage): void {
+export function writeThreadTabs(tabs: ThreadTabsByServer): void {
   const stored = Object.fromEntries(
     Object.entries(tabs).map(([serverId, agents]) => [
       serverId,
@@ -60,7 +58,7 @@ export function writeThreadTabs(tabs: ThreadTabsByServer, storage: ThreadTabsSto
     ]),
   );
   try {
-    storage.setItem(THREAD_TABS_STORAGE_KEY, JSON.stringify(stored));
+    window.localStorage.setItem(THREAD_TABS_STORAGE_KEY, JSON.stringify(stored));
   } catch {}
 }
 
@@ -69,9 +67,11 @@ type SeenThreadsByServer = Record<string, Record<string, string>>;
 const THREADS_SEEN_STORAGE_KEY = "openbot:thread-tabs-seen:v1";
 const seenThreadsSchema = z.record(id, z.record(id, id.nullable().catch(null)).catch({}));
 
-function readSeenThreads(storage: ThreadTabsStorage): SeenThreadsByServer {
+function readSeenThreads(): SeenThreadsByServer {
   try {
-    const parsed = seenThreadsSchema.safeParse(JSON.parse(storage.getItem(THREADS_SEEN_STORAGE_KEY) ?? "{}"));
+    const parsed = seenThreadsSchema.safeParse(
+      JSON.parse(window.localStorage.getItem(THREADS_SEEN_STORAGE_KEY) ?? "{}"),
+    );
     if (!parsed.success) return {};
     return Object.fromEntries(
       Object.entries(parsed.data).map(([serverId, agents]) => [
@@ -84,21 +84,12 @@ function readSeenThreads(storage: ThreadTabsStorage): SeenThreadsByServer {
   }
 }
 
-export function readThreadsSeenThrough(
-  serverId: string,
-  agentId: string,
-  storage: ThreadTabsStorage = window.localStorage,
-): string | undefined {
-  return readSeenThreads(storage)[serverId]?.[agentId];
+export function readThreadsSeenThrough(serverId: string, agentId: string): string | undefined {
+  return readSeenThreads()[serverId]?.[agentId];
 }
 
-export function writeThreadsSeenThrough(
-  serverId: string,
-  agentId: string,
-  time: string | null,
-  storage: ThreadTabsStorage = window.localStorage,
-): void {
-  const stored = readSeenThreads(storage);
+export function writeThreadsSeenThrough(serverId: string, agentId: string, time: string | null): void {
+  const stored = readSeenThreads();
   const agents = { ...stored[serverId] };
   if (time === null) {
     if (!(agentId in agents)) return;
@@ -107,7 +98,7 @@ export function writeThreadsSeenThrough(
   const next = { ...stored, [serverId]: agents };
   if (Object.keys(agents).length === 0) delete next[serverId];
   try {
-    storage.setItem(THREADS_SEEN_STORAGE_KEY, JSON.stringify(next));
+    window.localStorage.setItem(THREADS_SEEN_STORAGE_KEY, JSON.stringify(next));
   } catch {}
 }
 
@@ -131,51 +122,40 @@ const pendingDeleteSchema = z.object({
 });
 const pendingDeletesSchema = z.array(pendingDeleteSchema.nullable().catch(null)).catch([]);
 
-export function readPendingThreadDeletes(storage: ThreadTabsStorage = window.localStorage): PendingThreadDelete[] {
+export function readPendingThreadDeletes(): PendingThreadDelete[] {
   try {
-    const parsed = pendingDeletesSchema.parse(JSON.parse(storage.getItem(THREAD_DELETES_STORAGE_KEY) ?? "[]"));
+    const parsed = pendingDeletesSchema.parse(
+      JSON.parse(window.localStorage.getItem(THREAD_DELETES_STORAGE_KEY) ?? "[]"),
+    );
     return parsed.flatMap((entry) => (entry ? [entry] : [])).slice(0, MAX_STORED_DELETES);
   } catch {
     return [];
   }
 }
 
-function writePendingThreadDeletes(deletes: readonly PendingThreadDelete[], storage: ThreadTabsStorage): void {
+function writePendingThreadDeletes(deletes: readonly PendingThreadDelete[]): void {
   try {
-    storage.setItem(THREAD_DELETES_STORAGE_KEY, JSON.stringify(deletes.slice(-MAX_STORED_DELETES)));
+    window.localStorage.setItem(THREAD_DELETES_STORAGE_KEY, JSON.stringify(deletes.slice(-MAX_STORED_DELETES)));
   } catch {}
 }
 
 const sameDelete = (a: PendingThreadDelete, b: Pick<PendingThreadDelete, "serverId" | "threadId">) =>
   a.serverId === b.serverId && a.threadId === b.threadId;
 
-export function addPendingThreadDelete(
-  entry: PendingThreadDelete,
-  storage: ThreadTabsStorage = window.localStorage,
-): void {
-  writePendingThreadDeletes(
-    [...readPendingThreadDeletes(storage).filter((stored) => !sameDelete(stored, entry)), entry],
-    storage,
-  );
+export function addPendingThreadDelete(entry: PendingThreadDelete): void {
+  writePendingThreadDeletes([...readPendingThreadDeletes().filter((stored) => !sameDelete(stored, entry)), entry]);
 }
 
-export function takePendingThreadDelete(
-  entry: Pick<PendingThreadDelete, "serverId" | "threadId">,
-  storage: ThreadTabsStorage = window.localStorage,
-): boolean {
-  const stored = readPendingThreadDeletes(storage);
+export function takePendingThreadDelete(entry: Pick<PendingThreadDelete, "serverId" | "threadId">): boolean {
+  const stored = readPendingThreadDeletes();
   const kept = stored.filter((candidate) => !sameDelete(candidate, entry));
   if (kept.length === stored.length) return false;
-  writePendingThreadDeletes(kept, storage);
+  writePendingThreadDeletes(kept);
   return true;
 }
 
-export function forgetPendingThreadDeletes(
-  serverId: string,
-  agentId: string,
-  storage: ThreadTabsStorage = window.localStorage,
-): void {
-  const stored = readPendingThreadDeletes(storage);
+export function forgetPendingThreadDeletes(serverId: string, agentId: string): void {
+  const stored = readPendingThreadDeletes();
   const kept = stored.filter((entry) => entry.serverId !== serverId || entry.agentId !== agentId);
-  if (kept.length !== stored.length) writePendingThreadDeletes(kept, storage);
+  if (kept.length !== stored.length) writePendingThreadDeletes(kept);
 }

@@ -3,12 +3,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import {
-  DISCORD_MESSAGE_TEXT_LIMIT,
-  type DiscordApiErrorCode,
-  type DiscordApiRequest,
-} from "@openbot/contracts/signal-protocol/discord-api";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { DISCORD_MESSAGE_TEXT_LIMIT, type DiscordApiRequest } from "@openbot/contracts/signal-protocol/discord-api";
 import { registerSecretValue } from "@openbot/logging";
 import { Effect } from "effect";
 import {
@@ -17,22 +13,18 @@ import {
   decodeDiscordApiRequest,
   makeDiscordApi,
 } from "../remote/api/src/discord-api";
-import { DiscordState } from "../remote/api/src/discord-events";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { AgentService } from "../src/backend/agent-service";
-import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
 import { discordDriver } from "../src/backend/messaging/discord/discord-driver";
-import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
-import { MessagingThreads } from "../src/backend/messaging/messaging-threads";
+import type { MessagingThreads } from "../src/backend/messaging/messaging-threads";
+import { type E2eStep, makeStep } from "./e2e-report";
 import {
-  DiscordApiError,
-  MessagingAdapterError,
-  type MessagingIngress,
-} from "../src/backend/messaging/messaging-types";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
+  discordGateway,
+  discordRelayIngress,
+  memoryCredentials,
+  readyDiscordState,
+  withMessaging,
+} from "./messaging-e2e-support";
+import { record } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/messaging-discord-embeds-e2e");
 const REPORT = join(OUT, "report.json");
@@ -45,14 +37,7 @@ const CHANNEL = "110000000000000001";
 const SECRET = "embed-secret-0f3c9a7d51";
 registerSecretValue(SECRET);
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
+const report: { steps: E2eStep[]; passed: boolean; unverified: string[] } = {
   steps: [],
   passed: false,
   unverified: [
@@ -62,39 +47,7 @@ const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
   ],
 };
 
-async function step(name: string, run: () => Promise<unknown>): Promise<void> {
-  const entry: Step = { name, passed: false };
-  report.steps.push(entry);
-  try {
-    entry.detail = await run();
-    entry.passed = true;
-  } catch (error) {
-    entry.error = error instanceof Error ? error.message : String(error);
-    throw error;
-  }
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
+const step = makeStep(report.steps, { log: false });
 
 const hostRequests: DiscordApiRequest[] = [];
 const posts: DynamicRecord[] = [];
@@ -106,7 +59,7 @@ const rest = {
     Effect.suspend(() => {
       if (input.method === "POST" && input.route === `/channels/${CHANNEL}/messages`) {
         if (refusePosts) return Effect.fail(new DiscordTransportError({ status: 403 }));
-        posts.push(record(JSON.parse(JSON.stringify(input.body))));
+        posts.push(record(JSON.parse(JSON.stringify(input.body)), "The Discord post"));
         nextMessageId += 1n;
         return Effect.succeed({ id: nextMessageId.toString() });
       }
@@ -114,111 +67,17 @@ const rest = {
     }),
 };
 
-const signal = new DiscordState(APP);
-const gateway = (t: string, d: unknown): Parameters<DiscordState["handle"]>[0] =>
-  JSON.parse(JSON.stringify({ op: 0, s: 1, t, d }));
+const signal = readyDiscordState(APP, [GUILD]);
 signal.handle(
-  gateway("READY", {
-    v: 10,
-    user: { id: APP, username: "OpenBot", bot: true },
-    application: { id: APP, flags: 0 },
-    guilds: [{ id: GUILD, unavailable: true }],
-    session_id: "session",
-    resume_gateway_url: "wss://gateway.discord.gg",
-    shard: [0, 1],
-  }),
-);
-signal.handle(
-  gateway("GUILD_CREATE", { id: GUILD, name: "Nightly", channels: [{ id: CHANNEL, type: 0, name: "general" }] }),
+  discordGateway("GUILD_CREATE", { id: GUILD, name: "Nightly", channels: [{ id: CHANNEL, type: 0, name: "general" }] }),
 );
 const signalApi = makeDiscordApi(rest, signal);
 
-const ingress: MessagingIngress = {
-  acquire: () => () => {},
-  state: () => "online",
-  onState: () => () => {},
-  handle: () => {},
-  telegram: { available: () => false, call: unused, download: unused, upload: unused },
-  reconnect: () => {},
-  onDiscordRoutes: () => () => {},
-  onLinkedRoutes: () => () => {},
-  discord: (request, decode) => {
-    hostRequests.push(request);
-    const decoded = decodeDiscordApiRequest(JSON.parse(JSON.stringify(request)));
-    const refused = (code: DiscordApiErrorCode) =>
-      Effect.fail(new MessagingAdapterError({ cause: new DiscordApiError(request.op, code) }));
-    if (!decoded) return refused("invalid_request");
-    return signalApi.call(decoded, null).pipe(
-      Effect.map((result) => decode(JSON.parse(JSON.stringify(result)))),
-      Effect.catch((failure) => refused(failure.code)),
-    );
-  },
-};
+const ingress = discordRelayIngress(signalApi, hostRequests);
 
-const values = new Map<string, Record<string, string>>();
-const credentials: MessagingCredentials = {
-  keys: () => [...values.keys()],
-  status: (connectionId) => (values.has(connectionId) ? "saved" : "missing"),
-  get: (connectionId) => values.get(connectionId) ?? null,
-  set: (connectionId, value) => Effect.sync(() => void values.set(connectionId, value)),
-  clear: (connectionId) => Effect.sync(() => void values.delete(connectionId)),
-  retain: () => Effect.void,
-};
+const credentials = memoryCredentials();
 
-async function boot<T>(use: (threads: MessagingThreads) => Promise<T>): Promise<T> {
-  const database = new OpenBotDatabase(userData);
-  const store = new AgentStore(userData, home, database);
-  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-  const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
-  await runCauseEffect(sidebar.initialize());
-  await runCauseEffect(store.initialize());
-  await runCauseEffect(mailbox.initialize());
-  const agents = new AgentService({ store, mailbox, browser, sidebarLayout: sidebar });
-  const threads = new MessagingThreads(store.database, mailbox, {
-    schedule: () => {},
-    queueChanged: () => {},
-    busy: () => false,
-    laneBusy: () => false,
-    interrupt: unused,
-    forgetThread: () => Effect.void,
-    ownChat: () => false,
-    appendSystemMessage: () => {},
-    contextSession: () => null,
-    progressUpdates: () => null,
-  });
-  const messaging = new MessagingService({
-    threads,
-    agents: {
-      listAgents: () => agents.listAgents(),
-      respondToApproval: (input) => agents.respondToApproval(input),
-      approvalExecutionThreadId: (requestId) => agents.approvalExecutionThreadId(requestId),
-      onEvent: () => () => {},
-      createAgentProfile: (input) => agents.createAgentProfile(input),
-      createMemory: (input) => agents.createMemory(input),
-      ensureDeletable: (agentId) => agents.ensureAgentDeletable(agentId),
-      deleteAgent: (agentId) => agents.deleteAgent(agentId),
-      sidebarChatIds: () => agents.sidebarChatIds(),
-    },
-    credentials,
-    drivers: [discordDriver({ ingress })],
-    downloadsRoot: join(userData, "messaging-downloads"),
-    ingress,
-    sidebar,
-  });
-  await runCauseEffect(messaging.start());
-  try {
-    return await use(threads);
-  } finally {
-    await runCauseEffect(messaging.stop());
-    await runCauseEffect(agents.stop());
-    database.close();
-  }
-}
-
-function record(value: unknown): DynamicRecord {
-  assert.ok(isDynamicRecord(value), "The tool result is not an object.");
-  return value;
-}
+const services = () => ({ credentials, drivers: [discordDriver({ ingress })], ingress });
 
 async function post(threads: MessagingThreads, connection: string, args: DynamicRecord) {
   const before = { requests: hostRequests.length, posts: posts.length };
@@ -234,7 +93,7 @@ async function post(threads: MessagingThreads, connection: string, args: Dynamic
   const text = response.contentItems[0]?.text ?? "{}";
   return {
     success: response.success,
-    result: record(JSON.parse(text)),
+    result: record(JSON.parse(text), "The tool result"),
     requests: hostRequests.slice(before.requests),
     bodies: posts.slice(before.posts),
   };
@@ -257,13 +116,13 @@ const embed = {
 };
 
 try {
-  await boot(async (threads) => {
+  await withMessaging({ userData, home }, services, async ({ threads }) => {
     const record = threads.store.ensureConnection("discord", GUILD, "Nightly");
     threads.store.updateConnection(record.connectionId, { enabled: true });
     await runCauseEffect(credentials.set(record.connectionId, { guildId: GUILD, guildName: "Nightly", appId: APP }));
   });
 
-  await boot(async (threads) => {
+  await withMessaging({ userData, home }, services, async ({ threads }) => {
     const connection = threads.store.connections()[0]?.connectionId ?? "";
     assert.ok(connection, "The Discord connection is missing.");
 

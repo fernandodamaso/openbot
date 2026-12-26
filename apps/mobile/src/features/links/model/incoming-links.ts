@@ -3,7 +3,7 @@ import {
   OPENBOT_AGENT_TEMPLATE_PATH_PREFIX,
   parseAgentTemplateUrl,
 } from "@openbot/contracts/agent-template-links";
-import { createWebAppEmailUrl, parseOpenBotEmailUrl } from "@openbot/contracts/email-links";
+import { createWebAppEmailUrl, type EmailLink, parseOpenBotEmailUrl } from "@openbot/contracts/email-links";
 import { parseInviteUrl, selfHostedApiOrigin } from "@openbot/contracts/invite-links";
 import {
   type McpInstallRequest,
@@ -18,14 +18,14 @@ export type IncomingLink =
   | { kind: "pairing"; url: string }
   | { kind: "plugin"; url: string }
   | { kind: "template"; url: string; templateId: string }
-  | { kind: "email"; url: string }
+  | { kind: "email"; url: string; link: EmailLink }
   | { kind: "mcpInstall"; url: string; request: McpInstallRequest }
   | { kind: "invalid" };
 
 function parseIncomingLink(value: string): IncomingLink {
   if (isInviteLink(value)) return { kind: "invite", url: value };
   const email = parseOpenBotEmailUrl(value);
-  if (email) return { kind: "email", url: createWebAppEmailUrl(email) };
+  if (email) return { kind: "email", url: createWebAppEmailUrl(email), link: email };
   try {
     const templateId = parseAgentTemplateUrl(value);
     return { kind: "template", url: createAgentTemplateShareUrl(templateId), templateId };

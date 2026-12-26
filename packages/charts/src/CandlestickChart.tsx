@@ -1,12 +1,11 @@
 import { useText } from "@openbot/ui/text";
 import { createMemo, createUniqueId, For, Show } from "solid-js";
-import { axisValueFormat, formatValue as defaultFormatValue, numericCell } from "./chart-format";
+import { numericCell, useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
 import { createIntro, createMorph, createSpring, lerp } from "./chart-motion";
 import {
   ariaFlag,
   ChartDataTable,
-  ChartHeader,
   ChartSkeleton,
   ChartTooltip,
   createRowTitle,
@@ -18,10 +17,8 @@ import {
   type TooltipState,
   xLabelTransform,
 } from "./chart-parts";
-import { buildValueAxis, buildXAxis, estimateLabelWidth, nearestIndex, xCell } from "./chart-scales";
-import { createSeriesState } from "./chart-series";
+import { buildValueAxis, buildXAxis, estimateLabelWidth, nearestIndex } from "./chart-scales";
 import { createElementSize } from "./chart-size";
-import { createChartSync, xKey } from "./chart-sync";
 import { DateTicker } from "./chart-ticker";
 import type { ChartRow, ChartValueFormat, ChartXFormat } from "./chart-types";
 import "./candlestick.css";
@@ -35,25 +32,15 @@ const X_LABEL_OFFSET = 10;
 const LABEL_CLEAR_GAP = 16;
 const GRID_FADE = 0.04;
 const DOMAIN_PADDING = 0.05;
-const DEFAULT_CANDLE_GAP = 0.2;
+const CANDLE_GAP = 0.2;
 const WICK_WIDTH = 1.5;
 const VOLUME_SHARE = 0.18;
 const VOLUME_GAP = 0.04;
 const REVEAL_MS = 1100;
 const STAGGER_SHARE = 0.6;
 const GROW_MS = 800;
-const UP = "up";
-const DOWN = "down";
-
-export type CandlestickLabels = Readonly<{
-  open?: string;
-  high?: string;
-  low?: string;
-  close?: string;
-  volume?: string;
-  up?: string;
-  down?: string;
-}>;
+const UP_COLOR = "var(--chart-candle-up)";
+const DOWN_COLOR = "var(--chart-candle-down)";
 
 export type CandlestickChartProps = Readonly<{
   data: readonly ChartRow[];
@@ -65,19 +52,12 @@ export type CandlestickChartProps = Readonly<{
   low?: string;
   close?: string;
   volume?: string;
-  labels?: CandlestickLabels;
   height?: number;
   aspectRatio?: string;
-  legend?: boolean;
   animate?: boolean;
   loading?: boolean;
   valueAxis?: boolean;
-  syncId?: string;
-  upColor?: string;
-  downColor?: string;
-  candleGap?: number;
   formatValue?: ChartValueFormat;
-  formatVolume?: ChartValueFormat;
   formatX?: ChartXFormat;
 }>;
 
@@ -114,23 +94,17 @@ export function CandlestickChart(props: CandlestickChartProps) {
     close: props.close ?? "close",
   });
   const text = () => ({
-    open: props.labels?.open ?? t("chart.candle.open"),
-    high: props.labels?.high ?? t("chart.candle.high"),
-    low: props.labels?.low ?? t("chart.candle.low"),
-    close: props.labels?.close ?? t("chart.candle.close"),
-    volume: props.labels?.volume ?? t("chart.candle.volume"),
-    up: props.labels?.up ?? t("chart.candle.up"),
-    down: props.labels?.down ?? t("chart.candle.down"),
+    open: t("chart.candle.open"),
+    high: t("chart.candle.high"),
+    low: t("chart.candle.low"),
+    close: t("chart.candle.close"),
+    volume: t("chart.candle.volume"),
   });
-  const upColor = () => props.upColor ?? "var(--chart-candle-up)";
-  const downColor = () => props.downColor ?? "var(--chart-candle-down)";
-  const directions = createSeriesState(() => [
-    { key: UP, label: text().up, color: upColor() },
-    { key: DOWN, label: text().down, color: downColor() },
-  ]);
-  const colorOf = (up: boolean) => (up ? upColor() : downColor());
+  const colorOf = (up: boolean) => (up ? UP_COLOR : DOWN_COLOR);
+  const chartFormat = useChartFormat();
+  const { axisValueFormat, formatValue: defaultFormatValue } = chartFormat;
   const formatValue = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
-  const formatVolume = (value: number) => (props.formatVolume ?? axisValueFormat([value]))(value);
+  const formatVolume = (value: number) => axisValueFormat([value])(value);
   const formatRowX = createRowTitle(props);
   const showValueAxis = () => props.valueAxis !== false;
   const hasVolume = () => props.volume !== undefined;
@@ -173,7 +147,7 @@ export function CandlestickChart(props: CandlestickChartProps) {
       : BARE_MARGIN;
     const plotWidth = Math.max(0, width - left - MARGIN_RIGHT);
     const slot = props.data.length > 0 ? plotWidth / props.data.length : 0;
-    const xAxis = buildXAxis(props.data, props.x, Math.max(0, plotWidth - slot), props.formatX);
+    const xAxis = buildXAxis(chartFormat, props.data, props.x, Math.max(0, plotWidth - slot), props.formatX);
     const offset = left + slot / 2;
     const volumes = defined.flatMap((price) => (price.volume === null ? [] : [price.volume]));
     const volumeMax = Math.max(0, ...volumes);
@@ -193,7 +167,7 @@ export function CandlestickChart(props: CandlestickChartProps) {
     };
   });
 
-  const candleWidth = () => Math.max(1, layout().slot * (1 - (props.candleGap ?? DEFAULT_CANDLE_GAP)));
+  const candleWidth = () => Math.max(1, layout().slot * (1 - CANDLE_GAP));
 
   const targetCandles = createMemo((): Candle[] => {
     const frame = layout();
@@ -222,19 +196,8 @@ export function CandlestickChart(props: CandlestickChartProps) {
     mix: mixCandles,
     enabled: () => props.animate !== false,
   });
-  const shownCandles = createMemo(() => candles().filter((candle) => !directions.isHidden(candle.up ? UP : DOWN)));
-
-  const rowKeys = createMemo(() => props.data.map((row) => xKey(xCell(row, props.x))));
-  const followed = createChartSync(
-    () => props.syncId,
-    rowKeys,
-    () => hover.hover.index,
-  );
-  const activeIndex = () => hover.hover.index ?? followed();
-  const ownHover = () => hover.hover.index !== null;
-
   const active = createMemo((): ActiveCandle | undefined => {
-    const index = activeIndex();
+    const index = hover.hover.index;
     const price = index === null ? null : (prices()[index] ?? null);
     const row = index === null ? undefined : props.data[index];
     if (index === null || price === null || !row) return undefined;
@@ -243,8 +206,8 @@ export function CandlestickChart(props: CandlestickChartProps) {
     const label = text();
     const rows: TooltipRow[] = [
       { key: "open", label: label.open, value: formatValue(price.open) },
-      { key: "high", label: label.high, color: upColor(), value: formatValue(price.high) },
-      { key: "low", label: label.low, color: downColor(), value: formatValue(price.low) },
+      { key: "high", label: label.high, color: UP_COLOR, value: formatValue(price.high) },
+      { key: "low", label: label.low, color: DOWN_COLOR, value: formatValue(price.low) },
       { key: "close", label: label.close, color: colorOf(price.close >= price.open), value: formatValue(price.close) },
     ];
     if (price.volume !== null) {
@@ -271,8 +234,7 @@ export function CandlestickChart(props: CandlestickChartProps) {
   const intro = createIntro(ready, REVEAL_MS + GROW_MS);
   const entering = () => props.animate !== false && intro();
   const stagger = () => (props.data.length > 0 ? (REVEAL_MS * STAGGER_SHARE) / props.data.length : 0);
-  const isDimmed = (candle: Candle) =>
-    directions.isDimmed(candle.up ? UP : DOWN) || (isActive() && active()?.index !== candle.index);
+  const isDimmed = (candle: Candle) => isActive() && active()?.index !== candle.index;
   const nearActive = (position: number, label: string) =>
     isActive() &&
     Math.abs(position - hoverX()) <
@@ -292,7 +254,7 @@ export function CandlestickChart(props: CandlestickChartProps) {
 
   const tooltip = createMemo(
     (): TooltipState => ({
-      visible: ownHover() && isActive(),
+      visible: isActive(),
       x: hoverX(),
       y: hoverY(),
       width: layout().width,
@@ -304,7 +266,6 @@ export function CandlestickChart(props: CandlestickChartProps) {
 
   return (
     <figure class="openbot-chart openbot-chart-candlestick" aria-busy={ariaFlag(props.loading === true)}>
-      <ChartHeader legend={props.legend === true} series={directions} />
       <div
         ref={measure}
         class="openbot-chart-plot"
@@ -314,7 +275,7 @@ export function CandlestickChart(props: CandlestickChartProps) {
         tabindex="0"
         onPointerMove={(event) => {
           const bounds = event.currentTarget.getBoundingClientRect();
-          const indexes = shownCandles().map((candle) => candle.index);
+          const indexes = candles().map((candle) => candle.index);
           const nearest = nearestIndex(
             indexes.map((index) => layout().xs[index] ?? 0),
             event.clientX - bounds.left,
@@ -360,7 +321,7 @@ export function CandlestickChart(props: CandlestickChartProps) {
                 />
               </g>
               <g class="openbot-chart-candles">
-                <For each={shownCandles()} keyed={false}>
+                <For each={candles()} keyed={false}>
                   {(candle, index) => (
                     <g
                       class={["openbot-chart-candle", { "is-dimmed": isDimmed(candle()) }]}

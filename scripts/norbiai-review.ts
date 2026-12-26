@@ -14,8 +14,8 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
-type JsonObject = { [key: string]: JsonValue };
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+export type JsonObject = { [key: string]: JsonValue };
 type FindingSeverity = "blocker" | "advisory";
 type FindingCategory = "bug" | "security" | "data" | "contract" | "pattern" | "delete";
 
@@ -140,11 +140,11 @@ function writeLine(text: string): void {
   process.stdout.write(`${text}\n`);
 }
 
-function isJsonObject(value: JsonValue | undefined): value is JsonObject {
+export function isJsonObject(value: JsonValue | undefined): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function toJsonValue(value: unknown): JsonValue | undefined {
+export function toJsonValue(value: unknown): JsonValue | undefined {
   if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return value;
   }
@@ -466,6 +466,7 @@ function loadHistory(config: Config) {
   };
   const comments: ParsedComment[] = [];
 
+  const commentsReadAt = new Date().toISOString();
   const pages = ghJson([
     "api",
     "--paginate",
@@ -503,16 +504,17 @@ function loadHistory(config: Config) {
     }
   }
 
-  let previous: { commit: string; createdAt: string; findings: Finding[]; withdrawn: Resolution[] } | null = null;
+  let previous: { commit: string; findings: Finding[]; withdrawn: Resolution[] } | null = null;
+  let since = "";
   if (latestReview) {
     const payload = extractFencedJson(latestReview.body);
     const parsed = parseReviewOutput(payload, false);
     const commit = isJsonObject(payload) ? readString(payload, "commit") : "";
     if (!parsed || !HEX_SHA_40.test(commit)) throw new Error("Cannot read the previous NorbiAI report.");
-    previous = { commit, createdAt: latestReview.createdAt, findings: parsed.findings, withdrawn: parsed.withdrawn };
+    previous = { commit, findings: parsed.findings, withdrawn: parsed.withdrawn };
+    since = (isJsonObject(payload) && readString(payload, "commentsReadAt")) || latestReview.createdAt;
   }
 
-  const since = previous?.createdAt ?? "";
   const candidates = comments.filter(
     (comment) =>
       comment.userType !== "Bot" &&
@@ -550,7 +552,7 @@ function loadHistory(config: Config) {
   }
 
   const canCompare = !previous?.findings.length || ensureReviewCommit(previous.commit);
-  return { previous, canCompare, maintainerComments, oldReviewIds, oldFailureIds };
+  return { previous, canCompare, commentsReadAt, maintainerComments, oldReviewIds, oldFailureIds };
 }
 
 function tryGit(args: string[]): string {
@@ -925,7 +927,7 @@ async function runClaudeReviewer(
     let repeatReads = 0;
     let resultPayload: JsonObject | null = null;
 
-    for (const line of (proc.stdout ?? "").split("\n")) {
+    for (const line of proc.stdout.split("\n")) {
       if (!line.trim()) continue;
       const event = parseJson(line);
       if (!isJsonObject(event)) continue;
@@ -1269,6 +1271,7 @@ async function main(): Promise<number> {
       findings,
       withdrawn,
       ...(fixed.length ? { fixed } : {}),
+      commentsReadAt: history.commentsReadAt,
       meta,
     };
 

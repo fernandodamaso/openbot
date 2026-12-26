@@ -2,6 +2,11 @@
   width: min(480px, 100%);
 }
 
-.usage-reading-card .usage-reading-unread {
+.usage-reading-card :is(.usage-reading-unread, .usage-reading-same-account) {
   grid-column: 2 / -1;
+}
+
+.usage-reading-card .usage-reading-same-account {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

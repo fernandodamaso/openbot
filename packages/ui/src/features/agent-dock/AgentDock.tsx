@@ -1690,7 +1690,10 @@ export function AgentDock(props: AgentDockProps) {
                     onOpenTakeover={(takeover) => {
                       closeChat(false);
                       const openTakeover = props.answers?.openTakeover;
-                      if (openTakeover) openTakeover(takeover);
+                      if (openTakeover)
+                        void Promise.resolve(openTakeover(takeover)).catch((error) =>
+                          showError(id, errorMessage(error, t("prompt.browser.openFailed"))),
+                        );
                       else props.onOpenInMain(refOfKey(id));
                     }}
                     onAskScreen={askScreenFor(id)}
@@ -1699,6 +1702,7 @@ export function AgentDock(props: AgentDockProps) {
                       props.onOpenThread ? (threadId) => props.onOpenThread?.(refOfKey(id), threadId) : undefined
                     }
                     onNewThread={props.onNewThread ? () => props.onNewThread?.(refOfKey(id)) : undefined}
+                    onRetryLoad={props.onOpenChange ? () => props.onOpenChange?.(refOfKey(id)) : undefined}
                     voice={chatVoice(id)}
                     agents={props.agents}
                     onSelectAgent={(agentId) => {

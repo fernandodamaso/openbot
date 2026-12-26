@@ -174,15 +174,11 @@ async function openAgent(page: Page): Promise<void> {
 }
 
 async function openVoicePill(page: Page, streams = 1): Promise<void> {
-  const pill = page.locator(".voice-pill-dock");
-  if (await pill.count()) {
-    await pill.getByRole("button", { name: "End voice conversation", exact: true }).click();
-    await pill.waitFor({ state: "detached" });
-  }
+  await closeVoicePill(page);
   await page.evaluate((count) => window.voiceConversationE2E?.arm(count), streams);
   await page.getByRole("button", { name: "Add to prompt", exact: true }).click();
   await page.getByRole("menuitem", { name: "Voice", exact: true }).click();
-  await pill.waitFor();
+  await page.locator(".voice-pill-dock").waitFor();
 }
 
 async function closeVoicePill(page: Page): Promise<void> {
@@ -252,11 +248,7 @@ async function hostFiles(): Promise<StoredFileRow[]> {
 
 function draftEntries(record: DevInstanceRecord): string[] {
   const directory = join(homedir(), "Library", "Application Support", record.profile, "attachment-drafts");
-  try {
-    return readdirSync(directory);
-  } catch {
-    return [];
-  }
+  return readdirSync(directory);
 }
 
 let hostStopped = false;

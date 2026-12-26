@@ -15,6 +15,7 @@ const logger = createOpenBotLogger("whatsapp-live-smoke");
 const OUT = resolve(import.meta.dirname, "../.openbot-build/whatsapp-live-smoke");
 const linkIndex = process.argv.indexOf("--link");
 const peer = linkIndex > 0 ? (process.argv[linkIndex + 1] ?? "").replace(/[^0-9]/gu, "") : null;
+if (peer === "") throw new Error("Usage: whatsapp-live-smoke [--link <phone number>]. --link needs a phone number.");
 const root = await mkdtemp(join(tmpdir(), "openbot-whatsapp-live-"));
 interface LiveReport {
   stages: {
@@ -36,15 +37,20 @@ const runtime = new WhatsAppRuntime({
 
 function waitFor<T>(subscribe: (done: (value: T) => void) => () => void, label: string, timeoutMs: number) {
   return new Promise<T>((resolvePromise, reject) => {
+    let settled = false;
+    let stop = () => {};
     const timer = setTimeout(() => {
       stop();
       reject(new Error(`Timed out: ${label}.`));
     }, timeoutMs);
-    const stop = subscribe((value) => {
+    const unsubscribe = subscribe((value) => {
+      settled = true;
       clearTimeout(timer);
       stop();
       resolvePromise(value);
     });
+    if (settled) unsubscribe();
+    else stop = unsubscribe;
   });
 }
 
@@ -52,8 +58,8 @@ function textOf(message: WAMessage): string {
   return message.message?.conversation ?? message.message?.extendedTextMessage?.text ?? "";
 }
 
+const storeId = "live";
 try {
-  const storeId = "live";
   const key = newStoreKey();
   const handle = runtime.open(storeId, key, true);
   handle.session.start();
@@ -115,11 +121,9 @@ try {
   }
   report.passed = true;
 } finally {
-  for (const storeId of ["live"]) {
-    const open = runtime.get(storeId);
-    if (open) await Effect.runPromise(open.session.stop());
-    runtime.delete(storeId);
-  }
+  const open = runtime.get(storeId);
+  if (open) await Effect.runPromise(open.session.stop());
+  runtime.delete(storeId);
   await rm(root, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

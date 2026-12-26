@@ -6,7 +6,7 @@ import {
   parseChannelThreadCommand,
   type TeamRole,
 } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import {
   CHANNEL_THREADS_CAPABILITY,
   CHANNEL_THREADS_PAGE_SIZE,
@@ -55,12 +55,8 @@ export function channelThreadPage(visible: readonly ChannelSideThread[], body: u
   return { threads, ...(last && rest.length > threads.length ? { next: last.id } : {}) };
 }
 
-function threadCommand(body: unknown) {
-  if (
-    isDynamicRecord(body) &&
-    (body.type === "create" || body.type === "rename") &&
-    !(isString(body.title) && channelThreadTitle(body.title))
-  )
+function threadCommand(body: DynamicRecord) {
+  if ((body.type === "create" || body.type === "rename") && !(isString(body.title) && channelThreadTitle(body.title)))
     throw new HttpError(400, sourceText("error.backend.threadTitleRequired"));
   try {
     return parseChannelThreadCommand(body);

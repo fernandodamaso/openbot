@@ -1,24 +1,10 @@
 import type { CrmEvery, CrmMethod, CrmPayment, CrmProposal, CrmSource, CrmTag } from "@openbot/contracts/ipc";
-import type { MockCrmCustomer, MockCrmSeed } from "../src/preview/mock-crm";
+import { isoDate } from "@openbot/ui/features/crm/crm-model";
+import { addMonths, MONTHS, type MockCrmCustomer, type MockCrmSeed } from "../src/preview/mock-crm";
 
 const DAY = 86_400_000;
-const MONTHS: Record<Exclude<CrmEvery, "once">, number> = { month: 1, quarter: 3, year: 12 };
 const TAG_LABELS = ["Enterprise", "Healthcare", "Hospitality", "Logistics", "Referral", "VIP"] as const;
 type TagLabel = (typeof TAG_LABELS)[number];
-
-function localDate(time: number): string {
-  const date = new Date(time);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-function addMonths(date: string, months: number): string {
-  const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
-  const first = new Date(Date.UTC(year, month - 1 + months, 1));
-  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-  first.setUTCDate(Math.min(day, last));
-  return first.toISOString().slice(0, 10);
-}
 
 interface Recurring {
   plan: string;
@@ -48,27 +34,18 @@ interface Seed {
   project?: Project;
 }
 
-const month = (plan: string, amount: number, nextIn: number, history: (number | null)[]): Recurring => ({
-  plan,
-  amount,
-  every: "month",
-  nextIn,
-  history,
-});
-const quarter = (plan: string, amount: number, nextIn: number, history: (number | null)[]): Recurring => ({
-  plan,
-  amount,
-  every: "quarter",
-  nextIn,
-  history,
-});
-const year = (plan: string, amount: number, nextIn: number, history: (number | null)[]): Recurring => ({
-  plan,
-  amount,
-  every: "year",
-  nextIn,
-  history,
-});
+const planEvery =
+  (every: Recurring["every"]) =>
+  (plan: string, amount: number, nextIn: number, history: (number | null)[]): Recurring => ({
+    plan,
+    amount,
+    every,
+    nextIn,
+    history,
+  });
+const month = planEvery("month");
+const quarter = planEvery("quarter");
+const year = planEvery("year");
 
 const SEEDS: readonly Seed[] = [
   {
@@ -553,7 +530,7 @@ function stripeId(key: string): string {
 }
 
 export function crmDemoSeed(now = Date.now(), options: { stripe?: boolean } = {}): MockCrmSeed {
-  const today = localDate(now);
+  const today = isoDate(new Date(now));
   const source = (method: CrmMethod) => (options.stripe && method === "stripe" ? "stripe" : null);
   const at = (days: number) => new Date(now + days * DAY).toISOString();
   const tags: CrmTag[] = TAG_LABELS.map((label) => ({ id: `tag-${label.toLowerCase()}`, label }));
@@ -589,7 +566,7 @@ export function crmDemoSeed(now = Date.now(), options: { stripe?: boolean } = {}
     for (const [index, recurring] of (seed.recurring ?? []).entries()) {
       const planId = `plan-${seed.key}-${index + 1}`;
       const step = MONTHS[recurring.every];
-      const next = localDate(now + recurring.nextIn * DAY);
+      const next = isoDate(new Date(now + recurring.nextIn * DAY));
       const first = addMonths(next, -step * recurring.history.length);
       plans.push({
         id: planId,
@@ -622,12 +599,12 @@ export function crmDemoSeed(now = Date.now(), options: { stripe?: boolean } = {}
         name: seed.project.plan,
         amountMinor: seed.project.amount * 100,
         every: "once",
-        startsOn: localDate(now + first * DAY),
+        startsOn: isoDate(new Date(now + first * DAY)),
         endsOn: null,
         source: null,
       });
       for (const part of seed.project.parts)
-        add(planId, part.label, part.amount, localDate(now + part.dueIn * DAY), part.paidLate, null);
+        add(planId, part.label, part.amount, isoDate(new Date(now + part.dueIn * DAY)), part.paidLate, null);
     }
     const contactFirst = seed.contact.split(" ")[0]?.toLowerCase() ?? "hello";
     const firstDue = payments.filter((payment) => payment.customerId === id).map((payment) => payment.dueOn)[0];
@@ -694,8 +671,8 @@ export function crmDemoSeed(now = Date.now(), options: { stripe?: boolean } = {}
         kind: "payment-split",
         paymentId: open("tidewater").id,
         parts: [
-          { amountMinor: 450_000, dueOn: localDate(now + 3 * DAY) },
-          { amountMinor: 450_000, dueOn: localDate(now + 33 * DAY) },
+          { amountMinor: 450_000, dueOn: isoDate(new Date(now + 3 * DAY)) },
+          { amountMinor: 450_000, dueOn: isoDate(new Date(now + 33 * DAY)) },
         ],
       },
       createdAt: at(-2 / 24),
@@ -707,7 +684,11 @@ export function crmDemoSeed(now = Date.now(), options: { stripe?: boolean } = {}
       threadId: null,
       reason:
         "Ola says in Slack #billing that their PayPal account is blocked. They send a bank transfer within a week.",
-      change: { kind: "payment-update", paymentId: late("pine").id, patch: { dueOn: localDate(now + 5 * DAY) } },
+      change: {
+        kind: "payment-update",
+        paymentId: late("pine").id,
+        patch: { dueOn: isoDate(new Date(now + 5 * DAY)) },
+      },
       createdAt: at(-5 / 24),
     },
     {

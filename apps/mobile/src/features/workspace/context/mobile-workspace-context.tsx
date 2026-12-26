@@ -5,12 +5,12 @@ import {
   CHANNEL_CHATS_CAPABILITY,
   canAdministerServer,
   DEFAULT_PROVIDER_ACCOUNT_ID,
-  type HostRemoteChatContent,
   isAgentModel,
   isAgentProvider,
   isQueuedMessageReceipt,
   isReasoningEffort,
   MCP_SERVERS_CAPABILITY,
+  type RemoteChatContentPreference,
   type RespondToApprovalInput,
   type SidebarLayoutSnapshot,
   type SidebarPin,
@@ -384,7 +384,6 @@ import {
   SIDEBAR_LAYOUT_CAPABILITY,
   supportsBrowserView,
 } from "@/features/workspace/model/server-capabilities";
-import { serverAccent } from "@/features/workspace/model/server-order";
 import {
   applyServerRecovery,
   hostWithHidden,
@@ -413,7 +412,7 @@ import {
 import { runTeamRequest } from "@/features/workspace/model/team-request";
 import { hostAwaitsQuestion, reduceThreadWaits } from "@/features/workspace/model/thread-waits";
 import { trustedHostKeys } from "@/features/workspace/model/trusted-host-keys";
-import { appendTurnStepLine, latestThoughtId } from "@/features/workspace/model/turn-step-lines";
+import { appendTurnStepLine, latestThoughtId, withRunningTurnSteps } from "@/features/workspace/model/turn-step-lines";
 import {
   type CachedPages,
   type CachedWorkspace,
@@ -469,10 +468,8 @@ export {
 export type {
   MobileAgent,
   MobileServer,
-  MobileServerDirectoryState,
   MobileWorkspaceActions,
   MobileWorkspaceContextValue,
-  MobileWorkspaceState,
 } from "@/features/workspace/model/workspace-types";
 
 const NO_IDS: string[] = [];
@@ -528,8 +525,6 @@ const EMPTY_SERVER: MobileServer = {
   state: "connecting",
   initialConnectionPending: true,
   connectionMessage: null,
-  address: null,
-  accent: serverAccent("unavailable"),
   publicKey: "",
   membershipId: "",
   role: "member",
@@ -1026,7 +1021,6 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             setServerDirectoryState("ready");
             setDirectoryLoads((count) => count + 1);
           }),
-        Date.now,
         accountCheckIntervalMs,
       ),
     [directory, installHosts, accountCheckIntervalMs],
@@ -1531,7 +1525,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       restored.push({ id, readPages: cached.readPages });
       replaceServerAgents(id, cached.agents);
       perfMarks.cacheStage("agents");
-      if (cached.channels && cached.capabilities) channelStore.restore(id, cached.capabilities, cached.channels, []);
+      if (cached.channels && cached.capabilities) channelStore.restore(id, cached.capabilities, cached.channels);
       const connection = connections.current.get(id);
       if (connection) connection.quietStart();
       else quietStarts.current.add(id);
@@ -1559,7 +1553,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         }
         if (restore?.persistLater) persistServer(id);
       }
-      if (restored.length > 0) perfMarks.cacheStage("pages");
+      perfMarks.cacheStage("pages");
     },
     [conversationStore, channelStore, persistServer, serverSync],
   );
@@ -2203,7 +2197,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const index = current.findIndex((server) => server.id === hostId);
         const server = current[index];
         if (!server) return current;
-        const next = applyServerRecovery(server, status, failure?.message ?? null, failure, resuming);
+        const next = applyServerRecovery(server, status, failure, resuming);
         return sameServerRecovery(server, next) ? current : current.map((item, at) => (at === index ? next : item));
       });
       connectionWaits.setResuming(hostId, resuming && status.phase !== "online");
@@ -2385,7 +2379,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       }
       const chatContent = remoteChatContentEvent(event);
       if (chatContent) {
-        queryClient.setQueryData<HostRemoteChatContent>(queryKeys.remoteChatContent(queryScope, serverId), {
+        queryClient.setQueryData<RemoteChatContentPreference>(queryKeys.remoteChatContent(queryScope, serverId), {
           enabled: chatContent.enabled,
         });
         return;
@@ -2468,10 +2462,17 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const next = reduceThreadWaits(previous, event, taskThreadCheck(queryClient, queryScope, serverId));
         return next === previous ? current : { ...current, [serverId]: next };
       });
+      if (event.type === "running-turn-steps") {
+        liveState.update("turnLinesByServer", (current) => {
+          const previous = current[serverId] ?? {};
+          const next = withRunningTurnSteps(previous, event);
+          return next === previous ? current : { ...current, [serverId]: next };
+        });
+        return;
+      }
       if (event.type === "turn-progress" || event.type === "agent-task-step") {
         const step = event.type === "agent-task-step" ? event.step : undefined;
-        const callId = event.type === "turn-progress" ? event.callId : undefined;
-        const { agentId, threadId, turnId, detail, error } = event;
+        const { agentId, threadId, turnId, detail, error, callId } = event;
         const messages =
           taskThreadMessages(queryClient, queryScope, serverId, agentId, threadId) ??
           conversationStore.get(agentId)?.messages ??
@@ -2975,11 +2976,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const server = serversRef.current.find((candidate) => candidate.id === serverId);
         if (server?.role !== "owner") throw new Error(currentText().t("mobile.workspace.error.removeOwnedServerOnly"));
         await runTeamEffect(directory.removeOwnedHost(server.id));
-        setLocalServerLinks((current) =>
-          current.computers.has(serverId)
-            ? { computers: new Set([...current.computers].filter((id) => id !== serverId)), parents: current.parents }
-            : current,
-        );
+        setLocalServerLinks((current) => ({
+          computers: new Set([...current.computers].filter((id) => id !== serverId)),
+          parents: new Map([...current.parents].filter(([, computerId]) => computerId !== serverId)),
+        }));
         forgetServer(serverId);
       },
       setServerHidden: async (serverId, hidden) => {

@@ -2,9 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { omit } from "solid-js";
 import { cx } from "./utils";
 
-export interface MessageGroupProps extends JSX.HTMLAttributes<HTMLDivElement> {}
-
-export function MessageGroup(props: MessageGroupProps): JSX.Element {
+export function MessageGroup(props: JSX.HTMLAttributes<HTMLDivElement>): JSX.Element {
   const others = omit(props, "class");
   return <div data-slot="message-group" class={cx("ui-message-group", props.class)} {...others} />;
 }
@@ -20,30 +18,22 @@ export function Message(props: MessageProps): JSX.Element {
   );
 }
 
-export interface MessageAvatarProps extends JSX.HTMLAttributes<HTMLDivElement> {}
-
-export function MessageAvatar(props: MessageAvatarProps): JSX.Element {
+export function MessageAvatar(props: JSX.HTMLAttributes<HTMLDivElement>): JSX.Element {
   const others = omit(props, "class");
   return <div data-slot="message-avatar" class={cx("ui-message-avatar", props.class)} {...others} />;
 }
 
-export interface MessageContentProps extends JSX.HTMLAttributes<HTMLDivElement> {}
-
-export function MessageContent(props: MessageContentProps): JSX.Element {
+export function MessageContent(props: JSX.HTMLAttributes<HTMLDivElement>): JSX.Element {
   const others = omit(props, "class");
   return <div data-slot="message-content" class={cx("ui-message-content", props.class)} {...others} />;
 }
 
-export interface MessageHeaderProps extends JSX.HTMLAttributes<HTMLDivElement> {}
-
-export function MessageHeader(props: MessageHeaderProps): JSX.Element {
+export function MessageHeader(props: JSX.HTMLAttributes<HTMLDivElement>): JSX.Element {
   const others = omit(props, "class");
   return <div data-slot="message-header" class={cx("ui-message-header", props.class)} {...others} />;
 }
 
-export interface MessageFooterProps extends JSX.HTMLAttributes<HTMLDivElement> {}
-
-export function MessageFooter(props: MessageFooterProps): JSX.Element {
+export function MessageFooter(props: JSX.HTMLAttributes<HTMLDivElement>): JSX.Element {
   const others = omit(props, "class");
   return <div data-slot="message-footer" class={cx("ui-message-footer", props.class)} {...others} />;
 }

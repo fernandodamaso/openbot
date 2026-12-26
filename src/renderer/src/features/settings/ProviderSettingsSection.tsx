@@ -475,7 +475,6 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
 }
 
 function createProviderKeyState(props: {
-  readonly open: boolean;
   readonly providerKeys?: ProviderKeyApi | undefined;
   readonly codexState?: string | undefined;
   readonly museState?: string | undefined;
@@ -509,7 +508,7 @@ function createProviderKeyState(props: {
     setMuseKeyStatus(muse);
   }
   createEffect(
-    () => (props.open ? props.providerKeys : undefined),
+    () => props.providerKeys,
     (keys) => {
       setOpenCodeKeyStatus(undefined);
       setClaudeKeyStatus(undefined);
@@ -739,15 +738,14 @@ export function HostProviderSettingsPanel(
     () => props.agentStatus,
   );
   const keys = createProviderKeyState({
-    open: true,
     get providerKeys() {
       return props.providerKeys;
     },
     get codexState() {
-      return props.agentStatus?.providers?.find((provider) => provider.id === "codex")?.state;
+      return props.agentStatus.providers?.find((provider) => provider.id === "codex")?.state;
     },
     get museState() {
-      const muse = props.agentStatus?.providers?.find((provider) => provider.id === "muse");
+      const muse = props.agentStatus.providers?.find((provider) => provider.id === "muse");
       return muse ? `${muse.state}:${muse.connectionState ?? ""}` : undefined;
     },
   });

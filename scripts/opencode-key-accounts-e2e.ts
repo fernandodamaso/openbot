@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { ProviderAccountStatus } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Cause, Effect, Exit } from "effect";
+import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { pickPoolAccount } from "../src/backend/agent/provider-account-pool";
 import { ProviderAccountStore } from "../src/backend/agent/provider-account-store";
@@ -15,7 +14,8 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { ProviderCredentialStore } from "../src/main/provider-credential-store";
-import { installFakeAgent, readJsonl } from "./provider-fakes/host";
+import { idleProviderHooks, installFakeAgent, readJsonl, xorCipher } from "./provider-fakes/host";
+import { accountInState, accountRows, failureOf } from "./provider-fakes/key-accounts";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-key-accounts-e2e");
 const USAGE_URL = "https://opencode.ai/zen/go/v1/usage";
@@ -65,11 +65,6 @@ globalThis.fetch = Object.assign(
   { preconnect: realFetch.preconnect },
 );
 
-const cipher = {
-  encrypt: (value: string) => Buffer.from([...Buffer.from(value, "utf8")].map((byte) => byte ^ 0x5a)),
-  decrypt: (value: Buffer) => Buffer.from([...value].map((byte) => byte ^ 0x5a)).toString("utf8"),
-};
-
 const database = new OpenBotDatabase(join(root, "profile"));
 const agents = new AgentStore(join(root, "profile"), join(root, "home"), database);
 const errors: string[] = [];
@@ -82,21 +77,7 @@ function createRuntime(accounts: ProviderAccountStore, credentials: ProviderCred
       () => undefined,
       () => agents.list(),
     ),
-    hooks: {
-      bindClient: () => undefined,
-      onProvidersReady: () => Effect.void,
-      onProviderLost: () => undefined,
-      onClientStopped: () => Effect.void,
-      isStopping: () => false,
-      isProviderBusy: () => false,
-      isAgentBusy: () => false,
-      isProviderAssigned: () => true,
-      onAgentClientLost: () => Effect.void,
-      sharedRoot: () => join(root, "shared"),
-      onProviderResumed: () => undefined,
-      onProviderActivated: () => Effect.void,
-      captureConfigRevision: () => 0,
-    },
+    hooks: idleProviderHooks(root),
     emit: () => undefined,
     emitError: (_code, error) => errors.push(error instanceof Error ? error.message : String(error)),
     requestTimeoutMs: 5_000,
@@ -115,29 +96,8 @@ function createRuntime(accounts: ProviderAccountStore, credentials: ProviderCred
   });
 }
 
-const rows = (runtime: ProviderRuntime): ProviderAccountStatus[] | undefined =>
-  runtime.status().providers?.find((row) => row.id === "opencode")?.accounts;
-
 async function stop(runtime: ProviderRuntime): Promise<void> {
   for (const client of await runCauseEffect(runtime.dispose())) await runCauseEffect(client.stop());
-}
-
-async function failureOf(effect: Effect.Effect<unknown, { readonly cause: unknown }>): Promise<string | null> {
-  const exit = await Effect.runPromiseExit(effect);
-  if (Exit.isSuccess(exit)) return null;
-  const error = Cause.squash(exit.cause);
-  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
-  return cause instanceof Error ? cause.message : String(cause);
-}
-
-async function rowState(runtime: ProviderRuntime, accountId: string, state: string): Promise<ProviderAccountStatus> {
-  const deadline = Date.now() + 15_000;
-  for (;;) {
-    const row = rows(runtime)?.find((candidate) => candidate.id === accountId);
-    if (row?.state === state) return row;
-    assert.ok(Date.now() < deadline, `the account did not get the state ${state}: ${JSON.stringify(row)}`);
-    await new Promise((later) => setImmediate(later));
-  }
 }
 
 const starts = () => readJsonl<Start>(log);
@@ -182,14 +142,14 @@ try {
   await installFakeAgent(executable, "opencode-key-accounts", { FAKE_LOG: log });
   const store = new ProviderAccountStore(join(root, "profile", "accounts.json"), join(root, "profile", "accounts"));
   await runCauseEffect(store.load());
-  const credentials = new ProviderCredentialStore(credentialPath, cipher);
+  const credentials = new ProviderCredentialStore(credentialPath, xorCipher);
   assert.equal(await Effect.runPromise(credentials.load()), null);
   runtime = createRuntime(store, credentials);
   await runCauseEffect(runtime.ensureProvider("opencode"));
   assert.ok((await starts()).length > 0, "the fake OpenCode CLI did not run: stop before a real CLI gets a key");
   assert.equal(runtime.status().providers?.find((row) => row.id === "opencode")?.state, "available");
   assert.deepEqual(
-    rows(runtime)?.map((row) => row.id),
+    accountRows(runtime, "opencode")?.map((row) => row.id),
     ["default"],
     "the own sign-in is the first account",
   );
@@ -216,7 +176,7 @@ try {
   await runCauseEffect(runtime.connectProviderAccountKey("opencode", null, GOOD_KEY));
   const [account] = store.list("opencode");
   assert.ok(account, "the account is saved");
-  const added = await rowState(runtime, account.id, "connected");
+  const added = await accountInState(runtime, "opencode", account.id, "connected");
   const accountStarts = (await acpStarts(seen)).filter((entry) => entry.configKey === GOOD_KEY);
   const ownStarts = (await acpStarts()).filter((entry) => entry.configKey !== GOOD_KEY);
   report.accepted = { state: added.state, accountStarts, ownStarts };
@@ -258,7 +218,7 @@ try {
   await runCauseEffect(runtime.connectProviderAccountKey("opencode", null, SECOND_KEY));
   const second = store.list("opencode").find((candidate) => candidate.id !== account.id);
   assert.ok(second, "the second account is saved");
-  await rowState(runtime, second.id, "connected");
+  await accountInState(runtime, "opencode", second.id, "connected");
   report.secondAccount = { members: members(runtime) };
   assert.deepEqual(
     report.secondAccount.members.filter((member) => member.accountId !== "default"),
@@ -302,12 +262,12 @@ try {
     join(root, "profile", "accounts"),
   );
   await runCauseEffect(restartedStore.load());
-  const restartedCredentials = new ProviderCredentialStore(credentialPath, cipher);
+  const restartedCredentials = new ProviderCredentialStore(credentialPath, xorCipher);
   assert.equal(await Effect.runPromise(restartedCredentials.load()), null);
   runtime = createRuntime(restartedStore, restartedCredentials);
   await runCauseEffect(runtime.ensureProvider("opencode"));
-  const restarted = await rowState(runtime, account.id, "connected");
-  await rowState(runtime, second.id, "connected");
+  const restarted = await accountInState(runtime, "opencode", account.id, "connected");
+  await accountInState(runtime, "opencode", second.id, "connected");
   report.restart = { state: restarted.state, members: members(runtime).map((member) => member.accountId) };
   assert.deepEqual(report.restart.members, ["default", account.id, second.id], "the pool stays after a restart");
 
@@ -315,8 +275,8 @@ try {
   await stop(runtime);
   runtime = createRuntime(restartedStore, restartedCredentials);
   await runCauseEffect(runtime.ensureProvider("opencode"));
-  const signedOut = await rowState(runtime, account.id, "signed-out");
-  await rowState(runtime, second.id, "connected");
+  const signedOut = await accountInState(runtime, "opencode", account.id, "signed-out");
+  await accountInState(runtime, "opencode", second.id, "connected");
   report.revoked = { state: signedOut.state, members: members(runtime).map((member) => member.accountId) };
   assert.deepEqual(report.revoked.members, ["default", second.id], "a refused key leaves the pool");
 
@@ -324,7 +284,7 @@ try {
   report.removed = {
     accounts: restartedStore.list("opencode").length,
     key: restartedCredentials.accountKey("opencode", account.id),
-    rows: rows(runtime)?.map((row) => row.id),
+    rows: accountRows(runtime, "opencode")?.map((row) => row.id),
   };
   assert.deepEqual(report.removed, { accounts: 1, key: null, rows: ["default", second.id] });
 

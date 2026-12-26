@@ -334,6 +334,7 @@ export function instanceTransferIpcHandlers({
             remoteServers.request(serverId, INSTANCE_TRANSFER_ROUTES.summary, decodeRemoteInstanceTransferSummary, {
               method: "POST",
               body: {},
+              timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
             }),
           );
         },

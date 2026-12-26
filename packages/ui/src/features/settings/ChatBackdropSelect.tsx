@@ -8,7 +8,6 @@ import {
   type ChatBackdropChoice,
   customBackdropChoice,
   customBackdropId,
-  isChatBackdropChoice,
   isChatBackdropScene,
 } from "../conversation/chat-backdrop";
 
@@ -81,9 +80,7 @@ export function ChatBackdropSelect(props: ChatBackdropSelectProps): JSX.Element 
         class="settings-modal-select"
         options={options()}
         value={value()}
-        onChange={(option) =>
-          option && props.onChange(option !== "none" && isChatBackdropChoice(option) ? option : null)
-        }
+        onChange={(option) => option && props.onChange(option === "none" ? null : option)}
         placement="bottom-end"
         itemComponent={(itemProps) => <SelectItem item={itemProps.item}>{label(itemProps.item.rawValue)}</SelectItem>}
       >

@@ -24,9 +24,14 @@ export function createProviderModelVisibility(
   const calls = (): HostModelVisibilityCalls => source()?.calls ?? window.openbot.hostAdmin;
 
   function open(provider: AgentProviderId): ProviderModelVisibilityControl {
-    const [state, setState] = createStore<{ list: ProviderModelVisibility | null; error: string | null }>({
+    const [state, setState] = createStore<{
+      list: ProviderModelVisibility | null;
+      loadError: string | null;
+      saveError: string | null;
+    }>({
       list: null,
-      error: null,
+      loadError: null,
+      saveError: null,
     });
     let generation = 0;
     let reads = 0;
@@ -42,12 +47,13 @@ export function createProviderModelVisibility(
             if (request === generation && read === reads && !saving)
               setState((draft) => {
                 draft.list = next;
+                draft.loadError = null;
               });
           },
           (error: unknown) => {
-            if (request === generation)
+            if (request === generation && read === reads)
               setState((draft) => {
-                draft.error = errorMessage(error, t("provider.settings.modelsLoadFailed"));
+                draft.loadError = errorMessage(error, t("provider.settings.modelsLoadFailed"));
               });
           },
         );
@@ -58,7 +64,7 @@ export function createProviderModelVisibility(
       (serverId) => {
         const request = ++generation;
         queued = null;
-        setState(() => ({ list: null, error: null }));
+        setState(() => ({ list: null, loadError: null, saveError: null }));
         if (serverId !== undefined) load(serverId, request);
       },
     );
@@ -89,7 +95,7 @@ export function createProviderModelVisibility(
             if (request !== generation) return;
             queued = null;
             setState((draft) => {
-              draft.error = errorMessage(error, t("error.provider.useChangeFailed"));
+              draft.saveError = errorMessage(error, t("error.provider.useChangeFailed"));
             });
             saving = false;
             load(serverId, request);
@@ -108,7 +114,7 @@ export function createProviderModelVisibility(
         return state.list;
       },
       get error() {
-        return state.error;
+        return state.saveError ?? state.loadError;
       },
       onChange: (shown) => {
         const serverId = source()?.serverId;
@@ -118,7 +124,8 @@ export function createProviderModelVisibility(
             draft.list.shown = [...shown];
             draft.list.changed = true;
           }
-          draft.error = null;
+          draft.loadError = null;
+          draft.saveError = null;
         });
         queued = { shown: [...shown] };
         reads++;
@@ -128,7 +135,8 @@ export function createProviderModelVisibility(
         const serverId = source()?.serverId;
         if (serverId === undefined || !state.list) return;
         setState((draft) => {
-          draft.error = null;
+          draft.loadError = null;
+          draft.saveError = null;
         });
         queued = { shown: null };
         reads++;

@@ -85,19 +85,12 @@ function runChild(runner: string, extension: string, mode: string, environment: 
   });
 }
 
-function environmentWithout(names: readonly string[], extra: Record<string, string>): NodeJS.ProcessEnv {
-  return {
-    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !names.includes(name))),
-    ...extra,
-  };
-}
-
 const root = await mkdtemp(join(tmpdir(), "openbot-pi-subagent-e2e-"));
 try {
   const stateDirectory = join(root, "state");
   const runner = join(root, "child-runner.mjs");
   await writeFile(runner, CHILD_RUNNER);
-  const asyncEnvironment = environmentWithout(["OPENBOT_PI_CUSTOM_ENDPOINTS"], {});
+  const { OPENBOT_PI_CUSTOM_ENDPOINTS: _, ...asyncEnvironment } = process.env;
 
   const crashLeftover = join(stateDirectory, "openbot-pi-endpoints-old123");
   const samePidLeftover = join(stateDirectory, `openbot-pi-endpoints-${process.pid}-old456`);

@@ -1,9 +1,5 @@
 import { isCreditMediaModelId } from "../credit-media";
-import {
-  decodeMediaApprovalCreditsSetting,
-  isMediaApprovalCredits,
-  type MediaApprovalCreditsSetting,
-} from "../ipc-media-approval-credits";
+import { isMediaApprovalCredits } from "../ipc-media-approval-credits";
 import { type AdminDecoder, adminRoute, boolean, empty, fields, nullable, type OptionalRouteCodec } from "./admin-wire";
 
 export const MEDIA_APPROVAL_CREDITS_CAPABILITY = "media-approval-credits-v1";
@@ -39,7 +35,3 @@ export const MEDIA_APPROVAL_CREDITS_CODECS: ReadonlyMap<string, OptionalRouteCod
   [MEDIA_APPROVAL_CREDITS_ROUTES.settings, adminRoute(empty, snapshot)],
   [MEDIA_APPROVAL_CREDITS_ROUTES.update, adminRoute(update, snapshot)],
 ]);
-
-export function decodeMediaApprovalCreditsResponse(value: unknown): MediaApprovalCreditsSetting {
-  return decodeMediaApprovalCreditsSetting(value);
-}

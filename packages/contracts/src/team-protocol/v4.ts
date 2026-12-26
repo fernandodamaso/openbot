@@ -4,18 +4,11 @@ import { teamRoutePathname } from "./route-pathname";
 import {
   decodeTeamProtocolV4BaseHttpRequest,
   decodeTeamProtocolV4BaseHttpResponse,
-  TEAM_PROTOCOL_V4Base_CAPABILITIES,
   type TeamProtocolV4BaseJsonObject,
   type TeamProtocolV4BaseJsonValue,
 } from "./v4-base";
 
 export const TEAM_PROTOCOL_V4 = 4 as const;
-export const TEAM_PROTOCOL_V4_CAPABILITIES = [
-  ...TEAM_PROTOCOL_V4Base_CAPABILITIES,
-  "agent-duplication",
-  "opencode",
-] as const;
-export type TeamProtocolV4Capability = (typeof TEAM_PROTOCOL_V4_CAPABILITIES)[number];
 
 export function decodeTeamProtocolV4HttpRequest(
   method: string,

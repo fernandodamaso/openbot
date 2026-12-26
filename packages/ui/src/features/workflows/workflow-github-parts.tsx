@@ -41,7 +41,7 @@ import {
   MessageSquare,
   MessageSquareReply,
   OctagonX,
-  Repeat2,
+  Repeat,
   RotateCcw,
   Stop,
   Tag,
@@ -565,7 +565,7 @@ export function useGitHubTriggerReady(id: () => string) {
 
 const SKIP_ICONS: Record<WorkflowGitHubSkipReason, () => JSX.Element> = {
   filter: () => <Filter aria-hidden="true" />,
-  self: () => <Repeat2 aria-hidden="true" />,
+  self: () => <Repeat aria-hidden="true" />,
   chain: () => <OctagonX aria-hidden="true" />,
   offline: () => <WifiOff aria-hidden="true" />,
   refused: () => <OctagonX aria-hidden="true" />,
@@ -650,7 +650,7 @@ function useGitHubHistory(github: () => WorkflowGitHubCanvas | undefined) {
     if (!item) return t("workflow.github.history.offline");
     return `${withRepository ? repositoryName(item.repository) : ""}#${item.number} ${item.title}`;
   };
-  return { runName, clock, waitsFor, outcomeChip, label };
+  return { clock, waitsFor, outcomeChip, label };
 }
 
 function EventsRow(props: { id: string; github: WorkflowGitHubCanvas; withRepository: boolean }) {

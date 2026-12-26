@@ -78,8 +78,15 @@ export function createPastedImages(options: {
   function take(): AttachmentSummary[] {
     const taken = ready();
     setReady([]);
+    return taken;
+  }
+
+  function restore(taken: readonly AttachmentSummary[]): void {
+    setReady((list) => [...taken, ...list]);
+  }
+
+  function release(taken: readonly AttachmentSummary[]): void {
     for (const attachment of taken) if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
-    return taken.map((attachment) => ({ ...attachment, previewUrl: null }));
   }
 
   function clear(): void {
@@ -89,5 +96,5 @@ export function createPastedImages(options: {
     setPending([]);
   }
 
-  return { ready, pending, busy: () => pending().length > 0, add, remove, take, clear };
+  return { ready, pending, busy: () => pending().length > 0, add, remove, take, restore, release, clear };
 }

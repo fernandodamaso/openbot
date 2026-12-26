@@ -9,7 +9,6 @@ export const TEAM_PROTOCOL_V9_CAPABILITIES = [
   ...TEAM_PROTOCOL_V8_CAPABILITIES,
   TEAM_LONG_CAPABILITY_LISTS_CAPABILITY,
 ] as const;
-export type TeamProtocolV9Capability = (typeof TEAM_PROTOCOL_V9_CAPABILITIES)[number];
 export type TeamProtocolSupportV9 = TeamProtocolSupportProviderAware;
 
 export function decodeTeamProtocolSupportV9(value: unknown): TeamProtocolSupportV9 {

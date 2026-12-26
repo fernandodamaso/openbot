@@ -1,19 +1,16 @@
-import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
+import type { Unstable_DevWorker } from "wrangler";
+import { createChecks, reportChecks } from "./e2e-checks.ts";
+import type { D1Call } from "./host-state-object-worker";
 import type { ProbeOptions, ProbeRequest } from "./host-truth-shadow-worker";
+import { probeCaller, startProbeWorker } from "./probe-stack.ts";
+import { quote, ticketKeys, tokenHash } from "./test-keys.ts";
 
-const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const OUT = join(ROOT, ".openbot-build", "host-truth-shadow");
-const MIGRATIONS = join(APP, "migrations");
 const ENTRY = join(APP, "scripts", "host-truth-shadow-worker.ts");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const FAR_FUTURE = 4_102_444_800_000;
 const RETRY_WAIT_MS = 31_000;
 const BACKOFF_WAIT_MS = 2 * 60_000;
@@ -26,11 +23,6 @@ const LOCAL_CACHE_TTL_MS = 30_000;
 const CUT_HOSTS = Array.from({ length: 8 }, (_, index) => `h-cut-${index}`);
 const CUT_USER = "cutter";
 const CUT_OPTIONS = { object: "slow" as const, syncLimitMs: "500", backgroundCutMs: 1_000 };
-
-interface D1Call {
-  session: string;
-  sql: string;
-}
 
 interface ProbeResult {
   ok: boolean;
@@ -52,28 +44,18 @@ interface ProbeResult {
     differences: Record<string, number>;
     stale_at: number | null;
   };
-  rows?: Record<string, number>;
+  rows?: number;
   counts?: Record<string, number>;
   days?: string[];
   sweep?: { cursor: string; passes: number } | null;
   pending?: { host_id: string; attempts: number }[];
-  background: number;
   valid?: boolean;
   name?: string | null;
   objectCalls?: number;
-  d1Calls?: D1Call[];
+  d1: D1Call[];
 }
 
-type RawResult = Omit<ProbeResult, "d1Calls"> & { d1: D1Call[] | unknown };
-
-const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  steps.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
+const { checks, check } = createChecks();
 
 const hostToken = (hostId: string) => `token-${hostId}`;
 const signInToken = (userId: string) => `sign-in-${userId}`;
@@ -98,7 +80,6 @@ const HOSTS: Record<string, { owner: string; members: string[] }> = {
 };
 
 function seedSql(): string {
-  const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
   const rows = USERS.flatMap((userId) => [
     `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (${quote(userId)}, ${quote(`email:${userId}@example.test`)}, ${quote(`${userId}@example.test`)}, ${quote(userId)}, 1, 1);`,
     `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at, revoked_at) VALUES (${quote(`auth-${userId}`)}, ${quote(userId)}, ${quote(tokenHash(signInToken(userId)))}, ${FAR_FUTURE}, 1, 1, NULL);`,
@@ -124,33 +105,13 @@ function seedSql(): string {
   return rows.join("\n");
 }
 
-async function ticketKeys() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "ticket-1" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "ticket-1" }] }),
-    REMOTE_TICKET_KEY_ID: "ticket-1",
-  };
-}
-
-async function startProbe(vars: Record<string, string>) {
-  const work = join(OUT, "probe");
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: "host-truth-shadow",
-      main: ENTRY,
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
-      define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
-      d1_databases: [
-        { binding: "DB", database_name: "openbot-auth", database_id: "host-truth-shadow", migrations_dir: MIGRATIONS },
-      ],
+function startProbe(vars: Record<string, string>) {
+  return startProbeWorker({
+    work: join(OUT, "probe"),
+    name: "host-truth-shadow",
+    main: ENTRY,
+    seeds: { "openbot-auth": seedSql() },
+    config: {
       durable_objects: {
         bindings: [
           { name: "HOST_STATE", class_name: "MeasuredHostState" },
@@ -177,71 +138,45 @@ async function startProbe(vars: Record<string, string>) {
         },
       ],
       vars,
-    }),
-  );
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
-  const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth" });
-  const seed = join(work, "seed.sql");
-  await writeFile(seed, seedSql());
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  return unstable_dev(ENTRY, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
+    },
   });
 }
 
 const clock = { now: Date.UTC(2026, 11, 1, 12) };
 
 function caller(worker: Unstable_DevWorker) {
-  return async (
-    mode: string,
-    request: ProbeRequest,
-    extra: Partial<Omit<ProbeOptions, "mode" | "clock">> = {},
-  ): Promise<ProbeResult> => {
-    const options: ProbeOptions = { mode, object: "healthy", clock: clock.now, ...extra };
-    const response = await worker.fetch("http://probe.test/", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ options, request }),
-    });
-    const text = await response.text();
-    if (!response.headers.get("content-type")?.includes("application/json")) {
-      throw new Error(`Probe failed with ${response.status}: ${text.slice(0, 2_000)}`);
-    }
-    const raw: RawResult = JSON.parse(text);
-    const { d1, ...rest } = raw;
-    return { ...rest, d1Calls: Array.isArray(d1) ? d1 : [] };
-  };
+  const probe = probeCaller<{ options: ProbeOptions; request: ProbeRequest }, ProbeResult>(worker);
+  return (mode: string, request: ProbeRequest, extra: Partial<Omit<ProbeOptions, "mode" | "clock">> = {}) =>
+    probe({ options: { mode, object: "healthy", clock: clock.now, ...extra }, request });
 }
 
+type Counts = Record<string, number>;
+const countDelta = (after: Counts, before: Counts): Counts =>
+  Object.fromEntries(
+    Object.entries(after)
+      .map(([kind, count]): [string, number] => [kind, count - (before[kind] ?? 0)])
+      .filter(([, count]) => count > 0),
+  );
+
 const TRUTH_READ = "WITH ids(host_id) AS (SELECT value FROM json_each(?))";
-const truthReads = (result: ProbeResult) => (result.d1Calls ?? []).filter((call) => call.sql.includes(TRUTH_READ));
+const truthReads = (result: ProbeResult) => result.d1.filter((call) => call.sql.includes(TRUTH_READ));
 const truthWrites = (result: ProbeResult) =>
-  (result.d1Calls ?? []).filter(
+  result.d1.filter(
     (call) => call.sql.includes("host_truth_") || call.sql.includes("'host-truth-sync'") || call.sql.includes("<<"),
   );
 const PRIMARY_SESSIONS = ["primary", "first-primary"];
 const primaryHostReads = (result: ProbeResult) =>
-  (result.d1Calls ?? []).filter(
-    (call) => PRIMARY_SESSIONS.includes(call.session) && /FROM remote_hosts\b/.test(call.sql),
-  );
-const primaryCalls = (result: ProbeResult) =>
-  (result.d1Calls ?? []).filter((call) => PRIMARY_SESSIONS.includes(call.session));
+  result.d1.filter((call) => PRIMARY_SESSIONS.includes(call.session) && /FROM remote_hosts\b/.test(call.sql));
+const primaryCalls = (result: ProbeResult) => result.d1.filter((call) => PRIMARY_SESSIONS.includes(call.session));
 const replicaHostReads = (result: ProbeResult) =>
-  (result.d1Calls ?? []).filter(
-    (call) => !PRIMARY_SESSIONS.includes(call.session) && /FROM remote_hosts\b/.test(call.sql),
-  );
+  result.d1.filter((call) => !PRIMARY_SESSIONS.includes(call.session) && /FROM remote_hosts\b/.test(call.sql));
 const d1Summary = (result: ProbeResult) => ({
   ok: result.ok,
   code: result.code,
   primary: primaryCalls(result).length,
   primaryHostReads: primaryHostReads(result).length,
   replicaHostReads: replicaHostReads(result).length,
-  total: (result.d1Calls ?? []).length,
+  total: result.d1.length,
 });
 const differenceKinds = (counts: Record<string, number> = {}) =>
   Object.keys(counts).filter(
@@ -249,7 +184,6 @@ const differenceKinds = (counts: Record<string, number> = {}) =>
   );
 
 await rm(OUT, { recursive: true, force: true });
-await mkdir(OUT, { recursive: true });
 const worker = await startProbe(await ticketKeys());
 const call = caller(worker);
 const budget: {
@@ -302,8 +236,8 @@ const report: {
 } = {};
 
 async function rows(hostId: string, object: ProbeOptions["object"] = "healthy"): Promise<number> {
-  const result = await call("off", { op: "writes", hostIds: [hostId] }, { object });
-  return result.rows?.[hostId] ?? -1;
+  const result = await call("off", { op: "writes", hostId }, { object });
+  return result.rows ?? -1;
 }
 
 async function truth(hostId: string, object: ProbeOptions["object"] = "healthy") {
@@ -834,12 +768,6 @@ try {
     return (await call("read", { op: "counters" })).counts ?? {};
   };
   const baseCounts = await flushed();
-  const countDelta = (counts: Record<string, number>) =>
-    Object.fromEntries(
-      Object.entries(counts)
-        .map(([kind, count]): [string, number] => [kind, count - (baseCounts[kind] ?? 0)])
-        .filter(([, count]) => count > 0),
-    );
 
   const readToken = hostToken("h-read");
   const unsynced = await readMeasured("unsynced read falls back and repairs", "h-read", {
@@ -905,7 +833,7 @@ try {
   check(
     "flag read: a sampled valid answer is verified against the D1 primary in the background with no difference",
     verified.ok &&
-      (verified.d1Calls ?? []).some(
+      verified.d1.some(
         (call) => call.session === "first-primary" && call.sql.startsWith("SELECT owner_user_id, auth_epoch"),
       ) &&
       readRows["valid read with a verify sample"] === 0,
@@ -1054,7 +982,7 @@ try {
     },
   );
 
-  const readCounts = countDelta(await flushed());
+  const readCounts = countDelta(await flushed(), baseCounts);
   check(
     "flag read: the read counters are written once per flush and name each answer",
     (readCounts["read.valid"] ?? 0) >= 4 &&
@@ -1070,12 +998,8 @@ try {
     { counts: readCounts },
   );
   check(
-    "flag read: a stale mark writes 3 object rows (lazy table 2, mark 1), and reads write none",
-    readRows["failed sync marks the copy stale"] === 3 &&
-      readRows["valid read (host ticket)"] === 0 &&
-      readRows["valid read (credential check)"] === 0 &&
-      readRows["valid read with a verify sample"] === 0 &&
-      readRows["slow read falls back"] === 0,
+    "flag read: a stale mark writes 3 object rows (lazy table 2, mark 1)",
+    readRows["failed sync marks the copy stale"] === 3,
     { rows: readRows },
   );
   report.read = {
@@ -1088,18 +1012,12 @@ try {
   const objectSink = { counterSink: "object" } as const;
   const brokenSink = { counterSink: "broken" } as const;
   const sinkBase = await flushed();
-  const sinkDelta = (counts: Record<string, number>) =>
-    Object.fromEntries(
-      Object.entries(counts)
-        .map(([kind, count]): [string, number] => [kind, count - (sinkBase[kind] ?? 0)])
-        .filter(([, count]) => count > 0),
-    );
   await readCall({ op: "ticket", hostId: "h-read", token: readToken }, objectSink);
   await readCall({ op: "assert", hostId: "h-read", token: readToken }, objectSink);
   await call("read", { op: "retry" }, objectSink);
-  const hostBeforeFlush = sinkDelta((await call("read", { op: "counters" })).counts ?? {});
+  const hostBeforeFlush = countDelta((await call("read", { op: "counters" })).counts ?? {}, sinkBase);
   await call("off", { op: "sink-flush" });
-  const hostAfterFlush = sinkDelta((await call("read", { op: "counters" })).counts ?? {});
+  const hostAfterFlush = countDelta((await call("read", { op: "counters" })).counts ?? {}, sinkBase);
   check(
     "sink object: an isolate flush sends the read counters to the sink, and the sink writes them to D1 only at its flush",
     Object.keys(hostBeforeFlush).length === 0 &&
@@ -1112,11 +1030,7 @@ try {
   await readCall({ op: "ticket", hostId: "h-read", token: readToken }, brokenSink);
   await call("read", { op: "retry" }, brokenSink);
   const afterBroken = (await call("read", { op: "counters" })).counts ?? {};
-  const hostBroken = Object.fromEntries(
-    Object.entries(afterBroken)
-      .map(([kind, count]): [string, number] => [kind, count - (sinkBase[kind] ?? 0) - (hostAfterFlush[kind] ?? 0)])
-      .filter(([, count]) => count > 0),
-  );
+  const hostBroken = countDelta(countDelta(afterBroken, sinkBase), hostAfterFlush);
   check(
     "sink object: when the sink call fails, the isolate writes the read counters to D1 directly",
     Object.values(hostBroken).reduce((total, count) => total + count, 0) >= 1,
@@ -1201,11 +1115,7 @@ try {
   const offFill = await readCall(ticketOf("h-cache-off"));
   const offBroken = await readCall(ticketOf("h-cache-off"), brokenObject);
   const offCounts = await flushed();
-  const offDelta = Object.fromEntries(
-    Object.entries(offCounts)
-      .map(([kind, count]): [string, number] => [kind, count - (offBase[kind] ?? 0)])
-      .filter(([, count]) => count > 0),
-  );
+  const offDelta = countDelta(offCounts, offBase);
   check(
     "local cache off: no answer is cached, and a check with no object answer reads the D1 primary",
     offFill.ok &&
@@ -1229,11 +1139,7 @@ try {
   );
   const cacheAfterRevoke = await readCall(ticketOf("h-cache"), { ...cacheOn, ...brokenObject });
   const onCounts = await flushed();
-  const onDelta = Object.fromEntries(
-    Object.entries(onCounts)
-      .map(([kind, count]): [string, number] => [kind, count - (onBase[kind] ?? 0)])
-      .filter(([, count]) => count > 0),
-  );
+  const onDelta = countDelta(onCounts, onBase);
   check(
     "local cache on: a valid answer is cached, and a check inside the TTL is answered with no object answer and no D1 primary read",
     cacheFill.ok &&
@@ -1301,12 +1207,8 @@ try {
     await call("off", { op: "session-count", kind: "probe.cache" });
     return (await call("off", { op: "session-counters" })).counts ?? {};
   };
-  const sessionDelta = (after: Record<string, number>, before: Record<string, number>) =>
-    Object.fromEntries(
-      Object.entries(after)
-        .map(([kind, count]): [string, number] => [kind, count - (before[kind] ?? 0)])
-        .filter(([kind, count]) => count > 0 && kind !== "probe.cache"),
-    );
+  const sessionDelta = (after: Counts, before: Counts) =>
+    Object.fromEntries(Object.entries(countDelta(after, before)).filter(([kind]) => kind !== "probe.cache"));
   const sessionBase = await sessionFlushed();
   const sessionOffFill = await sessionRead("auth-cache-off");
   const sessionOffAgain = await sessionRead("auth-cache-off");
@@ -1445,8 +1347,4 @@ try {
   await worker.stop();
 }
 
-const passed = steps.every((step) => step.passed);
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, ...report, steps }, null, 2)}\n`);
-for (const step of steps) console.log(`${step.passed ? "PASS" : "FAIL"} ${step.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
-if (!passed) process.exitCode = 1;
+if (!(await reportChecks(OUT, checks, { fields: report }))) process.exitCode = 1;

@@ -1,7 +1,7 @@
 import type { AppTextKey } from "@openbot/i18n";
 import { type CalendarDay, calendarDayDate, calendarMonthStart } from "@openbot/team-client/routine-calendar-dates";
 import { Button, buttonVariants, Check, DropdownMenu } from "@openbot/ui";
-import { createEffect, createMemo, createSignal, For, Match, onSettled, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useAmbientMotion } from "../../ambient-motion";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
@@ -91,19 +91,11 @@ export interface RoutineCalendarEmptyProps {
 
 export function RoutineCalendarEmpty(props: RoutineCalendarEmptyProps) {
   const { t } = useText();
-  const [step, setStep] = createSignal(0);
-  const [still, setStill] = createSignal(false);
-  const reducedMotion = prefersReducedMotion();
+  const still = prefersReducedMotion();
+  const [step, setStep] = createSignal(still ? LIFE - 1 : 0);
   const ambient = useAmbientMotion();
-  onSettled(() => {
-    if (reducedMotion) {
-      setStill(true);
-      setStep(LIFE - 1);
-      return;
-    }
-  });
   createEffect(
-    () => !reducedMotion && ambient(),
+    () => !still && ambient(),
     (playing) => {
       if (!playing) return;
       const timer = window.setInterval(() => setStep((value) => value + 1), STEP_MS);
@@ -118,7 +110,7 @@ export function RoutineCalendarEmpty(props: RoutineCalendarEmptyProps) {
   };
 
   return (
-    <div class="routine-planner-empty" data-still={still() ? "" : undefined}>
+    <div class="routine-planner-empty" data-still={still ? "" : undefined}>
       <RoutineCalendarEmptyBoard days={props.days} today={props.today} agents={props.agents} step={step()} />
       <div class="routine-planner-empty-pitch">
         <h3 class="routine-planner-empty-title">

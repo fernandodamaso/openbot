@@ -22,9 +22,9 @@ function releasesOfMonth(platform: ChangelogPlatform, month: string): ChangelogR
   return CHANGELOG_RELEASES[platform].filter((release) => release.date !== "" && releaseMonth(release) === month);
 }
 
-export function changelogMonthUpdates(platform: ChangelogPlatform): { month: string; updatedAt: string }[] {
+export function changelogMonthUpdates(): { month: string; updatedAt: string }[] {
   const updates = new Map<string, string>();
-  for (const release of CHANGELOG_RELEASES[platform]) {
+  for (const release of CHANGELOG_RELEASES.desktop) {
     const month = releaseMonth(release);
     if (month && release.date > (updates.get(month) ?? "")) updates.set(month, release.date);
   }

@@ -1,5 +1,5 @@
 import type { AgentApproval, AgentEvent, AgentRuntimeApproval, TeamRealtimeEvent } from "@openbot/contracts/ipc";
-import { approvalIsCut, keepWholeApprovals, reconcilePendingRequests } from "@openbot/team-client/runtime-attention";
+import { keepWholeApprovals, reconcilePendingRequests } from "@openbot/team-client/runtime-attention";
 
 export type PendingApproval = AgentApproval | AgentRuntimeApproval;
 
@@ -9,10 +9,6 @@ export class RefusedActionError extends Error {}
 
 function sameRequest(left: string | number, right: string | number) {
   return String(left) === String(right);
-}
-
-export function approvalIsPartial(approval: PendingApproval): boolean {
-  return approvalIsCut(approval);
 }
 
 export function reducePendingApprovals(

@@ -122,12 +122,10 @@ export function AgentNewChatSection({
 
 export function AgentCompactSection({
   agent,
-  available,
   taskId,
   compacting = false,
 }: {
   agent: MobileAgent;
-  available: boolean;
   taskId?: string;
   compacting?: boolean;
 }) {
@@ -159,7 +157,7 @@ export function AgentCompactSection({
   return (
     <SettingsSection footer={t(started ? "mobile.agent.compact.started" : "mobile.agent.compact.footer")}>
       <SettingsRow
-        disabled={!available || requesting || compacting}
+        disabled={requesting || compacting}
         disclosure={false}
         leading={<RowIcon icon={FoldVertical} tone="accent" />}
         onPress={compact}

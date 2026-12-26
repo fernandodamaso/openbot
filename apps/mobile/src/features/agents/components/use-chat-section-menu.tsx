@@ -63,7 +63,7 @@ export function useChatSectionMenu(serverId: string, chatId: string, menuMounted
       const text = currentText();
       showFailureAlert(
         error,
-        "turn",
+        "agent",
         text.t("mobile.agent.section.moveFailed"),
         text.errorMessage(error, text.t("mobile.agent.section.tryAgain")),
       );

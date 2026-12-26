@@ -126,7 +126,6 @@ const refused = () => Effect.runPromise(gate.reached(agent.id, namedReset()));
 const minutesSince = (start: number) => Math.round((now - start) / MINUTE);
 
 try {
-  usage = weekly(0);
   await refused();
   let start = now;
   await advanceUntil(() => !held(), 2 * 24 * 60 * MINUTE);

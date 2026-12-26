@@ -30,6 +30,7 @@ import {
 import { type InventedPromptMatch, matchAntigravityPrompt } from "./invented-prompt";
 import { grokMcpServerName } from "./mcp-provider-shapes";
 import { isRecord, type ThreadItem } from "./protocol";
+import { type AcpOwnWork, VIBE_OWN_WORK } from "./vibe-background-work";
 
 interface AcpRetryAttempts {
   readonly attempt: number;
@@ -119,7 +120,6 @@ export interface AcpFlavor {
     item(kind: GeneratedMediaKind, call: ThreadItem, content: unknown): ThreadItem;
     permitted(request: { _meta?: unknown; title?: string | null }): GeneratedMediaKind | null;
   };
-  clientInfo?: { name: string; title: string; version: string };
   sessionNotFound?(error: RequestError, sessionId: string): boolean | null;
   authRequiredSignsOut?: boolean;
   sessionSignInRefusal?(argv: readonly string[], pid: number, since: number): "ended" | "unreachable" | null;
@@ -208,6 +208,7 @@ export interface AcpFlavor {
   subagentUsage?(argv: readonly string[], sessionId: string): readonly DynamicRecord[];
   effortCategories?: readonly string[];
   promptMediaBase64Bytes?: number;
+  refusesDamagedPictures?: true;
   modelHearsAudio?(modelId: string): boolean;
   sessionProcesses?: true;
   modelsLoadWithSession?: true;
@@ -256,6 +257,7 @@ export interface AcpFlavor {
   holdsTurnWhileAsking?: true;
   restartNoticeOnReload?: true;
   selfWakeTools?: RegExp;
+  ownWork?: AcpOwnWork;
   messagePerId?: true;
   resendsAnswer?: true;
   childSessionUpdates?: true;
@@ -277,6 +279,7 @@ export interface AcpFlavor {
   stallMovesToBackup?: true;
   openToolStallMs?: number;
   runsCommand?: (step: ThreadItem) => boolean;
+  awaitedCommandStallMs?: number;
   startsSubagent?: (update: SessionUpdate) => boolean;
   subagentTools?: readonly string[];
   mcpServersPerDirectory?: true;
@@ -356,7 +359,7 @@ interface AcpUserRequest {
 
 export const PARTIAL_LIST_RECHECK_MS = 5_000;
 
-export const DEFAULT_ACP_FLAVOR: AcpFlavor = {};
+export const ACP_WORK_HOLD_MAX_MS = 4 * 60 * 60_000;
 
 const logger = createOpenBotLogger("acp-client");
 
@@ -983,6 +986,7 @@ export const MISTRAL_ACP_FLAVOR: AcpFlavor = {
   probeCloseDelayMs: 5_000,
   sessionProcesses: true,
   bridgeToolsWithoutCard: true,
+  ownWork: VIBE_OWN_WORK,
   retryNotice: vibeRetryNotice,
   turnStallMs: 13 * 60_000,
   openToolStallMs: 30 * 60_000,

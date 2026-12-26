@@ -193,15 +193,7 @@ export interface BrowsingMemoryPreference {
 
 export const DEFAULT_BROWSING_MEMORY_PREFERENCE: BrowsingMemoryPreference = { enabled: false };
 
-export interface HostBrowsingMemory {
-  enabled: boolean;
-}
-
-export function hostBrowsingMemory({ enabled }: BrowsingMemoryPreference): HostBrowsingMemory {
-  return { enabled };
-}
-
-export function decodeHostBrowsingMemory(value: unknown): HostBrowsingMemory {
+export function decodeHostBrowsingMemory(value: unknown): BrowsingMemoryPreference {
   if (!isDynamicRecord(value) || typeof value.enabled !== "boolean")
     throw new Error("Invalid browsing memory setting.");
   return { enabled: value.enabled };

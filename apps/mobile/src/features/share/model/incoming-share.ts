@@ -180,12 +180,12 @@ async function download(folder: Directory, image: LinkedImage): Promise<SharedFi
 
 export async function takeIncomingShare(): Promise<IncomingShare> {
   const payloads = sharedPayloads();
-  const sources = await sourceFiles(payloads);
-  const images = await linkedImages(payloads);
   const files: SharedFile[] = [];
   const replacedLinks = new Set<string>();
   let folder: Directory;
   try {
+    const sources = await sourceFiles(payloads);
+    const images = await linkedImages(payloads);
     const root = new Directory(Paths.cache, SHARE_FOLDER);
     if (root.exists) root.delete();
     folder = new Directory(root, Crypto.randomUUID());

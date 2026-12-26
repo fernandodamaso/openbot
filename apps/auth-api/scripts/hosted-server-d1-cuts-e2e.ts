@@ -1,19 +1,16 @@
-import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
-import type { D1Call, ProbeOptions, ProbeRequest } from "./hosted-server-d1-cuts-worker";
+import type { Unstable_DevWorker } from "wrangler";
+import { createChecks, reportChecks } from "./e2e-checks.ts";
+import type { D1Call } from "./host-state-object-worker";
+import type { ProbeOptions, ProbeRequest } from "./hosted-server-d1-cuts-worker";
+import { probeCaller, startProbeWorker } from "./probe-stack.ts";
+import { quote, ticketKeys, tokenHash } from "./test-keys.ts";
 
-const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const OUT = join(ROOT, ".openbot-build", "hosted-server-d1-cuts");
-const MIGRATIONS = join(APP, "migrations");
 const ENTRY = join(APP, "scripts", "hosted-server-d1-cuts-worker.ts");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const OWNER = "owner";
 const OTHER = "other";
 const POOL_TOKEN = "pool-token-0123456789-abcdefghijklmnop";
@@ -42,18 +39,12 @@ interface ProbeResult {
   d1: D1Call[];
 }
 
-const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  steps.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
+const { checks, check } = createChecks();
 
 function hostedRow(serverId: string, owner: string, desired: string, observed: string): string {
   return `INSERT INTO hosted_servers(server_id, owner_user_id, name, size, plan, billing_interval, currency, desired_state, observed_state, idempotency_key, created_at, updated_at) VALUES (${quote(serverId)}, ${quote(owner)}, ${quote(serverId)}, 'default', 'standard', 'month', 'eur', ${quote(desired)}, ${quote(observed)}, ${quote(`${serverId}-key`)}, 1, 1);`;
 }
 
-const tokenHash = (value: string) => createHash("sha256").update(value).digest("base64url");
 const reportToken = (serverId: string) => `report-token-${serverId}`;
 
 function reportingRow(serverId: string, desired: string, observed: string, revoked = false): string[] {
@@ -101,69 +92,19 @@ function seedSql(): string {
   ].join("\n");
 }
 
-async function ticketKeys() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "ticket-1" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "ticket-1" }] }),
-    REMOTE_TICKET_KEY_ID: "ticket-1",
-  };
-}
-
 async function startProbe(): Promise<Unstable_DevWorker> {
-  const work = join(OUT, "probe");
-  await rm(work, { recursive: true, force: true });
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: "hosted-server-d1-cuts",
-      main: ENTRY,
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
-      define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
-      d1_databases: [
-        {
-          binding: "DB",
-          database_name: "openbot-auth",
-          database_id: "hosted-server-d1-cuts",
-          migrations_dir: MIGRATIONS,
-        },
-      ],
-      vars: { ...(await ticketKeys()), REMOTE_SIGNAL_URL: "wss://signal.test/v1/signal" },
-    }),
-  );
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
-  const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth" });
-  const seed = join(work, "seed.sql");
-  await writeFile(seed, seedSql());
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  return unstable_dev(ENTRY, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
+  return startProbeWorker({
+    work: join(OUT, "probe"),
+    name: "hosted-server-d1-cuts",
+    main: ENTRY,
+    seeds: { "openbot-auth": seedSql() },
+    config: { vars: { ...(await ticketKeys()), REMOTE_SIGNAL_URL: "wss://signal.test/v1/signal" } },
   });
 }
 
 function caller(worker: Unstable_DevWorker) {
-  return async (options: ProbeOptions, request: ProbeRequest): Promise<ProbeResult> => {
-    const response = await worker.fetch("http://probe.test/", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ options, request }),
-    });
-    const text = await response.text();
-    if (!response.headers.get("content-type")?.includes("application/json"))
-      throw new Error(`Probe failed with ${response.status}: ${text.slice(0, 2_000)}`);
-    return JSON.parse(text);
-  };
+  const call = probeCaller<{ options: ProbeOptions; request: ProbeRequest }, ProbeResult>(worker);
+  return (options: ProbeOptions, request: ProbeRequest) => call({ options, request });
 }
 
 type Probe = ReturnType<typeof caller>;
@@ -587,18 +528,4 @@ try {
 } finally {
   await worker.stop();
 }
-const passed = failure === null && steps.length > 0 && steps.every((step) => step.passed);
-const report = {
-  passed,
-  ...(failure === null ? {} : { failure: failure instanceof Error ? failure.stack : String(failure) }),
-  hostedServerReads,
-  listReads,
-  steps,
-};
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const step of steps) process.stdout.write(`${step.passed ? "PASS" : "FAIL"} ${step.name}\n`);
-process.stdout.write(`Report: ${join(OUT, "report.json")}\n`);
-if (!passed) {
-  if (failure !== null) process.stderr.write(`${String(failure)}\n`);
-  process.exit(1);
-}
+if (!(await reportChecks(OUT, checks, { failure, fields: { hostedServerReads, listReads } }))) process.exit(1);

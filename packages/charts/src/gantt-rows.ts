@@ -1,10 +1,5 @@
 import type { ChartX } from "./chart-types";
-import type { GanttLinkType } from "./gantt-links";
 import { type GanttRange, ganttDate, ganttDayValue, ganttIsDateOnly } from "./gantt-time";
-
-export type GanttDependencyInput = string | Readonly<{ id: string; type?: GanttLinkType }>;
-
-export type GanttSegmentInput = Readonly<{ start: ChartX; end?: ChartX | undefined; group?: string | undefined }>;
 
 export type GanttTask = Readonly<{
   id: string;
@@ -13,9 +8,6 @@ export type GanttTask = Readonly<{
   start?: ChartX;
   end?: ChartX;
   group?: string;
-  progress?: number;
-  segments?: readonly GanttSegmentInput[];
-  dependencies?: readonly GanttDependencyInput[];
 }>;
 
 export type GanttSegment = Readonly<{
@@ -27,10 +19,7 @@ export type GanttSegment = Readonly<{
   end: Date;
   timed: boolean;
   group: string | undefined;
-  progress: number | undefined;
 }>;
-
-type GanttDependency = Readonly<{ id: string; type: GanttLinkType }>;
 
 export type GanttRow = Readonly<{
   id: string;
@@ -38,19 +27,12 @@ export type GanttRow = Readonly<{
   name: string;
   description: string | undefined;
   group: string | undefined;
-  progress: number | undefined;
   segments: readonly GanttSegment[];
-  dependencies: readonly GanttDependency[];
   from: number | null;
   to: number | null;
 }>;
 
 const MIN_TIMED_DAYS = 1 / 288;
-
-function clampProgress(value: number | undefined): number | undefined {
-  if (value === undefined || !Number.isFinite(value)) return undefined;
-  return Math.min(1, Math.max(0, value));
-}
 
 function endValue(today: Date, start: number, startInput: ChartX, endInput: ChartX | undefined): number {
   const timed = !ganttIsDateOnly(startInput);
@@ -62,56 +44,34 @@ function endValue(today: Date, start: number, startInput: ChartX, endInput: Char
 }
 
 function dayToDate(today: Date, value: number): Date {
-  return new Date(today.getTime() + value * 86_400_000);
+  const day = Math.floor(value);
+  const seconds = Math.round((value - day) * 86_400);
+  return new Date(today.getFullYear(), today.getMonth(), today.getDate() + day, 0, 0, seconds);
 }
 
-function toSegments(task: GanttTask, row: number, today: Date): Omit<GanttSegment, "progress">[] {
-  const inputs: GanttSegmentInput[] =
-    task.segments && task.segments.length > 0
-      ? [...task.segments]
-      : task.start === undefined
-        ? []
-        : [{ start: task.start, end: task.end, group: task.group }];
-  return inputs.flatMap((input, index) => {
-    const start = ganttDate(input.start);
-    if (!start) return [];
-    const from = ganttDayValue(today, start);
-    const to = endValue(today, from, input.start, input.end);
-    const timed = !ganttIsDateOnly(input.start);
-    const end = timed ? dayToDate(today, to) : (ganttDate(input.end) ?? start);
-    return [{ key: `${task.id}:${index}`, row, from, to, start, end, timed, group: input.group ?? task.group }];
-  });
-}
-
-function toDependency(input: GanttDependencyInput): GanttDependency {
-  if (typeof input === "string") return { id: input, type: "FS" };
-  return { id: input.id, type: input.type ?? "FS" };
+function toSegments(task: GanttTask, row: number, today: Date): GanttSegment[] {
+  if (task.start === undefined) return [];
+  const start = ganttDate(task.start);
+  if (!start) return [];
+  const from = ganttDayValue(today, start);
+  const to = endValue(today, from, task.start, task.end);
+  const timed = !ganttIsDateOnly(task.start);
+  const end = timed ? dayToDate(today, to) : (ganttDate(task.end) ?? start);
+  return [{ key: task.id, row, from, to, start, end, timed, group: task.group }];
 }
 
 export function ganttRows(tasks: readonly GanttTask[], today: Date): GanttRow[] {
   return tasks.map((task, index) => {
     const segments = toSegments(task, index, today);
-    const from = segments.length > 0 ? Math.min(...segments.map((segment) => segment.from)) : null;
-    const to = segments.length > 0 ? Math.max(...segments.map((segment) => segment.to)) : null;
-    const progress = clampProgress(task.progress);
-    const edge = progress === undefined || from === null || to === null ? null : from + progress * (to - from);
     return {
       id: task.id,
       index,
       name: task.name,
       description: task.description,
       group: task.group,
-      progress,
-      segments: segments.map((segment) => ({
-        ...segment,
-        progress:
-          edge === null
-            ? undefined
-            : Math.min(1, Math.max(0, (edge - segment.from) / Math.max(segment.to - segment.from, MIN_TIMED_DAYS))),
-      })),
-      dependencies: (task.dependencies ?? []).map(toDependency),
-      from,
-      to,
+      segments,
+      from: segments[0]?.from ?? null,
+      to: segments[0]?.to ?? null,
     };
   });
 }

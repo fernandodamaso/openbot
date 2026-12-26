@@ -132,8 +132,6 @@ export function HermesImportView(props: HermesImportViewProps) {
   );
 }
 
-type RerunChoice = "update" | "leave";
-
 function HermesReview(props: {
   preview: HermesImportPreview;
   importing: boolean;
@@ -258,14 +256,14 @@ function HermesReview(props: {
                     >
                       <SlidingTabs.List aria-label={t("import.hermes.rerunLabel", { name: agent().name })}>
                         <SlidingTabs.Trigger
-                          value={"update" satisfies RerunChoice}
+                          value="update"
                           disabled={props.importing}
                           aria-label={t("import.hermes.updateFor", { name: agent().name })}
                         >
                           {t("import.hermes.update")}
                         </SlidingTabs.Trigger>
                         <SlidingTabs.Trigger
-                          value={"leave" satisfies RerunChoice}
+                          value="leave"
                           disabled={props.importing}
                           aria-label={t("import.hermes.leaveFor", { name: agent().name })}
                         >

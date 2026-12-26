@@ -91,6 +91,7 @@ export const messages = {
   "conversation.threads.waitingCount": "Wartet auf dich: {count}",
   "conversation.threads.allUnread": "Alle Threads, neue Antworten",
   "conversation.threads.notShownCount": { one: "{count} Thread", other: "{count} Threads" },
+  "conversation.threads.hiddenStatus": "{title}: {status}",
   "conversation.threads.open": "Offene Threads",
   "conversation.threads.current": "Thread: {title}",
   "conversation.threads.actions": "Thread-Aktionen",
@@ -141,7 +142,8 @@ export const messages = {
   "conversation.threads.error.delete": "Der Thread konnte nicht gelöscht werden.",
   "conversation.threads.state.queued": "Wartet",
   "conversation.threads.state.failed": "Fehlgeschlagen",
-  "conversation.threads.hold.agentRestarting": "Warten, bis der Agent neu gestartet ist.",
+  "conversation.threads.hold.agentRestarting":
+    "Wartet. Der Agent startet von selbst neu, sobald die laufenden Aufgaben beendet sind.",
   "conversation.threads.hold.usageLimit": "Warten, bis das Nutzungslimit des Anbieters zurückgesetzt wird.",
   "conversation.threads.hold.serverBusy":
     "Warten. Dieser Computer führt so viele Durchläufe aus, wie sein Speicher zulässt.",
@@ -256,8 +258,6 @@ export const messages = {
   "conversation.tasks.panel.resize": "Größe des Threadbereichs ändern",
   "conversation.tasks.section.needsYou": "Braucht dich",
   "conversation.tasks.section.waiting": "Wartet",
-  "conversation.tasks.section.unread": "Ungelesen",
-  "conversation.tasks.section.read": "Gelesen",
   "conversation.tasks.section.working": "Arbeitet",
   "conversation.tasks.showAll": { one: "Alle anzeigen ({count})", other: "Alle anzeigen ({count})" },
   "conversation.tasks.showLess": "Weniger anzeigen",

@@ -94,16 +94,12 @@ export function withEventPromptMultiSelect(
   return { ...projected, [key]: withConversationPromptMultiSelect(conversation, source[key]) };
 }
 
-function routePath(path: string): string {
-  return teamRoutePathname(path);
-}
-
 export function withChannelPromptMultiSelect(
   path: string,
   projected: TeamProtocolV7BaseJsonValue,
   source: unknown,
 ): TeamProtocolV7BaseJsonValue {
-  if (routePath(path) !== CHANNEL_ROUTES.read) return projected;
+  if (teamRoutePathname(path) !== CHANNEL_ROUTES.read) return projected;
   if (!isDynamicRecord(projected) || !Array.isArray(projected.messages) || !isDynamicRecord(source)) return projected;
   const fromMessages = new Map<string, unknown>();
   for (const entry of isValueArray(source.messages) ? source.messages : []) {
@@ -128,7 +124,9 @@ export function withAgentTaskPromptMultiSelect(
   projected: TeamProtocolV7BaseJsonValue,
   source: unknown,
 ): TeamProtocolV7BaseJsonValue {
-  return routePath(path) === AGENT_TASKS_ROUTES.read ? withConversationPromptMultiSelect(projected, source) : projected;
+  return teamRoutePathname(path) === AGENT_TASKS_ROUTES.read
+    ? withConversationPromptMultiSelect(projected, source)
+    : projected;
 }
 
 export function withAgentTaskEventPromptMultiSelect(event: OptionalTeamEvent, source: unknown): OptionalTeamEvent {

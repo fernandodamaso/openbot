@@ -15,28 +15,17 @@ const AGENT_SCAN_CONCURRENCY = 4;
 export interface ScanAcpAgentsOptions {
   folders: readonly string[];
   takenIds: ReadonlySet<string>;
-  presets?: readonly AcpAgentPreset[];
-  platform?: NodeJS.Platform;
-  home?: string;
-  timeoutMs?: number;
-  resolve?: typeof resolveAgentCommand;
 }
 
 export const scanAcpAgents = Effect.fn("AcpAgents.scan")(function* (options: ScanAcpAgentsOptions) {
-  const presets = options.presets ?? ACP_AGENT_PRESETS;
-  const platform = options.platform ?? process.platform;
-  const home = options.home ?? homedir();
-  const resolve = options.resolve ?? resolveAgentCommand;
   const folders = options.folders.flatMap((folder) => {
-    if (folder === "~") return [home];
-    if (folder.startsWith("~/")) return [join(home, folder.slice(2))];
+    if (folder === "~") return [homedir()];
+    if (folder.startsWith("~/")) return [join(homedir(), folder.slice(2))];
     return [folder];
   });
-  const names = (command: string) => (platform === "win32" ? [`${command}.exe`, `${command}.cmd`] : [command]);
+  const names = (command: string) => (process.platform === "win32" ? [`${command}.exe`, `${command}.cmd`] : [command]);
   const lookup = Effect.fn("AcpAgents.lookup")((name: string, searchPath?: readonly string[]) =>
-    resolve(name, { platform, home, ...(searchPath ? { searchPath } : {}) }).pipe(
-      Effect.catch(() => Effect.succeed(null)),
-    ),
+    resolveAgentCommand(name, searchPath ? { searchPath } : {}).pipe(Effect.catch(() => Effect.succeed(null))),
   );
   const find = Effect.fn("AcpAgents.find")(function* (preset: AcpAgentPreset) {
     if (folders.length > 0) {
@@ -47,16 +36,16 @@ export const scanAcpAgents = Effect.fn("AcpAgents.scan")(function* (options: Sca
     }
     return yield* lookup(preset.command);
   });
-  const found = yield* Effect.forEach(presets, find, { concurrency: AGENT_SCAN_CONCURRENCY }).pipe(
+  const found = yield* Effect.forEach(ACP_AGENT_PRESETS, find, { concurrency: AGENT_SCAN_CONCURRENCY }).pipe(
     Effect.timeoutOrElse({
-      duration: options.timeoutMs ?? AGENT_SCAN_TIMEOUT_MS,
-      orElse: () => Effect.succeed(presets.map(() => null)),
+      duration: AGENT_SCAN_TIMEOUT_MS,
+      orElse: () => Effect.succeed(ACP_AGENT_PRESETS.map(() => null)),
     }),
   );
   const taken = new Set(options.takenIds);
   const seen = new Set<string>();
   const rows: DetectedAcpAgent[] = [];
-  presets.forEach((preset, index) => {
+  ACP_AGENT_PRESETS.forEach((preset, index) => {
     const command = found[index];
     if (!command || seen.has(command)) return;
     seen.add(command);

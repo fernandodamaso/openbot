@@ -438,10 +438,6 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
 
   function openLocalSignInWindow(tabId: string, url: string) {
     updateLocalSignIn(tabId, { windowOpen: true, error: undefined });
-    waitForLocalSignIn(tabId, url);
-  }
-
-  function waitForLocalSignIn(tabId: string, url: string) {
     conversationPort()
       .browser.openLocalSignIn({ tabId, url })
       .then(
@@ -977,7 +973,6 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     closeBrowserTeach,
     startBrowserTeach,
     stopBrowserTeach,
-    browserInteractionAvailable,
     browserSidebarOpen,
     browserExpandedOpen,
     browserPipOpen,
@@ -1007,7 +1002,6 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       finish: finishLocalSignIn,
       cancel: cancelLocalSignIn,
     },
-    activeBrowserControl,
     actingBrowserControl,
     browserControlAgent,
     browserControlForTab,

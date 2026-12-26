@@ -16,6 +16,8 @@ import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
+import { makeCheck } from "./e2e-report";
+import { workflowWith } from "./workflow-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-output-e2e");
 const CONNECTION = "messaging-e2e";
@@ -30,10 +32,7 @@ interface Report {
 }
 
 const report: Report = { checks: [], posts: [], passed: false };
-const check = (name: string, ok: boolean, detail?: unknown) => {
-  assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
-  report.checks.push(name);
-};
+const check = makeCheck(report.checks);
 
 type PostAnswer = { posted: true; skippedFiles?: readonly string[] } | { failure: MessagingPostFailure };
 
@@ -196,14 +195,6 @@ let requests = 0;
 async function runOnce(workflows: WorkflowsHandle, workflowId: string, fromNodeId?: string) {
   const start = { workflowId, requestId: `request-${++requests}`, ...(fromNodeId ? { fromNodeId } : {}) };
   return (await runCauseEffect(workflows.startRun(start))).run;
-}
-async function workflowWith(workflows: WorkflowsHandle, title: string, graph: WorkflowGraph) {
-  const created = await runCauseEffect(workflows.create({ title }));
-  const saved = await runCauseEffect(
-    workflows.saveGraph({ workflowId: created.summary.id, baseRevision: created.revision, graph }),
-  );
-  assert.ok(saved.ok);
-  return created.summary.id;
 }
 
 try {
@@ -675,7 +666,9 @@ try {
       !report.posts.slice(postsRestart).some((post) => post.markdown === ""),
     { step, posts: report.posts.slice(postsRestart) },
   );
-  check("both runs end", (await runEnd(workflows, cutRun.id)) === "failed");
+  const cutEnd = await runEnd(workflows, cutRun.id);
+  const waitingEnd = await runEnd(workflows, waitingRun.id);
+  check("both runs end", cutEnd === "failed" && waitingEnd === "done", { cutEnd, waitingEnd });
 
   report.passed = true;
 } catch (error) {

@@ -55,17 +55,9 @@ function edgePath(from: SampleNode, to: SampleNode) {
 
 export function WorkflowsEmpty(props: { onCreate: () => void }) {
   const { t } = useText();
-  const [tick, setTick] = createSignal(0);
-  const [still, setStill] = createSignal(false);
   const reducedMotion = prefersReducedMotion();
+  const [tick, setTick] = createSignal(reducedMotion ? STILL : 0);
   const ambient = useAmbientMotion();
-  onSettled(() => {
-    if (reducedMotion) {
-      setStill(true);
-      setTick(STILL);
-      return;
-    }
-  });
   createEffect(
     () => !reducedMotion && ambient(),
     (playing) => {
@@ -83,7 +75,7 @@ export function WorkflowsEmpty(props: { onCreate: () => void }) {
   };
 
   return (
-    <div class="wfn-none" data-still={still() ? "" : undefined}>
+    <div class="wfn-none" data-still={reducedMotion ? "" : undefined}>
       <WorkflowsEmptyBackdrop step={step()} loop={Math.floor(tick() / LENGTH)} />
       <div class="wfn-none-pitch">
         <h2 class="wfn-none-title">

@@ -42,7 +42,7 @@ export const BEST_AI_AGENT_APPS: RoundupComparison = {
       models: "OpenAI models.",
       price: "ChatGPT Plus $20 a month. Pro $100, $200 or $500.",
       summary:
-        "OpenAI's coding agent works in a command line, the ChatGPT desktop app, and VS Code, Cursor and Windsurf. The sandbox is on from the first run, and the command line is open source under Apache-2.0. Cloud tasks run in VMs that OpenAI manages. In the benchmark snapshot below, GPT-6.2 Sol scored 50 at an average API cost of $0.90 per task, and GPT-6.2 Astra scored 53.",
+        "OpenAI's coding agent works in a command line, the ChatGPT desktop app, and VS Code, Cursor and Windsurf. The sandbox is on from the first run, and the command line is open source under Apache-2.0. Cloud tasks run in VMs that OpenAI manages. In the benchmark snapshot on this page, GPT-6.2 Sol scored 50 at an average API cost of $0.90 per task, and GPT-6.2 Astra scored 53.",
     },
     {
       name: "Cursor",
@@ -64,7 +64,7 @@ export const BEST_AI_AGENT_APPS: RoundupComparison = {
       models: "Gemini models, plus Claude models on eligible plans.",
       price: "Free with weekly limits. Google AI Pro $19.99 a month.",
       summary:
-        "Google's agent platform has a desktop app, a command line and an IDE for macOS, Windows and Linux, plus extensions for other editors. Its command line replaced Gemini CLI for personal plans, and its Gemini 4 Neon run scored 59 in the benchmark snapshot below. A browser agent drives Chrome for you.",
+        "Google's agent platform has a desktop app, a command line and an IDE for macOS, Windows and Linux, plus extensions for other editors. Its command line replaced Gemini CLI for personal plans, and its Gemini 4 Neon run scored 59 in the benchmark snapshot on this page. A browser agent drives Chrome for you.",
     },
     {
       name: "Devin",
@@ -198,7 +198,7 @@ export const BEST_AI_AGENT_APPS: RoundupComparison = {
     {
       question: "What is the best AI agent app?",
       answer:
-        "Depends where you want the agent to work and which AI plan you pay for. For coding with one model family, it's Claude Code, Codex, Cursor or Antigravity. In the benchmark snapshot below, the listed Antigravity, Claude Code and Devin runs scored within one point. The listed Codex Sol run had the lowest average API cost per task. For an agent that works while your computer is off, Devin, Manus, Claude Cowork and ChatGPT dots run in the cloud. OpenBot runs several coding agents as one team on your own computer.",
+        "Depends where you want the agent to work and which AI plan you pay for. For coding with one model family, it's Claude Code, Codex, Cursor or Antigravity. In the benchmark snapshot on this page, the listed Antigravity, Claude Code and Devin runs scored within one point. The listed Codex Sol run had the lowest average API cost per task. For an agent that works while your computer is off, Devin, Manus, Claude Cowork and ChatGPT dots run in the cloud. OpenBot runs several coding agents as one team on your own computer.",
     },
     {
       question: "Which AI agent apps are free?",

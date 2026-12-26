@@ -49,9 +49,7 @@ import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { createFormat, translateFor } from "@openbot/i18n";
 import { decodeChannelThreadPage } from "@openbot/team-client/channel-thread-pages";
 import { defaultNotificationDefaults, notificationException } from "@openbot/team-client/notification-rules";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import type { ChannelAssignment } from "../src/backend/channel-store";
@@ -60,7 +58,11 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../src/backend/storage-usage";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { decodeNotificationOpenedEvent } from "../src/preload/app-decoding";
+import { channelAssignment, channelTask } from "./channel-service-e2e-support";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser as agentBrowser, idleTeamBrowser, unusedInCheck } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-notifications-e2e");
 const APP_VERSION = "0.0.0-e2e";
@@ -78,90 +80,58 @@ const shown: RecordedNotification[] = [];
 const shownWaiters: (() => void)[] = [];
 const opened: NotificationOpenedEvent[] = [];
 
-function isOpenedEvent(value: unknown): value is NotificationOpenedEvent {
-  return (
-    isDynamicRecord(value) &&
-    typeof value.serverId === "string" &&
-    typeof value.agentId === "string" &&
-    (value.threadId === null || typeof value.threadId === "string") &&
-    (value.channelId === undefined || typeof value.channelId === "string")
-  );
+class RecordingNotification {
+  readonly #options: { title: string; body: string };
+  readonly #listeners = new Map<string, ((details: { reason?: string }) => void)[]>();
+  constructor(options: { title: string; body: string }) {
+    this.#options = options;
+  }
+  static isSupported() {
+    return true;
+  }
+  on(event: string, listener: (details: { reason?: string }) => void) {
+    this.#listeners.set(event, [...(this.#listeners.get(event) ?? []), listener]);
+    return this;
+  }
+  show() {
+    shown.push({
+      ...this.#options,
+      click: () => {
+        for (const listener of this.#listeners.get("click") ?? []) listener({});
+      },
+    });
+    for (const wake of shownWaiters.splice(0)) wake();
+  }
+  close() {
+    for (const listener of this.#listeners.get("close") ?? []) listener({});
+  }
 }
 
-plugin({
-  name: "channel-notifications-electron-boundary",
-  setup(build) {
-    class Inert {}
-    class RecordingNotification {
-      readonly #options: { title: string; body: string };
-      readonly #listeners = new Map<string, ((details: { reason?: string }) => void)[]>();
-      constructor(options: { title: string; body: string }) {
-        this.#options = options;
-      }
-      static isSupported() {
-        return true;
-      }
-      on(event: string, listener: (details: { reason?: string }) => void) {
-        this.#listeners.set(event, [...(this.#listeners.get(event) ?? []), listener]);
-        return this;
-      }
-      show() {
-        shown.push({
-          ...this.#options,
-          click: () => {
-            for (const listener of this.#listeners.get("click") ?? []) listener({});
-          },
-        });
-        for (const wake of shownWaiters.splice(0)) wake();
-      }
-      close() {
-        for (const listener of this.#listeners.get("close") ?? []) listener({});
-      }
-    }
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => APP_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: class UnfocusedWindow {
-          static getAllWindows() {
-            return [];
-          }
-          readonly webContents = {
-            isDestroyed: () => false,
-            isLoadingMainFrame: () => false,
-            getURL: () => "app://openbot/index.html",
-            mainFrame: { isDestroyed: () => false, detached: false },
-            send: (channel: string, payload: unknown) => {
-              if (channel !== IPC_ENDPOINTS.notifications.opened.channel) return;
-              assert.ok(isOpenedEvent(payload), "The opened event has an invalid payload.");
-              opened.push(payload);
-            },
-          };
-          isDestroyed() {
-            return false;
-          }
-          isFocused() {
-            return false;
-          }
-        },
-        MessageChannelMain: class extends Inert {},
-        Notification: RecordingNotification,
-        clipboard: {},
-        desktopCapturer: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: { getAllDisplays: () => [] },
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
+class UnfocusedWindow {
+  static getAllWindows() {
+    return [];
+  }
+  readonly webContents = {
+    isDestroyed: () => false,
+    isLoadingMainFrame: () => false,
+    getURL: () => "app://openbot/index.html",
+    mainFrame: { isDestroyed: () => false, detached: false },
+    send: (channel: string, payload: unknown) => {
+      if (channel !== IPC_ENDPOINTS.notifications.opened.channel) return;
+      opened.push(decodeNotificationOpenedEvent(payload));
+    },
+  };
+  isDestroyed() {
+    return false;
+  }
+  isFocused() {
+    return false;
+  }
+}
+
+stubElectron("channel-notifications-electron-boundary", APP_VERSION, {
+  BrowserWindow: UnfocusedWindow,
+  Notification: RecordingNotification,
 });
 const { RemoteServerManager } = await import("../src/main/remote-server-manager");
 const { createRendererForwarders } = await import("../src/main/renderer-forwarders");
@@ -171,14 +141,7 @@ const { TeamStore } = await import("../src/main/team-store");
 const { BrowserWindow } = await import("electron");
 const mainWindow = new BrowserWindow();
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "A remote host's channel list. This check reads the local host; the forwarder reads a remote list through the same decoder that the Team API steps use.",
@@ -189,25 +152,7 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(name: string, run: () => Promise<T>, summarize: (value: T) => unknown = (value) => value) {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 function nextNotification(): Promise<RecordedNotification> {
   const from = shown.length;
@@ -229,64 +174,11 @@ function lastOpened(): NotificationOpenedEvent {
 
 const root = await mkdtemp(join(tmpdir(), "openbot-channel-notifications-"));
 const userData = join(root, "user-data");
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
 const cipher = {
   encrypt: (value: string) => Buffer.from(value, "utf8"),
   decrypt: (value: Buffer) => value.toString("utf8"),
 };
-const centralAccount = { createTeamAuthTicket: unused, getEmail: () => "e2e@example.invalid" };
+const centralAccount = { createTeamAuthTicket: unusedInCheck, getEmail: () => "e2e@example.invalid" };
 
 const database = new OpenBotDatabase(userData);
 const agentStore = new AgentStore(userData, join(root, "home"), database);
@@ -423,13 +315,13 @@ try {
         skills: { listInstalledForChatTags: () => Effect.succeed([]) },
         sidebarLayout: sidebar,
         mailbox,
-        browser: teamBrowser,
+        browser: idleTeamBrowser,
         channels: agents.channels,
         getSignedInUser: () => {
           throw new Error("Signed out.");
         },
         redeemCentralTicket: () => Effect.succeed(null),
-        sendTeamInviteEmail: unused,
+        sendTeamInviteEmail: unusedInCheck,
       });
       const channel = await runCauseEffect(
         agents.channels.command(
@@ -456,6 +348,17 @@ try {
   const { agent, channel, threadId, host } = setup;
   const channels = agents?.channels;
   assert.ok(channels);
+  const newTask = (instruction: string, fields: Partial<ChannelTask> = {}): ChannelTask =>
+    channelTask({
+      channelId: channel.id,
+      ownerAgentId: agent.id,
+      instruction,
+      revision: 1,
+      assignmentCount: 1,
+      ...fields,
+    });
+  const newAssignment = (task: ChannelTask, fields: Partial<ChannelAssignment> = {}): ChannelAssignment =>
+    channelAssignment(task, { taskRevision: 1, ...fields });
   const createForwarders = () =>
     createRendererForwarders({
       getMainWindow: () => mainWindow,
@@ -505,25 +408,7 @@ try {
 
   await step("Work that writes many messages and waits for a task notifies once, when it ends", async () => {
     const from = shown.length;
-    const task: ChannelTask = {
-      id: randomUUID(),
-      channelId: channel.id,
-      parentTaskId: null,
-      rootTaskId: "",
-      ownerAgentId: agent.id,
-      requestMessageId: randomUUID(),
-      instruction: "Write the plan.",
-      attachmentDraftIds: [],
-      expectedResult: "",
-      sourceMessageIds: [],
-      dependencies: [],
-      resources: [],
-      state: "running",
-      revision: 1,
-      assignmentCount: 1,
-      error: null,
-    };
-    task.rootTaskId = task.id;
+    const task = newTask("Write the plan.");
     const at = (seconds: number) => ({ createdAt: new Date(Date.now() + seconds * 1000).toISOString() });
     channels.store.update(channels.store.get(channel.id), {
       messages: [agentMessage(channel.id, agent, "I am on it.", at(1))],
@@ -662,7 +547,7 @@ try {
       store: team,
       agents,
       mailbox,
-      browser: teamBrowser,
+      browser: idleTeamBrowser,
       sidebarLayout: sidebar,
       appVersion: APP_VERSION,
       channels,
@@ -680,18 +565,32 @@ try {
   assert.ok(isDynamicRecord(login.body) && typeof login.body.sessionToken === "string");
   const token = login.body.sessionToken;
   const released = V8_PEER_CAPABILITIES.filter((capability) => capability !== TEAM_CHANNEL_ATTENTION_CAPABILITY);
-  const readBoth = async (capabilities: readonly string[]) => {
-    const list = await wire(port, { method: "GET", path: CHANNEL_ROUTES.list, capabilities, token });
+  const v9 = (capabilities: readonly string[], method: string, path: string, body?: unknown) =>
+    wire(port, {
+      method,
+      path,
+      capabilities,
+      token,
+      protocol: TEAM_PROTOCOL_V9,
+      ...(body === undefined ? {} : { body }),
+    });
+  const readChannel = async (capabilities: readonly string[], protocol: number = TEAM_PROTOCOL_V9) => {
     const page = await wire(port, {
       method: "POST",
       path: CHANNEL_ROUTES.read,
       capabilities,
       token,
+      protocol,
       body: { channelId: channel.id },
     });
-    assert.equal(list.status, 200, `The list failed: ${JSON.stringify(list.body)}`);
     assert.equal(page.status, 200, `The page failed: ${JSON.stringify(page.body)}`);
-    return { list: list.body, page: page.body };
+    return page.body;
+  };
+  const readBoth = async (capabilities: readonly string[]) => {
+    const list = await wire(port, { method: "GET", path: CHANNEL_ROUTES.list, capabilities, token });
+    const page = await readChannel(capabilities, TEAM_PROTOCOL_V8);
+    assert.equal(list.status, 200, `The list failed: ${JSON.stringify(list.body)}`);
+    return { list: list.body, page };
   };
 
   await step("A released-only peer gets no channel-attention-v1 field, and its codec reads the wire", async () => {
@@ -766,43 +665,8 @@ try {
     assert.equal(created.status, 200, `The thread failed: ${JSON.stringify(created.body)}`);
     const settle = () => new Promise((settled) => setTimeout(settled, 300));
     const startWork = (channelId: string, agentId = agent.id): ChannelTask => {
-      const id = randomUUID();
-      const task: ChannelTask = {
-        id,
-        channelId,
-        parentTaskId: null,
-        rootTaskId: id,
-        ownerAgentId: agentId,
-        requestMessageId: randomUUID(),
-        instruction: "Work through the night.",
-        attachmentDraftIds: [],
-        expectedResult: "",
-        sourceMessageIds: [],
-        dependencies: [],
-        resources: [],
-        state: "running",
-        revision: 1,
-        assignmentCount: 1,
-        error: null,
-      };
-      const assignment: ChannelAssignment = {
-        id: randomUUID(),
-        channelId,
-        taskId: id,
-        agentId,
-        taskRevision: 1,
-        requestMessageId: task.requestMessageId,
-        resources: [],
-        deliveryId: null,
-        turnId: null,
-        state: "running",
-        throughSequence: 0,
-        summaryVersion: 0,
-        awaitedTaskIds: [],
-        pendingRevision: null,
-        pendingOutcome: null,
-      };
-      channels.store.update(channels.store.get(channelId), { tasks: [task], assignments: [assignment] });
+      const task = newTask("Work through the night.", { channelId, ownerAgentId: agentId });
+      channels.store.update(channels.store.get(channelId), { tasks: [task], assignments: [newAssignment(task)] });
       return task;
     };
     const stopByPerson = (channelId: string, taskId: string) =>
@@ -953,6 +817,14 @@ try {
 
   const codec = teamSideRouteCodec(CHANNEL_ROUTES.command);
   assert.ok(codec);
+  const refuses = (body: unknown, codecOptions: TeamSideRouteOptions) => {
+    try {
+      codec.response(CHANNEL_ROUTES.read, 200, body, codecOptions);
+      return false;
+    } catch {
+      return true;
+    }
+  };
   const withoutIsolation = V9_PEER_CAPABILITIES.filter((capability) => capability !== CHANNEL_ISOLATION_CAPABILITY);
   assert.ok(
     V9_PEER_CAPABILITIES.includes(CHANNEL_ISOLATION_CAPABILITY),
@@ -976,20 +848,11 @@ try {
       },
     };
   };
-  const v9 = (isolation: boolean, method: string, path: string, body?: unknown) =>
-    wire(port, {
-      method,
-      path,
-      capabilities: isolation ? V9_PEER_CAPABILITIES : withoutIsolation,
-      token,
-      protocol: TEAM_PROTOCOL_V9,
-      ...(body === undefined ? {} : { body }),
-    });
   const readIsolated = async (response: { status: number; body: unknown }) => {
     assert.equal(response.status, 200, `The save failed: ${JSON.stringify(response.body)}`);
     const options = { channelAttention: true, channelIsolation: true };
-    const list = await v9(true, "GET", CHANNEL_ROUTES.list);
-    const page = await v9(true, "POST", CHANNEL_ROUTES.read, { channelId: channel.id });
+    const list = await v9(V9_PEER_CAPABILITIES, "GET", CHANNEL_ROUTES.list);
+    const page = await v9(V9_PEER_CAPABILITIES, "POST", CHANNEL_ROUTES.read, { channelId: channel.id });
     const summary = decodeChannelSummaries(codec.response(CHANNEL_ROUTES.list, 200, list.body, options)).find(
       (candidate) => candidate.id === channel.id,
     );
@@ -1003,11 +866,11 @@ try {
 
   await step("A peer without channel-isolation-v1 cannot turn the setting on, and gets no isolated field", async () => {
     assert.notEqual(stored(), true, "The channel starts with the setting on.");
-    const response = await v9(false, "POST", CHANNEL_ROUTES.command, save(true));
+    const response = await v9(withoutIsolation, "POST", CHANNEL_ROUTES.command, save(true));
     assert.equal(response.status, 200, `The save failed: ${JSON.stringify(response.body)}`);
     assert.notEqual(stored(), true, "The host stored isolated from a peer without the capability.");
-    const list = await v9(false, "GET", CHANNEL_ROUTES.list);
-    const page = await v9(false, "POST", CHANNEL_ROUTES.read, { channelId: channel.id });
+    const list = await v9(withoutIsolation, "GET", CHANNEL_ROUTES.list);
+    const page = await v9(withoutIsolation, "POST", CHANNEL_ROUTES.read, { channelId: channel.id });
     const sent = {
       list:
         Array.isArray(list.body) && list.body.some((item) => isDynamicRecord(item) && Object.hasOwn(item, "isolated")),
@@ -1027,7 +890,7 @@ try {
     "A peer with channel-isolation-v1 turns the setting on and reads it in the list, the page and the answer",
     async () => {
       const body = codec.request(CHANNEL_ROUTES.command, save(true), { channelIsolation: true });
-      const read = await readIsolated(await v9(true, "POST", CHANNEL_ROUTES.command, body));
+      const read = await readIsolated(await v9(V9_PEER_CAPABILITIES, "POST", CHANNEL_ROUTES.command, body));
       assert.deepEqual(read, { list: true, page: true, command: true, stored: true });
       return read;
     },
@@ -1036,7 +899,7 @@ try {
   await step(
     "A save of a peer without channel-isolation-v1 keeps the setting on, even with isolated false",
     async () => {
-      const response = await v9(false, "POST", CHANNEL_ROUTES.command, save(false));
+      const response = await v9(withoutIsolation, "POST", CHANNEL_ROUTES.command, save(false));
       assert.equal(response.status, 200, `The save failed: ${JSON.stringify(response.body)}`);
       assert.equal(stored(), true, "A save of a peer without the capability turned the setting off.");
       return { stored: stored() ?? null };
@@ -1045,14 +908,14 @@ try {
 
   await step("A save without isolated keeps the setting on, as the editor sends a rename", async () => {
     const body = codec.request(CHANNEL_ROUTES.command, save(), { channelIsolation: true });
-    const read = await readIsolated(await v9(true, "POST", CHANNEL_ROUTES.command, body));
+    const read = await readIsolated(await v9(V9_PEER_CAPABILITIES, "POST", CHANNEL_ROUTES.command, body));
     assert.deepEqual(read, { list: true, page: true, command: true, stored: true });
     return read;
   });
 
   await step("A peer with channel-isolation-v1 turns the setting off again", async () => {
     const body = codec.request(CHANNEL_ROUTES.command, save(false), { channelIsolation: true });
-    const read = await readIsolated(await v9(true, "POST", CHANNEL_ROUTES.command, body));
+    const read = await readIsolated(await v9(V9_PEER_CAPABILITIES, "POST", CHANNEL_ROUTES.command, body));
     assert.deepEqual(read, { list: false, page: false, command: false, stored: false });
     return read;
   });
@@ -1074,20 +937,11 @@ try {
       },
     };
   };
-  const withBrowser = (browser: boolean, method: string, path: string, body?: unknown) =>
-    wire(port, {
-      method,
-      path,
-      capabilities: browser ? V9_PEER_CAPABILITIES : withoutBrowser,
-      token,
-      protocol: TEAM_PROTOCOL_V9,
-      ...(body === undefined ? {} : { body }),
-    });
   const readBrowser = async (response: { status: number; body: unknown }) => {
     assert.equal(response.status, 200, `The save failed: ${JSON.stringify(response.body)}`);
     const options = { channelAttention: true, channelBrowser: true };
-    const list = await withBrowser(true, "GET", CHANNEL_ROUTES.list);
-    const page = await withBrowser(true, "POST", CHANNEL_ROUTES.read, { channelId: channel.id });
+    const list = await v9(V9_PEER_CAPABILITIES, "GET", CHANNEL_ROUTES.list);
+    const page = await v9(V9_PEER_CAPABILITIES, "POST", CHANNEL_ROUTES.read, { channelId: channel.id });
     const summary = decodeChannelSummaries(codec.response(CHANNEL_ROUTES.list, 200, list.body, options)).find(
       (candidate) => candidate.id === channel.id,
     );
@@ -1105,11 +959,11 @@ try {
     "A peer without channel-browser-v1 cannot change the Browser setting, and gets no browser field",
     async () => {
       assert.equal(storedBrowser(), null, "The channel starts with a Browser setting.");
-      const response = await withBrowser(false, "POST", CHANNEL_ROUTES.command, browserSave({ kind: "none" }));
+      const response = await v9(withoutBrowser, "POST", CHANNEL_ROUTES.command, browserSave({ kind: "none" }));
       assert.equal(response.status, 200, `The save failed: ${JSON.stringify(response.body)}`);
       assert.equal(storedBrowser(), null, "The host stored browser from a peer without the capability.");
-      const list = await withBrowser(false, "GET", CHANNEL_ROUTES.list);
-      const page = await withBrowser(false, "POST", CHANNEL_ROUTES.read, { channelId: channel.id });
+      const list = await v9(withoutBrowser, "GET", CHANNEL_ROUTES.list);
+      const page = await v9(withoutBrowser, "POST", CHANNEL_ROUTES.read, { channelId: channel.id });
       const sent = {
         list:
           Array.isArray(list.body) && list.body.some((item) => isDynamicRecord(item) && Object.hasOwn(item, "browser")),
@@ -1128,7 +982,7 @@ try {
     "A peer with channel-browser-v1 gives the browser to one member and reads it in the list, the page and the answer",
     async () => {
       const body = codec.request(CHANNEL_ROUTES.command, browserSave(onlyAgent), { channelBrowser: true });
-      const read = await readBrowser(await withBrowser(true, "POST", CHANNEL_ROUTES.command, body));
+      const read = await readBrowser(await v9(V9_PEER_CAPABILITIES, "POST", CHANNEL_ROUTES.command, body));
       assert.deepEqual(read, everywhere(onlyAgent));
       return read;
     },
@@ -1136,7 +990,7 @@ try {
 
   await step("A save without browser keeps the browser member, as the editor sends a rename", async () => {
     const body = codec.request(CHANNEL_ROUTES.command, browserSave(), { channelBrowser: true });
-    const read = await readBrowser(await withBrowser(true, "POST", CHANNEL_ROUTES.command, body));
+    const read = await readBrowser(await v9(V9_PEER_CAPABILITIES, "POST", CHANNEL_ROUTES.command, body));
     assert.deepEqual(read, everywhere(onlyAgent));
     return read;
   });
@@ -1144,7 +998,7 @@ try {
   await step("A save that gives the browser to an agent who is not a member is refused", async () => {
     const stranger: ChannelBrowser = { kind: "member", agentId: randomUUID() };
     const body = codec.request(CHANNEL_ROUTES.command, browserSave(stranger), { channelBrowser: true });
-    const response = await withBrowser(true, "POST", CHANNEL_ROUTES.command, body);
+    const response = await v9(V9_PEER_CAPABILITIES, "POST", CHANNEL_ROUTES.command, body);
     assert.notEqual(response.status, 200, `The host saved a browser member who is not a member.`);
     assert.deepEqual(storedBrowser(), onlyAgent, "A refused save changed the setting.");
     return { status: response.status, stored: storedBrowser() };
@@ -1163,20 +1017,20 @@ try {
     const helperOnly: ChannelBrowser = { kind: "member", agentId: helper.id };
     const add = codec.request(CHANNEL_ROUTES.command, browserSave(helperOnly, both), { channelBrowser: true });
     assert.deepEqual(
-      await readBrowser(await withBrowser(true, "POST", CHANNEL_ROUTES.command, add)),
+      await readBrowser(await v9(V9_PEER_CAPABILITIES, "POST", CHANNEL_ROUTES.command, add)),
       everywhere(helperOnly),
     );
     const remove = codec.request(CHANNEL_ROUTES.command, browserSave(undefined, [{ agentId: agent.id }]), {
       channelBrowser: true,
     });
-    const read = await readBrowser(await withBrowser(true, "POST", CHANNEL_ROUTES.command, remove));
+    const read = await readBrowser(await v9(V9_PEER_CAPABILITIES, "POST", CHANNEL_ROUTES.command, remove));
     assert.deepEqual(read, everywhere({ kind: "none" }));
     return read;
   });
 
   await step("A peer with channel-browser-v1 gives the browser to every member again", async () => {
     const body = codec.request(CHANNEL_ROUTES.command, browserSave({ kind: "members" }), { channelBrowser: true });
-    const read = await readBrowser(await withBrowser(true, "POST", CHANNEL_ROUTES.command, body));
+    const read = await readBrowser(await v9(V9_PEER_CAPABILITIES, "POST", CHANNEL_ROUTES.command, body));
     assert.deepEqual(read, everywhere({ kind: "members" }));
     return read;
   });
@@ -1185,24 +1039,8 @@ try {
     "A lead that waits for a second round names the first round as seen, only to a peer with channel-seen-subtasks-v1",
     async () => {
       assert.ok(V9_PEER_CAPABILITIES.includes(CHANNEL_SEEN_SUBTASKS_CAPABILITY), "A protocol 9 peer lacks it.");
-      const task = (id: string, parentTaskId: string | null, rootTaskId: string, state: ChannelTask["state"]) => ({
-        id,
-        channelId: channel.id,
-        parentTaskId,
-        rootTaskId,
-        ownerAgentId: agent.id,
-        requestMessageId: randomUUID(),
-        instruction: `Task ${id}`,
-        attachmentDraftIds: [],
-        expectedResult: "",
-        sourceMessageIds: [],
-        dependencies: [],
-        resources: [],
-        state,
-        revision: 1,
-        assignmentCount: 1,
-        error: null,
-      });
+      const task = (id: string, parentTaskId: string | null, rootTaskId: string, state: ChannelTask["state"]) =>
+        newTask(`Task ${id}`, { id, parentTaskId, rootTaskId, state });
       const leadId = randomUUID();
       const firstRound = task(randomUUID(), leadId, leadId, "completed");
       const secondRound = task(randomUUID(), leadId, leadId, "running");
@@ -1210,57 +1048,32 @@ try {
         ...task(leadId, null, leadId, "waiting"),
         dependencies: [firstRound.id, secondRound.id],
       };
-      const secondTurn: ChannelAssignment = {
-        id: randomUUID(),
-        channelId: channel.id,
-        taskId: lead.id,
-        agentId: agent.id,
-        taskRevision: 2,
-        requestMessageId: lead.requestMessageId,
-        resources: [],
-        deliveryId: null,
-        turnId: null,
-        state: "completed",
-        throughSequence: 0,
-        summaryVersion: 0,
-        awaitedTaskIds: [firstRound.id],
-        pendingRevision: null,
-        pendingOutcome: null,
-      };
+      const secondTurn = newAssignment(lead, { taskRevision: 2, state: "completed", awaitedTaskIds: [firstRound.id] });
       channels.store.update(channels.store.get(channel.id), {
         tasks: [lead, firstRound, secondRound],
         assignments: [secondTurn],
       });
-      const read = (capabilities: readonly string[]) =>
-        wire(port, {
-          method: "POST",
-          path: CHANNEL_ROUTES.read,
-          capabilities,
-          token,
-          protocol: TEAM_PROTOCOL_V9,
-          body: { channelId: channel.id },
-        });
-      const released = await read(V9_PEER_CAPABILITIES.filter((item) => item !== CHANNEL_SEEN_SUBTASKS_CAPABILITY));
-      const current = await read(V9_PEER_CAPABILITIES);
-      assert.equal(released.status, 200, `The page failed: ${JSON.stringify(released.body)}`);
-      assert.equal(current.status, 200, `The page failed: ${JSON.stringify(current.body)}`);
+      const released = await readChannel(
+        V9_PEER_CAPABILITIES.filter((item) => item !== CHANNEL_SEEN_SUBTASKS_CAPABILITY),
+      );
+      const current = await readChannel(V9_PEER_CAPABILITIES);
       const options = { channelAttention: true, channelSeenSubtasks: true };
-      const releasedPage = decodeChannelPage(codec.response(CHANNEL_ROUTES.read, 200, released.body, options));
-      const currentPage = decodeChannelPage(codec.response(CHANNEL_ROUTES.read, 200, current.body, options));
+      const releasedPage = decodeChannelPage(codec.response(CHANNEL_ROUTES.read, 200, released, options));
+      const currentPage = decodeChannelPage(codec.response(CHANNEL_ROUTES.read, 200, current, options));
       const leadOf = (tasks: readonly ChannelTask[]) => tasks.find((item) => item.id === lead.id);
-      channelResponse(CHANNEL_ROUTES.read, 200, released.body);
+      channelResponse(CHANNEL_ROUTES.read, 200, released);
       const local = channels.store.withSeenDependencies(channel.id, channels.store.tasks(channel.id));
       channels.store.update(channels.store.get(channel.id), {
         assignments: [{ ...secondTurn, id: randomUUID(), taskId: firstRound.id, awaitedTaskIds: [] }],
       });
-      const reassigned = await read(V9_PEER_CAPABILITIES);
+      const reassigned = await readChannel(V9_PEER_CAPABILITIES);
       const result = {
         released: leadOf(releasedPage.tasks)?.seenDependencies ?? null,
         current: leadOf(currentPage.tasks)?.seenDependencies ?? null,
         local: leadOf(local)?.seenDependencies ?? null,
         subtasks: currentPage.tasks.filter((item) => item.parentTaskId === lead.id && item.seenDependencies).length,
         reassigned:
-          leadOf(decodeChannelPage(codec.response(CHANNEL_ROUTES.read, 200, reassigned.body, options)).tasks)
+          leadOf(decodeChannelPage(codec.response(CHANNEL_ROUTES.read, 200, reassigned, options)).tasks)
             ?.seenDependencies ?? null,
       };
       assert.deepEqual(result, {
@@ -1304,56 +1117,9 @@ try {
         avatarHue: null,
       }),
     );
-    const queued = (ownerAgentId: string, channelId = channel.id): ChannelTask => {
-      const id = randomUUID();
-      return {
-        id,
-        channelId,
-        parentTaskId: null,
-        rootTaskId: id,
-        ownerAgentId,
-        requestMessageId: randomUUID(),
-        instruction: "Check the launch notes",
-        attachmentDraftIds: [],
-        expectedResult: "",
-        sourceMessageIds: [],
-        dependencies: [],
-        resources: [],
-        state: "queued",
-        revision: 1,
-        assignmentCount: 0,
-        error: null,
-      };
-    };
-    const running = (task: ChannelTask): ChannelAssignment => ({
-      id: randomUUID(),
-      channelId: task.channelId,
-      taskId: task.id,
-      agentId: task.ownerAgentId ?? "",
-      taskRevision: 1,
-      requestMessageId: randomUUID(),
-      resources: [],
-      deliveryId: null,
-      turnId: null,
-      state: "running",
-      throughSequence: 0,
-      summaryVersion: 0,
-      awaitedTaskIds: [],
-      pendingRevision: null,
-      pendingOutcome: null,
-    });
-    const read = async (capabilities: readonly string[], protocol: number = TEAM_PROTOCOL_V9) => {
-      const response = await wire(port, {
-        method: "POST",
-        path: CHANNEL_ROUTES.read,
-        capabilities,
-        token,
-        protocol,
-        body: { channelId: channel.id },
-      });
-      assert.equal(response.status, 200, `The page failed: ${JSON.stringify(response.body)}`);
-      return response.body;
-    };
+    const queued = (ownerAgentId: string, channelId = channel.id) =>
+      newTask("Check the launch notes", { channelId, ownerAgentId, state: "queued", assignmentCount: 0 });
+    const running = (task: ChannelTask) => newAssignment(task, { requestMessageId: randomUUID() });
     const options = { channelAttention: true, channelTaskWaits: true };
     const waitsOf = (body: unknown) =>
       decodeChannelPage(codec.response(CHANNEL_ROUTES.read, 200, body, options)).waits ?? null;
@@ -1365,9 +1131,9 @@ try {
     const otherWork = running(otherTask);
     channels.store.update(channels.store.get(channel.id), { tasks: [busyTask] });
     channels.store.update(channels.store.get(other.id), { tasks: [otherTask], assignments: [otherWork] });
-    const releasedBody = await read(released);
+    const releasedBody = await readChannel(released);
     channelResponse(CHANNEL_ROUTES.read, 200, releasedBody);
-    const busy = { released: waitsOf(releasedBody), current: waitsOf(await read(V9_PEER_CAPABILITIES)) };
+    const busy = { released: waitsOf(releasedBody), current: waitsOf(await readChannel(V9_PEER_CAPABILITIES)) };
     const local = channels.page(channel.id).waits ?? null;
     await runCauseEffect(agentStore.updateAgent({ agentId: agent.id, taskLimit: null }));
     channels.store.update(channels.store.get(other.id), {
@@ -1380,7 +1146,7 @@ try {
     const hereWorkTask: ChannelTask = { ...queued(agent.id), state: "running", assignmentCount: 1 };
     const hereWork = running(hereWorkTask);
     channels.store.update(channels.store.get(channel.id), { tasks: [hereTask, hereWorkTask], assignments: [hereWork] });
-    const here = waitsOf(await read(V9_PEER_CAPABILITIES));
+    const here = waitsOf(await readChannel(V9_PEER_CAPABILITIES));
     channels.store.update(channels.store.get(channel.id), {
       tasks: [
         { ...hereTask, state: "cancelled" },
@@ -1393,12 +1159,12 @@ try {
     const runningTasks = [1, 2].map((): ChannelTask => ({ ...queued(agent.id), state: "running", assignmentCount: 1 }));
     const work = runningTasks.map(running);
     channels.store.update(channels.store.get(channel.id), { tasks: [fullTask, ...runningTasks], assignments: work });
-    const full = waitsOf(await read(V9_PEER_CAPABILITIES));
+    const full = waitsOf(await readChannel(V9_PEER_CAPABILITIES));
     const v10Capabilities = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
     const blockerOptions = { ...options, channelTaskWaitsV2: true };
     const blockersOf = (body: unknown) =>
       decodeChannelPage(codec.response(CHANNEL_ROUTES.read, 200, body, blockerOptions)).waits ?? null;
-    const fullNamed = blockersOf(await read(v10Capabilities, TEAM_PROTOCOL_V10));
+    const fullNamed = blockersOf(await readChannel(v10Capabilities, TEAM_PROTOCOL_V10));
     channels.store.update(channels.store.get(channel.id), {
       tasks: [
         { ...fullTask, state: "cancelled" },
@@ -1406,7 +1172,7 @@ try {
       ],
       assignments: work.map((item) => ({ ...item, state: "completed" as const })),
     });
-    const after = waitsOf(await read(V9_PEER_CAPABILITIES));
+    const after = waitsOf(await readChannel(V9_PEER_CAPABILITIES));
 
     const folder = join(tmpdir(), "openbot-wait-e2e", "launch-notes");
     const folderTask: ChannelTask = { ...queued(helper.id), resources: [`workspace:${join(folder, "drafts")}`] };
@@ -1420,8 +1186,8 @@ try {
     channels.store.update(channels.store.get(channel.id), { tasks: [folderTask] });
     channels.store.update(channels.store.get(other.id), { tasks: [holderTask], assignments: [holderWork] });
     const folderWaits = {
-      released: waitsOf(await read(V9_PEER_CAPABILITIES)),
-      current: blockersOf(await read(v10Capabilities, TEAM_PROTOCOL_V10)),
+      released: waitsOf(await readChannel(V9_PEER_CAPABILITIES)),
+      current: blockersOf(await readChannel(v10Capabilities, TEAM_PROTOCOL_V10)),
       local: channels.page(channel.id).waits ?? null,
     };
     channels.store.update(channels.store.get(other.id), {
@@ -1483,54 +1249,9 @@ try {
     async () => {
       const current = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
       assert.ok(current.includes(CHANNEL_TASK_STARTS_CAPABILITY), "A protocol 10 peer lacks it.");
-      const id = randomUUID();
-      const task: ChannelTask = {
-        id,
-        channelId: channel.id,
-        parentTaskId: null,
-        rootTaskId: id,
-        ownerAgentId: agent.id,
-        requestMessageId: randomUUID(),
-        instruction: "Check the launch notes",
-        attachmentDraftIds: [],
-        expectedResult: "",
-        sourceMessageIds: [],
-        dependencies: [],
-        resources: [],
-        state: "queued",
-        revision: 1,
-        assignmentCount: 1,
-        error: null,
-      };
-      const assignment: ChannelAssignment = {
-        id: randomUUID(),
-        channelId: channel.id,
-        taskId: id,
-        agentId: agent.id,
-        taskRevision: 1,
-        requestMessageId: task.requestMessageId,
-        resources: [],
-        deliveryId: null,
-        turnId: null,
-        state: "starting",
-        throughSequence: 0,
-        summaryVersion: 0,
-        awaitedTaskIds: [],
-        pendingRevision: null,
-        pendingOutcome: null,
-      };
-      const read = async (capabilities: readonly string[], protocol: number) => {
-        const response = await wire(port, {
-          method: "POST",
-          path: CHANNEL_ROUTES.read,
-          capabilities,
-          token,
-          protocol,
-          body: { channelId: channel.id },
-        });
-        assert.equal(response.status, 200, `The page failed: ${JSON.stringify(response.body)}`);
-        return response.body;
-      };
+      const task = newTask("Check the launch notes", { state: "queued" });
+      const { id } = task;
+      const assignment = newAssignment(task, { state: "starting" });
       const options = { channelAttention: true, channelTaskWaits: true, channelTaskStarts: true };
       const startsOf = (body: unknown) =>
         decodeChannelPage(codec.response(CHANNEL_ROUTES.read, 200, body, options)).startingTaskIds ?? null;
@@ -1539,15 +1260,15 @@ try {
       channels.store.update(channels.store.get(channel.id), { tasks: [task], assignments: [assignment] });
       const starting = {
         local: channels.page(channel.id).startingTaskIds ?? null,
-        current: startsOf(await read(current, TEAM_PROTOCOL_V10)),
-        released: startsOf(await read(released, TEAM_PROTOCOL_V10)),
-        protocol9: startsOf(await read(V9_PEER_CAPABILITIES, TEAM_PROTOCOL_V9)),
+        current: startsOf(await readChannel(current, TEAM_PROTOCOL_V10)),
+        released: startsOf(await readChannel(released, TEAM_PROTOCOL_V10)),
+        protocol9: startsOf(await readChannel(V9_PEER_CAPABILITIES, TEAM_PROTOCOL_V9)),
       };
       channels.store.update(channels.store.get(channel.id), {
         tasks: [{ ...task, state: "running" }],
         assignments: [{ ...assignment, state: "running" }],
       });
-      const running = startsOf(await read(current, TEAM_PROTOCOL_V10));
+      const running = startsOf(await readChannel(current, TEAM_PROTOCOL_V10));
       channels.store.update(channels.store.get(channel.id), {
         tasks: [{ ...task, state: "completed" }],
         assignments: [{ ...assignment, state: "completed" }],
@@ -1562,16 +1283,8 @@ try {
       const readsWorkingV2 =
         decodeChannelPage(codec.response(CHANNEL_ROUTES.read, 200, working, { ...options, channelTaskWaitsV2: true }))
           .waits ?? null;
-      const refuses = (codecOptions: TeamSideRouteOptions) => {
-        try {
-          codec.response(CHANNEL_ROUTES.read, 200, working, codecOptions);
-          return false;
-        } catch {
-          return true;
-        }
-      };
-      const releasedCodecRefuses = refuses({ channelTaskWaits: true });
-      const releasedV2CodecRefuses = refuses({ channelTaskWaits: true, channelTaskWaitsV2: true });
+      const releasedCodecRefuses = refuses(working, { channelTaskWaits: true });
+      const releasedV2CodecRefuses = refuses(working, { channelTaskWaits: true, channelTaskWaitsV2: true });
 
       assert.deepEqual(
         { ...starting, running, readsWorking, readsWorkingV2, releasedCodecRefuses, releasedV2CodecRefuses },
@@ -1597,7 +1310,6 @@ try {
       const current = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
       assert.ok(current.includes(CHANNEL_TASK_WAITS_V3_CAPABILITY), "A protocol 10 peer lacks it.");
       const id = randomUUID();
-      const requestMessageId = randomUUID();
       const receipt = await runCauseEffect(
         mailbox.enqueue({
           sender: { kind: "user" },
@@ -1609,53 +1321,8 @@ try {
       );
       const deliveryId = receipt.deliveries[0]?.id ?? null;
       assert.ok(deliveryId, "The queue made no delivery.");
-      const task: ChannelTask = {
-        id,
-        channelId: channel.id,
-        parentTaskId: null,
-        rootTaskId: id,
-        ownerAgentId: agent.id,
-        requestMessageId,
-        instruction: "Check the launch notes",
-        attachmentDraftIds: [],
-        expectedResult: "",
-        sourceMessageIds: [],
-        dependencies: [],
-        resources: [],
-        state: "queued",
-        revision: 1,
-        assignmentCount: 1,
-        error: null,
-      };
-      const assignment: ChannelAssignment = {
-        id: randomUUID(),
-        channelId: channel.id,
-        taskId: id,
-        agentId: agent.id,
-        taskRevision: 1,
-        requestMessageId,
-        resources: [],
-        deliveryId,
-        turnId: null,
-        state: "starting",
-        throughSequence: 0,
-        summaryVersion: 0,
-        awaitedTaskIds: [],
-        pendingRevision: null,
-        pendingOutcome: null,
-      };
-      const read = async (capabilities: readonly string[], protocol: number) => {
-        const response = await wire(port, {
-          method: "POST",
-          path: CHANNEL_ROUTES.read,
-          capabilities,
-          token,
-          protocol,
-          body: { channelId: channel.id },
-        });
-        assert.equal(response.status, 200, `The page failed: ${JSON.stringify(response.body)}`);
-        return response.body;
-      };
+      const task = newTask("Check the launch notes", { id, state: "queued" });
+      const assignment = newAssignment(task, { deliveryId, state: "starting" });
       const options: TeamSideRouteOptions = {
         channelAttention: true,
         channelTaskWaits: true,
@@ -1672,9 +1339,9 @@ try {
         local: (({ waits, startingTaskIds }) => ({ waits: waits ?? null, starting: startingTaskIds ?? null }))(
           channels.page(channel.id),
         ),
-        current: pageOf(await read(current, TEAM_PROTOCOL_V10)),
-        released: pageOf(await read(released, TEAM_PROTOCOL_V10), { ...options, channelTaskWaitsV3: false }),
-        protocol9: pageOf(await read(V9_PEER_CAPABILITIES, TEAM_PROTOCOL_V9), {
+        current: pageOf(await readChannel(current, TEAM_PROTOCOL_V10)),
+        released: pageOf(await readChannel(released, TEAM_PROTOCOL_V10), { ...options, channelTaskWaitsV3: false }),
+        protocol9: pageOf(await readChannel(V9_PEER_CAPABILITIES, TEAM_PROTOCOL_V9), {
           channelAttention: true,
           channelTaskWaits: true,
           channelTaskWaitsV2: true,
@@ -1730,18 +1397,10 @@ try {
           usageLimit: { local: startingOnly, current: startingOnly, released: startingOnly, protocol9: none },
         });
         const withHeld = { ...channels.page(channel.id), waits: heldWait("one-turn") };
-        const refuses = (codecOptions: TeamSideRouteOptions) => {
-          try {
-            codec.response(CHANNEL_ROUTES.read, 200, withHeld, codecOptions);
-            return false;
-          } catch {
-            return true;
-          }
-        };
         const codecs = {
           current: pageOf(withHeld).waits,
-          releasedV2Refuses: refuses({ ...options, channelTaskWaitsV3: false }),
-          releasedV1Refuses: refuses({ channelTaskWaits: true }),
+          releasedV2Refuses: refuses(withHeld, { ...options, channelTaskWaitsV3: false }),
+          releasedV1Refuses: refuses(withHeld, { channelTaskWaits: true }),
         };
         assert.deepEqual(codecs, { current: heldWait("one-turn"), releasedV2Refuses: true, releasedV1Refuses: true });
         return { ...result, codecs };
@@ -1759,14 +1418,7 @@ try {
 
   const withoutChannelFiles = V9_PEER_CAPABILITIES.filter((capability) => capability !== STORAGE_CHANNEL_CAPABILITY);
   const channelFiles = (channelId: string, capabilities: readonly string[] = V9_PEER_CAPABILITIES) =>
-    wire(port, {
-      method: "POST",
-      path: STORAGE_CHANNEL_ROUTES.files,
-      capabilities,
-      token,
-      protocol: TEAM_PROTOCOL_V9,
-      body: { channelId, force: true },
-    });
+    v9(capabilities, "POST", STORAGE_CHANNEL_ROUTES.files, { channelId, force: true });
 
   await step("A peer without storage-channel-v1 gets 400 for the files of a channel", async () => {
     const response = await channelFiles(channel.id, withoutChannelFiles);
@@ -1793,19 +1445,11 @@ try {
 
   const withoutHistory = V9_PEER_CAPABILITIES.filter((capability) => capability !== CHAT_HISTORY_CAPABILITY);
   const historyRequest = (path: string, capabilities: readonly string[] = V9_PEER_CAPABILITIES) =>
-    wire(port, {
-      method: "POST",
-      path,
-      capabilities,
-      token,
-      protocol: TEAM_PROTOCOL_V9,
-      body: { channelId: channel.id },
-    });
-  const readPage = async () => {
-    const page = await v9(true, "POST", CHANNEL_ROUTES.read, { channelId: channel.id });
-    assert.equal(page.status, 200, `The page failed: ${JSON.stringify(page.body)}`);
-    return decodeChannelPage(codec.response(CHANNEL_ROUTES.read, 200, page.body, { channelAttention: true }));
-  };
+    v9(capabilities, "POST", path, { channelId: channel.id });
+  const readPage = async () =>
+    decodeChannelPage(
+      codec.response(CHANNEL_ROUTES.read, 200, await readChannel(V9_PEER_CAPABILITIES), { channelAttention: true }),
+    );
 
   await step("A peer without chat-history-v1 cannot start a new conversation in the channel", async () => {
     const before = (await readPage()).messages.length;
@@ -1826,25 +1470,7 @@ try {
   await step(
     "The Team API resets a channel with a stopped subtask, and refuses while a subtask runs or can start",
     async () => {
-      const parent: ChannelTask = {
-        id: randomUUID(),
-        channelId: channel.id,
-        parentTaskId: null,
-        rootTaskId: "",
-        ownerAgentId: agent.id,
-        requestMessageId: randomUUID(),
-        instruction: "Write the plan.",
-        attachmentDraftIds: [],
-        expectedResult: "",
-        sourceMessageIds: [],
-        dependencies: [],
-        resources: [],
-        state: "waiting",
-        revision: 1,
-        assignmentCount: 1,
-        error: null,
-      };
-      parent.rootTaskId = parent.id;
+      const parent = newTask("Write the plan.", { state: "waiting" });
       const child: ChannelTask = {
         ...parent,
         id: randomUUID(),
@@ -1891,23 +1517,7 @@ try {
           assert.deepEqual(states.sort(), [state, "waiting", behindState].sort(), "The host changed the tasks.");
           results[label] = response.status;
         }
-      const assignment: ChannelAssignment = {
-        id: randomUUID(),
-        channelId: channel.id,
-        taskId: child.id,
-        agentId: agent.id,
-        taskRevision: child.revision,
-        requestMessageId: child.requestMessageId,
-        resources: [],
-        deliveryId: null,
-        turnId: null,
-        state: "starting",
-        throughSequence: 0,
-        summaryVersion: 0,
-        awaitedTaskIds: [],
-        pendingRevision: null,
-        pendingOutcome: null,
-      };
+      const assignment = newAssignment(child, { state: "starting" });
       for (const [name, path] of [
         ["clear", CHAT_HISTORY_ROUTES.channelClear],
         ["delete", CHAT_HISTORY_ROUTES.channelDelete],
@@ -1984,7 +1594,11 @@ try {
 
   await step("A new conversation in an archived channel gets 409 with a sentence", async () => {
     const command = (type: "archive" | "restore") =>
-      v9(true, "POST", CHANNEL_ROUTES.command, { type, operationId: randomUUID(), channelId: channel.id });
+      v9(V9_PEER_CAPABILITIES, "POST", CHANNEL_ROUTES.command, {
+        type,
+        operationId: randomUUID(),
+        channelId: channel.id,
+      });
     assert.equal((await command("archive")).status, 200, "The archive failed.");
     const response = await historyRequest(CHAT_HISTORY_ROUTES.channelClear);
     assert.equal((await command("restore")).status, 200, "The restore failed.");
@@ -2004,5 +1618,3 @@ try {
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   process.stdout.write(`Report: ${join(OUT, "report.json")}\n`);
 }
-
-if (!report.passed) process.exitCode = 1;

@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 import { AndroidHeaderButton } from "@/shared/components/android-header-button";
 import { haptics } from "@/shared/lib/haptics";
-import { isAndroid, isIOS } from "@/shared/lib/platform";
+import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { Check } from "@/shared/ui/icons";
 
@@ -43,7 +43,7 @@ export function SheetSaveAction({
       <Stack.Toolbar.Button
         hidden={!dirty && !pending}
         disabled={!dirty || !canSave || pending}
-        icon={isIOS ? "checkmark" : undefined}
+        icon="checkmark"
         accessibilityLabel={pending ? pendingLabel : label}
         onPress={() => {
           if (!dirty || !canSave || pending) return;
@@ -51,7 +51,7 @@ export function SheetSaveAction({
           onSave();
         }}
       >
-        {isIOS ? label : "✓"}
+        {label}
       </Stack.Toolbar.Button>
     </Stack.Toolbar>
   );

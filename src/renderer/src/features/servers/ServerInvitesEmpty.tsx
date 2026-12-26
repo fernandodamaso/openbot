@@ -4,7 +4,7 @@ import { useAmbientMotion } from "@openbot/ui/ambient-motion";
 import { useText } from "@openbot/ui/text";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, For, untrack } from "solid-js";
 
 const STEP_MS = 1600;
 const WORD_MARKER = "\u0000";
@@ -16,7 +16,8 @@ export function ServerInvitesEmpty(props: {
   onInvite: () => void;
 }) {
   const { t } = useText();
-  const [step, setStep] = createSignal(0);
+  const reducedMotion = prefersReducedMotion();
+  const [step, setStep] = createSignal(reducedMotion ? untrack(() => props.samples.length - 1) : 0);
   const length = () => props.samples.length + 2;
   const phase = () => step() % length();
   const cycle = () => Math.floor(step() / length());
@@ -27,14 +28,7 @@ export function ServerInvitesEmpty(props: {
     return [before, after] as const;
   });
 
-  const reducedMotion = prefersReducedMotion();
   const ambient = useAmbientMotion();
-  onSettled(() => {
-    if (reducedMotion) {
-      setStep(props.samples.length - 1);
-      return;
-    }
-  });
   createEffect(
     () => !reducedMotion && ambient(),
     (playing) => {

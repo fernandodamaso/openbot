@@ -15,13 +15,13 @@ import type { RuntimeTarget } from "../src/main/provider-runtime-descriptors";
 import { antigravityAssetName, antigravityReleaseUrl } from "../src/main/provider-runtime-releases";
 import { type AgentRuntimeLock, loadAgentRuntimeLock, parseAgentRuntimeLock } from "./agent-runtime-lock";
 import { sha256, sha256File } from "./remote-desktop-runtime-release";
+import { noteUnassertedTargets } from "./unasserted-runtime-targets";
 
 const REPOSITORY = "google-antigravity/antigravity-cli";
 const LICENSE = "Proprietary";
 const LICENSE_URL = "https://antigravity.google/terms";
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/u;
 const SHA256_DIGEST = /^sha256:([0-9a-f]{64})$/u;
-const TARGET_IDS: readonly RuntimeTarget[] = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"];
 
 const releaseSchema = z.object({
   tag_name: z.string().regex(VERSION_PATTERN),
@@ -237,11 +237,7 @@ if (import.meta.main) {
   const sourceRoot = process.cwd();
   const lockPath = resolve(sourceRoot, "native-runtime.lock.json");
   const lock = await loadAgentRuntimeLock(sourceRoot).catch(() => null);
-  for (const target of TARGET_IDS) {
-    if (target !== `${process.platform}-${process.arch}`) {
-      process.stdout.write(`This host cannot run the ${target} binary, so its version is not asserted.\n`);
-    }
-  }
+  noteUnassertedTargets();
   if (dryRun) {
     process.stdout.write(`${JSON.stringify({ antigravity: pin }, null, 2)}\n`);
     if (lock && isPinnedAlready(pin, lock)) {

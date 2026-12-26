@@ -10,13 +10,13 @@ import type { SetupProviderProps } from "./SetupProviderPicker";
 
 const localProviderKeyApi = { ...providerKeyApi, readsClaudeKey: true };
 
-export function useSetupProviderProps(local: () => boolean = () => true): SetupProviderProps {
+export function useSetupProviderProps(): SetupProviderProps {
   const { agentStatus } = useAgents();
   const providers = useProviders();
   const endpoints = useCustomProviders();
   const detection = useProviderDetection();
-  const downloads = () => local() && providers.providerRuntimeDownloadsAvailable();
-  const guides = () => local() && !providers.providerRuntimeDownloadsAvailable();
+  const downloads = () => providers.providerRuntimeDownloadsAvailable();
+  const guides = () => !providers.providerRuntimeDownloadsAvailable();
   return {
     get agentStatus() {
       return agentStatus();
@@ -42,10 +42,10 @@ export function useSetupProviderProps(local: () => boolean = () => true): SetupP
       return downloads() ? providers.cancelProviderRuntimeDownload : undefined;
     },
     get onCancelProviderSignIn() {
-      return local() ? providers.cancelProviderSignIn : undefined;
+      return providers.cancelProviderSignIn;
     },
     get onInstallProvider() {
-      return local() ? providers.openProviderInstallGuide : undefined;
+      return providers.openProviderInstallGuide;
     },
     get onSignInProvider() {
       return guides() ? providers.connectProvider : undefined;
@@ -54,31 +54,31 @@ export function useSetupProviderProps(local: () => boolean = () => true): SetupP
       return downloads() ? localProviderKeyApi : undefined;
     },
     get connection() {
-      return local() ? providers.connection : undefined;
+      return providers.connection;
     },
     get onRefreshProviders() {
       return guides() ? providers.refreshAgentProviders : undefined;
     },
     get onRecheckProviders() {
-      return local() ? providers.refreshAgentProviders : undefined;
+      return providers.refreshAgentProviders;
     },
     get customProviders() {
-      return local() ? endpoints.customProviders() : undefined;
+      return endpoints.customProviders();
     },
     get onAddCustomProvider() {
-      return local() ? endpoints.saveCustomProvider : undefined;
+      return endpoints.saveCustomProvider;
     },
     get onDeleteCustomProvider() {
-      return local() ? endpoints.deleteCustomProvider : undefined;
+      return endpoints.deleteCustomProvider;
     },
     get providerDetection() {
-      return local() ? detection.detection() : undefined;
+      return detection.detection();
     },
     get detectedProviderApi() {
-      return local() ? detection.firstRunApi : undefined;
+      return detection.firstRunApi;
     },
     get takenAgentIds() {
-      return local() ? detection.takenAgentIds() : undefined;
+      return detection.takenAgentIds();
     },
   };
 }

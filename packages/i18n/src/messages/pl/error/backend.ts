@@ -79,6 +79,8 @@ export const messages = {
   "error.backend.browserHttpSignInUnsupported": "Ten zdalny host nie może przyjąć logowania do strony.",
   "error.backend.browserElementNotesUnavailable":
     "Notatki do elementów strony nie są dostępne na tej karcie ani na tym hoście.",
+  "error.backend.browserElementNotesLimit":
+    "Ta karta może mieć maksymalnie {limit} notatek. Wyślij lub usuń notatki, aby dodać kolejne.",
   "error.backend.sharedDataLocalOnly": "Dane współdzielone są zarządzane na komputerze, na którym działają ci agenci.",
   "error.backend.browserUrlProtocol": "Dozwolone są tylko adresy URL HTTP(S).",
   "error.backend.sunshineNotReady": "Sunshine nie osiągnął gotowości.",

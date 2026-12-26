@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type ConversationMessage } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { mcpServerConfig } from "./mcp-e2e-support";
+import { idleAgentBrowser, waitForProvider } from "./provider-fakes/host";
+import { isIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-retried-answer-e2e");
 const MODEL = "deepseek-flash";
@@ -16,9 +17,7 @@ const root = await mkdtemp(join(tmpdir(), "openbot-pi-retry-"));
 const home = join(root, "home");
 const userData = join(root, "user-data");
 const piDirectory = join(root, "pi-agent");
-process.env.OPENBOT_PI_PATH =
-  process.env.OPENBOT_REAL_PI_PATH ??
-  join(homedir(), ".config/OpenBot/provider-runtimes/pi", `${process.platform}-${process.arch}`, "1.11.0/bin/pi");
+if (process.env.PI_CLI) process.env.OPENBOT_PI_PATH = process.env.PI_CLI;
 process.env.HOME = home;
 process.env.PI_CODING_AGENT_DIR = piDirectory;
 process.env.PI_OFFLINE = "1";
@@ -34,38 +33,6 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { routeAgentConversation } = await import("../src/main/team-api/route-agent-conversation");
 const { decodeConversationPageFromHost } = await import("../src/main/remote-conversation-decoding");
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 function startService() {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
@@ -73,26 +40,21 @@ function startService() {
   const agents = new AgentService({
     store,
     mailbox,
-    browser,
+    browser: idleAgentBrowser,
     preferredProvider: "deepseek",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "deepseek"),
     credentials: {
       apiKey: (provider) => (provider === "deepseek" ? "local-test-key" : null),
       customProviders: () => [],
       mcpServers: () => [
-        {
+        mcpServerConfig({
           id: "text-format",
           name: "text-format",
           transport: "stdio",
-          enabled: true,
           command: process.execPath,
           args: ["-e", "process.exit(1)"],
           env: [{ key: "LOG_FORMAT", value: "text" }],
-          envPassthrough: [],
-          workingDirectory: "",
-          url: "",
-          headers: [],
-        },
+        }),
       ],
     },
     finishCheck: false,
@@ -259,9 +221,8 @@ try {
       reasoningEffort: "high",
     }),
   );
-  const idle = () =>
-    service.agents.listQueue(agent.id).deliveries.every((d) => !["queued", "starting", "running"].includes(d.status));
-  await waitFor("the first reply", () => attempt > 0 && idle());
+  const idle = () => isIdle(service.agents, agent.id);
+  await waitForProvider("the first reply", () => attempt > 0 && idle());
   const thread = service.store.get(agent.id)?.threadId;
   assert.ok(thread);
   const expected = ["Answer first."];
@@ -298,7 +259,7 @@ try {
     assert.ok(id);
     const stops = name === "cancel" || name === "stopped retry";
     if (stops) {
-      await waitFor(
+      await waitForProvider(
         "the pending retry",
         () =>
           attempt === 2 && live.includes(`Answer ${name}.`) && (name === "cancel" || streamed.includes("Unfinished")),
@@ -309,18 +270,18 @@ try {
     }
     if (name.startsWith("steer")) {
       const waits = name === "steered wait";
-      const finish = await waitFor("the retry", () =>
+      const finish = await waitForProvider("the retry", () =>
         waits ? live.includes(`Answer ${name}.`) && (() => {}) : finishRetry,
       );
       const steer = await runCauseEffect(service.agents.sendMessage({ agentId: agent.id, text: "Test follow-up." }));
       const steerId = steer.deliveries[0]?.id;
       assert.ok(steerId);
-      await waitFor("the follow-up", () => service.mailbox.getDelivery(steerId)?.delivery.status === "running");
+      await waitForProvider("the follow-up", () => service.mailbox.getDelivery(steerId)?.delivery.status === "running");
       assert.equal(attempt, waits ? 1 : name === "steered failure" ? 3 : 2, name);
       finish();
       finishRetry = null;
     }
-    const status = await waitFor(name, () => idle() && service.mailbox.getDelivery(id)?.delivery.status);
+    const status = await waitForProvider(name, () => idle() && service.mailbox.getDelivery(id)?.delivery.status);
     const stored = answers(service.database.readConversationPage(agent.id, thread, { type: "latest" }, 200).messages);
     cases[name] = { attempt, status, answers: stored };
     assert.equal(attempt, requests, name);
@@ -376,7 +337,9 @@ try {
       ),
     );
     const state = name === "channel" ? "completed" : "failed";
-    await waitFor(name, () => service.agents.channels.store.tasks(channelId).some((task) => task.state === state));
+    await waitForProvider(name, () =>
+      service.agents.channels.store.tasks(channelId).some((task) => task.state === state),
+    );
     channelAnswers[name] = posts().map(({ message }) => message.text);
     assert.deepEqual(channelAnswers[name], [`Answer ${name}.`], name);
     assert.deepEqual([...shown], [`Answer ${name}.`], name);
@@ -384,8 +347,8 @@ try {
   const session = service.database.activeProviderSession(thread, "deepseek");
   assert.ok(session);
   const items = service.database
-    .stagedProviderHistoryTurns(session.id)
-    .flatMap(({ turnId }) =>
+    .stagedProviderHistoryTurnPage(session.id)
+    .turns.flatMap(({ turnId }) =>
       service.database
         .stagedProviderHistoryItems({ sessionId: session.id, turnId, afterIndex: -1, limit: 100 })
         .map((row) => row.item),
@@ -397,7 +360,10 @@ try {
   service.database.close();
   service = startService();
   await runCauseEffect(service.agents.initialize());
-  await waitFor("Pi history import", () => service.database.providerHistoryImport(session.id)?.state === "complete");
+  await waitForProvider(
+    "Pi history import",
+    () => service.database.providerHistoryImport(session.id)?.state === "complete",
+  );
   const reopened = answers((await runCauseEffect(service.agents.readConversation(agent.id))).messages);
   assert.deepEqual(reopened, expected);
   const response = await fetch(

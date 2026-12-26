@@ -28,6 +28,7 @@ function sameText(left: HostSharedInstructions, right: HostSharedInstructions): 
 export function ServerSharedInstructionsSetting(
   props: ServerSharedInstructionsOptions & {
     serverId: string;
+    online: boolean;
     disabled: boolean;
     run: (key: string, action: () => Promise<void>) => Promise<boolean>;
     agentsCard: (customBehavior: JSX.Element) => JSX.Element;
@@ -40,26 +41,43 @@ export function ServerSharedInstructionsSetting(
   const [loadError, setLoadError] = createSignal<string | null>(null);
   let generation = 0;
 
+  const unsaved = () => {
+    const current = saved();
+    const next = draft();
+    return current !== null && next !== null && !sameText(next, current);
+  };
+
+  function load(serverId: string): void {
+    const current = ++generation;
+    setLoadError(null);
+    untrack(calls)
+      .getSharedInstructions(serverId)
+      .then(
+        (next) => {
+          if (current !== generation) return;
+          const typed = unsaved();
+          setSaved(next);
+          setDraft((previous) => (typed && previous ? { ...previous, enabled: next.enabled } : next));
+        },
+        (error: unknown) => {
+          if (current === generation && saved() === null)
+            setLoadError(errorMessage(error, t("server.settings.sharedInstructionsLoadFailed")));
+        },
+      );
+  }
+
   createEffect(
-    () => props.serverId,
-    (serverId) => {
-      const current = ++generation;
-      setSaved(null);
-      setDraft(null);
-      setLoadError(null);
-      untrack(calls)
-        .getSharedInstructions(serverId)
-        .then(
-          (next) => {
-            if (current !== generation) return;
-            setSaved(next);
-            setDraft(next);
-          },
-          (error: unknown) => {
-            if (current === generation)
-              setLoadError(errorMessage(error, t("server.settings.sharedInstructionsLoadFailed")));
-          },
-        );
+    () => ({ serverId: props.serverId, online: props.online }),
+    ({ serverId, online }, previous) => {
+      if (serverId !== previous?.serverId) {
+        setSaved(null);
+        setDraft(null);
+        load(serverId);
+        return;
+      }
+      if (!online || previous.online) return;
+      if (untrack(unsaved)) void untrack(save);
+      else load(serverId);
     },
   );
 

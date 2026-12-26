@@ -12,7 +12,6 @@ import { usePictureShape } from "./picture-shape";
 import { MediaModelPicker } from "./WorkflowMediaModelPicker";
 import { makingTake, resultValue, useBoard, type WfnResult } from "./workflow-board";
 import {
-  type Aspect,
   BACKGROUND_TEXT,
   KIND_TEXT,
   type MediaStep,
@@ -32,10 +31,6 @@ import {
 } from "./workflow-node-parts";
 import { CardPicture, CardPictureLoading } from "./workflow-picture";
 import { StepSettingsAction } from "./workflow-step-settings";
-
-function aspectRatio(aspect: Aspect): string {
-  return aspect.replace(":", " / ");
-}
 
 function clipLabel(t: AppTranslate, inputs: readonly WorkflowMediaInput[]) {
   if (!inputs.includes("audios")) return t("workflow.video.role.video");
@@ -114,13 +109,10 @@ function SpecChip(props: { text: string; icon?: JSX.Element }) {
   );
 }
 
-export function ImageNode(props: { id: string; image?: string | undefined; prompt?: string; aspect?: Aspect }) {
+export function ImageNode(props: { id: string }) {
   const board = useBoard();
   const { t } = useText();
-  const step = useMediaStep(
-    untrack(() => props.id),
-    untrack(() => ({ prompt: props.prompt, aspect: props.aspect })),
-  );
+  const step = useMediaStep(untrack(() => props.id));
   const { kind, prompt, specs, model, run } = step;
   createEffect(step.short, (short) => {
     board.markCreditsShort(props.id, short);
@@ -134,7 +126,7 @@ export function ImageNode(props: { id: string; image?: string | undefined; promp
       return { css: String(value), value };
     }
     const [w = 1, h = 1] = specs().aspect.split(":").map(Number);
-    return { css: aspectRatio(specs().aspect), value: w / h };
+    return { css: specs().aspect.replace(":", " / "), value: w / h };
   };
   const elapsed = useElapsed(step.busy, step.startedAt);
   const takeSeconds = useSince(() => makingTake(board, props.id)?.at);
@@ -147,10 +139,7 @@ export function ImageNode(props: { id: string; image?: string | undefined; promp
     if (value === undefined) return undefined;
     return kind() === "image" ? step.pictureUrl(value) : urlOf(value);
   };
-  const shownValue = () => {
-    const shown = board.shown(props.id);
-    return shown ? resultValue(shown) : props.image;
-  };
+  const shownValue = () => resultValue(board.shown(props.id));
   const shownUrl = () => urlOf(shownValue());
   const shownPicture = () => smallUrlOf(shownValue());
   const shape = usePictureShape(() => (kind() === "image" ? (shownPicture() ?? undefined) : undefined));

@@ -311,7 +311,7 @@
   gap: var(--openbot-space-2);
 }
 .server-options .so-actions [role="alert"] {
-  color: var(--openbot-text-danger);
+  color: var(--openbot-danger-text);
 }
 .server-options .so-city-name {
   min-width: 0;

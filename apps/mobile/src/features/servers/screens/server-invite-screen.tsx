@@ -97,7 +97,6 @@ export function ServerInviteScreen() {
 
   function invite() {
     setInviteFailure(undefined);
-    let failure: unknown;
     void perform(async () => {
       try {
         if (method === "email") {
@@ -113,33 +112,27 @@ export function ServerInviteScreen() {
           );
         }
       } catch (cause) {
-        failure = cause;
+        setInviteFailure(cause);
         throw cause;
       }
-    }).then((done) => {
-      if (!done && failure !== undefined) setInviteFailure(failure);
     });
   }
 
   function revoke(inviteId: string) {
-    let failure: unknown;
     void perform(async () => {
       try {
         await runTeamEffect(teamDirectory.revokeInvite(inviteId));
       } catch (cause) {
-        failure = cause;
+        const text = currentText();
+        showFailureAlert(
+          cause,
+          "team",
+          text.t("mobile.server.members.revokeFailedTitle"),
+          text.errorMessage(cause, text.t("mobile.server.members.updateFailed")),
+        );
         throw cause;
       }
       if (created?.inviteId === inviteId) setCreated(null);
-    }).then((done) => {
-      if (done || failure === undefined) return;
-      const text = currentText();
-      showFailureAlert(
-        failure,
-        "team",
-        text.t("mobile.server.members.revokeFailedTitle"),
-        text.errorMessage(failure, text.t("mobile.server.members.updateFailed")),
-      );
     });
   }
 

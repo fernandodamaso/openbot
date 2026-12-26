@@ -121,9 +121,9 @@ const context = createSimpleContext({
       open("game-studio", serverId, source);
     }
 
-    function openTables(serverId: string, source: HTMLElement | null, name?: string) {
-      setTableRequest(name === undefined ? undefined : { serverId, name });
-      open("tables", serverId, source);
+    function openTables(serverId: string, name: string) {
+      setTableRequest({ serverId, name });
+      open("tables", serverId, null);
     }
 
     function openEmail(serverId: string, source: HTMLElement | null) {

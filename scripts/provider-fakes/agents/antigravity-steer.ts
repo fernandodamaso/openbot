@@ -1,6 +1,6 @@
 import { existsSync, watch } from "node:fs";
 import { dirname } from "node:path";
-import { type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpPeer, type AcpRequest, logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
 
 const MODELS = { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake" }], currentModelId: "gemini-fake" };
 const open = new Map<string, AcpRequest>();
@@ -18,18 +18,6 @@ const STARTED_AT = new Date().toISOString();
 let sessions = 0;
 let replies = 0;
 let lastPeer: AcpPeer | undefined;
-
-function promptText(request: AcpRequest): string {
-  return (request.params.prompt ?? [])
-    .map((block) => block.text ?? "")
-    .join("")
-    .replace(/^[\s\S]*<\/openbot-developer-instructions>/u, "")
-    .trim();
-}
-
-function afterFirstUpdateRelease(): Promise<void> {
-  return afterRelease(process.env.FAKE_FIRST_UPDATE_RELEASE);
-}
 
 function afterRelease(release: string | undefined): Promise<void> {
   if (!release) return Promise.resolve();
@@ -233,29 +221,26 @@ serveFakeAcpAgent(
           status: "pending" as const,
         };
         peer.update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
-        setTimeout(
-          () => {
-            void peer
-              .ask("session/request_permission", {
-                sessionId,
-                toolCall,
-                options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
-              })
-              .then(() => {
-                waiting.delete(sessionId);
-                if (open.get(sessionId) !== request) return;
-                open.delete(sessionId);
-                peer.update(sessionId, {
-                  sessionUpdate: "tool_call_update",
-                  toolCallId: "tool-hold",
-                  status: "completed",
-                });
-                peer.say(sessionId, "held: done");
-                answer(peer, request);
+        setTimeout(() => {
+          void peer
+            .ask("session/request_permission", {
+              sessionId,
+              toolCall,
+              options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+            })
+            .then(() => {
+              waiting.delete(sessionId);
+              if (open.get(sessionId) !== request) return;
+              open.delete(sessionId);
+              peer.update(sessionId, {
+                sessionUpdate: "tool_call_update",
+                toolCallId: "tool-hold",
+                status: "completed",
               });
-          },
-          Number(process.env.FAKE_HOLD_MS ?? 2000),
-        );
+              peer.say(sessionId, "held: done");
+              answer(peer, request);
+            });
+        }, 2000);
         return;
       }
       if (text === "daemon") {
@@ -295,7 +280,7 @@ serveFakeAcpAgent(
       }
       if (text === "slow start") {
         open.set(sessionId, request);
-        void afterFirstUpdateRelease().then(() => {
+        void afterRelease(process.env.FAKE_FIRST_UPDATE_RELEASE).then(() => {
           logEntry({ event: "first-update", sessionId });
           peer.update(sessionId, {
             sessionUpdate: "tool_call",

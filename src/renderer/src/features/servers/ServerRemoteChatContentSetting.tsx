@@ -25,7 +25,13 @@ export function ServerRemoteChatContentSetting(props: {
     () => props.serverId,
     (serverId) => {
       setLoadedFor(null);
-      void remoteChatContent.load(serverId).then(() => setLoadedFor(serverId));
+      let current = true;
+      void remoteChatContent.load(serverId).then(() => {
+        if (current) setLoadedFor(serverId);
+      });
+      return () => {
+        current = false;
+      };
     },
   );
 

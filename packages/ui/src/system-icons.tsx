@@ -57,10 +57,6 @@ export const PanelTop = /*#__PURE__*/ interfaceIcon("panel-top", () => drawIcon(
 
 export const Rows2 = /*#__PURE__*/ interfaceIcon("rows-2", () => drawIcon(shapes.Rows2));
 
-export const PictureInPicture2 = /*#__PURE__*/ interfaceIcon("picture-in-picture-2", () =>
-  drawIcon(shapes.PictureInPicture2),
-);
-
 export const SquareTerminal = /*#__PURE__*/ interfaceIcon("square-terminal", () => drawIcon(shapes.SquareTerminal));
 
 export const CreditCard = /*#__PURE__*/ interfaceIcon("credit-card", () => drawIcon(shapes.CreditCard));
@@ -92,27 +88,6 @@ export const VolumeX = /*#__PURE__*/ interfaceIcon("volume-x", () => drawIcon(sh
 export const AudioLines = /*#__PURE__*/ interfaceIcon("audio-lines", () => drawIcon(shapes.AudioLines));
 
 export const WifiOff = /*#__PURE__*/ interfaceIcon("wifi-off", () => drawIcon(shapes.WifiOff));
-
-export const Camera = /*#__PURE__*/ interfaceIcon("camera", () => drawIcon(shapes.Camera));
-
-export const BatteryFull = /*#__PURE__*/ interfaceIcon("battery-full", () => (
-  <>
-    <path data-icon-motion="bar" d="M5 8v4" />
-    <path data-icon-motion="bar" d="M8.75 8v4" />
-    <path data-icon-motion="bar" d="M12.5 8v4" />
-    <rect x="1.5" y="5" width="14.5" height="10" rx="2.5" />
-    <path d="M18.5 9v2" />
-  </>
-));
-
-export const Wifi = /*#__PURE__*/ interfaceIcon("wifi", () => (
-  <>
-    <path data-icon-motion="signal" d="M7.25 13.25a4.25 4.25 0 0 1 5.5 0" />
-    <path data-icon-motion="signal" d="M4.5 10.25a8.5 8.5 0 0 1 11 0" />
-    <path data-icon-motion="signal" d="M1.5 7a13 13 0 0 1 17 0" />
-    <path d="M10 16.25h.01" stroke-width="2.5" />
-  </>
-));
 
 export const Rss = /*#__PURE__*/ interfaceIcon("rss", () => (
   <>

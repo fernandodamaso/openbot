@@ -25,7 +25,6 @@ const titleKey = "settings.sendShortcut.title";
 export interface SendShortcutSelectProps {
   devicePlatform: ShortcutPlatform;
   value: SendShortcutMode;
-  disabled?: boolean;
   mount?: HTMLElement | undefined;
   onChange(mode: SendShortcutMode): void;
 }
@@ -42,7 +41,6 @@ export function SendShortcutSelect(props: SendShortcutSelectProps): JSX.Element 
       value={props.value}
       optionTextValue={label}
       onChange={select}
-      disabled={props.disabled ?? false}
       placement="bottom-end"
       class="settings-modal-select"
       itemComponent={(entry) => <SelectItem item={entry.item}>{label(entry.item.rawValue)}</SelectItem>}
@@ -69,7 +67,6 @@ export function SendShortcutRow(props: SendShortcutSelectProps & { rowKey?: stri
           onChange={(mode) => props.onChange(mode)}
           devicePlatform={props.devicePlatform}
           mount={props.mount}
-          disabled={props.disabled ?? false}
         />
       </ItemActions>
     </Item>

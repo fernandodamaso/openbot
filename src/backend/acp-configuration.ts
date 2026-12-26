@@ -252,7 +252,6 @@ export class AcpConfiguration {
               value: UNLISTED_MODEL_ID,
             }),
           Math.min(deadline, Date.now() + MODEL_REASONING_PROBE_TIMEOUT_MS),
-          "session/set_config_option",
         ).pipe(
           Effect.andThen(this.#releaseProbeInBackground(connection, probe.sessionId)),
           Effect.andThen(this.#openProbe(connection, deadline)),
@@ -265,15 +264,13 @@ export class AcpConfiguration {
     this: AcpConfiguration,
     request: () => Promise<T>,
     until: number,
-    method: string,
   ): Effect.fn.Return<T | null, ProviderClientOperationError> {
     const remaining = until - Date.now();
     if (remaining <= 0) return null;
     return yield* providerCall(request).pipe(
       Effect.timeoutOrElse({
         duration: remaining,
-        orElse: () =>
-          Effect.fail(providerFailure(new TimeoutError(`${this.options.label()} request timed out: ${method}`))),
+        orElse: () => Effect.succeed(null),
       }),
       Effect.catch(() => Effect.succeed(null)),
     );
@@ -294,8 +291,7 @@ export class AcpConfiguration {
     const listed = availableModels(probe).length > 0 && !grouped;
     const withoutEfforts =
       !!option && listed && !this.options.processWideModel && listsModelsWithoutEfforts(probe, option);
-    if (this.options.skipsModelEfforts || !option || (listed && !withoutEfforts))
-      return yield* providerSync(() => models);
+    if (this.options.skipsModelEfforts || !option || (listed && !withoutEfforts)) return models;
     const opening = grouped ? (listedCurrentModel(probe) ?? option.currentValue) : option.currentValue;
     const sweepEnd = Math.min(Date.now() + MODEL_REASONING_PROBE_BUDGET_MS, deadline - MODEL_REASONING_CLEANUP_MS);
     const startedAt = performance.now();
@@ -311,7 +307,6 @@ export class AcpConfiguration {
       const response = yield* this.#requestBeforeEffect(
         () => this.#learnModelEfforts(connection, probe.sessionId, option.id, model.id),
         Math.min(sweepEnd, Date.now() + MODEL_REASONING_PROBE_TIMEOUT_MS),
-        "session/set_config_option",
       );
       if (response) {
         selected = model.id;
@@ -338,7 +333,6 @@ export class AcpConfiguration {
             value: opening,
           }),
         Math.min(Date.now() + MODEL_REASONING_CLEANUP_MS, deadline),
-        "session/set_config_option",
       );
     }
     this.#processModel = null;
@@ -350,7 +344,7 @@ export class AcpConfiguration {
       pending: probed.filter((model) => model.reasoningEffortsPending).length,
       durationMs: Math.round(performance.now() - startedAt),
     });
-    return yield* providerSync(() => probed);
+    return probed;
   });
 
   learnSessionEfforts(thread: AcpConfigurationState): void {

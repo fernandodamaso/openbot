@@ -71,10 +71,6 @@ export interface LinkAccountServiceOptions {
   now?: () => number;
 }
 
-interface PendingSignIn {
-  controller: AbortController;
-}
-
 type LinkRequestBody = Readonly<Record<string, string | number | boolean>>;
 
 interface LinkResponse {
@@ -89,7 +85,7 @@ export class LinkAccountService implements LinkWallet {
   readonly #now: () => number;
   readonly #scope = Scope.makeUnsafe();
   readonly #listeners = new Set<(status: LinkAccountStatus) => void>();
-  #pending: PendingSignIn | null = null;
+  #pending: AbortController | null = null;
   #expired = false;
   #error: string | null = null;
   #generation = 0;
@@ -130,18 +126,18 @@ export class LinkAccountService implements LinkWallet {
     this: LinkAccountService,
   ): Effect.fn.Return<LinkAccountStatus> {
     if (this.#disposed) return this.status();
-    this.#pending?.controller.abort();
-    const pending: PendingSignIn = { controller: new AbortController() };
+    this.#pending?.abort();
+    const pending = new AbortController();
     this.#pending = pending;
     this.#error = null;
     this.#emitStatus();
     const device = yield* requestLinkDeviceCode({
       fetch: this.#fetch,
       now: this.#now,
-      signal: pending.controller.signal,
+      signal: pending.signal,
     }).pipe(Effect.result);
     if (Result.isFailure(device)) {
-      if (this.#pending === pending && !pending.controller.signal.aborted) this.#fail(pending, device.failure.cause);
+      if (this.#pending === pending && !pending.signal.aborted) this.#fail(pending, device.failure.cause);
       return this.status();
     }
     if (this.#pending !== pending) return this.status();
@@ -151,7 +147,7 @@ export class LinkAccountService implements LinkWallet {
   }).bind(this);
 
   cancel(): LinkAccountStatus {
-    this.#pending?.controller.abort();
+    this.#pending?.abort();
     this.#pending = null;
     this.#error = null;
     this.#emitStatus();
@@ -161,7 +157,7 @@ export class LinkAccountService implements LinkWallet {
   readonly disconnect = Effect.fn("LinkAccount.disconnect")(function* (
     this: LinkAccountService,
   ): Effect.fn.Return<LinkAccountStatus, LinkOperationError> {
-    this.#pending?.controller.abort();
+    this.#pending?.abort();
     this.#pending = null;
     this.#generation += 1;
     const record = this.#store.read();
@@ -185,7 +181,7 @@ export class LinkAccountService implements LinkWallet {
 
   readonly dispose = Effect.fn("LinkAccount.dispose")(function* (this: LinkAccountService) {
     this.#disposed = true;
-    this.#pending?.controller.abort();
+    this.#pending?.abort();
     this.#pending = null;
     this.#listeners.clear();
     yield* Scope.close(this.#scope, Exit.void);
@@ -400,7 +396,7 @@ export class LinkAccountService implements LinkWallet {
 
   readonly #finishSignIn = Effect.fn("LinkAccount.finishSignIn")(function* (
     this: LinkAccountService,
-    pending: PendingSignIn,
+    pending: AbortController,
     device: LinkDeviceCode,
   ): Effect.fn.Return<void> {
     const signIn = Effect.gen({ self: this }, function* () {
@@ -408,7 +404,7 @@ export class LinkAccountService implements LinkWallet {
         device,
         fetch: this.#fetch,
         now: this.#now,
-        signal: pending.controller.signal,
+        signal: pending.signal,
       });
       registerTokenSecrets(tokens);
       const email = yield* this.#readEmail(tokens.accessToken);
@@ -429,7 +425,7 @@ export class LinkAccountService implements LinkWallet {
     yield* signIn.pipe(
       Effect.catch(({ cause }) =>
         Effect.sync(() => {
-          if (pending.controller.signal.aborted || this.#pending !== pending) return;
+          if (pending.signal.aborted || this.#pending !== pending) return;
           this.#fail(pending, cause);
         }),
       ),
@@ -443,8 +439,8 @@ export class LinkAccountService implements LinkWallet {
     return parsed.success ? (parsed.data.email ?? null) : null;
   });
 
-  #fail(pending: PendingSignIn, error: unknown): void {
-    pending.controller.abort();
+  #fail(pending: AbortController, error: unknown): void {
+    pending.abort();
     this.#pending = null;
     this.#error = redactText(error instanceof Error ? error.message : String(error));
     if (!(error instanceof LinkAuthError)) logger.warn("The Link sign-in failed.", { cause: toLogValue(error) });

@@ -5,5 +5,4 @@ import { messages as remote } from "./messages/en/error/remote";
 export const sourceText = createTranslate({
   source: { ...billing, ...remote },
   locale: "en",
-  sourceLocale: "en",
 });

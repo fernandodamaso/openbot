@@ -28,7 +28,6 @@ export interface HardwareKey {
   modifiers: number;
 }
 
-const PASTE_MAX_LENGTH = BROWSER_VIEW_MAX_CLIPBOARD_TEXT;
 const CONTROL_MODIFIER = 2;
 const META_MODIFIER = 4;
 const SHORTCUT_MODIFIERS = CONTROL_MODIFIER | META_MODIFIER;
@@ -101,8 +100,8 @@ export function textChangeInputs(before: string, after: string): BrowserViewInpu
 
 export function pasteInput(text: string): BrowserViewInput {
   let pasted = "";
-  for (const character of Array.from(text.slice(0, PASTE_MAX_LENGTH + 1))) {
-    if (pasted.length + character.length > PASTE_MAX_LENGTH) break;
+  for (const character of Array.from(text.slice(0, BROWSER_VIEW_MAX_CLIPBOARD_TEXT + 1))) {
+    if (pasted.length + character.length > BROWSER_VIEW_MAX_CLIPBOARD_TEXT) break;
     pasted += character;
   }
   return { type: "paste", text: pasted };

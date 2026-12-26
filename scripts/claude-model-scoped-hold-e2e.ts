@@ -100,9 +100,7 @@ const client = new ClaudeAgentClient(
     reads += 1;
     return answer;
   }),
-  undefined,
   5_000,
-  undefined,
   undefined,
   undefined,
   undefined,
@@ -149,42 +147,41 @@ const checks: { name: string; actual: unknown; expected: unknown; passed: boolea
 const check = (name: string, actual: unknown, expected: unknown) =>
   checks.push({ name, actual, expected, passed: JSON.stringify(actual) === JSON.stringify(expected) });
 
-async function readerCase(name: string, model: string, rateLimits: FakeRateLimits) {
+async function readerCase(model: string, rateLimits: FakeRateLimits) {
   answer = { rate_limits_available: true, rate_limits: rateLimits };
   const result = await runCauseEffect(read(model));
   return {
-    name,
     usedPercent: result.rateLimits?.secondary?.usedPercent ?? null,
     unknown: "modelWindowUnknown" in result,
   };
 }
 
 try {
-  const fableFull = await readerCase("Fable bucket full", FABLE, {
+  const fableFull = await readerCase(FABLE, {
     ...shared(),
     model_scoped: [bucket("Fable", 100, 60)],
   });
   check("a full Fable bucket blocks Fable", [fableFull.usedPercent, fableFull.unknown], [100, false]);
 
-  const fableOnly = await readerCase("bucket named Fable only", FABLE, {
+  const fableOnly = await readerCase(FABLE, {
     ...shared(),
     model_scoped: [bucket("Fable only", 100, 60)],
   });
   check("a bucket named 'Fable only' blocks Fable", fableOnly.usedPercent, 100);
 
-  const otherModel = await readerCase("bucket of another model", FABLE, {
+  const otherModel = await readerCase(FABLE, {
     ...shared(),
     model_scoped: [bucket("Opus only", 100, 60)],
   });
   check("an 'Opus only' bucket does not block Fable", [otherModel.usedPercent, otherModel.unknown], [2, false]);
 
-  const listedNone = await readerCase("empty model_scoped", FABLE, { ...shared(), model_scoped: [] });
+  const listedNone = await readerCase(FABLE, { ...shared(), model_scoped: [] });
   check("an empty model_scoped list is a known reading", [listedNone.usedPercent, listedNone.unknown], [2, false]);
 
-  const blindFable = await readerCase("model_scoped absent for Fable", FABLE, shared());
+  const blindFable = await readerCase(FABLE, shared());
   check("an absent model_scoped marks the Fable reading unknown", blindFable.unknown, true);
 
-  const blindHaiku = await readerCase("model_scoped absent for Haiku", HAIKU, shared());
+  const blindHaiku = await readerCase(HAIKU, shared());
   check("an absent model_scoped keeps a Haiku reading known", [blindHaiku.usedPercent, blindHaiku.unknown], [2, false]);
 
   answer = {

@@ -117,7 +117,7 @@ function writeMessages(
 
 function runCreate(
   database: SearchOptions["database"],
-  workerPath: string | null,
+  workerPath: string,
   options: Omit<SearchOptions, "database" | "workerPath"> = {},
 ) {
   return Effect.runPromise(createConversationSearch({ database, workerPath, ...options }));
@@ -366,12 +366,21 @@ try {
         createdAt: new Date().toISOString(),
         status: "completed",
       },
+      {
+        id: "letters-1",
+        author: "user",
+        text: "Łukasz pisze o ŻÓŁWIU",
+        createdAt: new Date().toISOString(),
+        status: "completed",
+      },
     ],
     eventType: "thread.history-imported",
   });
   const fresh = await run(worker, { query: "zephyrine", limit: 5 });
   assert.equal(fresh.total, 1, "The worker does not see a committed write.");
   check("the worker sees a write committed after it started");
+  for (const query of ["Łukasz", "łukasz", "żółwiu"]) assert.equal((await run(worker, { query, limit: 5 })).total, 1);
+  check("a capital letter outside English matches in both cases");
 
   await database.messageSearchIndexed();
   const stopped = await run(worker, { query: "stopped", limit: 1, includeSideThreads: true });

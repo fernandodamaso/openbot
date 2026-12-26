@@ -1,5 +1,3 @@
-// @vitest-environment node
-
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +5,8 @@ import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import { afterEach, describe, expect, it } from "vitest";
 import { FilePreviewPages } from "./file-preview-pages";
 
-const html = new TextEncoder().encode("<main>Preview</main><script>showPreview()</script>");
+const htmlText = "<main>Preview</main><script>showPreview()</script>";
+const html = new TextEncoder().encode(htmlText);
 
 function previewFixture(capacity?: number) {
   const store = new FilePreviewPages(capacity);
@@ -19,19 +18,21 @@ function previewFixture(capacity?: number) {
   function fetchPage(url: URL, method = "GET") {
     return store.response(new Request(url.href, { method }));
   }
-  return { store, publish, fetchPage };
+  async function fetchText(url: URL) {
+    return (await fetchPage(url)).text();
+  }
+  return { store, publish, fetchPage, fetchText };
 }
 
 describe("workspace preview protocol", () => {
   it("isolates scripts and resolves document fragments only for a registered page", async () => {
-    const { store, publish, fetchPage } = previewFixture();
+    const { publish, fetchPage, fetchText } = previewFixture();
     const document = publish();
-    expect(store.get(document)).toEqual(html);
     const result = await fetchPage(document);
     expect(result.headers.get("content-security-policy")).toBe("sandbox allow-scripts allow-forms");
     expect(result.headers.has("access-control-allow-origin")).toBe(false);
-    expect(await result.text()).toContain("showPreview()");
-    expect(store.get(new URL("#theme=dark", document))).toEqual(html);
+    expect(await result.text()).toContain(htmlText);
+    expect(await fetchText(new URL("#theme=dark", document))).toContain(htmlText);
 
     const blocked = [
       new URL("unknown", document),
@@ -41,13 +42,12 @@ describe("workspace preview protocol", () => {
       new URL("?path=/private.html", document),
     ];
     for (const url of blocked) {
-      expect(store.get(url), url.href).toBeUndefined();
       expect((await fetchPage(url)).status, url.href).toEqual(404);
     }
   });
 
-  it("applies both the HTML size limit and the media type check before reserving space", () => {
-    const { store, publish } = previewFixture(1);
+  it("applies both the HTML size limit and the media type check before reserving space", async () => {
+    const { store, publish, fetchText } = previewFixture(1);
     const oversized = new Uint8Array(PAGE_FILE_LIMIT + 1);
     for (const [type, content] of [
       ["image/svg+xml", html],
@@ -56,22 +56,22 @@ describe("workspace preview protocol", () => {
     ] as const) {
       expect(store.add(type, content, store.generation), type).toBeUndefined();
     }
-    expect(store.get(publish())).toEqual(html);
+    expect(await fetchText(publish())).toContain(htmlText);
   });
 
-  it("copies the input and waits for an explicit release when full", () => {
-    const { store, publish } = previewFixture(2);
+  it("copies the input and waits for an explicit release when full", async () => {
+    const { store, publish, fetchPage, fetchText } = previewFixture(2);
     const source = new Uint8Array(html);
     const first = publish(source);
     source.fill(0);
     const second = publish();
-    expect(store.get(first)).toEqual(html);
+    expect(await fetchText(first)).toContain(htmlText);
     expect(store.add("text/html", html, store.generation)).toBeUndefined();
-    for (const url of [first, second]) expect(store.get(url)).toEqual(html);
+    for (const url of [first, second]) expect(await fetchText(url)).toContain(htmlText);
     store.release(first.href);
-    expect(store.get(first)).toBeUndefined();
-    expect(store.get(publish())).toEqual(html);
-    expect(store.get(second)).toEqual(html);
+    expect((await fetchPage(first)).status).toEqual(404);
+    expect(await fetchText(publish())).toContain(htmlText);
+    expect(await fetchText(second)).toContain(htmlText);
   });
 
   it("returns 404 for POST and for GET after release", async () => {

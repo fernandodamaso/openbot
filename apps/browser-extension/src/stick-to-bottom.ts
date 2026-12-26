@@ -1,23 +1,43 @@
 const END_SLACK = 24;
 
-export function stickToBottom(list: HTMLElement): () => void {
+export interface BottomStick {
+  toEnd: () => void;
+  stop: () => void;
+}
+
+export function stickToBottom(list: HTMLElement): BottomStick {
   let atEnd = true;
+  let lastTop = list.scrollTop;
+  const toEnd = () => {
+    atEnd = true;
+    list.scrollTop = list.scrollHeight;
+    lastTop = list.scrollTop;
+  };
   const onScroll = () => {
-    atEnd = list.scrollHeight - list.scrollTop - list.clientHeight <= END_SLACK;
+    const top = list.scrollTop;
+    if (list.scrollHeight - top - list.clientHeight <= END_SLACK) atEnd = true;
+    else if (top < lastTop) atEnd = false;
+    lastTop = top;
   };
   const resize = new ResizeObserver(() => {
-    if (atEnd) list.scrollTop = list.scrollHeight;
+    if (atEnd) toEnd();
   });
   const watchRows = () => {
     for (const row of list.children) resize.observe(row);
   };
-  const rows = new MutationObserver(watchRows);
+  const rows = new MutationObserver(() => {
+    watchRows();
+    if (atEnd) toEnd();
+  });
   watchRows();
   rows.observe(list, { childList: true });
   list.addEventListener("scroll", onScroll, { passive: true });
-  return () => {
-    list.removeEventListener("scroll", onScroll);
-    rows.disconnect();
-    resize.disconnect();
+  return {
+    toEnd,
+    stop: () => {
+      list.removeEventListener("scroll", onScroll);
+      rows.disconnect();
+      resize.disconnect();
+    },
   };
 }

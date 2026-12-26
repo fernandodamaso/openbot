@@ -67,7 +67,7 @@ function connectStep(status: PasswordManagerStatus): ConnectStep {
   return "failed";
 }
 
-const STEP_INDEX = { browser: 0, "extra-password": 0, setup: 1, connected: 2, failed: 0 } as const satisfies Record<
+const STEP_INDEX = { browser: 0, "extra-password": 0, setup: 1, connected: 3, failed: 0 } as const satisfies Record<
   ConnectStep,
   number
 >;
@@ -401,7 +401,7 @@ function ConnectDialog(props: {
     t("connector.protonPass.stepVault"),
     t("connector.protonPass.stepDone"),
   ];
-  const stepIndex = () => (step() === "connected" ? steps().length : STEP_INDEX[step()]);
+  const stepIndex = () => STEP_INDEX[step()];
   const submitPassword = () => {
     const value = password();
     if (step() !== "extra-password" || !value || props.busy) return;

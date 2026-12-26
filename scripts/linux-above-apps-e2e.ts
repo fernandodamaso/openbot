@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Schema } from "effect";
-import { electronPath as installedElectron, until as waitForProbe } from "./desktop-probe";
+import { electronPath, until as waitForProbe } from "./desktop-probe";
 import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 import { linuxProcessTree } from "./linux-process-tree";
 
@@ -130,12 +130,9 @@ export function startHarness<Command extends { op: string }>(
   bundle: string,
   mode: "app" | "server" | "wayland" = "app",
 ): Harness<Command> {
-  const electronPath = process.env.ELECTRON_OVERRIDE_DIST_PATH
-    ? join(process.env.ELECTRON_OVERRIDE_DIST_PATH, "electron")
-    : installedElectron();
   const log = openSync(join(session.out, `electron-${mode}.log`), "w");
   const child = spawn(
-    electronPath,
+    electronPath(),
     [
       bundle,
       `--user-data-dir=${join(session.root, `user-data-${mode}`)}`,

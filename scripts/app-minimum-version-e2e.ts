@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { resolve } from "node:path";
 import {
   APP_MINIMUM_VERSION_PATH,
@@ -18,6 +17,7 @@ import { APP_MINIMUM_VERSIONS } from "../apps/auth-api/src/server/app-minimum-ve
 import { RequestedUpdate } from "../src/main/requested-update";
 import { RequiredUpdate, type RequiredUpdateFetch } from "../src/main/required-update";
 import { appMinimumVersionProblems } from "./check-app-minimum-version";
+import { freePort } from "./free-port";
 
 const logger = createOpenBotLogger("app-minimum-version-e2e");
 const ROOT = resolve(import.meta.dirname, "..");
@@ -69,17 +69,6 @@ for (const decision of decisions) {
 }
 assert.equal(parseAppMinimumVersion({ minimumVersion: 5 }), null);
 assert.equal(parseAppMinimumVersion({ minimumVersion: "not a version" }), null);
-
-const freePort = () =>
-  new Promise<number>((done, fail) => {
-    const server = createServer();
-    server.once("error", fail);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      assert.ok(address && typeof address === "object");
-      server.close(() => done(address.port));
-    });
-  });
 
 const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;

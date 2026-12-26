@@ -1,5 +1,10 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { GITHUB_CONNECTOR_MCP_SERVER_ID, type McpServerConfig } from "@openbot/contracts/ipc";
+import {
+  type ConnectorId,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
+  isPasswordManagerId,
+  type McpServerConfig,
+} from "@openbot/contracts/ipc";
 import { mcpFlowFields } from "@openbot/contracts/mcp-connect-flows";
 import type { McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import { pluginLinkText } from "@openbot/contracts/plugin-links";
@@ -38,7 +43,6 @@ import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
 import { ProviderAccountRenameField } from "../../components/ProviderAccountList";
 import { type ConnectorDetail, ConnectorDetailPanel, connectorDescription } from "../connectors/ConnectorDetailPanel";
-import type { ConnectorId } from "../connectors/connectors";
 import { DangerZone, IntegrationPage, StatusPill, WizardDialog } from "../settings/IntegrationLayout";
 import type { MarketplacePluginApp } from "../settings/marketplace-plugins";
 import { AppAccessSections, AppAgentsSection } from "./MarketplaceAppAccess";
@@ -47,7 +51,6 @@ import { AppMark, TryCard } from "./MarketplaceParts";
 import { MarketplaceXAppPage } from "./MarketplaceXAppPage";
 import { CATEGORY_LABELS } from "./marketplace-listing";
 import {
-  appSetup,
   customServerStatus,
   type MarketplaceApp,
   type MarketplaceAppAccount,
@@ -649,7 +652,9 @@ function GitHubAgents(props: { scope: MarketplaceScope }) {
 function ConnectorInformation(props: { scope: MarketplaceScope; app: ConnectorApp; detail: ConnectorDetail }) {
   const { t } = useText();
   const category = () =>
-    appSetup(props.app) === "vault" ? t("marketplace.app.onePasswordCategory") : t(CATEGORY_LABELS[props.app.category]);
+    isPasswordManagerId(props.app.connector)
+      ? t("marketplace.app.onePasswordCategory")
+      : t(CATEGORY_LABELS[props.app.category]);
   return (
     <AppInformation
       description={connectorDescription(props.detail, t)}

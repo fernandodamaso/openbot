@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -34,6 +35,7 @@ const WRITE_DEADLINE_MS = 4_000;
 const SLOW_REPLY_MS = 2_000;
 const READY_DELAY_MS = 2_000;
 const START_DEADLINE_MS = 3_000;
+const EXIT_DEADLINE_MS = 10_000;
 const NOT_STARTED = "The database process did not start. Nothing was run. Try the call again.";
 const UNAVAILABLE =
   "The database process could not start, so shared tables are not available now. Nothing was run. Do not retry now: keep these records in a file in your workspace, and try shared tables again later.";
@@ -43,7 +45,6 @@ interface Case {
   failure: string | null;
   starts: number;
   settledMs: number[];
-  aliveAfter: number;
 }
 
 interface TriggerStep {
@@ -634,15 +635,12 @@ async function checkDeadlines() {
   return { slowWrite, slowRead, stoppedWrite, queuedRead };
 }
 
-function alive(): number {
-  return children.filter((child) => child.exitCode === null && child.signalCode === null).length;
-}
-
 async function waitForExits(): Promise<void> {
+  const signal = AbortSignal.timeout(EXIT_DEADLINE_MS);
   await Promise.all(
     children
       .filter((child) => child.exitCode === null && child.signalCode === null)
-      .map((child) => new Promise((done) => child.once("exit", done))),
+      .map((child) => once(child, "exit", { signal }).catch(() => assert.fail("the host was not ended"))),
   );
 }
 
@@ -674,7 +672,6 @@ async function run(
     failure: outcome.ok ? null : outcome.failure.message,
     starts,
     settledMs,
-    aliveAfter: alive(),
   };
 }
 
@@ -697,7 +694,6 @@ try {
   assert.equal(neverReady.failure, NOT_STARTED);
   assert.equal(neverReady.starts, 1);
   assert.deepEqual(neverReady.settledMs, [], "a start failure was reported as statement time");
-  assert.equal(neverReady.aliveAfter, 0, "the host that never became ready was not ended");
   assert.ok(report.neverReady.elapsedMs >= START_DEADLINE_MS, "the start deadline fired early");
 
   const exitBeforeReady = await run(["-e", "process.exit(1)"], { dispose: false });

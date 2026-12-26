@@ -93,7 +93,7 @@ export function HostedServerUpsell(props: HostedServerUpsellProps) {
   createEffect(
     () => props.accountId,
     (accountId) => {
-      setState(accountId ? readHostedUpsellState(window.localStorage, accountId) : null);
+      setState(accountId ? readHostedUpsellState(accountId) : null);
     },
   );
   createEffect(
@@ -111,11 +111,10 @@ export function HostedServerUpsell(props: HostedServerUpsellProps) {
     setPending(null);
     const accountId = untrack(() => props.accountId);
     if (!accountId) return;
-    const now = Date.now();
-    const saved = readHostedUpsellState(window.localStorage, accountId);
+    const saved = readHostedUpsellState(accountId);
     if (!saved || !modalAllowed(saved)) return;
-    const next = withModalShown(saved, now);
-    if (!writeHostedUpsellState(window.localStorage, accountId, next)) return;
+    const next = withModalShown(saved);
+    if (!writeHostedUpsellState(accountId, next)) return;
     setState(next);
     setModalThisSession(true);
     setOpenRoutine(routine);
@@ -137,10 +136,10 @@ export function HostedServerUpsell(props: HostedServerUpsellProps) {
   function updateState(change: (current: HostedUpsellState, now: number) => HostedUpsellState): void {
     const accountId = untrack(() => props.accountId);
     if (!accountId) return;
-    const saved = readHostedUpsellState(window.localStorage, accountId);
+    const saved = readHostedUpsellState(accountId);
     if (!saved) return;
     const next = change(saved, Date.now());
-    writeHostedUpsellState(window.localStorage, accountId, next);
+    writeHostedUpsellState(accountId, next);
     setState(next);
   }
 

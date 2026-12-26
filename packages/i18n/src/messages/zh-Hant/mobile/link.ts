@@ -17,7 +17,7 @@ export const messages = {
   "mobile.link.plugin.openFailed": "外掛頁面打不開。",
   "mobile.link.plugin.view": "檢視這個外掛",
   "mobile.link.email.title": "請在電腦上開啟這封郵件",
-  "mobile.link.email.description": "郵件頁面在你電腦上的 OpenBot 中。你也可以在瀏覽器中開啟這封郵件。",
+  "mobile.link.email.description": "OpenBot 目前無法在這部手機上開啟這封郵件。你可以改為在瀏覽器中開啟。",
   "mobile.link.email.browser": "在瀏覽器中開啟",
   "mobile.link.email.openFailed": "無法在瀏覽器中開啟這封郵件。",
   "mobile.link.unavailable.title": "此連結已失效",

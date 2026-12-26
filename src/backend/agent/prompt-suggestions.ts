@@ -3,6 +3,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Cause, Deferred, Effect } from "effect";
 import type { AgentClient } from "../agent-client";
 import { isRecord } from "../protocol";
+import { scriptsOf, usesOnlyScripts, type WritingScripts } from "./writing-scripts";
 
 const logger = createOpenBotLogger("prompt-suggestions");
 
@@ -23,7 +24,7 @@ interface OpenOffer {
   agentId: string;
   publicThreadId: string;
   turnId: string;
-  chatScripts: readonly RegExp[] | null;
+  chatScripts: WritingScripts | null;
 }
 
 interface PromptSuggestionsOptions {
@@ -48,30 +49,6 @@ function decodeSampleText(value: unknown): string | null {
 
 const HAS_WORD_CHARACTER = /[\p{L}\p{N}]/u;
 const HAS_LETTER = /\p{L}/u;
-const SCRIPT_GROUPS = [
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u,
-  /\p{Script=Hangul}/u,
-  /\p{Script=Cyrillic}/u,
-  /\p{Script=Greek}/u,
-  /\p{Script=Arabic}/u,
-  /\p{Script=Hebrew}/u,
-  /\p{Script=Armenian}/u,
-  /\p{Script=Georgian}/u,
-  /\p{Script=Devanagari}/u,
-  /\p{Script=Bengali}/u,
-  /\p{Script=Gurmukhi}/u,
-  /\p{Script=Gujarati}/u,
-  /\p{Script=Tamil}/u,
-  /\p{Script=Telugu}/u,
-  /\p{Script=Kannada}/u,
-  /\p{Script=Malayalam}/u,
-  /\p{Script=Sinhala}/u,
-  /\p{Script=Thai}/u,
-  /\p{Script=Lao}/u,
-  /\p{Script=Khmer}/u,
-  /\p{Script=Myanmar}/u,
-  /\p{Script=Ethiopic}/u,
-];
 
 export function recentUserText(
   messages: readonly Pick<ConversationMessage, "author" | "source" | "itemType" | "text">[],
@@ -83,14 +60,12 @@ export function recentUserText(
     .join("\n");
 }
 
-function chatScriptsOf(userText: string): readonly RegExp[] | null {
-  return HAS_LETTER.test(userText) ? SCRIPT_GROUPS.filter((script) => script.test(userText)) : null;
+function chatScriptsOf(userText: string): WritingScripts | null {
+  return HAS_LETTER.test(userText) ? scriptsOf(userText) : null;
 }
 
-function fitsChatScripts(suggestion: string, chatScripts: readonly RegExp[] | null): boolean {
-  return (
-    chatScripts === null || SCRIPT_GROUPS.every((script) => !script.test(suggestion) || chatScripts.includes(script))
-  );
+function fitsChatScripts(suggestion: string, chatScripts: WritingScripts | null): boolean {
+  return chatScripts === null || usesOnlyScripts(suggestion, chatScripts);
 }
 
 function codexSample(client: AgentClient, threadId: string, turnId: string) {
@@ -110,10 +85,6 @@ export class PromptSuggestions {
 
   constructor(options: PromptSuggestionsOptions) {
     this.#options = options;
-  }
-
-  enabled(): boolean {
-    return this.#options.enabled();
   }
 
   withdraw(threadId: string, turnId?: string): void {

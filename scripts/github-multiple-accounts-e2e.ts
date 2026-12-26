@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import { GitHubConnectorService } from "../src/main/github-connector-service";
 import { type GitHubConnectorRecord, GitHubConnectorStore } from "../src/main/github-connector-store";
+import { waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/github-multiple-accounts-e2e");
 const API_URL = "http://openbot.invalid";
@@ -51,13 +52,11 @@ function check(name: string, condition: boolean): void {
   checks.push({ name, passed: condition });
 }
 
-async function waitForFile(path: string, accept: (content: string) => boolean): Promise<string> {
-  for (;;) {
+const waitForFile = (path: string, accept: (content: string) => boolean): Promise<string> =>
+  waitForProvider(path, async () => {
     const content = await readFile(path, "utf8").catch(() => "");
-    if (accept(content)) return content;
-    await new Promise((done) => setImmediate(done));
-  }
-}
+    return accept(content) && content;
+  });
 
 await mkdir(OUT, { recursive: true });
 const root = await mkdtemp(join(tmpdir(), "openbot-github-accounts-"));

@@ -12,11 +12,6 @@ export const PUSH_NOTIFICATION_VOICE_CALL_QUIET_MS = 3 * PUSH_NOTIFICATION_VOICE
 
 export const PUSH_NOTIFICATION_VOICE_CALL_AGENT_LIMIT = 100;
 
-export interface PushNotificationVoiceCall {
-  agentIds: string[];
-  threadIds: string[];
-}
-
 export const PUSH_NOTIFICATION_VOICE_CALL_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [
     PUSH_NOTIFICATION_VOICE_CALL_ROUTES.set,

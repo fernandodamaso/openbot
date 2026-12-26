@@ -68,7 +68,6 @@ type SettingsNavItem = {
   descriptionKey: AppTextKey;
   icon: typeof Settings;
   group?: AppTextKey;
-  searchKeys?: readonly AppTextKey[];
   rows: ReadonlyArray<SettingsRow>;
 };
 

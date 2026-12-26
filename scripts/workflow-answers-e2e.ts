@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { lastJsonObject, type WorkflowGraph, type WorkflowNode, type WorkflowRunDetail } from "@openbot/contracts/ipc";
+import { lastJsonObject, type WorkflowGraph, type WorkflowRunDetail } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
@@ -15,6 +15,8 @@ import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { handleWorkflowAnswerTool, handleWorkflowTool } from "../src/backend/workflows/workflow-tools";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
+import { makeCheck } from "./e2e-report";
+import { ended, node } from "./workflow-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-answers-e2e");
 const WAIT_MS = 5_000;
@@ -45,10 +47,7 @@ const report: Report = {
   promptBytes: {},
   passed: false,
 };
-const check = (name: string, ok: boolean, detail?: unknown) => {
-  assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
-  report.checks.push(name);
-};
+const check = makeCheck(report.checks);
 
 const deliveries = new Map<string, DeliveryState>();
 const turnAnswers = new Map<string, string>();
@@ -56,13 +55,6 @@ let modelReplies: string[] = [];
 const MODEL_TIMEOUT = "The model did not answer in time.";
 let failModelCall = 0;
 let failFixHandoff = false;
-
-const node = (id: string, kind: WorkflowNode["kind"], x: number, fields: WorkflowNode["fields"]): WorkflowNode => ({
-  id,
-  kind,
-  at: { x, y: 0 },
-  fields,
-});
 
 const triageGraph = (check: string, agentAnswer: string): WorkflowGraph => ({
   nodes: [
@@ -124,7 +116,6 @@ async function runUntil(
 }
 const stepOf = (detail: WorkflowRunDetail, nodeId: string) =>
   detail.steps.filter((step) => step.nodeId === nodeId).sort((a, b) => b.attempt - a.attempt)[0];
-const ended = (detail: WorkflowRunDetail) => detail.run.status !== "running" && detail.run.status !== "stopping";
 
 async function startRun(workflows: WorkflowsHandle, title: string, graph: WorkflowGraph) {
   const created = await runCauseEffect(workflows.create({ title }));

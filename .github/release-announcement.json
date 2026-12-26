@@ -1,10 +1,10 @@
 {
-  "version": "0.96.5",
+  "version": "0.96.6",
   "highlights": [
-    "Update your joined server to 0.96.5 to use the new server features and fixes.",
-    "Connect an app on another computer or in the cloud to any server that is signed in to OpenBot, with MCP access.",
-    "Providers no longer stay at \"Checking\" after an update because of a large Gemini folder.",
-    "An agent can no longer change or delete every row of a shared table by mistake.",
-    "The built-in browser keeps you signed in to Discord and similar websites."
+    "Update your joined server to 0.96.6 to use the new server features and fixes.",
+    "Each server now gets 50,000 free Gmail, Google Calendar and Google Drive calls each month.",
+    "A Claude agent no longer stays at \"working\" after it finishes.",
+    "Your unsent text now comes back after a crash or a forced quit.",
+    "The Computer view of a joined server now opens faster."
   ]
 }

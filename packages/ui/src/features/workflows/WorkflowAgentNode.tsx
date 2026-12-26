@@ -124,21 +124,12 @@ function AgentModel(props: { agent: AgentProfile }) {
   );
 }
 
-export function AgentNode(props: { id: string; agentId?: string; task?: string }) {
+export function AgentNode(props: { id: string }) {
   const board = useBoard();
   const { t } = useText();
-  const [agentId] = useField(
-    () => props.id,
-    "agentId",
-    untrack(() => props.agentId ?? ""),
-    asString,
-  );
+  const [agentId] = useField(() => props.id, "agentId", "", asString);
   const agent = () => board.catalogs().agents.find((candidate) => candidate.id === agentId());
-  const [task, setTask] = useTextField(
-    () => props.id,
-    "task",
-    untrack(() => props.task ?? ""),
-  );
+  const [task, setTask] = useTextField(() => props.id, "task", "");
   const [runIn, setRunIn] = useField(() => props.id, "runIn", "", asString);
   const inThread = () => board.catalogs().stepThread === true && runIn() === "thread";
   const [locked, setLocked] = useLocked(() => props.id);

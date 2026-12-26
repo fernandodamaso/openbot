@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentEvent, AgentRuntimeSnapshot, BrowserTab } from "@openbot/contracts/ipc";
+import type { AgentEvent, BrowserTab } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_PROTOCOL_V1_WEBSOCKET } from "@openbot/contracts/team-protocol";
@@ -12,12 +12,17 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { setPerfProbeSink } from "../src/backend/perf-probe-hooks";
-import type { TeamApiAgents, TeamApiBrowser, TeamApiMailbox } from "../src/main/team-api/dependencies";
 import { TeamApiServer } from "../src/main/team-api-server";
 import { TeamStore } from "../src/main/team-store";
+import {
+  countPerfProbes,
+  eventAgents,
+  eventBrowser,
+  eventMailbox,
+  waitForEvent,
+} from "./provider-fakes/team-api-events";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/team-api-backpressure-e2e");
-const DEADLINE_MS = 60_000;
 const BURST = 300;
 const TABS_PER_EVENT = 32;
 const TITLE_BYTES = 1_900;
@@ -42,26 +47,6 @@ interface Received {
   userControlAfterStep: number | null;
   runtimeSnapshots: number;
   wake: (() => void) | null;
-}
-
-function unused(name: string): () => never {
-  return () => {
-    throw new Error(`${name} is not used by the Team API backpressure E2E test.`);
-  };
-}
-
-function runtimeSnapshot(): AgentRuntimeSnapshot {
-  return {
-    agents: [],
-    activeTurns: [],
-    work: [],
-    latestMessages: [],
-    attentionComplete: true,
-    pendingPrompts: [],
-    pendingApprovals: [],
-    pendingBrowserTakeovers: [],
-    failedTurns: [],
-  };
 }
 
 function burstEvent(step: number): AgentEvent {
@@ -97,22 +82,6 @@ function receive(received: Received, text: string): void {
     if (step !== undefined) received.steps.push(Number(step));
   }
   received.wake?.();
-}
-
-function waitFor(received: Received, ready: () => boolean, what: string): Promise<void> {
-  return new Promise((resolveReady, reject) => {
-    if (ready()) return resolveReady();
-    const timer = setTimeout(() => {
-      received.wake = null;
-      reject(new Error(`A client did not get ${what} in ${DEADLINE_MS} ms.`));
-    }, DEADLINE_MS);
-    received.wake = () => {
-      if (!ready()) return;
-      clearTimeout(timer);
-      received.wake = null;
-      resolveReady();
-    };
-  });
 }
 
 function maskedTextFrame(text: string): Buffer {
@@ -200,7 +169,7 @@ async function openSlowClient(port: number, token: string): Promise<{ socket: So
   socket.once("close", () => upgradeFailed?.(new Error("The slow client socket closed.")));
   await upgrade;
   socket.write(maskedTextFrame(scopeMessage()));
-  await waitFor(received, () => received.runtimeSnapshots >= 1, "the first runtime snapshot");
+  await waitForEvent(received, () => received.runtimeSnapshots >= 1, "the first runtime snapshot");
   return { socket, received };
 }
 
@@ -216,176 +185,14 @@ async function openFastClient(port: number, token: string): Promise<{ socket: We
     socket.addEventListener("error", () => reject(new Error("The fast client did not open.")), { once: true });
   });
   socket.send(scopeMessage());
-  await waitFor(received, () => received.runtimeSnapshots >= 1, "the first runtime snapshot");
+  await waitForEvent(received, () => received.runtimeSnapshots >= 1, "the first runtime snapshot");
   return { socket, received };
 }
 
 const root = mkdtempSync(join(tmpdir(), "openbot-team-api-backpressure-e2e-"));
 const logged: string[] = [];
-const agentEventListeners = new Set<(event: AgentEvent, memberId?: string) => void>();
-
-const fakeAgents: TeamApiAgents = {
-  on: (_event, listener) => {
-    agentEventListeners.add(listener);
-  },
-  off: (_event, listener) => {
-    agentEventListeners.delete(listener);
-  },
-  preferredProvider: () => "codex",
-  newAgentProvider: () => "codex",
-  getStatus: unused("getStatus"),
-  getRuntimeSnapshot: () => runtimeSnapshot(),
-  getUsage: unused("getUsage"),
-  refreshUsage: unused("refreshUsage"),
-  getAnalytics: unused("getAnalytics"),
-  getHostAnalytics: unused("getHostAnalytics"),
-  getMemberMessageStats: unused("getMemberMessageStats"),
-  getServerRecap: unused("getServerRecap"),
-  listModels: unused("listModels"),
-  listAgents: () => [],
-  sidebarChatIds: unused("sidebarChatIds"),
-  listConversationReads: unused("listConversationReads"),
-  generateProfile: unused("generateProfile"),
-  askSideQuestion: unused("askSideQuestion"),
-  saveSkillSuggestion: unused("saveSkillSuggestion"),
-  withdrawFeedback: unused("withdrawFeedback"),
-  saveProfile: unused("saveProfile"),
-  createAgent: unused("createAgent"),
-  committedAgentDuplication: unused("committedAgentDuplication"),
-  duplicateAgent: unused("duplicateAgent"),
-  commitAgentDuplication: unused("commitAgentDuplication"),
-  updateAgent: unused("updateAgent"),
-  deleteAgent: unused("deleteAgent"),
-  getMemorySelection: unused("getMemorySelection"),
-  setMemoryInclusion: unused("setMemoryInclusion"),
-  listMemories: unused("listMemories"),
-  createMemory: unused("createMemory"),
-  updateMemory: unused("updateMemory"),
-  deleteMemory: unused("deleteMemory"),
-  clearMemories: unused("clearMemories"),
-  listArchivedMemories: unused("listArchivedMemories"),
-  archiveMemory: unused("archiveMemory"),
-  restoreMemory: unused("restoreMemory"),
-  listRoutines: unused("listRoutines"),
-  listRoutineModels: unused("listRoutineModels"),
-  mainChatRoutineIds: unused("mainChatRoutineIds"),
-  setRoutineModel: unused("setRoutineModel"),
-  createRoutine: unused("createRoutine"),
-  updateRoutine: unused("updateRoutine"),
-  deleteRoutine: unused("deleteRoutine"),
-  testRoutine: unused("testRoutine"),
-  listRoutineRuns: unused("listRoutineRuns"),
-  listChannelMemories: unused("listChannelMemories"),
-  createChannelMemory: unused("createChannelMemory"),
-  updateChannelMemory: unused("updateChannelMemory"),
-  deleteChannelMemory: unused("deleteChannelMemory"),
-  clearChannelMemories: unused("clearChannelMemories"),
-  listChannelRoutines: unused("listChannelRoutines"),
-  createChannelRoutine: unused("createChannelRoutine"),
-  updateChannelRoutine: unused("updateChannelRoutine"),
-  deleteChannelRoutine: unused("deleteChannelRoutine"),
-  testChannelRoutine: unused("testChannelRoutine"),
-  listChannelRoutineRuns: unused("listChannelRoutineRuns"),
-  setAvatar: unused("setAvatar"),
-  resolveAvatar: unused("resolveAvatar"),
-  readConversation: unused("readConversation"),
-  readConversationFor: unused("readConversationFor"),
-  readConversationMetadataFor: unused("readConversationMetadataFor"),
-  readConversationPageFor: unused("readConversationPageFor"),
-  searchConversationMessages: unused("searchConversationMessages"),
-  searchConversationFiles: unused("searchConversationFiles"),
-  markConversationRead: unused("markConversationRead"),
-  markConversationUnread: unused("markConversationUnread"),
-  prepareImportedAttachments: unused("prepareImportedAttachments"),
-  discardDraftAttachment: unused("discardDraftAttachment"),
-  resolveSharedFile: unused("resolveSharedFile"),
-  resolveWorkspaceFile: unused("resolveWorkspaceFile"),
-  resolveLocalWorkspaceFile: unused("resolveLocalWorkspaceFile"),
-  listWorkspaceDirectory: unused("listWorkspaceDirectory"),
-  findWorkspacePath: unused("findWorkspacePath"),
-  sendMessage: unused("sendMessage"),
-  listQueue: unused("listQueue"),
-  queuedDeliveryPositions: unused("queuedDeliveryPositions"),
-  listActiveQueues: unused("listActiveQueues"),
-  acknowledgeFailedTurn: unused("acknowledgeFailedTurn"),
-  setMessageReaction: unused("setMessageReaction"),
-  deleteConversationMessage: unused("deleteConversationMessage"),
-  listPinnedMessages: unused("listPinnedMessages"),
-  setMessagePinned: unused("setMessagePinned"),
-  cancelQueuedMessage: unused("cancelQueuedMessage"),
-  listWaits: unused("listWaits"),
-  cancelWait: unused("cancelWait"),
-  steerQueuedMessage: unused("steerQueuedMessage"),
-  updateQueuedMessage: unused("updateQueuedMessage"),
-  editQueuedMessage: unused("editQueuedMessage"),
-  reorderQueue: unused("reorderQueue"),
-  interrupt: unused("interrupt"),
-  retryTurn: unused("retryTurn"),
-  stopBackgroundWork: unused("stopBackgroundWork"),
-  clearAgentContext: unused("clearAgentContext"),
-  deleteAgentHistory: unused("deleteAgentHistory"),
-  clearChannelContext: unused("clearChannelContext"),
-  compactChannelContext: unused("compactChannelContext"),
-  channelCompactAvailable: unused("channelCompactAvailable"),
-  deleteChannelHistory: unused("deleteChannelHistory"),
-  compactAgentContext: unused("compactAgentContext"),
-  compactTaskContext: unused("compactTaskContext"),
-  agentIdForRequest: unused("agentIdForRequest"),
-  pendingApproval: unused("pendingApproval"),
-  pendingMediaApproval: unused("pendingMediaApproval"),
-  pendingCreditsHold: unused("pendingCreditsHold"),
-  pendingPrompts: unused("pendingPrompts"),
-  attentionQueue: unused("attentionQueue"),
-  respondToPrompt: unused("respondToPrompt"),
-  respondToApproval: unused("respondToApproval"),
-  respondToMediaApproval: unused("respondToMediaApproval"),
-  respondToCreditsHold: unused("respondToCreditsHold"),
-  respondToBrowserSecret: unused("respondToBrowserSecret"),
-  respondToBrowserTakeover: unused("respondToBrowserTakeover"),
-};
-
-const browser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: unused("getControlState"),
-  open: unused("open"),
-  activate: unused("activate"),
-  navigate: unused("navigate"),
-  reload: unused("reload"),
-  stop: unused("stop"),
-  clearSiteData: unused("clearSiteData"),
-  answerPermission: unused("answerPermission"),
-  takeUserControl: unused("takeUserControl"),
-  releaseUserControl: unused("releaseUserControl"),
-  startTeach: unused("startTeach"),
-  stopTeach: unused("stopTeach"),
-  releaseUserControlHeldBy: () => undefined,
-  releaseUserControlRefused: () => undefined,
-  close: unused("close"),
-  capturePreview: unused("capturePreview"),
-  setVisible: unused("setVisible"),
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused("loadUrl"),
-  isPrivate: () => false,
-  startView: unused("startView"),
-  dispatchViewInput: unused("dispatchViewInput"),
-  copyViewSelection: unused("copyViewSelection"),
-  answerViewDialog: unused("answerViewDialog"),
-  answerViewFileChooser: unused("answerViewFileChooser"),
-  importSignIn: unused("importSignIn"),
-  answerHttpSignIn: unused("answerHttpSignIn"),
-  changeElementNotes: unused("changeElementNotes"),
-  takeElementNotes: unused("takeElementNotes"),
-};
-
-const mailbox: TeamApiMailbox = { resolveAttachment: () => Effect.succeed(null) };
-
-const probes = new Map<string, number>();
-setPerfProbeSink({
-  count: (key, amount) => probes.set(key, (probes.get(key) ?? 0) + amount),
-  time: () => undefined,
-  ipcSend: () => undefined,
-});
-
+const { agents, emit } = eventAgents();
+const probes = countPerfProbes();
 const store = new TeamStore(join(root, "team.json"));
 let server: TeamApiServer | null = null;
 const failures: string[] = [];
@@ -400,9 +207,9 @@ try {
   server = new TeamApiServer({
     appVersion: "0.43.0",
     store,
-    agents: fakeAgents,
-    mailbox,
-    browser,
+    agents,
+    mailbox: eventMailbox,
+    browser: eventBrowser,
     logger: createOpenBotLogger("team-api-backpressure-e2e", (line) => logged.push(line)),
   });
   const port = await Effect.runPromise(server.start());
@@ -416,11 +223,11 @@ try {
   const startedAt = performance.now();
   const last = BURST - 1;
   for (let step = 0; step < BURST; step += 1) {
-    for (const listener of agentEventListeners) listener(burstEvent(step));
+    emit(burstEvent(step));
     await new Promise<void>((resolveTick) => setImmediate(resolveTick));
   }
-  for (const listener of agentEventListeners) listener({ type: "browser-user-control-changed", tabIds: ["tab-0"] });
-  await waitFor(
+  emit({ type: "browser-user-control-changed", tabIds: ["tab-0"] });
+  await waitForEvent(
     fast.received,
     () => fast.received.steps.at(-1) === last && fast.received.userControlAfterStep !== null,
     "the last browser state and the user control event",
@@ -428,7 +235,7 @@ try {
   const heldWhilePaused = probes.get("teamapi.held browser-changed") ?? 0;
   const sentWhilePaused = probes.get("teamapi.send browser-changed") ?? 0;
   slow.socket.resume();
-  await waitFor(
+  await waitForEvent(
     slow.received,
     () => slow.received.userControlAfterStep !== null,
     "the user control event after resume",
@@ -443,7 +250,6 @@ try {
   }
   if (!ordered) failures.push("The paused client got browser states out of order.");
   if (slow.received.steps.at(-1) !== last) failures.push("The paused client did not get the last browser state.");
-  if (fast.received.steps.at(-1) !== last) failures.push("The fast client did not get the last browser state.");
   if (slow.received.userControlAfterStep !== last) {
     failures.push("The paused client got the user control event before the last browser state.");
   }

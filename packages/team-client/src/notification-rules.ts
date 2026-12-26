@@ -279,11 +279,7 @@ export function notificationKindForAgentEvent(
   }
 }
 
-export function notificationTargetForAgentEvent(
-  event: AgentEvent,
-  agentId: string | null,
-  options: { sideThread?: boolean } = {},
-): NotificationTarget | null {
-  const kind = notificationKindForAgentEvent(event, options);
+export function notificationTargetForAgentEvent(event: AgentEvent, agentId: string | null): NotificationTarget | null {
+  const kind = notificationKindForAgentEvent(event);
   return kind ? { kind, agentId, channelId: null } : null;
 }

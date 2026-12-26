@@ -331,7 +331,6 @@ export const messages = {
   "crm.source.skippedLimit": "Melebihi batas CRM: {rows}",
   "crm.source.syncNow": "Sinkronkan sekarang",
   "crm.connectors.title": "Konektor",
-  "crm.connectors.search": "Cari konektor",
   "crm.connectors.synced": "Disinkronkan {time}",
   "crm.source.disconnect": "Putuskan koneksi",
   "crm.source.disconnectTitle": "Putuskan koneksi {source}?",

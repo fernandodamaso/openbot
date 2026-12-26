@@ -3,7 +3,6 @@ import { spawnSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
-  createMcpInstallShareUrl,
   createOpenBotMcpInstallUrl,
   createWebAppMcpInstallPath,
   isMcpInstallRequest,
@@ -15,8 +14,7 @@ import {
 import { createOpenBotLogger } from "@openbot/logging";
 import { findDeepLink, parseDeepLink } from "../src/main/deep-link-router";
 import { decodePendingMcpInstall } from "../src/preload/app-decoding";
-import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
-import { readDevInstanceRecords } from "./dev-automation/instance-registry";
+import { connectChannelE2e } from "./channel-e2e-support";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mcp-install-link");
@@ -51,12 +49,9 @@ const refused = (reason: McpInstallRefusal, name: string | null): McpInstallRequ
   name,
 });
 
-const share = createMcpInstallShareUrl(EXAMPLE);
+const share =
+  "https://openbot.run/mcp/install?name=t3code&config=eyJ0eXBlIjoiaHR0cCIsInVybCI6Imh0dHBzOi8vZXhhbXBsZS5jb20vbWNwIn0%3D";
 const scheme = createOpenBotMcpInstallUrl(EXAMPLE);
-assert.equal(
-  share,
-  "https://openbot.run/mcp/install?name=t3code&config=eyJ0eXBlIjoiaHR0cCIsInVybCI6Imh0dHBzOi8vZXhhbXBsZS5jb20vbWNwIn0%3D",
-);
 assert.equal(
   scheme,
   "openbot://mcp/install?name=t3code&config=eyJ0eXBlIjoiaHR0cCIsInVybCI6Imh0dHBzOi8vZXhhbXBsZS5jb20vbWNwIn0%3D",
@@ -180,25 +175,8 @@ results.push({ name: "preload decoder strips fields", input: "extra fields", res
 assert.deepEqual(decoded, ready(EXAMPLE));
 assert.equal(decodePendingMcpInstall({ status: "ready", server: { name: "x", url: "javascript:alert(1)" } }), null);
 
-const instances = readDevInstanceRecords().filter(
-  (record) => record.service === "app" && resolve(record.projectRoot) === ROOT,
-);
-assert.equal(instances.length, 1, "Start one dev app for this worktree first (bun run dev).");
-const [instance] = instances;
-if (!instance) throw new Error("Start one dev app for this worktree first (bun run dev).");
+const { page, instance, close } = await connectChannelE2e("mcp-install-link-e2e");
 const devInstanceId = instance.instanceId;
-assertMutationAllowed({
-  command: "mcp-install-link-e2e",
-  allowMutations: process.argv.includes("--allow-mutations"),
-  instanceNamed: true,
-  target: instance.instanceId,
-});
-const logger = createOpenBotLogger("mcp-install-link-e2e");
-const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
-  expectedRendererPort: instance.rendererPort,
-  ownerPid: instance.pid,
-});
-const page = session.page;
 const electron = join(ROOT, "node_modules", "electron", "dist", "Electron.app", "Contents", "MacOS", "Electron");
 
 function openInApp(link: string): void {
@@ -243,7 +221,7 @@ results.push({ name: "app refuses a stdio link", input: refusedLink, result: ref
 assert.match(refusalText, /run a command/u);
 await refusal.getByRole("button", { name: "Done", exact: true }).click();
 await refusal.waitFor({ state: "hidden", timeout: 30_000 });
-await session.close();
+await close();
 
 await mkdir(OUT, { recursive: true });
 const report = join(OUT, "report.json");

@@ -237,22 +237,6 @@
   max-width: calc(100% - 96px - var(--openbot-space-2));
 }
 
-.wfn-stage .wfn-field-foot .provider-model-trigger {
-  gap: var(--openbot-space-1);
-  height: 20px;
-  padding: 0 var(--openbot-space-1);
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.wfn-stage .wfn-field-foot .provider-model-trigger-name {
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
-  line-height: var(--openbot-leading-sm);
-}
-
-.wfn-stage .wfn-field-foot .provider-model-trigger:is(:hover, [aria-expanded="true"]),
 .wfn-stage .wfn-pill:not([data-static]):hover {
   background: var(--wfn-hover);
 }
@@ -1025,13 +1009,6 @@ fieldset.wfn-picker-group {
   font-size: var(--wfn-small);
   font-weight: var(--openbot-weight-medium);
   line-height: var(--openbot-leading-sm);
-}
-
-.wfn-picker.ui-action-menu .wfn-picker-heading > svg {
-  flex: none;
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
-  fill: currentcolor;
 }
 
 .wfn-picker.ui-action-menu .wfn-picker-row:is([role^="menuitem"]) {

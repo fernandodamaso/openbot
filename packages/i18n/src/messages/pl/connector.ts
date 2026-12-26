@@ -90,6 +90,10 @@ export const messages = {
   "connector.dangerZone": "Strefa zagrożenia",
   "connector.statusUnknown": "Nieznany",
   "connector.readFailed": "Nie udało się odczytać stanu tego połączenia.",
+  "connector.statusReconnecting": "Ponowne łączenie",
+  "connector.summaryReconnecting": "OpenBot ponownie łączy się z {app}",
+  "connector.helpReconnecting":
+    "OpenBot sam ponownie łączy się z {app}. Do tego czasu nie odpowiada tam na wiadomości.",
 
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -408,7 +412,6 @@ export const messages = {
     "Połącz numer WhatsApp z tym serwerem. WhatsApp Orchestrator pyta odpowiedniego agenta i odpowiada.",
   "connector.whatsapp.statusConnected": "Połączono",
   "connector.whatsapp.statusAttention": "Wymaga uwagi",
-  "connector.whatsapp.statusReconnecting": "Ponowne łączenie",
   "connector.whatsapp.summaryConnected": {
     one: "{count} numer · odpowiada WhatsApp Orchestrator",
     few: "{count} numery · odpowiada WhatsApp Orchestrator",
@@ -421,7 +424,6 @@ export const messages = {
     many: "{count} numerów · żaden agent jeszcze nie odpowiada",
     other: "{count} numeru · żaden agent jeszcze nie odpowiada",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot ponownie łączy się z WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} numer wymaga uwagi",
     few: "{count} numery wymagają uwagi",
@@ -471,7 +473,7 @@ export const messages = {
     "Pisać mogą tylko twój czat „Wiadomość do siebie” i osoby, którym pozwolisz. Inne osoby nie dostają odpowiedzi. Gdy jest wyłączone, OpenBot odpowiada nieznanym osobom kodem.",
   "connector.whatsapp.workingMessage": "Wiadomość „Pracuję nad tym…”",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot wysyła ją, gdy agent pracuje, a potem zastępuje odpowiedzią. Żądanie, które czeka na wcześniejsze, też dostaje wiadomość o oczekiwaniu. Te wiadomości dostaje tylko twój czat „Wiadomość do siebie”, a nie inne czaty i grupy. Wyłącz, aby wysyłać tylko odpowiedź.",
+    "OpenBot wysyła ją, gdy agent pracuje, a potem zastępuje odpowiedzią. Żądanie, które czeka na wcześniejsze, też dostaje wiadomość o oczekiwaniu. Te wiadomości dostaje tylko twój czat „Wiadomość do siebie”, a nie inne czaty i grupy. Gdy „Numer prywatny” jest wyłączony, czat bezpośredni nadal dostaje twój własny tekst „Przekazano członkowi zespołu” oraz krótką wiadomość, gdy żądanie zostanie zatrzymane lub zakończy się bez odpowiedzi. Wyłącz, aby wysyłać tylko odpowiedź.",
   "connector.whatsapp.statusReactions": "Reakcje stanu",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot reaguje 👀, gdy przychodzi wiadomość, i ✅, gdy odpowiedź jest gotowa. Wyłącz, aby nie wysyłać reakcji.",

@@ -1,18 +1,15 @@
-import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { ACCOUNT_BOOKMARK_HEADER } from "@openbot/contracts/account-bookmark";
-import { plugin } from "bun";
 import { Effect, Schema } from "effect";
 import { issueAccessToken } from "../src/server/access-tokens";
 import { HOST_D1_TABLES } from "../src/server/host-d1-tables";
-import { sqliteD1 } from "./sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { bookmarkAt, type Instance, ReplicatedWorld, replicatedD1 } from "./replicated-d1";
+import { ticketKeys, tokenHash } from "./test-keys";
+import { type LoadedRoute, mockWorkerModules, type RouteHandler } from "./worker-modules";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
-const OUT = join(ROOT, ".openbot-build", process.env.SESSION_TICKET_REPLICA_REPORT ?? "session-ticket-replica-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
+const OUT = join(ROOT, ".openbot-build", "session-ticket-replica-e2e");
 const API = "https://account.openbot.test";
 const NOW = Date.now();
 const HOUR_MS = 60 * 60 * 1000;
@@ -25,14 +22,9 @@ const SESSION = "remote-session-1";
 const HOST_TABLE = new RegExp(`\\b(?:${HOST_D1_TABLES.map((table) => table.name).join("|")})\\b`, "u");
 const CLIENT_KEY = "client-public-key-0001";
 const ACCESS_TOKEN_SECRET = "session-ticket-replica-e2e-access-secret";
-const WRITE_SQL = /^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/iu;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
-type Instance = "primary" | "replica";
 interface Query {
   instance: Instance;
   write: boolean;
@@ -41,123 +33,22 @@ interface Query {
   sql: string;
 }
 
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
-function bookmarkAt(version: number): string {
-  return `${version.toString(16).padStart(8, "0")}-00000000-00000000-${"0".repeat(32)}`;
-}
-
-function versionOf(bookmark: string): number {
-  return Number.parseInt(bookmark.slice(0, 8), 16);
-}
-
-function sqlValue(value: unknown): SQLInputValue {
-  if (value === null || typeof value === "string" || typeof value === "number") return value;
-  throw new Error("Invalid binding");
-}
-
-function migratedDatabase(): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
-  return database;
-}
-
-class World {
-  readonly primary = migratedDatabase();
-  readonly replica = migratedDatabase();
-  primaryVersion = 1;
-  replicaVersion = 1;
+class World extends ReplicatedWorld {
   readonly queries: Query[] = [];
-
-  both(sql: string, ...values: SQLInputValue[]): void {
-    this.primary.prepare(sql).run(...values);
-    this.replica.prepare(sql).run(...values);
-  }
-
-  primaryOnly(sql: string, ...values: SQLInputValue[]): void {
-    this.primary.prepare(sql).run(...values);
-    this.primaryVersion += 1;
-  }
-
-  replicaOnly(sql: string, ...values: SQLInputValue[]): void {
-    this.replica.prepare(sql).run(...values);
-  }
 }
 
 let world = new World();
 
-function statement(
-  sql: string,
-  values: SQLInputValue[],
-  pick: (write: boolean) => Instance,
-  advance: (instance: Instance) => void,
-): D1PreparedStatement {
-  const execute = async <T>(call: (prepared: D1PreparedStatement) => Promise<T>): Promise<T> => {
-    const write = WRITE_SQL.test(sql);
-    const instance = pick(write);
+const DB = replicatedD1(() => world, {
+  record: (instance, write, sql) =>
     world.queries.push({
       instance,
       write,
       change: sql.includes("auth_session_changes"),
       host: HOST_TABLE.test(sql),
       sql: sql.trim().replace(/\s+/gu, " ").slice(0, 60),
-    });
-    const result = await call(
-      sqliteD1(instance === "primary" ? world.primary : world.replica)
-        .prepare(sql)
-        .bind(...values),
-    );
-    if (write) world.primaryVersion += 1;
-    advance(instance);
-    return result;
-  };
-  return {
-    bind: (...input: unknown[]) => statement(sql, input.map(sqlValue), pick, advance),
-    first<T>(column?: string): Promise<T | null> {
-      return execute((prepared) => (column === undefined ? prepared.first<T>() : prepared.first<T>(column)));
-    },
-    all: <T>() => execute((prepared) => prepared.all<T>()),
-    run: <T>() => execute((prepared) => prepared.run<T>()),
-    raw: () => {
-      throw new Error("Unused raw");
-    },
-  };
-}
-
-function session(constraint: string): D1DatabaseSession {
-  let bookmark: string | null = constraint.startsWith("first-") ? null : constraint;
-  const pick = (write: boolean): Instance => {
-    if (write || constraint === "first-primary") return "primary";
-    if (bookmark === null) return "replica";
-    return world.replicaVersion >= versionOf(bookmark) ? "replica" : "primary";
-  };
-  const advance = (instance: Instance) => {
-    const reached = bookmarkAt(instance === "primary" ? world.primaryVersion : world.replicaVersion);
-    if (bookmark === null || reached > bookmark) bookmark = reached;
-  };
-  return {
-    prepare: (sql) => statement(sql, [], pick, advance),
-    batch: <T>(statements: D1PreparedStatement[]) => Promise.all(statements.map((entry) => entry.all<T>())),
-    getBookmark: () => bookmark,
-  };
-}
-
-const DB: D1Database = {
-  prepare: (sql) =>
-    statement(
-      sql,
-      [],
-      () => "primary",
-      () => undefined,
-    ),
-  batch: <T>(statements: D1PreparedStatement[]) => Promise.all(statements.map((entry) => entry.all<T>())),
-  exec: () => Promise.reject(new Error("Unused")),
-  withSession: (constraint) => session(constraint ?? "first-unconstrained"),
-  dump: () => Promise.reject(new Error("Unused")),
-};
+    }),
+});
 
 const bucket = {
   get: async () => null,
@@ -173,7 +64,6 @@ const extensionLimiter = {
     return { success: extensionTickets.keys.filter((used) => used === key).length <= 10 };
   },
 };
-const ticketKeyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 const env = {
   DB,
   AVATARS: bucket,
@@ -188,34 +78,11 @@ const env = {
   AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
   SITE_REPORT_HASH_SECRET: ACCESS_TOKEN_SECRET,
   REMOTE_SIGNAL_URL: "wss://signal.openbot.test",
-  REMOTE_TICKET_KEY_ID: "ticket-1",
-  REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({
-    ...(await crypto.subtle.exportKey("jwk", ticketKeyPair.privateKey)),
-    kid: "ticket-1",
-  }),
-  REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-    keys: [{ ...(await crypto.subtle.exportKey("jwk", ticketKeyPair.publicKey)), kid: "ticket-1" }],
-  }),
+  ...(await ticketKeys()),
 };
 
-plugin({
-  name: "worker-route-modules",
-  setup(build) {
-    build.module("cloudflare:workers", () => ({
-      exports: { env, waitUntil: (promise: Promise<unknown>) => void promise.catch(() => undefined) },
-      loader: "object",
-    }));
-    build.module("@tanstack/solid-router", () => ({
-      exports: { createFileRoute: (path: string) => (options: unknown) => ({ path, options }) },
-      loader: "object",
-    }));
-  },
-});
+mockWorkerModules({ env, waitUntil: (promise: Promise<unknown>) => void promise.catch(() => undefined) });
 
-type Handler = (input: { request: Request; params: Record<string, string> }) => Promise<Response>;
-interface LoadedRoute {
-  Route: { options: { server: { handlers: Record<string, Handler> } } };
-}
 const SRC = join(ROOT, "apps", "auth-api", "src");
 const v2Ticket: LoadedRoute = await import(join(SRC, "routes/v2/remote/sessions/$sessionId/ticket.ts"));
 const browser: LoadedRoute = await import(join(SRC, "routes/api/browser/$.ts"));
@@ -229,7 +96,7 @@ async function accessToken(session: { sessionId: string; userId: string }, issue
   return issued.accessToken;
 }
 
-function handlerOf(route: LoadedRoute, method: string): Handler {
+function handlerOf(route: LoadedRoute, method: string): RouteHandler {
   const handler = route.Route.options.server.handlers[method];
   if (!handler) throw new Error(`Missing ${method} handler`);
   return handler;
@@ -857,9 +724,4 @@ try {
   check("scenario", false, { error: error instanceof Error ? (error.stack ?? error.message) : String(error) });
 }
 
-await mkdir(OUT, { recursive: true });
-const report = { passed: checks.length > 0 && checks.every((entry) => entry.passed), checks, results };
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
-if (!report.passed) process.exitCode = 1;
+if (!(await reportChecks(OUT, checks, { fields: { results } }))) process.exitCode = 1;

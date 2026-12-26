@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { getString, isRecord } from "../src/backend/protocol";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-compaction-queue-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-compaction-queue-"));
@@ -23,7 +25,6 @@ const COMPACTION_TIMEOUT_MS = 1_000;
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
-process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
 process.env.OPENBOT_FAKE_CODEX_CONTROL = controlPath;
 mkdirSync(home, { recursive: true });
 
@@ -35,26 +36,14 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { StoredStateFailure } = await import("../src/backend/stored-state-effects");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify(entry) + "\\n");
+const FAKE_CODEX = fakeCodexProgram({
+  models: [{ model: "gpt-5.5", displayName: "GPT-5.5" }],
+  logPath,
+  setup: `const fs = require("node:fs");
 const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8"));
 const memorySaved = ${JSON.stringify(memorySaved)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
 const threadTurns = new Map();
 const compacting = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 process.on("SIGTERM", () => {
   if (!control().usageOnStop) process.exit(0);
   for (let thread = 1; thread <= threads; thread++) {
@@ -63,24 +52,8 @@ process.on("SIGTERM", () => {
   }
   log({ usageOnStop: threads });
   process.stdout.write("", () => process.exit(0));
-});
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "turn/start": {
+});`,
+  cases: `    case "turn/start": {
       if (compacting.has(params.threadId)) {
         log({ refused: params.threadId });
         return write({ id: message.id, error: { code: -32603, message: "failed to submit turn input: ActiveTurnNotSteerable { turn_kind: Compact }" } });
@@ -89,36 +62,31 @@ const answer = (message) => {
       const { editMemory } = control();
       const memoryWasEdited = editMemory && fs.existsSync(memorySaved);
       const usedTokens = memoryWasEdited ? 16000 : (control().usedTokens ?? 90000);
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      startTurn(message, turnId);
       const count = (threadTurns.get(params.threadId) ?? 0) + 1;
       threadTurns.set(params.threadId, count);
       const used = control().growUsage ? 84000 + 6000 * (count - 1) : usedTokens;
       write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage: { total: { totalTokens: used }, last: { totalTokens: used }, modelContextWindow: control().contextWindow ?? 100000 } } });
-      const finish = () => {
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-      };
+      const end = () => finish(params.threadId, turnId);
       if (editMemory && !memoryWasEdited) {
         const deadline = Date.now() + 10_000;
         const timer = setInterval(() => {
           if (fs.existsSync(memorySaved)) {
             clearInterval(timer);
-            finish();
+            end();
           } else if (Date.now() >= deadline) {
             clearInterval(timer);
             log({ fixtureError: "Fake Codex timed out waiting for the test to save agent memory." });
           }
         }, 20);
-      } else setTimeout(finish, 50);
+      } else setTimeout(end, 50);
       return;
     }
     case "thread/compact/start": {
       const { compactionMs, ignoreInterrupt, compactionStatus, editMemory, estimate, retry } = control();
       const turnId = "compact-turn-" + (++turns);
       const item = { type: "contextCompaction", id: "compact-item-" + turnId };
-      write({ id: message.id, result: {} });
+      reply(message, {});
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       write({ method: "item/started", params: { threadId: params.threadId, turnId, item } });
       if (retry) write({ method: "error", params: { threadId: params.threadId, turnId, willRetry: true, error: { message: "Reconnecting... 1/5" } } });
@@ -145,34 +113,16 @@ const answer = (message) => {
       return;
     }
     case "turn/interrupt": {
-      write({ id: message.id, result: {} });
+      reply(message, {});
       const compaction = compacting.get(params.threadId);
       if (compaction?.turnId === params.turnId) {
         if (!compaction.ignoreInterrupt) compaction.finish("interrupted");
         return;
       }
       return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });`,
 });
-`;
 
 interface ProtocolEntry {
   method: string | null;
@@ -206,36 +156,8 @@ const report: { compactionTimeoutMs: number; cases: CaseReport[]; passed: boolea
   passed: false,
 };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
 function protocol(): ProtocolEntry[] {
-  try {
-    return completeLines(readFileSync(logPath, "utf8"))
-      .filter(Boolean)
-      .map((line) => protocolEntry(JSON.parse(line)));
-  } catch {
-    return [];
-  }
+  return readJsonLines<unknown>(logPath).map(protocolEntry);
 }
 
 function protocolEntry(value: unknown): ProtocolEntry {
@@ -251,16 +173,6 @@ function protocolEntry(value: unknown): ProtocolEntry {
     status: getString(entry, "status"),
     usageOnStop: typeof entry.usageOnStop === "number" ? entry.usageOnStop : null,
   };
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
@@ -365,10 +277,9 @@ try {
     const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Second message." }));
     const deliveryId = receipt.deliveries[0]?.id;
     assert.ok(deliveryId, `${entry.name}: no delivery`);
-    const compactionTurn = await waitFor("the compaction to start", () =>
+    await waitFor("the compaction to start", () =>
       protocol().find((line) => line.method === "thread/compact/start" && line.threadId === threadId),
     );
-    assert.ok(compactionTurn);
     const statusWhileCompacting = mailbox.getDelivery(deliveryId)?.delivery.status ?? "missing";
     if ("editMemory" in entry) {
       const next = await waitFor(
@@ -549,46 +460,51 @@ try {
   Object.assign(report, { deletedThread: afterDeletion });
   assert.equal(afterDeletion.ownChatStatus, "completed", "Deleting the side thread must release the main chat.");
 
+  const runFourMessages = async (label: string, name: string, description: string) => {
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name,
+        description,
+        avatarSeed: `compaction-${label}`,
+        avatarHue: null,
+        initialMessage: "First message.",
+      }),
+    );
+    const session = await waitFor(`the first turn of the ${label} chat`, () => {
+      const current = store.activeProviderSession(agent.id)?.externalSessionId;
+      return current && isIdle(agents, agent.id) ? current : null;
+    });
+    for (const text of ["Second message.", "Third message.", "Fourth message."]) {
+      await waitFor(
+        `the ${label} chat to settle`,
+        () =>
+          isIdle(agents, agent.id) &&
+          !agents
+            .getRuntimeSnapshot()
+            .contextStates?.some((state) => state.agentId === agent.id && state.compaction?.status === "running"),
+      );
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+      await waitFor("the message to end", () => isIdle(agents, agent.id));
+    }
+    return { agent, session };
+  };
+
   await writeFile(
     controlPath,
     JSON.stringify({ compactionMs: 200, ignoreInterrupt: false, compactionStatus: "failed", growUsage: true }),
   );
-  const failing = await runCauseEffect(
-    agents.createAgent({
-      name: "Failed compactions",
-      description: "Checks that failed compactions stop.",
-      avatarSeed: "compaction-failing",
-      avatarHue: null,
-      initialMessage: "First message.",
-    }),
+  const { agent: failing, session: failingSession } = await runFourMessages(
+    "failing",
+    "Failed compactions",
+    "Checks that failed compactions stop.",
   );
-  const failingIdle = () =>
-    !agents
-      .listQueue(failing.id)
-      .deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
-  const failingSession = await waitFor("the first turn of the failing chat", () => {
-    const session = store.activeProviderSession(failing.id)?.externalSessionId;
-    return session && failingIdle() ? session : null;
-  });
-  const failedEnds = () =>
-    protocol().filter((line) => line.compactionEnded && line.threadId === failingSession && line.status === "failed");
-  for (const text of ["Second message.", "Third message.", "Fourth message."]) {
-    await waitFor(
-      "the failing chat to settle",
-      () =>
-        failingIdle() &&
-        !agents
-          .getRuntimeSnapshot()
-          .contextStates?.some((state) => state.agentId === failing.id && state.compaction?.status === "running"),
-    );
-    await runCauseEffect(agents.sendMessage({ agentId: failing.id, text }));
-    await waitFor("the message to end", failingIdle);
-  }
   const failedCompactions = {
     compactStarts: protocol().filter(
       (line) => line.method === "thread/compact/start" && line.threadId === failingSession,
     ).length,
-    failedEnds: failedEnds().length,
+    failedEnds: protocol().filter(
+      (line) => line.compactionEnded && line.threadId === failingSession && line.status === "failed",
+    ).length,
     turns: protocol().filter((line) => line.method === "turn/start" && line.threadId === failingSession).length,
     stoppedNotices: errors.filter(
       (error) => error.code === "context_compaction_stopped" && error.agentId === failing.id,
@@ -605,35 +521,11 @@ try {
     controlPath,
     JSON.stringify({ compactionMs: 200, ignoreInterrupt: false, growUsage: true, estimate: true }),
   );
-  const full = await runCauseEffect(
-    agents.createAgent({
-      name: "Full after compaction",
-      description: "Checks that compactions that free no space stop.",
-      avatarSeed: "compaction-full",
-      avatarHue: null,
-      initialMessage: "First message.",
-    }),
+  const { agent: full, session: fullSession } = await runFourMessages(
+    "full",
+    "Full after compaction",
+    "Checks that compactions that free no space stop.",
   );
-  const fullIdle = () =>
-    !agents
-      .listQueue(full.id)
-      .deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
-  const fullSession = await waitFor("the first turn of the full chat", () => {
-    const session = store.activeProviderSession(full.id)?.externalSessionId;
-    return session && fullIdle() ? session : null;
-  });
-  for (const text of ["Second message.", "Third message.", "Fourth message."]) {
-    await waitFor(
-      "the full chat to settle",
-      () =>
-        fullIdle() &&
-        !agents
-          .getRuntimeSnapshot()
-          .contextStates?.some((state) => state.agentId === full.id && state.compaction?.status === "running"),
-    );
-    await runCauseEffect(agents.sendMessage({ agentId: full.id, text }));
-    await waitFor("the message to end", fullIdle);
-  }
   const ineffectiveCompactions = {
     compactStarts: protocol().filter((line) => line.method === "thread/compact/start" && line.threadId === fullSession)
       .length,
@@ -662,19 +554,15 @@ try {
         initialMessage: "First message.",
       }),
     );
-    const sizedIdle = () =>
-      !agents
-        .listQueue(sized.id)
-        .deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
     const sizedSession = await waitFor("the first turn of the sized chat", () => {
       const session = store.activeProviderSession(sized.id)?.externalSessionId;
-      return session && sizedIdle() ? session : null;
+      return session && isIdle(agents, sized.id) ? session : null;
     });
     await runCauseEffect(agents.sendMessage({ agentId: sized.id, text: "Second message." }));
     await waitFor(
       "the second message of the sized chat to end",
       () =>
-        sizedIdle() &&
+        isIdle(agents, sized.id) &&
         protocol().filter((line) => line.method === "turn/start" && line.threadId === sizedSession).length === 2,
     );
     const usage = agents.getRuntimeSnapshot().contextStates?.find((state) => state.agentId === sized.id)?.usage;

@@ -180,19 +180,12 @@ export interface ThreadItem {
   text?: string;
   content?: Array<{ type: string; text?: string }>;
   status?: string;
+  returnedPicture?: boolean;
   [key: string]: unknown;
-}
-
-interface TurnRecord {
-  id: string;
-  status?: string;
-  startedAt?: number;
-  items?: ThreadItem[];
 }
 
 interface ThreadRecord {
   id: string;
-  turns?: TurnRecord[];
 }
 
 export interface ThreadResponse {
@@ -407,20 +400,7 @@ export function decodeTurnResponse(value: unknown): TurnResponse {
 }
 
 function decodeThreadRecord(value: unknown): ThreadRecord {
-  const record = decodeRecord(value, "thread");
-  const turns = Array.isArray(record.turns) ? record.turns.map(decodeTurnRecord) : undefined;
-  return { id: requiredString(record, "id"), ...(turns ? { turns } : {}) };
-}
-
-function decodeTurnRecord(value: unknown): TurnRecord {
-  const record = decodeRecord(value, "thread turn");
-  const items = Array.isArray(record.items) ? record.items.map(decodeThreadItem) : undefined;
-  const status = optionalString(record, "status");
-  return {
-    id: requiredString(record, "id"),
-    ...(status !== undefined && status !== null ? { status } : {}),
-    ...(items ? { items } : {}),
-  };
+  return { id: requiredString(decodeRecord(value, "thread"), "id") };
 }
 
 export function decodeThreadItem(value: unknown): ThreadItem {

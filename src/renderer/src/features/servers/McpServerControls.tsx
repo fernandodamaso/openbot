@@ -1,3 +1,4 @@
+import { hasMcpCredentialHeader, type McpServerConfig, normalizeMcpConfig } from "@openbot/contracts/ipc";
 import {
   Badge,
   Button,
@@ -29,16 +30,13 @@ import {
   useMcpRuns,
 } from "./mcp-server-tools";
 import {
-  hasMcpCredentialHeader,
   listsNoTools,
-  type McpServerConfig,
   type McpTestState,
   mcpConfigChanged,
   mcpProviderLimitNote,
   mcpStatusLabel,
   mcpStatusVariant,
   mcpUrlAtAddress,
-  normalizeMcpConfig,
 } from "./mcp-servers";
 
 interface ControlsState {

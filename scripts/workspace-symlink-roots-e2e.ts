@@ -263,7 +263,6 @@ async function runClaude() {
     undefined,
     undefined,
     undefined,
-    undefined,
     join(runRoot, "claude-state"),
   );
   const approvals: string[] = [];

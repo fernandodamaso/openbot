@@ -1,12 +1,12 @@
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import type { SkillCategory } from "@openbot/contracts/ipc";
 import { zipSync } from "fflate";
+import { quote as sql } from "../apps/auth-api/scripts/test-keys";
 import { readAppsD1Truth, requireAppsD1TruthOnMain } from "./apps-d1-truth";
+import { authApiRoot, runWrangler, wrangler } from "./seed-wrangler";
 
 interface SeedSkill {
   slug: string;
@@ -17,9 +17,6 @@ interface SeedSkill {
   instructions: string;
 }
 
-const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const authApiRoot = join(projectRoot, "apps", "auth-api");
-const wrangler = join(authApiRoot, "node_modules", ".bin", "wrangler");
 const localSkillsBucket = "openbot-skills-test";
 const encoder = new TextEncoder();
 const seededAt = Date.parse("2026-08-25T10:00:00.000Z");
@@ -457,21 +454,6 @@ interface SeedRecord {
   bundleSha256: string;
   installs: number;
   timestamp: number;
-}
-
-function sql(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
-}
-
-async function runWrangler(args: string[]): Promise<void> {
-  await new Promise<void>((resolveProcess, rejectProcess) => {
-    const child = spawn(wrangler, args, { cwd: authApiRoot, stdio: "inherit" });
-    child.once("error", rejectProcess);
-    child.once("exit", (exitCode) => {
-      if (exitCode === 0) resolveProcess();
-      else rejectProcess(new Error(`Wrangler failed with exit code ${exitCode ?? 1}: ${args.join(" ")}`));
-    });
-  });
 }
 
 await main();

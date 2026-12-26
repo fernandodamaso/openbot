@@ -124,9 +124,8 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
     parent: t("browser.elementNotes.parent"),
     openNote: t("browser.elementNotes.openNote"),
   });
-  const startedPicking = startedBrowserElementPickers;
   const stopPicking = (tabId: string) => {
-    startedPicking.delete(tabId);
+    startedBrowserElementPickers.delete(tabId);
     void changeBrowserElementNotes({ tabId, kind: "stop" });
   };
   const pickElements = (tabId: string, picking: boolean) => {
@@ -145,16 +144,16 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
         picking: new Set(browserTabs().flatMap((tab) => (tab.elementNotes?.picking ? [tab.id] : []))),
       }),
       ({ open, activeId, picking }) => {
-        for (const [tabId, seen] of [...startedPicking]) {
+        for (const [tabId, seen] of [...startedBrowserElementPickers]) {
           if (!picking.has(tabId)) {
-            if (seen) startedPicking.delete(tabId);
+            if (seen) startedBrowserElementPickers.delete(tabId);
           } else if (!open || tabId !== activeId) stopPicking(tabId);
-          else startedPicking.set(tabId, true);
+          else startedBrowserElementPickers.set(tabId, true);
         }
       },
     );
     onCleanup(() => {
-      for (const tabId of [...startedPicking.keys()]) stopPicking(tabId);
+      for (const tabId of [...startedBrowserElementPickers.keys()]) stopPicking(tabId);
     });
   }
 
@@ -189,7 +188,6 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
       onNavigate={(tabId, direction) => void navigateBrowserTab(tabId, direction)}
       onOpenAddress={(url, tabId) => void openBrowserAddress(url, tabId === undefined)}
       canEnterPip={browserCanDetach()}
-      canOpenWindow={browserCanDetach()}
       onSurface={full() ? setBrowserSurfaceElement : setPaneSurface}
       liveViewTabId={
         props.server?.kind === "remote" && serverSupportsCapability(props.server, "browser-view")

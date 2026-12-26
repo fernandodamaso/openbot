@@ -43,6 +43,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "サーバーの順序を保存できませんでした",
   "mobile.workspace.alert.serverOrderBody": "以前の順序を保持しました。もう一度お試しください。",
   "mobile.workspace.error.connectFailed": "サーバーへの接続に失敗しました。",
-  "mobile.workspace.error.disconnectFailed": "サーバーの切断が正常に完了しませんでした。",
   "mobile.workspace.error.queueEditRejected": "ホストはこの編集を受け付けませんでした。",
 } as const satisfies PartialTranslation<typeof source>;

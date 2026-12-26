@@ -43,7 +43,6 @@ export const EMAIL_LIMITS = {
   query: 200,
   refs: 200,
   url: 2_000,
-  messageId: 1_000,
   hue: 359,
   icon: 32,
   port: 65_535,
@@ -154,8 +153,6 @@ export interface EmailDomainRule {
 export interface EmailSettings {
   enabled: boolean;
 }
-
-export const DEFAULT_EMAIL_SETTINGS: EmailSettings = { enabled: false };
 
 export interface EmailFolderPlace {
   accountId: string;
@@ -593,8 +590,6 @@ export interface EmailSuggestedReply {
 export interface EmailSuggestResult {
   replies: EmailSuggestedReply[];
 }
-
-export const EMAIL_EMPTY_OVERVIEW: EmailOverview = { accounts: [], folders: [], tags: [], rules: [] };
 
 const ADDRESS_PATTERN = /^[^\s@<>()",;:\\[\]]+@[^\s@<>()",;:\\[\]]+\.[^\s@<>()",;:\\[\]]+$/u;
 const DOMAIN_PATTERN = /^[^\s@<>()",;:\\[\]]+\.[^\s@<>()",;:\\[\]]+$/u;

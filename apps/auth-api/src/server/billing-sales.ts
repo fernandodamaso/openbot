@@ -277,7 +277,7 @@ export class BillingSales {
     } satisfies FactAttributes);
     const sourceKey = `checkout:${input.sessionId}:started`;
     const expiresAt = createdAt + CHECKOUT_LIFETIME_MS;
-    yield* d1(this.#database, () =>
+    yield* d1(() =>
       this.#database.batch([
         this.#database
           .prepare(
@@ -343,7 +343,7 @@ export class BillingSales {
       currency: input.currency,
       amount: input.amount,
     } satisfies FactAttributes);
-    yield* d1(this.#database, () =>
+    yield* d1(() =>
       this.#database
         .prepare(
           `INSERT OR IGNORE INTO billing_sales_facts(
@@ -409,7 +409,7 @@ export class BillingSales {
     const amount = withoutTax(invoice.amount_paid, invoice.total, invoice.total_excluding_tax);
     if (amount === 0) return;
     const userId = safeId(recordValue(invoice.metadata)?.[CREDIT_METADATA.userId]);
-    yield* d1(this.#database, () =>
+    yield* d1(() =>
       this.#database
         .prepare(
           `INSERT OR IGNORE INTO billing_sales_facts(
@@ -435,7 +435,7 @@ export class BillingSales {
   ): Effect.fn.Return<string | null, BillingSalesError> {
     if (!UUID_PATTERN.test(token)) return null;
     const tokenHash = yield* hashToken(token);
-    const row = yield* d1(this.#database, () =>
+    const row = yield* d1(() =>
       this.#database
         .prepare(
           `SELECT session_id, user_id, server_id, plan, interval, currency, amount, return_url,
@@ -456,7 +456,7 @@ export class BillingSales {
       currency: row.currency,
       amount: row.amount,
     } satisfies FactAttributes);
-    yield* d1(this.#database, () =>
+    yield* d1(() =>
       this.#database.batch([
         this.#database
           .prepare(
@@ -485,7 +485,7 @@ export class BillingSales {
   readonly processPending = Effect.fn("BillingSales.processPending")(function* (
     this: BillingSales,
   ): Effect.fn.Return<void, BillingSalesError> {
-    const rows = yield* d1(this.#database, () =>
+    const rows = yield* d1(() =>
       this.#database
         .prepare(
           `SELECT source_key, fact_type, source_id, invoice_id, session_id, user_id, server_id,
@@ -553,7 +553,7 @@ export class BillingSales {
     const sessionId = stringValue(object.id);
     if (!sessionId || !SESSION_ID_PATTERN.test(sessionId)) return;
     const subscriptionId = stringValue(object.subscription);
-    const row = yield* d1(this.#database, () =>
+    const row = yield* d1(() =>
       this.#database
         .prepare(
           `SELECT session_id, user_id, server_id, plan, interval, currency, amount, return_url,
@@ -567,7 +567,7 @@ export class BillingSales {
     const userId = row?.user_id ?? safeId(metadata?.openbot_user_id);
     const serverId = row?.server_id ?? safeId(metadata?.openbot_server_id);
     if (row) {
-      yield* d1(this.#database, () =>
+      yield* d1(() =>
         this.#database
           .prepare(
             `UPDATE billing_sales_checkouts
@@ -580,7 +580,7 @@ export class BillingSales {
     }
     const attributes = row ? checkoutAttributes(row) : yield* this.#startedAttributes(sessionId);
     if (!row && isLicenseSession(metadata) && !attributes) return;
-    yield* d1(this.#database, () =>
+    yield* d1(() =>
       this.#database
         .prepare(
           `INSERT OR IGNORE INTO billing_sales_facts(
@@ -610,7 +610,7 @@ export class BillingSales {
     const object = event.data.object;
     const sessionId = stringValue(object.id);
     if (!sessionId || !SESSION_ID_PATTERN.test(sessionId)) return;
-    const row = yield* d1(this.#database, () =>
+    const row = yield* d1(() =>
       this.#database
         .prepare(
           `SELECT session_id, user_id, server_id, plan, interval, currency, amount, return_url,
@@ -624,7 +624,7 @@ export class BillingSales {
     const userId = row?.user_id ?? safeId(metadata?.openbot_user_id);
     const serverId = row?.server_id ?? safeId(metadata?.openbot_server_id);
     if (row) {
-      yield* d1(this.#database, () =>
+      yield* d1(() =>
         this.#database
           .prepare(
             `UPDATE billing_sales_checkouts
@@ -637,7 +637,7 @@ export class BillingSales {
     }
     const attributes = row ? checkoutAttributes(row) : yield* this.#startedAttributes(sessionId);
     if (!row && isLicenseSession(metadata) && !attributes) return;
-    yield* d1(this.#database, () =>
+    yield* d1(() =>
       this.#database
         .prepare(
           `INSERT OR IGNORE INTO billing_sales_facts(
@@ -672,7 +672,7 @@ export class BillingSales {
     if (isOrderSplitInvoice(object)) return;
     const subscriptionId = invoiceSubscriptionId(object);
     const stored = subscriptionId
-      ? yield* d1(this.#database, () =>
+      ? yield* d1(() =>
           this.#database
             .prepare(
               `SELECT user_id, server_id, plan, interval, currency
@@ -753,7 +753,7 @@ export class BillingSales {
         },
       });
     }
-    yield* d1(this.#database, () =>
+    yield* d1(() =>
       this.#database.batch(
         facts.map((fact) =>
           this.#database
@@ -788,7 +788,7 @@ export class BillingSales {
     eventTimestamp: number,
   ): Effect.fn.Return<void, BillingSalesError> {
     if (!INVOICE_ID_PATTERN.test(payment.invoiceId)) return yield* new BillingSalesError({ code: "invalid_input" });
-    const stored = yield* d1(this.#database, () =>
+    const stored = yield* d1(() =>
       this.#database
         .prepare(
           `SELECT user_id, server_id, plan, interval FROM billing_subscriptions WHERE stripe_subscription_id = ?`,
@@ -832,7 +832,7 @@ export class BillingSales {
     }[reversal.type];
     const sourceKey = `${prefix}:${reversal.objectId}:${suffix}`;
     const failed = reversal.type === "payment_refunded" ? `refund:${reversal.objectId}:failed` : null;
-    yield* d1(this.#database, () =>
+    yield* d1(() =>
       this.#database
         .prepare(
           `INSERT OR IGNORE INTO billing_sales_facts(
@@ -870,7 +870,7 @@ export class BillingSales {
     if (billingReason === "subscription_cycle" || billingReason === "subscription_threshold") return "renewal";
     if (billingReason === "subscription_update" || billingReason === "manual") return "adjustment";
     if (!userId) return undefined;
-    const previous = yield* d1(this.#database, () =>
+    const previous = yield* d1(() =>
       this.#database
         .prepare(
           `SELECT 1 AS seen FROM billing_sales_facts
@@ -1034,7 +1034,7 @@ export class BillingSales {
     )
       return;
     const account = row.user_id
-      ? yield* d1(this.#database, () =>
+      ? yield* d1(() =>
           this.#database.prepare("SELECT email FROM users WHERE id = ?").bind(row.user_id).first<{ email: string }>(),
         ).pipe(Effect.catch(() => Effect.succeed(null)))
       : null;
@@ -1042,7 +1042,7 @@ export class BillingSales {
   }).bind(this);
 
   readonly #markEnqueued = Effect.fn("BillingSales.markEnqueued")(function* (this: BillingSales, sourceKey: string) {
-    return yield* d1(this.#database, () =>
+    return yield* d1(() =>
       this.#database
         .prepare(
           `UPDATE billing_sales_facts SET delivery_enqueued_at = ?
@@ -1091,7 +1091,7 @@ export class BillingSales {
     this: BillingSales,
     row: FactRow,
   ): Effect.fn.Return<boolean, BillingSalesError> {
-    const counted = yield* d1(this.#database, () =>
+    const counted = yield* d1(() =>
       this.#database
         .prepare("SELECT 1 AS seen FROM billing_sales_facts WHERE source_key = ?")
         .bind(row.source_key.replace(/:failed$/u, ":succeeded"))
@@ -1108,7 +1108,7 @@ export class BillingSales {
     product: BillingProduct,
   ): Effect.fn.Return<"invoice" | "checkout" | null, BillingSalesError> {
     const invoice = invoiceId
-      ? yield* d1(this.#database, () =>
+      ? yield* d1(() =>
           this.#database
             .prepare(
               `SELECT 1 AS seen FROM billing_sales_facts
@@ -1119,7 +1119,7 @@ export class BillingSales {
         )
       : null;
     const checkout = profileId
-      ? yield* d1(this.#database, () =>
+      ? yield* d1(() =>
           this.#database
             .prepare(
               `SELECT 1 AS seen FROM billing_sales_facts
@@ -1139,7 +1139,7 @@ export class BillingSales {
     this: BillingSales,
     sessionId: string,
   ): Effect.fn.Return<FactAttributes | null, BillingSalesError> {
-    const started = yield* d1(this.#database, () =>
+    const started = yield* d1(() =>
       this.#database
         .prepare("SELECT attributes_json FROM billing_sales_facts WHERE source_key = ?")
         .bind(`checkout:${sessionId}:started`)
@@ -1155,7 +1155,7 @@ export class BillingSales {
     { userId: string; users: number; interval: BillingInterval; currency: BillingCurrency | null } | null,
     BillingSalesError
   > {
-    const row = yield* d1(this.#database, () =>
+    const row = yield* d1(() =>
       this.#database
         .prepare("SELECT user_id, users, billing_interval, currency FROM licenses WHERE stripe_subscription_id = ?")
         .bind(subscriptionId)
@@ -1176,7 +1176,7 @@ export class BillingSales {
   ): Effect.fn.Return<SubscriptionState, BillingSalesError> {
     const id = stripeSubscriptionId(subscriptionId);
     if (!id) return {};
-    const row = yield* d1(this.#database, () =>
+    const row = yield* d1(() =>
       this.#database
         .prepare(
           `SELECT status, current_period_end, cancel_at_period_end FROM billing_subscriptions WHERE stripe_subscription_id = ?
@@ -1301,7 +1301,7 @@ function isLicenseSession(metadata: StripeEvent["data"]["object"] | null): boole
   return metadata?.[LICENSE_METADATA.kind] === LICENSE_METADATA_KIND;
 }
 
-function d1<A>(_database: D1Database, operation: () => Promise<A>): Effect.Effect<A, BillingSalesError> {
+function d1<A>(operation: () => Promise<A>): Effect.Effect<A, BillingSalesError> {
   return Effect.tryPromise({
     try: operation,
     catch: () => new BillingSalesError({ code: "database" }),

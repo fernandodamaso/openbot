@@ -4,20 +4,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import {
-  type AppServerNotification,
-  type AppServerRequest,
-  getRecord,
-  getString,
-  isRecord,
-  PROVIDER_STOPPED_WAITING,
-} from "../src/backend/protocol";
-import { requireProviderDriver } from "../src/backend/provider-drivers";
-import { CustomAgentStore } from "../src/main/custom-agent-store";
-import { installFakeAgent, readJsonl, startThread, stopClients, xorCipher } from "./provider-fakes/host";
+import { type AppServerRequest, getString, PROVIDER_STOPPED_WAITING } from "../src/backend/protocol";
+import { abortOf, nextRequest, startCustomAgents, turnEnd, within } from "./provider-fakes/custom-agents";
+import { installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-permission-stop-waiting-e2e");
-const WAIT_MS = 15_000;
 
 type Mode = "answer" | "give up" | "cancel" | "cancel at once";
 
@@ -47,58 +38,8 @@ const root = await mkdtemp(join(tmpdir(), "openbot-acp-permission-stop-waiting-e
 const report: Report = { passed: false, cases: {} };
 const clients: AgentClient[] = [];
 
-function within<T>(promise: Promise<T>, what: string): Promise<T> {
-  return new Promise<T>((done, fail) => {
-    const timer = setTimeout(() => fail(new Error(`Timed out: ${what}.`)), WAIT_MS);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        done(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        fail(error);
-      },
-    );
-  });
-}
-
-function nextApproval(client: AgentClient): Promise<AppServerRequest> {
-  return new Promise((asked) => {
-    const listener = (request: AppServerRequest) => {
-      if (!request.method.endsWith("/requestApproval")) return;
-      client.off("request", listener);
-      asked(request);
-    };
-    client.on("request", listener);
-  });
-}
-
-function abortOf(signal: AbortSignal | undefined): Promise<string> {
-  if (!signal) return Promise.reject(new Error("The approval request has no signal."));
-  if (signal.aborted) return Promise.resolve(String(signal.reason));
-  return new Promise((aborted) =>
-    signal.addEventListener("abort", () => aborted(String(signal.reason)), { once: true }),
-  );
-}
-
-function turnEnd(client: AgentClient, thread: string): Promise<{ reply: string; status: string | null }> {
-  let reply = "";
-  return new Promise((finish) => {
-    const listener = (notification: AppServerNotification) => {
-      if (getString(notification.params, "threadId") !== thread) return;
-      if (notification.method === "item/completed" && isRecord(notification.params))
-        reply += getString(notification.params.item, "text") ?? "";
-      if (notification.method !== "turn/completed") return;
-      client.off("notification", listener);
-      finish({ reply, status: getString(getRecord(notification.params, "turn"), "status") });
-    };
-    client.on("notification", listener);
-  });
-}
-
 async function runCase(client: AgentClient, thread: string, flags: string, log: string, mode: Mode): Promise<Case> {
-  const approval = nextApproval(client);
+  const approval = nextRequest(client, (method) => method.endsWith("/requestApproval"));
   const ended = turnEnd(client, thread);
   await runCauseEffect(
     client.request(
@@ -108,21 +49,19 @@ async function runCase(client: AgentClient, thread: string, flags: string, log: 
     ),
   );
   const request = await within(approval, `the ${mode} approval card`);
-  let aborted = false;
   let abortReason: string | null = null;
   if (mode === "answer") {
     client.respond(request.id, { decision: "accept" });
   } else {
     await writeFile(join(flags, mode), "");
     abortReason = await within(abortOf(request.signal), `the ${mode} card to close`);
-    aborted = true;
   }
   const { reply, status } = await within(ended, `the ${mode} turn`);
   const entries = await readJsonl<LogEntry>(log);
   return {
     method: request.method,
     command: getString(request.params, "command"),
-    aborted: aborted || request.signal?.aborted === true,
+    aborted: request.signal?.aborted === true,
     abortReason,
     agentOutcome: entries.find((entry) => entry.event === "outcome" && entry.text === mode)?.outcome,
     reply,
@@ -139,10 +78,8 @@ try {
   await mkdir(flags);
   await installFakeAgent(executable, "permission-stop-waiting");
 
-  const store = new CustomAgentStore({ path: join(root, "custom-agents.json"), cipher: xorCipher });
-  await runCauseEffect(store.load());
-  await runCauseEffect(
-    store.save({
+  const client = await startCustomAgents(root, [
+    {
       id: "fakehermes",
       name: "Fake Hermes",
       command: executable,
@@ -152,18 +89,9 @@ try {
         { name: "FAKE_FLAGS", value: flags },
       ],
       usagePrompt: null,
-    }),
-  );
-  const driver = requireProviderDriver("acp");
-  const cli = await runCauseEffect(driver.resolveCli());
-  const client = driver.createClient(
-    cli,
-    20_000,
-    { apiKey: () => null, customProviders: () => [], mcpServers: () => [], customAgents: () => store.configs() },
-    undefined,
-  );
+    },
+  ]);
   clients.push(client);
-  client.start();
   const thread = await startThread(client, { model: "fakehermes/fake", cwd: workspace });
 
   const answered = await runCase(client, thread, flags, log, "answer");

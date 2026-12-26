@@ -8,7 +8,6 @@ import {
   type StoredFileRow,
 } from "@openbot/contracts/ipc";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { randomUUID } from "expo-crypto";
 import { useMemo } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles";
@@ -35,10 +34,6 @@ function laneOf(key: string): ChangeLane {
     lanes.set(key, lane);
   }
   return lane;
-}
-
-export function newLibraryFolderId(): string {
-  return randomUUID();
 }
 
 async function changeFolders(

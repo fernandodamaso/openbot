@@ -1,10 +1,5 @@
 import { INPUT_LIMITS } from "./input-limits";
-import {
-  AGENT_IMPORT_LIMITS,
-  type AgentImportChannel,
-  type AgentImportResult,
-  type AgentImportSkipped,
-} from "./ipc-agent-import";
+import { AGENT_IMPORT_LIMITS, type AgentImportResult, type AgentImportSkipped } from "./ipc-agent-import";
 import { isAgentSummary } from "./ipc-agents";
 import { isBoundedString, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
 import { isDynamicRecord, isNumber, isString } from "./runtime-values";
@@ -224,6 +219,5 @@ export function decodeHermesImportResult(value: unknown): AgentImportResult {
       invalid("skipped Hermes profile");
     return { key: entry.key, name: entry.name, reason: entry.reason };
   });
-  const channels: AgentImportChannel[] = [];
-  return { agents: result.agents, skipped, channels, skippedChannels: [], warnings: result.warnings };
+  return { agents: result.agents, skipped, channels: [], skippedChannels: [], warnings: result.warnings };
 }

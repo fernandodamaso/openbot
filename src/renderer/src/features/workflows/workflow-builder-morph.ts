@@ -84,8 +84,6 @@ export function createPanelMorph(onGoal: () => void) {
   return {
     goal: () => goal,
 
-    remember,
-
     enter(box: HTMLElement) {
       remember(box);
       if (prefersReducedMotion()) return;

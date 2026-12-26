@@ -17,7 +17,6 @@ export interface McpConnectBaseProps {
   onTest: (config: McpServerConfig) => Promise<McpTestResult>;
   onConnected: (config: McpServerConfig) => void;
   onCancel: () => void;
-  connectOnOpen?: boolean | undefined;
   alternative?: JSX.Element;
   stepper?: JSX.Element;
 }
@@ -83,7 +82,6 @@ export interface McpConnectShellProps
   children?: JSX.Element;
   action: JSX.Element;
   onSubmit: () => void;
-  wide?: boolean | undefined;
   onCancelBusy?: (() => void) | undefined;
 }
 
@@ -110,7 +108,6 @@ export function McpConnectShell(props: McpConnectShellProps) {
     <WizardDialog
       open={props.open}
       nested
-      wide={props.wide}
       closeLabel={t("mcp.connect.close", { name: props.subject.name })}
       closeDisabled={stuck()}
       dismissible={!props.busy()}

@@ -224,7 +224,7 @@ export function shortVoiceServerModel(model: string | null): string {
   return model.split("/").pop() || model;
 }
 
-export function voiceServerHost(address: string): string {
+export function serverAddressHost(address: string): string {
   try {
     return new URL(address).host;
   } catch {

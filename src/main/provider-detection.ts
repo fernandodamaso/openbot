@@ -32,9 +32,7 @@ export interface ProviderDetectionDependencies {
   settings: { get(): ProviderDetectionSettings };
   customProviders: { configs(): readonly CustomProviderConfig[] };
   customAgents: { configs(): readonly { id: string }[] };
-  probe?: Context.Service.Shape<typeof ModelServerProbe>["probe"];
   catalog?: ModelReleaseCatalog;
-  scanAgents?: typeof scanAcpAgents;
 }
 
 export type ProviderDetection = Context.Service.Shape<typeof ProviderDiscovery>;
@@ -103,9 +101,7 @@ class ProviderDiscovery extends Context.Service<
         let modelScan: { inputs: string; fiber: Fiber.Fiber<DetectedModelServer[]> } | null = null;
         let agentScan: Fiber.Fiber<DetectedAcpAgent[]> | null = null;
         const modelProbe = yield* ModelServerProbe;
-        const injectedProbe = dependencies.probe;
-        const injectedScanAgents = dependencies.scanAgents;
-        const probe = injectedProbe ?? modelProbe.probe;
+        const probe = modelProbe.probe;
         const probeAddress = Effect.fn("ProviderDiscovery.probeAddress")(function* (
           target: Parameters<typeof probe>[0],
           timeoutMs: number,
@@ -202,7 +198,7 @@ class ProviderDiscovery extends Context.Service<
                 folders: current.folders,
                 takenIds: new Set(dependencies.customAgents.configs().map((config) => config.id)),
               };
-              return yield* (injectedScanAgents ?? scanAcpAgents)(input);
+              return yield* scanAcpAgents(input);
             }),
             scope,
             { startImmediately: true },

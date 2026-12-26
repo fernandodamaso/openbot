@@ -49,7 +49,7 @@ import {
   Ellipsis,
   FileCode,
   FileText,
-  Sheet,
+  Table2,
   Workflow,
 } from "@/shared/ui/icons";
 
@@ -127,7 +127,7 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
             : entry.kind === "text"
               ? FileCode
               : entry.kind === "spreadsheet"
-                ? Sheet
+                ? Table2
                 : FileText;
   const textParts = useMemo(() => (codeOpened ? textPreviewParts(entry.source) : null), [codeOpened, entry.source]);
   const [textPart, setTextPart] = useState(0);

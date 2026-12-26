@@ -51,8 +51,6 @@ index-*.css
 /build/remote-desktop-release/
 Bots
 /Agents/
-!apps/mobile/src/features/bots/
-!apps/mobile/src/features/bots/**
 mise.local.toml
 keys
 *firebase-adminsdk*.json

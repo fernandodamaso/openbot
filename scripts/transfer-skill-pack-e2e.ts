@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +21,8 @@ import { INSTANCE_TRANSFER_MANIFEST } from "../src/main/instance-transfer-manife
 import { type InstanceTransferOptions, InstanceTransferService } from "../src/main/instance-transfer-service";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
 import { SkillMarketplaceService } from "../src/main/skill-marketplace-service";
+import { agentSummary } from "./channel-service-e2e-support";
+import { emptyTransferAgents, transferSettings } from "./instance-transfer-e2e-fixture";
 
 const run = Effect.runPromise;
 const root = await mkdtemp(join(tmpdir(), "openbot-transfer-pack-"));
@@ -159,25 +161,8 @@ class CatalogAuth extends CentralAuthManager {
   };
 }
 
-function agentSummary(id: string, name: string): AgentSummary {
-  return {
-    id,
-    name,
-    title: "",
-    description: "",
-    notifications: false,
-    provider: "codex",
-    model: "gpt-5",
-    reasoningEffort: "medium",
-    threadId: null,
-    workspacePath: join(root, "agents", id),
-    preview: "",
-    updatedAt: null,
-    avatarSeed: id,
-    avatarHue: null,
-    avatarUrl: null,
-  };
-}
+const packAgent = (id: string, name: string): AgentSummary =>
+  agentSummary({ id, name, model: "gpt-5", workspacePath: join(root, "agents", id) });
 
 async function skillTree(workspace: string): Promise<Record<string, string>> {
   const tree: Record<string, string> = {};
@@ -211,7 +196,7 @@ async function lockedFolders(workspace: string): Promise<Array<{ slug: string; f
 }
 
 try {
-  const source = agentSummary("agent-source", "Source");
+  const source = packAgent("agent-source", "Source");
   const agents: AgentSummary[] = [source];
   await mkdir(source.workspacePath, { recursive: true });
   const library = new LocalSkillLibrary(join(root, "local-skills"), () => agents);
@@ -236,26 +221,13 @@ try {
   await writeFile(join(source.workspacePath, ".agents/skills/notes/SKILL.md"), skillMarkdown("notes"));
 
   const transferAgents: InstanceTransferOptions["agents"] = {
-    listAgents: () => agents,
-    agentLimit: () => 100,
-    listRoutines: () => [],
-    listRoutineModels: () => [],
-    setRoutineModel: ({ model }) => model,
-    listRoutineRuns: () => [],
-    importRoutineRuns: () => [],
-    listChannelRoutineRuns: () => [],
-    importChannelRoutineRuns: () => [],
-    listMemories: () => [],
-    listArchivedMemories: () => [],
-    importArchivedMemories: () => {},
-    getMemorySelection: () => ({ selections: [] }),
+    ...emptyTransferAgents(agents),
     restoreMemorySelection: () => undefined,
-    resolveAvatar: () => null,
     listModels: () => [{ provider: "codex", id: "gpt-5" }],
     modelListPending: () => false,
     createAgentProfile: (input) =>
       Effect.promise(async () => {
-        const created = agentSummary(`agent-imported-${agents.length}`, input.name);
+        const created = packAgent(`agent-imported-${agents.length}`, input.name);
         await mkdir(created.workspacePath, { recursive: true });
         agents.push(created);
         return created;
@@ -272,43 +244,8 @@ try {
       agent.marketplaceSource = source;
       return agent;
     },
-    createRoutine: () => {
-      throw new Error("The agent has no routines.");
-    },
-    createMemory: () => {
-      throw new Error("The agent has no memories.");
-    },
     memoryLimit: () => 0,
     initializeMemorySelection: () => undefined,
-    setAvatar: () => Effect.die("The agent has no avatar."),
-    deleteAgent: () => Effect.die("A successful import deletes no agent."),
-    setAgentHidden: () => Effect.die("The agent is not hidden."),
-    readTransferHistory: () => [],
-    resolveTransferFile: () => Effect.succeed(null),
-    importTransferHistory: () => Effect.die("The export has no chat history."),
-    channels: {
-      store: {
-        threadIds: () => [],
-        listedIds: () => [],
-        get: () => assert.fail("The instance has no channels."),
-        messages: () => [],
-        update: () => assert.fail("The instance has no channels."),
-        context: () => assert.fail("The instance has no channels."),
-      },
-      mailbox: {
-        stageGeneratedCopy: () => Effect.die("The instance has no channels."),
-        persistGeneratedAttachmentsWith: () => assert.fail("The instance has no channels."),
-        discardStagedGeneratedAttachments: () => Effect.void,
-      },
-      images: { resolve: () => null },
-      command: () => Effect.die("The instance has no channels."),
-      setImage: () => Effect.die("The instance has no channels."),
-    },
-    listChannelMemories: () => [],
-    listChannelRoutines: () => [],
-    createChannelMemory: () => assert.fail("The instance has no channels."),
-    createChannelRoutine: () => assert.fail("The instance has no channels."),
-    deleteChannel: () => Effect.die("The instance has no channels."),
   };
   const transfer = new InstanceTransferService({
     agents: transferAgents,
@@ -318,23 +255,10 @@ try {
       restoreCatalogSkill: (input) => skills.restoreCatalogSkill(input),
     },
     channelActor: () => ({ id: "local", name: "You" }),
-    settings: {
-      mcpServers: () => [],
-      saveMcpServer: () => Effect.void,
-      customProviders: () => [],
-      saveCustomProvider: () => Effect.void,
-      customAgents: () => Effect.succeed([]),
-      providersOff: () => [],
-      sidebar: () => {
-        throw new Error("Settings are not imported.");
-      },
-      mutateSidebar: () => Effect.die("Settings are not imported."),
-      routineFlowLinks: () => Effect.succeed([]),
-      connectRoutineFlow: () => Effect.void,
-      signedInProviders: () => [],
-    },
+    settings: transferSettings({ providersOff: () => [] }),
     sharedRoot: join(root, "shared"),
     userDataPath: root,
+    uploadDirectory: join(root, "uploads"),
     appVersion: "e2e",
     timezone: () => "UTC",
   });
@@ -369,7 +293,7 @@ try {
   report.skillFiles = { source: Object.keys(sourceTree).length, imported: Object.keys(importedTree).length };
   assert.deepEqual(importedTree, sourceTree, "The imported agent has the same skill folders and files.");
 
-  const full = agentSummary("agent-full", "Full");
+  const full = packAgent("agent-full", "Full");
   agents.push(full);
   for (const slug of fullAgentSkills) {
     await mkdir(join(full.workspacePath, ".agents/skills", slug), { recursive: true });
@@ -417,7 +341,7 @@ try {
   };
   assert.equal(report.skillLimit.installedAfterRaise, keptSkills + 1, "A raised limit permits one more skill.");
 
-  const linked = agentSummary("agent-linked", "Linked");
+  const linked = packAgent("agent-linked", "Linked");
   agents.push(linked);
   await mkdir(linked.workspacePath, { recursive: true });
   for (const { detail: skill } of catalog.slice(0, 2))
@@ -428,6 +352,9 @@ try {
     await mkdir(join(linked.workspacePath, folder), { recursive: true });
     await writeFile(join(linked.workspacePath, folder, "SKILL.md"), skillMarkdown("style"));
   }
+  const toneScript = ".agents/skills/tone/notes.md";
+  const ownScript = ".agents/skills/style-mine/SKILL.md";
+  for (const path of [toneScript, ownScript]) await chmod(join(linked.workspacePath, path), 0o755);
   linked.marketplaceSource = {
     listingId: listing.id,
     versionId: "linked-listing-version-1",
@@ -447,6 +374,15 @@ try {
   );
   const moved = agents.find((agent) => agent.id === linkedImport.agents[0]?.id);
   assert.ok(moved, `The import creates the catalog agent: ${JSON.stringify(linkedImport.skipped)}`);
+  if (process.platform !== "win32") {
+    for (const path of [toneScript, ownScript])
+      assert.ok((await stat(join(moved.workspacePath, path))).mode & 0o100, `The import keeps ${path} executable.`);
+    assert.equal(
+      (await stat(join(moved.workspacePath, ".agents/skills/tone/SKILL.md"))).mode & 0o111,
+      0,
+      "The import adds no executable bit.",
+    );
+  }
   assert.deepEqual(linkedImport.warnings, [], "The import keeps every skill of the catalog agent.");
   const linkedSkills = async (agentId: string): Promise<LinkedSkill[]> =>
     (await run(skills.listInstalled(agentId))).map(({ skillId, installedVersion, state }) => ({

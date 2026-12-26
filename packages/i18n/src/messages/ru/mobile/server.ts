@@ -388,7 +388,7 @@ export const messages = {
     one: "Ожидание свободной ветки. Сейчас работает {count} ветка.",
     other: "Ожидание свободной ветки. Сейчас работает веток: {count}.",
   },
-  "mobile.server.threads.hold.agentRestarting": "Ожидание перезапуска агента.",
+  "mobile.server.threads.hold.agentRestarting": "Ожидание. Агент перезапустится сам после завершения текущих задач.",
   "mobile.server.threads.hold.usageLimit": "Ожидание сброса лимита использования у провайдера.",
   "mobile.server.threads.hold.serverBusy": "Ожидание. Хост выполняет столько ходов, сколько позволяет его память.",
   "mobile.server.threads.hold.agentBusy": "Ожидание завершения другой работы этого агента.",
@@ -969,6 +969,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "Истекло",
   "mobile.server.connectors.statusPaused": "Приостановлена",
   "mobile.server.connectors.readFailed": "Не удалось прочитать состояние этого подключения.",
+  "mobile.server.connectors.helpReconnecting":
+    "OpenBot сам снова подключается к {app}. До этого он не отвечает там на сообщения.",
   "mobile.server.connectors.loadFailedTitle": "Не удалось загрузить это подключение",
   "mobile.server.connectors.actionFailed": "Не удалось изменить подключение к {name}. Повторите попытку.",
   "mobile.server.connectors.openFailed": "Не удалось открыть страницу, которую указал сервер.",
@@ -1299,7 +1301,7 @@ export const messages = {
     "Писать могут только вы в чате «Сообщение себе» и люди, которым вы разрешили. Другие люди не получают ответа. Если выключено, OpenBot отвечает незнакомым людям кодом.",
   "mobile.server.connectors.whatsapp.workingMessage": "Сообщение «Уже работаю…»",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot отправляет его, пока агент работает, а затем заменяет ответом. Запрос, который ждёт предыдущий, тоже получает сообщение об ожидании. Эти сообщения получает только чат «Сообщение себе», а не другие чаты и группы. Выключите, чтобы отправлять только ответ.",
+    "OpenBot отправляет его, пока агент работает, а затем заменяет ответом. Запрос, который ждёт предыдущий, тоже получает сообщение об ожидании. Эти сообщения получает только чат «Сообщение себе», а не другие чаты и группы. Если «Личный номер» выключен, личный чат по-прежнему получает ваш собственный текст «Передано коллеге» и короткое сообщение, когда запрос остановлен или завершился без ответа. Выключите, чтобы отправлять только ответ.",
   "mobile.server.connectors.whatsapp.statusReactions": "Реакции статуса",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot ставит 👀, когда приходит сообщение, и ✅, когда ответ готов. Выключите, чтобы не отправлять реакции.",
@@ -1836,6 +1838,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Ни один провайдер ещё не сообщил свои лимиты.",
   "mobile.server.planLimits.notReported": "Нет данных об использовании",
   "mobile.server.planLimits.readFailed": "Не удалось прочитать данные",
+  "mobile.server.planLimits.sameAccount": "Тот же аккаунт, что и {name}",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Лимит",
   "mobile.server.planLimits.window.weekly": "Неделя",

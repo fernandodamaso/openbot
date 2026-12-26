@@ -210,7 +210,6 @@ export interface ConversationProps {
   onStopBackgroundWork?: (() => void) | undefined;
   turnStepLines?: TurnStepLines | undefined;
   skillsMarketplaceOpen?: boolean | undefined;
-  mcpSettingsOpen?: boolean | undefined;
   globalOverlayOpen: boolean;
   settingsRequest: AgentSettingsRequest | null;
   messageFocusRequest: { agentId: string; messageId: string; nonce: number } | null;
@@ -226,7 +225,6 @@ export interface ConversationProps {
   server: ServerSummary | undefined;
   responseStyle?: ResponseStyle | undefined;
   presence: TeamPresenceSnapshot;
-  currentUserEmail: string;
   currentUserChatColor?: AvatarColor | null | undefined;
   isOwnSender: (senderId: string) => boolean;
   browserEnabled?: boolean | undefined;

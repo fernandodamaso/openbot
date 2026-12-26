@@ -17,6 +17,8 @@ export function SheetFormField({
   tall = false,
   appearance = "default",
   hideLabel = false,
+  allowedText,
+  onChangeText,
   ...inputProps
 }: SheetFormFieldProps) {
   const Control = multiline ? TextArea : Input;
@@ -43,6 +45,7 @@ export function SheetFormField({
             style={multiline && tall ? tallStyle : undefined}
             variant="primary"
             {...inputProps}
+            onChangeText={(text) => onChangeText(allowedText ? allowedText(text) : text)}
           />
         </View>
         {trailing}

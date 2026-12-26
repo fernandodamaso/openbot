@@ -26,7 +26,7 @@ import {
   Hand,
   Info,
   Languages,
-  Layers2,
+  Layers,
   LayoutGrid,
   Lock,
   MessageCircleQuestionMark,
@@ -81,7 +81,6 @@ export function SettingsScreen() {
           supportingText={session?.user.email}
           leading={
             <ProfileAvatar
-              neutral
               name={displayName}
               imageUrl={session?.user.avatarUrl ? new URL(session.user.avatarUrl, session.apiUrl).toString() : null}
               size={40}
@@ -175,7 +174,7 @@ export function SettingsScreen() {
         </SettingsRow>
         {shortcutsSupported || assistant ? (
           <SettingsRow
-            leading={<RowIcon icon={assistant ? Sparkles : Layers2} />}
+            leading={<RowIcon icon={assistant ? Sparkles : Layers} />}
             onPress={() => router.push("/settings/shortcuts")}
             supportingText={shortcutsSupported ? t("mobile.settings.shortcuts.setup") : undefined}
           >

@@ -41,11 +41,9 @@ import {
   WATCH_RELAY_TEAM_CAPABILITY,
 } from "@openbot/contracts/team-protocol/watch-relay-v1";
 import type { WatchCommand, WatchResult, WatchSnapshot } from "@openbot/contracts/watch-protocol";
-import { plugin } from "bun";
 import { Effect } from "effect";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import type { ApprovalResponder, PromptResponder } from "../src/backend/agent/attention-registry";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { ChannelImages } from "../src/backend/channel-images";
@@ -55,7 +53,9 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { SidebarPinStore } from "../src/main/sidebar-pin-store";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/watch-relay-host-e2e");
 const APP_VERSION = "0.0.0-e2e";
@@ -69,42 +69,7 @@ const WIDGET_TOKEN = "ab".repeat(32);
 const WEAR_TOKEN = `wear-e2e:${"Fq7".repeat(20)}`;
 const PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-plugin({
-  name: "watch-relay-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => APP_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: class extends Inert {
-          static getAllWindows() {
-            return [];
-          }
-        },
-        MessageChannelMain: class extends Inert {},
-        Notification: class extends Inert {
-          static isSupported() {
-            return false;
-          }
-        },
-        clipboard: {},
-        desktopCapturer: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: { getAllDisplays: () => [] },
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("watch-relay-electron-boundary", APP_VERSION);
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
 const { CentralAuthManager } = await import("../src/main/central-auth-manager");
@@ -113,14 +78,7 @@ const { visibleWatchChannels, WatchRelayCommands } = await import("../src/main/w
 const { createWatchRelayWantedStore, loadWatchRelayKey } = await import("../src/main/watch-relay-key");
 const { WatchWidgetPushFailure, WatchWidgetPushService } = await import("../src/main/watch-widget-push");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "The Signal ingress socket. The check calls the host's watch-delivery handler directly; Signal is not started.",
@@ -132,83 +90,12 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(name: string, run: () => Promise<T>, summarize: (value: T) => unknown = (value) => value) {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 const base64url = (bytes: ArrayBuffer | Uint8Array) => Buffer.from(new Uint8Array(bytes)).toString("base64url");
 
 const root = await mkdtemp(join(tmpdir(), "openbot-watch-relay-"));
 const userData = join(root, "user-data");
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  importSignIn: unused,
-  answerPermission: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-};
 
 const database = new OpenBotDatabase(userData);
 const agentStore = new AgentStore(userData, join(root, "home"), database);
@@ -407,7 +294,12 @@ try {
       const longAsker = await create("Long approver");
       const asker = await create("Asker");
       const worker = await create("Worker");
-      service = new WatchFixtureAgents({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+      service = new WatchFixtureAgents({
+        store: agentStore,
+        mailbox,
+        browser: idleAgentBrowser,
+        sidebarLayout: sidebar,
+      });
       const real = service;
       await runCauseEffect(
         real.setAvatar(approver.id, { mimeType: "image/png", bytes: Buffer.from(PNG_BASE64, "base64") }),
@@ -576,7 +468,7 @@ try {
         store: team,
         agents: real,
         mailbox,
-        browser: teamBrowser,
+        browser: idleTeamBrowser,
         sidebarLayout: sidebar,
         appVersion: APP_VERSION,
         watchRelay: relay,

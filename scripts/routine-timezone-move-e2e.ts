@@ -12,6 +12,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { parseSaveEventRoutine } from "../src/main/host-events-inputs";
+import { type E2eStep, makeStep } from "./e2e-report";
 import { startTestScheduler } from "./routine-scheduler-fixture";
 import { routineTestThreads } from "./routine-test-threads";
 
@@ -41,34 +42,8 @@ const { timer, scheduler } = startTestScheduler(
 );
 const runStore = new AgentRoutineStore(database);
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
-
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 let agentId = "";
 

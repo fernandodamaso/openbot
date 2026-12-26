@@ -22,8 +22,8 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "../database/database-rows";
+import { withTransaction } from "../database/sqlite-transaction";
 import type { OpenBotDatabase } from "../openbot-database";
-import { workflowTransaction } from "./workflow-transaction";
 
 const OPEN_RUN_STATUSES = ["running", "approval", "stopping"] as const;
 const OFFLINE_MERGE_MS = 2 * 60_000;
@@ -102,7 +102,7 @@ export class WorkflowGitHubStore {
   }
 
   addDelivery(delivery: NewGitHubDelivery): void {
-    workflowTransaction(this.#database, () => {
+    withTransaction(this.#database.connection, () => {
       const db = this.#database.connection;
       const { item } = delivery;
       db.prepare(
@@ -135,7 +135,7 @@ export class WorkflowGitHubStore {
     from: Date,
     to: Date,
   ) {
-    workflowTransaction(this.#database, () => {
+    withTransaction(this.#database.connection, () => {
       const db = this.#database.connection;
       const createdAt = db.prepare("SELECT created_at FROM workflows WHERE workflow_id = ?");
       for (const trigger of triggers) {

@@ -207,23 +207,15 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
   const tooOld = () => new Error(currentText().t("error.workflow.serverTooOld"));
   const [unloaded, setUnloaded] = createSignal<ReadonlySet<string>>(new Set());
   options.onReconnect(() => setUnloaded(new Set()));
-  const loaded = (
-    media: AttachmentMediaSource,
-    attachmentId: string,
-    kind: WorkflowFileMediaKind,
-    size: "thumbnail" | "generated",
-    key: string,
-  ) => {
+  const loaded = (media: AttachmentMediaSource, attachmentId: string, kind: WorkflowFileMediaKind, key: string) => {
     if (unloaded().has(key)) return null;
-    void media.load(mediaSummary(attachmentId, kind), size).then((shown) => {
+    void media.load(mediaSummary(attachmentId, kind), "thumbnail").then((shown) => {
       if (!shown) setUnloaded((keys) => new Set(keys).add(key));
     });
     return media.url(attachmentId);
   };
-  const mediaUrl = (attachmentId: string, kind: WorkflowFileMediaKind) => {
-    const media = options.attachmentMedia;
-    return media ? loaded(media, attachmentId, kind, "thumbnail", `file:${attachmentId}`) : undefined;
-  };
+  const mediaUrl = (attachmentId: string, kind: WorkflowFileMediaKind) =>
+    loaded(options.attachmentMedia, attachmentId, kind, `file:${attachmentId}`);
 
   const post = async <T>(path: string, decode: (value: unknown) => T, body: unknown): Promise<T> => {
     if (!has(WORKFLOWS_CAPABILITY)) throw tooOld();
@@ -359,7 +351,6 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
       retryStep: (input) => post(WORKFLOWS_ROUTES.retryStep, decodeRemoteWorkflowStep, input),
       decide: (input) => post(WORKFLOWS_ROUTES.decide, empty, input),
       runs: (input) => post(WORKFLOWS_ROUTES.runs, decodeRemoteWorkflowRunPage, input),
-      run: (runId) => post(WORKFLOWS_ROUTES.run, decodeRemoteWorkflowRunDetail, { runId }),
       queue: (input) => postConcurrency(WORKFLOWS_CONCURRENCY_ROUTES.queue, decodeRemoteWorkflowQueuePage, input),
       runQueued: (input) =>
         postConcurrency(WORKFLOWS_CONCURRENCY_ROUTES.runQueued, decodeRemoteWorkflowRunDetail, input),
@@ -378,7 +369,6 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
         postGitHub(WORKFLOWS_GITHUB_ROUTES.history, decodeRemoteWorkflowGitHubHistory, { workflowId }),
       githubRunLastEvent: (input) =>
         postGitHub(WORKFLOWS_GITHUB_ROUTES.runLastEvent, decodeRemoteWorkflowRunDetail, input),
-      keepPicture: (draftId) => postMedia(WORKFLOWS_MEDIA_ROUTES.keepPicture, decodeRemoteWorkflowPicture, { draftId }),
       mediaProviders: async () => ({
         ...(await serviceProviders()),
         ...(has(WORKFLOWS_CREDIT_MEDIA_CAPABILITY) ? { openbot: true } : {}),
@@ -415,9 +405,6 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
           : has(WORKFLOWS_MEDIA_CATALOG_CAPABILITY)
             ? post(WORKFLOWS_MEDIA_CATALOG_ROUTES.price, decodeRemoteWorkflowMediaPrice, input)
             : { credits: null },
-      folders,
-      folderAction,
-      setSpot: async (input) => setSpot(input),
       builderOpen: (input) => postBuilder(WORKFLOW_BUILDER_ROUTES.open, decoded(isWorkflowBuilderSession), input),
       builderSend: (input) => postBuilder(WORKFLOW_BUILDER_ROUTES.send, decoded(isAgentTask), input),
       builderRuntime: (input) => postBuilder(WORKFLOW_BUILDER_ROUTES.runtime, decoded(isWorkflowBuilderSession), input),
@@ -601,7 +588,7 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
       if (!previews || !has(ATTACHMENT_PREVIEW_CAPABILITY) || unloaded().has(key)) {
         return mediaUrl(attachmentId, "image");
       }
-      return loaded(previews, attachmentId, "image", "thumbnail", key);
+      return loaded(previews, attachmentId, "image", key);
     },
     githubConnector: options.githubConnector,
     remote: () => true,

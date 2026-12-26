@@ -91,11 +91,6 @@
   opacity: 0;
 }
 
-.agent-queue-item-dragging::before {
-  background: transparent;
-  box-shadow: none;
-}
-
 .agent-queue-drag-preview {
   position: fixed;
   z-index: var(--openbot-layer-dropdown);

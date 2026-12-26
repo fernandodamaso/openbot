@@ -69,7 +69,7 @@ async function openManyMadeTabs({ worker, tabId, command, listed }: FlowTools): 
     for (;;) {
       const made = (await listed()).filter((tab) => tab.id !== tabId);
       if (made.length === count || Date.now() > until) return made;
-      await sleep(100);
+      await Bun.sleep(100);
     }
   };
   const openReport = () => command("open-report", { kind: "click", tabId, target: { css: "#open-blank" } });
@@ -97,7 +97,7 @@ async function personSavesFile({ context, tabId, command, read }: FlowTools): Pr
   const until = Date.now() + 5_000;
   let state = await read();
   while (!state.states.includes("complete") && !state.asks.length && Date.now() < until) {
-    await sleep(100);
+    await Bun.sleep(100);
     state = await read();
   }
   return `The person saved a file with ${state.asks.length} cards.`;
@@ -115,13 +115,13 @@ async function approveSlowly({ worker, page, tabId, command, read }: FlowTools, 
     const until = Date.now() + 10_000;
     let state = await read();
     while (!state.asks.length && !state.states.includes("complete") && Date.now() < until) {
-      await sleep(50);
+      await Bun.sleep(50);
       state = await read();
     }
     if (choice === "once") await worker.evaluate("globalThis.passHalfMinute()");
     const reply = { kind: "openbot-browser-answer", id: state.asks[0] ?? "", choice };
     await page.evaluate(`void chrome.runtime.sendMessage(${JSON.stringify(reply)}).catch(() => undefined)`);
-    while (reply.id && (await read()).asks.includes(reply.id)) await sleep(50);
+    while (reply.id && (await read()).asks.includes(reply.id)) await Bun.sleep(50);
   };
   const sites = Object.fromEntries(approved.map((site) => [site, "always"]));
   await worker.evaluate(`chrome.storage.local.set(${JSON.stringify({ [SITES_KEY]: sites })})`);
@@ -175,7 +175,7 @@ async function downloadEnd(read: FlowTools["read"]): Promise<string> {
   for (;;) {
     const { states } = await read();
     if (states.some((state) => state !== "in_progress") || Date.now() > until) return `Download: ${states.join()}.`;
-    await sleep(100);
+    await Bun.sleep(100);
   }
 }
 
@@ -331,8 +331,6 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
-const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
 function slowBody(): ReadableStream<Uint8Array> {
   let sent = 0;
   return new ReadableStream({
@@ -342,7 +340,7 @@ function slowBody(): ReadableStream<Uint8Array> {
         return;
       }
       sent += 1;
-      await sleep(100);
+      await Bun.sleep(100);
       controller.enqueue(new Uint8Array(1_024));
     },
   });
@@ -482,13 +480,13 @@ async function runScenario(scenario: Scenario) {
         const reply = { kind: "openbot-browser-answer", id: asks[0], choice: scenario.choice };
         await page.evaluate(`void chrome.runtime.sendMessage(${JSON.stringify(reply)}).catch(() => undefined)`);
       }
-      await sleep(200);
+      await Bun.sleep(200);
     }
     assert.equal(answers.length, 1, "The click command must end.");
     await click;
     const text = answers[0]?.result?.text ?? "";
     while (scenario.files.length > 0 && !(await read()).states.includes("complete") && Date.now() - startedAt < WAIT_MS)
-      await sleep(200);
+      await Bun.sleep(200);
     const files = readdirSync(downloads).map((file) => ({ file, bytes: statSync(resolve(downloads, file)).size }));
     return { name: scenario.name, savedWhileAsking, text, files, states: (await read()).states };
   } finally {

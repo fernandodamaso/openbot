@@ -69,7 +69,7 @@ function flexStyle(node: DesignNode, parent: DesignAxis): ViewStyle {
   };
 }
 
-function PaintFill({ paint, dark, radius = 0 }: { paint: DesignPaint; dark: boolean; radius?: number }) {
+function PaintFill({ paint, dark }: { paint: DesignPaint; dark: boolean }) {
   const id = `paint${useId().replace(/[^a-zA-Z0-9]/gu, "")}`;
   const colors = dark ? paint.dark : paint.light;
   const stops = colors.map((color, index) => ({ color, offset: colors.length > 1 ? index / (colors.length - 1) : 0 }));
@@ -82,7 +82,7 @@ function PaintFill({ paint, dark, radius = 0 }: { paint: DesignPaint; dark: bool
           ))}
         </LinearGradient>
       </Defs>
-      <Rect x={0} y={0} width="100%" height="100%" rx={radius} ry={radius} fill={`url(#${id})`} />
+      <Rect x={0} y={0} width="100%" height="100%" fill={`url(#${id})`} />
     </Svg>
   );
 }
@@ -384,7 +384,6 @@ function NodeView({ node, parent, dark }: { node: DesignNode; parent: DesignAxis
     case "progress":
       return <ProgressView node={node} dark={dark} parent={parent} />;
     case "spacer":
-      if (parent === "z") return null;
       return (
         <View
           style={{

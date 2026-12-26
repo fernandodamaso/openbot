@@ -1,7 +1,7 @@
 import {
   type CreditsHold,
   canAdministerServer,
-  parseCreditsAskMutedInput,
+  decodeCreditsAskMuted,
   parseReadMediaApprovalInput,
   parseRespondToCreditsHoldInput,
   parseRespondToMediaApprovalInput,
@@ -67,7 +67,7 @@ export async function routeMediaApprovalChoice(
   }
   if (url.pathname === MEDIA_APPROVAL_CHOICE_ROUTES.muted) {
     if (!creditAsks) throw new HttpError(400, sourceText("error.team.mediaApprovalChoiceUnsupported"));
-    const { muted } = parsedBody(parseCreditsAskMutedInput, body);
+    const { muted } = parsedBody(decodeCreditsAskMuted, body);
     await runCauseEffect(creditAsks.setMuted({ id: member.id, canAdminister }, muted));
     return empty(204);
   }

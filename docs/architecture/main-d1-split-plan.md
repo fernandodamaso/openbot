@@ -205,7 +205,7 @@ The same pattern as [Billing D1](billing-d1.md). `off` in production until each 
 - Copy engine: make `billing-d1-copy.ts` generic over a table list (`APPS_D1_TABLES`, as
   `BILLING_D1_TABLES`). The billing E2E (`bun run test:billing-d1-dual-write`) must pass with no
   change, so the billing behavior stays the same.
-- Routed handle (as `billing-d1-route.ts`): sends each apps statement to the truth, retries on
+- Routed handle (as `d1-split-route.ts`): sends each apps statement to the truth, retries on
   `apps_d1_moved` (8 tries, 100 ms to 2 s, jitter), and refuses a batch that mixes apps and main
   statements (`apps_d1_mixed_batch`).
 - Check script `apps/auth-api/scripts/apps-d1-check.ts` (`bun run api:apps-d1:check`): read-only,

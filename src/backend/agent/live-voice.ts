@@ -51,6 +51,7 @@ const UNAUTHORIZED = /\bstatus 401\b|\b401 Unauthorized\b/;
 const CALL_NOT_FOUND = /\bstatus 404\b[\s\S]*(?:\/realtime\/calls\b|\brealtime websocket handshake\b)/;
 const FORBIDDEN = /^(?=[\s\S]*\brealtime\b)[\s\S]*(?:\bstatus 403\b|\b403 Forbidden\b)/;
 const FORBIDDEN_WITHOUT_REASON = /\bstatus 403\b[^:]*:\s*(?:<|Unknown error\b)/;
+const RATE_LIMITED = /\bstatus:? 429\b|\b429 Too Many Requests\b/;
 const CONNECTION_LOST =
   /^(?![\s\S]*\bcontent_filter\b)(?:[\s\S]*\bstream disconnected before completion\b|transport_closed$)/;
 const READ_IN_FULL_LENGTH = 600;
@@ -372,7 +373,10 @@ export class LiveVoice {
       onNotification: (notification) => this.#notification(session, notification),
       onRequest: (request) =>
         relay.client.respondError(request.id, { code: -32601, message: "No tools in live voice." }),
-      onExit: () => this.#end(session, sourceText("error.voice.live.disconnected")),
+      onExit: (error) => {
+        logger.warn("Codex stopped during live voice.", { reason: this.#logReason(error.message) });
+        this.#end(session, sourceText("error.voice.live.disconnected"));
+      },
       speech: Semaphore.makeUnsafe(1),
       answeredTurns: new Set(),
       tasks: new Set(),
@@ -786,7 +790,7 @@ export class LiveVoice {
       Effect.map((summary) => (summary.trim() ? final(summary.trim()) : note(LONG_ANSWER_FALLBACK))),
       Effect.catch((failure) =>
         Effect.sync(() => {
-          logger.warn("Could not make a summary of an answer for live voice.", { error: failure.cause });
+          logger.warn("Could not make a summary of an answer for live voice.", { reason: this.#causeReason(failure) });
           return note(LONG_ANSWER_FALLBACK);
         }),
       ),
@@ -816,7 +820,7 @@ export class LiveVoice {
               },
               onFailure: (failure) => {
                 onRefused?.();
-                logger.warn("Live voice could not say an answer.", { error: failure });
+                logger.warn("Live voice could not say an answer.", { reason: this.#causeReason(failure) });
               },
             }),
           );
@@ -834,7 +838,9 @@ export class LiveVoice {
 
   #relayFailure(failure: LiveVoiceFailed, agentId: string): LiveVoiceFailed {
     const message = failure.cause instanceof Error ? failure.cause.message : "";
-    return matchingSourceKeys(message).length > 0 ? failure : this.#startFailure(failure, agentId);
+    if (matchingSourceKeys(message).length === 0) return this.#startFailure(failure, agentId);
+    logger.warn("Codex was not ready for live voice.", { reason: this.#logReason(message) });
+    return failure;
   }
 
   #startFailure(failure: LiveVoiceFailed, agentId: string): LiveVoiceFailed {
@@ -842,25 +848,38 @@ export class LiveVoice {
     const text = this.#plainText(message, agentId);
     if (text) return liveFailure(text);
     if (isFixedSourceText(message)) return failure;
-    const fullReason = sourceTextValues(message, "error.voice.live.failed")?.reason ?? this.#hooks.redact(message);
-    logger.warn("Codex could not start live voice.", { reason: fullReason.slice(0, REASON_LIMIT) });
-    const reason = Array.from(fullReason).slice(0, START_REASON_LIMIT).join("");
+    const loggedReason = sourceTextValues(message, "error.voice.live.failed")?.reason;
+    if (loggedReason === undefined)
+      logger.warn("Codex could not start live voice.", { reason: this.#logReason(message) });
+    const reason = Array.from(loggedReason ?? this.#hooks.redact(message))
+      .slice(0, START_REASON_LIMIT)
+      .join("");
     return liveFailure(sourceText("error.voice.live.startFailed", { reason }));
   }
 
   #reason(message: string | null, agentId: string): string {
     if (!message) return sourceText("error.voice.live.disconnected");
-    return (
-      this.#plainText(message, agentId) ??
-      this.#connectionLost(message) ??
-      sourceText("error.voice.live.failed", { reason: this.#hooks.redact(message).slice(0, REASON_LIMIT) })
-    );
+    const text = this.#plainText(message, agentId) ?? this.#connectionLost(message);
+    if (text) return text;
+    const reason = this.#logReason(message);
+    logger.warn("Codex ended live voice with an error.", { reason });
+    return sourceText("error.voice.live.failed", { reason });
+  }
+
+  #causeReason({ cause }: { readonly cause: unknown }): string {
+    if (cause instanceof Error && !cause.message && cause.cause !== undefined)
+      return this.#causeReason({ cause: cause.cause });
+    return this.#logReason(cause instanceof Error ? cause.message : String(cause));
+  }
+
+  #logReason(message: string): string {
+    return this.#hooks.redact(message).slice(0, REASON_LIMIT);
   }
 
   #connectionLost(message: string): string | null {
     if (!CONNECTION_LOST.test(message)) return null;
     logger.warn("Live voice lost its connection to OpenAI.", {
-      reason: this.#hooks.redact(message).slice(0, REASON_LIMIT),
+      reason: this.#logReason(message),
     });
     return sourceText("error.voice.live.connectionLost");
   }
@@ -871,21 +890,23 @@ export class LiveVoice {
       ? "error.voice.live.unavailable"
       : FORBIDDEN.test(message) || FORBIDDEN_WITHOUT_REASON.test(message)
         ? "error.voice.live.refused"
-        : null;
+        : RATE_LIMITED.test(message)
+          ? "error.voice.live.limited"
+          : null;
     if (!key) return null;
     logger.warn("OpenAI refused the live voice call.", {
       text: key,
-      reason: this.#hooks.redact(message).slice(0, REASON_LIMIT),
+      reason: this.#logReason(message),
     });
     return sourceText(key);
   }
 
-  #unauthorized(message: string, agentId: string): string | null {
+  #unauthorized(message: string, agentId: string): string {
     logger.warn("OpenAI refused the live voice credentials.", {
-      reason: this.#hooks.redact(message).slice(0, REASON_LIMIT),
+      reason: this.#logReason(message),
     });
     if (this.#hooks.otherAccounts(agentId)) return sourceText("error.voice.live.chooseAccount");
-    return this.#hooks.signInRequired() ? sourceText("error.voice.live.signIn") : null;
+    return sourceText(this.#hooks.signInRequired() ? "error.voice.live.signIn" : "error.voice.live.signInRefused");
   }
 
   readonly #stopSession = Effect.fn("LiveVoice.stopSession")(function* (this: LiveVoice, session: LiveSession) {

@@ -1,5 +1,6 @@
 import { AUTOMATIC_VOICE_LANGUAGE, VOICE_KEY_PROVIDER_NAMES, type VoiceLanguage } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { joinTranscriptSegments } from "@openbot/contracts/transcript-text";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import WebSocket from "ws";
@@ -129,19 +130,6 @@ function failureFor(category: string): VoiceStreamFailure {
   return new VoiceStreamFailure(sourceText("error.voice.transcriptionFailed"));
 }
 
-const NO_SPACE_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
-
-function joinSegments(segments: readonly string[]): string {
-  let text = "";
-  for (const segment of segments) {
-    const next = segment.trim();
-    if (!next) continue;
-    const joint = text && !(NO_SPACE_SCRIPT.test(text.at(-1) ?? "") && NO_SPACE_SCRIPT.test(next[0] ?? ""));
-    text = joint ? `${text} ${next}` : `${text}${next}`;
-  }
-  return text;
-}
-
 type SessionState =
   | { phase: "opening" }
   | { phase: "streaming" }
@@ -182,7 +170,7 @@ export class ScribeRealtimeSession {
   }
 
   get text(): string {
-    return joinSegments([...this.#committed, this.#partial]);
+    return joinTranscriptSegments([...this.#committed, this.#partial]);
   }
 
   append(pcm: Uint8Array): void {

@@ -69,37 +69,17 @@ function ChatBloubAvatar(props: BloubAvatarProps) {
   return <LiveBloubAvatar {...props} activityMood={useAgentMood(props.agentId)} />;
 }
 
-function LiveBloubAvatar({
-  agentId,
-  serverId: hostId,
-  avatarUrl,
-  hue,
-  color = null,
-  seed,
-  size = 54,
-  animateIdle = true,
-  paused = false,
-  thinkingDots = true,
-  activityMood,
-}: BloubAvatarProps & { activityMood: AvatarMood }) {
+function LiveBloubAvatar({ activityMood, ...props }: BloubAvatarProps & { activityMood: AvatarMood }) {
   const serverId = useMobileWorkspaceSelector(
-    (workspace) => hostId ?? workspace.agents.find((agent) => agent.id === agentId)?.serverId,
+    (workspace) => props.serverId ?? workspace.agents.find((agent) => agent.id === props.agentId)?.serverId,
   );
   const disconnected = useMobileWorkspaceSelector(
     (workspace) => !workspace.servers.some((server) => server.id === serverId && showsOnline(server)),
   );
   return (
     <BloubAvatarPreview
-      agentId={agentId}
+      {...props}
       serverId={serverId}
-      avatarUrl={avatarUrl}
-      hue={hue}
-      color={color}
-      seed={seed}
-      size={size}
-      animateIdle={animateIdle}
-      paused={paused}
-      thinkingDots={thinkingDots}
       disconnected={disconnected}
       mood={disconnected ? "idle" : activityMood}
     />
@@ -107,7 +87,6 @@ function LiveBloubAvatar({
 }
 
 interface AvatarPreviewOptions {
-  disconnected?: boolean;
   mood?: AvatarMood;
   transition?: PlushTransition;
 }
@@ -389,7 +368,7 @@ function PlushPicture({
 }
 
 export const BloubAvatarThumbnail = memo(function BloubAvatarThumbnail(
-  props: Omit<BloubAvatarProps, "agentId"> & AgentPhotoProps & { disconnected?: boolean },
+  props: Omit<BloubAvatarProps, "agentId"> & AgentPhotoProps,
 ) {
   return (
     <AgentPhoto {...props} size={props.size ?? 48}>
@@ -406,7 +385,6 @@ export const AvatarThumbnail = memo(function AvatarThumbnail({
   disconnected = false,
   animateColor = false,
 }: Omit<BloubAvatarProps, "agentId"> & {
-  disconnected?: boolean;
   animateColor?: boolean;
 }) {
   const drawn = size * PLUSH_BODY_SCALE;

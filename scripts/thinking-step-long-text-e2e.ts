@@ -10,7 +10,7 @@ import {
   parseStreamingChatMarkdown,
   walkChatMarkdown,
 } from "../apps/mobile/src/features/chat/model/chat-markdown-parser";
-import { chatTurnSummaries, turnThinkingSteps } from "../apps/mobile/src/features/chat/model/turn-thinking";
+import { summarizeTurns, turnThinkingSteps } from "../apps/mobile/src/features/chat/model/turn-thinking";
 import { createTurnSteps } from "../src/renderer/src/features/conversation/turn-steps";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/thinking-step-long-text-e2e");
@@ -103,7 +103,7 @@ function stepsPlacement(messages: ConversationMessage[], activeTurnId: string | 
         const list = steps.stepsAbove(id);
         return list ? [[id, list.map((step) => step.id)] as const] : [];
       });
-      const phone = chatTurnSummaries(messages, activeTurnId, {}, new Set());
+      const phone = summarizeTurns(messages, activeTurnId, true, {}, new Set());
       return {
         live: steps.activeSteps().map(({ id }) => id),
         listed: Object.fromEntries(listed),
@@ -170,8 +170,8 @@ try {
       text: thought,
     };
     const phoneStarted = performance.now();
-    const [streaming] = turnThinkingSteps([message], "long-step");
-    const [finished] = turnThinkingSteps([{ ...message, status: "completed" }], "long-step");
+    const [streaming] = turnThinkingSteps([message], "long-step", [], new Set());
+    const [finished] = turnThinkingSteps([{ ...message, status: "completed" }], "long-step", [], new Set());
     assert.ok(streaming?.kind === "thought" && streaming.streaming);
     assert.ok(finished?.kind === "thought" && !finished.streaming);
     assert.equal(streaming.text, source);

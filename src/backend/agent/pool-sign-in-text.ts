@@ -1,7 +1,7 @@
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import type { AgentProviderId } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
-import { providerLabel } from "./thread-items";
 
 export type PoolAccountBlock = "left-out" | "usage-limit" | "other";
 
@@ -13,7 +13,7 @@ export function poolSignInText(input: {
   blocks: readonly PoolAccountBlock[];
   limitEndsAt: number | null;
 }): string {
-  const provider = providerLabel(input.provider);
+  const provider = agentProviderName(input.provider);
   const reason = blockReason(input.blocks, input.limitEndsAt);
   const account = shortName(input.label);
   return account

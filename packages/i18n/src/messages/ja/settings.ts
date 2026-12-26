@@ -471,9 +471,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "オフにする",
   "settings.tab.general.title": "一般",
   "settings.tab.general.description": "チャットの動作と OpenBot が共有する内容を設定します。",
-  "settings.tab.agents.title": "エージェント",
-  "settings.tab.agents.description":
-    "エージェントごとに設定しないときに、このコンピューターのエージェントができることを選びます。",
   "settings.tab.notifications.title": "通知",
   "settings.tab.notifications.description": "OpenBot からの知らせ方を選びます。",
   "settings.tab.voice.title": "音声",
@@ -510,8 +507,6 @@ export const messages = {
   "settings.preferences.loadFailed": "設定を読み込めませんでした。",
   "settings.preferences.saveFailed": "この設定を保存できませんでした。もう一度お試しください。",
   "settings.agentSelect.placeholder": "エージェントを選択",
-  "settings.agentSelect.empty": "ローカルのエージェントがありません",
-  "settings.agentSelect.label": "インストール先",
   "settings.disconnect.action": "接続を解除",
   "settings.disconnect.pending": "接続解除中…",
   "settings.mobileConnect.phones.title": "お使いのスマートフォン",
@@ -801,9 +796,6 @@ export const messages = {
   "settings.hostedSites.deleting": "削除中…",
   "settings.hostedSites.loadFailed": "公開サイトを読み込めませんでした。",
   "settings.hostedSites.deleteFailed": "サイトを削除できませんでした。",
-  "settings.hostedSites.reloadFailed": "公開サイトを再読み込みできませんでした。",
-  "settings.hostedServers.title": "あなたのサーバー",
-  "settings.hostedServers.description": "各サーバーには専用のエージェント、ファイル、ルーティンがあります。",
   "settings.hostedServers.add": "サーバーを追加",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU、{memory} GB メモリー、{disk} GB ストレージ",
   "settings.hostedServers.creating": "作成中…",
@@ -889,11 +881,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "話す言語です。このモデルはこれらの言語のみに対応し、言語を自動で判別しません。",
   "settings.voice.language.parakeetChoose":
-    "Parakeet は話している言語を自動で判別します。違う言語で書かれる場合は、ここで言語を選んでください。音声入力は Whisper large-v3 turbo（{size}）を使い、テキストは停止後に表示されます。",
+    "Parakeet は話している言語を自動で判別します。違う言語で書かれる場合は、ここで言語を選んでください。英語は Parakeet Unified EN（{englishSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使い、テキストは停止後に表示されます。",
   "settings.voice.language.englishOnly":
     "Bark は英語のみ認識します。言語を指定するには Whisper、Cohere または ElevenLabs を使用してください。",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified は英語のみ認識します。言語を指定するには Whisper、Cohere または ElevenLabs を使用してください。",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified は英語のみ認識します。「自動」は Parakeet TDT（{automaticSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使い、テキストは停止後に表示されます。",
   "settings.voice.language.automatic": "自動",
   "settings.voice.pause.title": "送信までの間",
   "settings.voice.pause.description":

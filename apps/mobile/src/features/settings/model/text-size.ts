@@ -2,8 +2,6 @@ import { type AppInterfaceSize, isAppInterfaceSize } from "@openbot/contracts/ip
 import * as SecureStore from "expo-secure-store";
 import { useTextSize } from "./text-size-store";
 
-export { useTextSize } from "./text-size-store";
-
 const key = "openbot.mobile.text-size.v1";
 
 export async function loadTextSize(): Promise<void> {

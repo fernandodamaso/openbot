@@ -1,10 +1,9 @@
 import { createTrackedEffect } from "solid-js";
-import type { ArticleReadDepth, ArticleReference } from "../../lib/analytics";
+import { type ArticleReadDepth, type ArticleReference, landingAnalytics } from "../../lib/analytics";
 
 export function createArticleReadDepth(
   getElement: () => Element | undefined,
   getArticle: () => ArticleReference,
-  report: (article: ArticleReference, depth: ArticleReadDepth) => void,
 ): void {
   createTrackedEffect(() => {
     const article = getArticle();
@@ -15,7 +14,7 @@ export function createArticleReadDepth(
     const reach = (depth: ArticleReadDepth) => {
       if (reported.has(depth)) return;
       reported.add(depth);
-      report(article, depth);
+      landingAnalytics.trackArticleRead(article, depth);
     };
 
     let frame = 0;

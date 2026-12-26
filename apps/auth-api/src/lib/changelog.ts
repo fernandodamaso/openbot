@@ -192,7 +192,7 @@ export function parseChangelog(
 
     const continuation = CONTINUATION.exec(line);
     const text = (continuation?.[1] ?? line).trim();
-    if (open && open.length > 0) {
+    if (open) {
       open[open.length - 1] = `${open.at(-1)} ${text}`;
       continue;
     }
@@ -211,7 +211,7 @@ export function parseInline(text: string): InlineSegment[] {
   const segments: InlineSegment[] = [];
   let last = 0;
   for (const match of text.matchAll(INLINE)) {
-    const index = match.index ?? 0;
+    const index = match.index;
     if (index > last) segments.push({ kind: "text", text: text.slice(last, index) });
     const [whole, code, strong, label, href] = match;
     if (code !== undefined) segments.push({ kind: "code", text: code });

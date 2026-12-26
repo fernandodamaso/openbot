@@ -15,19 +15,14 @@ interface SiblingScanInput {
   executablePath: string;
   currentPid: number;
   excludedPids?: () => ReadonlySet<number>;
-  platform?: NodeJS.Platform;
-  listProcesses?: () => Effect.Effect<string, SiblingScanFailed>;
 }
 
 export function listSiblingOpenBotInstances(
   input: SiblingScanInput,
 ): Effect.Effect<OpenBotSiblingInstance[], SiblingScanFailed> {
   return Effect.suspend(() => {
-    const platform = input.platform ?? process.platform;
-    if (platform !== "darwin") return Effect.succeed([]);
-    return (input.listProcesses ?? listProcessesWithPs)().pipe(
-      Effect.map((output) => parseSiblingInstances(output, input)),
-    );
+    if (process.platform !== "darwin") return Effect.succeed([]);
+    return listProcessesWithPs().pipe(Effect.map((output) => parseSiblingInstances(output, input)));
   });
 }
 

@@ -49,8 +49,8 @@ body[data-browser-full-view] .app-frame {
 }
 
 .browser-full-top svg {
-  width: var(--browser-full-icon-size, var(--openbot-icon-sm));
-  height: var(--browser-full-icon-size, var(--openbot-icon-sm));
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
 }
 
 .browser-full-top-spacer {

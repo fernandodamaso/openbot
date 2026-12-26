@@ -108,6 +108,14 @@ export function createServerCompanySignInSection(
   const connection = () => panel.settings?.connection ?? null;
   const enabled = () => connection()?.enabled === true;
   const serverId = () => props.server.id;
+  let testRun = 0;
+
+  function cancelTest(): void {
+    testRun += 1;
+    if (form.test.status !== "testing") return;
+    void calls()?.cancelCompanySignInTest();
+    setTest({ status: "idle" });
+  }
 
   async function load(id: string): Promise<void> {
     const api = calls();
@@ -135,6 +143,7 @@ export function createServerCompanySignInSection(
   );
 
   function resetForServer(): void {
+    cancelTest();
     setPanel((state) => {
       state.settings = null;
       state.loadError = null;
@@ -159,7 +168,7 @@ export function createServerCompanySignInSection(
   }
 
   function closeDialog(): void {
-    if (form.test.status === "testing") void calls()?.cancelCompanySignInTest();
+    cancelTest();
     setPanel((state) => {
       state.dialogOpen = false;
     });
@@ -172,6 +181,7 @@ export function createServerCompanySignInSection(
   }
 
   function edit(patch: Partial<Omit<CompanySignInForm, "test">>): void {
+    cancelTest();
     setForm((draft) => {
       Object.assign(draft, patch);
       draft.test = { status: "idle" };
@@ -185,6 +195,7 @@ export function createServerCompanySignInSection(
     const api = calls();
     if (!api || !formComplete() || form.test.status === "testing") return;
     const id = serverId();
+    const current = ++testRun;
     setTest({ status: "testing" });
     try {
       const result = await api.testCompanySignIn({
@@ -194,9 +205,10 @@ export function createServerCompanySignInSection(
         clientSecret: form.clientSecret,
         domains: domainList(form.domains),
       });
-      setTest({ status: "passed", email: result.email });
+      if (current === testRun) setTest({ status: "passed", email: result.email });
       await load(id);
     } catch (error) {
+      if (current !== testRun) return;
       setTest({ status: "failed", message: errorMessage(error, t("server.companySignIn.testFailed")) });
     }
   }
@@ -207,9 +219,10 @@ export function createServerCompanySignInSection(
     const id = serverId();
     await run("company-sign-in", async () => {
       const settings = await api.setCompanySignInEnabled({ serverId: id, enabled: value });
+      if (serverId() !== id) return;
+      closeDialog();
       setPanel((state) => {
         state.settings = settings;
-        state.dialogOpen = false;
       });
     });
   }
@@ -220,10 +233,11 @@ export function createServerCompanySignInSection(
     const id = serverId();
     await run("company-sign-in", async () => {
       const settings = await api.removeCompanySignIn(id);
+      if (serverId() !== id) return;
+      closeDialog();
       setPanel((state) => {
         state.settings = settings;
         state.confirm = null;
-        state.dialogOpen = false;
         state.newToken = null;
       });
     });
@@ -235,6 +249,7 @@ export function createServerCompanySignInSection(
     const id = serverId();
     await run("company-sign-in-scim", async () => {
       const token = await api.createCompanySignInScimToken(id);
+      if (serverId() !== id) return;
       setPanel((state) => {
         state.newToken = token.token;
         const current = state.settings?.connection;
@@ -249,6 +264,7 @@ export function createServerCompanySignInSection(
     const id = serverId();
     await run("company-sign-in-scim", async () => {
       const settings = await api.revokeCompanySignInScimToken(id);
+      if (serverId() !== id) return;
       setPanel((state) => {
         state.settings = settings;
         state.newToken = null;

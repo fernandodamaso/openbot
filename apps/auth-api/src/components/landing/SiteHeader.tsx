@@ -64,7 +64,7 @@ export function SiteHeader(props: SiteHeaderProps) {
         <div class="site-header-brand">
           <SiteLogoLink />
           <a href={OPENBOT_LINKS.repository} target="_blank" rel={EXTERNAL_LINK_REL} class="site-github">
-            <span class="landing-visually-hidden">{text().github}</span>
+            <span class="sr-only">{text().github}</span>
             <Star size={13} aria-hidden="true" />
             <bdi dir="ltr">{starCount}</bdi>
           </a>

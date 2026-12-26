@@ -1,11 +1,10 @@
-// @vitest-environment node
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { AgentSummary, ConversationMessage } from "@openbot/contracts/ipc";
 import { afterEach, describe, expect, it } from "vitest";
-import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
+import { CRM_TABLES_AFTER_MIGRATION } from "./crm-migration-tables";
 import { runCauseEffect } from "./effect-boundary";
 import { schemaVersionsThatChange } from "./migration-harness";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
@@ -120,6 +119,7 @@ function withoutRepeats(rows: Rows): Rows {
     proactive_assistance: [],
     agent_routine_models: [],
     agent_thread_models: [],
+    thread_context_usage: [],
     proactive_assistance_accounts: [],
     projection_pinned_thread_messages: [],
     sync_message_changes: [],

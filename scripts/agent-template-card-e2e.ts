@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -10,7 +9,7 @@ import { AVATAR_COLOR_CHOICES, SUPPORTED_AVATAR_SILHOUETTES } from "@openbot/bra
 import { isAgentTemplateCardPng } from "@openbot/contracts/ipc";
 import solidPlugin from "@solidjs/vite-plugin";
 import { build } from "vite";
-import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
+import { buildFontScript, runCardElectron } from "./card-electron";
 
 const require = createRequire(import.meta.url);
 const projectRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -103,7 +102,15 @@ try {
       fontScript: await buildFontScript(),
     }),
   );
-  await runElectron([path.join(projectRoot, "scripts/agent-template-card-electron.mjs"), controlPath]);
+  await runCardElectron(
+    require("electron"),
+    [
+      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      path.join(projectRoot, "scripts/agent-template-card-electron.mjs"),
+      controlPath,
+    ],
+    { silenceMs: ELECTRON_SILENCE_MS },
+  );
 
   const counts: Record<string, number> = JSON.parse(await readFile(path.join(outputDirectory, "counts.json"), "utf8"));
   const report: Array<{ fileName: string; bytes: number; sha256: string; matchingColorPixels: number | null }> = [];
@@ -177,44 +184,4 @@ async function bundlePage(directory: string): Promise<string> {
     },
   });
   return await readFile(path.join(directory, "page.js"), "utf8");
-}
-
-async function buildFontScript(): Promise<string> {
-  const fontPath = require.resolve("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");
-  const font = await readFile(fontPath, "base64");
-  return `(async () => {
-    const face = new FontFace("Inter Variable", "url(data:font/woff2;base64,${font}) format('woff2')", { weight: "100 900" });
-    await face.load();
-    document.fonts.add(face);
-  })()`;
-}
-
-function runElectron(args: string[]): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const electronBinary: string = require("electron");
-    const child = spawn(electronBinary, [...(process.platform === "linux" ? ["--no-sandbox"] : []), ...args], {
-      stdio: ["ignore", "pipe", "inherit"],
-      env: withoutElectronRuntimeFlags(process.env),
-    });
-    let timer: NodeJS.Timeout;
-    const waitForProgress = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        child.kill("SIGKILL");
-        reject(new Error(`Electron drew nothing for ${ELECTRON_SILENCE_MS / 1000} seconds.`));
-      }, ELECTRON_SILENCE_MS);
-    };
-    waitForProgress();
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", () => waitForProgress());
-    child.on("error", (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      if (code === 0) resolve();
-      else reject(new Error(`Electron exited with code ${code}.`));
-    });
-  });
 }

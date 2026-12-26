@@ -36,9 +36,8 @@ export const startCliCodeLogin = Effect.fnUntraced(function* (options: {
   pipedInput?: boolean;
   savedSignIn?: Effect.Effect<string | null>;
   failureText?: SignInFailureText | undefined;
-  platform?: NodeJS.Platform;
 }) {
-  const platform = options.platform ?? process.platform;
+  const platform = process.platform;
   const command = yield* Effect.try({
     try: () => (options.flow === "paste" && !options.pipedInput ? terminalCommand(platform, options.argv) : null),
     catch: (cause) => new CliCodeLoginFailed({ cause }),
@@ -74,7 +73,6 @@ export const startCliCodeLogin = Effect.fnUntraced(function* (options: {
     orNewSavedSignIn(
       waitForSignInProcess(child, { timeoutMs: options.timeoutMs, failureText: failureTextAfterCode }),
       watch,
-      undefined,
     ).pipe(
       Effect.mapError(
         (failure) =>

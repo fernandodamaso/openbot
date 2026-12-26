@@ -40,14 +40,13 @@ interface ProbeBindings extends WorkerBindings {
 }
 
 export type ReadCutsProbeRequest =
-  | { op: "reads"; userIds: string[] }
+  | { op: "reads"; userId: string }
   | { op: "hold"; userId: string; ms: number }
   | { op: "object-revoke"; userId: string; sessionId: string; tokenHash: string }
   | { op: "foreign-revoke"; sessionId: string }
   | { op: "other-isolate-save"; userId: string; revision: number };
 
 export interface ReadCutsProbeResult {
-  ok: true;
   reads?: number;
 }
 
@@ -114,23 +113,21 @@ function revokedSnapshot(userId: string, sessionId: string, tokenHash: string, n
 async function probe(request: ReadCutsProbeRequest, env: ProbeBindings): Promise<ReadCutsProbeResult> {
   const stub = (userId: string) => env.ACCOUNT_LIVE.get(env.ACCOUNT_LIVE.idFromName(userId));
   switch (request.op) {
-    case "reads": {
-      const counts = await Promise.all(request.userIds.map((userId) => stub(userId).sessionTruthReads()));
-      return { ok: true, reads: counts.reduce((total, count) => total + count, 0) };
-    }
+    case "reads":
+      return { reads: await stub(request.userId).sessionTruthReads() };
     case "hold":
       await stub(request.userId).hold(request.ms);
-      return { ok: true };
+      return {};
     case "object-revoke":
       await stub(request.userId).sessionTruthSync(
         revokedSnapshot(request.userId, request.sessionId, request.tokenHash, Date.now()),
       );
-      return { ok: true };
+      return {};
     case "foreign-revoke":
       await env.DB.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE id = ?")
         .bind(Date.now(), request.sessionId)
         .run();
-      return { ok: true };
+      return {};
     case "other-isolate-save":
       await env.DB.prepare("UPDATE users SET follow_up_preferences = ?, updated_at = ? WHERE id = ?")
         .bind(
@@ -140,7 +137,7 @@ async function probe(request: ReadCutsProbeRequest, env: ProbeBindings): Promise
         )
         .run();
       await Effect.runPromise(syncSessionTruthUsers(env, [request.userId]));
-      return { ok: true };
+      return {};
   }
 }
 

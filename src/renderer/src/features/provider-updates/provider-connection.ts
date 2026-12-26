@@ -568,21 +568,17 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
         : { action: { label, onClick: () => void startProviderCodeLogin(provider, method, opener, accountId) } };
     if (outcome.kind === "expired") {
       actionToast.warning(t("app.provider.codeExpired", { name }), {
-        ...{
-          description: t("app.provider.codeExpiredDescription"),
-          ...retry(t("app.provider.newCode")),
-        },
+        description: t("app.provider.codeExpiredDescription"),
+        ...retry(t("app.provider.newCode")),
         report: { operation: "provider", source: "action", cause_code: "unknown" },
       });
       return;
     }
     actionToast.error(t("app.provider.connectFailed", { name }), {
-      ...{
-        description: sourceText(outcome.message),
-        ...(download && notDownloaded(outcome.message)
-          ? { action: { label: t("common.download"), onClick: () => void download(provider).catch(() => undefined) } }
-          : retry(t("common.tryAgain"))),
-      },
+      description: sourceText(outcome.message),
+      ...(download && notDownloaded(outcome.message)
+        ? { action: { label: t("common.download"), onClick: () => void download(provider).catch(() => undefined) } }
+        : retry(t("common.tryAgain"))),
       report: { operation: "provider", source: "action", cause_code: "unknown" },
     });
   }

@@ -176,10 +176,10 @@ function positive(value: string | undefined, fallback: number, limit: number): n
   return Number.isSafeInteger(parsed) && parsed > 0 ? Math.min(parsed, limit) : fallback;
 }
 
-function truthTarget(bindings: HostTruthBindings, database: D1Database = bindings.DB): HostTruthTarget | null {
+function truthTarget(bindings: HostTruthBindings): HostTruthTarget | null {
   if (!truthMode(bindings.HOST_TRUTH_MODE) || !bindings.HOST_STATE) return null;
   return {
-    database,
+    database: bindings.DB,
     hosts: hostD1WriteTruth(bindings),
     namespace: bindings.HOST_STATE,
     counters: bindings,
@@ -629,13 +629,9 @@ function sessionKey(hostId: string, sessionId: string): TruthAnswerKey {
   return `hostsession:${hostId}:${sessionId}`;
 }
 
-export function hostTruthStore(
-  bindings: HostTruthBindings,
-  database: D1Database = bindings.DB,
-  random: () => number = Math.random,
-): HostTruthStore | null {
+export function hostTruthStore(bindings: HostTruthBindings, random: () => number = Math.random): HostTruthStore | null {
   const mode = truthMode(bindings.HOST_TRUTH_MODE);
-  const target = truthTarget(bindings, database);
+  const target = truthTarget(bindings);
   if (!mode || !target) return null;
   const sample = positive(bindings.HOST_TRUTH_SAMPLE, DEFAULT_SAMPLE, Number.MAX_SAFE_INTEGER);
   const wait = positive(bindings.HOST_TRUTH_READ_WAIT_MS, DEFAULT_READ_WAIT_MS, MAX_READ_WAIT_MS);

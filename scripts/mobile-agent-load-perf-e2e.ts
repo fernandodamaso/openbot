@@ -5,8 +5,9 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
-import WebSocket from "ws";
+import { Inspector } from "./mobile-metro-inspector";
 import { ControlChannel } from "./mobile-probe-control";
+import { option } from "./script-arguments";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mobile-agent-load-perf");
@@ -35,105 +36,8 @@ const STORMS: StormCase[] = [
   { name: "shown-agents-stream", agents: 10, events: 600, batch: 1, fromEnd: true },
 ];
 
-function option(name: string): string | null {
-  const prefix = `--${name}=`;
-  return process.argv.find((arg) => arg.startsWith(prefix))?.slice(prefix.length) || null;
-}
-
-class Inspector {
-  private nextId = 1;
-  private readonly pending = new Map<
-    number,
-    { resolve: (value: DynamicRecord) => void; reject: (error: Error) => void }
-  >();
-
-  private constructor(private readonly socket: WebSocket) {
-    socket.on("message", (data) => this.receive(String(data)));
-    socket.on("close", () => {
-      for (const waiter of this.pending.values()) waiter.reject(new Error("The inspector socket closed."));
-      this.pending.clear();
-    });
-  }
-
-  static async connect(url: string, metro: string): Promise<Inspector> {
-    const socket = new WebSocket(url, { headers: { origin: new URL(metro).origin }, perMessageDeflate: false });
-    await new Promise<void>((done, fail) => {
-      socket.once("open", () => done());
-      socket.once("error", fail);
-    });
-    return new Inspector(socket);
-  }
-
-  private receive(text: string) {
-    const reply = JSON.parse(text);
-    if (!isDynamicRecord(reply) || !isNumber(reply.id)) return;
-    const waiter = this.pending.get(reply.id);
-    if (!waiter) return;
-    this.pending.delete(reply.id);
-    if (isDynamicRecord(reply.error)) {
-      waiter.reject(new Error(isString(reply.error.message) ? reply.error.message : "Inspector error."));
-      return;
-    }
-    waiter.resolve(isDynamicRecord(reply.result) ? reply.result : {});
-  }
-
-  send(method: string, params: DynamicRecord = {}): Promise<DynamicRecord> {
-    const id = this.nextId++;
-    const reply = new Promise<DynamicRecord>((done, fail) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        fail(new Error(`No answer for ${method} after ${CALL_TIMEOUT_MS} ms.`));
-      }, CALL_TIMEOUT_MS);
-      this.pending.set(id, {
-        resolve: (value) => {
-          clearTimeout(timer);
-          done(value);
-        },
-        reject: (error) => {
-          clearTimeout(timer);
-          fail(error);
-        },
-      });
-    });
-    this.socket.send(JSON.stringify({ id, method, params }));
-    return reply;
-  }
-
-  async evaluate(expression: string): Promise<unknown> {
-    const result = await this.send("Runtime.evaluate", { expression, returnByValue: true });
-    const exception = isDynamicRecord(result.exceptionDetails) ? result.exceptionDetails : null;
-    if (exception) {
-      const thrown = isDynamicRecord(exception.exception) ? exception.exception : null;
-      throw new Error(isString(thrown?.description) ? thrown.description : "The expression threw.");
-    }
-    return isDynamicRecord(result.result) ? result.result.value : undefined;
-  }
-
-  async json(expression: string): Promise<DynamicRecord> {
-    const slot = `__openbotPerfResult${this.nextId}`;
-    await this.evaluate(
-      `(globalThis.${slot} = null, Promise.resolve(${expression}).then((value) => { globalThis.${slot} = { value }; }, (error) => { globalThis.${slot} = { error: String(error) }; }), 0)`,
-    );
-    const deadline = Date.now() + CALL_TIMEOUT_MS;
-    while (Date.now() < deadline) {
-      const raw = await this.evaluate(`JSON.stringify(globalThis.${slot})`);
-      const settled = isString(raw) ? JSON.parse(raw) : null;
-      if (isDynamicRecord(settled)) {
-        await this.evaluate(`delete globalThis.${slot}`);
-        if (isString(settled.error)) throw new Error(settled.error);
-        const parsed = isString(settled.value) ? JSON.parse(settled.value) : null;
-        if (!isDynamicRecord(parsed)) throw new Error(`${expression} returned no JSON record.`);
-        return parsed;
-      }
-      await new Promise((done) => setTimeout(done, 100));
-    }
-    throw new Error(`${expression} did not settle.`);
-  }
-
-  close() {
-    this.socket.close();
-  }
-}
+const connectInspector = (url: string, metro: string) =>
+  Inspector.connect(url, metro, { timeoutMs: CALL_TIMEOUT_MS }).catch(() => null);
 
 async function inspectorUrl(metro: string, deviceName: string | null): Promise<string | null> {
   const response = await fetch(`${metro}/json/list`).catch(() => null);
@@ -156,7 +60,7 @@ async function connectReady(metro: string, deviceName: string | null, after: num
   while (Date.now() < deadline) {
     const url = await inspectorUrl(metro, deviceName);
     if (url) {
-      const inspector = await Inspector.connect(url, metro).catch(() => null);
+      const inspector = await connectInspector(url, metro);
       if (inspector) {
         const info = await inspector.json(`typeof ${PROBE} === "object" ? ${PROBE}.info() : "null"`).catch(() => null);
         if (
@@ -183,7 +87,7 @@ async function connectBooted(metro: string, deviceName: string | null, after: nu
   const deadline = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
     const url = await inspectorUrl(metro, deviceName);
-    const inspector = url ? await Inspector.connect(url, metro).catch(() => null) : null;
+    const inspector = url ? await connectInspector(url, metro) : null;
     if (inspector) {
       const bootAt = await inspector
         .evaluate(`typeof ${PROBE} === "object" ? JSON.parse(${PROBE}.info()).bootAt : 0`)
@@ -325,7 +229,9 @@ async function controlMain(port: number, label: string, relaunch: string | null,
       await new Promise((done) => setTimeout(done, 1_000));
       info = await channel.call("info");
     }
-    startupSamples.push({ bootToListMs: info.bootToListMs, ...(isDynamicRecord(info.startup) ? info.startup : {}) });
+    if (!isDynamicRecord(info.startup) || info.startup.done !== true)
+      throw new Error("The startup window did not end.");
+    startupSamples.push({ bootToListMs: info.bootToListMs, ...info.startup });
     logger.info(`Startup ${index + 1}: ${JSON.stringify(startupSamples.at(-1))}`);
   }
   await channel.waitListed(0);

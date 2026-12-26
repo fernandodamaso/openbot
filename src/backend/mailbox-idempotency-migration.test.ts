@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HARNESS_APPLIED_AT, releasedDatabaseCases } from "./migration-harness";

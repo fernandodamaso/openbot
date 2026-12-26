@@ -29,8 +29,6 @@ import {
 import { RemoteNetworkRouteChoice } from "./RemoteNetworkRouteChoice";
 import type { SettingsMobileConnectStore } from "./stores/mobile-connect-store";
 
-export type { MobileInstallRequest };
-
 interface SettingsMobileConnectTabProps {
   store: SettingsMobileConnectStore;
   pairingDescription?: string | undefined;

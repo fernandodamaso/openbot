@@ -197,7 +197,6 @@ import {
 import { decodeThreadModel, THREAD_MODELS_ROUTES } from "@openbot/contracts/team-protocol/thread-models-v1";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
 import { VOICE_AGENT_PREPARE_ROUTE } from "@openbot/contracts/team-protocol/voice-agent-prepare-v1";
-import { WORKFLOW_BUILDER_ROUTES } from "@openbot/contracts/team-protocol/workflow-builder-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Schema } from "effect";
 import { base64ToBytes, bytesToBase64 } from "./base64";
@@ -215,7 +214,6 @@ import {
   updateAgentRoutineOnce,
   updateChannelRoutineOnce,
 } from "./routines-once";
-import { decodeRemoteWorkflowBuilderSession } from "./workflow-decoding";
 
 export class TeamRequestError extends Schema.TaggedError<TeamRequestError>()("TeamRequestError", {
   cause: Schema.Defect(),
@@ -518,23 +516,6 @@ export const setThreadModel = Effect.fn("TeamClient.setThreadModel")(function* (
     }),
   );
 });
-
-export function workflowBuilderRequests(
-  request: TeamApiRequest,
-  supported: () => boolean,
-): Pick<OpenBotDesktopApi["workflows"], "builderOpen" | "builderSend" | "builderRuntime"> {
-  const post = <T>(path: string, decode: (value: unknown) => T, body: TeamProtocolV2Json): Promise<T> => {
-    if (!supported()) return Promise.reject(new Error(sourceText("error.workflow.serverTooOld")));
-    return request("POST", path, decode, body);
-  };
-  return {
-    builderOpen: ({ workflowId }) =>
-      post(WORKFLOW_BUILDER_ROUTES.open, decodeRemoteWorkflowBuilderSession, { workflowId }),
-    builderSend: (input) => post(WORKFLOW_BUILDER_ROUTES.send, decodeAgentTask, decodeTeamProtocolV2Json(input)),
-    builderRuntime: (input) =>
-      post(WORKFLOW_BUILDER_ROUTES.runtime, decodeRemoteWorkflowBuilderSession, decodeTeamProtocolV2Json(input)),
-  };
-}
 
 export const runQueuedMessageAsAgentTask = Effect.fn("TeamClient.runQueuedMessageAsAgentTask")(function* (
   request: TeamApiRequest,
@@ -1215,10 +1196,10 @@ export function withRoutineEndTime<R extends { active: boolean; endsAt?: string;
 export function routineEndTimeInput(
   schedule: RoutineSchedule | undefined,
   endsAt: string | null | undefined,
-  now = Date.now(),
 ): string | null | undefined {
   if (endsAt === undefined || isOnceSchedule(schedule)) return undefined;
-  if (endsAt !== null && Date.parse(endsAt) <= now) throw new Error(sourceText("error.backend.routineEndTimePassed"));
+  if (endsAt !== null && Date.parse(endsAt) <= Date.now())
+    throw new Error(sourceText("error.backend.routineEndTimePassed"));
   return endsAt;
 }
 

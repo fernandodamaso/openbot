@@ -532,10 +532,6 @@ function redactSerializedJson(value: string, emails: boolean): string | null {
   return parseRedacted(trimmed, emails);
 }
 
-export function redactValue(value: LogValue): LogValue {
-  return convertSafely(value);
-}
-
 export function toLogValue(value: unknown): LogValue {
   return convertSafely(value);
 }
@@ -631,7 +627,7 @@ function formatParam(param: LogValue): string {
     const redacted = redactText(param);
     return redacted.length > MAX_PARAM_LENGTH ? `${redacted.slice(0, MAX_PARAM_LENGTH)}…` : redacted;
   }
-  const serialized = JSON.stringify(redactValue(param)) ?? "undefined";
+  const serialized = JSON.stringify(toLogValue(param)) ?? "undefined";
   return serialized.length > MAX_PARAM_LENGTH ? `${serialized.slice(0, MAX_PARAM_LENGTH)}…` : serialized;
 }
 
@@ -641,11 +637,11 @@ function formatLine(level: string, prefix: string, message: LogValue, params: Lo
   return `${new Date().toISOString()} ${level} [${prefix}]${head ? ` ${head}` : ""}${tail ? ` ${tail}` : ""}`;
 }
 
-export function resolveLogLevel(raw: string | undefined, fallback: LogLevel = "info"): LogLevel {
+export function resolveLogLevel(raw: string | undefined): LogLevel {
   for (const level of LOG_LEVELS) {
     if (level === raw) return level;
   }
-  return fallback;
+  return "info";
 }
 
 interface LogTee {

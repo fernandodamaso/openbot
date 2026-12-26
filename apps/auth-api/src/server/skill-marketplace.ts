@@ -1038,13 +1038,12 @@ function skillListOrder(
   const primary = order === "installs" ? "skills.installs" : "skills.featured";
   return {
     orderBy: `${primary} DESC, skills.updated_at DESC, skills.id DESC`,
-    clause:
-      cursor && !("legacyUpdatedAt" in cursor)
-        ? {
-            sql: `(${primary} < ? OR (${primary} = ? AND (skills.updated_at < ? OR (skills.updated_at = ? AND skills.id < ?))))`,
-            values: [cursor.primary, cursor.primary, cursor.updatedAt, cursor.updatedAt, cursor.id],
-          }
-        : null,
+    clause: cursor
+      ? {
+          sql: `(${primary} < ? OR (${primary} = ? AND (skills.updated_at < ? OR (skills.updated_at = ? AND skills.id < ?))))`,
+          values: [cursor.primary, cursor.primary, cursor.updatedAt, cursor.updatedAt, cursor.id],
+        }
+      : null,
     nextCursor: (last) =>
       encodeMarketplaceCursor(order, {
         primary: order === "installs" ? last.installs : last.featured,

@@ -4,11 +4,11 @@ import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { articleGradient } from "@openbot/brand/article-gradient";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import type { Plugin } from "vite";
 import type { RivalMarkName } from "./src/components/compare/rival-mark-shapes";
 import { COMPARISONS } from "./src/content/compare";
-import { articleGradient } from "./src/lib/article-gradient";
 import { CONTENT_COLLECTIONS } from "./src/lib/content";
 import {
   articleArtPath,

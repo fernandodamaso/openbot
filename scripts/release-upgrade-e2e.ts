@@ -1,6 +1,6 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, existsSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import {
   access,
   chmod,
@@ -26,6 +26,9 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { z } from "zod";
 import { migrateOpenBotDatabase } from "../src/backend/openbot-database-schema";
 import { RUN_MARKER_FILE } from "../src/main/run-marker";
+import { compareVersions } from "./compare-versions";
+import { sha256File } from "./remote-desktop-runtime-release";
+import { argument } from "./script-arguments";
 
 declare global {
   interface Window {
@@ -61,11 +64,6 @@ if (target === "linux-arm64" && process.arch !== "arm64")
 if (target === "windows" && process.arch !== "x64") throw new Error("The windows test needs an x64 computer.");
 if (target === "windows" && process.env.GITHUB_ACTIONS !== "true") {
   throw new Error("The Windows test installs OpenBot for this user and runs only on a GitHub Actions runner.");
-}
-
-function option(name: string): string | undefined {
-  const prefix = `--${name}=`;
-  return process.argv.find((argument) => argument.startsWith(prefix))?.slice(prefix.length);
 }
 
 const history = process.argv.includes("--history");
@@ -136,16 +134,6 @@ function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
-function compareVersions(left: string, right: string): number {
-  const a = left.split(".").map(Number);
-  const b = right.split(".").map(Number);
-  for (let index = 0; index < 3; index += 1) {
-    const difference = (a[index] ?? 0) - (b[index] ?? 0);
-    if (difference !== 0) return difference;
-  }
-  return 0;
-}
-
 function previousTag(ageDays?: number): string {
   const listed = z
     .array(z.object({ tagName: z.string(), publishedAt: z.string() }))
@@ -191,12 +179,6 @@ function artifactName(version: string): string {
   return `OpenBot-${version}-${target === "linux" ? "x86_64" : "arm64"}.AppImage`;
 }
 
-async function sha256(path: string): Promise<string> {
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest("hex");
-}
-
 async function downloadPrevious(tag: string, version: string): Promise<string> {
   const name = artifactName(version);
   const directory = join(root, "download");
@@ -225,12 +207,12 @@ async function downloadPrevious(tag: string, version: string): Promise<string> {
     .find((parts) => parts[1] === name)?.[0];
   check(expected, `SHA256SUMS.txt of ${tag} does not list ${name}.`);
   const path = join(directory, name);
-  check((await sha256(path)) === expected, `${name} of ${tag} does not match SHA256SUMS.txt.`);
+  check((await sha256File(path)) === expected, `${name} of ${tag} does not match SHA256SUMS.txt.`);
   return path;
 }
 
 async function newArtifact(): Promise<string> {
-  const given = option("new");
+  const given = argument("new");
   if (given) return resolve(given);
   const extension = target === "macos" ? ".zip" : target === "windows" ? ".exe" : ".AppImage";
   const distRoot = resolve(import.meta.dirname, "../dist");
@@ -243,6 +225,7 @@ const macApplications = join(root, "Applications");
 const macBundle = join(macApplications, "OpenBot.app");
 const windowsFolder = join(process.env.LOCALAPPDATA ?? "", "Programs", "OpenBot");
 const linuxAppImage = "/opt/OpenBot/OpenBot.AppImage";
+let linuxAppImageIsOurs = false;
 
 function executablePath(): string {
   if (target === "macos") return join(macBundle, "Contents", "MacOS", "OpenBot");
@@ -295,6 +278,7 @@ async function installPrevious(artifact: string): Promise<void> {
     throw new Error("/opt/OpenBot must exist and be writable, with the AppArmor profile installed.");
   });
   check(!existsSync(linuxAppImage), `${linuxAppImage} already exists. Use a computer with no OpenBot there.`);
+  linuxAppImageIsOurs = true;
   await copyFile(artifact, linuxAppImage);
   await chmod(linuxAppImage, 0o755);
 }
@@ -903,13 +887,13 @@ async function printLogs(): Promise<void> {
 }
 
 try {
-  const ageDays = option("previous-age-days");
-  const tag = option("previous") ?? previousTag(ageDays === undefined ? undefined : Number(ageDays));
+  const ageDays = argument("previous-age-days");
+  const tag = argument("previous") ?? previousTag(ageDays === undefined ? undefined : Number(ageDays));
   const previousVersion = tag.replace(/^v/u, "");
   check(compareVersions(previousVersion, newVersion) < 0, `${tag} is not older than ${newVersion}.`);
   report.previousVersion = previousVersion;
   const newBuild = await newArtifact();
-  const previousArtifact = option("previous-artifact");
+  const previousArtifact = argument("previous-artifact");
   const previousBuild = previousArtifact ? resolve(previousArtifact) : await downloadPrevious(tag, previousVersion);
   logger.info(`Upgrade from ${tag} to ${newVersion} (${basename(newBuild)}) in ${root}.`);
 
@@ -998,5 +982,5 @@ try {
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true }).catch(() => undefined);
-  if (target === "linux" || target === "linux-arm64") await rm(linuxAppImage, { force: true }).catch(() => undefined);
+  if (linuxAppImageIsOurs) await rm(linuxAppImage, { force: true }).catch(() => undefined);
 }

@@ -2,18 +2,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import { en } from "@openbot/i18n";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { Page } from "playwright-core";
-import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
-import { readDevInstanceRecords } from "./dev-automation/instance-registry";
-
-declare global {
-  interface Window {
-    openbot: OpenBotDesktopApi;
-  }
-}
+import { connectChannelE2e } from "./channel-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/ipc-input-e2e");
 const TOO_LONG_ID = "x".repeat(INPUT_LIMITS.identifier + 1);
@@ -113,26 +105,10 @@ async function refusal(page: Page, check: Check): Promise<string | null> {
   return typeof result === "string" ? result : null;
 }
 
-const instances = readDevInstanceRecords().filter(
-  (record) => record.service === "app" && resolve(record.projectRoot) === resolve(process.cwd()),
-);
-assert.equal(instances.length, 1, "Start one dev app for this worktree first.");
-const instance = instances[0];
-assert.ok(instance);
-assertMutationAllowed({
-  command: "ipc-input-e2e",
-  allowMutations: process.argv.includes("--allow-mutations"),
-  instanceNamed: true,
-  target: instance.instanceId,
-});
 const logger = createOpenBotLogger("ipc-input-e2e");
-const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
-  expectedRendererPort: instance.rendererPort,
-  ownerPid: instance.pid,
-});
+const { page, close } = await connectChannelE2e("ipc-input-e2e");
 
 mkdirSync(OUT, { recursive: true });
-const page = session.page;
 const languageBefore = await page.evaluate(() => window.openbot.getAppLanguagePreference());
 const results: { name: string; refusal: string | null; passed: boolean }[] = [];
 try {
@@ -148,7 +124,7 @@ try {
   });
 } finally {
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify({ results }, null, 2)}\n`);
-  await session.close();
+  await close();
 }
 const failed = results.filter((result) => !result.passed);
 for (const result of failed) logger.error(`Failed: ${result.name}.`, { refusal: result.refusal });

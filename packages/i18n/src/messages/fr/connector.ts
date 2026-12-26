@@ -83,6 +83,10 @@ export const messages = {
   "connector.dangerZone": "Zone de danger",
   "connector.statusUnknown": "Inconnu",
   "connector.readFailed": "OpenBot n'a pas pu lire l'état de cette connexion.",
+  "connector.statusReconnecting": "Reconnexion",
+  "connector.summaryReconnecting": "OpenBot se reconnecte à {app}",
+  "connector.helpReconnecting":
+    "OpenBot se reconnecte tout seul à {app}. En attendant, il n'y répond pas aux messages.",
 
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -376,7 +380,6 @@ export const messages = {
     "Associez un numéro WhatsApp à ce serveur. Le WhatsApp Orchestrator sollicite le bon agent et répond.",
   "connector.whatsapp.statusConnected": "Connecté",
   "connector.whatsapp.statusAttention": "Action requise",
-  "connector.whatsapp.statusReconnecting": "Reconnexion",
   "connector.whatsapp.summaryConnected": {
     one: "{count} numéro · Le WhatsApp Orchestrator répond",
     other: "{count} numéros · Le WhatsApp Orchestrator répond",
@@ -385,7 +388,6 @@ export const messages = {
     one: "{count} numéro · Aucun agent ne répond encore",
     other: "{count} numéros · Aucun agent ne répond encore",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot se reconnecte à WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} numéro demande votre attention",
     other: "{count} numéros demandent votre attention",
@@ -433,7 +435,7 @@ export const messages = {
     "Seules votre discussion « Message à vous-même » et les personnes que vous autorisez peuvent écrire. Les autres ne reçoivent pas de réponse. Désactivé, OpenBot répond aux inconnus avec un code.",
   "connector.whatsapp.workingMessage": "Message « En cours… »",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot l’envoie pendant que l’agent travaille, puis le remplace par la réponse. Une demande qui attend une demande précédente reçoit aussi un message d’attente. Seule votre discussion « Message à vous-même » reçoit ces messages, pas les autres discussions ni les groupes. Désactivez pour n’envoyer que la réponse.",
+    "OpenBot l’envoie pendant que l’agent travaille, puis le remplace par la réponse. Une demande qui attend une demande précédente reçoit aussi un message d’attente. Seule votre discussion « Message à vous-même » reçoit ces messages, pas les autres discussions ni les groupes. Si « Numéro personnel » est désactivé, une discussion directe reçoit toujours votre propre texte « Demande confiée à un collègue » et un court message quand une demande s’arrête ou se termine sans réponse. Désactivez pour n’envoyer que la réponse.",
   "connector.whatsapp.statusReactions": "Réactions d’état",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot réagit avec 👀 quand un message arrive et avec ✅ quand la réponse est prête. Désactivez pour n’envoyer aucune réaction.",

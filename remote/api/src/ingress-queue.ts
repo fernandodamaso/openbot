@@ -23,20 +23,7 @@ type OfflineOutcome = "queued" | "hosted" | "unavailable" | "unlinked";
 
 const FAILED_LOOKUP: RouteWake = { hostId: null, state: "not_hosted" };
 
-export interface IngressQueueLimits {
-  ttlMilliseconds: number;
-  routeCheckMilliseconds: number;
-  otherRouteCheckMilliseconds: number;
-  maximumPerHost: number;
-  maximumBytesPerHost: number;
-  maximumBytes: number;
-  webhookWakeMilliseconds: number;
-  locateMilliseconds: number;
-  locateDeadlineMilliseconds: number;
-  locateRetryMilliseconds: number;
-}
-
-const DEFAULT_INGRESS_QUEUE_LIMITS: IngressQueueLimits = {
+const INGRESS_QUEUE_LIMITS = {
   ttlMilliseconds: 10 * 60_000,
   routeCheckMilliseconds: 60_000,
   otherRouteCheckMilliseconds: 10 * 60_000,
@@ -89,8 +76,6 @@ export function queueRouteKey(platform: IngressRoute["platform"], key: string): 
 
 export class IngressQueue {
   readonly #waker: RouteWaker | null;
-  readonly #limits: IngressQueueLimits;
-  readonly #now: () => number;
   readonly #keys = new Map<string, string>();
   readonly #routes = new Map<string, { wake: RouteWake; at: number; woke: boolean }>();
   readonly #pending = new Map<string, { answer: Deferred.Deferred<RouteWake>; wake: boolean }>();
@@ -102,14 +87,9 @@ export class IngressQueue {
 
   readonly #fork: (work: Effect.Effect<unknown>) => void;
 
-  constructor(
-    waker: RouteWaker | null,
-    options: { fork?: (work: Effect.Effect<unknown>) => void; now?: () => number } = {},
-  ) {
+  constructor(waker: RouteWaker | null, options: { fork?: (work: Effect.Effect<unknown>) => void } = {}) {
     this.#waker = waker;
-    this.#limits = DEFAULT_INGRESS_QUEUE_LIMITS;
     this.#fork = options.fork ?? ((work) => void Effect.runFork(work));
-    this.#now = options.now ?? Date.now;
   }
 
   rememberKey(hostId: string, queueKey: string | null): void {
@@ -130,8 +110,13 @@ export class IngressQueue {
     this.#bytes = 0;
   }
 
+  get sealing(): boolean {
+    for (const queue of this.#queues.values()) if (queue.some((entry) => !entry.sealed)) return true;
+    return false;
+  }
+
   handOver(): HandedOverQueue {
-    const now = this.#now();
+    const now = Date.now();
     const entries: HandedOverQueue["entries"] = [];
     for (const [hostId, queue] of this.#queues) {
       for (const entry of queue) {
@@ -148,22 +133,26 @@ export class IngressQueue {
       }
     }
     const keys = [...this.#keys];
-    this.#queues.clear();
+    for (const [hostId, queue] of [...this.#queues]) {
+      const sealing = queue.filter((entry) => !entry.sealed);
+      if (sealing.length > 0) this.#queues.set(hostId, sealing);
+      else this.#queues.delete(hostId);
+    }
     this.#bytes = 0;
     return { keys, entries };
   }
 
   adopt(queue: HandedOverQueue): void {
     for (const [hostId, key] of queue.keys) if (!this.#keys.has(hostId)) this.rememberKey(hostId, key);
-    const now = this.#now();
+    const now = Date.now();
     for (const item of queue.entries) {
       const entries = this.#queues.get(item.hostId) ?? [];
       const bytes = item.sealed.length;
       if (
         item.expiresAt <= now ||
-        entries.length >= this.#limits.maximumPerHost ||
-        this.#bytes + bytes > this.#limits.maximumBytes ||
-        entries.reduce((total, entry) => total + entry.bytes, 0) + bytes > this.#limits.maximumBytesPerHost
+        entries.length >= INGRESS_QUEUE_LIMITS.maximumPerHost ||
+        this.#bytes + bytes > INGRESS_QUEUE_LIMITS.maximumBytes ||
+        entries.reduce((total, entry) => total + entry.bytes, 0) + bytes > INGRESS_QUEUE_LIMITS.maximumBytesPerHost
       )
         continue;
       if (entries.some((entry) => entry.id === item.id)) continue;
@@ -176,7 +165,7 @@ export class IngressQueue {
         order: ++this.#order,
         sentTo: null,
         bytes,
-        expiresAt: Math.min(item.expiresAt, now + this.#limits.ttlMilliseconds),
+        expiresAt: Math.min(item.expiresAt, now + INGRESS_QUEUE_LIMITS.ttlMilliseconds),
       });
       this.#queues.set(item.hostId, entries);
       this.#bytes += bytes;
@@ -208,12 +197,12 @@ export class IngressQueue {
     allowLookup: () => boolean,
   ): Effect.fn.Return<boolean> {
     if (!this.#waker) return false;
-    if (!this.#fresh(routeKey, this.#now()) && !this.#pending.has(routeKey) && !allowLookup()) return false;
+    if (!this.#fresh(routeKey, Date.now()) && !this.#pending.has(routeKey) && !allowLookup()) return false;
     const known = yield* this.#check(route, routeKey, false);
     if ((known.state !== "sleeping" && known.state !== "starting") || !known.hostId) return false;
-    const now = this.#now();
+    const now = Date.now();
     const last = this.#webhookWakes.get(known.hostId);
-    if (last !== undefined && now - last < this.#limits.webhookWakeMilliseconds) return false;
+    if (last !== undefined && now - last < INGRESS_QUEUE_LIMITS.webhookWakeMilliseconds) return false;
     if (!allowLookup()) return false;
     this.#webhookWakes.delete(known.hostId);
     dropOldest(this.#webhookWakes, MAXIMUM_ROUTES);
@@ -231,8 +220,8 @@ export class IngressQueue {
     allowLookup: () => boolean,
   ): Effect.fn.Return<RouteWake | null> {
     if (!this.#waker) return null;
-    const maximumAge = this.#limits.locateMilliseconds;
-    const known = this.#fresh(routeKey, this.#now(), maximumAge);
+    const maximumAge = INGRESS_QUEUE_LIMITS.locateMilliseconds;
+    const known = this.#fresh(routeKey, Date.now(), maximumAge);
     if (known) return known.wake;
     if (!this.#pending.has(routeKey) && !allowLookup()) return null;
     const answer = Deferred.makeUnsafe<RouteWake>();
@@ -240,7 +229,7 @@ export class IngressQueue {
       this.#check(route, routeKey, false, maximumAge).pipe(Effect.flatMap((wake) => Deferred.succeed(answer, wake))),
     );
     return yield* Deferred.await(answer).pipe(
-      Effect.timeoutOption(this.#limits.locateDeadlineMilliseconds),
+      Effect.timeoutOption(INGRESS_QUEUE_LIMITS.locateDeadlineMilliseconds),
       Effect.map(Option.getOrNull),
     );
   });
@@ -252,13 +241,13 @@ export class IngressQueue {
   retryLocateSoon(routeKey: string): void {
     const known = this.#routes.get(routeKey);
     if (!known) return;
-    const now = this.#now();
-    const retry = this.#limits.locateRetryMilliseconds;
+    const now = Date.now();
+    const retry = INGRESS_QUEUE_LIMITS.locateRetryMilliseconds;
     if (now - known.at >= retry) {
       this.#routes.delete(routeKey);
       return;
     }
-    const at = Math.min(known.at, known.at + retry - this.#limits.locateMilliseconds);
+    const at = Math.min(known.at, known.at + retry - INGRESS_QUEUE_LIMITS.locateMilliseconds);
     this.#routes.set(routeKey, { ...known, at });
   }
 
@@ -285,7 +274,7 @@ export class IngressQueue {
     if (!queueKey) return "unavailable";
     this.#prune(hostId);
     const queue = this.#queues.get(hostId) ?? [];
-    if (queue.length >= this.#limits.maximumPerHost) return "unavailable";
+    if (queue.length >= INGRESS_QUEUE_LIMITS.maximumPerHost) return "unavailable";
     const entry: QueueEntry = {
       id: crypto.randomUUID().replaceAll("-", ""),
       ingressRoute: route,
@@ -304,18 +293,18 @@ export class IngressQueue {
       Effect.catch(() => Effect.succeed(null)),
     );
     const hostBytes = (this.#queues.get(hostId) ?? []).reduce((total, item) => total + item.bytes, 0);
-    if (sealed && this.#bytes + sealed.length > this.#limits.maximumBytes) this.#pruneAll();
+    if (sealed && this.#bytes + sealed.length > INGRESS_QUEUE_LIMITS.maximumBytes) this.#pruneAll();
     if (
       !sealed ||
-      hostBytes + sealed.length > this.#limits.maximumBytesPerHost ||
-      this.#bytes + sealed.length > this.#limits.maximumBytes
+      hostBytes + sealed.length > INGRESS_QUEUE_LIMITS.maximumBytesPerHost ||
+      this.#bytes + sealed.length > INGRESS_QUEUE_LIMITS.maximumBytes
     ) {
       this.#remove(hostId, entry);
       return "unavailable";
     }
     entry.sealed = sealed;
     entry.bytes = sealed.length;
-    entry.expiresAt = this.#now() + this.#limits.ttlMilliseconds;
+    entry.expiresAt = Date.now() + INGRESS_QUEUE_LIMITS.ttlMilliseconds;
     this.#bytes += entry.bytes;
     this.#startExpiry();
     return "queued";
@@ -349,7 +338,7 @@ export class IngressQueue {
     wake: boolean,
     maximumAge?: number,
   ): Effect.fn.Return<RouteWake> {
-    const now = this.#now();
+    const now = Date.now();
     const known = this.#fresh(routeKey, now, maximumAge);
     if (known && (known.woke || !wake || known.wake.state !== "sleeping")) return known.wake;
     const current = this.#pending.get(routeKey);
@@ -381,7 +370,7 @@ export class IngressQueue {
     const known = this.#routes.get(routeKey);
     if (!known) return null;
     const hosted = known.wake.state === "sleeping" || known.wake.state === "starting";
-    const age = hosted ? this.#limits.routeCheckMilliseconds : this.#limits.otherRouteCheckMilliseconds;
+    const age = hosted ? INGRESS_QUEUE_LIMITS.routeCheckMilliseconds : INGRESS_QUEUE_LIMITS.otherRouteCheckMilliseconds;
     return now - known.at < Math.min(age, maximumAge) ? known : null;
   }
 
@@ -406,12 +395,12 @@ export class IngressQueue {
   }
 
   #wakeAgain(): void {
-    const now = this.#now();
+    const now = Date.now();
     for (const queue of this.#queues.values()) {
       const first = queue.find((entry) => entry.sealed);
       if (!first || this.#pending.has(first.route)) continue;
       const known = this.#routes.get(first.route);
-      if (known && now - known.at < this.#limits.routeCheckMilliseconds) continue;
+      if (known && now - known.at < INGRESS_QUEUE_LIMITS.routeCheckMilliseconds) continue;
       this.#fork(this.#check(first.ingressRoute, first.route, true));
     }
   }
@@ -419,7 +408,7 @@ export class IngressQueue {
   #prune(hostId: string): void {
     const queue = this.#queues.get(hostId);
     if (!queue) return;
-    const now = this.#now();
+    const now = Date.now();
     const kept = queue.filter((entry) => {
       if (!entry.sealed || entry.expiresAt > now) return true;
       this.#bytes -= entry.bytes;

@@ -13,6 +13,7 @@ export const messages = {
   "account.usage.refreshTitle": "Kullanım bilgisini yenile",
   "account.usage.poolOn": "Havuz açık",
   "account.usage.poolOff": "Havuz kapalı",
+  "account.usage.sameAccount": "{name} ile aynı hesap",
   "account.usage.session": "Oturum",
   "account.usage.windowLeft": "Kalan · {window}",
   "account.usage.resetsIn": "Sıfırlamaya",

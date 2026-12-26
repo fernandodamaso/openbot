@@ -19,53 +19,53 @@ export class TurnSlots {
     this.#options = options;
   }
 
-  round<T>(check: () => T): T {
-    if (this.#round) return check();
-    this.#round = { lanes: null, running: new Map(), waiting: new Map(), heads: new Map() };
+  round<T>(check: (reads: RoundReads) => T): T {
+    if (this.#round) return check(this.#round);
+    const reads: RoundReads = { lanes: null, running: new Map(), waiting: new Map(), heads: new Map() };
+    this.#round = reads;
     try {
-      return check();
+      return check(reads);
     } finally {
       this.#round = null;
     }
   }
 
   mayStart(lane: string): boolean {
-    return this.round(() => this.#mayStart(lane));
+    return this.round((reads) => this.#mayStart(lane, reads));
   }
 
-  #mayStart(lane: string): boolean {
+  #mayStart(lane: string, reads: RoundReads): boolean {
     const limit = this.#options.limit();
     if (limit === null) return true;
-    const lanes = this.#lanes();
-    const free = limit - lanes.filter((id) => this.#isRunning(id)).length;
+    const lanes = this.#lanes(reads);
+    const free = limit - lanes.filter((id) => this.#isRunning(id, reads)).length;
     if (free <= 0) return false;
-    const head = this.#head(lane);
+    const head = this.#head(lane, reads);
     if (!head) return true;
     let ahead = 0;
     for (const other of lanes) {
-      if (other === lane || this.#isRunning(other) || !this.#isWaiting(other)) continue;
-      const otherHead = this.#head(other);
+      if (other === lane || this.#isRunning(other, reads) || !this.#isWaiting(other, reads)) continue;
+      const otherHead = this.#head(other, reads);
       if (otherHead && startsBefore(otherHead, other, head, lane)) ahead += 1;
     }
     return ahead < free;
   }
 
-  #lanes(): readonly string[] {
-    if (!this.#round) return this.#options.lanes();
-    this.#round.lanes ??= this.#options.lanes();
-    return this.#round.lanes;
+  #lanes(reads: RoundReads): readonly string[] {
+    reads.lanes ??= this.#options.lanes();
+    return reads.lanes;
   }
 
-  #isRunning(lane: string): boolean {
-    return readOnce(this.#round?.running, lane, (key) => this.#options.isRunning(key));
+  #isRunning(lane: string, reads: RoundReads): boolean {
+    return readOnce(reads.running, lane, (key) => this.#options.isRunning(key));
   }
 
-  #isWaiting(lane: string): boolean {
-    return readOnce(this.#round?.waiting, lane, (key) => this.#options.isWaiting(key));
+  #isWaiting(lane: string, reads: RoundReads): boolean {
+    return readOnce(reads.waiting, lane, (key) => this.#options.isWaiting(key));
   }
 
-  #head(lane: string): SlotHead | null {
-    return readOnce(this.#round?.heads, lane, (key) => this.#options.head(key));
+  #head(lane: string, reads: RoundReads): SlotHead | null {
+    return readOnce(reads.heads, lane, (key) => this.#options.head(key));
   }
 }
 
@@ -77,11 +77,10 @@ interface RoundReads {
 }
 
 function readOnce<T extends boolean | SlotHead | null>(
-  reads: Map<string, T> | undefined,
+  reads: Map<string, T>,
   lane: string,
   read: (lane: string) => T,
 ): T {
-  if (!reads) return read(lane);
   const known = reads.get(lane);
   if (known !== undefined) return known;
   const value = read(lane);

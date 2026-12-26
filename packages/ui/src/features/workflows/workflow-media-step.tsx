@@ -46,8 +46,7 @@ export function resolutionsBySize(values: readonly string[]): string[] {
   return sized.sort((left, right) => (left.size ?? 0) - (right.size ?? 0)).map((entry) => entry.value);
 }
 
-export type Aspect = WorkflowMediaAspect;
-export type Frame = Aspect | typeof WORKFLOW_MEDIA_CUSTOM_ASPECT;
+export type Frame = WorkflowMediaAspect | typeof WORKFLOW_MEDIA_CUSTOM_ASPECT;
 const FRAMES: readonly Frame[] = [...WORKFLOW_MEDIA_ASPECTS, WORKFLOW_MEDIA_CUSTOM_ASPECT];
 
 const asSeconds = (value: unknown): number | undefined =>
@@ -69,7 +68,7 @@ const CUSTOM_START = {
   "5:4": { width: 1350, height: 1080 },
   "21:9": { width: 2520, height: 1080 },
   "3:4": { width: 1080, height: 1440 },
-} as const satisfies Record<Aspect, WorkflowMediaSize>;
+} as const satisfies Record<WorkflowMediaAspect, WorkflowMediaSize>;
 
 export const ASPECT_SHAPE = {
   "1:1": "workflow.image.aspect.square",
@@ -80,7 +79,7 @@ export const ASPECT_SHAPE = {
   "5:4": "workflow.image.aspect.print",
   "21:9": "workflow.image.aspect.cinema",
   "3:4": "workflow.image.aspect.tall",
-} as const satisfies Record<Aspect, AppTextKey>;
+} as const satisfies Record<WorkflowMediaAspect, AppTextKey>;
 
 const OPTION_NAMES: Readonly<Record<string, AppTextKey>> = {
   generate_audio: "workflow.media.option.sound",
@@ -238,13 +237,13 @@ function useMediaPrice(request: () => WorkflowMediaPriceRequest | null) {
   return credits;
 }
 
-export function useMediaStep(id: string, defaults: { prompt?: string | undefined; aspect?: Aspect | undefined } = {}) {
+export function useMediaStep(id: string) {
   const board = useBoard();
   const { t, format } = useText();
   const key = () => id;
   const [kind] = useField<WorkflowMediaKind>(key, "media", "image", oneOf(WORKFLOW_MEDIA_KINDS));
-  const [prompt, setPrompt] = useTextField(key, "prompt", defaults.prompt ?? "");
-  const [aspect] = useField<Frame>(key, "aspect", defaults.aspect ?? "1:1", oneOf(FRAMES));
+  const [prompt, setPrompt] = useTextField(key, "prompt", "");
+  const [aspect] = useField<Frame>(key, "aspect", "1:1", oneOf(FRAMES));
   const sizeHost = () => board.catalogs().mediaSize === true;
   const customAllowed = () => kind() === "image" && sizeHost();
   const hostAspect = (frame: Frame) =>

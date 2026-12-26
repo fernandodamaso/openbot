@@ -15,16 +15,17 @@ import {
   createConnectorActions,
   NO_WATCH,
 } from "./connector-controller";
-import { type GitHubConnectorPort, githubConnectorPort } from "./github-connector-port";
+import type { GitHubConnectorPort } from "./github-connector-port";
 
 const REPOSITORIES_FAILED_TOAST = "github-repositories-failed";
+const STATUS_RETRY_MS = [2_000, 4_000, 8_000];
 
 export interface GitHubConnectorController extends ConnectorController {
   readonly detail: { id: "github"; props: GitHubConnectorPanelProps };
 }
 
 export function createGitHubConnector(
-  port: () => GitHubConnectorPort = githubConnectorPort,
+  port: () => GitHubConnectorPort,
   hostName: () => string | undefined = () => undefined,
 ): GitHubConnectorController {
   const [status, setStatus] = createSignal<GitHubConnectorStatus>(DISCONNECTED_GITHUB_CONNECTOR);
@@ -33,6 +34,9 @@ export function createGitHubConnector(
   const [read, setRead] = createSignal(false);
   const actions = createConnectorActions("connector.github.actionFailed", "github");
   let repositoriesRead = 0;
+  let statusRead = 0;
+  let statusFailed = false;
+  let statusRetry: ReturnType<typeof setTimeout> | undefined;
   let awaitingInstall = false;
 
   const readRepositories = () => {
@@ -74,24 +78,46 @@ export function createGitHubConnector(
   };
   window.addEventListener("focus", onFocus);
 
+  const showStatus = (next: GitHubConnectorStatus) => {
+    clearTimeout(statusRetry);
+    statusFailed = false;
+    setStatus(next);
+    setRead(true);
+  };
   const unsubscribe = port().onChanged((next) => {
-    if (!actions.disposed()) setStatus(next);
+    if (!actions.disposed()) showStatus(next);
   });
-  const reload = () => {
-    if (status().state === "connected") readRepositories();
+  const readStatus = (retries: readonly number[]) => {
+    const current = ++statusRead;
+    clearTimeout(statusRetry);
     void port()
       .status()
       .then((next) => {
-        if (!actions.disposed()) setStatus(next);
+        if (!actions.disposed()) showStatus(next);
       })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!actions.disposed()) setRead(true);
+      .catch(() => {
+        if (actions.disposed() || current !== statusRead) return;
+        const [delay, ...later] = retries;
+        if (delay !== undefined) {
+          statusRetry = setTimeout(() => readStatus(later), delay);
+          return;
+        }
+        statusFailed = true;
+        setRead(true);
       });
+  };
+  const reload = () => {
+    if (status().state === "connected") readRepositories();
+    if (statusFailed) {
+      statusFailed = false;
+      setRead(false);
+    }
+    readStatus(STATUS_RETRY_MS);
   };
   onSettled(reload);
   onCleanup(() => {
     unsubscribe();
+    clearTimeout(statusRetry);
     window.removeEventListener("focus", onFocus);
   });
 

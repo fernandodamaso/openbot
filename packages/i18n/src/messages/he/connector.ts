@@ -81,6 +81,9 @@ export const messages = {
   "connector.dangerZone": "אזור מסוכן",
   "connector.statusUnknown": "לא ידוע",
   "connector.readFailed": "OpenBot לא הצליח לקרוא את מצב החיבור הזה.",
+  "connector.statusReconnecting": "מתחבר מחדש",
+  "connector.summaryReconnecting": "OpenBot מתחבר מחדש ל-{app}",
+  "connector.helpReconnecting": "OpenBot מתחבר מחדש ל-{app} לבד. עד אז הוא לא עונה שם להודעות.",
 
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -364,7 +367,6 @@ export const messages = {
   "connector.whatsapp.descriptionHost": "אפשר לקשר מספר WhatsApp לשרת הזה. מתזמר WhatsApp פונה לסוכן המתאים ועונה.",
   "connector.whatsapp.statusConnected": "מחובר",
   "connector.whatsapp.statusAttention": "דורש תשומת לב",
-  "connector.whatsapp.statusReconnecting": "מתחבר מחדש",
   "connector.whatsapp.summaryConnected": {
     one: "מספר אחד · מתזמר WhatsApp עונה",
     two: "שני מספרים · מתזמר WhatsApp עונה",
@@ -375,7 +377,6 @@ export const messages = {
     two: "שני מספרים · אין עדיין סוכן שעונה",
     other: "{count} מספרים · אין עדיין סוכן שעונה",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot מתחבר מחדש ל-WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "מספר אחד דורש תשומת לב",
     two: "שני מספרים דורשים תשומת לב",
@@ -420,7 +421,7 @@ export const messages = {
     "רק הצ'אט ״הודעה לעצמך״ והאנשים שאישרת יכולים לכתוב. אנשים אחרים לא מקבלים תשובה. כשהאפשרות כבויה, OpenBot משיב לאנשים לא מוכרים עם קוד.",
   "connector.whatsapp.workingMessage": "הודעת ״עובד על זה…״",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot שולח אותה בזמן שהסוכן עובד, ואז מחליף אותה בתשובה. בקשה שממתינה לבקשה קודמת מקבלת גם הודעת המתנה. רק הצ'אט ״הודעה לעצמך״ מקבל את ההודעות האלה, ולא צ'אטים וקבוצות אחרים. יש לכבות כדי לשלוח רק את התשובה.",
+    "OpenBot שולח אותה בזמן שהסוכן עובד, ואז מחליף אותה בתשובה. בקשה שממתינה לבקשה קודמת מקבלת גם הודעת המתנה. רק הצ'אט ״הודעה לעצמך״ מקבל את ההודעות האלה, ולא צ'אטים וקבוצות אחרים. כאשר ״מספר אישי״ כבוי, צ'אט ישיר עדיין מקבל את הטקסט שלך עבור ״הועבר לחבר צוות״, והודעה קצרה כשבקשה נעצרת או מסתיימת ללא תשובה. יש לכבות כדי לשלוח רק את התשובה.",
   "connector.whatsapp.statusReactions": "תגובות סטטוס",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot מגיב עם 👀 כשהודעה מגיעה ועם ✅ כשהתשובה מוכנה. יש לכבות כדי לא לשלוח תגובות.",

@@ -5,7 +5,7 @@ import { speechPort } from "./speech-port";
 const [server, setServer] = createSignal<VoiceServerSettings | null | undefined>(undefined);
 let loaded: Promise<void> | undefined;
 
-function followVoiceServer(): Promise<void> {
+export function voiceServerLoaded(): Promise<void> {
   if (!loaded) {
     const voice = speechPort().voice;
     voice.onServerSettings((next) => setServer(next));
@@ -20,10 +20,6 @@ function followVoiceServer(): Promise<void> {
 }
 
 export function voiceServer(): VoiceServerSettings | null | undefined {
-  void followVoiceServer();
+  void voiceServerLoaded();
   return server();
-}
-
-export function voiceServerLoaded(): Promise<void> {
-  return followVoiceServer();
 }

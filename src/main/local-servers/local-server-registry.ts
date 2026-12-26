@@ -67,10 +67,6 @@ export class LocalServerRegistry {
     return this.#removedHostIds;
   }
 
-  get readOnly(): boolean {
-    return this.#readOnly;
-  }
-
   readonly load = Effect.fn("LocalServerRegistry.load")(function* (this: LocalServerRegistry) {
     const contents = yield* Effect.tryPromise({
       try: () => readFile(this.#path, "utf8"),

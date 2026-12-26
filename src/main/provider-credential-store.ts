@@ -13,6 +13,10 @@ export class CredentialStoreFailure extends Schema.TaggedError<CredentialStoreFa
 
 const { io: credentialIO, sync: credentialSync } = causeHelpers(CredentialStoreFailure);
 
+function loadFailure(cause: unknown): Error {
+  return cause instanceof Error ? cause : new Error(sourceText("error.provider.credentialFileUnreadable"));
+}
+
 export type OpenBotSecretName = `openbot:${string}`;
 
 function accountKeyName(provider: AgentProviderId, accountId: string): string {
@@ -33,6 +37,13 @@ export class CredentialFileTooLarge extends Error {
   }
 }
 
+export class CredentialFileUnavailable extends Error {
+  constructor() {
+    super(sourceText("error.provider.credentialFileUnreadable"));
+    this.name = "CredentialFileUnavailable";
+  }
+}
+
 export interface SecretCipher {
   encrypt: (value: string) => Buffer;
   decrypt: (value: Buffer) => string;
@@ -44,6 +55,7 @@ export class ProviderCredentialStore {
   #keys = new Map<string, string>();
   #loaded = false;
   #loadError: Error | null = null;
+  #undecrypted: Map<string, string> | null = null;
   #writes = Semaphore.makeUnsafe(1);
 
   constructor(path: string, cipher: SecretCipher) {
@@ -53,15 +65,14 @@ export class ProviderCredentialStore {
 
   load(): Effect.Effect<Error | null> {
     return Effect.gen({ self: this }, function* () {
-      this.#keys = new Map();
-      this.#loadError = null;
-      const result = yield* Effect.result(this.#read());
-      if (Result.isSuccess(result)) this.#keys = result.success;
-      else {
-        const error = result.failure.cause;
-        this.#loadError =
-          error instanceof Error ? error : new Error(sourceText("error.provider.credentialFileUnreadable"));
-      }
+      const envelope = yield* Effect.result(this.#readEnvelope());
+      const read = yield* this.#decrypt(Result.isSuccess(envelope) ? envelope.success : null);
+      const undecrypted = read.undecrypted.size > 0 ? read.undecrypted : null;
+      this.#keys = read.keys;
+      this.#undecrypted = undecrypted;
+      this.#loadError = Result.isFailure(envelope)
+        ? loadFailure(envelope.failure.cause)
+        : undecrypted && loadFailure(read.failure);
       this.#loaded = true;
       return this.#loadError;
     });
@@ -74,7 +85,8 @@ export class ProviderCredentialStore {
 
   status(provider: AgentProviderId): ProviderApiKeyStatus {
     if (this.get(provider) !== null) return "saved";
-    return this.#loadError ? "unreadable" : "missing";
+    if (!this.#loadError) return "missing";
+    return !this.#undecrypted || this.#undecrypted.has(provider) ? "unreadable" : "missing";
   }
 
   accountKey(provider: AgentProviderId, accountId: string): string | null {
@@ -88,11 +100,15 @@ export class ProviderCredentialStore {
     key: string | null,
   ): Effect.Effect<void, CredentialStoreFailure> {
     const name = accountKeyName(provider, accountId);
-    return this.#edit((keys) => {
-      if (key === null) return keys.delete(name);
-      if (this.#loadError) throw new Error(sourceText("error.provider.credentialFileUnreadable"));
+    return this.#edit((keys, undecrypted) => {
+      if (key === null) {
+        const removed = keys.delete(name);
+        return undecrypted.delete(name) || removed;
+      }
+      this.#requireEnvelope();
       registerSecretValue(key);
       keys.set(name, key);
+      undecrypted.delete(name);
       return true;
     });
   }
@@ -105,14 +121,15 @@ export class ProviderCredentialStore {
   setSecrets(
     changes: readonly (readonly [OpenBotSecretName, string | null])[],
   ): Effect.Effect<void, CredentialStoreFailure> {
-    return this.#edit((keys) => {
+    return this.#edit((keys, undecrypted) => {
       let changed = false;
       for (const [name, value] of changes) {
+        if (value !== null) this.#requireEnvelope();
+        const removed = undecrypted.delete(name);
         if (value === null) {
-          changed = keys.delete(name) || changed;
+          changed = keys.delete(name) || removed || changed;
           continue;
         }
-        if (this.#loadError) throw new Error(sourceText("error.provider.credentialFileUnreadable"));
         registerSecretValue(value);
         keys.set(name, value);
         changed = true;
@@ -122,73 +139,102 @@ export class ProviderCredentialStore {
   }
 
   set(provider: AgentProviderId, key: string): Effect.Effect<void, CredentialStoreFailure> {
-    return this.#edit((keys) => {
+    return this.#edit((keys, undecrypted) => {
       registerSecretValue(key);
       keys.set(provider, key);
+      undecrypted.delete(provider);
       return true;
     });
   }
 
   clear(provider: AgentProviderId): Effect.Effect<void, CredentialStoreFailure> {
-    return this.#edit((keys) => {
+    return this.#edit((keys, undecrypted) => {
       if (this.status(provider) === "missing") return false;
       keys.delete(provider);
+      undecrypted.delete(provider);
       return true;
     });
   }
 
-  #edit(change: (keys: Map<string, string>) => boolean): Effect.Effect<void, CredentialStoreFailure> {
-    return this.#writes.withPermit(
-      Effect.gen({ self: this }, function* () {
-        const next = yield* credentialSync(() => this.#editableKeys());
-        if (yield* credentialSync(() => change(next))) yield* this.#commit(next);
-      }).pipe(Effect.uninterruptible),
-    );
+  #requireEnvelope(): void {
+    if (this.#loadError && !this.#undecrypted) throw new Error(sourceText("error.provider.credentialFileUnreadable"));
   }
 
-  #editableKeys(): Map<string, string> {
-    if (!this.#loaded) throw new Error("The provider credential store is not loaded.");
-    return new Map(this.#loadError ? [] : this.#keys);
+  #edit(
+    change: (keys: Map<string, string>, undecrypted: Map<string, string>) => boolean,
+  ): Effect.Effect<void, CredentialStoreFailure> {
+    return this.#writes.withPermit(
+      Effect.gen({ self: this }, function* () {
+        yield* credentialSync(() => {
+          if (!this.#loaded) throw new Error("The provider credential store is not loaded.");
+        });
+        if (this.#loadError instanceof CredentialFileUnavailable) yield* this.load();
+        const next = new Map(this.#keys);
+        const undecrypted = new Map(this.#undecrypted ?? []);
+        if (!(yield* credentialSync(() => change(next, undecrypted)))) return;
+        if (this.#loadError instanceof CredentialFileUnavailable)
+          return yield* new CredentialStoreFailure({ cause: this.#loadError });
+        yield* this.#commit(next, undecrypted);
+      }).pipe(Effect.uninterruptible),
+    );
   }
 
   #commit = Effect.fn("ProviderCredentialStore.commit")(function* (
     this: ProviderCredentialStore,
     next: Map<string, string>,
+    undecrypted: Map<string, string>,
   ) {
-    if (next.size === 0) yield* credentialIO(() => rm(this.#path, { force: true }));
-    else yield* this.#write(next);
+    if (next.size + undecrypted.size === 0) yield* credentialIO(() => rm(this.#path, { force: true }));
+    else yield* this.#write(next, undecrypted);
     this.#keys = next;
-    this.#loadError = null;
+    this.#undecrypted = undecrypted.size > 0 ? undecrypted : null;
+    if (!this.#undecrypted) this.#loadError = null;
   });
 
-  #read = Effect.fn("ProviderCredentialStore.read")(function* (this: ProviderCredentialStore) {
+  #readEnvelope = Effect.fn("ProviderCredentialStore.readEnvelope")(function* (this: ProviderCredentialStore) {
     const source = yield* credentialIO(() => readFile(this.#path, "utf8")).pipe(
       Effect.catch(({ cause }) =>
         cause instanceof Error && "code" in cause && cause.code === "ENOENT"
           ? Effect.succeed(null)
-          : Effect.fail(new CredentialStoreFailure({ cause })),
+          : Effect.fail(new CredentialStoreFailure({ cause: new CredentialFileUnavailable() })),
       ),
     );
-    if (source === null) return new Map<string, string>();
+    if (source === null) return null;
     return yield* credentialSync(() => {
       if (source.length > MAX_ENVELOPE_BYTES) throw new Error(sourceText("error.provider.credentialFileTooLarge"));
-      const envelope = envelopeSchema.parse(JSON.parse(source));
-      const keys = new Map<string, string>();
-      for (const [provider, encrypted] of Object.entries(envelope.credentials)) {
-        const key = this.#cipher.decrypt(Buffer.from(encrypted, "base64"));
-        registerSecretValue(key);
-        keys.set(provider, key);
-      }
-      return keys;
+      return envelopeSchema.parse(JSON.parse(source));
     });
+  });
+
+  #decrypt = Effect.fn("ProviderCredentialStore.decrypt")(function* (
+    this: ProviderCredentialStore,
+    envelope: z.infer<typeof envelopeSchema> | null,
+  ) {
+    const keys = new Map<string, string>();
+    const undecrypted = new Map<string, string>();
+    let failure: unknown = null;
+    for (const [name, encrypted] of Object.entries(envelope?.credentials ?? {})) {
+      const decrypted = yield* Effect.result(
+        credentialSync(() => this.#cipher.decrypt(Buffer.from(encrypted, "base64"))),
+      );
+      if (Result.isSuccess(decrypted)) {
+        registerSecretValue(decrypted.success);
+        keys.set(name, decrypted.success);
+      } else {
+        undecrypted.set(name, encrypted);
+        failure ??= decrypted.failure.cause;
+      }
+    }
+    return { keys, undecrypted, failure };
   });
 
   #write = Effect.fn("ProviderCredentialStore.write")(function* (
     this: ProviderCredentialStore,
     keys: Map<string, string>,
+    undecrypted: Map<string, string>,
   ) {
     const content = yield* credentialSync(() => {
-      const credentials: Record<string, string> = {};
+      const credentials: Record<string, string> = Object.fromEntries(undecrypted);
       for (const [provider, key] of keys) credentials[provider] = this.#cipher.encrypt(key).toString("base64");
       const text = `${JSON.stringify({ version: 1, credentials })}\n`;
       if (text.length > MAX_ENVELOPE_BYTES) throw new CredentialFileTooLarge();

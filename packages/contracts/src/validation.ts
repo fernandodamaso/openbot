@@ -65,7 +65,7 @@ export function isValidHostname(value: string, requireDot = true): boolean {
   if (value.length === 0 || value.length > INPUT_LIMITS.hostname || (requireDot && !value.includes("."))) {
     return false;
   }
-  return value.split(".").every((label) => label.length > 0 && label.length <= 63 && DOMAIN_LABEL_PATTERN.test(label));
+  return value.split(".").every((label) => label.length <= 63 && DOMAIN_LABEL_PATTERN.test(label));
 }
 
 export function normalizeEmailAddress(value: string): string | null {
@@ -127,8 +127,7 @@ function isValidTeamHostSlug(value: string | undefined): boolean {
     value &&
       value.length >= TEAM_HOST_SLUG_MIN_LENGTH &&
       value.length <= TEAM_HOST_SLUG_MAX_LENGTH &&
-      !value.includes("--") &&
-      DOMAIN_LABEL_PATTERN.test(value),
+      !value.includes("--"),
   );
 }
 

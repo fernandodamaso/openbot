@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { compareReleaseVersions, parseReleaseVersion } from "../packages/contracts/src/release-version";
+import { compareVersions } from "./compare-versions";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const TABLE = join(ROOT, "src/main/released-schema-versions.ts");
@@ -10,13 +10,6 @@ const LAST_RELEASE = "0.72.0";
 
 function git(args: string[]): string {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-}
-
-function compareVersions(left: string, right: string): number {
-  const a = parseReleaseVersion(left);
-  const b = parseReleaseVersion(right);
-  if (!a || !b) throw new Error(`Not a release version: ${a ? right : left}.`);
-  return compareReleaseVersions(a, b);
 }
 
 function highestSchemaVersion(source: string | null, tag: string): number {

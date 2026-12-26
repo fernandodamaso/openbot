@@ -529,9 +529,9 @@ function customWidgetLayout(
       />
     </HStack>
   );
-  const big = (value: string, style: Style, key = "value") => (
+  const big = (value: string, style: Style) => (
     <Text
-      key={key}
+      key="value"
       modifiers={[
         font({ textStyle: style, weight: "bold", design: "rounded" }),
         foregroundStyle(ink),
@@ -580,9 +580,9 @@ function customWidgetLayout(
       ))}
     </HStack>
   );
-  const progress = (key: string) => (
+  const progress = (
     <ProgressView
-      key={key}
+      key="bar"
       value={card.share}
       modifiers={[progressViewStyle("linear"), tint(ink), accessibilityLabel(card.progress), privacySensitive()]}
     />
@@ -689,7 +689,7 @@ function customWidgetLayout(
       <Spacer key="top" modifiers={[frame({ height: 4 })]} />,
       ...figures,
       <Spacer key="push" />,
-      progress("bar"),
+      progress,
       caption,
       <Spacer key="after" modifiers={[frame({ height: 8 })]} />,
       updated,
@@ -741,7 +741,6 @@ const PREVIEW_PROPS: CustomWidgetProps = {
     {
       key: "preview",
       name: "",
-      agent: "",
       server: "",
       layout: "number",
       value: "",
@@ -758,7 +757,6 @@ const PREVIEW_PROPS: CustomWidgetProps = {
       fill: "#EAE6F7",
       fillDark: "#3C364E",
       at: 0,
-      created: 0,
       updated: "",
       url: "openbot://widget",
       refreshUrl: "",

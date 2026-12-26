@@ -18,8 +18,6 @@ export type ChartCurve = "monotone" | "linear" | "step";
 
 export type ChartSize = Readonly<{ width: number; height: number }>;
 
-export type ChartMargin = Readonly<{ top: number; right: number; bottom: number; left: number }>;
-
 export type ChartFrameProps = Readonly<{
   data: readonly ChartRow[];
   x: string;
@@ -32,7 +30,6 @@ export type ChartFrameProps = Readonly<{
   animate?: boolean | undefined;
   loading?: boolean | undefined;
   valueAxis?: boolean | undefined;
-  syncId?: string | undefined;
   formatValue?: ChartValueFormat | undefined;
   formatX?: ChartXFormat | undefined;
 }>;
@@ -54,7 +51,5 @@ export type ChartMarker = Readonly<{ x: ChartX; label: string; detail?: string |
 export type ChartForecast = Readonly<{ from: ChartX; label?: string }>;
 
 export type ChartTrendLine = boolean | readonly string[];
-
-export type ChartProfitLoss = boolean | Readonly<{ positiveLabel?: string; negativeLabel?: string }>;
 
 export type ChartBarVariant = "bar" | "lollipop";

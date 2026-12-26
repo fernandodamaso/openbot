@@ -20,6 +20,7 @@ import { decodeTeamProtocolV1HttpRequest } from "./v1";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "./webrtc-framing";
 
 export const ROUTINES_ONCE_CAPABILITY = "routines-once-v1";
+export const ROUTINES_ONCE_TIMEZONE_CAPABILITY = "routines-once-timezone-v1";
 
 export const ROUTINES_ONCE_ROUTES = {
   list: "/v1/routines-once/list",
@@ -115,14 +116,12 @@ export const ROUTINES_ONCE_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new
     adminRoute(
       fields(
         { owner, id: identifier },
-        { name, instruction, active: boolean, schedule: anySchedule, limitPolicy, missedPolicy, runIn },
+        { name, instruction, active: boolean, timezone, schedule: anySchedule, limitPolicy, missedPolicy, runIn },
       ),
       fields({ routine: anyRoutine }),
     ),
   ],
 ]);
-
-export type RoutinesOnceOwner = EventRoutineOwner;
 
 function routinesOf(value: unknown): unknown[] {
   const decoded = listResponse(value);

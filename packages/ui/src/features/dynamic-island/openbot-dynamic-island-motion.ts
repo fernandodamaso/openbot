@@ -129,8 +129,7 @@ export function animateModeLayers(
     for (const layer of slot.querySelectorAll<HTMLElement>(":scope > [data-island-mode-layer]")) {
       const role = layer.dataset.islandModeLayer;
       const mode = layer.dataset.islandMode;
-      const animate = layer.animate?.bind(layer);
-      if (!role || !mode || !animate) continue;
+      if (!role || !mode) continue;
       const previous = captured.get(`${slotName}:${mode}`);
       const outgoing = role === "outgoing";
       const preserveSpatialPosition = expanded && slotName === "compact-leading";
@@ -147,7 +146,7 @@ export function animateModeLayers(
         : { x: 0, y: 0 };
       const spatialOffset = geometryChanged || outgoing ? capturedSpatialOffset : { x: 0, y: 0 };
       const duration = reducedMotion ? MODE_SWAP_REDUCED_DURATION : outgoing ? MODE_SWAP_EXIT_DURATION : enterDuration;
-      const layerAnimation = animate(
+      const layerAnimation = layer.animate(
         reducedMotion
           ? [
               { opacity: startOpacity, transform: "none" },
@@ -173,11 +172,9 @@ export function animateModeLayers(
       if (reducedMotion) continue;
       const contentElements = layer.querySelectorAll<HTMLElement>("[data-island-motion-content]");
       for (const [index, content] of Array.from(contentElements).entries()) {
-        const animateContent = content.animate?.bind(content);
-        if (!animateContent) continue;
         const startBlur = previous?.contentBlurs[index] ?? (outgoing ? 0 : MODE_SWAP_BLUR);
         const endBlur = outgoing ? MODE_SWAP_BLUR : 0;
-        const contentAnimation = animateContent(
+        const contentAnimation = content.animate(
           outgoing
             ? [{ filter: `blur(${startBlur}px)` }, { filter: `blur(${endBlur}px)` }]
             : modeSwapBlurEntranceKeyframes(startBlur),

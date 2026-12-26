@@ -23,7 +23,6 @@ export interface SaveAutomaticMemory {
   memoryId?: string;
   text: string;
   sourceTurnId: string;
-  expectedUpdatedAt?: string | null;
   commandId?: string;
   site?: string;
 }
@@ -116,11 +115,7 @@ export class MemoryStore {
     return this.save(ownerId, { memoryId, text, origin: "manual", sourceTurnId: null });
   }
 
-  protected saveAutomaticEntry(ownerId: string, input: SaveAutomaticMemory): MemoryEntry | null {
-    if (input.memoryId && input.expectedUpdatedAt !== undefined) {
-      const current = this.get(ownerId, input.memoryId);
-      if (!current || current.updatedAt !== input.expectedUpdatedAt) return null;
-    }
+  protected saveAutomaticEntry(ownerId: string, input: SaveAutomaticMemory): MemoryEntry {
     return this.save(ownerId, {
       ...(input.memoryId === undefined ? {} : { memoryId: input.memoryId }),
       text: input.text,
@@ -178,8 +173,7 @@ export class MemoryStore {
 
   protected save(ownerId: string, input: SaveMemoryInput): MemoryEntry {
     const text = validateMemoryText(input.text);
-    const normalizedText = normalizeMemoryText(text);
-    const duplicate = this.findByNormalizedText(ownerId, normalizedText);
+    const duplicate = this.findByNormalizedText(ownerId, text);
     if (duplicate && duplicate.id !== input.memoryId) {
       if (input.memoryId) this.delete(ownerId, input.memoryId);
       if (this.tables.siteColumn && input.site !== undefined && (input.site ?? undefined) !== duplicate.site)
@@ -243,7 +237,7 @@ export class MemoryStore {
           memory.id,
           ownerId,
           memory.text,
-          normalizedText,
+          memory.text,
           memory.origin,
           memory.sourceTurnId,
           memory.createdAt,
@@ -320,10 +314,6 @@ export function memoryPromptLine(text: string, block: string): string {
     .replace(/\s+/g, " ")
     .replace(new RegExp(`<\\s*/\\s*${block}`, "gi"), `< /${block}`)
     .trim();
-}
-
-export function normalizeMemoryText(value: string): string {
-  return value;
 }
 
 export function memoryFromRow(row: DynamicRecord): MemoryEntry {

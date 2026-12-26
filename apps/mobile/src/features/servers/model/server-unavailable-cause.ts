@@ -16,7 +16,7 @@ function serverUnavailableCause(
   workspace: Pick<MobileWorkspaceState, "knownServerChecks" | "servers"> & ServerChecks,
   serverId: string,
   permits: (checks: ServerChecks) => unknown,
-  needed: ServerAccessRole = "admin",
+  needed: ServerAccessRole,
 ): UnavailableCause | null {
   const server = workspace.servers.find((item) => item.id === serverId);
   if (!server || permits(workspace)) return null;

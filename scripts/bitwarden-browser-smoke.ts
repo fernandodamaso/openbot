@@ -1,14 +1,12 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { parseTwoStepKey, twoStepCode } from "@openbot/contracts/two-step-code";
 import { Effect, Result } from "effect";
-import { webContents } from "electron";
 import type { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { VaultLogin } from "../src/backend/password-vault";
 import { passwordVaultRouter } from "../src/backend/password-vault-router";
 import { BitwardenConnectorService } from "../src/main/bitwarden-connector-service";
-import { waitForPresentedFrame } from "./browser-smoke-frames";
+import { presentedContentsAt, secretCall } from "./browser-secret-fixture";
+import { writeJsonReport } from "./electron-fixture";
 
 const ORIGIN = "https://authentication.openbot.test";
 const ID = "12345678-1234-1234-1234-123456789abc";
@@ -99,25 +97,17 @@ export async function runBitwardenBrowserSmoke(browser: BrowserHost): Promise<vo
     for (const method of ["password", "authenticator"] as const) {
       const tab = await runCauseEffect(browser.open(`${ORIGIN}/bitwarden-${method}`, "secret-thread", "secret-agent"));
       try {
-        const contents = webContents.getAllWebContents().find((entry) => entry.getURL() === tab.url);
-        if (!contents) throw new Error("Missing Bitwarden fixture page.");
-        await waitForPresentedFrame(contents);
+        await presentedContentsAt(tab.url);
         const prepared = await runCauseEffect(
-          browser.prepareSecret({
-            namespace: "openbot_browser",
-            tool: "submit_secret",
-            threadId: "secret-thread",
-            ownerAgentId: "secret-agent",
-            turnId: "secret-turn",
-            callId: `bitwarden-${method}`,
-            arguments: {
+          browser.prepareSecret(
+            secretCall("submit_secret", `bitwarden-${method}`, {
               tabId: tab.id,
               method,
               targets: [{ kind: "css", selector: "#vault-secret" }],
               submission: "click",
               submitTarget: { kind: "css", selector: "#vault-submit" },
-            },
-          }),
+            }),
+          ),
         );
         if (!prepared.vaultFillable || prepared.agentScriptedOrigin)
           throw new Error("Vault fixture is not safe to fill.");
@@ -212,12 +202,11 @@ export async function runBitwardenBrowserSmoke(browser: BrowserHost): Promise<vo
     if (await runCauseEffect(vault.secretFor(login.id, ORIGIN, "password")))
       throw new Error("Disconnected vault returned a password.");
     checks.push("disconnect blocks further reads");
-    const directory = join(process.cwd(), ".openbot-build", "bitwarden");
-    await mkdir(directory, { recursive: true });
-    await writeFile(
-      join(directory, "browser-smoke.json"),
-      JSON.stringify({ passed: true, source: "synthetic CLI", checks }, null, 2),
-    );
+    await writeJsonReport(".openbot-build/bitwarden/browser-smoke.json", {
+      passed: true,
+      source: "synthetic CLI",
+      checks,
+    });
   } finally {
     await runCauseEffect(connector.disconnect());
   }

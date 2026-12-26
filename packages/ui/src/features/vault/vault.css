@@ -261,7 +261,7 @@
 }
 
 .vault-two-step-code[data-size="lg"] .vault-two-step-timer.ui-radial-progress {
-  width: var(--openbot-icon-lg, 20px);
+  width: var(--openbot-icon-lg);
 }
 
 .vault-two-step-row-code {
@@ -316,11 +316,6 @@
   gap: var(--openbot-space-2);
   align-items: center;
   font-size: var(--openbot-text-sm);
-}
-
-.near-wallet-accept a {
-  color: inherit;
-  text-decoration: underline;
 }
 
 .near-wallet-funds {

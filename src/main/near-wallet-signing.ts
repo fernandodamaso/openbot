@@ -4,7 +4,6 @@ import type { Socket } from "node:net";
 import type { Intent, SignedData } from "@near-intents-agent-api/sdk";
 import type { NearOwnerAction, NearPasskeyBackup } from "@openbot/contracts/ipc";
 import {
-  NEAR_WALLET_SIGNING_ORIGIN,
   NEAR_WALLET_SIGNING_PAGE_PATH,
   type NearWalletSigningPage,
   type NearWalletSigningReturn,
@@ -14,8 +13,6 @@ import { z } from "zod";
 import { parseDeepLink } from "./deep-link-router";
 import type { NearOwner } from "./near-wallet-store";
 
-export const NEAR_SIGNING_PATH = NEAR_WALLET_SIGNING_PAGE_PATH;
-export const NEAR_PASSKEY_WALLET_ORIGIN = NEAR_WALLET_SIGNING_ORIGIN;
 const NEAR_SIGNATURE_DEV_PATH = "/near-signature";
 const NEAR_SIGNING_TIMEOUT_MS = 10 * 60_000;
 const LOOPBACK_ADDRESSES = new Set(["127.0.0.1", "[::1]"]);
@@ -181,7 +178,6 @@ export interface NearSigningOptions {
   pageOrigin: string;
   openExternal: (url: string) => Promise<void>;
   loopback: boolean;
-  timeoutMs?: number;
 }
 
 export function nearPasskeyPageOrigin(apiUrl: string): string {
@@ -199,10 +195,6 @@ export class NearOwnerSigning {
 
   constructor(options: NearSigningOptions) {
     this.#options = options;
-  }
-
-  busy(): boolean {
-    return this.#session !== null;
   }
 
   async sign(
@@ -232,7 +224,7 @@ export class NearOwnerSigning {
     const done = new Promise<NearSigningResult>((resolve, reject) => {
       const timer = setTimeout(
         () => this.#end(nonce, new Error(sourceText("error.connector.nearSigningExpired"))),
-        this.#options.timeoutMs ?? NEAR_SIGNING_TIMEOUT_MS,
+        NEAR_SIGNING_TIMEOUT_MS,
       );
       this.#session = { nonce, fragment, request, owner, challenge, resolve, reject, timer };
     });
@@ -313,7 +305,7 @@ export class NearOwnerSigning {
   }
 
   #pageUrl(fragment: SigningFragment): string {
-    return `${this.#options.pageOrigin}${NEAR_SIGNING_PATH}#${Buffer.from(JSON.stringify(fragment)).toString("base64url")}`;
+    return `${this.#options.pageOrigin}${NEAR_WALLET_SIGNING_PAGE_PATH}#${Buffer.from(JSON.stringify(fragment)).toString("base64url")}`;
   }
 
   #end(nonce: string, error: Error | null, result?: NearSigningResult): void {

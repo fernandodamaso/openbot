@@ -72,7 +72,7 @@ export const messages = {
   "mobile.channel.chat.waitLimitReset": "Oczekiwanie – {name} osiągnął limit użycia do {reset}",
   "mobile.channel.chat.waitWork": "Oczekiwanie – {name} zacznie, gdy skończy bieżącą pracę",
   "mobile.channel.chat.waitStart": "Oczekiwanie – {name} jeszcze nie zaczyna pracy",
-  "mobile.channel.chat.waitRestart": "Oczekiwanie – {name} zacznie po ponownym uruchomieniu",
+  "mobile.channel.chat.waitRestart": "Oczekiwanie – {name} uruchomi się ponownie po zakończeniu bieżących zadań",
   "mobile.channel.chat.waitServerBusy":
     "Oczekiwanie – {name} zacznie, gdy ten komputer będzie mógł uruchomić kolejny wątek",
   "mobile.channel.chat.waitOneTurn": "Oczekiwanie – dostawca agenta {name} wykonuje jedną turę naraz",
@@ -85,7 +85,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonBrowser": "Najpierw {holder} używa przeglądarki",
   "mobile.channel.chat.waitReasonWork": "Zacznie, gdy skończy bieżącą pracę",
   "mobile.channel.chat.waitReasonStart": "Jeszcze nie zaczyna pracy",
-  "mobile.channel.chat.waitReasonRestart": "Zacznie po ponownym uruchomieniu",
+  "mobile.channel.chat.waitReasonRestart": "Uruchomi się ponownie po zakończeniu bieżących zadań",
   "mobile.channel.chat.waitReasonServerBusy": "Zacznie, gdy ten komputer będzie mógł uruchomić kolejny wątek",
   "mobile.channel.chat.waitReasonOneTurn": "Jego dostawca wykonuje jedną turę naraz",
   "mobile.channel.chat.waitReasonLimit": "Osiągnął limit użycia",

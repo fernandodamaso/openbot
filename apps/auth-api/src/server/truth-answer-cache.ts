@@ -30,12 +30,12 @@ function cacheRequest(key: string) {
   return sha256(`openbot-truth-answer:v1:${key}`).pipe(Effect.map((digest) => new Request(`${CACHE_URL}${digest}`)));
 }
 
-export function locationTruthAnswerCache(memoLimit: number = MEMO_LIMIT): TruthAnswerCache {
+export function locationTruthAnswerCache(): TruthAnswerCache {
   const memo = new Map<string, StoredAnswer>();
   const remember = (key: string, answer: StoredAnswer) => {
     memo.delete(key);
     memo.set(key, answer);
-    if (memo.size <= memoLimit) return;
+    if (memo.size <= MEMO_LIMIT) return;
     const oldest = memo.keys().next();
     if (!oldest.done) memo.delete(oldest.value);
   };

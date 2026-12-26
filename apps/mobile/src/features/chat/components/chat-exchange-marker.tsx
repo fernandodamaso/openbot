@@ -17,7 +17,7 @@ import {
   MessagesSquare,
   type OpenBotIcon,
   Send,
-  UserCheck,
+  UserRoundCheck,
 } from "@/shared/ui/icons";
 import {
   ACTIVITY_ICON_SIZE,
@@ -82,7 +82,11 @@ export function ChatExchangeMarker({
       ? t("mobile.chat.exchange.assignedTo")
       : t("mobile.chat.exchange.continuingWith")
     : exchangeLabel(message.exchange, t);
-  const Icon = routing ? (message.event.action === "assigned" ? UserCheck : Forward) : exchangeIcon(message.exchange);
+  const Icon = routing
+    ? message.event.action === "assigned"
+      ? UserRoundCheck
+      : Forward
+    : exchangeIcon(message.exchange);
   const icon = <Icon size={ACTIVITY_ICON_SIZE} color={colors.muted} />;
   const ids = routing ? [message.event.agentId] : exchangeAgentIds(message.exchange);
   const participants = ids.map((id) => {

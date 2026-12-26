@@ -314,9 +314,7 @@ export type CrmChange =
   | { kind: "agent-access"; agentIds: string[] }
   | { kind: "proposal-decide"; proposalId: string; approve: boolean };
 
-export type CrmApplyResult =
-  | { ok: true /** The id of a new customer, tag, status, plan or payment. */; id: string | null }
-  | { ok: false; conflict: "revision" };
+export type CrmApplyResult = { ok: true; id: string | null } | { ok: false; conflict: "revision" };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/u;
 

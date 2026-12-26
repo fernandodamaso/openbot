@@ -60,11 +60,8 @@ class AgentCertificatesFailed extends Schema.TaggedError<AgentCertificatesFailed
   cause: Schema.Defect(),
 }) {}
 
-export const agentCertificateEnvironment = Effect.fn("SystemCertificates.agentEnvironment")(function* (
-  file: string,
-  inherited: NodeJS.ProcessEnv = process.env,
-) {
-  if (USER_CERTIFICATE_VARIABLES.some((name) => inherited[name])) return {};
+export const agentCertificateEnvironment = Effect.fn("SystemCertificates.agentEnvironment")(function* (file: string) {
+  if (USER_CERTIFICATE_VARIABLES.some((name) => process.env[name])) return {};
   const roots = yield* Effect.try({
     try: () => {
       const bundled = new Set(getCACertificates("bundled").map(fingerprint));

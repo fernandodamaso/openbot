@@ -221,7 +221,7 @@ function RootNavigator() {
             </View>
           ) : null}
         </View>
-        <BloubStage nativeSplashHidden={nativeHidden} onLayout={() => reportArtwork("stage")} />
+        <BloubStage nativeSplashHidden={nativeHidden} onLayout={reportArtwork} />
         <ThemeSweep />
         <UpdateRequiredOverlay />
         <StateLayer hidden={appLockShown} />

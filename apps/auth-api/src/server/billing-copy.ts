@@ -3,10 +3,11 @@ import { type Duration, Effect, Option, Schema } from "effect";
 import type { AccountLive } from "./account-live-object";
 import { setBillingWalletNotice } from "./billing-copy-notice";
 import type { BillingCopyRead, BillingCopySnapshot, BillingWallet } from "./billing-copy-store";
-import { billingD1Mode, positiveSetting } from "./billing-d1";
+import { billingD1Mode } from "./billing-d1";
 import { BillingError } from "./billing-errors";
 import { expiringGrantsSql, welcomeGrantId, welcomeTenthsSql } from "./credit-grants";
 import { availableTenthsSql } from "./credit-spending";
+import { positiveSetting } from "./d1-split-mode";
 import { primaryD1 } from "./observed-d1";
 import { locationTruthAnswerCache } from "./truth-answer-cache";
 import { countTruthLater, sendTruthCounts } from "./truth-counters";
@@ -92,27 +93,13 @@ function truthDatabase(bindings: BillingCopyBindings): D1Database {
   return primaryD1(billing);
 }
 
-function walletOf(row: BillingWallet): BillingWallet {
-  return {
-    balance_tenths: row.balance_tenths,
-    welcome_tenths: row.welcome_tenths,
-    expiring_tenths: row.expiring_tenths,
-    expiring_at: row.expiring_at,
-    welcome_issued: row.welcome_issued,
-  };
-}
-
 function readTruth(bindings: BillingCopyBindings, userId: string): Effect.Effect<BillingCopySnapshot, CopyFailure> {
   return Effect.suspend(() => {
     const readAt = Date.now();
     return Effect.tryPromise({
       try: () => personalWalletStatement(truthDatabase(bindings), userId, readAt).first<BillingWallet>(),
       catch: () => "truth" as const,
-    }).pipe(
-      Effect.flatMap((row) =>
-        row ? Effect.succeed({ readAt, wallet: walletOf(row) }) : Effect.fail("truth" as const),
-      ),
-    );
+    }).pipe(Effect.flatMap((row) => (row ? Effect.succeed({ readAt, wallet: row }) : Effect.fail("truth" as const))));
   });
 }
 

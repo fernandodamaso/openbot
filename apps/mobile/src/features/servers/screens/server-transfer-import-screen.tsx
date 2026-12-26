@@ -22,7 +22,7 @@ import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 
-type Phase = "idle" | "reading" | "review" | "importing" | "done";
+type Phase = "idle" | "reading" | "review" | "importing";
 
 export function ServerTransferImportScreen() {
   const { t, errorMessage } = useText();
@@ -78,7 +78,6 @@ export function ServerTransferImportScreen() {
       const done = await applyInstanceTransfer({ token: preview.token, keys, includeSettings }, serverId);
       setPreview(null);
       setResult(done);
-      setPhase("done");
       void haptics.notification("success");
     } catch (caught) {
       setPreview(null);
@@ -92,7 +91,7 @@ export function ServerTransferImportScreen() {
     }
   }
 
-  if (phase === "done" && result)
+  if (result)
     return (
       <TransferResult
         result={result}
@@ -101,7 +100,7 @@ export function ServerTransferImportScreen() {
       />
     );
 
-  if (preview && phase !== "idle")
+  if (preview)
     return (
       <TransferReview
         key={preview.token}

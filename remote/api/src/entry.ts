@@ -34,10 +34,6 @@ export class SignalEntry {
     return this.#config !== null;
   }
 
-  get role(): SignalEntryRole {
-    return this.#role;
-  }
-
   get isEntry(): boolean {
     return this.#entry;
   }

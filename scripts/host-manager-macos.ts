@@ -20,7 +20,7 @@ const releaseSchema = z.object({
   prerelease: z.literal(false),
 });
 
-export async function hostCommand(file: string, args: string[], timeout = 60_000): Promise<string> {
+export async function command(file: string, args: string[], timeout = 60_000): Promise<string> {
   const result = await exec(file, args, {
     timeout,
     maxBuffer: 8 * 1024 * 1024,
@@ -28,7 +28,6 @@ export async function hostCommand(file: string, args: string[], timeout = 60_000
   });
   return result.stdout.trim();
 }
-const command = hostCommand;
 
 export async function verifySharedAppParent(): Promise<void> {
   await verifyHostPath("/");

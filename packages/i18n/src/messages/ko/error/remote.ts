@@ -239,7 +239,6 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "이 소유권 이전은 더 이상 사용할 수 없어요. 소유자에게 다시 보내 달라고 요청하세요.",
   "error.remote.channelsUnsupported": "채널을 사용하려면 이 데스크톱 서버를 업데이트해 주세요.",
-  "error.remote.channelDeleteUnsupported": "채널을 삭제하려면 이 데스크톱 서버를 업데이트해 주세요.",
   "error.remote.historyRefreshFailed": "메시지를 보냈지만 채팅 기록을 새로 고칠 수 없었어요.",
   "error.remote.taskHistoryRefreshFailed": "작업을 변경했지만 채팅 기록을 새로 고칠 수 없었어요.",
   "error.remote.serverNotLoaded": "OpenBot이 서버를 불러오지 못했어요. 다시 시도하세요.",

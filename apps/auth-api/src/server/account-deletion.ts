@@ -76,8 +76,7 @@ export interface AccountDeletionRemote {
 
 export interface AccountDeletionOptions {
   database: D1Database;
-  hosts?: D1Database;
-  now?: () => number;
+  hosts: D1Database;
   remote: () => AccountDeletionRemote;
   closeAccount: (userId: string, now: number) => Effect.Effect<void, unknown>;
   removeAvatar: (userId: string, avatarUrl: string) => Effect.Effect<void, unknown>;
@@ -110,16 +109,13 @@ function failureReason(cause: Cause.Cause<unknown>): string {
 
 export class AccountDeletion {
   readonly #options: AccountDeletionOptions;
-  readonly #now: () => number;
 
   constructor(options: AccountDeletionOptions) {
     this.#options = options;
-    this.#now = options.now ?? Date.now;
   }
 
   readonly blockers = Effect.fn("AccountDeletion.blockers")(function* (this: AccountDeletion, userId: string) {
-    const database = this.#options.database;
-    const hosts = this.#options.hosts ?? database;
+    const { database, hosts } = this.#options;
     const [plans, [servers, shared]] = yield* Effect.all(
       [
         deletionCall(() => database.prepare(ACCOUNT_DELETION_PAID_PLANS_SQL).bind(userId).first<{ count: number }>()),
@@ -152,7 +148,7 @@ export class AccountDeletion {
   readonly schedule = Effect.fn("AccountDeletion.schedule")(function* (this: AccountDeletion, userId: string) {
     const blockers = yield* this.blockers(userId);
     if (hasBlockers(blockers)) return yield* this.status(userId);
-    const now = this.#now();
+    const now = Date.now();
     yield* deletionCall(() =>
       this.#options.database
         .prepare(
@@ -166,7 +162,7 @@ export class AccountDeletion {
   });
 
   readonly cancel = Effect.fn("AccountDeletion.cancel")(function* (this: AccountDeletion, userId: string) {
-    const now = this.#now();
+    const now = Date.now();
     yield* deletionCall(() => this.#options.database.prepare(CANCEL_SQL).bind(userId, now).run());
     return yield* this.status(userId);
   });
@@ -180,7 +176,7 @@ export class AccountDeletion {
         .bind(now, DUE_BATCH, ACCOUNT_DELETION_MAX_ATTEMPTS)
         .all<{ id: string }>(),
     );
-    for (const { id } of due.results ?? []) {
+    for (const { id } of due.results) {
       const lease = yield* Effect.exit(
         deletionCall(() =>
           database

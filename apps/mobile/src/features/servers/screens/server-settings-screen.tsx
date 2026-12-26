@@ -223,12 +223,10 @@ function reportServerFailure(
 }
 
 function ServerHeader({ server }: { server: MobileServer }) {
-  const { t } = useText();
   return (
     <SettingsIdentityHeader
       picture={<ServerAvatar server={server} size={IDENTITY_PICTURE_SIZE} showStatus={false} />}
       name={server.name}
-      nameLabel={t("mobile.server.settings.name")}
       subtitle={<ServerStatusLine server={server} />}
     />
   );
@@ -248,11 +246,10 @@ function ServerIdentityForm({ server }: { server: MobileServer }) {
   const name = draftName ?? server.name;
   const trimmed = name.trim();
   const nameChanged = draftName !== undefined && trimmed !== server.name;
-  const dirty = nameChanged;
   const nameValid =
     !nameChanged || (trimmed.length >= INPUT_LIMITS.serverNameMin && trimmed.length <= INPUT_LIMITS.serverName);
 
-  useDiscardGuard(dirty || saving, { busy: () => pending.current });
+  useDiscardGuard(nameChanged || saving, { busy: () => pending.current });
 
   function editPicture(): void {
     Keyboard.dismiss();
@@ -261,7 +258,7 @@ function ServerIdentityForm({ server }: { server: MobileServer }) {
   }
 
   async function save(): Promise<void> {
-    if (!dirty || !nameValid || !available || pending.current) return;
+    if (!nameChanged || !nameValid || !available || pending.current) return;
     pending.current = true;
     setSaving(true);
     setError(null);
@@ -325,7 +322,12 @@ function ServerIdentityForm({ server }: { server: MobileServer }) {
         </SettingsNote>
       ) : null}
       <SaveError error={error} cause={errorCause} className="px-1" />
-      <SheetSaveAction dirty={dirty} canSave={nameValid && available} pending={saving} onSave={() => void save()} />
+      <SheetSaveAction
+        dirty={nameChanged}
+        canSave={nameValid && available}
+        pending={saving}
+        onSave={() => void save()}
+      />
     </View>
   );
 }

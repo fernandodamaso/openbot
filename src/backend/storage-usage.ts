@@ -304,9 +304,10 @@ export class StorageUsageScanner {
       input.scope === "host" && this.#sources.workflowFiles
         ? yield* storedSync(this.#sources.workflowFiles)
         : new Map<string, WorkflowFileOwner>();
-    const allFileRows = files
-      .map((file) => ({ bytes: file.bytes, row: this.#fileRow(file, threadById, workflowFiles, scannedAt) }))
-      .sort((left, right) => right.bytes - left.bytes);
+    const allFileRows = files.map((file) => ({
+      bytes: file.bytes,
+      row: this.#fileRow(file, threadById, workflowFiles, scannedAt),
+    }));
     const fileRows = largestFirst(allFileRows, STORAGE_LIMITS.files);
     truncated ||= conversations.cut || fileRows.cut;
 
@@ -627,7 +628,6 @@ function scopeKey(input: GetStorageUsageInput): string {
 export class StorageUsageService {
   readonly #scanner: { scan: OmitThisParameter<StorageUsageScanner["scan"]> };
   readonly #sources: Pick<StorageUsageSources, "roots" | "mailbox" | "userFiles" | "libraryFiles">;
-  readonly #now: () => number;
   readonly #cache = new Map<string, { at: number; scan: StorageScan }>();
   readonly #running = new Map<string, { token: symbol; fiber: Fiber.Fiber<StorageScan, StoredStateFailure> }>();
   readonly #scope = Scope.makeUnsafe();
@@ -637,11 +637,9 @@ export class StorageUsageService {
   constructor(
     scanner: { scan: OmitThisParameter<StorageUsageScanner["scan"]> },
     sources: Pick<StorageUsageSources, "roots" | "mailbox" | "userFiles" | "libraryFiles">,
-    now: () => number = Date.now,
   ) {
     this.#scanner = scanner;
     this.#sources = sources;
-    this.#now = now;
   }
 
   readonly usage = Effect.fn("StorageUsage.usage")(function* (
@@ -671,7 +669,7 @@ export class StorageUsageService {
       Effect.gen({ self: this }, function* () {
         const key = scopeKey(input);
         const fresh = (entry: { at: number; scan: StorageScan } | undefined) =>
-          !input.force && entry !== undefined && this.#now() - entry.at < CACHE_TTL_MS ? entry.scan : undefined;
+          !input.force && entry !== undefined && Date.now() - entry.at < CACHE_TTL_MS ? entry.scan : undefined;
         const cached =
           fresh(this.#cache.get(key)) ??
           (input.filesOnly ? fresh(this.#cache.get(scopeKey({ ...input, filesOnly: false }))) : undefined);
@@ -683,7 +681,7 @@ export class StorageUsageService {
         const fiber = yield* this.#scanner.scan(input).pipe(
           Effect.tap((scan) =>
             Effect.sync(() => {
-              if (generation === this.#generation) this.#cache.set(key, { at: this.#now(), scan });
+              if (generation === this.#generation) this.#cache.set(key, { at: Date.now(), scan });
             }),
           ),
           Effect.ensuring(

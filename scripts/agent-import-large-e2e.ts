@@ -12,7 +12,7 @@ import { strFromU8, strToU8, zipSync } from "fflate";
 import { parse as parseYaml } from "yaml";
 import { type AgentImportAgents, AgentImportService } from "../src/main/agent-import-service";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
-import { normalizedFiles, SKILL_FRONTMATTER } from "../src/main/skill-package";
+import { readSkillArchive, SKILL_FRONTMATTER } from "../src/main/skill-package";
 
 const run = Effect.runPromise;
 const root = await mkdtemp(join(tmpdir(), "openbot-import-large-"));
@@ -180,6 +180,26 @@ function importedFolder(agentId: string | undefined): string {
   return join(agent.workspacePath, "imported");
 }
 
+function writeZeroZip(path: string, key: string, file: string, bytes: number, zip64 = false): void {
+  python(
+    `import sys, zipfile
+chunk = bytes(64 * 1024 * 1024)
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("openbot-import.json", sys.argv[2])
+    with z.open(sys.argv[4], "w", force_zip64=sys.argv[5] == "true") as f:
+        left = int(sys.argv[3])
+        while left:
+            f.write(chunk[: min(left, len(chunk))])
+            left -= min(left, len(chunk))
+`,
+    path,
+    manifest(key),
+    String(bytes),
+    `agents/${key}/files/${file}`,
+    String(zip64),
+  );
+}
+
 try {
   const source = join(root, "source-fz");
   const files = join(source, "agents/alpha/files");
@@ -208,7 +228,7 @@ try {
   const local = service();
   const preview = await run(local.stage(infoZip));
   assert.equal(preview.agents[0]?.fileCount, 4);
-  assert.deepEqual(preview.warnings, [sourceText("error.import.foldersSkipped", { number: 3 })]);
+  assert.deepEqual(preview.warnings, [sourceText("error.import.foldersSkipped", { count: 3 })]);
   const result = await run(local.apply({ token: preview.token, keys: ["alpha"], channelKeys: [] }));
   const written = await tree(importedFolder(result.agents[0]?.id));
   assert.deepEqual(written, expected, "The files arrive unchanged, without .git and node_modules.");
@@ -252,21 +272,7 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
   assert.equal(await readFile(join(manyFolder, "part-069/69999.txt"), "utf8"), "file 69999\n");
 
   const huge = join(root, "export-huge.zip");
-  python(
-    `import sys, zipfile
-chunk = bytes(64 * 1024 * 1024)
-with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
-    z.writestr("openbot-import.json", sys.argv[2])
-    with z.open("agents/huge/files/disk.img", "w", force_zip64=True) as f:
-        left = int(sys.argv[3])
-        while left:
-            f.write(chunk[: min(left, len(chunk))])
-            left -= min(left, len(chunk))
-`,
-    huge,
-    manifest("huge"),
-    String(HUGE_BYTES),
-  );
+  writeZeroZip(huge, "huge", "disk.img", HUGE_BYTES, true);
   const small = service(() => Effect.succeed(GiB));
   const hugePreview = await run(small.stage(huge));
   const hugeResult = await run(small.apply({ token: hugePreview.token, keys: ["huge"], channelKeys: [] }));
@@ -285,21 +291,7 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
   assert.equal(deleted.length, 1, "The skipped agent is deleted.");
 
   const big = join(root, "export-big.zip");
-  python(
-    `import sys, zipfile
-chunk = bytes(64 * 1024 * 1024)
-with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
-    z.writestr("openbot-import.json", sys.argv[2])
-    with z.open("agents/big/files/big.img", "w") as f:
-        left = int(sys.argv[3])
-        while left:
-            f.write(chunk[: min(left, len(chunk))])
-            left -= min(left, len(chunk))
-`,
-    big,
-    manifest("big"),
-    String(BIG_BYTES),
-  );
+  writeZeroZip(big, "big", "big.img", BIG_BYTES);
   const before = process.memoryUsage().rss;
   let peak = before;
   const sampler = setInterval(() => {
@@ -547,7 +539,9 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     savedFrontmatter: [],
   };
   for (const { id, version } of colonSaved) {
-    const saved = strFromU8(normalizedFiles(await run(library.bundle(id, version)))["SKILL.md"] ?? new Uint8Array());
+    const saved = strFromU8(
+      readSkillArchive(await run(library.bundle(id, version))).files["SKILL.md"] ?? new Uint8Array(),
+    );
     const frontmatter = SKILL_FRONTMATTER.exec(saved)?.[1] ?? "";
     assert.doesNotThrow(() => parseYaml(frontmatter), "The saved frontmatter is valid YAML.");
     report.unquotedColon.savedFrontmatter.push(frontmatter);

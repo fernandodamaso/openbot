@@ -1,6 +1,7 @@
+import { isRawP256PublicKey } from "@openbot/contracts/host-grant";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { SLACK_BOT_SCOPES } from "@openbot/contracts/slack-app";
-import { isRawP256PublicKey, sealSlackWorkspaceGrant } from "@openbot/contracts/slack-workspace-grant";
+import { sealSlackWorkspaceGrant } from "@openbot/contracts/slack-workspace-grant";
 import { Effect, Schema } from "effect";
 import type { AuthEventOutbox } from "./auth-event-push";
 import { decodeBase64Url, encodeBase64Url, hmacSha256, importHmacSha256Key } from "./crypto";
@@ -72,7 +73,6 @@ export class SlackAppService {
       | "SLACK_STATE_SECRET"
       | "SLACK_DEV_PUBLIC_ORIGIN"
       | "SIGNAL_ROUTE_CACHE"
-      | "SIGNAL_ROUTE_CACHE_TTL_S"
     >,
     options: {
       fetch?: Fetch;
@@ -212,9 +212,7 @@ export class SlackAppService {
         [routeCacheKey({ platform: "slack", appId: grant.app_id, teamId: team.id })],
         this.#now(),
       );
-    yield* this.#flushAuthEvents().pipe(
-      Effect.mapError((error) => (error instanceof SlackAppError ? error : new SlackOperationError({}))),
-    );
+    yield* this.#flushAuthEvents().pipe(Effect.mapError(() => new SlackOperationError({})));
     if (!linked || linked.meta.changes === 0) {
       return yield* new SlackAppError(
         409,
@@ -242,7 +240,7 @@ export class SlackAppService {
     payload: StatePayload,
   ): Effect.fn.Return<string, SlackAppError | SlackOperationError> {
     const body = encodeBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
-    return `${body}.${yield* hmacSha256(this.#stateSecret, body).pipe(Effect.mapError((error) => (error instanceof SlackAppError ? error : new SlackOperationError({}))))}`;
+    return `${body}.${yield* hmacSha256(this.#stateSecret, body).pipe(Effect.mapError(() => new SlackOperationError({})))}`;
   });
 
   readonly #verifyState = Effect.fn("SlackAppService.verifyState")(function* (

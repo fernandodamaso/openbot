@@ -80,6 +80,8 @@ export const messages = {
   "error.backend.browserHttpSignInUnsupported": "Cet hôte distant ne peut pas recevoir une connexion à un site.",
   "error.backend.browserElementNotesUnavailable":
     "Les notes sur les éléments de la page ne sont pas disponibles sur cet onglet ou cet hôte.",
+  "error.backend.browserElementNotesLimit":
+    "Cet onglet peut contenir au maximum {limit} notes. Envoyez ou supprimez des notes pour en ajouter d’autres.",
   "error.backend.sharedDataLocalOnly": "Les données partagées sont gérées sur l’ordinateur qui exécute ces agents.",
   "error.backend.browserUrlProtocol": "Seules les URL de navigateur HTTP(S) sont autorisées.",
   "error.backend.sunshineNotReady": "Sunshine n’est pas devenu prêt.",

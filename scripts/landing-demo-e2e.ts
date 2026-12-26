@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
 import { type Browser, chromium, type FrameLocator, type Page } from "playwright-core";
+import { freePort } from "./free-port";
 
 const logger = createOpenBotLogger("landing-demo-e2e");
 
@@ -41,17 +41,6 @@ const SCENE_TIMEOUT_MS = 40_000;
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-
-const freePort = () =>
-  new Promise<number>((done, fail) => {
-    const server = createServer();
-    server.once("error", fail);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      assert.ok(address && typeof address === "object");
-      server.close(() => done(address.port));
-    });
-  });
 
 function waitForSite(child: ChildProcess, address: string): Promise<void> {
   return new Promise((done, fail) => {
@@ -190,7 +179,7 @@ try {
     const contextAfter = (await contextMeter(app).getAttribute("aria-label")) ?? "";
     const unread: Record<string, boolean> = {};
     for (const agent of AGENTS.slice(1)) {
-      unread[agent] = (await agentRow(app, agent).textContent())?.includes("1 new reply") === true;
+      unread[agent] = (await agentRow(app, agent).getAttribute("aria-label"))?.includes("1 new reply") === true;
     }
     assert.deepEqual(unread, { Scout: true, Forge: true, Pulse: true });
     const models: Record<string, string> = { Atlas: await modelLabel(app) };
@@ -223,7 +212,8 @@ try {
 
     const leftUnread: Record<string, string> = {};
     for (const agent of ["Scout", "Forge"]) {
-      leftUnread[agent] = (await agentRow(app, agent).textContent())?.match(/\d+ new repl(y|ies)/u)?.[0] ?? "none";
+      leftUnread[agent] =
+        (await agentRow(app, agent).getAttribute("aria-label"))?.match(/\d+ new repl(y|ies)/u)?.[0] ?? "none";
       await agentRow(app, agent).click();
       await app.getByRole("heading", { name: agent, level: 1 }).waitFor();
       const ending = SCENE_ENDINGS[agent];
@@ -245,8 +235,8 @@ try {
     });
     await agentRow(early.app, "Scout").click();
     await early.app.getByRole("heading", { name: "Scout", level: 1 }).waitFor();
-    await agentRow(early.app, "Atlas")
-      .filter({ hasText: /new repl/u })
+    await chatList(early.app)
+      .getByRole("button", { name: /^Atlas, .*new repl/u })
       .waitFor();
     await early.app.getByText(SCENE_ANSWERS.Scout ?? "").waitFor({ timeout: SCENE_TIMEOUT_MS });
     await agentRow(early.app, "Atlas").click();
@@ -364,7 +354,9 @@ try {
   throw error;
 } finally {
   if (site) {
-    const exited = new Promise<void>((done) => (site.exitCode === null ? site.once("exit", () => done()) : done()));
+    const exited = new Promise<void>((done) =>
+      site.exitCode === null && site.signalCode === null ? site.once("exit", () => done()) : done(),
+    );
     site.kill("SIGTERM");
     await exited;
   }

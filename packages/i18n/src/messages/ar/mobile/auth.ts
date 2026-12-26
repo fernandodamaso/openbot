@@ -13,7 +13,6 @@ export const messages = {
   "mobile.auth.scanner.readingInvitation": "جارٍ قراءة الدعوة…",
   "mobile.auth.scanner.scanDesktop": "امسح رمز الحاسوب المكتبي",
   "mobile.auth.scanner.scanInvitation": "امسح رمز الدعوة",
-  "mobile.auth.scanner.verifying": "جارٍ التحقق من الرمز لمرة واحدة.",
   "mobile.auth.scanner.checkingServer": "جارٍ التحقق من هوية الخادم.",
   "mobile.auth.scanner.keepCentered": "أبقِ رمز QR في وسط الإطار.",
   "mobile.auth.scanner.connectFallback": "تعذّر على OpenBot ربط هذا الهاتف.",
@@ -21,6 +20,7 @@ export const messages = {
   "mobile.auth.camera.pairingReason":
     "يستخدم OpenBot الكاميرا فقط لمسح رمز QR لمرة واحدة الظاهر في تطبيق الحاسوب المكتبي.",
   "mobile.auth.camera.invitationReason": "يستخدم OpenBot الكاميرا فقط لمسح رمز QR للدعوة.",
+  "mobile.auth.camera.qrCodeReason": "يستخدم OpenBot الكاميرا فقط لمسح رمز QR.",
   "mobile.auth.signIn.title": "وكلاؤك، في أي مكان.",
   "mobile.auth.signIn.subtitle": "اتصل بـ OpenBot على حاسوبك.",
   "mobile.auth.signIn.helpTitle": "أين رمز QR؟",

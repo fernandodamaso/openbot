@@ -44,6 +44,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "No se pudo guardar el orden de los servidores",
   "mobile.workspace.alert.serverOrderBody": "Se ha conservado el orden anterior. Inténtalo de nuevo.",
   "mobile.workspace.error.connectFailed": "Falló la conexión con el servidor.",
-  "mobile.workspace.error.disconnectFailed": "El servidor no se desconectó correctamente.",
   "mobile.workspace.error.queueEditRejected": "El host no aceptó esta edición.",
 } as const satisfies PartialTranslation<typeof source>;

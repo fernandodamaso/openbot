@@ -333,7 +333,11 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       ),
   );
 
-  readonly hasSpeech = Effect.fn("VoiceTranscription.hasSpeech")(function* (
+  hasSpeech(pcm: Uint8Array): Effect.Effect<boolean> {
+    return speechUnlessRefused(this.checkSpeech(pcm));
+  }
+
+  readonly checkSpeech = Effect.fn("VoiceTranscription.checkSpeech")(function* (
     this: VoiceTranscriptionService,
     pcm: Uint8Array,
   ) {
@@ -343,7 +347,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
           Effect.sync(() => {
             this.#busy = true;
           }),
-          () => this.#hasSpeech(pcm),
+          () => this.#askSpeech(pcm),
           () =>
             Effect.sync(() => {
               this.#busy = false;
@@ -685,20 +689,16 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   }
 
   #hasSpeech(pcm: Uint8Array): Effect.Effect<boolean> {
+    return speechUnlessRefused(this.#askSpeech(pcm));
+  }
+
+  #askSpeech(pcm: Uint8Array): Effect.Effect<boolean, VoiceOperationError> {
     if (!existsSync(this.#addonPath) || !existsSync(this.#speechDetector)) return Effect.succeed(true);
     return this.#ask(
       { addonPath: this.#addonPath, speechDetector: this.#speechDetector, pcm },
       null,
       Math.max(SPEECH_CHECK_TIMEOUT_MS, (pcm.byteLength / BYTES_PER_SECOND) * SPEECH_CHECK_TIMEOUT_PER_AUDIO_SECOND_MS),
-    ).pipe(
-      Effect.map((answer) => !("speech" in answer) || answer.speech),
-      Effect.tapError((error) =>
-        Effect.sync(() =>
-          logger.warn("The speech check failed, so the recording counts as speech.", errorCategory(error.cause)),
-        ),
-      ),
-      Effect.orElseSucceed(() => true),
-    );
+    ).pipe(Effect.map((answer) => !("speech" in answer) || answer.speech));
   }
 
   #ask(
@@ -708,7 +708,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   ): Effect.Effect<HostAnswer, VoiceOperationError> {
     return Effect.callback<HostAnswer, VoiceOperationError>((resume) => {
       this.#cancelIdleStop();
-      if (modelId !== null && this.#hostModelId !== modelId) this.#stopHost();
+      if (modelId !== null && this.#hostModelId !== null && this.#hostModelId !== modelId) this.#stopHost();
       const host = this.#ensureHost();
       if (modelId !== null) this.#hostModelId = modelId;
       const id = this.#nextRequestId++;
@@ -794,6 +794,17 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     this.#hostModelId = null;
     host?.kill();
   }
+}
+
+function speechUnlessRefused(check: Effect.Effect<boolean, VoiceOperationError>): Effect.Effect<boolean> {
+  return check.pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() =>
+        logger.warn("The speech check failed, so the recording counts as speech.", errorCategory(error.cause)),
+      ),
+    ),
+    Effect.orElseSucceed(() => true),
+  );
 }
 
 function groqRefusal(status: number): string | null {

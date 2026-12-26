@@ -6,7 +6,6 @@ const ACTIVITY_HOLD_MS = 260;
 export function useActivityPresence<T>(
   rows: readonly T[],
   enterLater = false,
-  holdMs: number = ACTIVITY_HOLD_MS,
 ): { rows: readonly T[]; concealed: boolean } {
   const held = useRef(rows);
   const drawn = useRef(false);
@@ -20,9 +19,9 @@ export function useActivityPresence<T>(
       setReleased(false);
       return;
     }
-    const timer = setTimeout(() => setReleased(true), holdMs);
+    const timer = setTimeout(() => setReleased(true), ACTIVITY_HOLD_MS);
     return () => clearTimeout(timer);
-  }, [live, holdMs]);
+  }, [live]);
   const presented = live || released ? rows : held.current;
   const concealed = enterLater && !drawn.current;
   useEffect(() => {

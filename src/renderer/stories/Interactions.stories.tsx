@@ -1,5 +1,6 @@
 import {
   AlertDialog,
+  Button,
   buttonVariants,
   Combobox,
   ContextMenu,
@@ -32,67 +33,72 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const DialogFocus: Story = {
-  render: () => (
-    <main class="foundation-story foundation-interaction-stage">
-      <Heading as="h1" size="lg">
-        Dialog
-      </Heading>
-      <Dialog.Root>
-        <Dialog.Trigger class={buttonVariants({ variant: "outline", size: "sm" })}>Open dialog</Dialog.Trigger>
-        <Dialog.Portal>
-          <Dialog.Overlay class="foundation-overlay">
-            <Dialog.Content class="foundation-dialog">
-              <Dialog.Title as="h2">Create agent</Dialog.Title>
-              <Dialog.Description>Choose a short, recognizable name.</Dialog.Description>
-              <Input aria-label="Agent name" value="Researcher" />
-              <div class="foundation-dialog-actions">
-                <Dialog.CloseButton class={buttonVariants({ variant: "outline", size: "sm" })}>
-                  Cancel
-                </Dialog.CloseButton>
-                <Dialog.CloseButton class={buttonVariants({ variant: "default", size: "sm" })}>
-                  Create
-                </Dialog.CloseButton>
-              </div>
-            </Dialog.Content>
-          </Dialog.Overlay>
-        </Dialog.Portal>
-      </Dialog.Root>
-    </main>
-  ),
+  render: () => {
+    const [open, setOpen] = createSignal(false);
+    return (
+      <main class="foundation-story foundation-interaction-stage">
+        <Heading as="h1" size="lg">
+          Dialog
+        </Heading>
+        <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          Open dialog
+        </Button>
+        <Dialog.Root open={open()} onOpenChange={setOpen}>
+          <Dialog.Portal>
+            <Dialog.Overlay class="foundation-overlay">
+              <Dialog.Content class="foundation-dialog">
+                <Dialog.Title as="h2">Create agent</Dialog.Title>
+                <Dialog.Description>Choose a short, recognizable name.</Dialog.Description>
+                <Input aria-label="Agent name" value="Researcher" />
+                <div class="foundation-dialog-actions">
+                  <Button variant="outline" size="sm" onClick={() => setOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button size="sm" onClick={() => setOpen(false)}>
+                    Create
+                  </Button>
+                </div>
+              </Dialog.Content>
+            </Dialog.Overlay>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </main>
+    );
+  },
 };
 
 export const AlertDialogConfirmation: Story = {
-  render: () => (
-    <main class="foundation-story foundation-interaction-stage">
-      <Heading as="h1" size="lg">
-        Alert dialog
-      </Heading>
-      <AlertDialog.Root>
-        <AlertDialog.Trigger class={buttonVariants({ variant: "destructive", size: "sm" })}>
+  render: () => {
+    const [open, setOpen] = createSignal(false);
+    return (
+      <main class="foundation-story foundation-interaction-stage">
+        <Heading as="h1" size="lg">
+          Alert dialog
+        </Heading>
+        <Button variant="destructive" size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>
           Delete agent
-        </AlertDialog.Trigger>
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay class="foundation-overlay">
-            <AlertDialog.Content class="foundation-dialog">
-              <AlertDialog.Title>Delete Researcher?</AlertDialog.Title>
-              <AlertDialog.Description>This action cannot be undone.</AlertDialog.Description>
-              <div class="foundation-dialog-actions">
-                <AlertDialog.CloseButton class={buttonVariants({ variant: "outline", size: "sm" })} aria-label="Cancel">
-                  Cancel
-                </AlertDialog.CloseButton>
-                <AlertDialog.CloseButton
-                  class={buttonVariants({ variant: "destructive", size: "sm" })}
-                  aria-label="Delete"
-                >
-                  Delete
-                </AlertDialog.CloseButton>
-              </div>
-            </AlertDialog.Content>
-          </AlertDialog.Overlay>
-        </AlertDialog.Portal>
-      </AlertDialog.Root>
-    </main>
-  ),
+        </Button>
+        <AlertDialog.Root open={open()} onOpenChange={setOpen}>
+          <AlertDialog.Portal>
+            <AlertDialog.Overlay class="foundation-overlay">
+              <AlertDialog.Content class="foundation-dialog">
+                <AlertDialog.Title>Delete Researcher?</AlertDialog.Title>
+                <AlertDialog.Description>This action cannot be undone.</AlertDialog.Description>
+                <div class="foundation-dialog-actions">
+                  <Button variant="outline" size="sm" onClick={() => setOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button variant="destructive" size="sm" onClick={() => setOpen(false)}>
+                    Delete
+                  </Button>
+                </div>
+              </AlertDialog.Content>
+            </AlertDialog.Overlay>
+          </AlertDialog.Portal>
+        </AlertDialog.Root>
+      </main>
+    );
+  },
 };
 
 export const MenuPopoverTooltip: Story = {
@@ -130,9 +136,6 @@ export const MenuPopoverTooltip: Story = {
             <Popover.Content class="foundation-popover">
               <Popover.Title>Agent details</Popover.Title>
               <Popover.Description>Compact information anchored to its trigger.</Popover.Description>
-              <Popover.CloseButton class={buttonVariants({ variant: "ghost", size: "sm" })} aria-label="Close">
-                Close
-              </Popover.CloseButton>
             </Popover.Content>
           </Popover.Portal>
         </Popover.Root>
@@ -277,8 +280,7 @@ export const Pickers: Story = {
           )}
         >
           <Combobox.Control class="foundation-combobox-control">
-            <Combobox.Label>Search model</Combobox.Label>
-            <Combobox.Input class="ui-input foundation-combobox-input" />
+            <Combobox.Input aria-label="Search model" class="ui-input foundation-combobox-input" />
           </Combobox.Control>
           <Combobox.Portal>
             <Combobox.Content class="foundation-picker-content">

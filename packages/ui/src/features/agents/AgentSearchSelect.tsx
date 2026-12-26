@@ -5,9 +5,7 @@ import { useText } from "@openbot/ui/text";
 import { For, Show, untrack } from "solid-js";
 import { AgentPicker, type AgentPickerAgent } from "./AgentPicker";
 
-export type AgentSearchSelectAgent = AgentPickerAgent;
-
-export const agentOf = <Agent extends AgentSearchSelectAgent>(agents: readonly Agent[], agentId: string) =>
+export const agentOf = <Agent extends AgentPickerAgent>(agents: readonly Agent[], agentId: string) =>
   agents.find((agent) => agent.id === agentId);
 
 const AGENT_SWAP: SwapMotion = {
@@ -18,7 +16,7 @@ const AGENT_SWAP: SwapMotion = {
 };
 
 export function AgentSearchSelect(props: {
-  agents: readonly AgentSearchSelectAgent[];
+  agents: readonly AgentPickerAgent[];
   agentId: string;
   label: string;
   caption?: string | undefined;

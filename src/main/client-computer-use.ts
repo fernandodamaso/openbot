@@ -50,7 +50,6 @@ const REMOTE_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
 
 export interface RemoteComputerUseAgent {
   serverId: string;
-  serverName: string;
   agentId: string;
   agentName: string;
   agentColor: string | null;

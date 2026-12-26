@@ -40,6 +40,5 @@ export const messages = defineMessages("mobile.workspace", {
   "mobile.workspace.alert.serverOrderTitle": "Could not save server order",
   "mobile.workspace.alert.serverOrderBody": "Your previous order has been kept. Please try again.",
   "mobile.workspace.error.connectFailed": "The server connection failed.",
-  "mobile.workspace.error.disconnectFailed": "The server did not disconnect cleanly.",
   "mobile.workspace.error.queueEditRejected": "The host did not accept this edit.",
 });

@@ -176,6 +176,7 @@ export const messages = {
   "status.agent.browserActing": "Uso della pagina web…",
   "status.agent.browserPaying": "Invio del pagamento…",
   "status.agent.browserReviewing": "Analisi della pagina web…",
+  "status.agent.sharedComputerWaiting": "In attesa di {computer}. Se lo chiede, consenti l’azione lì.",
   "status.agent.memoriesSearching": "Ricerca nelle sue memorie…",
   "status.agent.chatsSearching": "Ricerca nelle sue chat precedenti…",
   "status.agent.memoriesSearched": {
@@ -229,6 +230,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} ha risposto a questa domanda.",
   "status.agent.uiBlockClosedByMessage": "Chiuso da un nuovo messaggio",
   "status.agent.emailClosedByMessage": "L'email non è stata inviata. Chiuso da un nuovo messaggio.",
+  "status.agent.vaultPasswordNotSaved": "Password non salvata nel Vault: {name}",
   "status.agent.apiKeyScope.label": "Salva per",
   "status.agent.apiKeyScope.vault": "Tutti gli agenti (Vault)",
   "status.agent.apiKeyScope.agent": "Solo questo agente",

@@ -65,7 +65,7 @@ export async function selectedImage(
   canvas: HTMLCanvasElement,
   rect: ScreenAskRect,
   view: { width: number; height: number },
-  marks: readonly ScreenMark[] = [],
+  marks: readonly ScreenMark[],
 ): Promise<{ blob: Blob; thumbnail: string }> {
   const crop = document.createElement("canvas");
   drawSelection(canvas, crop, selectionPixels(canvas, rect, view), marks);

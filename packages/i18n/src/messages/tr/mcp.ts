@@ -125,10 +125,6 @@ export const messages = {
     one: "Oturum açmayı tarayıcınızda tamamlayın. OpenBot {count} dakika sonra beklemeyi bırakır.",
     other: "Oturum açmayı tarayıcınızda tamamlayın. OpenBot {count} dakika sonra beklemeyi bırakır.",
   },
-  "mcp.panel.signInWaitingOn": {
-    one: "Oturum açma sayfası {host} üzerinde açılıyor. OpenBot {count} dakika sonra beklemeyi bırakır.",
-    other: "Oturum açma sayfası {host} üzerinde açılıyor. OpenBot {count} dakika sonra beklemeyi bırakır.",
-  },
   "mcp.panel.addSignInApp": "Oturum açma uygulaması ekle",
   "mcp.panel.appTitle": "Oturum açma uygulaması",
   "mcp.panel.appDescription":

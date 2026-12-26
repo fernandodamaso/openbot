@@ -303,9 +303,18 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "{day}. günü olmayan aylar atlanır.",
   "mobile.agent.record.cronHint":
     "Beş alan: dakika, saat, ayın günü, ay ve haftanın günü. Örneğin 0 9 * * 1-5 hafta içi 9:00'da çalışır.",
-  "mobile.agent.record.intervalMinutes": "{amount} dakikada bir",
-  "mobile.agent.record.intervalHours": "{amount} saatte bir",
-  "mobile.agent.record.intervalDays": "{amount} günde bir",
+  "mobile.agent.record.intervalMinutes": {
+    one: "Dakikada bir",
+    other: "{count} dakikada bir",
+  },
+  "mobile.agent.record.intervalHours": {
+    one: "Saat başı",
+    other: "{count} saatte bir",
+  },
+  "mobile.agent.record.intervalDays": {
+    one: "Günde bir",
+    other: "{count} günde bir",
+  },
   "mobile.agent.record.intervalFirstRun": "İlk çalıştırma: {start}",
   "mobile.agent.record.intervalStarted": "Başlangıç: {start}",
   "mobile.agent.record.problem.invalidDate": "Bu ayda bu gün yok.",
@@ -615,7 +624,9 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} adet token",
   "mobile.agent.usage.noDailyCost": "Bu aralıkta günlük maliyet tahmini yok.",
   "mobile.agent.usage.noDailyTokens": "Bu aralıkta günlük token kullanımı kaydedilmedi.",
-  "mobile.agent.usage.selectedDay": "{date} · {tokens} adet token · {cost} · {sessions} adet oturum",
+  "mobile.agent.usage.selectedDay": {
+    other: "{date} · {tokens} adet token · {cost} · {sessions} adet oturum",
+  },
   "mobile.agent.usage.selectDay": "Toplamları görmek için bir gün seçin.",
   "mobile.agent.usage.tryOtherRange": "Daha eski etkinliği görmek için farklı bir tarih aralığı deneyin.",
   "mobile.agent.usage.activity": "Hareketlilik",

@@ -140,6 +140,12 @@ const SENSITIVE_CONTROL_NAME = /one[\s-]?time|passcode|password|\botp\b|secret|t
 
 const NAMED_NODE = /^(\s*)- ([a-z]+) "((?:[^"\\]|\\.)*)"((?: \[[^\]]*\])*)(?::(.*))?$/u;
 
+const QUOTED_KEY = /^(\s*- )'((?:[^']|'')*)'/u;
+
+function withUnquotedKey(line: string): string {
+  return line.replace(QUOTED_KEY, (_quoted, lead: string, key: string) => `${lead}${key.replaceAll("''", "'")}`);
+}
+
 export function redactSensitiveSnapshotValues(yaml: string): string {
   const lines: string[] = [];
   const sensitiveIndents: number[] = [];
@@ -154,17 +160,18 @@ export function redactSensitiveSnapshotValues(yaml: string): string {
       sensitiveIndents.pop();
       replaced = false;
     }
-    const match = NAMED_NODE.exec(line);
+    const match = NAMED_NODE.exec(sensitiveIndents.length === 0 ? withUnquotedKey(line) : line);
     const name = match?.[3];
+    const value = match?.[5] ?? "";
+    const redactedLine = `${line.slice(0, line.length - value.length)} [redacted]`;
     if (match && name !== undefined && SENSITIVE_CONTROL_NAME.test(name)) {
-      const inline = match[5]?.trim() ?? "";
       sensitiveIndents.push(indent);
-      replaced = inline !== "";
-      lines.push(inline === "" ? line : `${match[1]}- ${match[2]} "${name}"${match[4]}: [redacted]`);
+      replaced = value.trim() !== "";
+      lines.push(replaced ? redactedLine : line);
       continue;
     }
-    if (match && sensitiveIndents.length > 0 && (match[5]?.trim() ?? "") !== "") {
-      lines.push(`${match[1]}- ${match[2]} "${name}"${match[4]}: [redacted]`);
+    if (match && sensitiveIndents.length > 0 && value.trim() !== "") {
+      lines.push(redactedLine);
       continue;
     }
     if (sensitiveIndents.length === 0 || match) {
@@ -268,9 +275,8 @@ export function reportableScreenshotPath(out: string, workspace: string): string
   return reportable;
 }
 
-export async function screenshotTo(page: Page, outPath: string, logger: Logger = dummyLogger): Promise<string> {
+export async function screenshotTo(page: Page, outPath: string, logger: Logger = dummyLogger): Promise<void> {
   await mkdir(dirname(outPath), { recursive: true });
   await page.screenshot({ path: outPath });
   logger.info("screenshot saved", outPath);
-  return outPath;
 }

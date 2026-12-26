@@ -1,26 +1,25 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import { ACCOUNT_BOOKMARK_HEADER, ACCOUNT_HOST_BOOKMARK_HEADER } from "@openbot/contracts/account-bookmark";
 import {
   accountBookmarkHeaders,
   adoptAccountBookmark,
   rememberAccountBookmark,
 } from "@openbot/team-client/account-bookmark";
-import { Effect, Exit } from "effect";
+import type { Effect } from "effect";
 import { withD1RequestSession } from "../src/server/d1-request-session";
-import { HOST_D1_TABLES } from "../src/server/host-d1-tables";
 import { copiedListResponse, HostListCopy, requestBookmarks } from "../src/server/host-list-copy";
 import { type HostListChangeSql, type HostListClientBookmarks, HostListReads } from "../src/server/host-list-reads";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import type { AuthUser } from "../src/server/types";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { copyHostRows, migrate } from "./migrated-databases";
+import { runOperation } from "./run-operation";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "host-list-replica-reads");
-const MAIN_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const HOST_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations-hosts");
 const NOW = 1_800_000_000_000;
 
 const OWNER: AuthUser = {
@@ -32,45 +31,8 @@ const OWNER: AuthUser = {
   chatColor: null,
 };
 
-const ticketKeys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-const TICKET_BINDINGS = {
-  REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({
-    ...(await crypto.subtle.exportKey("jwk", ticketKeys.privateKey)),
-    kid: "ticket-1",
-  }),
-  REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-    keys: [{ ...(await crypto.subtle.exportKey("jwk", ticketKeys.publicKey)), kid: "ticket-1" }],
-  }),
-  REMOTE_TICKET_KEY_ID: "ticket-1",
-};
-
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function migrate(database: DatabaseSync, directory: string) {
-  for (const name of readdirSync(directory).sort()) database.exec(readFileSync(join(directory, name), "utf8"));
-}
-
-async function run<A, E>(operation: Effect.Effect<A, E>): Promise<A> {
-  const exit = await Effect.runPromiseExit(operation);
-  if (Exit.isSuccess(exit)) return exit.value;
-  throw new Error(`Operation failed: ${JSON.stringify(exit.cause)}`);
-}
-
-function copyHostRows(from: DatabaseSync, to: DatabaseSync) {
-  to.exec("PRAGMA foreign_keys = OFF");
-  for (const { name } of HOST_D1_TABLES) {
-    for (const row of from.prepare(`SELECT * FROM ${name}`).all()) {
-      const columns = Object.keys(row);
-      to.prepare(
-        `INSERT OR REPLACE INTO ${name}(${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
-      ).run(...columns.map((column): SQLInputValue => row[column] ?? null));
-    }
-  }
-  to.exec("PRAGMA foreign_keys = ON");
-}
+const TICKET_BINDINGS = await ticketKeys();
+const { checks, check } = createChecks();
 
 function bookmarkAt(position: number): string {
   return `${position.toString(16).padStart(8, "0")}-00000000`;
@@ -144,14 +106,14 @@ interface World {
 async function world(): Promise<World> {
   const main = new DatabaseSync(":memory:");
   main.exec("PRAGMA foreign_keys = ON");
-  migrate(main, MAIN_MIGRATIONS);
+  migrate(main, "migrations");
   main
     .prepare("INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)")
     .run(OWNER.id, `email:${OWNER.email}`, OWNER.email, OWNER.name);
   const primary = new DatabaseSync(":memory:");
-  migrate(primary, HOST_MIGRATIONS);
+  migrate(primary, "migrations-hosts");
   const replica = new DatabaseSync(":memory:");
-  migrate(replica, HOST_MIGRATIONS);
+  migrate(replica, "migrations-hosts");
   const mainD1 = sqliteD1(main);
   const host = laggingHostD1(primary, replica);
   const bindings = {
@@ -173,7 +135,7 @@ async function world(): Promise<World> {
     host,
     plane,
     register: async (hostId, name) => {
-      await run(registrar.registerHost(OWNER, { hostId, name, ownerMembershipId: `membership-${hostId}` }));
+      await runOperation(registrar.registerHost(OWNER, { hostId, name, ownerMembershipId: `membership-${hostId}` }));
       copyHostRows(main, primary);
       host.state.primaryAt += 1;
     },
@@ -196,7 +158,7 @@ async function workerGet(target: World, headers: Record<string, string>): Promis
     new Request("https://account.test/v2/remote/hosts", { method: "GET", headers }),
     target.mainD1,
     async () => {
-      listed = await run(target.plane.listHostsWithTransfers(OWNER));
+      listed = await runOperation(target.plane.listHostsWithTransfers(OWNER));
       return new Response("{}");
     },
     target.host.binding,
@@ -302,7 +264,7 @@ function objectStorage(): HostListChangeSql & { readonly writes: string[] } {
 
 function objectList(target: World, reads: HostListReads, client: HostListClientBookmarks | null) {
   return reads.read(target.mainD1, client?.main ?? null, target.host.binding, client, () =>
-    run(target.plane.listHostsWithTransfers(OWNER)),
+    runOperation(target.plane.listHostsWithTransfers(OWNER)),
   );
 }
 
@@ -522,7 +484,7 @@ async function accountLiveReads() {
   await target.register("host-c", "Charlie");
   target.reset();
   await reads.read(target.mainD1, null, target.host.binding, null, async () => {
-    const listed = await run(target.plane.listHostsWithTransfers(OWNER));
+    const listed = await runOperation(target.plane.listHostsWithTransfers(OWNER));
     reads.changed();
     return listed;
   });
@@ -631,7 +593,6 @@ const scenarios: [string, () => Promise<void>][] = [
   ["client host bookmark", clientLearnsHostBookmark],
 ];
 
-await mkdir(OUT, { recursive: true });
 for (const [name, scenario] of scenarios) {
   try {
     await scenario();
@@ -640,10 +601,4 @@ for (const [name, scenario] of scenarios) {
   }
 }
 
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks }, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-const failures = checks.filter((entry) => !entry.passed);
-if (failures.length > 0) {
-  console.error(JSON.stringify(failures, null, 2));
-  process.exit(1);
-}
+if (!(await reportChecks(OUT, checks))) process.exit(1);

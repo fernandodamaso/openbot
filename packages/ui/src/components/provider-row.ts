@@ -180,7 +180,6 @@ export function createProviderRow(option: () => ProviderPickerOption, host: Prov
     runtimeReady,
     browserConnect,
     keyConnect,
-    dialogConnect,
     alternative,
     connectOptional,
     runtimeAction,

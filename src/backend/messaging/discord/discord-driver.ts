@@ -16,7 +16,6 @@ import {
   decodeDiscordPermissions,
   decodeDiscordRoles,
 } from "@openbot/contracts/signal-protocol/discord-api";
-import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Result } from "effect";
 import { causeHelpers } from "../../effect-boundary";
 import { chunkMarkdown } from "../messaging-chunks";
@@ -73,8 +72,6 @@ const REACTIONS: Record<StatusReaction, string> = {
   failed: "❌",
   stopped: "⏹️",
 };
-
-const BUTTON_STYLES = { primary: "primary", danger: "danger" } as const;
 
 class DiscordAdapter implements MessagingAdapter {
   readonly platform = "discord" as const;
@@ -571,16 +568,14 @@ class DiscordAdapter implements MessagingAdapter {
   }
 }
 
-export function discordDriver(options: { ingress?: MessagingIngress } = {}): MessagingDriver {
+export function discordDriver(options: { ingress: MessagingIngress }): MessagingDriver {
   return {
     platform: "discord",
     requiredCredential: "guildId",
     createAdapter(credentials, driverOptions) {
-      if (!options.ingress) throw new Error(sourceText("error.messaging.discordUnsupported"));
       return new DiscordAdapter(options.ingress, credentials, driverOptions);
     },
     createTransport(_credentials, identity) {
-      if (!options.ingress) throw new Error(sourceText("error.messaging.discordUnsupported"));
       return new DiscordTransport(options.ingress, identity.workspaceId);
     },
   };
@@ -608,7 +603,7 @@ function buttons(body: MessageBody): DiscordButton[] {
   return (body.buttons ?? []).map((button) => ({
     customId: discordCustomId(button.action, button.token),
     label: button.label,
-    style: button.style ? BUTTON_STYLES[button.style] : "secondary",
+    style: button.style ?? "secondary",
   }));
 }
 

@@ -706,7 +706,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
             onNavigate("/settings");
           }}
         >
-          <ProfileAvatar neutral name={displayName} imageUrl={avatarUrl} size={36} />
+          <ProfileAvatar name={displayName} imageUrl={avatarUrl} size={36} />
           <View className="min-w-0 flex-1">
             <Typography.Paragraph className="font-semibold" numberOfLines={1} style={typeScale.preview}>
               {displayName}

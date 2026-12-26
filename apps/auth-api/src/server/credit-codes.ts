@@ -54,7 +54,6 @@ export interface CreditCodeAttempt {
 }
 
 export interface CreditCodeRedemption {
-  codeId: string;
   credits: number;
   serverId: string | null;
   campaign: string;
@@ -251,11 +250,9 @@ export const redeemCreditCode = Effect.fn("CreditCodes.redeem")(function* (
     { concurrency: "unbounded" },
   );
   const redeemer = { known: account?.known ?? 0, member: member?.member ?? 0 };
-  if (serverId !== null) {
-    if (redeemer.member !== 1) {
-      report({ outcome: "not_member", serverId, ...codeFacts(row) });
-      return yield* new BillingError(403, "credits_server_member", sourceText("error.billing.creditCodeServerMember"));
-    }
+  if (redeemer.member !== 1) {
+    report({ outcome: "not_member", serverId, ...codeFacts(row) });
+    return yield* new BillingError(403, "credits_server_member", sourceText("error.billing.creditCodeServerMember"));
   }
   const networkCode = yield* Effect.promise(() => hexSha256(`credit-code:network-code:${network}:${row.code_id}`));
   const networkCodeCount = yield* billingCall(() => bump(networkCode).first<{ count: number }>());
@@ -278,7 +275,7 @@ export const redeemCreditCode = Effect.fn("CreditCodes.redeem")(function* (
   if (granted) {
     const credits = creditsFromTenths(granted.credits_tenths);
     report({ outcome: "redeemed", serverId, credits, ...codeFacts(row) });
-    return { codeId: row.code_id, credits, serverId, ...codeFacts(row) };
+    return { credits, serverId, ...codeFacts(row) };
   }
   const after = yield* lookup("code_id", row.code_id);
   const lost = refusal(after, now) ?? { outcome: "used_up", error: used() };

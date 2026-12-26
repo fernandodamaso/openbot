@@ -181,14 +181,13 @@ export function plushLoopEntry(end: FrameSource | undefined, to: PlushGeometry):
 }
 
 type Ready = (sequence: PlushSequence) => void;
-type Schedule = (callback: () => void) => () => void;
 
 function scheduleIdle(callback: () => void) {
   const id = requestIdleCallback(callback);
   return () => cancelIdleCallback(id);
 }
 
-function prepareFrames(source: Generator<[PlushFrame, FrameSource]>, onReady: Ready, schedule: Schedule) {
+function prepareFrames(source: Generator<[PlushFrame, FrameSource]>, onReady: Ready) {
   const sequence: PlushSequence = { frames: [], sources: [] };
   let cancel = () => {};
   function batch() {
@@ -201,9 +200,9 @@ function prepareFrames(source: Generator<[PlushFrame, FrameSource]>, onReady: Re
       sequence.frames.push(next.value[0]);
       sequence.sources.push(next.value[1]);
     }
-    cancel = schedule(batch);
+    cancel = scheduleIdle(batch);
   }
-  cancel = schedule(batch);
+  cancel = scheduleIdle(batch);
   return () => cancel();
 }
 
@@ -211,7 +210,7 @@ const MAX_CACHED_LOOPS = 32;
 const loops = new Map<string, PlushSequence>();
 const pending = new Map<string, { listeners: Set<Ready>; cancel: () => void }>();
 
-export function preparePlushLoop(geometry: PlushGeometry, onReady: Ready, schedule: Schedule = scheduleIdle) {
+export function preparePlushLoop(geometry: PlushGeometry, onReady: Ready) {
   const key = geometry.key;
   const cached = loops.get(key);
   if (cached) {
@@ -224,17 +223,13 @@ export function preparePlushLoop(geometry: PlushGeometry, onReady: Ready, schedu
   current.listeners.add(onReady);
   if (!pending.has(key)) {
     pending.set(key, current);
-    current.cancel = prepareFrames(
-      loopFrames(geometry),
-      (sequence) => {
-        const oldest = loops.keys().next().value;
-        if (loops.size >= MAX_CACHED_LOOPS && oldest !== undefined) loops.delete(oldest);
-        loops.set(key, sequence);
-        pending.delete(key);
-        for (const listener of current.listeners) listener(sequence);
-      },
-      schedule,
-    );
+    current.cancel = prepareFrames(loopFrames(geometry), (sequence) => {
+      const oldest = loops.keys().next().value;
+      if (loops.size >= MAX_CACHED_LOOPS && oldest !== undefined) loops.delete(oldest);
+      loops.set(key, sequence);
+      pending.delete(key);
+      for (const listener of current.listeners) listener(sequence);
+    });
   }
   return () => {
     current.listeners.delete(onReady);
@@ -254,27 +249,22 @@ export function preparePlushTransition(
   shown: PlushSequence,
   index: number,
   onReady: Ready,
-  schedule: Schedule = scheduleIdle,
 ) {
   const resting = rest(from).source;
   const source = shown.sources[index] ?? resting;
-  if (source !== resting) return prepareFrames(transitionFrames(from, to, source), onReady, schedule);
+  if (source !== resting) return prepareFrames(transitionFrames(from, to, source), onReady);
   const key = `${from.key}>${to.key}`;
   const cached = restTransitions.get(key);
   if (cached) {
     onReady(cached);
     return () => {};
   }
-  return prepareFrames(
-    transitionFrames(from, to, source),
-    (sequence) => {
-      const oldest = restTransitions.keys().next().value;
-      if (restTransitions.size >= MAX_CACHED_REST_TRANSITIONS && oldest !== undefined) restTransitions.delete(oldest);
-      restTransitions.set(key, sequence);
-      onReady(sequence);
-    },
-    schedule,
-  );
+  return prepareFrames(transitionFrames(from, to, source), (sequence) => {
+    const oldest = restTransitions.keys().next().value;
+    if (restTransitions.size >= MAX_CACHED_REST_TRANSITIONS && oldest !== undefined) restTransitions.delete(oldest);
+    restTransitions.set(key, sequence);
+    onReady(sequence);
+  });
 }
 
 export function plushStillSequence(geometry: PlushGeometry): PlushSequence {

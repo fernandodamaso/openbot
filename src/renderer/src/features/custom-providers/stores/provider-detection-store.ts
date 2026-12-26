@@ -52,7 +52,7 @@ export interface ProviderDetectionCalls {
 type AgentsStore = ReturnType<typeof createCustomAgentsStore>;
 
 interface ProviderDetectionStoreOptions {
-  api: () => ProviderDetectionCalls | undefined;
+  api: () => ProviderDetectionCalls;
   endpoints: Pick<
     ReturnType<typeof createCustomProvidersStore>,
     "customProviders" | "saveCustomProvider" | "updateCustomProvider"
@@ -143,7 +143,6 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
   function loadSettings(): Promise<ProviderDetectionSettings | null> {
     settingsLoad ??= (async () => {
       const group = options.api();
-      if (!group) return null;
       try {
         const value = await group.getSettings();
         lastSaved = value;
@@ -161,7 +160,6 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
 
   async function scan(): Promise<void> {
     const group = options.api();
-    if (!group) return;
     generation += 1;
     const current = generation;
     await loadSettings();
@@ -210,7 +208,6 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
 
   function writeSettings(payload: () => ProviderDetectionSettings, listsChanged: boolean, rescan: boolean): void {
     const group = options.api();
-    if (!group) return;
     setState((draft) => {
       draft.settingsError = null;
     });
@@ -313,7 +310,6 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
     showHidden: () => setHidden([], true),
     discoverModels: async (endpoint) => {
       const group = options.api();
-      if (!group) throw new Error(currentText().t("customProvider.discovery.empty"));
       return await group.discoverModels({
         baseUrl: endpoint.baseUrl,
         apiKey: endpoint.apiKey?.trim() ? endpoint.apiKey : null,
@@ -332,7 +328,6 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
     firstRunApi,
     scan,
     scanOnce,
-    loadSettings,
     settingsValue: (): ProviderDetectionSettingsValue | null => state.settings,
     settingsError: () => state.settingsError,
     setSettings,

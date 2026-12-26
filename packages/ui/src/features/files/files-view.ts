@@ -6,9 +6,6 @@ export type {
   AgentStorageRow,
   ConversationStorageRow,
   StorageBreakdown,
-  StorageCategory,
-  StorageUsage,
-  StoredFileConversation,
   StoredFileRow,
   StoredFileSource,
   StoredFileStatus,
@@ -96,7 +93,6 @@ export function sharePercent(bytes: number, total: number): number {
 export {
   type FileQuery,
   type FileSort,
-  type FileType,
   type FileTypeFilter,
   fileTypeCounts,
   fileTypeOf,
@@ -155,14 +151,6 @@ export function groupFilesByDay(
     else groups.push({ key: `${label}-${groups.length}`, label, files: [file] });
   }
   return groups;
-}
-
-export function fileCountLabel(count: number, t: AppTranslate): string {
-  return t("files.count", { count });
-}
-
-export function chatCountLabel(count: number, t: AppTranslate): string {
-  return t("files.chatCount", { count });
 }
 
 export function sharePercentLabel(percent: number, format: AppFormat): string {

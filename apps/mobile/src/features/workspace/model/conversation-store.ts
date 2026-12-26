@@ -375,17 +375,10 @@ export class MobileConversationStore {
       if (cursor) return old;
       return replaceEqualDeep(old, message);
     });
-    const fetchedById = new Map(fetched.map((message) => [message.id, message]));
-    const fetchedIds = new Set(fetchedById.keys());
+    const fetchedIds = new Set(page.messages.map((message) => message.id));
     const first = retain && overlap ? (indices?.get(overlap.id) ?? 0) : 0;
     let messages: ConversationMessage[];
-    if (cursor)
-      messages = [
-        ...fetched.filter((message) => !oldById.has(message.id)),
-        ...oldMessages.map((message) =>
-          fetchedIds.has(message.id) ? (fetchedById.get(message.id) ?? message) : message,
-        ),
-      ];
+    if (cursor) messages = [...fetched.filter((message) => !oldById.has(message.id)), ...oldMessages];
     else {
       messages = [...oldMessages.slice(0, first).filter((message) => !fetchedIds.has(message.id)), ...fetched];
     }

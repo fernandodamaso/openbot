@@ -63,8 +63,6 @@ export interface QuestionPromptBubbleProps {
   optionIcon?: (label: string) => JSX.Element;
   optionHint?: (label: string) => string | undefined;
   customIcon?: () => JSX.Element;
-  pending?: boolean;
-  readOnly?: boolean;
   resolution?: AgentPromptResolution | null;
   elementRef?: (element: HTMLDivElement | undefined) => void;
   sendShortcut?: SendShortcut | undefined;
@@ -182,9 +180,9 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   const resolution = () => props.resolution ?? state.sent;
   const resolved = () => resolution() !== null;
   const index = () => Math.min(state.step, Math.max(0, total() - 1));
-  const busy = () => Boolean(props.readOnly || props.pending || state.submitting || resolved());
-  const sending = () => Boolean(props.pending || (state.submitting && !props.quietSubmit));
-  const locked = () => Boolean(props.readOnly || sending() || resolved());
+  const busy = () => state.submitting || resolved();
+  const sending = () => state.submitting && !props.quietSubmit;
+  const locked = () => sending() || resolved();
   const position = (page: number): PagePosition => {
     const step = resolved() ? total() : state.step;
     return page < step ? "prev" : page === step ? "current" : "next";

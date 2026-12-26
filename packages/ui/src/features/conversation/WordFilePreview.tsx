@@ -246,7 +246,6 @@ function WordTable(props: {
 }
 
 interface ListTreeGroup {
-  level: number;
   ordered: boolean;
   marker: WordListMarker;
   nodes: ListTreeNode[];
@@ -269,7 +268,6 @@ function buildListGroups(
     if (!current || current.level < minLevel) break;
     const groupLevel = current.level;
     const group: ListTreeGroup = {
-      level: groupLevel,
       ordered: current.ordered,
       marker: current.marker,
       nodes: [],
@@ -278,13 +276,8 @@ function buildListGroups(
       const item = items[index];
       if (!item || item.level < groupLevel) break;
       if (item.level > groupLevel) {
-        const parent = group.nodes.at(-1);
         const [nested, nextIndex] = buildListGroups(items, index, item.level);
-        if (parent) {
-          parent.children.push(...nested);
-        } else {
-          groups.push(...nested);
-        }
+        group.nodes.at(-1)?.children.push(...nested);
         index = nextIndex;
         continue;
       }
@@ -292,7 +285,7 @@ function buildListGroups(
       group.nodes.push({ item, children: [] });
       index += 1;
     }
-    if (group.nodes.length > 0) groups.push(group);
+    groups.push(group);
   }
   return [groups, index];
 }

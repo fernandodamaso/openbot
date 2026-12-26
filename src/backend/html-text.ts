@@ -35,18 +35,49 @@ export function replaceTags(html: string, tag: RegExp, replacement: string): str
   return html.slice(0, end).replace(tag, replacement) + html.slice(end);
 }
 
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  ndash: "–",
+  mdash: "—",
+  hellip: "…",
+  rsquo: "’",
+  lsquo: "‘",
+  rdquo: "”",
+  ldquo: "“",
+  copy: "©",
+  reg: "®",
+  trade: "™",
+  euro: "€",
+  bull: "•",
+  middot: "·",
+  zwnj: "",
+  zwj: "",
+  shy: "",
+};
+
+function codePointText(value: number): string {
+  return Number.isInteger(value) && value > 0 && value <= 0x10ffff ? String.fromCodePoint(value) : "";
+}
+
+export function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/giu, (entity, body: string) => {
+    if (body.startsWith("#x") || body.startsWith("#X")) return codePointText(Number.parseInt(body.slice(2), 16));
+    if (body.startsWith("#")) return codePointText(Number.parseInt(body.slice(1), 10));
+    return NAMED_ENTITIES[body.toLowerCase()] ?? entity;
+  });
+}
+
 export function htmlToText(html: string): string {
   const visible = withoutElements(html, /<(style|script)/giu, (name) => `[^>]*>[\\s\\S]*?</${name}>`).replace(
     /<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/giu,
     "\n",
   );
-  return replaceTags(visible, /<[^>]+>/gu, "")
-    .replace(/&nbsp;/gu, " ")
-    .replace(/&lt;/gu, "<")
-    .replace(/&gt;/gu, ">")
-    .replace(/&quot;/gu, '"')
-    .replace(/&#39;/gu, "'")
-    .replace(/&amp;/gu, "&")
+  return decodeEntities(replaceTags(visible, /<[^>]+>/gu, ""))
     .replace(/\n{3,}/gu, "\n\n")
     .trim();
 }

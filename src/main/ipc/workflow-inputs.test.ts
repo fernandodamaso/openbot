@@ -1,5 +1,3 @@
-// @vitest-environment node
-
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { describe, expect, it } from "vitest";
 import {

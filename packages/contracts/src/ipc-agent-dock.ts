@@ -190,6 +190,7 @@ export interface AgentDockChat {
   takeover: AgentDockTakeover | null;
   usageLimit: AgentDockUsageLimit | null;
   files?: boolean;
+  loadFailed?: boolean;
 }
 
 export interface AgentDockResult {
@@ -631,7 +632,8 @@ function isChat(value: unknown): value is AgentDockChat {
     (value.prompt === null || isPrompt(value.prompt)) &&
     (value.takeover === null || isTakeover(value.takeover)) &&
     (value.usageLimit === null || isUsageLimit(value.usageLimit)) &&
-    (value.files === undefined || isBoolean(value.files))
+    (value.files === undefined || isBoolean(value.files)) &&
+    (value.loadFailed === undefined || isBoolean(value.loadFailed))
   );
 }
 

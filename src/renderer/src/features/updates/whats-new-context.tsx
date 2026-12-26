@@ -1,5 +1,5 @@
 import type { TranslatedLocale } from "@openbot/i18n";
-import { summarizeWhatsNew, type WhatsNewNotes, type WhatsNewRelease } from "@openbot/ui/features/updates/whats-new";
+import { summarizeWhatsNew, type WhatsNewNotes } from "@openbot/ui/features/updates/whats-new";
 import { createEffect, createStore, onSettled } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { usePlatform } from "../../platform";
@@ -15,9 +15,7 @@ import { loadWhatsNewReleases } from "./whats-new-releases";
 
 const WhatsNew = createSimpleContext({
   name: "WhatsNew",
-  init: (props: {
-    loadReleases?: (signal: AbortSignal, locale: TranslatedLocale) => Promise<readonly WhatsNewRelease[]>;
-  }) => {
+  init: () => {
     const platform = usePlatform();
     const i18n = useI18n();
     const storage = {
@@ -55,7 +53,7 @@ const WhatsNew = createSimpleContext({
       });
       let notes: WhatsNewNotes;
       try {
-        const whatsNewReleases = await (props.loadReleases ?? loadWhatsNewReleases)(
+        const whatsNewReleases = await loadWhatsNewReleases(
           AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
           locale,
         );

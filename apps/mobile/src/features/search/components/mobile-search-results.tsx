@@ -10,7 +10,6 @@ import { useChannels } from "@/features/channels/components/use-channels";
 import { lowPowerSupported } from "@/features/low-power/model/power-source";
 import { MobileSearchResultRow } from "@/features/search/components/search-result-row";
 import {
-  MOBILE_SEARCH_FILTERS,
   type MobileSearchFilter,
   type MobileSearchSetting,
   mobileSearchSources,
@@ -64,12 +63,11 @@ function useSearchSettings(channelsSupported: boolean): MobileSearchSetting[] {
       { id: "language", title: t("mobile.settings.language.title"), detail: app },
       { id: "haptics", title: t("mobile.settings.feedback.haptics"), detail: app },
     ];
-    if (isIOS)
-      pages.push(
-        { id: "notifications", title: t("mobile.settings.notifications.title"), detail: app },
-        { id: "liveActivities", title: t("mobile.settings.liveActivities.title"), detail: app },
-      );
     pages.push(
+      { id: "notifications", title: t("mobile.settings.notifications.title"), detail: app },
+      ...(isIOS
+        ? [{ id: "liveActivities" as const, title: t("mobile.settings.liveActivities.title"), detail: app }]
+        : []),
       { id: "privacy", title: t("mobile.settings.privacy.title"), detail: app },
       { id: "conversations", title: t("mobile.settings.conversations.title"), detail: app },
       { id: "hiddenChats", title: t("mobile.settings.conversations.hiddenChats"), detail: app },
@@ -115,9 +113,6 @@ export function MobileSearchResults({
   const motion = useTransitionMode("searchTransitions");
   const filesSupported = canSearchFiles(serverId);
   const channelState = useChannels(serverId);
-  const filters = MOBILE_SEARCH_FILTERS.filter(
-    (candidate) => (candidate !== "channels" || channelState.supported) && (candidate !== "files" || filesSupported),
-  );
   const channels = useMemo(
     () =>
       channelState.supported
@@ -265,7 +260,7 @@ export function MobileSearchResults({
   };
   const loadMore = () => void (filter === "files" ? fetchMoreFiles() : fetchMoreMessages());
   const selectFilter = (next: MobileSearchFilter) => {
-    if (next === filter || !filters.includes(next)) return;
+    if (next === filter) return;
     void haptics.selection();
     setFilter(next);
   };

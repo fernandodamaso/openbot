@@ -1,7 +1,6 @@
-// @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
+import { CRM_TABLES_AFTER_MIGRATION } from "./crm-migration-tables";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
@@ -70,6 +69,7 @@ function withBranchLink(
     proactive_assistance: [],
     agent_routine_models: [],
     agent_thread_models: [],
+    thread_context_usage: [],
     proactive_assistance_accounts: [],
     projection_pinned_thread_messages: [],
     sync_message_changes: [],

@@ -615,8 +615,6 @@ export function createTurnSteps(deps: {
       }
       return spans;
     },
-    stepsOfTurn(turnId: string | undefined): AgentStep[] {
-      return listedSteps(turnId);
-    },
+    stepsOfTurn: listedSteps,
   };
 }

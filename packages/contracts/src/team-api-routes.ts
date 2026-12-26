@@ -17,7 +17,6 @@ export const TEAM_API_ROUTES = {
   attachmentPreview: (attachmentId: string) => `/v1/attachments/${segment(attachmentId)}/preview`,
   sharedFiles: "/v1/shared-files",
   workspaceFiles: "/v1/workspace-files",
-  remoteDesktopUpgrade: "/v1/remote-desktop",
   join: {
     server: "/v1/join",
     account: "/v1/join/account",

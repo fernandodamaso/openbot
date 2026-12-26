@@ -10,7 +10,3 @@ export function decodePasswordManagerResponses(value: unknown): PasswordManagerS
   if (!Array.isArray(value)) throw new Error("Invalid password manager list response.");
   return value.map(decodePasswordManagerResponse);
 }
-
-export function decodePasswordManagerChange(value: unknown): PasswordManagerStatus | null {
-  return decodePasswordManagerStatus(value);
-}

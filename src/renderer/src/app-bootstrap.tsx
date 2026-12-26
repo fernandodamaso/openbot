@@ -28,39 +28,29 @@ export function AppBootstrap() {
         if (setupState()?.completed === true && centralAuth().status === "signed_in") setJoinServerOpen(true);
       });
     };
-    const unsubscribeInvite = appPort().servers.onInvite((inviteUrl) => {
-      receiveInvite(inviteUrl);
-    });
+    const unsubscribeInvite = appPort().servers.onInvite(receiveInvite);
     const receivePluginSlug = (slug: string) => {
       flush(() => {
         setPendingPluginSlug(slug);
         setSkillsMarketplaceOpen(true);
       });
     };
-    const unsubscribePlugin = appPort().plugins.onOpenListing((slug) => {
-      receivePluginSlug(slug);
-    });
+    const unsubscribePlugin = appPort().plugins.onOpenListing(receivePluginSlug);
     const receiveMarketplaceListing = (link: MarketplaceListingLink) => {
       flush(() => {
         setPendingMarketplaceListing(link);
         setSkillsMarketplaceOpen(true);
       });
     };
-    const unsubscribeMarketplace = appPort().marketplace.onOpenListing((link) => {
-      receiveMarketplaceListing(link);
-    });
+    const unsubscribeMarketplace = appPort().marketplace.onOpenListing(receiveMarketplaceListing);
     const receiveMcpInstall = (request: McpInstallRequest) => {
       flush(() => setPendingMcpInstallRequest(request));
     };
-    const unsubscribeMcpInstall = appPort().marketplace.onOpenMcpInstall((request) => {
-      receiveMcpInstall(request);
-    });
+    const unsubscribeMcpInstall = appPort().marketplace.onOpenMcpInstall(receiveMcpInstall);
     const receiveAgentTemplate = (id: string) => {
       flush(() => setPendingAgentTemplateId(id));
     };
-    const unsubscribeAgentTemplate = appPort().agentTemplates.onOpenLink((id) => {
-      receiveAgentTemplate(id);
-    });
+    const unsubscribeAgentTemplate = appPort().agentTemplates.onOpenLink(receiveAgentTemplate);
     void appPort()
       .servers.takePendingInvite()
       .then((inviteUrl) => inviteUrl && receiveInvite(inviteUrl))

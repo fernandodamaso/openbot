@@ -22,6 +22,7 @@ export interface ServerPersonalityOptions {
 export function ServerPersonalitySetting(
   props: ServerPersonalityOptions & {
     serverId: string;
+    online: boolean;
     disabled: boolean;
     menuMount: HTMLElement | undefined;
     run: (key: string, action: () => Promise<void>) => Promise<boolean>;
@@ -38,22 +39,29 @@ export function ServerPersonalitySetting(
     rememberServerPersonality(serverId, next);
   }
 
+  function load(serverId: string): void {
+    const current = ++generation;
+    setLoadError(null);
+    untrack(calls)
+      .getPersonality(serverId)
+      .then(
+        (next) => {
+          if (current === generation) keep(serverId, next);
+        },
+        (error: unknown) => {
+          if (current === generation && settings() === null)
+            setLoadError(errorMessage(error, t("server.settings.personalityLoadFailed")));
+        },
+      );
+  }
+
   createEffect(
-    () => props.serverId,
-    (serverId) => {
-      const current = ++generation;
-      setSettings(null);
-      setLoadError(null);
-      untrack(calls)
-        .getPersonality(serverId)
-        .then(
-          (next) => {
-            if (current === generation) keep(serverId, next);
-          },
-          (error: unknown) => {
-            if (current === generation) setLoadError(errorMessage(error, t("server.settings.personalityLoadFailed")));
-          },
-        );
+    () => ({ serverId: props.serverId, online: props.online }),
+    ({ serverId, online }, previous) => {
+      if (serverId !== previous?.serverId) {
+        setSettings(null);
+        load(serverId);
+      } else if (online && !previous.online) load(serverId);
     },
   );
 

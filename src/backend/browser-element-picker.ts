@@ -21,8 +21,8 @@ export const PICKER_STOP_SCRIPT = `globalThis.${PICKER_GLOBAL}?.stop()`;
 export const PICKER_CONCEAL_SCRIPT = `globalThis.${PICKER_GLOBAL}?.conceal(true)`;
 export const PICKER_REVEAL_SCRIPT = `globalThis.${PICKER_GLOBAL}?.conceal(false)`;
 
-export function pickerPinsScript(pins: readonly BrowserElementPin[]): string {
-  return `globalThis.${PICKER_GLOBAL}?.setPins(${JSON.stringify(pins)})`;
+export function pickerPinsScript(pins: readonly BrowserElementPin[], full: boolean): string {
+  return `globalThis.${PICKER_GLOBAL}?.setPins(${JSON.stringify(pins)}, ${full})`;
 }
 
 export function pickerOpenScript(id: string): string {
@@ -67,6 +67,7 @@ export function pickerScript(
   labels: BrowserElementPickerLabels,
   pins: readonly BrowserElementPin[],
   startPicking: boolean,
+  full: boolean,
 ): string {
   return `(() => {
   const labels = ${JSON.stringify(labels)};
@@ -81,9 +82,9 @@ export function pickerScript(
   })};
   const existing = globalThis.${PICKER_GLOBAL};
   if (existing) {
-    existing.setPins(initialPins);
+    existing.setPins(initialPins, ${full});
     ${startPicking ? "existing.resume();" : "existing.pause();"}
-    return true;
+    return;
   }
   const CARD_WIDTH = 360;
   const CARD_HEIGHT = 96;
@@ -128,6 +129,7 @@ export function pickerScript(
   let selected = null;
   let editingId = null;
   let pins = initialPins;
+  let full = ${full};
   const pinned = new Map();
   const controls = new WeakMap();
   let pressedControl = null;
@@ -199,7 +201,6 @@ export function pickerScript(
     return clip(end === -1 ? html : html.slice(0, end + 1), limits.html);
   };
   const selectorOf = (element) => {
-    const escape = (value) => CSS.escape(value);
     const unique = (selector) => {
       try {
         return document.querySelectorAll(selector).length === 1;
@@ -207,16 +208,16 @@ export function pickerScript(
         return false;
       }
     };
-    if (element.id && unique("#" + escape(element.id))) return "#" + escape(element.id);
+    if (element.id && unique("#" + CSS.escape(element.id))) return "#" + CSS.escape(element.id);
     const parts = [];
     for (let node = element; node && node.nodeType === 1 && parts.length < 10; node = node.parentElement) {
-      if (node.id && node !== element && unique("#" + escape(node.id))) {
-        parts.unshift("#" + escape(node.id));
+      if (node.id && node !== element && unique("#" + CSS.escape(node.id))) {
+        parts.unshift("#" + CSS.escape(node.id));
         break;
       }
       let part = node.tagName.toLowerCase();
       const className = [...node.classList].find((entry) => /^[A-Za-z_-][\\w-]*$/.test(entry));
-      if (className) part += "." + escape(className);
+      if (className) part += "." + CSS.escape(className);
       const parent = node.parentElement;
       if (parent) {
         const same = [...parent.children].filter((child) => child.tagName === node.tagName);
@@ -240,7 +241,6 @@ export function pickerScript(
     return value && value.length <= 32 ? "“" + value + "”" : elementLabel(element);
   };
 
-  const view = () => ({ width: innerWidth, height: innerHeight });
   const box = (element) => {
     if (!element || !element.isConnected) return null;
     const rect = element.getBoundingClientRect();
@@ -322,18 +322,16 @@ export function pickerScript(
   };
 
   const placeCard = (rect) => {
-    const area = view();
-    const dockSpace = DOCK_SPACE;
-    const left = Math.max(CARD_INSET, Math.min(rect.left, area.width - CARD_WIDTH - CARD_INSET));
+    const left = Math.max(CARD_INSET, Math.min(rect.left, innerWidth - CARD_WIDTH - CARD_INSET));
     const below = rect.bottom + CARD_GAP;
     const above = rect.top - CARD_GAP;
     let top;
     let side = "below";
-    if (below + CARD_HEIGHT <= area.height - dockSpace) top = below;
+    if (below + CARD_HEIGHT <= innerHeight - DOCK_SPACE) top = below;
     else if (above - CARD_HEIGHT >= CARD_INSET) {
       top = above;
       side = "above";
-    } else top = Math.max(CARD_INSET, Math.min(below, area.height - dockSpace - CARD_HEIGHT));
+    } else top = Math.max(CARD_INSET, Math.min(below, innerHeight - DOCK_SPACE - CARD_HEIGHT));
     card.dataset.side = side;
     card.style.setProperty("left", left + "px");
     card.style.setProperty("top", top + "px");
@@ -410,7 +408,7 @@ export function pickerScript(
     previewParent = null;
     targetName.textContent = elementLabel(element);
     target.title = shortSubject(element);
-    parentButton.hidden = !element.parentElement || element.parentElement === document.documentElement;
+    parentButton.hidden = full || !element.parentElement || element.parentElement === document.documentElement;
     field.value = note ? note.text : "";
     setSubmitLabel();
     render();
@@ -420,10 +418,9 @@ export function pickerScript(
   const open = (id) => {
     const pin = pins.find((entry) => entry.id === id);
     const element = pin ? resolvePin(pin) : null;
-    if (!pin || !element) return false;
+    if (!pin || !element) return;
     element.scrollIntoView({ block: "center", inline: "nearest" });
     select(element, pin);
-    return true;
   };
   const newId = () => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
   const save = () => {
@@ -537,7 +534,7 @@ export function pickerScript(
     if (!element || element === document.documentElement || element === document.body) return;
     const pin = pins.find((entry) => pinned.get(entry.id) === element);
     if (pin) select(element, pin);
-    else select(element, null);
+    else if (!full) select(element, null);
   };
   const onKey = (event) => {
     if (!picking || event.key !== "Escape" || isOurs(event)) return;
@@ -573,7 +570,6 @@ export function pickerScript(
   ];
   for (const [type, listener] of listeners) addEventListener(type, listener, true);
   document.addEventListener("pointerleave", onLeave, true);
-  if (picking) document.documentElement.classList.add("openbot-picking");
 
   globalThis.${PICKER_GLOBAL} = {
     next: () => {
@@ -583,8 +579,9 @@ export function pickerScript(
         waiter = { resolve, timer: setTimeout(() => release([]), ${PICKER_WAIT_MS}) };
       });
     },
-    setPins: (next) => {
+    setPins: (next, nextFull) => {
       pins = Array.isArray(next) ? next : [];
+      full = nextFull;
       if (editingId && !pins.some((pin) => pin.id === editingId)) closeCard();
       for (const id of [...pinned.keys()]) if (!pins.some((pin) => pin.id === id)) pinned.delete(id);
       schedule();
@@ -592,7 +589,6 @@ export function pickerScript(
     open: (id) => open(id),
     resume: () => {
       picking = true;
-      document.documentElement.classList.add("openbot-picking");
       mount();
       schedule();
     },
@@ -600,7 +596,6 @@ export function pickerScript(
       picking = false;
       hovered = null;
       pressedControl = null;
-      document.documentElement.classList.remove("openbot-picking");
       release([]);
       mount();
       closeCard();
@@ -608,18 +603,16 @@ export function pickerScript(
     conceal: (on) => {
       concealed = on === true;
       layer.hidden = concealed;
-      if (!concealed) return true;
+      if (!concealed) return;
       return new Promise((resolve) => {
-        const done = () => resolve(true);
-        setTimeout(done, 100);
-        requestAnimationFrame(() => requestAnimationFrame(done));
+        setTimeout(resolve, 100);
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       });
     },
     stop: () => {
       picking = false;
       for (const [type, listener] of listeners) removeEventListener(type, listener, true);
       document.removeEventListener("pointerleave", onLeave, true);
-      document.documentElement.classList.remove("openbot-picking");
       if (frame) cancelAnimationFrame(frame);
       host.remove();
       release([]);
@@ -627,7 +620,6 @@ export function pickerScript(
     },
   };
   schedule();
-  return true;
 })()`;
 }
 

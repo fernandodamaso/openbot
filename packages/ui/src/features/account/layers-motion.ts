@@ -52,7 +52,6 @@ const PLANS: Record<LayersLook, LookPlan> = {
   contour: CONTOUR,
 };
 
-export { RISE_MS };
 export const LAND_MS = GONE_DELAY_MS + GONE_MS;
 
 export interface LayersStage {

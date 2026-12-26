@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { join } from "node:path";
 import { TLSSocket } from "node:tls";
-import { promisify } from "node:util";
 import { redactText } from "@openbot/logging";
 import { app, BrowserWindow, type DownloadItem, type Session, type WebContents, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
@@ -22,8 +20,10 @@ import {
   hiddenFixtureWindow,
   launchFixture,
   listenOnLoopback,
+  nextWindow,
   writeFixtureReport,
 } from "./browser-electron-fixture";
+import { selfSignedCertificate } from "./self-signed-certificate";
 
 const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
@@ -118,7 +118,7 @@ void launchFixture(fixtureRoot, main);
 
 async function main(): Promise<void> {
   phase("entry-start");
-  const secureServer = createHttpsServer(await certificate(), site);
+  const secureServer = createHttpsServer(selfSignedCertificate(fixtureRoot, SITE), site);
   try {
     const port = await listenOnLoopback(server);
     const securePort = await listenOnLoopback(secureServer);
@@ -137,12 +137,9 @@ async function main(): Promise<void> {
 
     phase("private-tab");
     await usesOneCleanSession("private tab", async (visit) => {
-      const before = new Set(webContents.getAllWebContents());
-      const tab = await runCauseEffect(host.openPrivate(`${origin}/`));
-      const contents = webContents.getAllWebContents().find((item) => !before.has(item));
-      assert(contents);
+      const { id, contents } = await privatePage(host, `${origin}/`);
       await visit(contents);
-      await runCauseEffect(host.close(tab.id));
+      await runCauseEffect(host.close(id));
     });
     recordCases("private-tab-reuses-clean-session");
 
@@ -367,31 +364,6 @@ async function visitPage(used: Session, url: string, signIn = false): Promise<Br
   return visited;
 }
 
-function nextWindow(): Promise<BrowserWindow> {
-  return new Promise((resolve) => app.once("browser-window-created", (_event, created) => resolve(created)));
-}
-
 async function loaded(contents: WebContents): Promise<void> {
   if (contents.isLoading() || !contents.getURL()) await once(contents, "did-stop-loading");
-}
-
-async function certificate() {
-  const key = join(fixtureRoot, "key.pem");
-  const cert = join(fixtureRoot, "certificate.pem");
-  await promisify(execFile)("openssl", [
-    "req",
-    "-x509",
-    "-newkey",
-    "rsa:2048",
-    "-nodes",
-    "-days",
-    "1",
-    "-subj",
-    `/CN=${SITE}`,
-    "-keyout",
-    key,
-    "-out",
-    cert,
-  ]);
-  return { key: await readFile(key), cert: await readFile(cert) };
 }

@@ -4,18 +4,16 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentEvent, ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
-import { Effect, Exit, Scope } from "effect";
 import {
   CONVERSATION_CACHE_BYTES_LIMIT,
   CONVERSATION_CACHE_TOTAL_BYTES_LIMIT,
   ConversationRuntime,
 } from "../src/backend/agent/conversation-runtime";
-import { MailboxSync } from "../src/backend/agent/mailbox-sync";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MAILBOX_CONVERSATION_MESSAGE_LIMIT, MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { startTestScheduler } from "./routine-scheduler-fixture";
+import { startTestMailboxSync } from "./routine-scheduler-fixture";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/conversation-mailbox-rewrite-e2e");
 const SEEDED_TURNS = 120;
@@ -92,22 +90,7 @@ async function startRuntime() {
     (event) => events.push(event),
     () => store.list(),
   );
-  const { timer, scheduler: routines } = startTestScheduler({ store, mailbox, conversation });
-  const scope = Scope.makeUnsafe();
-  const sync = new MailboxSync({
-    database,
-    mailbox,
-    conversation,
-    routines,
-    scope: () => scope,
-    hooks: {
-      emit: () => {},
-      emitError: () => {},
-      queueHold: () => null,
-      channelRequests: () => [],
-      threadRequestsChanged: () => {},
-    },
-  });
+  const { sync, stop } = startTestMailboxSync({ store, mailbox, conversation });
 
   const writes: string[][] = [];
   const persistConversationChanges = database.persistConversationChanges.bind(database);
@@ -117,9 +100,7 @@ async function startRuntime() {
   };
 
   const close = async (): Promise<void> => {
-    timer.dispose();
-    conversation.dispose();
-    await Effect.runPromise(Scope.close(scope, Exit.void));
+    await stop();
     database.close();
     await rm(root, { recursive: true, force: true });
   };

@@ -93,7 +93,7 @@ function licensePlanKey(plan: LicensePlan): LicensePlanKey {
   return `${plan.tier}_${plan.bundle ? "bundle_" : ""}${plan.interval}`;
 }
 
-export const LICENSE_PLAN_PRICES: Readonly<Record<LicensePlanKey, Readonly<Record<BillingCurrency, LicensePrice>>>> = {
+const LICENSE_PLAN_PRICES: Readonly<Record<LicensePlanKey, Readonly<Record<BillingCurrency, LicensePrice>>>> = {
   starter_month: {
     eur: { base: 1_000, extraUser: 0 },
     usd: { base: 1_200, extraUser: 0 },

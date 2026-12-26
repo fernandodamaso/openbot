@@ -1,12 +1,12 @@
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { devInstanceRegistryDirectory } from "./instance-registry";
+import { devInstanceRegistryDirectory, isPort } from "./instance-registry";
 import {
-  assertRegistryDirectoryOwnership,
   ensureOwnerOnlyDirectory,
   isLiveRecordedProcess,
   outlivedProcessGroup,
+  readRegistryRecords,
   writeRegistryFile,
 } from "./registry-files";
 
@@ -38,17 +38,13 @@ export function devStackRegistryDirectory(): string {
   return join(devInstanceRegistryDirectory(), "stacks");
 }
 
-export function ensureDevStackRegistryDirectory(directory = devStackRegistryDirectory()): void {
+export function ensureDevStackRegistryDirectory(): void {
   ensureOwnerOnlyDirectory(devInstanceRegistryDirectory());
-  ensureOwnerOnlyDirectory(directory);
+  ensureOwnerOnlyDirectory(devStackRegistryDirectory());
 }
 
 function stackPath(directory: string, record: Pick<DevStackRecord, "supervisorPid">): string {
   return join(directory, `stack-${record.supervisorPid}.json`);
-}
-
-function isPort(value: unknown): value is number {
-  return isNumber(value) && Number.isInteger(value) && value >= 1_024 && value <= 65_535;
 }
 
 function isPid(value: unknown): value is number {
@@ -105,19 +101,14 @@ export function parseDevStackRecord(raw: unknown): DevStackRecord | null {
   };
 }
 
-export function writeDevStackRecord(record: DevStackRecord, directory = devStackRegistryDirectory()): void {
-  ensureDevStackRegistryDirectory(directory);
-  writeRegistryFile(stackPath(directory, record), `${JSON.stringify(record, null, 2)}\n`);
+export function writeDevStackRecord(record: DevStackRecord): void {
+  ensureDevStackRegistryDirectory();
+  writeRegistryFile(stackPath(devStackRegistryDirectory(), record), `${JSON.stringify(record, null, 2)}\n`);
 }
 
-export function removeDevStackRecord(
-  record: Pick<DevStackRecord, "supervisorPid">,
-  directory = devStackRegistryDirectory(),
-): void {
-  rmSync(stackPath(directory, record), { force: true });
+export function removeDevStackRecord(record: Pick<DevStackRecord, "supervisorPid">): void {
+  rmSync(stackPath(devStackRegistryDirectory(), record), { force: true });
 }
-
-export type RecordedProcessLiveness = (entry: { pid: number; startedAt: number }) => boolean;
 
 export function holdsDevStackResources(entry: { pid: number; startedAt: number }): boolean {
   return isLiveRecordedProcess(entry) || outlivedProcessGroup(entry.pid);
@@ -127,43 +118,25 @@ function supervisor(record: DevStackRecord): { pid: number; startedAt: number } 
   return { pid: record.supervisorPid, startedAt: record.startedAt };
 }
 
-export function isDevStackLive(
-  record: DevStackRecord,
-  isLive: RecordedProcessLiveness = holdsDevStackResources,
-): boolean {
-  return isLive(supervisor(record)) || record.processes.some((entry) => isLive(entry));
+export function isDevStackLive(record: DevStackRecord): boolean {
+  return holdsDevStackResources(supervisor(record)) || record.processes.some(holdsDevStackResources);
 }
 
-export function isOrphanedDevStack(
-  record: DevStackRecord,
-  isLive: RecordedProcessLiveness = holdsDevStackResources,
-): boolean {
-  return !isLive(supervisor(record)) && record.processes.some((entry) => isLive(entry));
+export function isOrphanedDevStack(record: DevStackRecord): boolean {
+  return !holdsDevStackResources(supervisor(record)) && record.processes.some(holdsDevStackResources);
 }
 
 export function readDevStackRecords(
   directory = devStackRegistryDirectory(),
   isAlive: (record: DevStackRecord) => boolean = isDevStackLive,
 ): DevStackRecord[] {
-  if (!existsSync(directory)) return [];
-  assertRegistryDirectoryOwnership(directory);
-  const records: DevStackRecord[] = [];
-  for (const entry of readdirSync(directory)) {
-    if (!entry.endsWith(".json")) continue;
-    const path = join(directory, entry);
-    let record: DevStackRecord | null = null;
-    try {
-      record = parseDevStackRecord(JSON.parse(readFileSync(path, "utf8")));
-    } catch {
-      record = null;
-    }
-    if (record && isAlive(record)) records.push(record);
-  }
-  return records.sort((left, right) => left.startedAt - right.startedAt);
+  return readRegistryRecords(directory, parseDevStackRecord, isAlive).sort(
+    (left, right) => left.startedAt - right.startedAt,
+  );
 }
 
-export function readAllDevStackRecords(directory = devStackRegistryDirectory()): DevStackRecord[] {
-  return readDevStackRecords(directory, () => true);
+export function readAllDevStackRecords(): DevStackRecord[] {
+  return readDevStackRecords(undefined, () => true);
 }
 
 export function heldDevStackPorts(records: DevStackRecord[]): Set<number> {

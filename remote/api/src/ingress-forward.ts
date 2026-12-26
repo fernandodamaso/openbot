@@ -65,12 +65,10 @@ export class IngressForward {
   readonly metrics: IngressForwardMetrics = { forwarded: 0, failed: 0, refused: 0, received: 0 };
   readonly #key: Buffer;
   readonly #allowLoopback: boolean;
-  readonly #now: () => number;
 
-  constructor(sessionSecret: string, allowLoopback: boolean, now: () => number = Date.now) {
+  constructor(sessionSecret: string, allowLoopback: boolean) {
     this.#key = createHmac("sha256", sessionSecret).update(KEY_DOMAIN).digest();
     this.#allowLoopback = allowLoopback;
-    this.#now = now;
   }
 
   check(request: Request, body: Uint8Array): ForwardCheck {
@@ -113,7 +111,7 @@ export class IngressForward {
     limits: ForwardLimits,
   ): Effect.fn.Return<Response | null> {
     const path = pathOf(request);
-    const time = String(Math.floor(this.#now() / 1_000));
+    const time = String(Math.floor(Date.now() / 1_000));
     const target = home.id ?? ENTRY_HOME;
     const headers = new Headers();
     for (const name of FORWARDED_HEADERS) {
@@ -148,7 +146,7 @@ export class IngressForward {
     if (!time || !address || !home || !signature) return false;
     if (!TIME_PATTERN.test(time) || !ADDRESS_PATTERN.test(address) || !SIGNATURE_PATTERN.test(signature)) return false;
     if (!HOME_PATTERN.test(home)) return false;
-    if (Math.abs(Math.floor(this.#now() / 1_000) - Number(time)) > MAXIMUM_SKEW_SECONDS) return false;
+    if (Math.abs(Math.floor(Date.now() / 1_000) - Number(time)) > MAXIMUM_SKEW_SECONDS) return false;
     return sameSecret(signature, this.#sign(time, pathOf(request), address, home, body));
   }
 

@@ -21,9 +21,7 @@ import {
   notificationException,
   putNotificationException,
 } from "@openbot/team-client/notification-rules";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -31,6 +29,9 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { NotificationRelayRequest } from "../src/main/push-notifications";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, unusedInCheck } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/desktop-notifications-e2e");
 const APP_VERSION = "0.0.0-e2e";
@@ -53,84 +54,61 @@ const foregroundNotices: unknown[] = [];
 let focused = false;
 let onShown: (() => void) | undefined;
 
-plugin({
-  name: "desktop-notifications-electron-boundary",
-  setup(build) {
-    class Inert {}
-    class RecordingNotification {
-      readonly #record: RecordedNotification;
-      readonly #listeners = new Map<string, ((details: { reason?: string }) => void)[]>();
-      constructor(options: { title: string; body: string }) {
-        this.#record = {
-          ...options,
-          closed: false,
-          click: () => this.#emit("click", {}),
-          timeOut: () => this.#emit("close", { reason: "timedOut" }),
-        };
-      }
-      #emit(event: string, details: { reason?: string }) {
-        for (const listener of this.#listeners.get(event) ?? []) listener(details);
-      }
-      static isSupported() {
-        return true;
-      }
-      on(event: string, listener: (details: { reason?: string }) => void) {
-        this.#listeners.set(event, [...(this.#listeners.get(event) ?? []), listener]);
-        return this;
-      }
-      show() {
-        shown.push(this.#record);
-        onShown?.();
-      }
-      close() {
-        this.#record.closed = true;
-        this.#emit("close", {});
-      }
+class RecordingNotification {
+  readonly #record: RecordedNotification;
+  readonly #listeners = new Map<string, ((details: { reason?: string }) => void)[]>();
+  constructor(options: { title: string; body: string }) {
+    this.#record = {
+      ...options,
+      closed: false,
+      click: () => this.#emit("click", {}),
+      timeOut: () => this.#emit("close", { reason: "timedOut" }),
+    };
+  }
+  #emit(event: string, details: { reason?: string }) {
+    for (const listener of this.#listeners.get(event) ?? []) listener(details);
+  }
+  static isSupported() {
+    return true;
+  }
+  on(event: string, listener: (details: { reason?: string }) => void) {
+    this.#listeners.set(event, [...(this.#listeners.get(event) ?? []), listener]);
+    return this;
+  }
+  show() {
+    shown.push(this.#record);
+    onShown?.();
+  }
+  close() {
+    this.#record.closed = true;
+    this.#emit("close", {});
+  }
+}
+
+stubElectron("desktop-notifications-electron-boundary", APP_VERSION, {
+  BrowserWindow: class TestWindow {
+    static getAllWindows() {
+      return [];
     }
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => APP_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: class TestWindow {
-          static getAllWindows() {
-            return [];
-          }
-          readonly webContents = {
-            isDestroyed: () => false,
-            isLoadingMainFrame: () => false,
-            getURL: () => "app://openbot/index.html",
-            mainFrame: { isDestroyed: () => false, detached: false },
-            send: (channel: string, payload: unknown) => {
-              if (channel === IPC_ENDPOINTS.notifications.opened.channel) opened.push(payload);
-              if (channel === IPC_ENDPOINTS.notifications.followUpsOpened.channel) remindersOpened.push(payload);
-              if (channel === IPC_ENDPOINTS.notifications.followUpsNotice.channel) foregroundNotices.push(payload);
-            },
-          };
-          isDestroyed() {
-            return false;
-          }
-          isFocused() {
-            return focused;
-          }
-        },
-        MessageChannelMain: class extends Inert {},
-        Notification: RecordingNotification,
-        clipboard: {},
-        desktopCapturer: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: { getAllDisplays: () => [] },
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
+    readonly webContents = {
+      isDestroyed: () => false,
+      isLoadingMainFrame: () => false,
+      getURL: () => "app://openbot/index.html",
+      mainFrame: { isDestroyed: () => false, detached: false },
+      send: (channel: string, payload: unknown) => {
+        if (channel === IPC_ENDPOINTS.notifications.opened.channel) opened.push(payload);
+        if (channel === IPC_ENDPOINTS.notifications.followUpsOpened.channel) remindersOpened.push(payload);
+        if (channel === IPC_ENDPOINTS.notifications.followUpsNotice.channel) foregroundNotices.push(payload);
       },
-    }));
+    };
+    isDestroyed() {
+      return false;
+    }
+    isFocused() {
+      return focused;
+    }
   },
+  Notification: RecordingNotification,
 });
 const { RemoteServerManager } = await import("../src/main/remote-server-manager");
 const { createRendererForwarders } = await import("../src/main/renderer-forwarders");
@@ -140,14 +118,7 @@ const { notificationRulesQuietAgents } = await import("../src/main/notification-
 const { BrowserWindow } = await import("electron");
 const mainWindow = new BrowserWindow();
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "An answer that arrives while a remote server's agent list is read. For the local server the notification shows before the forwarder returns, so no answer can come between.",
@@ -156,54 +127,15 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 const root = await mkdtemp(join(tmpdir(), "openbot-desktop-notifications-"));
 const userData = join(root, "user-data");
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 const cipher = {
   encrypt: (value: string) => Buffer.from(value, "utf8"),
   decrypt: (value: Buffer) => value.toString("utf8"),
 };
-const centralAccount = { createTeamAuthTicket: unused, getEmail: () => "e2e@example.invalid" };
+const centralAccount = { createTeamAuthTicket: unusedInCheck, getEmail: () => "e2e@example.invalid" };
 
 const database = new OpenBotDatabase(userData);
 const agentStore = new AgentStore(userData, join(root, "home"), database);
@@ -225,7 +157,7 @@ const phone = new PushNotificationService({
     on: (_name, listener) => hostEvents.on("event", listener),
     off: (_name, listener) => hostEvents.off("event", listener),
     listAgents: () => agents?.listAgents() ?? [],
-    readConversationPageFor: unused,
+    readConversationPageFor: unusedInCheck,
     readTask: () => {
       throw new Error("Previews are off in this check.");
     },
@@ -290,7 +222,7 @@ try {
         avatarHue: null,
       }),
     );
-    agents = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+    agents = new AgentService({ store: agentStore, mailbox, browser: idleAgentBrowser, sidebarLayout: sidebar });
     await runCauseEffect(manager.initialize());
     phone.start();
     phone.register(

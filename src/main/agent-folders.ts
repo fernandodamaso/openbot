@@ -16,6 +16,7 @@ import {
   agentFolderCoverage,
   folderInside,
 } from "@openbot/contracts/ipc";
+import { addedFolderAccess } from "../backend/added-folder-state";
 import type { AgentFolderCheck } from "../backend/agent/agent-folders-tool";
 import { effectiveAgentFolders } from "../backend/agent/workspace-sandbox";
 import type { AgentService } from "../backend/agent-service";
@@ -29,6 +30,10 @@ export interface AgentFoldersDependencies {
 
 export async function isDirectory(path: string): Promise<boolean> {
   return (await stat(path).catch(() => null))?.isDirectory() === true;
+}
+
+export function addedFoldersFound(folders: readonly string[]): Promise<boolean[]> {
+  return Promise.all(folders.map(async (folder) => (await runCauseEffect(addedFolderAccess(folder))).directory));
 }
 
 export async function realFolder(path: string): Promise<string> {
@@ -126,7 +131,7 @@ export function createAgentFolders({ service, userDataPath }: AgentFoldersDepend
   async function list(agent: AgentSummary): Promise<AgentFolderList> {
     const folders = agent.additionalFolders ?? [];
     const [found, workspace, shared] = await Promise.all([
-      Promise.all(folders.map(isDirectory)),
+      addedFoldersFound(folders),
       realFolder(agent.workspacePath),
       realFolder(service.sharedRoot),
     ]);

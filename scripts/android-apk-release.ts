@@ -1,12 +1,12 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { appendFileSync, createReadStream, existsSync, readdirSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync } from "node:fs";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { androidApkRelease, androidApkVersion } from "../apps/auth-api/src/lib/android-apk";
 import { parseStoreBuilds } from "./mobile-ota-lib";
+import { sha256File } from "./remote-desktop-runtime-release";
 
 const run = promisify(execFile);
 const PACKAGE = "run.openbot.mobile";
@@ -61,16 +61,6 @@ async function signingCertificates(apk: string): Promise<string[]> {
   const digests = lines.flatMap((line) => /([0-9a-f]{64})\s*$/iu.exec(line)?.[1]?.toLowerCase() ?? []);
   if (digests.length === 0) throw new Error(`apksigner gave no signing certificate:\n${stdout.trim()}`);
   return [...new Set(digests)];
-}
-
-function fileSha256(path: string): Promise<string> {
-  return new Promise((done, fail) => {
-    const hash = createHash("sha256");
-    createReadStream(path)
-      .on("data", (chunk) => hash.update(chunk))
-      .on("error", fail)
-      .on("end", () => done(hash.digest("hex")));
-  });
 }
 
 async function storeBuildCommit(version: string, build: string): Promise<string | undefined> {
@@ -142,7 +132,7 @@ async function commandStage(args: readonly string[]) {
   const version = identity.versionName;
   const release = androidApkRelease(version);
   const certificate = (await signingCertificates(apk)).join("`, `");
-  const sha256 = await fileSha256(apk);
+  const sha256 = await sha256File(apk);
   const lines = [
     `## Android APK ${version} (build ${versionCode})`,
     `Release: \`${release.tag}\`, file \`${release.asset}\``,

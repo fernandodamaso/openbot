@@ -37,14 +37,14 @@ import {
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import { Effect } from "effect";
 import { build } from "esbuild";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
+import type { AgentClient } from "../src/backend/agent-client";
 import type { ConversationSearchHandle } from "../src/backend/conversation-search";
-import type { AppServerNotification, AppServerRequest, ResponseDecoder } from "../src/backend/protocol";
+import type { ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import { ProviderAccountsHost } from "../src/main/provider-accounts-host";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { createAccountReloads } from "../src/renderer/src/features/agents/host-account-reloads";
+import type { AgentClientEvents } from "./provider-fakes/agent-stand-in";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
 
 type Scale = "full" | "small";
 
@@ -74,7 +74,6 @@ interface Sizes {
 }
 
 interface SeedMeta {
-  scale: Scale;
   seed: number;
   createdAt: string;
   seedCommit: string;
@@ -82,7 +81,6 @@ interface SeedMeta {
   agentIds: string[];
   bigAgentIds: string[];
   accountIds: string[];
-  taskIds: Record<string, string[]>;
   members: { username: string; password: string }[];
   memberIds: string[];
   routines: number;
@@ -112,14 +110,6 @@ interface OpenTurn {
   client: FakeCodexClient;
   threadId: string;
   turnId: string;
-  startedAt: number;
-}
-
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
 }
 
 const SIZES: Record<Scale, Sizes> = {
@@ -327,7 +317,7 @@ class FakeHub {
     this.#turns += 1;
     const turnId = `ext-turn-${this.#turns}`;
     const key = `${threadId}/${turnId}`;
-    this.open.set(key, { key, client, threadId, turnId, startedAt: performance.now() });
+    this.open.set(key, { key, client, threadId, turnId });
     setImmediate(() => {
       client.emit("notification", { method: "turn/started", params: { threadId, turn: { id: turnId } } });
       this.started += 1;
@@ -378,11 +368,7 @@ class FakeHub {
   async finish(turn: OpenTurn, deltas: number, gapMs: number): Promise<void> {
     if (!this.open.delete(turn.key)) return;
     const { client, threadId, turnId } = turn;
-    const itemId = `item-${turnId}`;
-    client.emit("notification", {
-      method: "item/started",
-      params: { threadId, turnId, item: { id: itemId, type: "agentMessage", phase: "final_answer" } },
-    });
+    const itemId = startAnswer(turn);
     let text = "";
     for (let index = 0; index < deltas; index += 1) {
       const delta = `${WORDS[(index * 13 + turnId.length) % WORDS.length]} `;
@@ -391,23 +377,36 @@ class FakeHub {
       if (gapMs > 0) await sleep(gapMs);
       else await tick();
     }
-    client.emit("notification", {
-      method: "item/completed",
-      params: {
-        threadId,
-        turnId,
-        item: { type: "agentMessage", id: itemId, text: text.trim(), phase: "final_answer" },
-      },
-    });
-    client.emit("notification", {
-      method: "turn/completed",
-      params: { threadId, turn: { id: turnId, status: "completed" } },
-    });
+    completeAnswer(turn, itemId, text);
     this.completed += 1;
   }
 }
 
-class FakeCodexClient extends EventEmitter<ClientEvents> implements AgentClient {
+function startAnswer({ client, threadId, turnId }: OpenTurn): string {
+  const itemId = `item-${turnId}`;
+  client.emit("notification", {
+    method: "item/started",
+    params: { threadId, turnId, item: { id: itemId, type: "agentMessage", phase: "final_answer" } },
+  });
+  return itemId;
+}
+
+function completeAnswer({ client, threadId, turnId }: OpenTurn, itemId: string, text: string): void {
+  client.emit("notification", {
+    method: "item/completed",
+    params: {
+      threadId,
+      turnId,
+      item: { type: "agentMessage", id: itemId, text: text.trim(), phase: "final_answer" },
+    },
+  });
+  client.emit("notification", {
+    method: "turn/completed",
+    params: { threadId, turn: { id: turnId, status: "completed" } },
+  });
+}
+
+class FakeCodexClient extends EventEmitter<AgentClientEvents> implements AgentClient {
   readonly provider = "codex";
   readonly contextCompaction = "events";
   readonly turnContext = true;
@@ -500,26 +499,6 @@ class FakeCodexClient extends EventEmitter<ClientEvents> implements AgentClient 
 }
 
 const dieUnused = () => Effect.die(new Error("Not used by the host scale bench."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: dieUnused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: dieUnused,
-  resolveUploadTarget: dieUnused,
-  handleDynamicTool: dieUnused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 function unused(name: string): () => never {
   return () => {
@@ -527,37 +506,11 @@ function unused(name: string): () => never {
   };
 }
 
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
+const teamBrowser = {
+  ...idleTeamBrowser,
   getControlState: unused("getControlState"),
-  open: unused("open"),
-  activate: unused("activate"),
-  navigate: unused("navigate"),
-  reload: unused("reload"),
-  stop: unused("stop"),
-  clearSiteData: unused("clearSiteData"),
-  answerPermission: unused("answerPermission"),
-  takeUserControl: unused("takeUserControl"),
   releaseUserControl: unused("releaseUserControl"),
-  startTeach: unused("startTeach"),
   stopTeach: unused("stopTeach"),
-  releaseUserControlHeldBy: () => undefined,
-  releaseUserControlRefused: () => undefined,
-  close: unused("close"),
-  capturePreview: unused("capturePreview"),
-  setVisible: unused("setVisible"),
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused("loadUrl"),
-  isPrivate: () => false,
-  startView: unused("startView"),
-  dispatchViewInput: unused("dispatchViewInput"),
-  copyViewSelection: unused("copyViewSelection"),
-  answerViewDialog: unused("answerViewDialog"),
-  answerViewFileChooser: unused("answerViewFileChooser"),
-  importSignIn: unused("importSignIn"),
-  answerHttpSignIn: unused("answerHttpSignIn"),
-  changeElementNotes: unused("changeElementNotes"),
-  takeElementNotes: unused("takeElementNotes"),
 };
 
 function openStores() {
@@ -577,7 +530,7 @@ function openService(
     ...(conversationSearch ? { conversationSearch } : {}),
     store: stores.store,
     mailbox: stores.mailbox,
-    browser: agentBrowser,
+    browser: idleAgentBrowser,
     providerAccounts: stores.accounts,
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
@@ -816,7 +769,6 @@ async function buildSeed(): Promise<void> {
   }
   database.close();
   const meta: SeedMeta = {
-    scale: options.scale,
     seed: SEED,
     createdAt: new Date().toISOString(),
     seedCommit: gitCommit(),
@@ -824,7 +776,6 @@ async function buildSeed(): Promise<void> {
     agentIds,
     bigAgentIds,
     accountIds,
-    taskIds,
     members,
     memberIds,
     routines,
@@ -1381,11 +1332,7 @@ async function measure(meta: SeedMeta): Promise<void> {
   if (deltaTurn) {
     hub.open.delete(deltaTurn.key);
     const { client, threadId, turnId } = deltaTurn;
-    const itemId = `item-${turnId}`;
-    client.emit("notification", {
-      method: "item/started",
-      params: { threadId, turnId, item: { id: itemId, type: "agentMessage", phase: "final_answer" } },
-    });
+    const itemId = startAnswer(deltaTurn);
     let text = "";
     results.push(
       await scenario("delta-broadcast", iterations(300), async (index) => {
@@ -1397,18 +1344,7 @@ async function measure(meta: SeedMeta): Promise<void> {
         return performance.now() - started;
       }),
     );
-    client.emit("notification", {
-      method: "item/completed",
-      params: {
-        threadId,
-        turnId,
-        item: { type: "agentMessage", id: itemId, text: text.trim(), phase: "final_answer" },
-      },
-    });
-    client.emit("notification", {
-      method: "turn/completed",
-      params: { threadId, turn: { id: turnId, status: "completed" } },
-    });
+    completeAnswer(deltaTurn, itemId, text);
     await hub.waitForStarted(hub.started + 1, 10_000);
     await allBarriers(viewers);
   } else errors.push("No open turn for the delta scenario.");
@@ -1629,17 +1565,13 @@ async function mixedMinute(
   const cpu = cpuMs(cpuBefore);
   clearInterval(sampler);
   await Promise.all(pending);
-  const sortedLags = [...lags].sort((left, right) => left - right);
-  const lagAt = (fraction: number) =>
-    Math.round((sortedLags[Math.min(sortedLags.length - 1, Math.ceil(fraction * sortedLags.length) - 1)] ?? 0) * 10) /
-    10;
   return {
     seconds: Math.round(elapsed / 100) / 10,
     cpuMs: Math.round(cpu),
     cpuPercentOfCore: Math.round((cpu / elapsed) * 1000) / 10,
     actions,
     failedActions: failed,
-    loopLagMs: { median: lagAt(0.5), p95: lagAt(0.95), max: lagAt(1) },
+    loopLagMs: percentiles(lags),
     viewerMessages: viewers.reduce((sum, viewer) => sum + viewer.messages, 0) - messagesBefore,
     viewerBytes: viewers.reduce((sum, viewer) => sum + viewer.bytes, 0) - bytesBefore,
     turnsCompleted: hub.completed - completedBefore,

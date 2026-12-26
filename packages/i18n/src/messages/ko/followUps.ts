@@ -155,6 +155,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "제공자가 남은 사용량을 알려 주지 않습니다. 확인을 허용하려면 예비 사용량을 0%로 설정하세요.",
   "followUps.modelPause": "확인을 재개하려면 에이전트와 모델을 다시 선택하세요.",
+  "followUps.selectAgain": "다시 선택하세요",
   "followUps.reviewFailed": "모델에서 확인을 완료하지 못했습니다.",
   "followUps.conflict": "일정 충돌",
   "followUps.conflictTiming": "약속 시간은 {meeting}이고 도착 시간은 {arrival}이에요.",

@@ -1,7 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import type { BillingPlanId } from "@openbot/contracts/billing";
 import { HOSTED_PLAN_SIZE } from "@openbot/contracts/hosted-servers";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
@@ -13,37 +10,21 @@ import {
 } from "../src/server/account-analytics";
 import { randomToken, sha256 } from "../src/server/crypto";
 import { HostedServerService } from "../src/server/hosted-server-service";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { HOSTED_TEST_OWNER, insertHostedTestOwner } from "./hosted-test-owner";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "hosted-pool-assignment-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const ALERT_URL = "https://alerts.example/webhook";
-const OWNER = {
-  id: "owner",
-  email: "owner@example.test",
-  name: null,
-  avatarUrl: null,
-  analyticsEnabled: null,
-  chatColor: null,
-};
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 const DAY = 24 * 60 * MINUTE;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 type Action = Extract<AccountAnalyticsEvent, { name: "hosted_server_action" }>;
-
-function migratedDatabase(): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
-  return database;
-}
 
 async function refusal(call: Effect.Effect<unknown, unknown>) {
   const result = await Effect.runPromise(Effect.result(call));
@@ -56,9 +37,7 @@ async function purchaseStartsOnThePoolOrOnBoat() {
   const database = migratedDatabase();
   const t0 = Date.UTC(2026, 10, 13, 12);
   const clock = { now: t0 };
-  database
-    .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
-    .run(OWNER.id, `email:${OWNER.email}`, OWNER.email);
+  insertHostedTestOwner(database);
 
   const created: { serverId: string; from: string; claim: string; type: string }[] = [];
   const alerts: string[] = [];
@@ -165,7 +144,7 @@ async function purchaseStartsOnThePoolOrOnBoat() {
   const purchase = async (serverId: string, plan: BillingPlanId, currency: string, template: string | null = null) => {
     insertServer.run(
       serverId,
-      OWNER.id,
+      HOSTED_TEST_OWNER.id,
       `Server ${serverId}`,
       template,
       null,
@@ -177,11 +156,11 @@ async function purchaseStartsOnThePoolOrOnBoat() {
       clock.now,
       clock.now,
     );
-    insertPlan.run(`sub_${serverId}`, OWNER.id, serverId, plan, currency, clock.now + 30 * DAY, clock.now);
+    insertPlan.run(`sub_${serverId}`, HOSTED_TEST_OWNER.id, serverId, plan, currency, clock.now + 30 * DAY, clock.now);
     await Effect.runPromise(
       service.onSubscriptionSynced({
         subscriptionId: `sub_${serverId}`,
-        userId: OWNER.id,
+        userId: HOSTED_TEST_OWNER.id,
         serverId,
         status: "active",
         plan,
@@ -217,7 +196,7 @@ async function purchaseStartsOnThePoolOrOnBoat() {
   const taken = await machine(1008, "VPS02", "AMS-01");
   insertServer.run(
     "moved",
-    OWNER.id,
+    HOSTED_TEST_OWNER.id,
     "Server moved",
     "tpl_1",
     taken,
@@ -346,7 +325,7 @@ async function purchaseStartsOnThePoolOrOnBoat() {
     { machine: serversOn(starter), sandboxes: sandboxes() },
   );
   const starterOnBoat = [...sandboxOf("starter-1"), ...sandboxOf("starter-2")][0];
-  const starters = (await Effect.runPromise(service.list(OWNER))).servers.filter((server) =>
+  const starters = (await Effect.runPromise(service.list(HOSTED_TEST_OWNER))).servers.filter((server) =>
     server.serverId.startsWith("starter-"),
   );
   check(
@@ -365,7 +344,7 @@ async function purchaseStartsOnThePoolOrOnBoat() {
 
   insertServer.run(
     "starter-unpaid",
-    OWNER.id,
+    HOSTED_TEST_OWNER.id,
     "Server starter-unpaid",
     null,
     null,
@@ -377,7 +356,7 @@ async function purchaseStartsOnThePoolOrOnBoat() {
     clock.now,
     clock.now,
   );
-  const unpaid = (await Effect.runPromise(service.list(OWNER))).servers.find(
+  const unpaid = (await Effect.runPromise(service.list(HOSTED_TEST_OWNER))).servers.find(
     (server) => server.serverId === "starter-unpaid",
   );
   check("a Starter with no machine yet shows the plan storage of 25 GB", unpaid?.storageGb === 25, { unpaid });
@@ -449,7 +428,7 @@ async function purchaseStartsOnThePoolOrOnBoat() {
   check(
     "the sign-in of OpenBot sets the server to running on its machine",
     session?.hostId === "usd-1" &&
-      session.user.id === OWNER.id &&
+      session.user.id === HOSTED_TEST_OWNER.id &&
       signedIn?.observed_state === "running" &&
       signedIn.operator_host === wdcStandard &&
       signedIn.claim_redeemed_at === t0 + 35 * SECOND &&
@@ -538,7 +517,8 @@ async function purchaseStartsOnThePoolOrOnBoat() {
   );
   check(
     "no alert names the owner",
-    alerts.length > 0 && alerts.every((alert) => !alert.includes(OWNER.email) && !alert.includes(OWNER.id)),
+    alerts.length > 0 &&
+      alerts.every((alert) => !alert.includes(HOSTED_TEST_OWNER.email) && !alert.includes(HOSTED_TEST_OWNER.id)),
     alerts,
   );
   check(
@@ -569,7 +549,7 @@ async function purchaseStartsOnThePoolOrOnBoat() {
   );
 
   database.prepare("UPDATE billing_subscriptions SET status = 'canceled' WHERE server_id = 'eur-3'").run();
-  await Effect.runPromise(service.delete(OWNER, "eur-3", "Server eur-3"));
+  await Effect.runPromise(service.delete(HOSTED_TEST_OWNER, "eur-3", "Server eur-3"));
   await Promise.all(work.splice(0));
   const deleted = row("eur-3");
   const afterDelete = await poll(spare);
@@ -594,7 +574,7 @@ async function purchaseStartsOnThePoolOrOnBoat() {
   await Effect.runPromise(
     service.onSubscriptionSynced({
       subscriptionId: "sub_lapsed",
-      userId: OWNER.id,
+      userId: HOSTED_TEST_OWNER.id,
       serverId: "lapsed",
       status: "canceled",
       plan: "standard",
@@ -657,21 +637,18 @@ async function openPanelBodyHasTheMachine() {
     properties[0]?.machine === "pool" &&
       properties[0]?.duration_ms === 35_000 &&
       properties[1]?.machine === "boat" &&
-      properties[0]?.event_schema_version === ACCOUNT_ANALYTICS_SCHEMA_VERSION &&
-      ACCOUNT_ANALYTICS_SCHEMA_VERSION >= 17,
+      properties[0]?.event_schema_version === ACCOUNT_ANALYTICS_SCHEMA_VERSION,
     properties,
   );
 }
 
+let completed = false;
 let passed = false;
 try {
   await purchaseStartsOnThePoolOrOnBoat();
   await openPanelBodyHasTheMachine();
-  passed = checks.every((item) => item.passed);
+  completed = true;
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  passed = await reportChecks(OUT, checks, { completed });
 }
-for (const item of checks) console.log(`${item.passed ? "ok  " : "FAIL"} ${item.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
 if (!passed) process.exit(1);

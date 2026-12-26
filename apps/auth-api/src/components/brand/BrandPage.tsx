@@ -85,7 +85,7 @@ function BrandAssetGroups() {
       <BrandAssetGroup title="Square icon" assets={BRAND_SQUARES} />
       <BrandAssetGroup title="Logo with name" assets={BRAND_LOCKUPS[space()]} wide>
         <fieldset class="plugin-filters brand-space-toggle">
-          <legend class="landing-visually-hidden">Clear space</legend>
+          <legend class="sr-only">Clear space</legend>
           <button
             type="button"
             class="plugin-tag-button"

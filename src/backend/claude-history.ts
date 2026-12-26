@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, open, readdir, stat } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Effect } from "effect";
 import { isTurnContextBlock } from "./agent/developer-instructions";
@@ -25,12 +25,7 @@ import { withTransaction, withTransactionAsync } from "./database/sqlite-transac
 import { LineTooLongError } from "./jsonl";
 import { getString, isRecord, type ThreadItem } from "./protocol";
 import { providerFailure } from "./provider-client-effects";
-import type {
-  ProviderHistoryConsumer,
-  ProviderHistoryFragment,
-  ProviderHistoryRequest,
-  ReadProviderHistory,
-} from "./provider-history";
+import type { ProviderHistoryConsumer, ProviderHistoryRequest, ReadProviderHistory } from "./provider-history";
 
 export interface ClaudeHistoryOptions {
   configDirectory?: string;
@@ -38,13 +33,11 @@ export interface ClaudeHistoryOptions {
   indexDirectory?: string;
 }
 
-export interface ClaudeSessionMessage {
+interface ClaudeSessionMessage {
   type: "user" | "assistant" | "system";
   uuid: string;
   session_id: string;
   message: unknown;
-  parent_tool_use_id: string | null;
-  parent_agent_id: string | null;
   timestamp?: string;
   taskNotification?: { runId: string | null };
   error?: string;
@@ -56,10 +49,6 @@ interface ParsedRecord {
   type: "user" | "assistant" | "system" | "progress" | "attachment";
   parentUuid?: unknown;
   timestamp?: unknown;
-  parentToolUseId?: unknown;
-  parent_tool_use_id?: unknown;
-  parentAgentId?: unknown;
-  parent_agent_id?: unknown;
   sessionId?: unknown;
   session_id?: unknown;
   isSidechain?: unknown;
@@ -109,8 +98,6 @@ const SCHEMA = `
     parent_uuid TEXT,
     timestamp TEXT,
     session_id TEXT,
-    parent_tool_use_id TEXT,
-    parent_agent_id TEXT,
     is_sidechain INTEGER NOT NULL,
     is_meta INTEGER NOT NULL,
     team_name TEXT,
@@ -176,6 +163,25 @@ export function claudeTranscriptFile(threadId: string, cwd: string | undefined, 
   });
 }
 
+export function claudeSubagentLaunch(
+  threadId: string,
+  cwd: string | undefined,
+  taskId: string,
+  options: ClaudeHistoryOptions = {},
+) {
+  return Effect.tryPromise({
+    try: async (): Promise<string | null> => {
+      if (!/^[\w-]+$/u.test(taskId)) return null;
+      const transcript = await findTranscript(threadId, cwd, options.configDirectory, options.projectDirectoryName);
+      if (!transcript) return null;
+      const file = join(dirname(transcript), threadId, "subagents", `agent-${taskId}.meta.json`);
+      if (!(await exists(file))) return null;
+      return getString(JSON.parse(await readFile(file, "utf8")), "toolUseId");
+    },
+    catch: providerFailure,
+  });
+}
+
 export const CLAUDE_NO_RESPONSE_TEXT = "No response requested.";
 
 export function isClaudeNoResponsePlaceholder(message: unknown): boolean {
@@ -189,7 +195,7 @@ export function isClaudeErrorReply(error: unknown, apiErrorMessage: unknown = fa
   return (typeof error === "string" && error.length > 0) || apiErrorMessage === true;
 }
 
-export function isClaudeSkippedReply(message: ClaudeSessionMessage): boolean {
+function isClaudeSkippedReply(message: ClaudeSessionMessage): boolean {
   return (
     isClaudeNoResponsePlaceholder(message.message) || isClaudeErrorReply(message.error, message.is_api_error_message)
   );
@@ -207,25 +213,6 @@ function claudeDerivedTurnId(seed: string): string {
   const hex = createHash("sha256").update(seed).digest("hex");
   const variant = ((Number.parseInt(hex.slice(16, 17), 16) & 0x3) | 0x8).toString(16);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}
-
-export function claudeHistoryFromMessages(
-  readMessages: (threadId: string, options?: { dir?: string }) => Promise<readonly ClaudeSessionMessage[]>,
-): ReadProviderHistory {
-  return (request, consume) =>
-    Effect.tryPromise({
-      try: async (signal) => {
-        const fragments = historyFragments(
-          await readMessages(request.threadId, request.cwd ? { dir: request.cwd } : undefined),
-          request.items === "full",
-        );
-        for (const fragment of fragments) {
-          if (signal.aborted) throw signal.reason;
-          if (!(await Effect.runPromise(consume(fragment), { signal }))) break;
-        }
-      },
-      catch: providerFailure,
-    });
 }
 
 async function scanClaudeHistory(
@@ -331,9 +318,9 @@ async function buildIndex(
 ): Promise<number> {
   const insert = database.prepare(
     `INSERT INTO entries
-      (uuid, type, offset, length, parent_uuid, timestamp, session_id, parent_tool_use_id,
-       parent_agent_id, is_sidechain, is_meta, team_name, subtype, compact_metadata, visible_user)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (uuid, type, offset, length, parent_uuid, timestamp, session_id,
+       is_sidechain, is_meta, team_name, subtype, compact_metadata, visible_user)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(uuid) DO NOTHING`,
   );
   const insertForked = database.prepare(
@@ -363,8 +350,6 @@ async function buildIndex(
           stringOrNull(parsed.parentUuid),
           stringOrNull(parsed.timestamp),
           stringOrNull(parsed.sessionId ?? parsed.session_id),
-          stringOrNull(parsed.parentToolUseId ?? parsed.parent_tool_use_id),
-          stringOrNull(parsed.parentAgentId ?? parsed.parent_agent_id),
           parsed.isSidechain === true ? 1 : 0,
           parsed.isMeta === true ? 1 : 0,
           stringOrNull(parsed.teamName),
@@ -1048,114 +1033,11 @@ async function readMessage(
     uuid: source?.messageUuid ?? parsed.uuid,
     session_id: source?.sessionId ?? stringOrNull(parsed.sessionId ?? parsed.session_id) ?? row.session_id ?? "",
     message: parsed.message,
-    parent_tool_use_id: stringOrNull(parsed.parentToolUseId ?? parsed.parent_tool_use_id),
-    parent_agent_id: stringOrNull(parsed.parentAgentId ?? parsed.parent_agent_id),
     ...(parsed.timestamp ? { timestamp: String(parsed.timestamp) } : {}),
     ...(taskNotification ? { taskNotification } : {}),
     ...(typeof parsed.error === "string" ? { error: parsed.error } : {}),
     ...(parsed.isApiErrorMessage === true ? { is_api_error_message: true } : {}),
   };
-}
-
-function historyRequestKind(text: string) {
-  if (text.length === 0 || isClaudeInterruptMarker(text)) return "ignore";
-  if (isClaudeCompactionSummary(text)) return "summary";
-  return isClaudeTaskNotification(text) || isClaudeLocalCommand(text) ? "internal" : "request";
-}
-
-function historyFragments(messages: readonly ClaudeSessionMessage[], includeItems: boolean): ProviderHistoryFragment[] {
-  const fragments: ProviderHistoryFragment[] = [];
-  const start = (message: ClaudeSessionMessage, position: number) => {
-    const fragment: ProviderHistoryFragment = {
-      turnId: message.uuid,
-      startedAt: turnStartedAt(message.timestamp, position),
-      complete: true,
-      items: [],
-    };
-    fragments.push(fragment);
-    return fragment;
-  };
-  const endedFragments = new Set<ProviderHistoryFragment>();
-  let lastStepEndsTurn = false;
-  let current: ProviderHistoryFragment | "compacted" | undefined;
-  let currentThinking: ThreadItem | null = null;
-  let currentAnswer: ThreadItem | null = null;
-  const noteStepEnd = (ended: boolean) => {
-    lastStepEndsTurn = ended;
-    const fragment = fragments.at(-1);
-    if (!fragment) return;
-    if (ended) endedFragments.add(fragment);
-    else endedFragments.delete(fragment);
-  };
-  for (const [messageIndex, message] of messages.entries()) {
-    const text = messageText(message.message);
-    if (message.type === "user") {
-      const kind = historyRequestKind(text);
-      if (isClaudeInterruptMarker(text)) noteStepEnd(false);
-      if (kind === "ignore") continue;
-      currentThinking = null;
-      currentAnswer = null;
-      if (kind === "summary") {
-        current = "compacted";
-        continue;
-      }
-      current = start(message, messageIndex);
-      if (includeItems && kind === "request" && !message.taskNotification)
-        current.items.push({
-          id: message.uuid,
-          type: "userMessage",
-          clientId: message.uuid,
-          content: [{ type: "text", text }],
-        });
-      continue;
-    }
-    if (current === "compacted" || message.type !== "assistant" || isClaudeSkippedReply(message)) continue;
-    const thinking = messageThinking(message.message);
-    const endsStep = messageToolCalls(message.message).length > 0;
-    const shown = thinking || text || endsStep;
-    if (shown) current ??= start(message, messageIndex);
-    if (current && isTurnStep(message)) noteStepEnd(stepEndsTurn(message.message));
-    if (!shown || !current) continue;
-    if (!includeItems) continue;
-    const beforeThinking = thinking ? textBeforeThinking(message.message) : "";
-    if (thinking) {
-      if (currentAnswer) {
-        currentAnswer.phase = "commentary";
-        currentAnswer = null;
-      }
-      if (beforeThinking)
-        current.items.push({
-          id: `${message.uuid}:narration`,
-          type: "agentMessage",
-          phase: "commentary",
-          text: beforeThinking,
-        });
-      if (currentThinking) currentThinking.text = `${currentThinking.text ?? ""}\n${thinking}`;
-      else {
-        currentThinking = {
-          id: `${current.turnId}:reasoning`,
-          type: "agentMessage",
-          phase: "commentary",
-          text: thinking,
-        };
-        current.items.push(currentThinking);
-      }
-    }
-    const answerText = text.slice(beforeThinking.length);
-    if (answerText) {
-      if (currentAnswer) currentAnswer.phase = "commentary";
-      currentAnswer = { id: message.uuid, type: "agentMessage", text: answerText };
-      current.items.push(currentAnswer);
-    }
-    if (endsStep && currentAnswer) {
-      currentAnswer.phase = "commentary";
-      currentAnswer = null;
-    }
-  }
-  const newest = fragments.at(-1);
-  for (const fragment of fragments)
-    if (endedFragments.has(fragment) || (lastStepEndsTurn && fragment !== newest)) fragment.status = "completed";
-  return fragments.reverse();
 }
 
 async function findTranscript(
@@ -1201,10 +1083,6 @@ function parseRecord(line: string): ParsedRecord | null {
       type,
       parentUuid: value.parentUuid,
       timestamp: value.timestamp,
-      parentToolUseId: value.parentToolUseId,
-      parent_tool_use_id: value.parent_tool_use_id,
-      parentAgentId: value.parentAgentId,
-      parent_agent_id: value.parent_agent_id,
       sessionId: value.sessionId,
       session_id: value.session_id,
       isSidechain: value.isSidechain,

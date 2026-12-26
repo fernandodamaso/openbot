@@ -1,17 +1,16 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { Effect, Exit, Schema } from "effect";
 import { CompanySignInService } from "../src/server/company-sign-in";
-import { sha256 } from "../src/server/crypto";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { failOn, jsonRows, same } from "./host-d1-fixtures";
+import { migrated } from "./migrated-databases";
 import { sqliteD1 } from "./sqlite-d1";
+import { tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "host-d1-ordered-writes");
-const MAIN_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const HOST_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations-hosts");
 const NOW = 1_800_000_000_000;
 const LATER = NOW + 86_400_000;
 const DEVICE_KEY = "device-public-key";
@@ -39,37 +38,7 @@ const decodeCompanyUsers = Schema.decodeUnknownSync(
   ),
 );
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function migrated(directory: string): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(directory).sort()) database.exec(readFileSync(join(directory, name), "utf8"));
-  return database;
-}
-
-function hash(value: string): Promise<string> {
-  return Effect.runPromise(sha256(value));
-}
-
-function rows(database: DatabaseSync, sql: string): unknown[] {
-  return JSON.parse(JSON.stringify(database.prepare(sql).all()));
-}
-
-function same(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
-}
-
-function failWrites(database: DatabaseSync, table: string): () => void {
-  const trigger = `fail_${table}`;
-  database.exec(
-    `CREATE TRIGGER ${trigger} BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'host write failed'); END`,
-  );
-  return () => database.exec(`DROP TRIGGER ${trigger}`);
-}
+const { checks, check } = createChecks();
 
 interface Pair {
   readonly main: DatabaseSync;
@@ -78,9 +47,9 @@ interface Pair {
 }
 
 async function mobilePair(ordered: boolean): Promise<Pair> {
-  const main = migrated(MAIN_MIGRATIONS);
-  const host = ordered ? migrated(HOST_MIGRATIONS) : main;
-  const fingerprint = await hash(DEVICE_KEY);
+  const main = migrated("migrations");
+  const host = ordered ? migrated("migrations-hosts") : main;
+  const fingerprint = tokenHash(DEVICE_KEY);
   main.exec(`
     INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES ('user', 'email:user', 'user@example.test', 1, 1);
     INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES ('other', 'email:other', 'other@example.test', 1, 1);
@@ -90,7 +59,7 @@ async function mobilePair(ordered: boolean): Promise<Pair> {
       `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at)
        VALUES ('desktop', 'user', ?, ?, ?, ?)`,
     )
-    .run(await hash(DESKTOP_TOKEN), LATER, NOW - 1_000, NOW - 1_000);
+    .run(tokenHash(DESKTOP_TOKEN), LATER, NOW - 1_000, NOW - 1_000);
   host
     .prepare(
       `INSERT INTO remote_hosts(host_id, owner_user_id, name, device_public_key, created_at, updated_at)
@@ -145,13 +114,16 @@ function redeemTicket(pair: Pair) {
 
 function mobileRows(pair: Pair) {
   return {
-    sessions: rows(pair.main, "SELECT id, user_id, token_hash, expires_at, revoked_at FROM auth_sessions ORDER BY id"),
-    mobile: rows(
+    sessions: jsonRows(
+      pair.main,
+      "SELECT id, user_id, token_hash, expires_at, revoked_at FROM auth_sessions ORDER BY id",
+    ),
+    mobile: jsonRows(
       pair.main,
       "SELECT session_id, user_id, device_id, platform, connect_link_host_id FROM mobile_auth_sessions ORDER BY session_id",
     ),
-    tickets: rows(pair.main, "SELECT ticket_hash, consumed_at FROM team_auth_tickets ORDER BY ticket_hash"),
-    links: rows(
+    tickets: jsonRows(pair.main, "SELECT ticket_hash, consumed_at FROM team_auth_tickets ORDER BY ticket_hash"),
+    links: jsonRows(
       pair.host,
       `SELECT link_hash, user_id, desktop_session_id, host_id, host_fingerprint, created_at, revoked_at, use_count
        FROM mobile_connect_links ORDER BY link_hash`,
@@ -160,7 +132,7 @@ function mobileRows(pair: Pair) {
 }
 
 async function mobileRun(ordered: boolean) {
-  const fingerprint = await hash(DEVICE_KEY);
+  const fingerprint = tokenHash(DEVICE_KEY);
   const pair = await mobilePair(ordered);
   const first = await replaceLink(pair, "link-1", fingerprint);
   const second = await replaceLink(pair, "link-2", fingerprint);
@@ -169,7 +141,7 @@ async function mobileRun(ordered: boolean) {
     replaced: Exit.isSuccess(first) && first.value && Exit.isSuccess(second) && second.value,
     redeemed: Exit.isSuccess(ticket) && ticket.value !== null,
     rows: mobileRows(pair),
-    mainLinks: ordered ? rows(pair.main, "SELECT link_hash FROM mobile_connect_links") : [],
+    mainLinks: ordered ? jsonRows(pair.main, "SELECT link_hash FROM mobile_connect_links") : [],
   };
 }
 
@@ -189,20 +161,23 @@ async function mobileHappyPath() {
 }
 
 async function linkHostWriteFails() {
-  const fingerprint = await hash(DEVICE_KEY);
+  const fingerprint = tokenHash(DEVICE_KEY);
   const pair = await mobilePair(true);
   const first = await replaceLink(pair, "link-1", fingerprint);
   const before = mobileRows(pair);
-  const restore = failWrites(pair.host, "mobile_connect_links");
+  const restore = failOn(pair.host, "mobile_connect_links", "INSERT");
   const failed = await replaceLink(pair, "link-2", fingerprint);
   const after = mobileRows(pair);
   restore();
   const retried = await replaceLink(pair, "link-2", fingerprint);
   const links = decodeLinks(
-    rows(pair.host, "SELECT link_hash, desktop_session_id, revoked_at FROM mobile_connect_links ORDER BY link_hash"),
+    jsonRows(
+      pair.host,
+      "SELECT link_hash, desktop_session_id, revoked_at FROM mobile_connect_links ORDER BY link_hash",
+    ),
   );
   const sessions = new Set(
-    decodeIds(rows(pair.main, "SELECT id FROM auth_sessions WHERE revoked_at IS NULL")).map((row) => row.id),
+    decodeIds(jsonRows(pair.main, "SELECT id FROM auth_sessions WHERE revoked_at IS NULL")).map((row) => row.id),
   );
   check(
     "when the host write of replaceMobileConnectLink fails, no row changes on either database",
@@ -248,8 +223,8 @@ interface CompanyPair {
 }
 
 function companyPair(ordered: boolean): CompanyPair {
-  const main = migrated(MAIN_MIGRATIONS);
-  const host = ordered ? migrated(HOST_MIGRATIONS) : main;
+  const main = migrated("migrations");
+  const host = ordered ? migrated("migrations-hosts") : main;
   main.exec(
     "INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES ('owner', 'email:owner', 'owner@company.test', 1, 1)",
   );
@@ -277,15 +252,15 @@ function scimCreate(pair: CompanyPair, active = true) {
 }
 
 function companyUserId(pair: CompanyPair): string | undefined {
-  return decodeIds(rows(pair.main, `SELECT id FROM users WHERE email = '${COMPANY_EMAIL}'`))[0]?.id;
+  return decodeIds(jsonRows(pair.main, `SELECT id FROM users WHERE email = '${COMPANY_EMAIL}'`))[0]?.id;
 }
 
 function companyRows(pair: CompanyPair) {
   const user = companyUserId(pair);
   return {
-    users: rows(pair.main, `SELECT identity_key, email FROM users WHERE email = '${COMPANY_EMAIL}'`),
+    users: jsonRows(pair.main, `SELECT identity_key, email FROM users WHERE email = '${COMPANY_EMAIL}'`),
     companyUsers: decodeCompanyUsers(
-      rows(pair.host, "SELECT host_id, user_id, external_id, active FROM company_sign_in_users"),
+      jsonRows(pair.host, "SELECT host_id, user_id, external_id, active FROM company_sign_in_users"),
     ).map((row) => ({
       host_id: row.host_id,
       external_id: row.external_id,
@@ -300,7 +275,7 @@ async function scimCreateRetry() {
   const batch = await scimCreate(batchPair);
   const batchRows = companyRows(batchPair);
   const pair = companyPair(true);
-  const restore = failWrites(pair.host, "company_sign_in_users");
+  const restore = failOn(pair.host, "company_sign_in_users", "INSERT");
   const failed = await scimCreate(pair);
   const afterFailure = companyRows(pair);
   restore();
@@ -329,7 +304,7 @@ async function scimCreateInactive() {
   const pair = companyPair(true);
   const ordered = await scimCreate(pair, false);
   const orderedRows = companyRows(pair);
-  const onMain = rows(pair.main, "SELECT host_id FROM company_sign_in_users");
+  const onMain = jsonRows(pair.main, "SELECT host_id FROM company_sign_in_users");
   check(
     "scimCreate with active false writes the inactive company user on HOST_DB only, with the same rows as the batch path",
     Exit.isSuccess(batch) &&
@@ -349,11 +324,4 @@ await ticketReadsHostTruth();
 await scimCreateRetry();
 await scimCreateInactive();
 
-await mkdir(OUT, { recursive: true });
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks }, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-const failed = checks.filter((entry) => !entry.passed);
-if (failed.length > 0) {
-  console.error(JSON.stringify(failed, null, 2));
-  process.exit(1);
-}
+if (!(await reportChecks(OUT, checks))) process.exit(1);

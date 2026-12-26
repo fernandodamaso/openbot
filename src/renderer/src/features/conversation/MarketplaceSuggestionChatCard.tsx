@@ -38,7 +38,7 @@ export function MarketplaceSuggestionChatCard(props: MarketplaceSuggestionChatCa
   };
   const watched = createMemo(() => {
     const entry = connector();
-    return entry?.id === "whatsapp" && "controller" in entry ? entry.controller : null;
+    return entry && "controller" in entry ? entry.controller : null;
   });
   createEffect(watched, (controller) => controller?.watch());
   const listing = () => {
@@ -68,7 +68,6 @@ export function MarketplaceSuggestionChatCard(props: MarketplaceSuggestionChatCa
   };
   const unavailableText = () => {
     if (needsMac()) return t("marketplace.app.blocked.mac", { name: name() });
-    if (connector()?.access === "local-only") return t("chat.suggestion.localOnly", { name: name() });
     if (props.connectors && !props.connectors.canManage()) return t("chat.suggestion.notAllowed", { name: name() });
     return t("chat.suggestion.unavailable", { name: name() });
   };

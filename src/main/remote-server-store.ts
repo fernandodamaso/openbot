@@ -79,9 +79,7 @@ export class RemoteServerStore implements RemoteServerDirectory {
   readonly load = Effect.fn("RemoteStore.load")(function* (
     this: RemoteServerStore,
   ): Effect.fn.Return<void, RemoteWorkflowError> {
-    const attempt0 = yield* Effect.gen({ self: this }, function* () {
-      return yield* remoteCall(() => readFile(this.#path, "utf8"));
-    }).pipe(Effect.result);
+    const attempt0 = yield* remoteCall(() => readFile(this.#path, "utf8")).pipe(Effect.result);
     if (Result.isFailure(attempt0)) {
       const error = attempt0.failure.cause;
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
@@ -291,10 +289,6 @@ export class RemoteServerStore implements RemoteServerDirectory {
     return mutedUntil !== undefined && mutedUntil > now
       ? { muted: true, mutedUntil }
       : { muted: false, mutedUntil: null };
-  }
-
-  isMuted(serverId: string, now = Date.now()): boolean {
-    return this.muteState(serverId, now).muted;
   }
 
   notificationLevel(serverId: string): ServerNotificationLevel {

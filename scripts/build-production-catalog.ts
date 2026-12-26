@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join, parse, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -108,7 +108,8 @@ export async function buildProductionCatalog(outputArgument?: string): Promise<s
   const version = catalogVersionNumber(spec.catalogVersion);
   const license = await readFile(join(sourceRoot, "licenses", "APACHE-2.0.txt"), "utf8");
   const openbotLicense = await readFile(join(projectRoot, "LICENSE"), "utf8");
-  const staging = await mkdtemp(join(tmpdir(), "openbot-production-catalog-"));
+  await mkdir(dirname(output), { recursive: true });
+  const staging = await mkdtemp(join(dirname(output), ".openbot-production-catalog-"));
 
   try {
     const skillOutput = join(staging, "skills");
@@ -181,7 +182,7 @@ export async function buildProductionCatalog(outputArgument?: string): Promise<s
     await writeFile(join(staging, "agents.json"), stableJson(agents));
     await writeFile(join(staging, "UPSTREAM_NOTICES.md"), notices);
 
-    const checksumPaths = (await listRelativeFiles(staging)).filter((path) => path !== "SHA256SUMS");
+    const checksumPaths = await listRelativeFiles(staging);
     const checksums = await Promise.all(
       checksumPaths.map(async (path) => `${sha256(await readFile(join(staging, path)))}  ${path}`),
     );
@@ -193,7 +194,7 @@ export async function buildProductionCatalog(outputArgument?: string): Promise<s
   }
 }
 
-export function validateSkillMarkdown(slug: string, markdown: string): void {
+function validateSkillMarkdown(slug: string, markdown: string): void {
   if (!markdown.startsWith("---\n")) throw new Error(`${slug}/SKILL.md must start with YAML frontmatter.`);
   if (dependencyPattern.test(markdown)) {
     throw new Error(`${slug}/SKILL.md requires a forbidden external dependency or network resource.`);
@@ -331,7 +332,7 @@ function renamePackReferences(
   upstream: UpstreamSource,
 ): string {
   const prefix = pack.spec.slug;
-  const names = [...pack.folders].sort((left, right) => right.length - left.length).map(escapeRegExp);
+  const names = [...pack.folders].sort((left, right) => right.length - left.length).map(RegExp.escape);
   const aliases = new Map(
     pack.folders.flatMap((candidate) =>
       pack.spec.aliasPrefixes
@@ -353,14 +354,14 @@ function renamePackReferences(
       return `](${next}${anchor === undefined ? "" : `#${anchor}`})`;
     })
     .replace(
-      new RegExp(`(?<![\\w.-])${escapeRegExp(pack.spec.upstreamPath)}/skills/(${named})/`, "gu"),
+      new RegExp(`(?<![\\w.-])${RegExp.escape(pack.spec.upstreamPath)}/skills/(${named})/`, "gu"),
       `.agents/skills/${prefix}-$1/`,
     )
     .replace(new RegExp(`(?<![\\w/.$-])/(${named})(?![\\w/-]|\\.\\w)`, "gu"), `$${prefix}-$1`)
     .replace(new RegExp(`\`(${named})\``, "gu"), `\`${prefix}-$1\``)
     .replace(new RegExp(`\\*\\*(${named})\\*\\*`, "gu"), `**${prefix}-$1**`)
     .replace(
-      new RegExp(`\\*\\*(${[...aliases.keys()].map(escapeRegExp).join("|") || "(?!)"})\\*\\*`, "gu"),
+      new RegExp(`\\*\\*(${[...aliases.keys()].map(RegExp.escape).join("|") || "(?!)"})\\*\\*`, "gu"),
       (_match, alias: string) => `**${prefix}-${aliases.get(alias)}**`,
     );
 }
@@ -375,10 +376,6 @@ function installedPackPath(path: string, pack: Pack): string | null {
 function packNotice(notice: string, pack: Pack, upstream: UpstreamSource): string {
   const prefix = pack.spec.slug;
   return `${notice.trimEnd()}\n\nOpenBot publishes that plugin at commit \`${upstream.commit}\` as the skill \`${prefix}\`, which installs\neach folder of its \`skills/\` as the skill \`${prefix}-<folder>\`. The changes are: names of other ${prefix}\nskills in links, commands and mentions start with \`${prefix}-\`, \`disable-model-invocation\` is removed, the\n\`${prefix} in OpenBot\` section is added to each \`SKILL.md\`, a skill that names a subagent gets \`agents/\`, links\nto files outside the skills go to the upstream commit, and the index \`SKILL.md\` is added.\n`;
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
 function skillLicense(source: SkillSpec["source"]): BuiltSkill["license"] {
@@ -486,7 +483,6 @@ async function loadCatalogSpec(): Promise<CatalogSpec> {
 }
 
 function parseRetiredAgents(value: unknown): string[] {
-  if (value === undefined) return [];
   if (
     !isDynamicRecord(value) ||
     !Array.isArray(value.agents) ||
@@ -711,7 +707,6 @@ function validateOutputTarget(output: string): void {
 }
 
 async function publishStaging(staging: string, output: string): Promise<void> {
-  await mkdir(dirname(output), { recursive: true });
   if (!(await pathExists(output))) {
     await rename(staging, output);
     return;

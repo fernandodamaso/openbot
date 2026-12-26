@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { createSlackWorkspaceKeyPair, openSlackWorkspaceGrant } from "@openbot/contracts/slack-workspace-grant";
+import { createHostGrantKeyPair } from "@openbot/contracts/host-grant";
+import { openSlackWorkspaceGrant } from "@openbot/contracts/slack-workspace-grant";
 import { Effect, Schema } from "effect";
 import { causeHelpers } from "../../effect-boundary";
 
@@ -22,7 +23,7 @@ export class SlackConnect {
   readonly start = Effect.fnUntraced(function* (this: SlackConnect, opensPage: boolean) {
     this.#prune();
     const nonce = randomBytes(24).toString("base64url");
-    const { privateKey, publicKey } = yield* connectIo(() => createSlackWorkspaceKeyPair());
+    const { privateKey, publicKey } = yield* connectIo(() => createHostGrantKeyPair());
     this.#pending.set(nonce, { privateKey, expiresAt: Date.now() + PENDING_TTL_MS });
     const url = yield* this.#port.authorize({ hostNonce: nonce, hostPublicKey: publicKey });
     if (opensPage) yield* connectIo(() => this.#port.openExternal(url));

@@ -122,7 +122,7 @@ page. Each agent has folders for its files, five levels in all, and a file is in
 agent or in none. The folders are a layout over the stored files: a change moves, copies and deletes
 no file. The host keeps them in `openbot-library-folders-v1.json` in its user data
 (`src/backend/library-folders-store.ts`), and `src/main/library-folders-service.ts` applies each change
-for the `storage:getLibraryFolders` and `storage:changeLibraryFolders` IPC of this computer and for the
+for the `storage:get-library-folders` and `storage:change-library-folders` IPC of this computer and for the
 route, so a joined server uses the same rules. The service reads the agent of a file from the `host`
 scan, and scans one more time when the kept scan result does not have the file. Every member reads
 the folders of each agent that they can see. A member changes the folders of an agent only with `chat`
@@ -140,7 +140,7 @@ The optional `dashboard-v1` capability (`team-protocol/dashboard-v1.ts`, protoco
 host. Only agents add cards and change their content, with the deferred `openbot.dashboard` tool. Users
 move, resize and remove cards. The host keeps the cards in `openbot-dashboard-v1.json` in its user
 data (`src/backend/dashboard-store.ts`), and `src/main/dashboard-service.ts` applies each change for
-the `storage:getDashboard` and `storage:changeDashboard` IPC of this computer and for the route.
+the `storage:get-dashboard` and `storage:change-dashboard` IPC of this computer and for the route.
 Every member reads the cards of each agent that they can see. A member changes a card only with `chat`
 access to its agent. A card of an agent that they cannot see, or that the host does not have, gets
 404; each other refused change is 400. Each route answers the full snapshot that the member can see.
@@ -151,7 +151,7 @@ The read is a passive route. A deleted agent loses its cards. A host without the
 null, and a change is refused before any request. The instance transfer does not carry the cards.
 
 With the optional `dashboard-refresh-v1` capability, `POST /v1/dashboard/refresh` and
-`storage:refreshDashboardCard` accept only `{ cardId }`. The member needs at least `chat` access to
+`storage:refresh-dashboard-card` accept only `{ cardId }`. The member needs at least `chat` access to
 the agent. For a card without a command, the host returns `{ ok: true, card }`. This read keeps
 the card time and Dashboard revision. The client applies the reply only if the card is still
 the one it requested. For a card with a command, the host runs it and returns `{ ok }`.
@@ -515,17 +515,19 @@ sends the request only when the host advertises the capability.
 
 ### Side questions
 
-`side-question-v1` adds `POST /v1/side-questions/ask` with `{ agentId, question, earlier }` and answers
-`{ answer }`. Any member who can see the agent can send it. The host answers with the agent's provider
-and model, from the agent's profile and the end of its chat, with no tools. While a turn runs in that
-chat, the prompt also has the progress notes and the tool steps of the turn (label, command and state,
-no results), so the agent can say how far it is. The question and the
-answer do not go into the chat, and the host keeps nothing, so `earlier` carries at most 20 earlier
-questions and answers of the side question. An earlier answer has at most 32,000 characters. A
-failed generation, such as a busy provider or a usage limit, answers 409 with a sentence for the
-member. The capability is advertised only to protocol 7
-clients. The desktop on a joined server and the web client show the side question only when the host
-advertises it.
+`side-question-v1` adds `POST /v1/side-questions/ask` with `{ agentId, question, earlier }` and
+answers `{ answer }`. Any member with the `chat` level on the agent can send it. The host answers
+with the agent's provider and model, from the agent's profile, its saved memories and the end of its
+chat, with no tools. The memories are the essential ones first, then the newest others, up to 48
+KiB, with secrets masked, and only while the agent uses OpenBot memory. When the answer needs a
+tool, or a memory that is not in the prompt, the prompt tells the agent to send the user to the main
+chat or the open side thread. While a turn runs in that chat, the prompt also has the progress notes
+and the tool steps of the turn (label, command and state, no results), so the agent can say how far
+it is. The question and the answer do not go into the chat, and the host keeps nothing, so `earlier`
+carries at most 20 earlier questions and answers of the side question. An earlier answer has at most
+32,000 characters. A failed generation, such as a busy provider or a usage limit, answers 409 with a
+sentence for the member. The capability is advertised only to protocol 7 clients. The desktop on a
+joined server and the web client show the side question only when the host advertises it.
 
 `side-question-threads-v1` (protocol 10) adds an optional `taskId` to the same request. The host then
 answers from the end of that side thread, not from the agent's chat, and answers 409 when the agent has
@@ -553,7 +555,9 @@ the agent. Each request that the voice sends to the agent goes into the chat as 
 The start needs an open event connection of the same logical session, or it answers 409. A missing
 Codex sign-in, a timeout or a refused call also answers 409 with a sentence for the member. Any other Codex failure
 answers 409 with `error.voice.live.startFailed`: the next step and at most 160 characters of the
-redacted reason. The host log keeps the longer redacted reason. A phone that gets 500 from an older
+redacted reason. A refused sign-in (401) and a limit (429) have their own sentence with no raw reason,
+because the clients replace a text that contains such a status (`packages/user-errors`). The host keeps
+the longer redacted reason of each failure in `logs/providers/providers.log`. A phone that gets 500 from an older
 host shows `error.voice.live.hostFailed`.
 
 Codex joins the call at OpenAI also when its model requests go to a gateway. The gateway can lack a voice
@@ -695,13 +699,23 @@ When the delivery settles, the host sends the redacted answer in the `gemini-liv
 (`kind: "answer"`) to that member only, and the client gives it to the model as the tool response
 (`WHEN_IDLE`). A long answer starts with `[long answer]`, and the model says a short summary.
 
-The chat shows a request as done before its finish check ends, but this voice waits for the check. When
-the check sends the agent back to work, the voice also waits for that work. The one answer event then
-has the earlier answers of the request that the agent is told not to repeat, and the last answer, in
-order. An earlier text that only announces the next step is left out. A text that broke off, for example
+The chat shows a request as done before its finish check ends. With `gemini-live-voice-early-answers-v1`, the
+voice gets the answer at the same time. The answer event then has `more: true`, and the call stays open. The
+client sends it to Google with `willContinue: true` on the `FunctionResponse`. When the check sends the agent
+back to work, the next event of the same call has only the new part. The last event has no `more`, and the
+client closes the call with `willContinue: false`. It has the last part, or
+`[answered in another call]` (`GEMINI_LIVE_ANSWERED_MARK`) when nothing new came, and then the voice says
+nothing. An answer that only announces the next step is not sent early. In a side thread, the request stays
+open until the check ends, so the voice waits there.
+When Google refuses `willContinue`, the client resumes the session, keeps the parts and sends each answer as
+one result after the check. This was not tested with a real `gemini-4-live` call.
+
+A client without the capability gets one answer event, after the check and the work that follows it. That event has
+the earlier answers of the request that the agent is told not to repeat, and the last answer, in order. For
+each client, an earlier text that only announces the next step is left out. A text that broke off, for example
 when the stream dropped or the provider exited, is also left out, because the agent then gives the
-complete answer again. After a Stop, the event has the answers so far and says that the user stopped the
-agent.
+complete answer again. After a Stop, the event has the answers that the voice did not get yet and says that the
+user stopped the agent.
 
 Only the newest call gets each answer, so the voice says it once, also when an earlier call failed or was
 cancelled. The same request again while the first waits is not sent again: the earlier call gets
@@ -1704,11 +1718,11 @@ another device while the page is open.
 ### Client use
 
 The host counts each authenticated request that is not `GET`, `HEAD` or `OPTIONS` as use of its
-session (`isClientUse` in `src/main/team-api/client-use.ts`), unless its path is in `PASSIVE_ROUTES`
+session (`isClientUse` in `src/main/team-api/client-use.ts`), unless its path is in `PASSIVE_TEAM_API_ROUTES`
 or `PASSIVE_PATTERNS`. Use from another session of the member stops the phone push for 30 seconds,
 and use keeps a hosted server running. A client sends some `POST` reads by itself: on a timer, on a
 host event such as `runtime-snapshot`, or when a page loads. Put each such read route in
-`PASSIVE_ROUTES` in the change that adds it, so that an open client that nobody uses does not stop the
+`PASSIVE_TEAM_API_ROUTES` in the change that adds it, so that an open client that nobody uses does not stop the
 phone push. Keep a route that changes data out of the list. `scripts/computer-activity-e2e.ts` checks
 both cases through the Team API.
 
@@ -1720,7 +1734,7 @@ focus and the server is online, through `createFocusUsePing` in `packages/team-c
 main process, the web client and the mobile app each give it their own focus signal and transport.
 The host keeps the focus period of each session apart from `#sessionUse`, so a focused desktop does
 not stop the phone's push notifications. A ping moves `lastClientUseAt` only for 30 minutes after the
-later of the last user action of its session and the start of its focus period. The route is in `PASSIVE_ROUTES`, so the generic client use path
+later of the last user action of its session and the start of its focus period. The route is in `PASSIVE_TEAM_API_ROUTES`, so the generic client use path
 does not count it. See [hosted servers](../hosted-servers.md) step 5.
 
 ### Computer activity
@@ -1732,7 +1746,7 @@ when it sends phone notifications (`pushNotifications` in `TeamApiOptions`), and
 only. `PushNotificationService.computerInput` keeps the input time of each session in memory and
 uses it for the away time only. It removes an old time at the next report and at the end of the
 session. A phone of the same member stays quiet until that time passes, as after a send
-from another session. The route is in `PASSIVE_ROUTES`: input on a computer does not keep a hosted
+from another session. The route is in `PASSIVE_TEAM_API_ROUTES`: input on a computer does not keep a hosted
 server running.
 
 The desktop main process sends it through `ComputerActivityReport`, owned by `RemoteServerManager`. It
@@ -1859,6 +1873,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `live-voice-unsent-words-v1` | Read the words of a Codex live voice conversation that the agent did not get, in the answer to its stop. Protocol 10 only | Each member who can chat with the agent |
 | `voice-agent-prepare-v1` | Load an idle Codex chat for a voice conversation. Protocol 10 and later | Each member who can chat with the agent |
 | `gemini-live-voice-v1` | Read if the host has a Gemini API key; start, ask and stop Gemini 4 Live voice with an agent; the `gemini-live-voice` event goes to the member who started it. Owner or admin set or remove the key. Protocol 10 only | none: each member who can chat with the agent; the key: owner or admin |
+| `gemini-live-voice-early-answers-v1` | Get an answer of Gemini live voice before its finish check ends (`more` in the `gemini-live-voice` event), and later only the new part. Protocol 10 only | Each member who can chat with the agent |
 | `machine-resources-v1` | Read the disk, memory and CPU use of the host machine; read and set the alert levels and the owner or admin who gets the `machine-alert` event | `storage`, `hostAdmin` |
 | `prompt-cache-ttl-v1` | Read and set how long Claude keeps the prompt cache of the host's agents | `hostAdmin` |
 | `claude-compact-window-v1` | Read and set the size at which Claude Code compacts the chats of the host's agents. Protocol 9 only | `hostAdmin` |
@@ -2243,8 +2258,12 @@ host's agents (`openbot-claude-compact-window-v1.json`; `tokens` is a whole numb
 The 200,000 default keeps the chats of agents small: Claude Code's own size on a 1M model is 400,000.
 With `null` (the "Claude Code default" choice) it sets nothing, so Claude Code uses its own size for each model, and the Claude settings
 and the environment of the host still apply. An environment value of the agent still wins. Automatic
-compaction stays on. A change applies to the next Claude process, not to a running one. The Context
-section of the Claude page in Server settings → Providers sets it for this computer, for a joined
+compaction stays on. A change applies to an open chat at its next turn: the host sends the new size to the
+running Claude process (`applyFlagSettings`). A turn that runs keeps the old size. For a change to `null` the
+host closes the idle process and resumes the session in a new one, because Claude Code uses another size when
+the variable is cleared in a running process. While that process has background work, it keeps the old size.
+`scripts/claude-slash-command-e2e.ts` checks this with the real Claude Code program.
+The Context section of the Claude page in Server settings → Providers sets it for this computer, for a joined
 server, on the web client and in the mobile app.
 
 `context-compaction-sizes-v1` (protocol 10) reads and sets the context size of each provider that
@@ -2332,6 +2351,12 @@ new release shows after an admin edits the list too. The default below puts a mo
 or under Older models; an admin cannot move a model between them. `shown: null` on the update route
 resets a provider, and the settings route's `changed` tells the Models section to offer the reset. A
 choice for a model that the provider does not list now stays in the file.
+
+Each normal start copies the file to `openbot-model-visibility-v1.json.last-good`. When the file is
+damaged or missing at a start, OpenBot loads that copy, so the models that were off at the last normal
+start stay off (#41599). Changes after that start are not in the copy. The damaged file stays as
+`.corrupt-<time>`, and the log gets one line with no model names. A deleted file also comes back from
+the copy; "Reset to default" in the app clears the list.
 
 A model that an admin turned off stays in the model list while an agent of the server uses it, as its
 model, its next or return model, or a backup model. `model-visibility-v1` gives no sign of this, so a
@@ -3284,6 +3309,10 @@ A client connects to a live host with as few serial round trips as it can.
   (`BUSY_HOST_WAIT_MS`, the same limit as the web and phone clients). It sends an `event-ack` in each
   round, so a live WebRTC link always has new bytes. The encrypted WebSocket relay answers a PING.
   The event reconnect backoff starts at 0.5 s with 20% jitter.
+- A request that times out on a connected WebRTC host starts the same check. A wake and a
+  timeout share one running check for each link (`#probeLink` in `team-webrtc-client-transport.ts`). WebRTC can report a connected
+  link while large packets are lost. When the check closes the link, all requests that still wait on it
+  end, and the client connects again. The web and phone clients check the path after a timeout too.
 - The web app loads the workspace code at the same time as the session request.
 - The web client stores the negotiated host protocol in `localStorage`
   (`openbot.web.host-protocol:<account>:<host>`). It holds the protocol number only. When it has one,

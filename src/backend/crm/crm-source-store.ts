@@ -8,7 +8,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { databaseRow, databaseRows, optionalStringColumn, requiredStringColumn } from "../database/database-rows";
-import { type CrmDetails, type CrmStore, CrmWrite, crmRefused, newCrmId } from "./crm-store";
+import { type CrmStore, CrmWrite, crmRefused, newCrmId } from "./crm-store";
 
 export interface SourceCustomer {
   ref: string;
@@ -143,14 +143,14 @@ export class CrmSourceStore {
     return rows.map((row) => requiredStringColumn(row, "source_ref"));
   }
 
-  apply(sourceId: string, batch: SourceBatch, skips: SourceSkips): { changed: boolean } {
-    return this.#store.transaction(() => {
+  apply(sourceId: string, batch: SourceBatch, skips: SourceSkips): void {
+    this.#store.transaction(() => {
       const source = this.#store.source(sourceId);
       const sync = new SourceSync(this.#store, source, skips);
       for (const plan of batch.plans) sync.plan(plan);
       for (const payment of batch.payments) sync.payment(payment);
       for (const customer of batch.customers) sync.customer(customer, false);
-      return { changed: sync.finish() };
+      sync.finish();
     });
   }
 }
@@ -162,7 +162,6 @@ class SourceSync {
   readonly #write: CrmWrite;
   readonly #resolved = new Map<string, string | null>();
   #emails: Map<string, string[]> | null = null;
-  #changed = false;
 
   constructor(store: CrmStore, source: CrmSource, skips: SourceSkips) {
     this.#store = store;
@@ -175,14 +174,8 @@ class SourceSync {
     return this.#store.db;
   }
 
-  finish(): boolean {
+  finish(): void {
     this.#write.finish();
-    return this.#changed;
-  }
-
-  #record(customerId: string, kind: string, details: CrmDetails): void {
-    this.#write.record(customerId, kind, details);
-    this.#changed = true;
   }
 
   #row(table: (typeof TABLES)[number], ref: string): DynamicRecord | null {
@@ -227,7 +220,7 @@ class SourceSync {
            WHERE customer_id = ?`,
         )
         .run(this.#source.id, customer.ref, customer.externalId, match);
-      this.#record(match, "customer-linked", { source: this.#source.kind, id: customer.externalId });
+      this.#write.record(match, "customer-linked", { source: this.#source.kind, id: customer.externalId });
       if (paying) this.#promote(match);
       return match;
     }
@@ -246,7 +239,6 @@ class SourceSync {
     this.#db
       .prepare("UPDATE crm_customers SET source_id = ?, source_ref = ? WHERE customer_id = ?")
       .run(this.#source.id, customer.ref, customerId);
-    this.#changed = true;
     return customerId;
   }
 
@@ -295,7 +287,12 @@ class SourceSync {
     const from = this.#store.status("lead");
     const to = this.#store.status("customer");
     this.#db.prepare("UPDATE crm_customers SET status_id = ? WHERE customer_id = ?").run(to.id, customerId);
-    this.#record(customerId, "status-changed", { from: from.id, to: to.id, fromLabel: from.label, toLabel: to.label });
+    this.#write.record(customerId, "status-changed", {
+      from: from.id,
+      to: to.id,
+      fromLabel: from.label,
+      toLabel: to.label,
+    });
   }
 
   #owner(customer: SourceCustomer, currency: string, paying: boolean): string | null {
@@ -347,7 +344,7 @@ class SourceSync {
           at,
           at,
         );
-      this.#record(customerId, "plan-created", {
+      this.#write.record(customerId, "plan-created", {
         plan: name,
         amountMinor: plan.amountMinor,
         currency: plan.currency,
@@ -372,7 +369,7 @@ class SourceSync {
     for (const [field, column, from, to] of changes) {
       if (from === to) continue;
       this.#update("crm_plans", "plan_id", planId, column, to);
-      this.#record(owner, "plan-changed", {
+      this.#write.record(owner, "plan-changed", {
         plan: isString(before) ? before : name,
         field,
         from: isString(from) || typeof from === "number" ? from : null,
@@ -387,7 +384,7 @@ class SourceSync {
     if (existing.ends_on === endsOn) return;
     this.#update("crm_plans", "plan_id", requiredStringColumn(existing, "plan_id"), "ends_on", endsOn);
     if (endsOn !== null)
-      this.#record(requiredStringColumn(existing, "customer_id"), "plan-ended", {
+      this.#write.record(requiredStringColumn(existing, "customer_id"), "plan-ended", {
         plan: name,
         endsOn,
         removedPayments: 0,
@@ -402,7 +399,7 @@ class SourceSync {
       this.#db
         .prepare("DELETE FROM crm_payments WHERE payment_id = ?")
         .run(requiredStringColumn(existing, "payment_id"));
-      this.#record(customerId, "payment-deleted", {
+      this.#write.record(customerId, "payment-deleted", {
         number: Number(existing.number),
         label: requiredStringColumn(existing, "label"),
         amountMinor: Number(existing.amount_minor),
@@ -437,7 +434,7 @@ class SourceSync {
         method: "stripe",
         source: { id: this.#source.id, ref: payment.ref },
       });
-      this.#record(customerId, "payment-created", {
+      this.#write.record(customerId, "payment-created", {
         number: created.number,
         label,
         amountMinor: payment.amountMinor,
@@ -461,7 +458,7 @@ class SourceSync {
     for (const [field, column, from, to] of changes) {
       if (from === to) continue;
       this.#update("crm_payments", "payment_id", paymentId, column, to);
-      this.#record(owner, "payment-changed", {
+      this.#write.record(owner, "payment-changed", {
         number,
         field,
         from: isString(from) || typeof from === "number" ? from : null,
@@ -472,16 +469,16 @@ class SourceSync {
     const paidAt = optionalStringColumn(existing, "paid_at");
     if (paidAt === payment.paidAt) return;
     this.#update("crm_payments", "payment_id", paymentId, "paid_at", payment.paidAt);
-    if (payment.paidAt === null) this.#record(owner, "payment-unpaid", { number, label });
+    if (payment.paidAt === null) this.#write.record(owner, "payment-unpaid", { number, label });
     else if (paidAt === null)
-      this.#record(owner, "payment-paid", {
+      this.#write.record(owner, "payment-paid", {
         number,
         label,
         amountMinor: payment.amountMinor,
         currency: payment.currency,
         paidAt: payment.paidAt,
       });
-    else this.#record(owner, "payment-changed", { number, field: "paidAt", from: paidAt, to: payment.paidAt });
+    else this.#write.record(owner, "payment-changed", { number, field: "paidAt", from: paidAt, to: payment.paidAt });
   }
 
   #update(

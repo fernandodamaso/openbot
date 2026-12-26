@@ -25,9 +25,9 @@ function popularFirst(options: readonly ProviderPickerOption[]): ProviderPickerO
 
 export function onboardingProviderRows(
   options: readonly ProviderPickerOption[],
-  kept: readonly AgentProviderId[] = [],
-  includeFree = true,
-  hostProviders = false,
+  kept: readonly AgentProviderId[],
+  includeFree: boolean,
+  hostProviders: boolean,
 ): OnboardingProviderRows {
   const has = (option: ProviderPickerOption) => userHasProvider(option, hostProviders);
   const plans = options.filter((option) => option.id !== FREE_PROVIDER);
@@ -48,8 +48,7 @@ export function onboardingProviderRows(
     listed: includeFree ? [...free, ...listedPlans] : listedPlans,
     hidden: [
       ...owned.filter((option) => !listedIds.has(option.id)),
-      ...hidden.filter((option) => !has(option) && !option.freeModels),
-      ...hidden.filter((option) => !has(option) && option.freeModels),
+      ...hidden.filter((option) => !has(option)),
       ...(includeFree ? [] : free),
     ],
   };

@@ -383,10 +383,7 @@ export function fitLiveActivityProps(props: AgentLiveActivityProps): AgentLiveAc
 
 const LOCAL_PROPS_BYTES = 3_000;
 
-export function liveActivityIslandText(
-  t: MobileTranslate,
-  errorMessage: DynamicIslandText["errorMessage"] = (_error, fallback) => fallback,
-): DynamicIslandText {
+export function liveActivityIslandText(t: MobileTranslate): DynamicIslandText {
   return {
     taskWorking: t("mobile.liveActivity.island.taskWorking"),
     questionHeader: t("mobile.liveActivity.island.questionHeader"),
@@ -399,7 +396,7 @@ export function liveActivityIslandText(
     approvalCommand: t("mobile.liveActivity.island.approvalCommand"),
     approvalFileChange: t("mobile.liveActivity.island.approvalFileChange"),
     approvalPermissions: t("mobile.liveActivity.island.approvalPermissions"),
-    errorMessage,
+    errorMessage: (_error, fallback) => fallback,
   };
 }
 

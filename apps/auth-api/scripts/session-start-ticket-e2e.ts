@@ -1,17 +1,18 @@
-import { createHash, generateKeyPairSync } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { generateKeyPairSync } from "node:crypto";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { plugin } from "bun";
 import { Effect, Schema } from "effect";
 import { issueAccessToken } from "../src/server/access-tokens";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys, tokenHash } from "./test-keys";
+import { type LoadedRoute, mockWorkerModules, type RouteHandler } from "./worker-modules";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "session-start-ticket-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const API = "https://account.openbot.test";
 const NOW = Date.now();
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -27,12 +28,6 @@ type Mode = (typeof MODES)[number];
 
 type Result = (typeof Checks.Type.results)[string];
 
-interface Check {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-}
-
 const Checks = Schema.Struct({
   checks: Schema.Array(
     Schema.Struct({ name: Schema.String, passed: Schema.Boolean, detail: Schema.optional(Schema.Unknown) }),
@@ -43,8 +38,7 @@ const Checks = Schema.Struct({
 const childMode = MODES.find((mode) => mode === process.env.SESSION_START_TICKET_MODE);
 
 if (!childMode) {
-  await mkdir(OUT, { recursive: true });
-  const checks: Check[] = [];
+  const { checks, check } = createChecks();
   const results = new Map<string, Result>();
   for (const mode of MODES) {
     const child = Bun.spawn([process.execPath, import.meta.path], {
@@ -56,32 +50,15 @@ if (!childMode) {
     const part = Schema.decodeUnknownSync(Schema.fromJsonString(Checks))(
       await readFile(join(OUT, `${mode}.json`), "utf8").catch(() => JSON.stringify({ checks: [], results: {} })),
     );
-    checks.push(...part.checks, {
-      name: `switch ${mode}: the scenario process ends with code 0`,
-      passed: exitCode === 0,
-    });
+    checks.push(...part.checks);
+    check(`switch ${mode}: the scenario process ends with code 0`, exitCode === 0);
     for (const [name, value] of Object.entries(part.results)) results.set(`switch ${mode}: ${name}`, value);
   }
-  const report = {
-    passed: checks.length > 0 && checks.every((entry) => entry.passed),
-    checks,
-    results: Object.fromEntries(results),
-  };
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-  console.log(`Report: ${join(OUT, "report.json")}`);
-  process.exit(report.passed ? 0 : 1);
+  process.exit((await reportChecks(OUT, checks, { fields: { results: Object.fromEntries(results) } })) ? 0 : 1);
 }
 
 const MODE: Mode = childMode;
-const checks: Check[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name: `switch ${MODE}: ${name}`, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
+const { checks, check } = createChecks(`switch ${MODE}: `);
 
 function clientPublicKey(): string {
   return generateKeyPairSync("ed25519").publicKey.export({ type: "spki", format: "pem" }).toString().trim();
@@ -96,9 +73,7 @@ function useDatabase(next: DatabaseSync): void {
 }
 
 function seededDatabase(): DatabaseSync {
-  const next = new DatabaseSync(":memory:");
-  next.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) next.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+  const next = migratedDatabase();
   next.exec(
     "INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES ('user', 'email:user', 'user@example.test', 'User', 1, 1)",
   );
@@ -140,7 +115,6 @@ const DB: D1Database = {
 
 const limiter = { limit: async () => ({ success: true }) };
 const bucket = { get: async () => null, put: async () => null, delete: async () => undefined };
-const ticketKeyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 const env = {
   DB,
   AVATARS: bucket,
@@ -154,35 +128,12 @@ const env = {
   AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
   SITE_REPORT_HASH_SECRET: ACCESS_TOKEN_SECRET,
   REMOTE_SIGNAL_URL: SIGNAL_URL,
-  REMOTE_TICKET_KEY_ID: "ticket-1",
-  REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({
-    ...(await crypto.subtle.exportKey("jwk", ticketKeyPair.privateKey)),
-    kid: "ticket-1",
-  }),
-  REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-    keys: [{ ...(await crypto.subtle.exportKey("jwk", ticketKeyPair.publicKey)), kid: "ticket-1" }],
-  }),
+  ...(await ticketKeys()),
   SESSION_START_TICKET: MODE,
 };
 
-plugin({
-  name: "worker-route-modules",
-  setup(build) {
-    build.module("cloudflare:workers", () => ({
-      exports: { env, waitUntil: (promise: Promise<unknown>) => void promise.catch(() => undefined) },
-      loader: "object",
-    }));
-    build.module("@tanstack/solid-router", () => ({
-      exports: { createFileRoute: (path: string) => (options: unknown) => ({ path, options }) },
-      loader: "object",
-    }));
-  },
-});
+mockWorkerModules({ env, waitUntil: (promise) => void promise.catch(() => undefined) });
 
-type Handler = (input: { request: Request; params: Record<string, string> }) => Promise<Response>;
-interface LoadedRoute {
-  Route: { options: { server: { handlers: Record<string, Handler> } } };
-}
 interface Bootstrap {
   sessionId: string;
   signalUrl: string;
@@ -231,7 +182,7 @@ const { createWorkerHandler } = await import(join(SRC, "server/worker-handler.ts
 const directoryModule: DirectoryModule = await import(join(ROOT, "packages/team-client/src/remote-directory.ts"));
 const desktopModule: DesktopModule = await import(join(ROOT, "src/main/central-auth-manager.ts"));
 
-function handlerOf(route: LoadedRoute, method: string): Handler {
+function handlerOf(route: LoadedRoute, method: string): RouteHandler {
   const handler = route.Route.options.server.handlers[method];
   if (!handler) throw new Error(`Missing ${method} handler`);
   return handler;

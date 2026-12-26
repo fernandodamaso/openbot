@@ -71,7 +71,7 @@ async function scheduledRefreshCase(home: string): Promise<NonNullable<Report["c
   const refresher = new DashboardRefresher({
     store,
     context: (_agentId, caller) =>
-      agentLaunchPath(process.platform, caller).pipe(
+      agentLaunchPath(caller).pipe(
         Effect.orDie,
         Effect.map((path) => ({ cwd: root, env: dashboardCommandEnvironment(path) })),
       ),

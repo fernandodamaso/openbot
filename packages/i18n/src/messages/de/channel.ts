@@ -53,7 +53,7 @@ export const messages = {
   "channel.conversation.askSomeoneElse": "Jemand anderen fragen",
   "channel.conversation.waitWork": "Wartet – {name} beginnt, wenn die aktuelle Arbeit endet",
   "channel.conversation.waitStart": "Wartet – {name} hat noch nicht begonnen",
-  "channel.conversation.waitRestart": "Wartet – {name} beginnt nach dem Neustart",
+  "channel.conversation.waitRestart": "Wartet – {name} startet neu, sobald die laufenden Aufgaben beendet sind",
   "channel.conversation.waitServerBusy":
     "Wartet – {name} beginnt, wenn dieser Computer einen weiteren Thread ausführen kann",
   "channel.conversation.waitOneTurn": "Wartet – der Anbieter von {name} führt immer nur einen Durchlauf aus",
@@ -66,7 +66,7 @@ export const messages = {
   "channel.conversation.waitReasonBrowser": "{holder} verwendet zuerst den Browser",
   "channel.conversation.waitReasonWork": "Beginnt, wenn die aktuelle Arbeit endet",
   "channel.conversation.waitReasonStart": "Hat noch nicht begonnen",
-  "channel.conversation.waitReasonRestart": "Beginnt nach dem Neustart",
+  "channel.conversation.waitReasonRestart": "Startet neu, sobald die laufenden Aufgaben beendet sind",
   "channel.conversation.waitReasonServerBusy": "Beginnt, wenn dieser Computer einen weiteren Thread ausführen kann",
   "channel.conversation.waitReasonOneTurn": "Der Anbieter führt immer nur einen Durchlauf aus",
   "channel.conversation.waitReasonLimit": "Hat das Nutzungslimit erreicht",

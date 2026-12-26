@@ -1,10 +1,10 @@
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { sourceText } from "@openbot/i18n/source";
 import { type CauseCode, classifyFailure } from "@openbot/telemetry";
 import { AgentProcessExitError, ProviderStoppedError } from "../agent-client";
 import { CODEX_CLEAN_EXIT } from "../app-server-client";
 import { modelAtCapacity, retryCause } from "./codex-error-cause";
 import { isSpentBalanceDiagnostic } from "./provider-diagnostics";
-import { providerLabel } from "./thread-items";
 
 const TRANSIENT_FAILURES = new Set([
   sourceText("error.agent.profileTimedOut"),
@@ -28,7 +28,7 @@ function searchFailureCause(failure: Error | null, providerSaid: string | null):
 export function webSearchError(cause: unknown): string {
   const failure = cause instanceof Error ? cause : null;
   const providerSaid = failure?.cause instanceof Error ? failure.cause.message : null;
-  const provider = providerLabel("codex");
+  const provider = agentProviderName("codex");
   if (failure && TRANSIENT_FAILURES.has(failure.message)) return sourceText("error.agent.webSearchFailed");
   switch (searchFailureCause(failure, providerSaid)) {
     case "authentication":

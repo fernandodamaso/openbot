@@ -1,7 +1,6 @@
-import type { AgentProviderId } from "@openbot/contracts/agent-providers";
+import { type AgentProviderId, agentProviderName } from "@openbot/contracts/agent-providers";
 import { isFixedSourceText, matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { AgentSettingsRefused } from "./agent-settings-refused";
-import { providerLabel } from "./thread-items";
 
 export const PROVIDER_MISSING_KEYS: ReadonlySet<string> = new Set([
   "error.provider.codexMissing",
@@ -33,7 +32,7 @@ export function providerRefusal(
     return new AgentSettingsRefused(reason);
   if (signedOutProvider !== null)
     return new AgentSettingsRefused(
-      sourceText("error.agent.providerNotConnected", { provider: providerLabel(signedOutProvider) }),
+      sourceText("error.agent.providerNotConnected", { provider: agentProviderName(signedOutProvider) }),
     );
   return null;
 }

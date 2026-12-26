@@ -1,4 +1,4 @@
-import type { HostUpdateSettingsChange, HostUpdateStatus, UpdateRestartMode } from "@openbot/contracts/ipc";
+import type { HostUpdateSettingsChange, ScheduledUpdateRestart, UpdateRestartMode } from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
@@ -224,7 +224,7 @@ export function ServerUpdatesScreen() {
                 : "mobile.server.update.scheduledNowTitle",
             { name },
           )}
-          footer={restartMessage(text, status, name)}
+          footer={restartMessage(text, status.restart, name)}
         >
           {admin && status.phase !== "installing" ? (
             <>
@@ -372,9 +372,7 @@ function statusMessage({ t, format }: MobileText, snapshot: ServerUpdateSnapshot
   }
 }
 
-function restartMessage({ t, format }: MobileText, status: HostUpdateStatus, name: string): string {
-  const restart = status.restart;
-  if (!restart) return "";
+function restartMessage({ t, format }: MobileText, restart: ScheduledUpdateRestart, name: string): string {
   const origin =
     restart.requestedBy === null
       ? t("mobile.server.update.automatic", { name })

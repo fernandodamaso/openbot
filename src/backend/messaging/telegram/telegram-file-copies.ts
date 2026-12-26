@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Effect } from "effect";
-import type { MessagingHistoryStore } from "../messaging-history-store";
-import { type ContextEntry, type InboundFile, MessagingAdapterError } from "../messaging-types";
+import type { AuthoredEntry, MessagingHistoryStore } from "../messaging-history-store";
+import { type InboundFile, MessagingAdapterError } from "../messaging-types";
 import { SAVED_FILES_MAX_BYTES, type SavedMessagingFiles, savedFileName } from "../saved-files";
 
 export interface TelegramFileCopiesOptions {
@@ -20,7 +20,7 @@ export class TelegramFileCopies {
     this.#options = options;
   }
 
-  message(messageId: string): Effect.Effect<ContextEntry | null, MessagingAdapterError> {
+  message(messageId: string): Effect.Effect<AuthoredEntry | null, MessagingAdapterError> {
     const { store, connectionId, chatId } = this.#options;
     return copyStep(() => store.message(connectionId, chatId, messageId));
   }

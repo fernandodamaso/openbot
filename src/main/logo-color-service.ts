@@ -22,14 +22,6 @@ export function readSavedLogoColor(path: string): Effect.Effect<AppLogoColor> {
   return readLogoColorPreference(path).pipe(Effect.map((saved) => (saved ?? DEFAULT_PREFERENCE).color));
 }
 
-const writeLogoColorPreference = Effect.fn("LogoColorPreference.write")(function* (
-  path: string,
-  preference: AppLogoColorPreference,
-) {
-  yield* writePreferenceFile(path, { version: 1, color: preference.color });
-  return { color: preference.color };
-});
-
 export class LogoColorService {
   readonly #path: string;
   readonly #listeners = new Set<(preference: AppLogoColorPreference) => void>();
@@ -64,7 +56,8 @@ export class LogoColorService {
 
   #write(preference: AppLogoColorPreference): Effect.Effect<AppLogoColorPreference, PreferenceFileFailure> {
     return Effect.gen({ self: this }, function* () {
-      this.#preference = yield* writeLogoColorPreference(this.#path, preference);
+      yield* writePreferenceFile(this.#path, { version: 1, color: preference.color });
+      this.#preference = { color: preference.color };
       this.#chosen = true;
       for (const listener of this.#listeners) listener(this.preference);
       return this.preference;

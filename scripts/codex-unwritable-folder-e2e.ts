@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { access, chmod, constants, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { type AgentSummary, DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
-import { developerInstructions } from "../src/backend/agent/developer-instructions";
+import { developerInstructionParts } from "../src/backend/agent/developer-instructions";
 import {
   agentWriteAreas,
   checkAgentFolders,
@@ -98,7 +98,7 @@ try {
   const roots = config.sandbox_workspace_write?.writable_roots ?? [];
   const { runtimeWorkspaceRoots } = await runCauseEffect(providerWorkspace(agent, "codex", shared, writeAreas));
   const unfiltered = workspaceWritableRoots(agent, shared);
-  const instructions = () => developerInstructions(agent, shared, [], runRoot, DEFAULT_AGENT_DEFAULTS);
+  const instructions = () => developerInstructionParts(agent, shared, [], runRoot, DEFAULT_AGENT_DEFAULTS).instructions;
   const mixed = instructions();
 
   const before = await runSandbox(cli.executable, codexHome, unfiltered, "before.txt");

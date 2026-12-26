@@ -62,12 +62,7 @@ function intlRules(locale: string): Intl.PluralRules | undefined {
   if (typeof Intl === "undefined" || typeof Intl.PluralRules !== "function") return undefined;
   const cached = rulesByLocale.get(locale);
   if (cached) return cached;
-  let rules: Intl.PluralRules;
-  try {
-    rules = new Intl.PluralRules(locale);
-  } catch {
-    rules = new Intl.PluralRules("en");
-  }
+  const rules = new Intl.PluralRules(locale);
   rulesByLocale.set(locale, rules);
   return rules;
 }

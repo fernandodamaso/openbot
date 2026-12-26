@@ -2,10 +2,16 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { AGENT_PROVIDERS, type AgentContextState } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { installFakeAgent, readJsonl } from "./provider-fakes/host";
+import type { ProviderIdleRelease } from "../src/backend/agent/provider-runtime";
+import {
+  idleAgentBrowser as browser,
+  installFakeAgent,
+  providerExited,
+  readJsonl,
+  waitForProvider,
+} from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-compaction-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-compaction-"));
@@ -28,6 +34,7 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 interface FakeLine {
   event: string;
   sessionId?: string;
+  pid?: number;
   text?: string;
   blocks?: number;
   failed?: boolean;
@@ -40,6 +47,15 @@ interface UnmarkedResult {
   compactionsAfterNextTurn: number;
   usedAfterNextTurn: number | null;
   showsSummary: boolean;
+}
+
+interface RestartResult {
+  before: AgentContextState["usage"];
+  after: AgentContextState["usage"] | undefined;
+  uncountedAfter: AgentContextState["usage"] | undefined;
+  afterIdleStop: AgentContextState["usage"] | undefined;
+  afterNewChat: AgentContextState["usage"] | undefined;
+  afterNewChatAndRestart: AgentContextState["usage"] | undefined;
 }
 
 interface NoWindowResult {
@@ -59,60 +75,41 @@ interface Report {
   manual?: { compaction: AgentContextState["compaction"]; usedTokens: number | null };
   failed?: { compaction: AgentContextState["compaction"]; errors: string[] };
   unmarked?: UnmarkedResult[];
+  restart?: RestartResult;
   noWindow?: NoWindowResult;
   fake?: FakeLine[];
   error?: string;
 }
 
 const report: Report = { passed: false, failures: [] };
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
 
 await installFakeAgent(executable, "opencode-compaction", { FAKE_LOG: logPath });
-const database = new OpenBotDatabase(userData);
-const store = new AgentStore(userData, home, database);
-const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const errors: { agentId: string | undefined; code: string }[] = [];
-const agents = new AgentService({
-  store,
-  mailbox,
-  browser,
-  preferredProvider: "opencode",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
-  cacheExpiryCompaction: () => false,
-});
-agents.on("event", (event) => {
-  if (event.type === "error") errors.push({ agentId: event.agentId, code: event.code });
-});
+function openService(providerIdleRelease?: ProviderIdleRelease) {
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, home, database);
+  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const agents = new AgentService({
+    store,
+    mailbox,
+    browser,
+    preferredProvider: "opencode",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
+    cacheExpiryCompaction: () => false,
+    ...(providerIdleRelease ? { providerIdleRelease } : {}),
+  });
+  agents.on("event", (event) => {
+    if (event.type === "error") errors.push({ agentId: event.agentId, code: event.code });
+  });
+  return { database, agents };
+}
+let { database, agents } = openService();
+async function restartService(providerIdleRelease?: ProviderIdleRelease): Promise<void> {
+  await runCauseEffect(agents.stop());
+  database.close();
+  ({ database, agents } = openService(providerIdleRelease));
+  await runCauseEffect(agents.initialize());
+}
 const idle = (agentId: string) =>
   !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
 const contextState = (agentId: string): AgentContextState | undefined =>
@@ -134,16 +131,16 @@ async function unmarkedCompactions(message: string): Promise<UnmarkedResult> {
   const statuses: string[] = [];
   let previous: string | null = null;
   if (message !== "Unmarked uncounted.") {
-    const automatic = await waitFor(`${message} automatic`, () => idle(agent.id) && finished(agent.id));
+    const automatic = await waitForProvider(`${message} automatic`, () => idle(agent.id) && finished(agent.id));
     statuses.push(automatic.status);
     previous = automatic.id;
-  } else await waitFor(`${message} first turn`, () => idle(agent.id) && contextState(agent.id)?.usage);
+  } else await waitForProvider(`${message} first turn`, () => idle(agent.id) && contextState(agent.id)?.usage);
   await runCauseEffect(agents.compactAgentContext(agent.id));
-  const manual = await waitFor(`${message} manual`, () => idle(agent.id) && finished(agent.id, previous));
+  const manual = await waitForProvider(`${message} manual`, () => idle(agent.id) && finished(agent.id, previous));
   statuses.push(manual.status);
   const messageErrors = errors.filter((error) => error.agentId === agent.id).map((error) => error.code);
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "After the summary." }));
-  await waitFor(
+  await waitForProvider(
     `${message} next turn`,
     () => idle(agent.id) && contextState(agent.id)?.usage?.usedTokens === COMPACTED_TOKENS,
   );
@@ -156,6 +153,41 @@ async function unmarkedCompactions(message: string): Promise<UnmarkedResult> {
     usedAfterNextTurn: contextState(agent.id)?.usage?.usedTokens ?? null,
     showsSummary: JSON.stringify(conversation).includes("Unmarked summary text"),
   };
+}
+async function contextAcrossRestarts(): Promise<RestartResult> {
+  const { id: agentId } = await runCauseEffect(
+    agents.createAgent({
+      name: "Compacted before a restart",
+      description: "Checks that the size after a compaction stays after a restart.",
+      avatarSeed: "opencode-compaction-restart",
+      avatarHue: null,
+      initialMessage: "Fill first.",
+    }),
+  );
+  await waitForProvider("the compaction before a restart", () => idle(agentId) && finished(agentId));
+  const usage = () => contextState(agentId)?.usage;
+  const before = usage() ?? null;
+  const uncounted = await runCauseEffect(
+    agents.createAgent({
+      name: "Uncounted compaction",
+      description: "Checks a compaction that reports no size after it, before a restart.",
+      avatarSeed: "opencode-compaction-uncounted",
+      avatarHue: null,
+      initialMessage: "Unmarked summary.",
+    }),
+  );
+  await waitForProvider("the uncounted compaction", () => idle(uncounted.id) && finished(uncounted.id));
+  await restartService({ afterMs: 500, checkMs: 100, unassignedAfterMs: 500 });
+  const after = usage();
+  const uncountedAfter = contextState(uncounted.id)?.usage;
+  const started = (await fake()).findLast((line) => line.event === "start")?.pid;
+  if (started === undefined) throw new Error("OpenCode did not start after the restart.");
+  await waitForProvider("OpenCode to stop when idle", () => providerExited(started));
+  const afterIdleStop = usage();
+  await runCauseEffect(agents.clearAgentContext(agentId));
+  const afterNewChat = usage();
+  await restartService();
+  return { before, after, uncountedAfter, afterIdleStop, afterNewChat, afterNewChatAndRestart: usage() };
 }
 const fake = () => readJsonl<FakeLine>(logPath);
 
@@ -191,26 +223,31 @@ async function compactionsWithNoWindow(): Promise<NoWindowResult> {
     const state = () => service.getRuntimeSnapshot().contextStates?.find(({ agentId }) => agentId === agent.id);
     const settled = () => service.listQueue(agent.id).deliveries.every(({ status }) => status === "completed");
     const compactions = async () => (await readJsonl<FakeLine>(log)).filter(({ event }) => event === "compact").length;
-    const usage = await waitFor("the estimated size", () => settled() && state()?.usage);
+    const usage = await waitForProvider("the estimated size", () => settled() && state()?.usage);
     await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "One more message." }));
-    await waitFor("the second turn", settled);
+    await waitForProvider("the second turn", settled);
     const automaticCompactions = await compactions();
     await runCauseEffect(service.compactAgentContext(agent.id));
-    const manual = await waitFor("the compaction with no window", () => {
+    const manual = await waitForProvider("the compaction with no window", () => {
       const status = state()?.compaction?.status;
       return status !== "running" && status;
     });
     await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "After the summary." }));
-    await waitFor("the size after the summary", () => settled() && state()?.usage?.usedTokens === COMPACTED_TOKENS);
+    await waitForProvider(
+      "the size after the summary",
+      () => settled() && state()?.usage?.usedTokens === COMPACTED_TOKENS,
+    );
     const usedAfterNextTurn = state()?.usage?.usedTokens ?? null;
+    await waitForProvider("the saved size after the summary", () => oldDatabase.activeThreadContextUsage().size === 1);
     await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "Outgrow the window." }));
-    await waitFor("the unknown size", () => settled() && state() && !state()?.usage);
+    await waitForProvider("the unknown size", () => settled() && state() && !state()?.usage);
     const outgrownUsage = state()?.usage;
+    await waitForProvider("the saved size to go", () => oldDatabase.activeThreadContextUsage().size === 0);
     await runCauseEffect(service.compactAgentContext(agent.id));
-    await waitFor("the compaction with an unknown size", () => state()?.compaction?.status === "completed");
+    await waitForProvider("the compaction with an unknown size", () => state()?.compaction?.status === "completed");
     await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "Outgrow the window. Again." }));
-    await waitFor("the next large reply", settled);
-    const unknownAgain = await waitFor("the unknown size again", () => !state()?.compaction && state());
+    await waitForProvider("the next large reply", settled);
+    const unknownAgain = await waitForProvider("the unknown size again", () => !state()?.compaction && state());
     const outgrownAfterCompaction = { usage: unknownAgain.usage, compaction: unknownAgain.compaction };
     const compactionsBeforeSwitch = await compactions();
     const switching = await runCauseEffect(
@@ -226,12 +263,12 @@ async function compactionsWithNoWindow(): Promise<NoWindowResult> {
       service.getRuntimeSnapshot().contextStates?.find(({ agentId }) => agentId === switching.id)?.usage;
     const switchingSettled = () =>
       service.listQueue(switching.id).deliveries.every(({ status }) => status === "completed");
-    await waitFor("the real size", () => switchingSettled() && switchingUsage()?.usedTokens === 150_000);
+    await waitForProvider("the real size", () => switchingSettled() && switchingUsage()?.usedTokens === 150_000);
     await runCauseEffect(service.updateAgent({ agentId: switching.id, model: "opencode/no-window" }));
     await runCauseEffect(service.sendMessage({ agentId: switching.id, text: "No window." }));
-    await waitFor("the estimate after the switch", () => switchingSettled() && switchingUsage()?.estimated);
+    await waitForProvider("the estimate after the switch", () => switchingSettled() && switchingUsage()?.estimated);
     await runCauseEffect(service.sendMessage({ agentId: switching.id, text: "Long input. ".repeat(6_000) }));
-    await waitFor("the long message", switchingSettled);
+    await waitForProvider("the long message", switchingSettled);
     const compactionsAfterSwitch = (await compactions()) - compactionsBeforeSwitch;
     return {
       usage,
@@ -259,14 +296,17 @@ try {
       initialMessage: "Fill first.",
     }),
   );
-  const automatic = await waitFor("the automatic compaction to end", () => idle(full.id) && finished(full.id));
+  const automatic = await waitForProvider("the automatic compaction to end", () => idle(full.id) && finished(full.id));
   report.automatic = { compaction: automatic, usedTokens: contextState(full.id)?.usage?.usedTokens ?? null };
   if (automatic.status !== "completed") report.failures.push(`The automatic compaction ${automatic.status}.`);
   if (report.automatic.usedTokens !== COMPACTED_TOKENS)
     report.failures.push(`The usage after the compaction is ${report.automatic.usedTokens}, not ${COMPACTED_TOKENS}.`);
 
   await runCauseEffect(agents.compactAgentContext(full.id));
-  const manual = await waitFor("the manual compaction to end", () => idle(full.id) && finished(full.id, automatic.id));
+  const manual = await waitForProvider(
+    "the manual compaction to end",
+    () => idle(full.id) && finished(full.id, automatic.id),
+  );
   report.manual = { compaction: manual, usedTokens: contextState(full.id)?.usage?.usedTokens ?? null };
   if (manual.status !== "completed") report.failures.push(`The manual compaction ${manual.status}.`);
 
@@ -279,7 +319,7 @@ try {
       initialMessage: "Fail first.",
     }),
   );
-  const failed = await waitFor("the failed compaction to end", () => idle(failing.id) && finished(failing.id));
+  const failed = await waitForProvider("the failed compaction to end", () => idle(failing.id) && finished(failing.id));
   report.failed = {
     compaction: failed,
     errors: errors.filter((error) => error.agentId === failing.id).map((error) => error.code),
@@ -321,6 +361,18 @@ try {
       report.failures.push(`${message} showed one more compaction after the next turn.`);
     if (result.showsSummary) report.failures.push(`${message} showed the summary as a message.`);
   }
+
+  const restart = await contextAcrossRestarts();
+  report.restart = restart;
+  if (restart.before?.usedTokens !== COMPACTED_TOKENS) report.failures.push("There was no context size to keep.");
+  if (!isDeepStrictEqual(restart.after, restart.before))
+    report.failures.push("The context size changed after a restart.");
+  if (restart.uncountedAfter) report.failures.push("The size from before a compaction shows after a restart.");
+  if (!isDeepStrictEqual(restart.afterIdleStop, restart.before))
+    report.failures.push("The context size changed when the idle OpenCode stopped after a restart.");
+  if (restart.afterNewChat || restart.afterNewChatAndRestart)
+    report.failures.push("A new chat shows the context size of the chat before it.");
+
   report.noWindow = await compactionsWithNoWindow();
   const { usage, automaticCompactions, manual: manualWithNoWindow } = report.noWindow;
   if (usage?.usedTokens !== 180_000 || usage.windowTokens !== 200_000 || !usage.estimated)

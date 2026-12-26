@@ -25,19 +25,13 @@ import {
   encodeTeamProtocolV8WebRtcHttpResponse,
 } from "@openbot/contracts/team-protocol/v8-webrtc-adapter";
 import { decodeTeamProtocolV9WebRtcHttpResponse } from "@openbot/contracts/team-protocol/v9-webrtc-adapter";
+import { makeResultStep, type ResultStep } from "./e2e-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/memory-changes-e2e");
 const PAGE_PATH = "/v1/agents/agent-1/conversation-page";
 
-const steps: Array<{ step: string; result: unknown }> = [];
-async function step(name: string, run: () => unknown): Promise<void> {
-  try {
-    steps.push({ step: name, result: (await run()) ?? "ok" });
-  } catch (error) {
-    steps.push({ step: name, result: { failed: error instanceof Error ? error.message : String(error) } });
-    throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
+const steps: ResultStep[] = [];
+const step = makeResultStep(steps);
 
 const memoryChanges: ConversationMemoryChange[] = [
   { memoryId: "memory-1", action: "saved", text: "The user pulls Android crash reports from Play Vitals." },

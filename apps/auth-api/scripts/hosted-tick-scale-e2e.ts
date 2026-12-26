@@ -1,16 +1,14 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { Effect, Exit } from "effect";
 import { BillingService } from "../src/server/billing-service";
 import { HostedServerService } from "../src/server/hosted-server-service";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { HOSTED_TEST_OWNER, insertHostedTestOwner } from "./hosted-test-owner";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "hosted-tick-scale-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const OWNER = "owner";
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const T0 = Date.UTC(2026, 11, 16, 12);
@@ -19,22 +17,15 @@ const CANDIDATE_PAGE = "AS sort_key";
 const KEY_PAGE = "server_id > ?";
 const CLAIM_SWEEP = "claim_token_hash IS NOT NULL AND claim_expires_at <= ?";
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 interface WorldOptions {
   readonly failQuery?: string;
 }
 
 function world(options: WorldOptions = {}) {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
-  database
-    .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
-    .run(OWNER, "email:owner@example.test", "owner@example.test");
+  const database = migratedDatabase();
+  insertHostedTestOwner(database);
   const queries: string[] = [];
   const d1 = sqliteD1(database, async (query) => {
     queries.push(query);
@@ -85,7 +76,7 @@ function world(options: WorldOptions = {}) {
   const server = (id: string, state: { sandbox?: string; desired: string; observed: string; updatedAt: number }) =>
     insert.run(
       id,
-      OWNER,
+      HOSTED_TEST_OWNER.id,
       `Server ${id}`,
       state.sandbox ?? null,
       state.desired,
@@ -163,7 +154,7 @@ async function candidatesComeInPages() {
   for (let index = 0; index < 1200; index += 1) {
     const id = `held-${String(index).padStart(4, "0")}`;
     state.server(id, { desired: "running", observed: "awaiting_payment", updatedAt: old });
-    state.subscribe.run(`sub_${id}`, OWNER, id, "unpaid", Math.floor((T0 + 30 * DAY) / 1000), old);
+    state.subscribe.run(`sub_${id}`, HOSTED_TEST_OWNER.id, id, "unpaid", Math.floor((T0 + 30 * DAY) / 1000), old);
   }
   state.server("zz-abandoned", { desired: "running", observed: "awaiting_payment", updatedAt: old });
   const exit = await state.tick(T0);
@@ -198,11 +189,4 @@ async function run() {
 await run().catch((error: unknown) => {
   check("the E2E ran to its end", false, error instanceof Error ? error.stack : String(error));
 });
-await mkdir(OUT, { recursive: true });
-const failed = checks.filter((entry) => !entry.passed);
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed: failed.length === 0, checks }, null, 2)}\n`);
-for (const entry of checks) console.info(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-if (failed.length > 0) {
-  for (const entry of failed) console.error(entry.name, JSON.stringify(entry.detail, null, 2));
-  process.exit(1);
-}
+if (!(await reportChecks(OUT, checks))) process.exit(1);

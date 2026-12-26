@@ -274,7 +274,6 @@ export function createSettingsHostedServersStore(props: HostedServersStoreProps,
     setDeleteConfirmName,
     cancelDelete,
     confirmDelete,
-    deleteConfirmed,
   };
 }
 

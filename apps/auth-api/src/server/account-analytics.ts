@@ -437,7 +437,7 @@ function accountEventProperties(event: AccountAnalyticsEvent): AnalyticsProperti
   if (event.name === "credit_action") return creditActionProperties(properties, event);
   if (event.name === "credit_code_redeem") return creditCodeRedeemProperties(properties, event);
   if (event.name === "object_call_failed") return objectCallFailedProperties(properties, event);
-  if (event.name !== "hosted_server_action" || !isOneOf(HOSTED_SERVER_ACTIONS, event.action)) return null;
+  if (!isOneOf(HOSTED_SERVER_ACTIONS, event.action)) return null;
   properties.action = event.action;
   if (isOneOf(BILLING_PLAN_IDS, event.plan)) properties.plan = event.plan;
   if (isOneOf(HOSTED_SERVER_SIZE_NAMES, event.size)) properties.size = event.size;

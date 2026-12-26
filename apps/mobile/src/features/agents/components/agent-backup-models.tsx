@@ -48,11 +48,9 @@ interface BackupModelOption {
   blocked: boolean;
 }
 
-type BackupModelsProps = AgentHostFieldsProps;
-
 const SWITCH_AT_LIMIT = 0;
 
-function useAgentBackupModels(props: BackupModelsProps) {
+function useAgentBackupModels(props: AgentHostFieldsProps) {
   const workspace = useMobileWorkspaceActions();
   const canManage = useMobileWorkspaceSelector((current) => current.canManageAgentBackupModels(props.agent.serverId));
   const record = useAgentHostRecord<AgentBackupModelSettings, Pick<AgentBackupModelSettings, "backupModels">>(
@@ -75,7 +73,7 @@ function useBackupModelSummary() {
   };
 }
 
-export function AgentBackupModelsRow(props: BackupModelsProps) {
+export function AgentBackupModelsRow(props: AgentHostFieldsProps) {
   const { t } = useText();
   const summary = useBackupModelSummary();
   const { current } = useAgentBackupModels(props);
@@ -173,7 +171,7 @@ function useBackupModelOptions(
   return { option, all };
 }
 
-function useBackupModelEditor(props: BackupModelsProps) {
+function useBackupModelEditor(props: AgentHostFieldsProps) {
   const { agent, available } = props;
   const workspace = useMobileWorkspaceActions();
   const canChangeSwitchPercent = useMobileWorkspaceSelector((state) =>
@@ -261,7 +259,7 @@ function EditorStatus({
   available,
 }: {
   status: ReturnType<typeof useBackupModelEditor>["status"];
-  server: BackupModelsProps["server"];
+  server: AgentHostFieldsProps["server"];
   available: boolean;
 }) {
   const { t } = useText();
@@ -280,7 +278,7 @@ function EditorStatus({
   return <Typography.Paragraph>{t("mobile.agent.edit.loading")}</Typography.Paragraph>;
 }
 
-export function AgentBackupModelsPage(props: BackupModelsProps) {
+export function AgentBackupModelsPage(props: AgentHostFieldsProps) {
   const { agent, available } = props;
   const { t, format } = useText();
   const { theme } = useUniwind();
@@ -453,7 +451,7 @@ export function AgentBackupModelsPage(props: BackupModelsProps) {
   );
 }
 
-export function AgentBackupModelPicker(props: BackupModelsProps) {
+export function AgentBackupModelPicker(props: AgentHostFieldsProps) {
   const { available } = props;
   const { t } = useText();
   const navigation = useNavigation();

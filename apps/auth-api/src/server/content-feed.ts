@@ -120,7 +120,7 @@ function contentSitemapXml(listings: MarketplaceSitemapListings | null): string 
     ...marketplaceSitemapEntries(listings),
     ...SITE_PLUGINS.map((plugin) => ({ loc: pluginUrl(plugin.slug), lastmod: PLUGINS_UPDATED_AT })),
     { loc: changelogUrl(), lastmod: CHANGELOG_UPDATED_AT },
-    ...changelogMonthUpdates("desktop").map(({ month, updatedAt }) => ({
+    ...changelogMonthUpdates().map(({ month, updatedAt }) => ({
       loc: changelogUrl(OPENBOT_SITE_URL, "desktop", month),
       lastmod: updatedAt,
     })),

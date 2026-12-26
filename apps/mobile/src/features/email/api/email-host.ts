@@ -16,6 +16,8 @@ import type {
   EmailEnhanceResult,
   EmailListInput,
   EmailListPage,
+  EmailLocateInput,
+  EmailLocateResult,
   EmailOverview,
   EmailPictureData,
   EmailPictureResult,
@@ -39,6 +41,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { EMAIL_DRAFTS_ROUTES } from "@openbot/contracts/team-protocol/email-drafts-v1";
 import {
+  EMAIL_LINK_ROUTES,
   EMAIL_ROUTES,
   EMAIL_SIGNATURE_CARD_ROUTES,
   EMAIL_TEMPLATE_ROUTES,
@@ -51,6 +54,7 @@ import {
   decodeRemoteEmailDraftResult,
   decodeRemoteEmailEnhanceResult,
   decodeRemoteEmailListPage,
+  decodeRemoteEmailLocateResult,
   decodeRemoteEmailOverview,
   decodeRemoteEmailPictureData,
   decodeRemoteEmailPictureResult,
@@ -77,6 +81,7 @@ export interface MobileEmailHost {
   removeAccount(input: EmailAccountRef): Promise<EmailApplyResult>;
   list(input: EmailListInput): Promise<EmailListPage>;
   thread(input: EmailThreadInput): Promise<EmailThread>;
+  locate(input: EmailLocateInput): Promise<EmailLocateResult>;
   apply(change: EmailChange): Promise<EmailApplyResult>;
   send(input: EmailSendInput): Promise<EmailSendResult>;
   saveDraft(input: EmailDraftInput): Promise<EmailDraftResult>;
@@ -117,6 +122,7 @@ export function createEmailHost(transport: EmailHostTransport): MobileEmailHost 
     removeAccount: (input) => post(EMAIL_ROUTES.removeAccount, decodeRemoteEmailApplyResult, input),
     list: (input) => post(EMAIL_ROUTES.list, decodeRemoteEmailListPage, input),
     thread: (input) => post(EMAIL_ROUTES.thread, decodeRemoteEmailThread, input),
+    locate: (input) => post(EMAIL_LINK_ROUTES.locate, decodeRemoteEmailLocateResult, input),
     apply: (change) => post(EMAIL_ROUTES.apply, decodeRemoteEmailApplyResult, change),
     send: (input) => post(EMAIL_ROUTES.send, decodeRemoteEmailSendResult, input),
     saveDraft: (input) => post(EMAIL_DRAFTS_ROUTES.saveDraft, decodeRemoteEmailDraftResult, input),

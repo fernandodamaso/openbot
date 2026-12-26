@@ -81,6 +81,8 @@ export const messages = {
     "Dieser entfernte Host kann keine Anmeldung bei einer Website übernehmen.",
   "error.backend.browserElementNotesUnavailable":
     "Notizen zu Seitenelementen sind auf diesem Tab oder Host nicht verfügbar.",
+  "error.backend.browserElementNotesLimit":
+    "Dieser Tab kann höchstens {limit} Notizen haben. Sende oder entferne Notizen, um weitere hinzuzufügen.",
   "error.backend.sharedDataLocalOnly":
     "Geteilte Daten werden auf dem Computer verwaltet, auf dem diese Agenten laufen.",
   "error.backend.browserUrlProtocol": "Im Browser sind nur HTTP(S)-URLs erlaubt.",

@@ -273,21 +273,20 @@ function ChoiceSelect<T extends string>(props: {
   onChange: (value: T) => void;
 }): JSX.Element {
   const options = createMemo(() => props.choices.map((id) => ({ id })));
-  const label = (id: T) => props.text(id);
   return (
     <Select<{ id: T }>
       class="settings-modal-select"
       options={options()}
       optionValue="id"
-      optionTextValue={(option) => label(option.id)}
+      optionTextValue={(option) => props.text(option.id)}
       value={options().find((option) => option.id === props.value) ?? null}
       disabled={props.disabled}
       onChange={(option) => option && props.onChange(option.id)}
       placement="bottom-end"
-      itemComponent={(itemProps) => <SelectItem item={itemProps.item}>{label(itemProps.item.rawValue.id)}</SelectItem>}
+      itemComponent={(row) => <SelectItem item={row.item}>{props.text(row.item.rawValue.id)}</SelectItem>}
     >
       <SelectTrigger size="sm" aria-label={props.label}>
-        <SelectValue<{ id: T }>>{(state) => label(state.selectedOption().id)}</SelectValue>
+        <SelectValue<{ id: T }>>{(state) => props.text(state.selectedOption().id)}</SelectValue>
       </SelectTrigger>
       <SelectContent mount={props.mount} />
     </Select>

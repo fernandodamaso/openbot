@@ -1,4 +1,3 @@
-import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,6 +15,8 @@ import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
+import { makeCheck } from "./e2e-report";
+import { workflowWith } from "./workflow-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-channel-output-e2e");
 const CHANNEL = "channel-e2e";
@@ -32,10 +33,7 @@ interface Report {
 }
 
 const report: Report = { checks: [], notes: [], scheduled: [], passed: false };
-const check = (name: string, ok: boolean, detail?: unknown) => {
-  assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
-  report.checks.push(name);
-};
+const check = makeCheck(report.checks);
 
 const graphOf = (text: string, output: WorkflowNode["fields"]): WorkflowGraph => ({
   nodes: [
@@ -116,14 +114,6 @@ async function outputStep(workflows: WorkflowsHandle, runId: string): Promise<Wo
 let requests = 0;
 async function runOnce(workflows: WorkflowsHandle, workflowId: string) {
   return (await runCauseEffect(workflows.startRun({ workflowId, requestId: `request-${++requests}` }))).run;
-}
-async function workflowWith(workflows: WorkflowsHandle, title: string, graph: WorkflowGraph) {
-  const created = await runCauseEffect(workflows.create({ title }));
-  const saved = await runCauseEffect(
-    workflows.saveGraph({ workflowId: created.summary.id, baseRevision: created.revision, graph }),
-  );
-  assert.ok(saved.ok);
-  return created.summary.id;
 }
 const draft = (name: string) => ({ name, title: "", instructions: "", members: [], leadAgentId: null });
 const notesOf = (service: ChannelService) =>

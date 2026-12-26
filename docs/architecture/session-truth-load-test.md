@@ -25,12 +25,7 @@ value in both modes.
 The test script is only in the Git history (`session-truth-load-e2e`). It drives the test Worker `openbot-auth-api-test` (D1
 `openbot-auth-test`). It makes synthetic accounts with the prefix `load-<run>-`, then deletes them.
 
-1. It sets `SESSION_TRUTH_MODE` on the test Worker only, first `compare`, then `read`. At the end it
-   sets the mode back to the value before the run.
-2. Each mode runs the same phases at a fixed rate for each minute. A minute has only one phase, so
-   the per-minute GraphQL data (`d1AnalyticsAdaptiveGroups`, `workersInvocationsAdaptive`,
-   `durableObjectsInvocationsAdaptiveGroups`) gives the cost of that phase.
-3. The mix has the hot production reads. The weights (issue 32, session ticket 30, host list 17,
+1. The mix has the hot production reads. The weights (issue 32, session ticket 30, host list 17,
    `/v1/me` 9, host ticket 4, live 3) come from the D1 query log of 7 hours:
 
    | Route | Production query |
@@ -42,10 +37,9 @@ The test script is only in the Git history (`session-truth-load-e2e`). It drives
    | `POST /v2/remote/hosts/<id>/ticket` (host ticket) | host truth lookup |
    | `GET /v1/live` (WebSocket, held 2 s) | live object |
 
-4. The warm run ramps the mix from 6k to 48k requests per minute with 300 users.
-5. The cold run (`--only-cold`) uses 3,000 users that each call `/v1/me` one time, with a session
+2. The warm run ramps the mix from 6k to 48k requests per minute with 300 users.
+3. The cold run uses 3,000 users that each call `/v1/me` one time, with a session
    that was last used 2 days ago. This is the first check of a session in an isolate.
-6. The report goes to `.openbot-build/session-truth-load/report.json`.
 
 ## Warm cache
 

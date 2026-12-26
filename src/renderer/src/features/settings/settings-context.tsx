@@ -12,7 +12,7 @@ import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-link
 import type { McpInstallRequest, McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import type { AppTextKey } from "@openbot/i18n";
 import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@openbot/ui/features/settings/app-settings";
-import type { MobileInstallRequest } from "@openbot/ui/features/settings/SettingsMobileConnectTab";
+import type { MobileInstallRequest } from "@openbot/ui/features/settings/MobileConnectDialogs";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createSignal, flush, onSettled } from "solid-js";
 import { isActionSoundEnabled, readActionSoundTheme, setActionSoundChoice } from "../../action-sounds";
@@ -491,11 +491,11 @@ const Settings = createSimpleContext({
       setSkillsMarketplaceOpen(true);
     }
 
-    function openAppSettingRow(tab: SettingsTab, anchor: AppTextKey, trigger?: HTMLElement | null): void {
+    function openAppSettingRow(tab: SettingsTab, anchor: AppTextKey): void {
       setAppSettingRowRequest({ tab, anchor, nonce: ++appSettingRowNonce });
       setAppSettingsTab(undefined);
       flush();
-      openAppSettings(trigger, tab);
+      openAppSettings(undefined, tab);
     }
 
     function openHostedServerDelete(serverId: string, trigger?: HTMLElement | null): void {
@@ -743,7 +743,6 @@ const Settings = createSimpleContext({
     const openNotificationSettings = () => settingsPort().notifications.openSettings();
 
     return {
-      analyticsPreferenceLoaded,
       telemetryOff,
       setTelemetryOff,
       preferencesLoadFailed: () => preferencesLoad() === "failed",

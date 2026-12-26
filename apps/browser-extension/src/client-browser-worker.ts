@@ -181,16 +181,15 @@ async function presence(): Promise<ClientBrowserPresence> {
   return buildBrowserPresence(await pagesOfSites(await chrome.tabs.query({})), current?.id);
 }
 
-async function addToGroup(tabId: number): Promise<number | null> {
+async function addToGroup(tabId: number): Promise<void> {
   const tab = await chrome.tabs.get(tabId);
-  if (tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) return null;
+  if (tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) return;
   const [inWindow] = await chrome.tabGroups.query({ title: OPENBOT_GROUP_TITLE, windowId: tab.windowId });
   const next = inWindow
     ? await chrome.tabs.group({ tabIds: [tabId], groupId: inWindow.id })
     : await chrome.tabs.group({ tabIds: [tabId], createProperties: { windowId: tab.windowId } });
   await chrome.tabGroups.update(next, { title: OPENBOT_GROUP_TITLE, color: GROUP_COLOR });
   await writeSharingGroupId(next);
-  return next;
 }
 
 async function approvedSites(): Promise<string[]> {
@@ -444,9 +443,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       const result = await runCommand(event.command, {
         groupId: await sharedGroupId(),
         allow: (kind, url, detail) => allow(event, labels, kind, url, detail),
-        addToGroup: async (tabId) => {
-          await addToGroup(tabId);
-        },
+        addToGroup,
         watchDownloads: (url, allowed, action) => watchDownloads(event, labels, url, allowed, action),
         labels,
       });

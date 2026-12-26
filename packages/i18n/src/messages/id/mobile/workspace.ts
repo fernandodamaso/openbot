@@ -43,6 +43,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "Gagal menyimpan urutan server",
   "mobile.workspace.alert.serverOrderBody": "Urutan sebelumnya tetap digunakan. Coba lagi.",
   "mobile.workspace.error.connectFailed": "Koneksi ke server gagal.",
-  "mobile.workspace.error.disconnectFailed": "Koneksi server tidak terputus dengan benar.",
   "mobile.workspace.error.queueEditRejected": "Host tidak menerima perubahan ini.",
 } as const satisfies PartialTranslation<typeof source>;

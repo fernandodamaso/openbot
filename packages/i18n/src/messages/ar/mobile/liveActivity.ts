@@ -48,8 +48,6 @@ export const messages = {
   "mobile.liveActivity.confirm.cancel": "إلغاء",
   "mobile.liveActivity.confirm.approve": "موافقة",
   "mobile.liveActivity.requestChanged": "تغيّر الطلب. افتح الدردشة لمراجعته.",
-  "mobile.liveActivity.error.openChat": "تعذّر فتح الدردشة",
-  "mobile.liveActivity.error.openChatFallback": "أعد المحاولة.",
   "mobile.liveActivity.error.clearFailure": "تعذّر مسح المهمة الفاشلة",
   "mobile.liveActivity.error.clearFailureFallback": "افتح الدردشة وأعد المحاولة.",
   "mobile.liveActivity.error.answer": "تعذّر إرسال الإجابة",

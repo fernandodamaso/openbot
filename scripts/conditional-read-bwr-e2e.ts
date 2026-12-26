@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
+import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
   TEAM_APP_VERSION_HEADER,
-  TEAM_CAPABILITIES_HEADER,
   TEAM_PROTOCOL_V1_WEBSOCKET,
   TEAM_PROTOCOL_VERSION_HEADER,
 } from "@openbot/contracts/team-protocol";
@@ -33,12 +33,13 @@ import { SYNC_CAPABILITY } from "@openbot/contracts/team-protocol/sync-v1";
 import { TEAM_PROTOCOL_V7 } from "@openbot/contracts/team-protocol/v7";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { ConditionalReadCache } from "@openbot/team-client/conditional-read";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentService as AgentServiceType } from "../src/backend/agent-service";
 import type { OpenBotDatabase as OpenBotDatabaseType } from "../src/backend/openbot-database";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser as agentBrowser, idleTeamBrowser as teamBrowser } from "./provider-fakes/host";
+import { createTeamApiCall, login, stopTeamApiHost, text } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/conditional-read-bwr-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -67,33 +68,7 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
 
-plugin({
-  name: "conditional-read-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("conditional-read-electron-boundary", HOST_VERSION);
 
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
@@ -101,17 +76,10 @@ const { requestJson } = await import("../src/main/remote-server-http");
 const { RemoteEventRefresh } = await import("../src/main/remote-server-event-refresh");
 const { RemoteWorkflowError } = await import("../src/main/remote-service-effects");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
 const report: {
   passed: boolean;
   unverified: string[];
-  steps: Step[];
+  steps: E2eStep[];
   measurements: { syncOnlyReload?: object; conditionalReads?: object; eventRefresh?: object };
 } = {
   passed: false,
@@ -124,95 +92,7 @@ const report: {
   measurements: {},
 };
 
-async function step<T>(
-  name: string,
-  run: () => Promise<T>,
-  summarize: (value: T) => unknown = (value) => value,
-): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
-
-type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
-type JsonObject = { [key: string]: Json };
-
-function isRecord(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function text(value: unknown, label: string): string {
-  assert.equal(typeof value, "string", `${label} is not text.`);
-  return String(value);
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 interface Host {
   database: OpenBotDatabaseType;
@@ -258,15 +138,6 @@ async function startHost(): Promise<Host> {
   return { database, agents, server, team, port };
 }
 
-async function stopHost(): Promise<void> {
-  if (!host) return;
-  const stopping = host;
-  host = null;
-  await Effect.runPromise(stopping.server.stop()).catch(() => undefined);
-  await runCauseEffect(stopping.agents.stop()).catch(() => undefined);
-  stopping.database.close();
-}
-
 function current(): Host {
   assert.ok(host, "The host is not running.");
   return host;
@@ -279,27 +150,7 @@ function apiUrl(): string {
 const WITH_CONDITIONAL = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
 const WITHOUT_CONDITIONAL = WITH_CONDITIONAL.filter((capability) => capability !== CONDITIONAL_READ_CAPABILITY);
 
-async function call(
-  method: string,
-  path: string,
-  input: { token?: string; body?: unknown } = {},
-): Promise<{ status: number; body: unknown }> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V7),
-    [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-    [TEAM_CAPABILITIES_HEADER]: teamCapabilitiesForProtocol(TEAM_PROTOCOL_V7).join(","),
-  };
-  if (input.body !== undefined) headers["Content-Type"] = "application/json";
-  if (input.token) headers.Authorization = `Bearer ${input.token}`;
-  const response = await fetch(`${apiUrl()}${path}`, {
-    method,
-    headers,
-    body: input.body === undefined ? null : JSON.stringify(input.body),
-  });
-  const body = await response.text();
-  return { status: response.status, body: body ? JSON.parse(body) : null };
-}
+const call = createTeamApiCall({ port: () => current().port, version: HOST_VERSION, protocol: TEAM_PROTOCOL_V7 });
 
 async function rawRead(
   path: string,
@@ -322,18 +173,11 @@ async function rawRead(
   return { status: response.status, etag: response.headers.get("etag"), bytes: bytes.byteLength, body };
 }
 
-async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
-  assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  assert.ok(isRecord(response.body));
-  return text(response.body.sessionToken, "session token");
-}
-
 interface EventSocket {
   socket: WebSocket;
-  received: { type: string; bytes: number; value: JsonObject }[];
+  received: { type: string; bytes: number; value: DynamicRecord }[];
   send(value: unknown): void;
-  until(match: (value: JsonObject) => boolean): Promise<JsonObject>;
+  until(match: (value: DynamicRecord) => boolean): Promise<DynamicRecord>;
 }
 
 async function openEvents(token: string, capabilities: string[]): Promise<EventSocket> {
@@ -347,7 +191,7 @@ async function openEvents(token: string, capabilities: string[]): Promise<EventS
   socket.addEventListener("message", (event) => {
     const data = String(event.data);
     const value = JSON.parse(data);
-    if (!isRecord(value)) return;
+    if (!isDynamicRecord(value)) return;
     received.push({ type: typeof value.type === "string" ? value.type : "", bytes: data.length, value });
     for (const wake of [...waiters]) wake();
   });
@@ -355,8 +199,8 @@ async function openEvents(token: string, capabilities: string[]): Promise<EventS
     socket.addEventListener("open", () => resolveOpen(), { once: true });
     socket.addEventListener("error", () => reject(new Error("The event socket did not open.")), { once: true });
   });
-  const until = (match: (value: JsonObject) => boolean) =>
-    new Promise<JsonObject>((resolveMatch, reject) => {
+  const until = (match: (value: DynamicRecord) => boolean) =>
+    new Promise<DynamicRecord>((resolveMatch, reject) => {
       let from = 0;
       const take = () => {
         const found = received.slice(from).find((entry) => match(entry.value));
@@ -440,29 +284,27 @@ async function session(
   token: string,
   capabilities: readonly TeamCurrentCapability[],
   change: (index: number) => Promise<void>,
-): Promise<{ counted: CountedFetch; bodies: unknown[] }> {
+): Promise<CountedFetch> {
   const cache = new ConditionalReadCache();
-  const { value: bodies, counted } = await countFetches(async () => {
-    const bodies: unknown[] = [];
+  const { counted } = await countFetches(async () => {
     for (let index = 0; index < SESSION_READS; index += 1) {
       if (SESSION_CHANGES.includes(index)) await change(index);
-      bodies.push(await desktopRead(TEAM_API_ROUTES.agents.all, token, capabilities, cache));
-      bodies.push(await desktopRead(TEAM_API_ROUTES.agents.status, token, capabilities, cache));
+      await desktopRead(TEAM_API_ROUTES.agents.all, token, capabilities, cache);
+      await desktopRead(TEAM_API_ROUTES.agents.status, token, capabilities, cache);
     }
-    return bodies;
   });
-  return { counted, bodies };
+  return counted;
 }
 
 async function refreshBurst(paced: boolean): Promise<Record<string, number>> {
   const reads: Record<string, number> = {};
   let resolveIdle: (() => void) | null = null;
   let running = 0;
-  const raw = (path: string, body: unknown): JsonObject => {
+  const raw = (path: string, body: unknown): DynamicRecord => {
     if (path === PROVIDER_MODEL_SOURCE_ROUTES.list) return { sources: [] };
     if (path === AGENT_USAGE_LIMIT_ROUTES.list) return { usageLimits: [], usageLimitedModels: [], failedModels: [] };
     assert.equal(path, AGENT_WAITS_ROUTES.list);
-    assert.ok(isRecord(body));
+    assert.ok(isDynamicRecord(body));
     return { agentId: text(body.agentId, "agent id"), waits: [] };
   };
   const refresh = new RemoteEventRefresh({
@@ -474,9 +316,13 @@ async function refreshBurst(paced: boolean): Promise<Record<string, number>> {
       }).pipe(Effect.mapError((cause) => new RemoteWorkflowError({ cause }))),
     hasServer: () => true,
     emit: () => undefined,
+    onReceivedRuntimeSnapshot: () => undefined,
+    onMemberChatColors: () => undefined,
     hasModelSources: () => true,
     hasUsageLimits: () => true,
     hasAgentWaits: () => true,
+    hasSyncedQueue: () => false,
+    hasSyncedConversation: () => false,
   });
   const agentId = current().agents.listAgents()[0]?.id;
   assert.ok(agentId, "No agent for the burst.");
@@ -504,7 +350,7 @@ async function refreshBurst(paced: boolean): Promise<Record<string, number>> {
 
 try {
   host = await startHost();
-  const ownerToken = await login(OWNER);
+  const ownerToken = await login(call, OWNER);
 
   const setup = await step("setup: an owner, a member, and one agent", async () => {
     const agent = await runCauseEffect(
@@ -518,7 +364,7 @@ try {
     const invite = await runCauseEffect(current().team.createInvite("member"));
     const joined = await call("POST", TEAM_API_ROUTES.join.server, { body: { inviteToken: invite.token, ...MEMBER } });
     assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
-    return { agentId: agent.id, memberToken: await login(MEMBER) };
+    return { agentId: agent.id, memberToken: await login(call, MEMBER) };
   });
 
   await step("conditional read: 304 when unchanged, 200 with the new body after a change", async () => {
@@ -545,7 +391,7 @@ try {
     assert.notEqual(changed.etag, first.etag);
     assert.ok(Array.isArray(changed.body));
     assert.ok(
-      changed.body.some((agent) => isRecord(agent) && agent.id === second.id),
+      changed.body.some((agent) => isDynamicRecord(agent) && agent.id === second.id),
       "The new body does not have the new agent.",
     );
     const cache = new ConditionalReadCache();
@@ -593,8 +439,8 @@ try {
     await subscribeHidden(syncLegacy);
     const sockets = { syncOnly, syncLegacy, declaredOnly, legacyOnly };
     const starts = Object.fromEntries(Object.entries(sockets).map(([name, events]) => [name, events.received.length]));
-    const isHiddenEvent = (value: JsonObject) => value.type === "hidden-agents-changed";
-    const isHiddenSync = (value: JsonObject) =>
+    const isHiddenEvent = (value: DynamicRecord) => value.type === "hidden-agents-changed";
+    const isHiddenSync = (value: DynamicRecord) =>
       value.type === "sync-changes" && value.collection === HIDDEN_AGENTS_SYNC_COLLECTION.name;
     const legacyReached = Promise.all([
       syncLegacy.until(isHiddenEvent),
@@ -650,16 +496,16 @@ try {
     };
     const before = await session(setup.memberToken, WITHOUT_CONDITIONAL, change);
     const after = await session(setup.memberToken, WITH_CONDITIONAL, change);
-    assert.equal(before.counted.requests, after.counted.requests);
-    assert.equal(before.counted.statuses["304"] ?? 0, 0);
-    assert.ok((after.counted.statuses["304"] ?? 0) > 0);
-    const saved = 1 - after.counted.responseBytes / before.counted.responseBytes;
+    assert.equal(before.requests, after.requests);
+    assert.equal(before.statuses["304"] ?? 0, 0);
+    assert.ok((after.statuses["304"] ?? 0) > 0);
+    const saved = 1 - after.responseBytes / before.responseBytes;
     assert.ok(saved >= 0.5, `The conditional reads saved only ${(saved * 100).toFixed(1)}% of the bytes.`);
     const measured = {
-      reads: before.counted.requests,
+      reads: before.requests,
       changes: SESSION_CHANGES.length,
-      before: before.counted,
-      after: after.counted,
+      before,
+      after,
       savedBytesPercent: Number((saved * 100).toFixed(1)),
     };
     report.measurements.conditionalReads = measured;
@@ -690,7 +536,7 @@ try {
   report.passed = true;
 } finally {
   for (const socket of sockets) socket.close();
-  await stopHost();
+  if (host) await stopTeamApiHost(host);
   await rm(root, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

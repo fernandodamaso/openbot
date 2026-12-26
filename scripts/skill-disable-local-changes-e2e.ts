@@ -1,57 +1,38 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { AgentSummary } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect, Result } from "effect";
-import { CentralAuthManager } from "../src/main/central-auth-manager";
-import { LocalSkillLibrary } from "../src/main/local-skill-library";
-import { localSkillTools } from "../src/main/local-skill-tools";
-import { SkillMarketplaceService } from "../src/main/skill-marketplace-service";
+import { Effect } from "effect";
+import { failure, type SkillContext, skillScenarios } from "./local-skill-fixture";
 
 const AGENT_ID = "agent-24486";
 const AGENTS_COPY = ".agents/skills";
 const CLAUDE_COPY = ".claude/skills";
 const ORIGINAL = skillMarkdown("Revision 1.");
 
-interface Context {
-  workspace: string;
-  service: SkillMarketplaceService;
-  skillId: string;
-  slug: string;
-}
-
 function skillMarkdown(body: string): string {
   return `---\nname: Demo Skill\ndescription: First.\n---\n\n${body}\n`;
 }
 
-async function failure<A, E extends { cause: unknown }>(effect: Effect.Effect<A, E>): Promise<string | null> {
-  const result = await Effect.runPromise(Effect.result(effect));
-  if (Result.isSuccess(result)) return null;
-  const cause = result.failure.cause;
-  return cause instanceof Error ? cause.message : String(cause);
-}
-
-function copyPath(context: Context, copy: string, file = "SKILL.md"): string {
+function copyPath(context: SkillContext, copy: string, file = "SKILL.md"): string {
   return join(context.workspace, copy, context.slug, file);
 }
 
-async function readCopy(context: Context, copy: string, file = "SKILL.md"): Promise<string> {
+async function readCopy(context: SkillContext, copy: string, file = "SKILL.md"): Promise<string> {
   return readFile(copyPath(context, copy, file), "utf8");
 }
 
-async function setEnabled(context: Context, enabled: boolean): Promise<string | null> {
+async function setEnabled(context: SkillContext, enabled: boolean): Promise<string | null> {
   return failure(context.service.setEnabled({ agentId: AGENT_ID, skillId: context.skillId, enabled }));
 }
 
-async function skillState(context: Context): Promise<string> {
+async function skillState(context: SkillContext): Promise<string> {
   const [skill] = await Effect.runPromise(context.service.listInstalled(AGENT_ID));
   assert.ok(skill, "The agent has the skill.");
   return `${skill.enabled ? "on" : "off"}:${skill.state}`;
 }
 
-async function roundTrip(context: Context): Promise<Record<string, string | null>> {
+async function roundTrip(context: SkillContext): Promise<Record<string, string | null>> {
   const disable = await setEnabled(context, false);
   assert.equal(disable, null);
   const off = await skillState(context);
@@ -61,52 +42,7 @@ async function roundTrip(context: Context): Promise<Record<string, string | null
   return { disable, off, enable, on };
 }
 
-const report: Array<{ name: string; passed: boolean; result?: Record<string, string | null>; error?: string }> = [];
-
-async function scenario(name: string, run: (context: Context) => Promise<Record<string, string | null>>) {
-  const root = await mkdtemp(join(tmpdir(), "openbot-skill-24486-"));
-  try {
-    const workspace = join(root, "workspace");
-    await mkdir(join(workspace, "source"), { recursive: true });
-    const agent: AgentSummary = {
-      id: AGENT_ID,
-      name: "Skill Agent",
-      title: "",
-      description: "",
-      notifications: false,
-      provider: "codex",
-      model: "gpt-5",
-      reasoningEffort: "medium",
-      threadId: null,
-      workspacePath: workspace,
-      preview: "",
-      updatedAt: null,
-      avatarSeed: AGENT_ID,
-      avatarHue: null,
-      avatarUrl: null,
-    };
-    const agents = () => [agent];
-    const library = new LocalSkillLibrary(join(root, "library"), agents);
-    const auth = new CentralAuthManager({
-      apiUrl: "https://example.invalid",
-      storagePath: join(root, "auth.json"),
-      canPersist: () => false,
-      encrypt: (value) => Buffer.from(value),
-      decrypt: (value) => value.toString("utf8"),
-    });
-    const service = new SkillMarketplaceService(auth, agents, () => Effect.void, library);
-    await writeFile(join(workspace, "source/SKILL.md"), ORIGINAL);
-    const created = await Effect.runPromise(
-      localSkillTools(service).create({ agentId: AGENT_ID, sourcePath: "source" }),
-    );
-    const result = await run({ workspace, service, skillId: created.id, slug: created.slug });
-    report.push({ name, passed: true, result });
-  } catch (error) {
-    report.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-}
+const { report, scenario } = skillScenarios(AGENT_ID, "openbot-skill-24486-", ORIGINAL);
 
 await scenario("A A skill with no changes turns off and on", async (context) => {
   const result = await roundTrip(context);

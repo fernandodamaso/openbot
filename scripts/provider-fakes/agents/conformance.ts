@@ -6,6 +6,7 @@ import {
   type AcpPeer,
   type AcpRequest,
   logEntry,
+  mcpRequest,
   serveFakeAcpAgent,
 } from "../acp-agent";
 
@@ -131,21 +132,12 @@ async function logMcpServer(server: NonNullable<AcpParams["mcpServers"]>[number]
   const transport = server.type ?? "stdio";
   let answer = "";
   if (server.url) {
-    const response = await fetch(server.url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-        ...Object.fromEntries((server.headers ?? []).map(({ name, value }) => [name, value])),
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "initialize",
-        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake", version: "1.0.0" } },
-      }),
-    });
-    answer = await response.text();
+    const params = {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "fake", version: "1.0.0" },
+    };
+    answer = (await mcpRequest(server, "initialize", params)).text;
   }
   logEntry({ event: "mcp", configId: server.name, value: transport, text: answer });
 }

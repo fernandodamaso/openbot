@@ -135,18 +135,13 @@ export function createMachinePainter(canvas: HTMLCanvasElement, state: MachineSt
     ctx.fillRect(-1, -1, 2, 2);
     done();
   }
-  function shadow(blur = 0, y = 0, color = "#000000b0") {
-    ctx.shadowColor = color;
-    ctx.shadowOffsetY = y;
-    ctx.shadowBlur = blur;
-  }
   function type(
     text: string,
     x: number,
     y: number,
     size: number,
-    weight = 550,
-    color = "white",
+    weight: number,
+    color: string,
     tracking = -0.035,
     align: CanvasTextAlign = "center",
     maxWidth?: number,
@@ -167,7 +162,9 @@ export function createMachinePainter(canvas: HTMLCanvasElement, state: MachineSt
 
   function cast(x = 0, y = 0, blur = 0, color = "#15102180") {
     ctx.shadowOffsetX = x;
-    shadow(blur, y, color);
+    ctx.shadowOffsetY = y;
+    ctx.shadowBlur = blur;
+    ctx.shadowColor = color;
   }
   function grainLayer(amount: number) {
     layer(0, 0);
@@ -202,7 +199,7 @@ export function createMachinePainter(canvas: HTMLCanvasElement, state: MachineSt
     rect(x, y, w, h, r, line(x, y, x + w, y + h, "#413c3a", "#181518", "#77736b"));
     rect(x + 3, y + 3, w - 6, h - 6, r - 3, line(x, y, x, y + h, "#07070a", "#222126", "#131215"));
   }
-  function lamp(x: number, y: number, on: number, color = "#b7ff7c") {
+  function lamp(x: number, y: number, on: number, color: string) {
     layer(x, y);
     oval(0, 2, 12, 12, "#ffffff56");
     oval(0, 0, 12, 12, "#212125");
@@ -214,7 +211,7 @@ export function createMachinePainter(canvas: HTMLCanvasElement, state: MachineSt
     }
     done();
   }
-  function label(text: string, x: number, y: number, color = ink, size = 38, maxWidth?: number) {
+  function label(text: string, x: number, y: number, color: string, size: number, maxWidth?: number) {
     type(text, x, y, size, 650, color, -0.049, "left", maxWidth);
   }
   function header(w: number, h: number) {

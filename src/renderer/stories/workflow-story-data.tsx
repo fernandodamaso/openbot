@@ -152,6 +152,8 @@ export const STORY_CATALOGS: WorkflowCatalogs = {
   self: STORY_TEAM_MEMBERS.find((member) => member.id === "member-self")?.name ?? undefined,
 };
 
+export const newestFirst = (left: string | null, right: string | null) => (right ?? "").localeCompare(left ?? "");
+
 export function todayAt(hours: number, minutes: number): string {
   const time = new Date();
   time.setHours(hours, minutes, 0, 0);
@@ -501,7 +503,6 @@ function competitorWatchRuns(workflowId: string, last?: "done" | "failed"): Work
       ),
     ),
   );
-  const newestFirst = (left: string | null, right: string | null) => (right ?? "").localeCompare(left ?? "");
   return {
     runs: runs.sort((left, right) => newestFirst(left.run.startedAt, right.run.startedAt)),
     soloSteps: soloSteps.sort((left, right) => newestFirst(left.startedAt, right.startedAt)),

@@ -34,7 +34,7 @@ type Story = StoryObj<typeof meta>;
 export const DialogBlank: Story = {};
 
 export const DialogFilled: Story = {
-  args: { draft: localEndpoint, onBack: fn() },
+  args: { draft: localEndpoint },
 };
 
 export const DialogContextWindows: Story = {
@@ -171,10 +171,6 @@ export const DialogErrors: Story = {
       headers: [{ name: "X Tenant", value: "" }],
     },
   },
-};
-
-export const DialogSubmits: Story = {
-  args: { draft: localEndpoint },
 };
 
 export const DialogBusy: Story = {

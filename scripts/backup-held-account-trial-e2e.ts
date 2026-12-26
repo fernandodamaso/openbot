@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
-import { completeLines } from "./complete-lines";
-import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { readJsonLines } from "./complete-lines";
+import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/backup-held-account-trial-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-backup-held-account-trial-"));
@@ -151,23 +151,7 @@ interface CaseReport {
 
 const report: { cases: CaseReport[]; passed: boolean; error?: string } = { cases: [], passed: false };
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = realNow() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (realNow() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function prompts(): Prompt[] {
-  if (!existsSync(logPath)) return [];
-  return completeLines(readFileSync(logPath, "utf8"))
-    .filter(Boolean)
-    .map((line): Prompt => JSON.parse(line))
-    .filter((entry) => entry.event === "prompt");
-}
+const prompts = () => readJsonLines<Prompt>(logPath).filter((entry) => entry.event === "prompt");
 
 const accounts = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountRoot);
 await runCauseEffect(accounts.load());

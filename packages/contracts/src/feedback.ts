@@ -301,10 +301,6 @@ export function feedbackLacksPhone(feedback: Feedback): boolean {
   return feedback.kind === "bug" && feedbackNeedsPhone(feedback) && feedback.phone === null;
 }
 
-export function withFeedbackPhone(feedback: BugReport, phone: FeedbackPhone): BugReport {
-  return { ...feedback, phone };
-}
-
 export interface FeatureRequest extends SentFacts {
   readonly kind: "idea";
   readonly type: FeatureRequestType | null;
@@ -455,7 +451,6 @@ const SEARCH_STOP_WORDS: ReadonlySet<string> = new Set([
   "openbot",
   "should",
   "that",
-  "the",
   "there",
   "this",
   "when",

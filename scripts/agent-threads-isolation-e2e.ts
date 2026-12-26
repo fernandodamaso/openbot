@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { agentProviderDescriptor, isAgentProvider } from "@openbot/contracts/agent-providers";
-import type { AgentTask, ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
+import type { AgentTask, ConversationSnapshot } from "@openbot/contracts/ipc";
 import { argument, connectChannelE2e, LONG_PROMPT, waitFor, writeReport } from "./channel-e2e-support";
 
 const agentArgument = argument("agent");
@@ -35,11 +34,8 @@ interface Report {
   }>;
   clearContextWhileSideRuns?: { sideState: string; cleared: boolean; error: string };
   racingDelete?: {
-    deleted: boolean;
     sendResult: string;
     mainHasRaceText: boolean;
-    processesBefore: number;
-    processesAfter: number;
   };
   notCovered: string[];
   passed: boolean;
@@ -52,7 +48,7 @@ const report: Report = {
   passed: false,
 };
 const session = await connectChannelE2e("agent-threads-isolation-e2e");
-const { page, instance } = session;
+const { page } = session;
 
 const lane = (label: Lane["label"]): Lane => {
   const word = `${label.replace("-", "")}${run}`;
@@ -95,26 +91,9 @@ const bridge = {
 };
 
 const conversationOf = (entry: Lane) => (entry.taskId ? bridge.side(entry.taskId) : bridge.main());
-const textOf = (message: ConversationMessage) => message.text;
 const replied = (snapshot: ConversationSnapshot, word: string) =>
   snapshot.activeTurnId === null &&
-  snapshot.messages.some((message) => message.author === "assistant" && textOf(message).includes(word));
-
-function processCount() {
-  const rows = execFileSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" })
-    .trim()
-    .split("\n")
-    .map((row) => row.trim().split(/\s+/).map(Number));
-  const children = new Map<number, number[]>();
-  for (const [pid = 0, ppid = 0] of rows) children.set(ppid, [...(children.get(ppid) ?? []), pid]);
-  let count = 0;
-  const queue = [...(children.get(instance.pid) ?? [])];
-  for (let pid = queue.shift(); pid !== undefined; pid = queue.shift()) {
-    count += 1;
-    queue.push(...(children.get(pid) ?? []));
-  }
-  return count;
-}
+  snapshot.messages.some((message) => message.author === "assistant" && message.text.includes(word));
 
 let workspacePath = "";
 try {
@@ -176,7 +155,7 @@ try {
         existsSync(join(workspacePath, entry.file)) &&
         readFileSync(join(workspacePath, entry.file), "utf8").includes(entry.word),
       foreignWords: others
-        .filter((other) => conversations.get(entry)?.messages.some((message) => textOf(message).includes(other.word)))
+        .filter((other) => conversations.get(entry)?.messages.some((message) => message.text.includes(other.word)))
         .map((other) => other.label),
     });
   }
@@ -221,7 +200,6 @@ try {
   const raceId = sideB.taskId;
   assert.ok(raceId);
   const raceText = `Race ${run}: reply with the word late.`;
-  const processesBefore = processCount();
   const race = await page.evaluate(
     ({ id, taskId, text }) =>
       Promise.allSettled([
@@ -240,16 +218,13 @@ try {
     );
     await page.evaluate((input) => window.openbot.agent.deleteTask(input), { agentId, taskId: raceId });
   }
-  const afterDelete = await waitFor(page, "side B is gone", bridge.tasks, (tasks: AgentTask[]) =>
+  await waitFor(page, "side B is gone", bridge.tasks, (tasks: AgentTask[]) =>
     tasks.every((task) => task.id !== raceId),
   );
   const mainAfter = await bridge.main();
   report.racingDelete = {
-    deleted: afterDelete.every((task) => task.id !== raceId),
     sendResult: race.sent,
-    mainHasRaceText: mainAfter.messages.some((message) => textOf(message).includes(raceText)),
-    processesBefore,
-    processesAfter: processCount(),
+    mainHasRaceText: mainAfter.messages.some((message) => message.text.includes(raceText)),
   };
   assert.ok(!report.racingDelete.mainHasRaceText, "The racing send did not go to the agent's own chat.");
   report.passed = true;

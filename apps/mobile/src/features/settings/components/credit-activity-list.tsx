@@ -25,12 +25,6 @@ const STATUS_TEXT = {
 const LONG_DATE = { dateStyle: "long" } as const satisfies Intl.DateTimeFormatOptions;
 const DAY_THIS_YEAR = { month: "long", day: "numeric" } as const satisfies Intl.DateTimeFormatOptions;
 const TIME = { hour: "numeric", minute: "2-digit" } as const satisfies Intl.DateTimeFormatOptions;
-const DAY_AND_TIME = {
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-} as const satisfies Intl.DateTimeFormatOptions;
 
 interface ActivityDay {
   day: string;
@@ -96,15 +90,7 @@ export function CreditActivityDays({
   ));
 }
 
-function CreditActivityRow({
-  entry,
-  state,
-  withDay = false,
-}: {
-  entry: CreditActivityEntry;
-  state: CreditsState;
-  withDay?: boolean;
-}) {
+function CreditActivityRow({ entry, state }: { entry: CreditActivityEntry; state: CreditsState }) {
   const { t, format } = useText();
   const serverName = (serverId: string) =>
     state.servers.find((server) => server.serverId === serverId)?.name ??
@@ -121,8 +107,7 @@ function CreditActivityRow({
         ? t("mobile.settings.credits.activity.openbot")
         : (entry.actorName ?? t("mobile.settings.credits.activity.member"));
   const wallet = entry.serverId ? serverName(entry.serverId) : t("mobile.settings.credits.yours");
-  const sameDay = new Date(entry.at).toDateString() === new Date().toDateString();
-  const time = format.date(entry.at, withDay && !sameDay ? DAY_AND_TIME : TIME);
+  const time = format.date(entry.at, TIME);
   const amount = format.number(Math.abs(entry.credits));
   const signed =
     entry.credits > 0

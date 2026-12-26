@@ -613,10 +613,7 @@ export class WriteBarrierTracker {
     const epoch = this.#epoch;
     const settled = await Promise.resolve()
       .then(barrier)
-      .then(
-        (answered) => answered === true,
-        () => false,
-      );
+      .catch(() => false);
     if (epoch !== this.#epoch) return false;
     if (this.#pending.get(reader)?.count === count) this.#pending.delete(reader);
     if (settled) this.#settled.set(reader, Math.max(this.#settled.get(reader) ?? 0, count));

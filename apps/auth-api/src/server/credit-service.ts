@@ -884,7 +884,7 @@ export class CreditService {
       analytics: this.#analytics,
     })
       .issueWelcome(userId)
-      .pipe(Effect.orElseSucceed(() => false));
+      .pipe(Effect.catch(() => Effect.sync(() => console.warn("credits: welcome credits were not issued"))));
     return yield* billingCall(() => personalWalletStatement(this.#billing, userId, this.#now()).first<BillingWallet>());
   });
 

@@ -77,13 +77,12 @@ export interface RemoteBrowserViewFeatures {
   fileChooser?: boolean;
   frameSize?: BrowserViewViewport | null;
 }
-const NO_FEATURES: RemoteBrowserViewFeatures = { cursor: false, contextMenu: false, viewport: null };
 export function createRemoteBrowserView(
   send: (data: string) => Promise<void>,
   request: (method: string, path: string, body?: { tabId: string }) => Promise<unknown>,
   namesFrames: () => boolean,
   clipboard: () => boolean,
-  features: () => RemoteBrowserViewFeatures = () => NO_FEATURES,
+  features: () => RemoteBrowserViewFeatures,
 ) {
   let view: View | null = null;
   let generation = 0;
@@ -96,7 +95,7 @@ export function createRemoteBrowserView(
   const sendFrame = (data: string) => Effect.tryPromise({ try: () => send(data), catch: viewFailure });
   const requestHost = (method: string, path: string, body?: { tabId: string }) =>
     Effect.tryPromise({
-      try: () => (body === undefined ? request(method, path) : request(method, path, body)),
+      try: () => request(method, path, body),
       catch: viewFailure,
     });
   const release = Effect.fn("RemoteBrowserView.release")(function* (target: View) {

@@ -78,13 +78,12 @@ function countTimerTicks(state: { ticks: number }): ReturnType<typeof setInterva
   }, 5);
 }
 
-async function waitForRecord(path: string, windowMs: number): Promise<boolean> {
+async function waitForRecord(path: string, windowMs: number): Promise<void> {
   const deadline = Date.now() + windowMs;
   while (Date.now() < deadline) {
-    if (existsSync(path)) return true;
+    if (existsSync(path)) return;
     await delay(50);
   }
-  return false;
 }
 
 const blockIterations = scenario === "memory" ? 0 : iterationsForBlock();
@@ -99,13 +98,10 @@ const ticker = countTimerTicks(state);
 const blockStartedAt = Date.now();
 growHeapInTightLoop(blockIterations, Number.POSITIVE_INFINITY);
 const blockedMs = Date.now() - blockStartedAt;
-const recorded = await waitForRecord(
-  mainStallStacksPath(logsDirectory),
-  scenario === "quiet" ? QUIET_WINDOW_MS : RECORD_DEADLINE_MS,
-);
+await waitForRecord(mainStallStacksPath(logsDirectory), scenario === "quiet" ? QUIET_WINDOW_MS : RECORD_DEADLINE_MS);
 const ticksAtRecord = state.ticks;
 await delay(200);
 const ticksAfter = state.ticks;
 clearInterval(ticker);
 await Effect.runPromise(capture.close());
-process.stdout.write(`${JSON.stringify({ scenario, blockedMs, recorded, ticksAtRecord, ticksAfter })}\n`);
+process.stdout.write(`${JSON.stringify({ blockedMs, ticksAtRecord, ticksAfter })}\n`);

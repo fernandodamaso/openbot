@@ -24,7 +24,7 @@ export function useServerBrowserProfiles(serverId: string) {
   });
 
   async function changed(): Promise<void> {
-    await queryClient.invalidateQueries({ queryKey, exact: true }).catch(() => undefined);
+    await queryClient.invalidateQueries({ queryKey, exact: true });
   }
 
   return {

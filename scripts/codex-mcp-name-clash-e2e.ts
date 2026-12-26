@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer, type Server as HttpServer } from "node:http";
+import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
@@ -23,36 +22,16 @@ import {
   usableMcpServers,
 } from "../src/backend/mcp-provider-shapes";
 import { decodeRecordResponse, getRecord, getString } from "../src/backend/protocol";
-import { modelStreamServer } from "./provider-fakes/host";
+import { asTransport, mcpServerConfig } from "./mcp-e2e-support";
+import { deadline, listenLocally, modelMessage, modelStreamServer } from "./provider-fakes/host";
+import { fakeModelConfig, initializeCodex, PING_MCP_PROGRAM } from "./provider-fakes/real-codex";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-mcp-name-clash-e2e");
 const NL = String.fromCharCode(10);
 const DEADLINE_MS = 60_000;
 
-const STDIO_SERVER = `
-const readline = require("node:readline");
-const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + String.fromCharCode(10));
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
-  const message = JSON.parse(line);
-  if (message.method === "initialize") {
-    send({ id: message.id, result: { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "stdio", version: "1" } } });
-  } else if (message.method === "tools/list") {
-    send({ id: message.id, result: { tools: [{ name: "ping", description: "ping", inputSchema: { type: "object", properties: {} } }] } });
-  } else if (message.id !== undefined) {
-    send({ id: message.id, result: {} });
-  }
-});
-`;
-
 interface ResponsesRequest {
   tools?: Array<{ name?: string }>;
-}
-
-interface ModelItem {
-  type: string;
-  id: string;
-  role: string;
-  content: Array<{ type: string; text: string }>;
 }
 
 async function startFakeModel() {
@@ -60,15 +39,9 @@ async function startFakeModel() {
   const server = modelStreamServer((body) => {
     const parsed: ResponsesRequest = JSON.parse(body || "{}");
     offered.push((parsed.tools ?? []).flatMap((tool) => (tool.name?.startsWith("mcp__") ? [tool.name] : [])).sort());
-    const item: ModelItem = {
-      type: "message",
-      role: "assistant",
-      id: "m",
-      content: [{ type: "output_text", text: "done" }],
-    };
-    return item;
+    return modelMessage("done");
   });
-  return { offered, ...(await listen(server)) };
+  return { offered, ...(await listenLocally(server)) };
 }
 
 async function startHttpMcp() {
@@ -86,60 +59,18 @@ async function startHttpMcp() {
     await mcp.connect(asTransport(transport));
     await transport.handleRequest(request, response);
   });
-  return listen(server);
+  return listenLocally(server);
 }
 
-async function listen(server: HttpServer) {
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const address = server.address();
-  assert(address && typeof address === "object");
-  return {
-    port: address.port,
-    close: () =>
-      new Promise<void>((done) => {
-        server.closeAllConnections();
-        server.close(() => done());
-      }),
-  };
-}
-
-function asTransport(inner: StreamableHTTPServerTransport): Transport {
-  const transport: Transport = {
-    start: () => {
-      inner.onclose = () => transport.onclose?.();
-      inner.onerror = (error) => transport.onerror?.(error);
-      inner.onmessage = (message, extra) => transport.onmessage?.(message, extra);
-      return inner.start();
-    },
-    send: (message, options) => inner.send(message, options),
-    close: () => inner.close(),
-  };
-  return transport;
-}
-
-function row(name: string, fields: Partial<McpServerConfig>): McpServerConfig {
-  return {
-    id: `row-${name}-${fields.transport ?? "stdio"}`,
-    name,
-    transport: "stdio",
-    enabled: true,
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url: "",
-    headers: [],
-    ...fields,
-  };
-}
+const row = (name: string, fields: Partial<McpServerConfig>) =>
+  mcpServerConfig({ id: `row-${name}-${fields.transport ?? "stdio"}`, name, transport: "stdio", ...fields });
 
 interface Case {
   name: string;
   user: string;
   rows: McpServerConfig[];
-  legacy?: boolean;
   foreign?: Record<string, CodexMcpServer>;
+  proxy?: string;
 }
 
 interface Outcome {
@@ -156,21 +87,12 @@ async function run(executable: string, modelPort: number, test: Case): Promise<O
   const home = join(OUT, test.name);
   await mkdir(home, { recursive: true });
   const file = join(home, "config.toml");
-  await writeFile(
-    file,
-    [
-      'model = "fake-model"',
-      'model_provider = "fake"',
-      "[model_providers.fake]",
-      'name = "fake"',
-      `base_url = "http://127.0.0.1:${modelPort}/v1"`,
-      'env_key = "FAKE_KEY"',
-      'wire_api = "responses"',
-      "",
-      test.user,
-    ].join(NL),
-  );
-  const client = new CodexAppServerClient(executable, 30_000, { CODEX_HOME: home, FAKE_KEY: "e2e" });
+  await writeFile(file, fakeModelConfig(modelPort, { user: test.user }));
+  const client = new CodexAppServerClient(executable, 30_000, {
+    CODEX_HOME: home,
+    FAKE_KEY: "e2e",
+    ...(test.proxy ? { HTTP_PROXY: test.proxy, NO_PROXY: "own.test" } : {}),
+  });
   let turnDone = () => {};
   client.on("notification", (notification) => {
     if (notification.method === "turn/completed") turnDone();
@@ -185,19 +107,12 @@ async function run(executable: string, modelPort: number, test: Case): Promise<O
     await runCauseEffect(
       client.request("turn/start", { threadId, input: [{ type: "text", text: "hello" }] }, decodeRecordResponse),
     );
-    await Promise.race([done, deadline(what)]);
+    await Promise.race([done, deadline(what, DEADLINE_MS)]);
     return model.offered[requests] ?? [];
   };
   client.start();
   try {
-    await runCauseEffect(
-      client.request(
-        "initialize",
-        { clientInfo: { name: "openbot_e2e", title: "OpenBot E2E", version: "0.0.0" }, capabilities: {} },
-        decodeRecordResponse,
-      ),
-    );
-    client.notify("initialized");
+    await initializeCodex(client);
     const foreignTurn = async (when: string) =>
       test.foreign
         ? turn(
@@ -213,15 +128,7 @@ async function run(executable: string, modelPort: number, test: Case): Promise<O
         : [];
     const foreignBefore = await foreignTurn("before");
     const usable = await runCauseEffect(usableMcpServers(test.rows));
-    const keyed = (own: CodexOwnTransports) =>
-      test.legacy
-        ? Object.fromEntries(
-            Object.entries(codexMcpServers(usable).servers).map(([key, server]) => [
-              key.replace(/^openbot_/u, ""),
-              server,
-            ]),
-          )
-        : codexMcpServers(usable, own).servers;
+    const keyed = (own: CodexOwnTransports) => codexMcpServers(usable, own).servers;
     const own = await runCauseEffect(
       codexDisabledServers(() => readCodexMcpConfig(client, keyed).pipe(toMcpShapeFailed)),
     );
@@ -253,12 +160,6 @@ async function run(executable: string, modelPort: number, test: Case): Promise<O
   }
 }
 
-function deadline(what: string): Promise<never> {
-  return new Promise((_, reject) => {
-    setTimeout(() => reject(new Error(`No answer for ${what} in ${DEADLINE_MS} ms.`)), DEADLINE_MS).unref();
-  });
-}
-
 function table(file: string, name: string): string[] {
   const lines = file.split(NL);
   const start = lines.indexOf(`[mcp_servers.${name}]`);
@@ -281,25 +182,24 @@ async function step(name: string, test: Case, expected: (outcome: Outcome) => vo
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 const script = join(OUT, "mcp-server.cjs").replaceAll("\\", "/");
-await writeFile(script, STDIO_SERVER);
+await writeFile(script, PING_MCP_PROGRAM);
 const cli = await runCauseEffect(resolveCodexCli());
 const model = await startFakeModel();
 const http = await startHttpMcp();
 const httpUrl = `http://127.0.0.1:${http.port}/mcp`;
+let proxiedLocalRequests = 0;
+const proxy = await listenLocally(
+  createServer((request, response) => {
+    if (request.url?.startsWith("http://127.0.0.1:")) proxiedLocalRequests += 1;
+    response.writeHead(503).end();
+  }),
+);
 const userStdio = `[mcp_servers.github]${NL}command = "node"${NL}args = ["${script}"]${NL}enabled = true${NL}`;
 const userHttp = `[mcp_servers.github]${NL}url = "${httpUrl}"${NL}enabled = true${NL}`;
 const userFiltered = `[mcp_servers.github]${NL}command = "/unused-legacy-command"${NL}enabled_tools = ["legacy_tool"]${NL}`;
 const connector = row("github", { id: "openbot-github", transport: "http", url: httpUrl });
 
 try {
-  await step(
-    "before the fix: OpenBot's http github over the user's stdio github stops Codex",
-    { name: "legacy", user: userStdio, rows: [connector], legacy: true },
-    (o) => {
-      assert.equal(o.started, false, "Codex started the thread");
-      assert.match(o.error ?? "", /url is not supported for stdio\s+in `mcp_servers\.github`/u);
-    },
-  );
   await step(
     "http connector, user stdio github: the connector travels as openbot_github",
     { name: "http-over-stdio", user: userStdio, rows: [connector] },
@@ -436,6 +336,15 @@ try {
       assert.deepEqual(table(o.file, "openbot_browser"), []);
     },
   );
+  await step(
+    "issue #40926: a proxy on the computer does not get the requests to the local app address",
+    { name: "computer-proxy", user: "", rows: [connector], proxy: `http://127.0.0.1:${proxy.port}` },
+    (o) => {
+      assert.equal(o.started, true, o.error ?? "");
+      assert.ok(o.offered.includes("mcp__openbot_github"), `offered ${o.offered.join(", ") || "(none)"}`);
+      assert.equal(proxiedLocalRequests, 0);
+    },
+  );
   await writeFile(
     join(OUT, "report.json"),
     `${JSON.stringify({ ok: true, codex: { version: cli.version }, steps }, null, 2)}${NL}`,
@@ -452,5 +361,6 @@ try {
   process.exitCode = 1;
 } finally {
   await http.close();
+  await proxy.close();
   await model.close();
 }

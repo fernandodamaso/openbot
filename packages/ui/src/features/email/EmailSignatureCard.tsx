@@ -7,9 +7,9 @@ import {
   type EmailSignatureLink,
   isEmailSignatureLinkUrl,
 } from "@openbot/contracts/ipc";
-import { Button, Field, IconButton, Input, Plus, Textarea, X } from "@openbot/ui";
+import { Button, Field, IconButton, Input, Plus, Textarea, toast, X } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
-import { createSignal, For } from "solid-js";
+import { createSignal, For, onCleanup } from "solid-js";
 import { ColorField, PictureField } from "./EmailTemplateEditor";
 import { designPicture, EmailHtmlPreview } from "./EmailTemplateMenu";
 import type { EmailModel } from "./email-model";
@@ -77,6 +77,10 @@ export function SignatureCardFields(props: {
 }) {
   const { t } = useText();
   const [uploading, setUploading] = createSignal(false);
+  let closed = false;
+  onCleanup(() => {
+    closed = true;
+  });
   const change = (patch: Partial<EmailSignatureCard>) => props.onChange({ ...props.card, ...patch });
   const changeLink = (index: number, patch: Partial<EmailSignatureLink>) =>
     change({ links: props.card.links.map((link, at) => (at === index ? { ...link, ...patch } : link)) });
@@ -85,9 +89,12 @@ export function SignatureCardFields(props: {
     setUploading(true);
     try {
       const prepared = await prepareEmailPicture(file, LOGO_SIDE, true);
-      if (!prepared) return;
+      if (!prepared) {
+        toast.error(t("email.template.pictureFailed"));
+        return;
+      }
       const logo = await props.model.addPicture(prepared.type, prepared.data);
-      if (logo) change({ logo });
+      if (logo && !closed) change({ logo });
     } finally {
       setUploading(false);
     }
@@ -180,11 +187,7 @@ export function SignatureCardFields(props: {
   );
 }
 
-export function SignatureCardPreview(props: {
-  card: EmailSignatureCard;
-  pictureUrl: (id: string) => string | null;
-  class?: string;
-}) {
+export function SignatureCardPreview(props: { card: EmailSignatureCard; pictureUrl: (id: string) => string | null }) {
   const html = () => {
     const card = cleanSignatureCard(props.card);
     return renderSignatureCardEmail({
@@ -197,5 +200,5 @@ export function SignatureCardPreview(props: {
       },
     });
   };
-  return <EmailHtmlPreview html={html()} class={props.class} />;
+  return <EmailHtmlPreview html={html()} />;
 }

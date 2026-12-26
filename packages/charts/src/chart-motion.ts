@@ -130,7 +130,7 @@ export function createMorph<T>(options: MorphOptions<T>): () => T {
 }
 
 export function createIntro(ready: () => boolean, duration: number): () => boolean {
-  if (typeof window === "undefined" || !useContext(ChartIntro) || prefersReducedMotion()) return () => false;
+  if (!useContext(ChartIntro) || prefersReducedMotion()) return () => false;
   const [running, setRunning] = createSignal(true);
   let timer: ReturnType<typeof setTimeout> | undefined;
   createEffect(ready, (isReady) => {
@@ -165,12 +165,12 @@ export function tweenAt(elapsed: number, delay: number, duration: number, ease: 
   return ease(Math.min(1, Math.max(0, (elapsed - delay) / duration)));
 }
 
-export function springAt(elapsed: number, delay: number, physics: SpringPhysics, mass = 1): number {
+export function springAt(elapsed: number, delay: number, physics: SpringPhysics): number {
   if (elapsed === Number.POSITIVE_INFINITY) return 1;
   const seconds = (elapsed - delay) / 1000;
   if (seconds <= 0) return 0;
-  const natural = Math.sqrt(physics.stiffness / mass);
-  const ratio = physics.damping / (2 * Math.sqrt(physics.stiffness * mass));
+  const natural = Math.sqrt(physics.stiffness);
+  const ratio = physics.damping / (2 * natural);
   if (ratio >= 1) return 1 - Math.exp(-natural * seconds) * (1 + natural * seconds);
   const damped = natural * Math.sqrt(1 - ratio * ratio);
   const decay = Math.exp(-ratio * natural * seconds);

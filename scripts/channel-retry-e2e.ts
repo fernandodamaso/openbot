@@ -4,38 +4,18 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentSummary, ChannelRetryRule } from "@openbot/contracts/ipc";
+import type { ChannelRetryRule } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import { ChannelImages } from "../src/backend/channel-images";
-import { ChannelService } from "../src/backend/channel-service";
-import type { ChannelAssignment } from "../src/backend/channel-store";
+import type { ChannelService } from "../src/backend/channel-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { agentSummary, createChannelService, isActiveAssignment, untilDefined } from "./channel-service-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-retry-e2e");
 const PERSON = { id: "member-e2e", name: "Owner" };
-const WAIT_MS = 5_000;
-
 const report: { delays: number[]; passed: boolean; failure: string } = { delays: [], passed: false, failure: "" };
 
-const agent = (id: string, name: string): AgentSummary => ({
-  id,
-  name,
-  title: "",
-  description: "",
-  notifications: false,
-  provider: "codex",
-  model: "gpt-5.5",
-  reasoningEffort: "medium",
-  threadId: null,
-  workspacePath: "/workspace",
-  preview: "",
-  updatedAt: null,
-  avatarSeed: id,
-  avatarHue: null,
-  avatarUrl: null,
-});
+const agent = (id: string, name: string) => agentSummary({ id, name });
 const lead = agent("agent-lead", "Chief of Staff");
 const agents = [lead, agent("agent-one", "Ana")];
 
@@ -43,38 +23,12 @@ const directory = await mkdtemp(join(tmpdir(), "openbot-channel-retry-"));
 const database = new OpenBotDatabase(directory);
 let channels: ChannelService | null = null;
 
-const active = (assignment: ChannelAssignment) =>
-  assignment.state === "starting" || assignment.state === "running" || assignment.state === "queued";
-
-async function until<T>(read: () => T | undefined, what: string): Promise<T> {
-  const deadline = Date.now() + WAIT_MS;
-  for (;;) {
-    const value = read();
-    if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out: ${what}`);
-    await new Promise((done) => setImmediate(done));
-  }
-}
-
 try {
   await Effect.runPromise(database.initialize());
-  const service = new ChannelService(
-    database,
-    new MailboxStore(directory, join(directory, "shared"), database),
-    new ChannelImages(join(directory, "channel-images")),
-    {
-      agents: () => agents,
-      generate: () => Effect.die(new Error("No routing runs in this test.")),
-      schedule: () => {},
-      interrupt: () => Effect.void,
-      busy: () => false,
-      usageLimitBackup: () => true,
-      changed: () => {},
-      error: (error) => {
-        throw error;
-      },
-    },
-  );
+  const { service } = createChannelService(database, directory, {
+    agents: () => agents,
+    usageLimitBackup: () => true,
+  });
   channels = service;
   const channelId = randomUUID();
   await runCauseEffect(
@@ -112,7 +66,10 @@ try {
   const setRule = (rule: ChannelRetryRule) =>
     runCauseEffect(service.command({ type: "set-retry", channelId, operationId: randomUUID(), rule }, PERSON));
   const delivery = () =>
-    until(() => service.store.assignments(channelId).find(active)?.deliveryId ?? undefined, "task delivery");
+    untilDefined(
+      () => service.store.assignments(channelId).find(isActiveAssignment)?.deliveryId ?? undefined,
+      "task delivery",
+    );
   const task = () => {
     const current = service.store.tasks(channelId)[0];
     assert(current);

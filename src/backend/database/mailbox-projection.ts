@@ -109,13 +109,13 @@ export class MailboxProjection {
         db,
         "projection_deliveries",
         ["delivery_id"],
-        new Set(state.deliveries.map((delivery) => rowKey([String(delivery.id)]))),
+        new Set(state.deliveries.map((delivery) => rowKey([delivery.id]))),
       );
       deleteRowsNotIn(
         db,
         "projection_mailbox_messages",
         ["message_id"],
-        new Set(state.messages.map((message) => rowKey([String(message.id)]))),
+        new Set(state.messages.map((message) => rowKey([message.id]))),
       );
       deleteRowsNotIn(
         db,
@@ -149,25 +149,27 @@ export class MailboxProjection {
       const messages = changedRows(
         state.messages,
         changes.messageIds,
-        (message) => String(message.id),
+        (message) => message.id,
         changes.rowLookup?.message,
       );
       const deliveries = changedRows(
         state.deliveries,
         changes.deliveryIds,
-        (delivery) => String(delivery.id),
+        (delivery) => delivery.id,
         changes.rowLookup?.delivery,
       );
       const reactions = changedRows(state.reactions, changes.reactionKeys, (reaction) => rowKey(reactionKey(reaction)));
-      const drafts = changedRows(state.drafts, changes.draftIds, (draft) => String(draft.id));
-      const generated = changedRows(state.generatedAttachments, changes.generatedAttachmentIds, (attachment) =>
-        String(attachment.id),
+      const drafts = changedRows(state.drafts, changes.draftIds, (draft) => draft.id);
+      const generated = changedRows(
+        state.generatedAttachments,
+        changes.generatedAttachmentIds,
+        (attachment) => attachment.id,
       );
 
       for (const id of absentKeys(changes.deliveryIds, deliveries)) statements.deliveryDelete.run(id);
       for (const id of changes.messageIds) {
         const kept = messages.get(id);
-        const keptIds = new Set(kept?.attachments.map((attachment) => String(attachment.id)));
+        const keptIds = new Set(kept?.attachments.map((attachment) => attachment.id));
         for (const attachmentId of storedAttachmentIds(statements, id)) {
           if (!keptIds.has(attachmentId)) statements.attachmentDelete.run(attachmentId, "mailbox-message", id);
         }
@@ -337,35 +339,27 @@ function mailboxAttachmentRows(state: MailboxProjectionState): AttachmentRow[] {
 
 function messageAttachmentRows(message: MailboxProjectionMessage): AttachmentRow[] {
   return message.attachments.map((attachment) => [
-    String(attachment.id),
+    attachment.id,
     "mailbox-message",
-    String(message.id),
-    String(attachment.name),
-    String(attachment.path),
+    message.id,
+    attachment.name,
+    attachment.path,
     JSON.stringify(attachment),
-    String(message.createdAt),
+    message.createdAt,
   ]);
 }
 
 function draftAttachmentRow(draft: MailboxProjectionDraft): AttachmentRow {
-  return [
-    String(draft.id),
-    "draft",
-    String(draft.id),
-    String(draft.name),
-    String(draft.path),
-    JSON.stringify(draft),
-    String(draft.createdAt),
-  ];
+  return [draft.id, "draft", draft.id, draft.name, draft.path, JSON.stringify(draft), draft.createdAt];
 }
 
 function generatedAttachmentRow(attachment: MailboxProjectionGeneratedAttachment): AttachmentRow {
   return [
-    String(attachment.id),
+    attachment.id,
     "generated",
-    String(attachment.id),
-    String(attachment.name),
-    String(attachment.path),
+    attachment.id,
+    attachment.name,
+    attachment.path,
     JSON.stringify(attachment),
     new Date().toISOString(),
   ];
@@ -498,12 +492,12 @@ function prepareMailboxStatements(db: DatabaseSync): MailboxStatements {
 function writeMessage(statements: MailboxStatements, message: MailboxProjectionMessage, sequence: number): void {
   const sender = message.sender;
   statements.messageUpsert.run(
-    String(message.id),
+    message.id,
     sender.kind,
     sender.agentId ?? null,
-    String(message.text),
-    isString(message.replyToMessageId) ? message.replyToMessageId : null,
-    String(message.createdAt),
+    message.text,
+    message.replyToMessageId,
+    message.createdAt,
     JSON.stringify(message),
     sequence,
   );
@@ -511,20 +505,20 @@ function writeMessage(statements: MailboxStatements, message: MailboxProjectionM
 
 function writeDelivery(statements: MailboxStatements, delivery: MailboxProjectionDelivery, sequence: number): void {
   statements.deliveryUpsert.run(
-    String(delivery.id),
-    String(delivery.messageId),
-    String(delivery.recipientAgentId),
-    String(delivery.status),
-    isString(delivery.turnId) ? delivery.turnId : null,
-    isString(delivery.error) ? delivery.error : null,
-    String(delivery.createdAt),
+    delivery.id,
+    delivery.messageId,
+    delivery.recipientAgentId,
+    delivery.status,
+    delivery.turnId,
+    delivery.error,
+    delivery.createdAt,
     JSON.stringify(delivery),
     sequence,
   );
 }
 
 function writeReaction(statements: MailboxStatements, reaction: MailboxProjectionReaction, sequence: number): void {
-  statements.reactionUpsert.run(...reactionKey(reaction), String(reaction.emoji), String(reaction.updatedAt), sequence);
+  statements.reactionUpsert.run(...reactionKey(reaction), reaction.emoji, reaction.updatedAt, sequence);
 }
 
 function syncIdempotencyTable(db: DatabaseSync, statements: MailboxStatements, state: MailboxProjectionState): void {
@@ -535,9 +529,8 @@ function syncIdempotencyTable(db: DatabaseSync, statements: MailboxStatements, s
     ["idempotency_key"],
     new Set(entries.map(([key]) => rowKey([key]))),
   );
-  if (entries.length === 0) return;
   for (const [key, messageId] of entries) {
-    statements.idempotencyUpsert.run(key, String(messageId));
+    statements.idempotencyUpsert.run(key, messageId);
   }
 }
 
@@ -601,8 +594,8 @@ function reactionKey(
   reaction: Pick<MailboxProjectionReaction, "agentId" | "messageId" | "actor">,
 ): [agentId: string, messageId: string, actorKind: string, actorAgentId: string] {
   return [
-    String(reaction.agentId),
-    String(reaction.messageId),
+    reaction.agentId,
+    reaction.messageId,
     reaction.actor.kind === "agent" ? "agent" : reaction.actor.kind,
     reaction.actor.kind === "agent" ? reaction.actor.agentId : "",
   ];

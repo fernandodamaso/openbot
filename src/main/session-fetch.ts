@@ -1,8 +1,17 @@
-import { net } from "electron";
+import { net, session } from "electron";
+import { isDefaultSessionConfigured } from "./session-configuration";
+
+export function electronFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const fetcher =
+    !isDefaultSessionConfigured() && typeof session?.fromPartition === "function"
+      ? session.fromPartition("openbot-http")
+      : net;
+  return fetcher.fetch(input instanceof URL ? input.href : input, init);
+}
 
 export async function sessionFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   try {
-    return await net.fetch(input instanceof URL ? input.href : input, {
+    return await electronFetch(input, {
       ...init,
       credentials: "omit",
       cache: "no-store",

@@ -34,7 +34,7 @@ export function JoinPage(props: { lang: string; text: JoinPageText }) {
       setInvalid(true);
     }
     setDownloadUrl(OPENBOT_DOWNLOAD_LINKS[platform]);
-    const cleanup = landingAnalytics.startJoin(document, window.location.hostname, { validInvite, platform });
+    const cleanup = landingAnalytics.startJoin(document, window.location.hostname, { validInvite });
     return cleanup;
   });
 

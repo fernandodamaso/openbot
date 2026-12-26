@@ -105,6 +105,7 @@ import {
   decodeOptionalSpreadsheetCellValue,
   decodeOptionalStorageDisk,
   decodeOptionalStorageUsage,
+  decodePasswordManagerStatus,
   decodePromptCacheTtlSetting,
   decodePromptSuggestionsSetting,
   decodeProviderAccountCodeLoginStart,
@@ -312,6 +313,7 @@ import {
   decodeUnsentVoiceWords,
   decodeUpdatePreference,
   decodeUpdateStatus,
+  decodeVoiceHasSpeech,
   decodeVoiceLiveEvent,
   decodeVoiceLiveSession,
   decodeVoiceModelStatus,
@@ -448,11 +450,7 @@ import {
   decodeWhatsAppLinkStateReply,
   decodeWhatsAppOverviewReply,
 } from "./messaging-decoding";
-import {
-  decodePasswordManagerChange,
-  decodePasswordManagerResponse,
-  decodePasswordManagerResponses,
-} from "./password-manager-decoding";
+import { decodePasswordManagerResponse, decodePasswordManagerResponses } from "./password-manager-decoding";
 import { decodeProviderRuntimeSnapshot } from "./provider-runtime";
 import { decodeRoutineModelChoice, decodeRoutineModelEntries, decodeThreadModelChoice } from "./routine-model-decoding";
 import {
@@ -1001,6 +999,7 @@ const openbotApi: OpenBotDesktopApi = {
     getSentMessageStats: decodeSentMessageStats,
     fileWindowsWork: decodeFileWindowsWork,
     openUrl: decodeVoid,
+    saveLocalStorage: decodeVoid,
     getExternalLinkPreference: decodeExternalLinkPreference,
     setExternalLinkPreference: decodeExternalLinkPreference,
     listExternalLinkBrowsers: decodeExternalLinkBrowsers,
@@ -1272,6 +1271,7 @@ const openbotApi: OpenBotDesktopApi = {
     setSettings: decodeVoiceSettings,
     prepareModel: decodeVoiceModelStatus,
     transcribe: decodeVoiceTranscriptionResult,
+    hasSpeech: decodeVoiceHasSpeech,
     setApiKey: decodeVoiceModelStatus,
     startStream: decodeVoiceStream,
     appendStream: decodeVoid,
@@ -1414,7 +1414,7 @@ const openbotApi: OpenBotDesktopApi = {
     cancel: decodePasswordManagerResponse,
     disconnect: decodePasswordManagerResponse,
     openSignIn: decodeVoid,
-    changed: dropInvalid(decodePasswordManagerChange),
+    changed: dropInvalid(decodePasswordManagerStatus),
     hostList: decodePasswordManagerResponses,
     hostConnect: decodePasswordManagerResponse,
     hostCancel: decodePasswordManagerResponse,

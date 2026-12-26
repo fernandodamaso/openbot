@@ -22,7 +22,8 @@ import { hermesHome } from "../src/backend/process-confinement";
 import { getRecord, getString, isRecord } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
 import { median } from "./dev-automation/bench-stats";
-import { runTurn, stopClients } from "./provider-fakes/host";
+import { runTurn, startThread, stopClients } from "./provider-fakes/host";
+import { argument } from "./script-arguments";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/hermes-prompt-settings-bench");
 const DEFAULT_MODEL = "nous:meituan/longcat-2.5:free";
@@ -69,10 +70,6 @@ interface TurnReport {
   usage: unknown;
   toolSearch: { kept: number; deferred: number; deferredTokens: number } | null;
   systemPromptChars: number | null;
-}
-
-function option(name: string): string | undefined {
-  return process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 }
 
 function userHermesRoot(): string {
@@ -169,20 +166,12 @@ async function measureTurn(
   text: string,
 ): Promise<TurnReport> {
   diagnostics.length = 0;
-  const started = await runCauseEffect(
-    client.request(
-      "thread/start",
-      {
-        cwd: workspace,
-        model,
-        developerInstructions: DEVELOPER_INSTRUCTIONS,
-        dynamicTools: visibleDynamicTools("hermes"),
-      },
-      (value) => value,
-    ),
-  );
-  const thread = getString(getRecord(started, "thread"), "id");
-  if (!thread) throw new Error("thread/start answers no thread id.");
+  const thread = await startThread(client, {
+    cwd: workspace,
+    model,
+    developerInstructions: DEVELOPER_INSTRUCTIONS,
+    dynamicTools: visibleDynamicTools("hermes"),
+  });
   let usage: unknown = null;
   const onUsage = (notification: { method: string; params?: unknown }) => {
     if (notification.method === "openbot/usage" && getString(notification.params, "threadId") === thread)
@@ -218,11 +207,11 @@ async function measureTurn(
   };
 }
 
-const only = option("variant");
-const runsOption = option("runs") ?? "3";
+const only = argument("variant");
+const runsOption = argument("runs") ?? "3";
 const runs = Number(runsOption);
 if (!Number.isInteger(runs) || runs < 1) throw new Error(`--runs must be a positive integer, not ${runsOption}.`);
-const model = option("model") ?? DEFAULT_MODEL;
+const model = argument("model") ?? DEFAULT_MODEL;
 const verbose = process.argv.includes("--verbose");
 const names = only ? [...new Set(only.split(","))] : undefined;
 const variants = names ? VARIANTS.filter((variant) => names.includes(variant.name)) : VARIANTS;

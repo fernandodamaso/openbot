@@ -1,9 +1,8 @@
-// @vitest-environment node
-
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { runMessageSearch } from "./database/conversation-message-search";
 import { indexPendingMessageSearchBatch } from "./database/message-search-indexer";
+import { registerTextFunctions } from "./database/text-functions";
 import {
   buildDatabaseAtVersion,
   healthProblems,
@@ -33,6 +32,7 @@ afterEach(() => {
 function open(version: number): DatabaseSync {
   const db = openHarnessDatabase();
   databases.push(db);
+  registerTextFunctions(db);
   buildDatabaseAtVersion(db, version);
   seedEveryTable(db);
   migrateOpenBotDatabase(db, { throughVersion: VERSION - 1 });

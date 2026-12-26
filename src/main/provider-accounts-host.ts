@@ -1,3 +1,4 @@
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import {
   type AgentEvent,
   type AgentProviderId,
@@ -15,7 +16,6 @@ import {
 import { PROVIDER_ACCOUNTS_MESSAGE_LIMIT } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Cause, Effect, Exit, Option, Semaphore } from "effect";
-import { providerLabel } from "../backend/agent/thread-items";
 import { AgentLifecycleFailed, type AgentService } from "../backend/agent-service";
 import type { BrowserHost } from "../backend/browser-host";
 import { type HostSignInPageMode, HostSignInPages } from "./host-sign-in-pages";
@@ -199,7 +199,7 @@ export class ProviderAccountsHost {
       return Effect.fail(
         new AgentLifecycleFailed({
           operation: "removeProviderAccount",
-          cause: new Error(sourceText("error.provider.accountUsesKey", { provider: providerLabel(provider) })),
+          cause: new Error(sourceText("error.provider.accountUsesKey", { provider: agentProviderName(provider) })),
         }),
       );
     return this.#dependencies.service.removeProviderAccount(provider, accountId).pipe(Effect.asVoid);
@@ -335,7 +335,7 @@ function accountPoolStrategies(status: AgentStatus) {
 }
 
 function endedText(provider: AgentProviderId): string {
-  return sourceText("error.provider.hostSignInEnded", { provider: providerLabel(provider) });
+  return sourceText("error.provider.hostSignInEnded", { provider: agentProviderName(provider) });
 }
 
 function resultOf(provider: AgentProviderId, exit: Exit.Exit<void, { cause: unknown }>): { error: string | null } {

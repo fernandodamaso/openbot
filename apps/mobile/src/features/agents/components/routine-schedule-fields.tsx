@@ -261,7 +261,7 @@ export function RoutineScheduleFields({
       const start = format.date(new Date(draft.anchorAt), routineIntervalStartFormat(timeZone));
       fields = (
         <SettingsRow>
-          <Typography.Paragraph>{t(INTERVAL_TEXT[draft.unit], { amount: draft.amount })}</Typography.Paragraph>
+          <Typography.Paragraph>{t(INTERVAL_TEXT[draft.unit], { count: draft.amount })}</Typography.Paragraph>
         </SettingsRow>
       );
       hint = routineIntervalStarted(draft, new Date())

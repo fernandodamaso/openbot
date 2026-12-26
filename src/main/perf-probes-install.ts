@@ -366,11 +366,11 @@ function snapshot() {
   };
 }
 
-function explain(limit = EXPLAIN_LIMIT) {
+function explain() {
   return [...statements]
     .filter(([, stats]) => stats.calls > 0 && EXPLAINABLE.test(stats.sourceSql.trim()))
     .sort((left, right) => right[1].ms - left[1].ms)
-    .slice(0, limit)
+    .slice(0, EXPLAIN_LIMIT)
     .map(([key, stats]) => {
       const database = stats.database?.deref();
       if (!database) return { key, plan: [], scan: false, tempBTree: false, error: "closed" };

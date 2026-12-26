@@ -9,16 +9,11 @@ import type { ChannelPageMeta, ConversationPageMeta } from "@openbot/contracts/t
 
 export interface ConversationSyncWindow {
   readonly olderCursor: string | null;
-  readonly newerCount?: number;
   readonly limit?: number;
 }
 
-function olderThanWindow(
-  rows: readonly ConversationMessage[],
-  meta: ConversationPageMeta,
-  window: ConversationSyncWindow,
-): number {
-  return meta.messageCount - rows.length - (window.newerCount ?? 0);
+function olderThanWindow(rows: readonly ConversationMessage[], meta: ConversationPageMeta): number {
+  return meta.messageCount - rows.length;
 }
 
 export function conversationSyncWindowStale(
@@ -26,7 +21,7 @@ export function conversationSyncWindowStale(
   meta: ConversationPageMeta,
   window: ConversationSyncWindow,
 ): boolean {
-  return window.olderCursor !== null && olderThanWindow(rows, meta, window) === 0;
+  return window.olderCursor !== null && olderThanWindow(rows, meta) === 0;
 }
 
 export function conversationPageFromSync(
@@ -35,7 +30,7 @@ export function conversationPageFromSync(
   references: ReadonlyMap<string, ConversationMessage>,
   window: ConversationSyncWindow,
 ): ConversationPage | null {
-  const loadedOlderCount = olderThanWindow(rows, meta, window);
+  const loadedOlderCount = olderThanWindow(rows, meta);
   if (loadedOlderCount < 0 || loadedOlderCount > 0 !== (window.olderCursor !== null)) return null;
   const trimmed = window.limit === undefined ? 0 : Math.max(rows.length - window.limit, 0);
   const messages = rows.slice(trimmed);

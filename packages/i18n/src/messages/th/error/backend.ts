@@ -67,6 +67,7 @@ export const messages = {
   "error.backend.browserHttpSignInInactive": "เว็บไซต์นี้ไม่ได้ขอให้ลงชื่อเข้าใช้แล้ว โหลดหน้าใหม่เพื่อลองอีกครั้ง",
   "error.backend.browserHttpSignInUnsupported": "โฮสต์ระยะไกลนี้รับการลงชื่อเข้าใช้เว็บไซต์ไม่ได้",
   "error.backend.browserElementNotesUnavailable": "บันทึกบนองค์ประกอบของหน้าใช้ไม่ได้ในแท็บหรือโฮสต์นี้",
+  "error.backend.browserElementNotesLimit": "แท็บนี้มีบันทึกได้ไม่เกิน {limit} รายการ ส่งหรือลบบันทึกเพื่อเพิ่มรายการใหม่",
   "error.backend.sharedDataLocalOnly": "ข้อมูลที่แชร์จัดการบนคอมพิวเตอร์ที่รันเอเจนต์เหล่านี้",
   "error.backend.browserUrlProtocol": "อนุญาตเฉพาะ URL เบราว์เซอร์แบบ HTTP(S) เท่านั้น",
   "error.backend.sunshineNotReady": "Sunshine ไม่พร้อมใช้งาน",

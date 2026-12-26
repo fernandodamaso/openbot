@@ -418,8 +418,6 @@ export interface CustomerSummary {
   upcoming: CrmPayment[];
   paid: CrmPayment[];
   next: CrmPayment | undefined;
-  last: CrmPayment | undefined;
-  paidLate: number;
 }
 
 export function customerSummary(payments: readonly CrmPayment[], today: string): CustomerSummary {
@@ -437,8 +435,6 @@ export function customerSummary(payments: readonly CrmPayment[], today: string):
     upcoming,
     paid,
     next: upcoming[0] ?? late[0],
-    last: paid[0],
-    paidLate: paid.filter((item) => daysLate(item, today) > 0).length,
   };
 }
 

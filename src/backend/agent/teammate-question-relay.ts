@@ -229,7 +229,7 @@ export class TeammateQuestionRelay {
         Effect.ensuring(Effect.sync(() => this.#enqueueing.delete(enqueueing))),
       );
     const deliveryIds = receipt.deliveries.map((delivery) => delivery.id);
-    const askerSnapshot = this.#conversation.snapshotToUpdate(question.agentId);
+    const askerSnapshot = this.#conversation.snapshot(question.agentId);
     if (askerSnapshot) {
       this.#mailboxSync.syncMailboxMessages(askerSnapshot);
       this.#conversation.emitConversation(askerSnapshot);

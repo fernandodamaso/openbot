@@ -1,16 +1,8 @@
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
-import {
-  type SankeyNode as LayoutNodeOf,
-  type SankeyGraph,
-  sankey,
-  sankeyCenter,
-  sankeyJustify,
-  sankeyLeft,
-  sankeyRight,
-} from "d3-sankey";
+import { type SankeyNode as LayoutNodeOf, type SankeyGraph, sankey, sankeyCenter } from "d3-sankey";
 import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
-import { formatValue as defaultFormatValue } from "./chart-format";
+import { useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
 import { createSpring } from "./chart-motion";
 import {
@@ -28,7 +20,7 @@ import { createElementSize } from "./chart-size";
 import type { ChartValueFormat } from "./chart-types";
 import "./flow-charts.css";
 
-const DEFAULT_NODE_WIDTH = 16;
+const NODE_WIDTH = 16;
 const DEFAULT_NODE_PADDING = 24;
 const NODE_RADIUS = 4;
 const LABEL_OFFSET = 12;
@@ -48,25 +40,16 @@ const NODE_SPREAD = 0.6 * 0.4;
 const LABEL_DELAY = 0.6 * 0.3;
 const VALUE_LABEL_DELAY_MS = 60;
 
-const shareFormat = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
+type SankeyNodeData = Readonly<{ id: string; label: string }>;
 
-export type SankeyNodeData = Readonly<{ id: string; label: string; color?: string }>;
-
-export type SankeyLinkData = Readonly<{ source: string; target: string; value: number }>;
+type SankeyLinkData = Readonly<{ source: string; target: string; value: number }>;
 
 export type SankeyData = Readonly<{ nodes: readonly SankeyNodeData[]; links: readonly SankeyLinkData[] }>;
-
-export type SankeyAlign = "center" | "justify" | "left" | "right";
 
 export type SankeyChartProps = Readonly<{
   data: SankeyData;
   title: string;
-  nodeWidth?: number;
-  nodePadding?: number;
-  align?: SankeyAlign;
-  labels?: boolean;
   spreadLabels?: boolean;
-  valueLabels?: boolean;
   valueLabel?: string;
   height?: number;
   aspectRatio?: string;
@@ -115,8 +98,6 @@ type Pointer = Readonly<{ x: number; y: number }>;
 
 type Focus = Readonly<{ kind: "node" | "link"; index: number }>;
 
-const ALIGNS = { center: sankeyCenter, justify: sankeyJustify, left: sankeyLeft, right: sankeyRight };
-
 export function SankeyChart(props: SankeyChartProps) {
   const { t } = useText();
   const id = createUniqueId();
@@ -124,27 +105,24 @@ export function SankeyChart(props: SankeyChartProps) {
   const hover = createChartHover(() => ({ start: 0, end: props.data.nodes.length - 1 }));
   const [hoveredLink, setHoveredLink] = createSignal<number | null>(null);
   const [pointer, setPointer] = createSignal<Pointer | null>(null);
+  const { formatValue: defaultFormatValue, formatPreciseShare } = useChartFormat();
   const formatValue = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
-  const showLabels = () => props.labels !== false;
-  const showValues = () => props.valueLabels !== false;
 
   const graph = createMemo((): FlowGraph => {
     const { width, height } = size();
     if (width <= 0 || height <= 0) return { nodes: [], links: [] };
-    const nodeWidth = props.nodeWidth ?? DEFAULT_NODE_WIDTH;
-    const align = ALIGNS[props.align ?? "center"];
-    const probe = runLayout(props.data, nodeWidth, 1, align, [
+    const probe = runLayout(props.data, 1, [
       [0, 0],
       [PROBE_WIDTH, PROBE_WIDTH],
     ]);
-    const column = (node: LayoutNode) => (node.x0 ?? 0) / Math.max(1, PROBE_WIDTH - nodeWidth);
+    const column = (node: LayoutNode) => (node.x0 ?? 0) / Math.max(1, PROBE_WIDTH - NODE_WIDTH);
     const roomFor = (nodes: readonly LayoutNode[]) => {
-      if (!showLabels() || nodes.length === 0) return EDGE_ROOM;
+      if (nodes.length === 0) return EDGE_ROOM;
       const widest = Math.max(
         ...nodes.map((node) =>
           Math.max(
             node.label.length * NAME_CHARACTER_WIDTH,
-            showValues() ? formatValue(node.value ?? 0).length * VALUE_CHARACTER_WIDTH : 0,
+            formatValue(node.value ?? 0).length * VALUE_CHARACTER_WIDTH,
           ),
         ),
       );
@@ -152,17 +130,15 @@ export function SankeyChart(props: SankeyChartProps) {
     };
     const left = roomFor(probe.nodes.filter((node) => column(node) < 0.01));
     const right = roomFor(probe.nodes.filter((node) => column(node) > 0.99));
-    const bottom = showLabels() && showValues() ? BOTTOM_ROOM : TOP_ROOM;
-    const spread = props.spreadLabels === true && showLabels() && showValues();
-    const plotHeight = height - bottom - TOP_ROOM;
+    const plotHeight = height - BOTTOM_ROOM - TOP_ROOM;
     const tallest = largestColumn(probe.nodes);
     const labelGapFits = plotHeight - (tallest - 1) * LABEL_SPACING >= tallest * MIN_FLOW_ROOM_PER_NODE;
-    const padding = props.nodePadding ?? (spread && labelGapFits ? LABEL_SPACING : DEFAULT_NODE_PADDING);
-    const layout = runLayout(props.data, nodeWidth, padding, align, [
+    const padding = props.spreadLabels === true && labelGapFits ? LABEL_SPACING : DEFAULT_NODE_PADDING;
+    const layout = runLayout(props.data, padding, [
       [left, TOP_ROOM],
-      [Math.max(left + nodeWidth, width - right), Math.max(TOP_ROOM + 1, height - bottom)],
+      [Math.max(left + NODE_WIDTH, width - right), Math.max(TOP_ROOM + 1, height - BOTTOM_ROOM)],
     ]);
-    const middle = (left + Math.max(left + nodeWidth, width - right)) / 2;
+    const middle = (left + Math.max(left + NODE_WIDTH, width - right)) / 2;
     const nodeCount = Math.max(1, layout.nodes.length);
     const linkCount = Math.max(1, layout.links.length);
     const nodes = layout.nodes.map((node, index): FlowNode => {
@@ -286,7 +262,7 @@ export function SankeyChart(props: SankeyChartProps) {
           key: "share",
           label: t("chart.sankey.shareOfSource"),
 
-          value: shareFormat.format(source.value > 0 ? link.value / source.value : 0),
+          value: formatPreciseShare(source.value > 0 ? link.value / source.value : 0),
         });
       }
     }
@@ -393,31 +369,27 @@ export function SankeyChart(props: SankeyChartProps) {
                       fill={node().color}
                       style={node().enterStyle}
                     />
-                    <Show when={showLabels()}>
-                      <g
-                        transform={`translate(${node().leftSide ? node().x0 - LABEL_OFFSET : node().x1 + LABEL_OFFSET} ${(node().y0 + node().y1) / 2})`}
+                    <g
+                      transform={`translate(${node().leftSide ? node().x0 - LABEL_OFFSET : node().x1 + LABEL_OFFSET} ${(node().y0 + node().y1) / 2})`}
+                    >
+                      <text
+                        class={["openbot-chart-sankey-name", { "openbot-chart-sankey-label-intro": grows() }]}
+                        text-anchor={node().leftSide ? "end" : "start"}
+                        dy="0.35em"
+                        style={node().labelStyle}
                       >
-                        <text
-                          class={["openbot-chart-sankey-name", { "openbot-chart-sankey-label-intro": grows() }]}
-                          text-anchor={node().leftSide ? "end" : "start"}
-                          dy="0.35em"
-                          style={node().labelStyle}
-                        >
-                          {node().label}
-                        </text>
-                        <Show when={showValues()}>
-                          <text
-                            class={["openbot-chart-sankey-amount", { "openbot-chart-sankey-label-intro": grows() }]}
-                            text-anchor={node().leftSide ? "end" : "start"}
-                            y={VALUE_GAP}
-                            dy="0.35em"
-                            style={node().valueStyle}
-                          >
-                            {formatValue(node().value)}
-                          </text>
-                        </Show>
-                      </g>
-                    </Show>
+                        {node().label}
+                      </text>
+                      <text
+                        class={["openbot-chart-sankey-amount", { "openbot-chart-sankey-label-intro": grows() }]}
+                        text-anchor={node().leftSide ? "end" : "start"}
+                        y={VALUE_GAP}
+                        dy="0.35em"
+                        style={node().valueStyle}
+                      >
+                        {formatValue(node().value)}
+                      </text>
+                    </g>
                   </g>
                 )}
               </For>
@@ -435,6 +407,7 @@ export function SankeyChart(props: SankeyChartProps) {
 
 function SankeyDataTable(props: SankeyChartProps) {
   const { t } = useText();
+  const { formatValue: defaultFormatValue } = useChartFormat();
   const formatValue = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
   const labels = createMemo(() => new Map(props.data.nodes.map((node) => [node.id, node.label])));
   return (
@@ -476,9 +449,7 @@ function endpoint(end: number | string | LayoutNode): LayoutNode | null {
 
 function runLayout(
   data: SankeyData,
-  nodeWidth: number,
   nodePadding: number,
-  align: (node: LayoutNodeOf<object, object>, depth: number) => number,
   extent: [[number, number], [number, number]],
 ): SankeyGraph<NodeFields, LinkFields> {
   const known = new Set(data.nodes.map((node) => node.id));
@@ -486,7 +457,7 @@ function runLayout(
     nodes: data.nodes.map((node, order) => ({
       id: node.id,
       label: node.label,
-      color: seriesColor({ key: node.id, label: node.label, color: node.color }, order),
+      color: seriesColor({ key: node.id, label: node.label }, order),
       order,
     })),
     links: data.links.flatMap((link, order) =>
@@ -497,9 +468,9 @@ function runLayout(
   };
   const generator = sankey<NodeFields, LinkFields>()
     .nodeId((node) => node.id)
-    .nodeWidth(nodeWidth)
+    .nodeWidth(NODE_WIDTH)
     .nodePadding(nodePadding)
-    .nodeAlign(align)
+    .nodeAlign(sankeyCenter)
     .extent(extent);
   try {
     return generator(input);

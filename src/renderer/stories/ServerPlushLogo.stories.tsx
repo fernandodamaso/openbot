@@ -1,4 +1,4 @@
-import { AVATAR_COLOR_CHOICES, type ServerPlushColor, serverPlushColor } from "@openbot/brand/bloub-avatar";
+import { AVATAR_COLOR_CHOICES, automaticColor, type ServerPlushColor } from "@openbot/brand/bloub-avatar";
 import { isServerAppearanceColor, SERVER_APPEARANCE_SHAPES } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import { Heading, ServerPlushLogo, Text } from "@openbot/ui";
 import { For } from "solid-js";
@@ -8,7 +8,7 @@ function seedsForEveryColor(): Array<{ seed: string; color: ServerPlushColor }> 
   const seen = new Map<ServerPlushColor, string>();
   for (let index = 0; seen.size < 8 && index < 1000; index += 1) {
     const seed = `server-${index}`;
-    const color = serverPlushColor(seed);
+    const color = automaticColor(seed);
     if (!seen.has(color)) seen.set(color, seed);
   }
   return [...seen].map(([color, seed]) => ({ seed, color }));

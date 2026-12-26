@@ -98,14 +98,7 @@ export function AccountSessionsScreen() {
   return (
     <SettingsContent>
       <SettingsSection title={t("mobile.settings.sessions.title")}>
-        <SettingsRow
-          disclosure={false}
-          disabled={revoke.isPending}
-          onPress={() => {
-            revoke.reset();
-            void sessions.refetch();
-          }}
-        >
+        <SettingsRow disclosure={false} disabled={revoke.isPending} onPress={() => void sessions.refetch()}>
           <Typography.Paragraph>
             {sessions.isFetching ? t("mobile.settings.sessions.loading") : t("mobile.settings.sessions.refresh")}
           </Typography.Paragraph>

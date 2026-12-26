@@ -321,7 +321,7 @@
   flex: 0 0 auto;
 }
 
-:where(.ui-icon-button) svg:where(:not(.openbot-icon, .ui-glyph-20, .ui-glyph-16)) {
+:where(.ui-icon-button) svg:where(:not(.openbot-icon)) {
   stroke-width: 2;
 }
 
@@ -405,15 +405,6 @@
   padding-inline-start: var(--openbot-space-1-5);
 }
 
-:where(.z-badge):has(> [data-icon="inline-end"]) {
-  padding-inline-end: var(--openbot-space-1-5);
-}
-
-:where(.z-badge-variant-default) {
-  background: var(--openbot-accent);
-  color: var(--openbot-text-primary);
-}
-
 :where(.z-badge-variant-secondary) {
   background: var(--openbot-bg-control);
   color: var(--openbot-text-secondary);
@@ -428,13 +419,6 @@
 :where(.z-badge-variant-ghost) {
   background: transparent;
   color: var(--openbot-text-secondary);
-}
-
-:where(.z-badge-variant-link) {
-  background: transparent;
-  color: var(--openbot-accent-text);
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 
 :where(.z-badge-variant-primary-light) {
@@ -452,51 +436,13 @@
   color: var(--openbot-warning);
 }
 
-:where(.z-badge-variant-destructive),
 :where(.z-badge-variant-destructive-light) {
   background: var(--openbot-danger-soft);
   color: var(--openbot-danger);
 }
 
-:where(.z-badge-variant-new) {
-  background: var(--openbot-badge-new-soft);
-  color: var(--openbot-badge-new);
-  font-weight: var(--openbot-weight-semibold);
-  letter-spacing: 0.01em;
-}
-
 :where(.z-badge-variant-info-light) {
   background: var(--openbot-accent-soft);
-  color: var(--openbot-accent-text);
-}
-
-:where(.z-badge-variant-primary-outline) {
-  border-color: var(--openbot-border-strong);
-  background: transparent;
-  color: var(--openbot-accent-text);
-}
-
-:where(.z-badge-variant-success-outline) {
-  border-color: var(--openbot-border-strong);
-  background: transparent;
-  color: var(--openbot-success);
-}
-
-:where(.z-badge-variant-warning-outline) {
-  border-color: var(--openbot-border-strong);
-  background: transparent;
-  color: var(--openbot-warning);
-}
-
-:where(.z-badge-variant-destructive-outline) {
-  border-color: var(--openbot-border-strong);
-  background: transparent;
-  color: var(--openbot-danger);
-}
-
-:where(.z-badge-variant-info-outline) {
-  border-color: var(--openbot-border-strong);
-  background: transparent;
   color: var(--openbot-accent-text);
 }
 
@@ -1090,12 +1036,6 @@ html.ui-textarea-resizing {
   gap: var(--openbot-space-0-5);
 }
 
-.ui-switch-heading {
-  display: flex;
-  align-items: center;
-  gap: var(--openbot-space-1);
-}
-
 .ui-switch-label {
   color: var(--openbot-text-primary);
   font-size: var(--openbot-text-md);
@@ -1479,13 +1419,6 @@ html.ui-textarea-resizing {
   line-height: var(--openbot-leading-sm);
 }
 
-.ui-questionnaire-item {
-  min-width: 0;
-  margin: 0;
-  border: 0;
-  padding: 0;
-}
-
 .ui-questionnaire-title {
   width: 100%;
   padding: 0;
@@ -1529,21 +1462,6 @@ html.ui-textarea-resizing {
 .ui-questionnaire-choice:focus-within {
   outline: 2px solid var(--openbot-border-focus);
   outline-offset: -2px;
-}
-
-.ui-questionnaire-error {
-  margin: 0;
-  color: var(--openbot-danger);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
-}
-
-.ui-questionnaire-actions {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--openbot-space-2);
 }
 
 .ui-settings-section {
@@ -2922,11 +2840,6 @@ button.ui-bubble-content {
 
 .ui-bubble-reactions-align-end {
   inset-inline-end: var(--openbot-space-3);
-}
-
-.ui-bubble-reaction-overflow {
-  color: var(--openbot-text-primary);
-  font: inherit;
 }
 
 .ui-marker {

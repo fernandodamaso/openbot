@@ -8,10 +8,11 @@ import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { decodeRecordResponse, getRecord, getString } from "../src/backend/protocol";
+import { deadline, modelMessage } from "./provider-fakes/host";
+import { initializeCodex } from "./provider-fakes/real-codex";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-routine-app-tools-e2e");
 const HOME = join(OUT, "codex-home");
-const NL = String.fromCharCode(10);
 const DEADLINE_MS = 90_000;
 const MODEL = "apps-model";
 const TRIGGER = "LIST_APP_TOOLS";
@@ -111,7 +112,7 @@ function modelEvents(body: string): string {
   const callTool = last?.role === "user" && JSON.stringify(last).includes(TRIGGER);
   const item = callTool
     ? { type: "custom_tool_call", id: "x", call_id: `call-${toolOutputs.length}`, name: "exec", input: EXEC_CALL }
-    : { type: "message", role: "assistant", id: "m", content: [{ type: "output_text", text: "done" }] };
+    : modelMessage("done");
   return [
     { type: "response.created", response: { id: "r", status: "in_progress" } },
     { type: "response.output_item.done", output_index: 0, item },
@@ -125,7 +126,7 @@ function modelEvents(body: string): string {
       },
     },
   ]
-    .map((event) => `event: ${event.type}${NL}data: ${JSON.stringify(event)}${NL}${NL}`)
+    .map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
     .join("");
 }
 
@@ -247,7 +248,7 @@ function makeCertificates(directory: string) {
       "subjectAltName=IP:127.0.0.1",
       "keyUsage=digitalSignature,keyEncipherment",
       "extendedKeyUsage=serverAuth",
-    ].join(NL),
+    ].join("\n"),
   ).then(async () => {
     openssl([
       "x509",
@@ -296,12 +297,6 @@ function chatGptAuth(): string {
   });
 }
 
-function deadline(what: string): Promise<never> {
-  return new Promise((_, reject) => {
-    setTimeout(() => reject(new Error(`No answer for ${what} in ${DEADLINE_MS} ms.`)), DEADLINE_MS).unref();
-  });
-}
-
 await rm(OUT, { recursive: true, force: true });
 await mkdir(HOME, { recursive: true });
 const certificates = await makeCertificates(OUT);
@@ -321,7 +316,7 @@ await writeFile(
     `base_url = "https://127.0.0.1:${fake.port}/v1"`,
     'wire_api = "responses"',
     "requires_openai_auth = true",
-  ].join(NL),
+  ].join("\n"),
 );
 
 const cli = await runCauseEffect(resolveCodexCli());
@@ -347,7 +342,7 @@ interface ToolCheck {
 }
 
 interface Report {
-  codex: string | null;
+  codex: string;
   signIn?: string | null;
   staleListPublished?: ToolCheck;
   routineWithoutRefresh?: ToolCheck;
@@ -360,30 +355,20 @@ interface Report {
   error?: string;
 }
 
-const report: Report = { codex: cli.version ?? null };
+const report: Report = { codex: cli.version };
 
 async function signIn() {
-  await runCauseEffect(
-    client.request(
-      "initialize",
-      {
-        clientInfo: { name: "openbot_e2e", title: "OpenBot E2E", version: "0.0.0" },
-        capabilities: { experimentalApi: true, mcpServerOpenaiFormElicitation: true },
-      },
-      decodeRecordResponse,
-    ),
-  );
-  client.notify("initialized");
+  await initializeCodex(client, { experimentalApi: true, mcpServerOpenaiFormElicitation: true });
   const account = await runCauseEffect(client.request("account/read", { refreshToken: false }, decodeRecordResponse));
   return getString(getRecord(account, "account"), "type");
 }
 
-async function startThread(routine: boolean): Promise<string> {
-  const config = routine ? { ...CODEX_FEATURES_CONFIG, mcp_optional_startup_grace_ms: 0 } : CODEX_FEATURES_CONFIG;
+async function startThread(): Promise<string> {
+  const config = { ...CODEX_FEATURES_CONFIG, mcp_optional_startup_grace_ms: 0 };
   const started = await runCauseEffect(
     client.request(
       "thread/start",
-      { cwd: HOME, model: MODEL, config, ...(routine ? { ephemeral: false, persistSession: false } : {}) },
+      { cwd: HOME, model: MODEL, config, ephemeral: false, persistSession: false },
       decodeRecordResponse,
     ),
   );
@@ -400,7 +385,7 @@ async function listTools(threadId: string, label: string): Promise<ToolCheck> {
   await runCauseEffect(
     client.request("turn/start", { threadId, input: [{ type: "text", text: TRIGGER }] }, decodeRecordResponse),
   );
-  await Promise.race([done, deadline(`the ${label} turn`)]);
+  await Promise.race([done, deadline(`the ${label} turn`, DEADLINE_MS)]);
   turnWaiters.delete(threadId);
   assert.equal(toolOutputs.length, outputs + 1, `the ${label} turn made no tool call`);
   const output = toolOutputs.at(-1) ?? "";
@@ -413,22 +398,22 @@ try {
   report.signIn = await signIn();
   assert.equal(report.signIn, "chatgpt", "the fake ChatGPT sign-in did not load");
 
-  const kept = await startThread(true);
+  const kept = await startThread();
   report.staleListPublished = await listTools(kept, "first run");
 
   state.outlook = true;
   state.slowStartMs = SLOW_START_MS;
   state.heldStarts = 1;
-  report.routineWithoutRefresh = await listTools(await startThread(true), "routine without refresh");
+  report.routineWithoutRefresh = await listTools(await startThread(), "routine without refresh");
 
-  const routine = await startThread(true);
+  const routine = await startThread();
   const refreshStartedAt = Date.now();
   await runCauseEffect(client.refreshAppTools(routine));
   const refreshMs = Date.now() - refreshStartedAt;
   report.routineWithRefresh = { ...(await listTools(routine, "routine with refresh")), refreshMs };
 
   state.slowStartMs = 0;
-  const next = await startThread(true);
+  const next = await startThread();
   await runCauseEffect(client.refreshAppTools(next));
   report.nextRoutineWithRefresh = await listTools(next, "next routine with refresh");
 
@@ -441,7 +426,7 @@ try {
   const shortWait = await runCauseEffect(
     client.request(
       "app/installed",
-      { threadId: await startThread(true), forceRefresh: true },
+      { threadId: await startThread(), forceRefresh: true },
       decodeRecordResponse,
       SHORT_WAIT_MS,
     ),
@@ -476,8 +461,8 @@ try {
   report.error = error instanceof Error ? error.message : String(error);
   throw error;
 } finally {
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}${NL}`);
+  await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await runCauseEffect(client.stop());
   await fake.close();
 }
-process.stdout.write(`Codex routine app tools E2E passed. Report: ${join(OUT, "report.json")}${NL}`);
+process.stdout.write(`Codex routine app tools E2E passed. Report: ${join(OUT, "report.json")}\n`);

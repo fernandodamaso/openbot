@@ -2,7 +2,14 @@ import { ConversationHeader } from "@openbot/ui/features/conversation/Conversati
 import type { PinnedMessageItem } from "@openbot/ui/features/conversation/PinnedMessages";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { STORY_AGENT, STORY_AGENT_STATUS, STORY_AGENTS, STORY_MODELS, storyRuntimeSettings } from "./fixtures";
+import {
+  requireFixture,
+  STORY_AGENT,
+  STORY_AGENT_STATUS,
+  STORY_AGENTS,
+  STORY_MODELS,
+  storyRuntimeSettings,
+} from "./fixtures";
 
 const STORY_PINS: PinnedMessageItem[] = [
   {
@@ -32,14 +39,7 @@ const STORY_PINS: PinnedMessageItem[] = [
 ];
 
 const MANY_STORY_PINS: PinnedMessageItem[] = Array.from({ length: 50 }, (_, index) => {
-  const base = STORY_PINS[index % STORY_PINS.length] ?? {
-    id: "pin",
-    author: "You",
-    time: "",
-    body: "",
-    thread: null,
-    pinnedBy: null,
-  };
+  const base = requireFixture(STORY_PINS[index % STORY_PINS.length], "Story pin");
   const body =
     index % 7 === 3
       ? "ok"
@@ -53,6 +53,16 @@ const MANY_STORY_PINS: PinnedMessageItem[] = Array.from({ length: 50 }, (_, inde
 
 const pinnedMessages = (pins: PinnedMessageItem[]) => ({ pins, agents: STORY_AGENTS, onJump: fn(), onUnpin: fn() });
 
+const STORY_MODEL_PICKER = {
+  provider: storyRuntimeSettings(STORY_AGENT).provider,
+  value: STORY_AGENT.model,
+  reasoningEffort: STORY_AGENT.reasoningEffort,
+  modelOptions: STORY_MODELS,
+  agentStatus: STORY_AGENT_STATUS,
+  onChange: fn(),
+  onReasoningEffortChange: fn(),
+};
+
 const meta = {
   title: "Conversation/Header",
   component: ConversationHeader,
@@ -60,15 +70,7 @@ const meta = {
     agent: STORY_AGENT,
     onSettingsIntent: fn(),
     onOpenSettings: fn(),
-    modelPicker: {
-      provider: storyRuntimeSettings(STORY_AGENT).provider,
-      value: STORY_AGENT.model,
-      reasoningEffort: STORY_AGENT.reasoningEffort,
-      modelOptions: STORY_MODELS,
-      agentStatus: STORY_AGENT_STATUS,
-      onChange: fn(),
-      onReasoningEffortChange: fn(),
-    },
+    modelPicker: STORY_MODEL_PICKER,
   },
   parameters: { layout: "fullscreen", a11y: { test: "error" } },
 } satisfies Meta<typeof ConversationHeader>;
@@ -92,30 +94,13 @@ export const AgentUsingBrowser: Story = {
 export const ModelAfterThisTurn: Story = {
   args: {
     pendingModel: { running: "GPT-5.6 Luna", next: "GPT-5.6 Terra" },
-    modelPicker: {
-      provider: STORY_AGENT.provider,
-      value: "gpt-5.6-terra",
-      reasoningEffort: STORY_AGENT.reasoningEffort,
-      modelOptions: STORY_MODELS,
-      agentStatus: STORY_AGENT_STATUS,
-      onChange: fn(),
-      onReasoningEffortChange: fn(),
-    },
+    modelPicker: { ...STORY_MODEL_PICKER, provider: STORY_AGENT.provider, value: "gpt-5.6-terra" },
   },
 };
 export const ProviderAfterThisTurn: Story = {
   args: {
     pendingModel: { running: "Codex · GPT-5.6 Luna", next: "Grok · Grok 4.6" },
-    modelPicker: {
-      provider: "grok",
-      value: "grok-4.6",
-      reasoningEffort: STORY_AGENT.reasoningEffort,
-      modelOptions: STORY_MODELS,
-      agentStatus: STORY_AGENT_STATUS,
-      accountChoice: true,
-      onChange: fn(),
-      onReasoningEffortChange: fn(),
-    },
+    modelPicker: { ...STORY_MODEL_PICKER, provider: "grok", value: "grok-4.6", accountChoice: true },
   },
 };
 export const ProviderAfterSideThreads: Story = {
@@ -126,16 +111,7 @@ export const ProviderAfterSideThreads: Story = {
       waitsForThreads: true,
       onKeepRunning: fn(),
     },
-    modelPicker: {
-      provider: "grok",
-      value: "grok-4.6",
-      reasoningEffort: STORY_AGENT.reasoningEffort,
-      modelOptions: STORY_MODELS,
-      agentStatus: STORY_AGENT_STATUS,
-      accountChoice: true,
-      onChange: fn(),
-      onReasoningEffortChange: fn(),
-    },
+    modelPicker: { ...STORY_MODEL_PICKER, provider: "grok", value: "grok-4.6", accountChoice: true },
   },
 };
 export const SwitchingModel: Story = { args: { switchingModel: true } };

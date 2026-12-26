@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import type { AgentModelOption, ProviderModelSource } from "@openbot/contracts/ipc";
 import { isAgentModel, isReasoningEffort } from "@openbot/contracts/ipc";
 import { createOpenBotLogger, registerPublicValues } from "@openbot/logging";
@@ -12,11 +14,9 @@ import {
   FALLBACK_MODELS,
   modelDisplayName,
   OPENCODE_FREE_MODEL_FALLBACKS,
-  PREFERRED_MODEL_ORDER,
   thinkingVariantsFirst,
 } from "./provider-models";
 import { isProviderTimeout } from "./provider-status";
-import { providerLabel } from "./thread-items";
 
 export type ProviderModelCatalog = NonNullable<BuiltInProviderDriver["catalog"]>;
 
@@ -57,6 +57,7 @@ export interface ModelCatalogOptions {
   requestTimeoutMs: number;
   recordProviderError(provider: AgentProvider, error: unknown): void;
   startSettingsChanged(provider: AgentProvider): Effect.Effect<void>;
+  modelsChanged?(): void;
 }
 
 export class ModelCatalog {
@@ -64,6 +65,7 @@ export class ModelCatalog {
   #models = withPublicIds(structuredClone(FALLBACK_MODELS));
   readonly #sources = new Map<AgentProvider, ProviderModelSource>();
   readonly #startSettings = new WeakMap<AgentClient, string>();
+  readonly #listedProviders = new Set<AgentProvider>();
 
   constructor(options: ModelCatalogOptions) {
     this.#options = options;
@@ -154,7 +156,7 @@ export class ModelCatalog {
       const fallback = MODEL_METADATA_FALLBACKS.find(
         (candidate) => candidate.provider === client.provider && candidate.id === server.model,
       );
-      const efforts = (server?.supportedReasoningEfforts ?? [])
+      const efforts = (server.supportedReasoningEfforts ?? [])
         .map((item) => item.reasoningEffort)
         .filter(isReasoningEffort);
       const name = modelDisplayName(
@@ -164,8 +166,9 @@ export class ModelCatalog {
         provider: client.provider,
         id: server.model,
         name,
-        description: fallback?.description ?? `${providerLabel(client.provider)} model discovered from the local CLI.`,
-        defaultReasoningEffort: isReasoningEffort(server?.defaultReasoningEffort)
+        description:
+          fallback?.description ?? `${agentProviderName(client.provider)} model discovered from the local CLI.`,
+        defaultReasoningEffort: isReasoningEffort(server.defaultReasoningEffort)
           ? server.defaultReasoningEffort
           : (fallback?.defaultReasoningEffort ?? "medium"),
         supportedReasoningEfforts: efforts.length ? efforts : (fallback?.supportedReasoningEfforts ?? ["medium"]),
@@ -198,14 +201,14 @@ export class ModelCatalog {
         provider: client.provider,
         id: keyModel.id,
         name: modelDisplayName(fallback?.name || keyModel.name),
-        description: fallback?.description ?? `${providerLabel(client.provider)} model that the API key can use.`,
+        description: fallback?.description ?? `${agentProviderName(client.provider)} model that the API key can use.`,
         defaultReasoningEffort: fallback?.defaultReasoningEffort ?? "medium",
         supportedReasoningEfforts:
           fallback?.supportedReasoningEfforts ?? (keyModel.reasoning ? ["low", "medium", "high"] : ["medium"]),
         ...(keyModel.reasoning ? {} : { reasoningEffortConfigurable: false }),
       });
     }
-    const rank = PREFERRED_MODEL_ORDER.get(client.provider) ?? (() => 0);
+    const rank = catalog.modelRank ?? (() => 0);
     const sorted = catalog.ownOrder
       ? models
       : [...models].sort((left, right) => rank(left) - rank(right) || compareModelVersions(left, right));
@@ -218,18 +221,21 @@ export class ModelCatalog {
   readonly refresh = Effect.fn("ModelCatalog.refresh")(function* (this: ModelCatalog, scope?: ModelRefreshScope) {
     const timeouts = new Map<AgentProvider, unknown>();
     const clients = new Map(BUILT_IN_PROVIDER_DRIVERS.map(({ id }) => [id, this.#options.client(id)]));
+    const replaced = (provider: AgentProvider) => {
+      const client = this.#options.client(provider);
+      return client !== undefined && client !== clients.get(provider);
+    };
     const discovered = yield* Effect.forEach(
       BUILT_IN_PROVIDER_DRIVERS,
       ({ id: provider, catalog = {} }) =>
         Effect.gen({ self: this }, function* () {
-          const previous = this.#models.filter((model) => model.provider === provider);
-          if (scope && scope.provider !== provider)
-            return { provider, models: previous, fresh: false, timedOut: false, failed: false };
+          const notRead = { provider, fresh: false, timedOut: false, failed: false };
+          if (scope && scope.provider !== provider) return notRead;
           const client = clients.get(provider);
-          const signedOut = this.#options.isSignedOut(provider);
-          if (catalog.hiddenWhenSignedOut && signedOut && !client)
-            return { provider, models: [], fresh: false, timedOut: false, failed: false };
-          if (!client) return { provider, models: previous, fresh: false, timedOut: false, failed: false };
+          if (!client) {
+            if (catalog.hiddenWhenSignedOut && this.#options.isSignedOut(provider)) this.#show(provider, []);
+            return notRead;
+          }
           const startedAt = performance.now();
           return yield* Effect.gen({ self: this }, function* () {
             const [{ models: sorted, listed }, sourceChanged] = yield* Effect.all(
@@ -241,17 +247,12 @@ export class ModelCatalog {
               count: sorted.length,
               durationMs: Math.round(performance.now() - startedAt),
             });
-            if (catalog.fallback && listed === 0) {
-              return {
-                provider,
-                models: catalog.fallback(previous),
-                fresh: false,
-                timedOut: false,
-                failed: false,
-                sourceChanged,
-              };
+            const listedNone = catalog.fallback !== undefined && listed === 0;
+            if (!replaced(provider)) {
+              if (listedNone) this.#keepModels(provider, catalog);
+              else this.#publish(provider, sorted);
             }
-            return { provider, models: sorted, fresh: true, timedOut: false, failed: false, sourceChanged };
+            return { provider, fresh: !listedNone, timedOut: false, failed: false, sourceChanged };
           }).pipe(
             Effect.catch((failure) => {
               const timeout = isProviderTimeout(failure.cause);
@@ -263,29 +264,12 @@ export class ModelCatalog {
                 durationMs: Math.round(performance.now() - startedAt),
                 timeout,
               });
-              return Effect.succeed({
-                provider,
-                models: catalog.fallback?.(previous) ?? previous,
-                fresh: false,
-                timedOut,
-                failed: !timeout,
-              });
+              if (!replaced(provider)) this.#keepModels(provider, catalog);
+              return Effect.succeed({ provider, fresh: false, timedOut, failed: !timeout });
             }),
           );
         }),
       { concurrency: "unbounded" },
-    );
-    const replaced = (provider: AgentProvider) => {
-      const client = this.#options.client(provider);
-      return client !== undefined && client !== clients.get(provider);
-    };
-    const current = this.#models;
-    this.#models = withPublicIds(
-      discovered.flatMap((entry) =>
-        (scope && entry.provider !== scope.provider) || replaced(entry.provider)
-          ? current.filter((model) => model.provider === entry.provider)
-          : entry.models,
-      ),
     );
     return {
       fresh: new Set(
@@ -300,11 +284,13 @@ export class ModelCatalog {
   readonly relist = Effect.fn("ModelCatalog.relist")(function* (
     this: ModelCatalog,
     provider: AgentProvider,
-    options: { quiet?: boolean; onQuietFailure?: () => void } = {},
+    options: { quiet?: boolean; onQuietFailure?: () => void; onlyFirstList?: boolean } = {},
   ) {
     const client = this.#options.client(provider);
     const catalog = BUILT_IN_PROVIDER_DRIVERS.find((driver) => driver.id === provider)?.catalog ?? {};
     if (!client) return false;
+    const alreadyListed = () => options.onlyFirstList === true && this.#listedProviders.has(provider);
+    if (alreadyListed()) return false;
     const startedAt = performance.now();
     const result = yield* Effect.result(this.read(client, catalog, this.#options.requestTimeoutMs));
     if (this.#options.client(provider) !== client) return false;
@@ -323,10 +309,30 @@ export class ModelCatalog {
     logger.info("A provider listed its models.", { provider, count: models.length, durationMs });
     if ((catalog.fallback || options.quiet) && listed === 0) return false;
     yield* this.#readSource(provider, client, catalog);
-    if (this.#options.client(provider) !== client) return false;
+    if (this.#options.client(provider) !== client || alreadyListed()) return false;
+    this.#listedProviders.add(provider);
     this.replaceProviderModels(provider, models);
     return true;
   });
+
+  #modelsOf(provider: AgentProvider): AgentModelOption[] {
+    return this.#models.filter((model) => model.provider === provider);
+  }
+
+  #publish(provider: AgentProvider, models: AgentModelOption[]): void {
+    this.#listedProviders.add(provider);
+    this.#show(provider, models);
+  }
+
+  #show(provider: AgentProvider, models: AgentModelOption[]): void {
+    if (isDeepStrictEqual(this.#modelsOf(provider), models)) return;
+    this.replaceProviderModels(provider, models);
+    this.#options.modelsChanged?.();
+  }
+
+  #keepModels(provider: AgentProvider, catalog: ProviderModelCatalog): void {
+    if (catalog.fallback) this.#show(provider, catalog.fallback(this.#modelsOf(provider)));
+  }
 
   replaceProviderModels(provider: AgentProvider, models: AgentModelOption[]): void {
     const current = this.#models;

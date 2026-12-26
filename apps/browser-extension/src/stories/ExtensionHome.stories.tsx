@@ -1,10 +1,8 @@
-import type { RemoteTeamHost } from "@openbot/team-client/remote-directory";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { HomeScreen } from "../HomeScreen";
 import type { Workspace } from "../workspace";
 import { OUTBOX_KEY } from "../x-outbox";
-import { WithWorkspace } from "./story-frame";
-import { installStoryChrome, STORY_CHANNEL, type StoryServerOptions } from "./story-server";
+import { StoryHomeScreen, WithWorkspace } from "./story-frame";
+import { installStoryChrome, STORY_CHANNEL, type StoryServerOptions, storyHost } from "./story-server";
 
 const meta = {
   title: "Extension/Home",
@@ -14,40 +12,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const HOSTS: RemoteTeamHost[] = [host("host-home", "Home server"), host("host-studio", "Studio VPS")];
-
-function host(hostId: string, name: string): RemoteTeamHost {
-  return {
-    hostId,
-    name,
-    logoKey: null,
-    devicePublicKey: "story-key",
-    membershipId: `membership-${hostId}`,
-    role: "owner",
-  };
-}
+const HOST = storyHost("host-home", "Home server");
+const HOSTS = [HOST, storyHost("host-studio", "Studio VPS")];
 
 function Home(props: { options?: StoryServerOptions; offline?: boolean; setup?: (workspace: Workspace) => void }) {
   return (
     <WithWorkspace options={props.options} setup={props.setup}>
-      {(workspace) => (
-        <HomeScreen
-          workspace={workspace}
-          serverName="Home server"
-          hosts={HOSTS}
-          hostId="host-home"
-          offline={props.offline ?? false}
-          onOpenAgent={() => undefined}
-          onOpenChannel={() => undefined}
-          onCreate={() => undefined}
-          onStartThread={() => undefined}
-          onSelectHost={() => undefined}
-          onSignOut={() => undefined}
-          onOpenSettings={() => undefined}
-          sharing={false}
-          canShare
-        />
-      )}
+      {(workspace) => <StoryHomeScreen workspace={workspace} host={HOST} hosts={HOSTS} offline={props.offline} />}
     </WithWorkspace>
   );
 }

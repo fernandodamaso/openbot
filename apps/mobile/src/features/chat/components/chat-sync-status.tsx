@@ -2,7 +2,7 @@ import { Typography } from "heroui-native";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 
-import { ConnectionStatusReveal } from "@/features/workspace/components/connection-status-reveal";
+import { BlurReveal } from "@/shared/components/blur-reveal";
 import { useText } from "@/shared/lib/text";
 
 const SYNC_STATUS_DELAY_MS = 1_000;
@@ -39,8 +39,8 @@ function ChatSyncStatusText() {
 export function ChatSyncStatus({ syncing }: { syncing: boolean }) {
   const shown = useShownAfterDelay(syncing);
   return (
-    <ConnectionStatusReveal value={shown ? true : null} collapseOnHide>
+    <BlurReveal value={shown ? true : null} collapseOnHide>
       {() => <ChatSyncStatusText />}
-    </ConnectionStatusReveal>
+    </BlurReveal>
   );
 }

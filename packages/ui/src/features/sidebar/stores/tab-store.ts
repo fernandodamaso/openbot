@@ -62,7 +62,6 @@ export function createSidebarTabStore(deps: {
     selectTab,
     tabUnreadCount,
     tabs,
-    tabsSupported,
     toggleTab,
   };
 }

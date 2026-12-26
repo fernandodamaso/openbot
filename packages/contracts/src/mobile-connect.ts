@@ -131,13 +131,9 @@ export function isMobileConnectDevelopmentHost(hostname: string): boolean {
   const octets = hostname.split(".");
   if (octets.length !== 4 || octets.some((octet) => !/^\d{1,3}$/u.test(octet))) return false;
   const values = octets.map(Number);
-  if (values.some((value) => value < 0 || value > 255)) return false;
-  const [first, second] = values;
-  return (
-    first === 10 ||
-    (first === 172 && second !== undefined && second >= 16 && second <= 31) ||
-    (first === 192 && second === 168)
-  );
+  if (values.some((value) => value > 255)) return false;
+  const [first = 0, second = 0] = values;
+  return first === 10 || (first === 172 && second >= 16 && second <= 31) || (first === 192 && second === 168);
 }
 
 function normalizeMobileConnectTicket(value: string): string | null {

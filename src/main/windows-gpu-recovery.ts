@@ -17,8 +17,6 @@ export interface ConfigureWindowsGpuOptions {
   ownsInstance: boolean;
   userDataPath?: string;
   server?: boolean;
-  platform?: NodeJS.Platform;
-  argv?: string[];
 }
 
 interface SoftwareRestart {
@@ -27,7 +25,6 @@ interface SoftwareRestart {
 }
 
 export interface WindowsGpuRecovery {
-  softwareSession: boolean;
   onSoftwareRestart(restart: SoftwareRestart): void;
   setSessionEnding(ending: boolean): void;
 }
@@ -44,15 +41,13 @@ export function windowsGpuRelaunchArguments(): string[] {
 }
 
 export function configureWindowsGpu(options: ConfigureWindowsGpuOptions): WindowsGpuRecovery {
-  const argv = options.argv ?? process.argv;
-  const markerIndex = argv.indexOf(SOFTWARE_SESSION_ARGUMENT);
-  if (markerIndex > 0) argv.splice(markerIndex, 1);
+  const markerIndex = process.argv.indexOf(SOFTWARE_SESSION_ARGUMENT);
+  if (markerIndex > 0) process.argv.splice(markerIndex, 1);
   const softwareSession = markerIndex > 0;
   let restart: SoftwareRestart | null = null;
   let quitting = false;
   let sessionEnding = false;
   const recovery: WindowsGpuRecovery = {
-    softwareSession,
     onSoftwareRestart(handlers) {
       restart = handlers;
       if (softwareRestartWanted) handlers.whenIdle();
@@ -61,7 +56,7 @@ export function configureWindowsGpu(options: ConfigureWindowsGpuOptions): Window
       sessionEnding = ending;
     },
   };
-  if ((options.platform ?? process.platform) !== "win32") return recovery;
+  if (process.platform !== "win32") return recovery;
   app.commandLine.appendSwitch("disable-gpu-process-crash-limit");
   const turnedOff =
     !options.server && options.userDataPath !== undefined && gpuTurnedOffInSettings(options.userDataPath);
@@ -94,7 +89,7 @@ export function configureWindowsGpu(options: ConfigureWindowsGpuOptions): Window
       app.quit();
       return;
     }
-    if (softwareRestartWanted && restartLoop && !onCpu) {
+    if (softwareRestartWanted && restartLoop) {
       quitting = true;
       logger.error(
         `${stopped} It still stops ${RESTART_LOOP_LIMIT} times in 60 s, so OpenBot restarts on the CPU now.`,

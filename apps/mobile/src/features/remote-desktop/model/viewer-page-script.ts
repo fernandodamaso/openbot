@@ -201,7 +201,7 @@ window.__openbotRemote = {
     for (const character of Array.from(String(value))) {
       const known = asText && !KEY_ONLY.includes(character) ? null : KEYS[character];
       if (known) { flush(); tap(known[0], character, known[1]); }
-      else if (character.length === 1) { text += character; if (text.length >= 64) flush(); }
+      else { text += character; if (text.length >= 64) flush(); }
     }
     flush();
   },

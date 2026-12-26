@@ -125,7 +125,6 @@ export async function checkProviderAccountReload(): Promise<void> {
         claudeUsageReads += 1;
         return { rate_limits_available: true };
       }),
-      undefined,
       5_000,
       () => [],
       undefined,
@@ -284,9 +283,9 @@ export async function checkProviderAccountReload(): Promise<void> {
     await stop(runtime);
     runtime = undefined;
 
-    const turnLostLogin = new ProviderAccountStore(accountsPath, accountsRoot);
-    await runCauseEffect(turnLostLogin.load());
-    runtime = createRuntime(turnLostLogin);
+    const turnLostLogin = await loadAccounts();
+    const running = createRuntime(turnLostLogin);
+    runtime = running;
     await runCauseEffect(runtime.start());
     await waitForAccounts(runtime, "connected");
     for (const provider of providersToCheck) {
@@ -299,11 +298,7 @@ export async function checkProviderAccountReload(): Promise<void> {
       const turnFailed = (message: string) =>
         client.emit("notification", { method: "error", params: { threadId: "thread", turnId: "turn", message } });
       turnFailed("API Error: 403 Forbidden");
-      const row = () =>
-        runtime
-          ?.status()
-          .providers?.find((status) => status.id === provider)
-          ?.accounts?.find((a) => a.id === accountId);
+      const row = () => accountRows(running, provider)?.find((account) => account.id === accountId);
       assert.equal(row()?.state, "connected");
       turnFailed(sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) }));
       assert.equal(row()?.state, "signed-out");
@@ -312,8 +307,7 @@ export async function checkProviderAccountReload(): Promise<void> {
     await stop(runtime);
     runtime = undefined;
 
-    const refusedUsage = new ProviderAccountStore(accountsPath, accountsRoot);
-    await runCauseEffect(refusedUsage.load());
+    const refusedUsage = await loadAccounts();
     const codexSecondary = refusedUsage.list("codex")[0];
     assert.ok(codexSecondary);
     await writeFile(join(refusedUsage.home(codexSecondary), "usage-refused"), "");

@@ -160,9 +160,6 @@ interface UpdateServiceOptions {
   updaterCacheDirectory?: string | undefined;
   initialCheckDelayMs?: number;
   checkIntervalMs?: number;
-  checkTimeoutMs?: number;
-  downloadStallTimeoutMs?: number;
-  installTimeoutMs?: number;
 }
 
 export interface UpdateDiagnosticEvent {
@@ -212,7 +209,6 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     platform: NodeJS.Platform;
     initialCheckDelayMs: number;
     checkIntervalMs: number;
-    phaseTimeoutsMs: Record<UpdateBusyPhase, number>;
   };
   #status: UpdateStatus;
   #checkTimer: ReturnType<typeof setTimeout> | null = null;
@@ -263,11 +259,6 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       platform: options.platform ?? process.platform,
       initialCheckDelayMs: options.initialCheckDelayMs ?? DEFAULT_INITIAL_CHECK_DELAY_MS,
       checkIntervalMs: options.checkIntervalMs ?? DEFAULT_UPDATE_CHECK_INTERVAL_MS,
-      phaseTimeoutsMs: {
-        checking: options.checkTimeoutMs ?? DEFAULT_PHASE_TIMEOUTS.checking,
-        downloading: options.downloadStallTimeoutMs ?? DEFAULT_PHASE_TIMEOUTS.downloading,
-        installing: options.installTimeoutMs ?? DEFAULT_PHASE_TIMEOUTS.installing,
-      },
     };
     if (options.notInstalledUpdate)
       logger.warn(
@@ -1083,7 +1074,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
 
   #phaseTimeoutMs(): number | null {
     const phase = this.#status.phase;
-    return isUpdateBusyPhase(phase) ? this.#options.phaseTimeoutsMs[phase] : null;
+    return isUpdateBusyPhase(phase) ? DEFAULT_PHASE_TIMEOUTS[phase] : null;
   }
 
   #failStalledPhase(): void {
@@ -1239,7 +1230,6 @@ function isMissingPathError(cause: unknown): boolean {
   return code === "ENOENT" || code === "ENOTDIR";
 }
 
-/** The download finished, but the Windows signature check did not accept the installer (`NsisUpdater`). */
 function downloadFailureMessage(error: unknown): string | undefined {
   const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
   return code === "ERR_UPDATER_INVALID_SIGNATURE" ? sourceText("error.update.signatureNotConfirmed") : undefined;

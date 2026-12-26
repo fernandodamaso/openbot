@@ -162,7 +162,7 @@ export const VIKTOR_COMPARISON: Comparison = {
     {
       title: "Integrations and company controls",
       openbot:
-        "OpenBot agents use MCP servers, plugins from the OpenBot catalog, and the tools on the computer that runs them. They can also answer in Slack, Discord and Telegram. OpenBot has no SOC 2 report. On your own computer, your own security controls apply to your data.",
+        "OpenBot agents use MCP servers, plugins from the OpenBot catalog, and the tools on the computer that runs them. They can also answer in Slack, Discord, Telegram and WhatsApp. OpenBot has no SOC 2 report. On your own computer, your own security controls apply to your data.",
       rival:
         "Viktor connects to more than 9,800 apps and builds a custom integration for one it does not have. It has a SOC 2 Type 1 report; SOC 2 Type 2 and ISO 27001 are in progress. Enterprise adds SAML single sign-on, role-based access, audit logs and a DPA.",
       better: "rival",

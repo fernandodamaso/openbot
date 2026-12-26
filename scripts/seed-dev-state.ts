@@ -46,8 +46,9 @@ import { ProviderRuntimeManager, providerRuntimeRoot } from "../src/main/provide
 import { writeSetupState } from "../src/main/setup-store";
 import { TeamStore } from "../src/main/team-store";
 import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
+import { pathExists } from "./path-exists";
 import { readScriptArguments } from "./script-arguments";
-import { NO_SCALE, parseSeedScale, type SeedScale, seedScale } from "./seed-dev-scale";
+import { NO_SCALE, parseSeedScale, SCALED_RUN_HISTORY, type SeedScale, seedScale } from "./seed-dev-scale";
 
 export const DEVELOPMENT_SEED_MANIFEST_FILE = "openbot-dev-seed-v1.json";
 
@@ -147,17 +148,12 @@ function previewXlsx(): Uint8Array {
   });
 }
 
-interface DevelopmentSeedManifest {
-  version: 1;
-  createdAt: string;
-  transferDirectories: string[];
-}
-
 const developmentSeedManifestSchema = z.object({
   version: z.literal(1),
   createdAt: z.string(),
   transferDirectories: z.array(z.string()),
 });
+type DevelopmentSeedManifest = z.infer<typeof developmentSeedManifestSchema>;
 
 export interface DevelopmentSeedOptions {
   appDataRoot?: string;
@@ -172,6 +168,7 @@ export interface DevelopmentSeedOptions {
 export interface DevelopmentSeedSummary {
   targetProfile: string;
   dryRun: boolean;
+  seeded: boolean;
   profileActive: boolean;
   agentModel: AgentModelId;
   agents: number;
@@ -179,7 +176,6 @@ export interface DevelopmentSeedSummary {
   attachments: number;
   teamMembers: number;
   activeInvites: number;
-  sessions: number;
   directThreads: number;
   queuedDeliveries: number;
   memories: number;
@@ -196,10 +192,9 @@ export interface DevelopmentSeedSummary {
 const SEED_SUMMARY = {
   agents: 4,
   conversations: 4,
-  attachments: 13,
+  attachments: 14,
   teamMembers: 2,
   activeInvites: 1,
-  sessions: 2,
   directThreads: 1,
   queuedDeliveries: 0,
   memories: 7,
@@ -259,6 +254,7 @@ export async function seedDevelopmentState(options: DevelopmentSeedOptions = {})
   const summary: DevelopmentSeedSummary = {
     targetProfile,
     dryRun: options.dryRun ?? false,
+    seeded: false,
     profileActive,
     agentModel: agentModel.model,
     ...SEED_SUMMARY,
@@ -267,6 +263,10 @@ export async function seedDevelopmentState(options: DevelopmentSeedOptions = {})
     attachments: SEED_SUMMARY.attachments + scale.attachments,
     channels: SEED_SUMMARY.channels + scale.channels,
     channelMessages: SEED_SUMMARY.channelMessages + scale.channels * scale.channelMessages,
+    routines: SEED_SUMMARY.routines + scale.agents * scale.routines,
+    routineRuns: SEED_SUMMARY.routineRuns + scale.agents * scale.routines * SCALED_RUN_HISTORY,
+    channelRoutines: SEED_SUMMARY.channelRoutines + scale.channels * scale.routines,
+    channelRoutineRuns: SEED_SUMMARY.channelRoutineRuns + scale.channels * scale.routines * SCALED_RUN_HISTORY,
   };
   if (options.dryRun) return summary;
   if (options.ifMissing && (await pathExists(targetProfile))) return summary;
@@ -292,14 +292,11 @@ export async function seedDevelopmentState(options: DevelopmentSeedOptions = {})
     throw error;
   }
 
-  return summary;
+  return { ...summary, seeded: true };
 }
 
-export async function isDevelopmentProfileActive(
-  profilePath: string,
-  platform: NodeJS.Platform = process.platform,
-): Promise<boolean> {
-  if (platform === "win32") {
+export async function isDevelopmentProfileActive(profilePath: string): Promise<boolean> {
+  if (process.platform === "win32") {
     try {
       await lstat(join(profilePath, "lockfile"));
       return true;
@@ -332,9 +329,9 @@ export async function isDevelopmentProfileActive(
   }
 }
 
-export async function cleanupSeedOwnedTransfers(profilePath: string, homeDirectory = homedir()): Promise<string[]> {
+export async function cleanupSeedOwnedTransfers(profilePath: string, homeDirectory = homedir()): Promise<void> {
   const directories = await readSeedTransferDirectories(profilePath);
-  return removeTransferDirectories(homeDirectory, directories);
+  await removeTransferDirectories(homeDirectory, directories);
 }
 
 async function buildSeedProfile(
@@ -1596,28 +1593,19 @@ async function seedTeam(profilePath: string, agentStore: AgentStore, clock: Seed
     avatarUrl: null,
   };
   const teamIdentity = await runCauseEffect(team.configureWithAccount("OpenBot Dev Team", owner));
-  const joined = [];
-  for (const member of [
-    { id: "openbot-dev-alice", email: "alice@example.com", name: "Alice Chen", role: "admin" as const },
-  ]) {
-    const invite = await runCauseEffect(team.createInvite(member.role, member.email));
-    joined.push(
-      await runCauseEffect(
-        team.acceptInviteWithAccount(invite.token, {
-          id: member.id,
-          email: member.email,
-          name: member.name,
-          avatarUrl: null,
-        }),
-      ),
-    );
-  }
+  const invite = await runCauseEffect(team.createInvite("admin", "alice@example.com"));
+  const alice = await runCauseEffect(
+    team.acceptInviteWithAccount(invite.token, {
+      id: "openbot-dev-alice",
+      email: "alice@example.com",
+      name: "Alice Chen",
+      avatarUrl: null,
+    }),
+  );
   await runCauseEffect(team.createInvite("member", "new-person@example.com"));
   const ownerSession = await runCauseEffect(team.loginWithAccount(owner));
   await runCauseEffect(team.setEnabledOnLaunch(teamIdentity.serverId, true));
 
-  const [alice] = joined;
-  if (!alice) throw new Error("The development team members could not be created.");
   const chat = new TeamChatStore(agentStore.database);
   chat.sendMessage({
     clientMessageId: "dev-seed-dm-owner-alice-1",
@@ -1682,19 +1670,16 @@ async function readSeedTransferDirectories(profilePath: string): Promise<string[
   }
 }
 
-async function removeTransferDirectories(homeDirectory: string, directories: string[]): Promise<string[]> {
+async function removeTransferDirectories(homeDirectory: string, directories: string[]): Promise<void> {
   const root = resolve(homeDirectory, "OpenBot", "Shared", "Transfers");
   const generatedRoot = resolve(root, "generated");
-  const removed: string[] = [];
   for (const relativePath of directories) {
     if (!GENERATED_DIRECTORY_PATTERN.test(relativePath)) continue;
     const target = resolve(root, ...relativePath.split("/"));
     if (dirname(target) !== generatedRoot) continue;
     if (!(await pathExists(target))) continue;
     await rm(target, { recursive: true, force: true });
-    removed.push(target);
   }
-  return removed;
 }
 
 async function cleanupStagedSeed(
@@ -1731,7 +1716,7 @@ function conversationMessage(
   return {
     id,
     author,
-    source: author === "assistant" ? "assistant" : author,
+    source: author,
     text,
     createdAt: clock.at(millisecondsAgo),
     status: "completed",
@@ -1751,16 +1736,6 @@ function bytes(value: string): Uint8Array {
 function assertSafeAppDataRoot(appDataRoot: string): void {
   if (appDataRoot === parse(appDataRoot).root) {
     throw new Error("The application data root cannot be a filesystem root.");
-  }
-}
-
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if (isMissingFileError(error)) return false;
-    throw error;
   }
 }
 
@@ -1795,6 +1770,11 @@ async function main(): Promise<void> {
     scale: parsed.values.scale === undefined ? undefined : parseSeedScale(parsed.values.scale),
     instanceId: readDevelopmentInstanceId(process.env.OPENBOT_DEV_INSTANCE_ID),
   });
+  if (!dryRun && !summary.seeded) {
+    logger.info(`OpenBot development profile already exists: ${summary.targetProfile}`);
+    logger.info("The profile was kept. No files were changed.");
+    return;
+  }
   logger.info(dryRun ? "OpenBot development seed dry run:" : "OpenBot development state seeded:");
   logger.info(`- profile: ${summary.targetProfile}`);
   logger.info(`- profile active: ${summary.profileActive ? "yes" : "no"}`);

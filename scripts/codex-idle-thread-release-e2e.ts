@@ -3,9 +3,11 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, EMPTY_HOST_SHARED_INSTRUCTIONS } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-idle-thread-release-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-codex-idle-"));
@@ -19,7 +21,6 @@ const defaultHome = join(home, ".codex");
 process.env.HOME = home;
 process.env.CODEX_HOME = defaultHome;
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
-process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
 process.env.OPENBOT_FAKE_CODEX_CONTROL = controlPath;
 mkdirSync(defaultHome, { recursive: true });
 
@@ -29,21 +30,18 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
+const FAKE_CODEX = fakeCodexProgram({
+  version: "0.163.0",
+  logPath,
+  setup: `const fs = require("node:fs");
 const path = require("node:path");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.163.0\\n");
-  process.exit(0);
-}
 const codexHome = process.env.CODEX_HOME;
 const rolloutsPath = path.join(codexHome, "fake-rollouts.json");
 const rollouts = () => { try { return JSON.parse(fs.readFileSync(rolloutsPath, "utf8")); } catch { return []; } };
 const hasRollout = (threadId) => rollouts().some((turn) => turn.threadId === threadId);
 const control = () => { try { return JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8")); } catch { return {}; } };
-const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify({ pid: process.pid, ...entry }) + "\\n");
-log({ start: true });
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
+const logOwn = (entry) => log({ pid: process.pid, ...entry });
+logOwn({ start: true });
 const loaded = new Set();
 const efforts = new Map();
 const models = new Map();
@@ -55,38 +53,23 @@ const openEffort = (threadId, params) => {
 const settings = (threadId) => ({ model: models.get(threadId), reasoningEffort: efforts.get(threadId) ?? null });
 const archivedPath = path.join(codexHome, "fake-archived.json");
 const archived = () => { try { return new Set(JSON.parse(fs.readFileSync(archivedPath, "utf8"))); } catch { return new Set(); } };
-const saveArchived = (threads) => fs.writeFileSync(archivedPath, JSON.stringify([...threads]));
-let buffer = "";
-let threads = 0;
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }, { model: "local-plain", defaultReasoningEffort: "none", supportedReasoningEfforts: [] }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
+const saveArchived = (threads) => fs.writeFileSync(archivedPath, JSON.stringify([...threads]));`,
+  cases: `    case "thread/read":
+    case "turn/interrupt": return refuse(message);
+    case "model/list": return reply(message, { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }, { model: "local-plain", defaultReasoningEffort: "none", supportedReasoningEfforts: [] }] });
     case "thread/start": {
       const id = "thread-" + process.pid + "-" + (++threads);
       openEffort(id, params);
       loaded.add(id);
-      return write({ id: message.id, result: { thread: { id, turns: [] } } });
+      return reply(message, { thread: { id, turns: [] } });
     }
     case "thread/realtime/start": {
       const threadId = params.threadId;
-      write({ id: message.id, result: {} });
+      reply(message, {});
       write({ method: "thread/realtime/sdp", params: { threadId, sdp: "answer" } });
       return write({ method: "thread/realtime/transcript/delta", params: { threadId, role: "user", delta: "Where is" } });
     }
-    case "thread/realtime/stop": return write({ id: message.id, result: {} });
+    case "thread/realtime/stop": return reply(message, {});
     case "thread/resume":
       if (control().heldThread === params.threadId)
         return write({ id: message.id, error: { code: -32600, message: "thread " + params.threadId + " already has an active writer" } });
@@ -97,16 +80,16 @@ const answer = (message) => {
       openEffort(params.threadId, params);
       if (control().refuseResume) return write({ id: message.id, error: { code: -32603, message: "The resume failed." } });
       loaded.add(params.threadId);
-      return write({ id: message.id, result: { ...settings(params.threadId), thread: { id: params.threadId, turns: [] } } });
+      return reply(message, { ...settings(params.threadId), thread: { id: params.threadId, turns: [] } });
     case "thread/unsubscribe":
       if (control().exitOnRelease === params.threadId) process.exit(1);
       loaded.delete(params.threadId);
-      return write({ id: message.id, result: { status: "unsubscribed" } });
+      return reply(message, { status: "unsubscribed" });
     case "thread/unarchive": {
       const threads = archived();
       threads.delete(params.threadId);
       saveArchived(threads);
-      return write({ id: message.id, result: {} });
+      return reply(message, {});
     }
     case "thread/archive":
       if (control().otherWriter || control().heldThread === params.threadId)
@@ -114,33 +97,32 @@ const answer = (message) => {
       loaded.delete(params.threadId);
       saveArchived(archived().add(params.threadId));
       return setTimeout(() => {
-        write({ id: message.id, result: {} });
-        log({ answered: message.method, threadId: params.threadId });
+        reply(message, {});
+        logOwn({ answered: message.method, threadId: params.threadId });
       }, 200);
     case "thread/backgroundTerminals/list": {
       const send = () => {
         if (control().holdList) return setTimeout(send, 25);
         const data = control().terminals ? [{ itemId: "item-1", processId: "1", command: "npm run dev", cwd: "/" }] : [];
-        write({ id: message.id, result: { data, nextCursor: null } });
-        log({ answered: message.method, threadId: params.threadId });
+        reply(message, { data, nextCursor: null });
+        logOwn({ answered: message.method, threadId: params.threadId });
       };
       return send();
     }
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
     case "thread/turns/list": {
       const last = rollouts().findLast((turn) => turn.threadId === params.threadId);
-      return write({ id: message.id, result: { data: last ? [{ id: last.turnId, startedAt: last.startedAt, items: [] }] : [], nextCursor: null } });
+      return reply(message, { data: last ? [{ id: last.turnId, startedAt: last.startedAt, items: [] }] : [], nextCursor: null });
     }
     case "turn/start": {
       if (!loaded.has(params.threadId))
         return write({ id: message.id, error: { code: -32600, message: "thread not found: " + params.threadId } });
       if (params.effort) efforts.set(params.threadId, params.effort);
       if (params.model) models.set(params.threadId, params.model);
-      log({ served: params.model, effort: efforts.get(params.threadId) ?? null, threadId: params.threadId });
+      logOwn({ served: params.model, effort: efforts.get(params.threadId) ?? null, threadId: params.threadId });
       const turnId = "turn-" + process.pid + "-" + (++turns);
-      if (JSON.stringify(params.input).includes("earlier runs and messages in this routine thread")) log({ earlierRuns: true, threadId: params.threadId });
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      if (JSON.stringify(params.input).includes("earlier runs and messages in this routine thread")) logOwn({ earlierRuns: true, threadId: params.threadId });
+      if (JSON.stringify(params.input).includes("HARBOR-42")) logOwn({ channelText: true, threadId: params.threadId });
+      startTurn(message, turnId);
       if (control().subagent) {
         const child = "child-of-" + params.threadId;
         const item = { type: "subAgentActivity", id: "spawn-" + turnId, agentThreadId: child, kind: "started" };
@@ -154,48 +136,29 @@ const answer = (message) => {
           }
           if (control().subagent) return setTimeout(endChild, 25);
           write({ method: "turn/completed", params: { threadId: child, turn: { id: "child-" + turnId, status: "completed" } } });
-          log({ sent: "turn/completed", threadId: child });
+          logOwn({ sent: "turn/completed", threadId: child });
         };
         setTimeout(endChild, 25);
       }
       const complete = () => {
-        if (control().holdTurns) return setTimeout(complete, 25);
+        const holdsAssignment = control().holdAssignments && JSON.stringify(params.input).includes("Current assignment");
+        if (control().holdTurns || holdsAssignment) return setTimeout(complete, 25);
         fs.writeFileSync(rolloutsPath, JSON.stringify([...rollouts(), { threadId: params.threadId, turnId, startedAt: Math.floor(Date.now() / 1000) }]));
         if (control().usage) {
           const tokens = { totalTokens: 21000, inputTokens: 20000, cachedInputTokens: 0, outputTokens: 1000, reasoningOutputTokens: 0 };
           write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage: { total: tokens, last: tokens, modelContextWindow: 272000 } } });
         }
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-        log({ sent: "turn/completed", threadId: params.threadId });
+        finish(params.threadId, turnId);
+        logOwn({ sent: "turn/completed", threadId: params.threadId });
       };
       setTimeout(complete, 50);
       return;
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      const instructions = (message.params || {}).developerInstructions;
-      const rules = instructions ? { rules: instructions.match(/SHARED-RULE-\\w+/)?.[0] ?? null } : {};
-      log({ method: message.method ?? null, threadId: (message.params || {}).threadId ?? null, ...rules });
-      if (message.method && message.id !== undefined) answer(message);
-      else if (String(message.id).startsWith("read-")) log({ subagentRead: message.result?.success === true, threadId: message.id.slice("read-".length) });
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `const instructions = (message.params || {}).developerInstructions;
+    const rules = instructions ? { rules: instructions.match(/SHARED-RULE-\\w+/)?.[0] ?? null } : {};
+    logOwn({ method: message.method ?? null, threadId: (message.params || {}).threadId ?? null, ...rules });
+    if (!message.method && String(message.id).startsWith("read-")) logOwn({ subagentRead: message.result?.success === true, threadId: message.id.slice("read-".length) });`,
 });
-`;
 
 interface ProtocolLine {
   pid: number;
@@ -205,6 +168,7 @@ interface ProtocolLine {
   answered?: string;
   sent?: string;
   earlierRuns?: boolean;
+  channelText?: boolean;
   served?: string;
   effort?: string | null;
   rules?: string | null;
@@ -235,8 +199,8 @@ interface Report {
     next: ServedEffort;
     back: ServedEffort;
   };
-  timeout?: { thread: string; released: boolean; next: ResumedTurn };
-  backgroundTerminal?: { thread: string; checksWhileHeld: number; releasedWhileHeld: boolean; releasedAfter: boolean };
+  timeout?: { thread: string; next: ResumedTurn };
+  backgroundTerminal?: { thread: string; checksWhileHeld: number; releasedWhileHeld: boolean };
   race?: { thread: string; turnResumed: boolean; releasedAfterTurnEnd: boolean };
   voice?: { resumedWhileSpeaking: boolean; turnsBeforeHangup: number; reusedAfterHangup: boolean };
   transcribedVoice?: { resumes: number; turnsWhilePreparing: number; next: ResumedTurn };
@@ -244,10 +208,8 @@ interface Report {
   limit?: {
     older: string;
     newer: string;
-    olderReleasedAtOnce: boolean;
     newerKept: boolean;
     olderNext: ResumedTurn;
-    newerReleasedAfterOlderTurn: boolean;
   };
   sharedRules?: {
     unchangedKept: boolean;
@@ -266,13 +228,10 @@ interface Report {
     archivedWhileAgentWorks: boolean;
     keptWithTerminal: boolean;
     savedWithTerminal: boolean;
-    archivedAfterTerminal: boolean;
     keptWithSubagent: boolean;
-    archivedAfterSubagent: boolean;
     savedAfterCodexExit: boolean;
     restored: { sameSession: boolean; unarchived: boolean; archivedAgain: boolean };
     restoredAfterRefusedArchive: { sameSession: boolean; archivedAgain: boolean };
-    archivedAfterCodexStart: boolean;
     restoredBeforeCodexStartKept: boolean;
     continuedInOtherAppKept: boolean;
     openThreadKept: boolean;
@@ -287,58 +246,35 @@ interface Report {
     typedReplyKeptSession: boolean;
     freeRoutineKeptSession: boolean;
   };
+  heldChannelRoutine?: {
+    typedMessageRefused: boolean;
+    typedMessageKeptSession: boolean;
+    ranInNewSession: boolean;
+    gotChannelText: boolean;
+    nextRunKeptSession: boolean;
+    typedMessageAfterRunWorks: boolean;
+    oldChatArchivedWhenFree: boolean;
+    continuedChatKept: boolean;
+    handoffRanInNewSession: boolean;
+    typedReplyToHandoffRefused: boolean;
+    typedReplyToHandoffKeptSession: boolean;
+  };
   statusReads?: { threadsWithUsage: number; stoppedDuringReads: boolean; next: ResumedTurn };
   errors?: { agentId: string; code: string; message: string }[];
   error?: string;
 }
 
 const report: Report = { passed: false };
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 function protocol(): ProtocolLine[] {
-  try {
-    return completeLines(readFileSync(logPath, "utf8"))
-      .filter(Boolean)
-      .map((line): ProtocolLine => JSON.parse(line));
-  } catch {
-    return [];
-  }
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
+  return readJsonLines(logPath);
 }
 
 const control = (value: {
   terminals?: boolean;
   holdList?: boolean;
   holdTurns?: boolean;
+  holdAssignments?: boolean;
   otherWriter?: boolean;
   heldThread?: string;
   subagent?: boolean;
@@ -459,7 +395,7 @@ async function moveToFixedEffort(): Promise<NonNullable<Report["fixedEffort"]>> 
 async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> {
   const save = (rules: string, enabled = true) => {
     sharedInstructions = { enabled, aboutUser: "", rules };
-    app.agents.sharedInstructionsChanged();
+    app.agents.agentPromptChanged();
   };
   save("SHARED-RULE-OLD");
   const { agentId, thread } = await createAgent(app, "Rules");
@@ -560,17 +496,7 @@ function addRolloutTurn(threadId: string, startedAt: number): void {
   writeFileSync(path, JSON.stringify([...turns, { threadId, turnId: `added-${threadId}`, startedAt }]));
 }
 
-function codexRuns(): boolean {
-  return protocol().some((line) => {
-    if (!line.start) return false;
-    try {
-      process.kill(line.pid, 0);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-}
+const codexRuns = () => protocol().some((line) => line.start && isProcessAlive(line.pid));
 
 async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>> {
   const { agentId } = await createAgent(app, "Threads");
@@ -693,13 +619,10 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
     archivedWhileAgentWorks,
     keptWithTerminal,
     savedWithTerminal,
-    archivedAfterTerminal: true,
     keptWithSubagent,
-    archivedAfterSubagent: true,
     savedAfterCodexExit,
     restored,
     restoredAfterRefusedArchive,
-    archivedAfterCodexStart: true,
     restoredBeforeCodexStartKept: archives(kept.thread) === 0,
     continuedInOtherAppKept: archives(continued.thread) === 0,
     openThreadKept: archives(open.thread) === 0 && count("thread/unsubscribe", open.thread) > 0,
@@ -789,6 +712,177 @@ async function runHeldRoutine(): Promise<NonNullable<Report["heldRoutine"]>> {
   };
 }
 
+async function runHeldChannelRoutine(): Promise<NonNullable<Report["heldChannelRoutine"]>> {
+  const { agentId } = await createAgent(app, "Channels");
+  const person = { id: "local", name: "Alex" };
+  const { channels } = app.agents;
+  const { agentId: helperId } = await createAgent(app, "Helper");
+  const create = async (name: string) => {
+    const channelId = crypto.randomUUID();
+    await runCauseEffect(
+      channels.command(
+        {
+          type: "save",
+          operationId: crypto.randomUUID(),
+          channelId,
+          draft: {
+            name,
+            title: "",
+            instructions: "",
+            members: [{ agentId }, { agentId: helperId }],
+            leadAgentId: agentId,
+          },
+        },
+        person,
+      ),
+    );
+    const routine = app.agents.createChannelRoutine({
+      channelId,
+      name,
+      instruction: "Check and report.",
+      active: false,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "09:00" },
+    });
+    return { channelId, routineId: routine.id };
+  };
+  type Channel = Awaited<ReturnType<typeof create>>;
+  const sessionOf = ({ channelId }: Channel, member = agentId) =>
+    app.database.activeProviderSession(channels.store.context(channelId, member).threadId, "codex")
+      ?.externalSessionId ?? "";
+  const run = async (channel: Channel) => {
+    const from = protocol().length;
+    const { id } = await runCauseEffect(app.agents.testChannelRoutine(channel));
+    const status = () => app.agents.listChannelRoutineRuns(channel).find((entry) => entry.id === id)?.status;
+    await waitFor("the channel routine run to end", () => ["succeeded", "failed"].includes(status() ?? ""));
+    const session = sessionOf(channel);
+    if (status() === "succeeded")
+      await waitFor("the release of the channel session", () => count("thread/unsubscribe", session, from) > 0);
+    return { status: status(), session, from };
+  };
+  const runWithHandoff = async (channel: Channel, heldThread?: string) => {
+    const { channelId } = channel;
+    const held = heldThread ? { heldThread } : {};
+    control({ ...held, holdAssignments: true });
+    const from = protocol().length;
+    const { id } = await runCauseEffect(app.agents.testChannelRoutine(channel));
+    const { taskId, turnId } = await waitFor("the turn of the lead", () => {
+      const lead = channels.store.assignments(channelId).find((entry) => entry.state === "running");
+      return lead?.turnId ? { taskId: lead.taskId, turnId: lead.turnId } : null;
+    });
+    await runCauseEffect(
+      channels.tool(channelId, agentId, turnId, crypto.randomUUID(), "channel_assign", {
+        recipientAgentId: helperId,
+        task: "Check one part.",
+        expectedResult: "One word.",
+        sourceMessageIds: channels.store.task(channelId, taskId)?.sourceMessageIds ?? [],
+      }),
+    );
+    control(held);
+    await waitFor("the run with a handoff to end", () =>
+      ["succeeded", "failed"].includes(
+        app.agents.listChannelRoutineRuns(channel).find((entry) => entry.id === id)?.status ?? "",
+      ),
+    );
+    const session = sessionOf(channel, helperId);
+    await waitFor("the release of the helper session", () => count("thread/unsubscribe", session, from) > 0);
+    return session;
+  };
+  const type = async ({ channelId }: Channel, text: string, replyToMessageId: string | null = null) => {
+    const known = new Map(channels.store.tasks(channelId).map((task) => [task.id, task.revision]));
+    await runCauseEffect(
+      channels.command(
+        {
+          type: "send",
+          operationId: crypto.randomUUID(),
+          channelId,
+          text,
+          recipientAgentId: replyToMessageId ? null : agentId,
+          replyToMessageId,
+          attachmentDraftIds: [],
+        },
+        person,
+      ),
+    );
+    return waitFor("the typed channel message to end", () => {
+      const task = channels.store.tasks(channelId).find((entry) => known.get(entry.id) !== entry.revision);
+      return task && !["queued", "running"].includes(task.state) ? task : null;
+    });
+  };
+
+  const held = await create("harbor");
+  await type(held, "The harbor code is HARBOR-42.");
+  const first = await run(held);
+  control({ heldThread: first.session });
+  const errorsFrom = app.errors.length;
+  const refused = await type(held, "Continue.");
+  await waitFor("the refused channel message", () => app.errors.length > errorsFrom);
+  const refusals = app.errors.splice(errorsFrom);
+  const typedMessageKeptSession = sessionOf(held) === first.session;
+  const second = await run(held);
+  const third = await run(held);
+  const typedFrom = protocol().length;
+  const answered = await type(held, "Continue again.");
+  if (answered.state === "completed")
+    await waitFor(
+      "the release after the typed message",
+      () => count("thread/unsubscribe", sessionOf(held), typedFrom) > 0,
+    );
+  const savedWhileHeld = pendingArchives().includes(first.session);
+  control({});
+  const freeFrom = protocol().length;
+  await run(held);
+  await waitFor("the archive of the old channel chat", () => !pendingArchives().includes(first.session));
+  const oldChatArchivedWhenFree = savedWhileHeld && count("thread/archive", first.session, freeFrom) === 1;
+
+  const continued = await create("buoy");
+  const continuedRun = await run(continued);
+  addRolloutTurn(continuedRun.session, Math.floor(Date.now() / 1000));
+  control({ heldThread: continuedRun.session });
+  const replacing = await run(continued);
+  control({});
+  await run(continued);
+  await waitFor("the end of the saved channel archive", () => !pendingArchives().includes(continuedRun.session));
+
+  const shared = await create("pier");
+  const firstHelper = await runWithHandoff(shared);
+  const secondHelper = await runWithHandoff(shared, firstHelper);
+  control({ heldThread: secondHelper });
+  const helperAnswer = channels.store
+    .messages(shared.channelId)
+    .findLast(({ author }) => author.kind === "agent" && author.id === helperId);
+  if (!helperAnswer) throw new Error("The helper gave no answer.");
+  const replyErrorsFrom = app.errors.length;
+  const reply = await type(shared, "Check it again.", helperAnswer.id);
+  await waitFor("the refused reply to the handoff", () => app.errors.length > replyErrorsFrom);
+  const replyRefusals = app.errors.splice(replyErrorsFrom);
+  const typedReplyToHandoffKeptSession = sessionOf(shared, helperId) === secondHelper;
+  control({});
+
+  return {
+    typedMessageRefused:
+      refused.state !== "completed" &&
+      refusals.length === 1 &&
+      refusals.every(({ message }) => message.startsWith("Another Codex app has this chat")),
+    typedMessageKeptSession,
+    ranInNewSession: second.status === "succeeded" && second.session !== first.session,
+    gotChannelText: protocol()
+      .slice(second.from)
+      .some((line) => line.channelText && line.threadId === second.session),
+    nextRunKeptSession: third.status === "succeeded" && third.session === second.session,
+    typedMessageAfterRunWorks: answered.state === "completed" && sessionOf(held) === second.session,
+    oldChatArchivedWhenFree,
+    continuedChatKept:
+      replacing.session !== continuedRun.session && count("thread/archive", continuedRun.session, replacing.from) === 0,
+    handoffRanInNewSession: firstHelper !== "" && secondHelper !== firstHelper,
+    typedReplyToHandoffRefused:
+      reply.ownerAgentId === helperId &&
+      reply.state !== "completed" &&
+      replyRefusals.every(({ message }) => message.startsWith("Another Codex app has this chat")),
+    typedReplyToHandoffKeptSession,
+  };
+}
+
 async function stopDuringStatusReads(): Promise<NonNullable<Report["statusReads"]>> {
   control({ usage: true });
   const { agentId, thread } = await createAgent(app, "Status");
@@ -826,7 +920,6 @@ try {
   await waitFor("the idle release of the first session", () => requested("thread/unsubscribe", timeout.thread) >= 0);
   report.timeout = {
     thread: timeout.thread,
-    released: true,
     next: await nextTurn(app, timeout.agentId, timeout.thread),
   };
 
@@ -837,7 +930,7 @@ try {
   const checksWhileHeld = count("thread/backgroundTerminals/list", terminal.thread);
   control({});
   await waitFor("the release after the terminal ended", () => requested("thread/unsubscribe", terminal.thread) >= 0);
-  report.backgroundTerminal = { thread: terminal.thread, checksWhileHeld, releasedWhileHeld, releasedAfter: true };
+  report.backgroundTerminal = { thread: terminal.thread, checksWhileHeld, releasedWhileHeld };
 
   const raceFrom = protocol().length;
   control({ holdList: true });
@@ -896,10 +989,8 @@ try {
   report.limit = {
     older: older.thread,
     newer: newer.thread,
-    olderReleasedAtOnce: true,
     newerKept,
     olderNext,
-    newerReleasedAfterOlderTurn: true,
   };
 
   const voiceFrom = protocol().length;
@@ -932,7 +1023,7 @@ try {
     };
   };
   report.transcribedVoice = await prepareAndSpeak();
-  app.agents.responseStyleChanged();
+  app.agents.agentPromptChanged();
   report.refreshedVoice = await prepareAndSpeak();
 
   report.fixedEffort = await moveToFixedEffort();
@@ -958,6 +1049,7 @@ try {
   await runCauseEffect(app.agents.initialize());
   await waitFor("Codex to be ready for the threads", () => app.agents.getStatus().phase === "ready");
   report.heldRoutine = await runHeldRoutine();
+  report.heldChannelRoutine = await runHeldChannelRoutine();
   report.archivedThreads = await archiveThreads();
   errors.push(...app.errors);
 
@@ -1002,20 +1094,18 @@ try {
     report.archivedThreads.archivedWhileAgentWorks &&
     report.archivedThreads.keptWithTerminal &&
     report.archivedThreads.savedWithTerminal &&
-    report.archivedThreads.archivedAfterTerminal &&
     report.archivedThreads.keptWithSubagent &&
-    report.archivedThreads.archivedAfterSubagent &&
     report.archivedThreads.savedAfterCodexExit &&
     report.archivedThreads.restored.sameSession &&
     report.archivedThreads.restored.unarchived &&
     !report.archivedThreads.restored.archivedAgain &&
     report.archivedThreads.restoredAfterRefusedArchive.sameSession &&
     !report.archivedThreads.restoredAfterRefusedArchive.archivedAgain &&
-    report.archivedThreads.archivedAfterCodexStart &&
     report.archivedThreads.restoredBeforeCodexStartKept &&
     report.archivedThreads.continuedInOtherAppKept &&
     report.archivedThreads.openThreadKept &&
     Object.values(report.heldRoutine).every(Boolean) &&
+    Object.values(report.heldChannelRoutine).every(Boolean) &&
     report.statusReads.threadsWithUsage === 1 &&
     report.statusReads.stoppedDuringReads &&
     resumedCleanly(report.statusReads.next) &&

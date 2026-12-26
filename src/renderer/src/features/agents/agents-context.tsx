@@ -19,11 +19,12 @@ import { PROVIDER_ACCOUNTS_EVENTS_CAPABILITY } from "@openbot/contracts/team-pro
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { CreationPreference, DevelopmentCreation } from "@openbot/ui/features/agents/agent-creation-model";
+import { toAgentProfile } from "@openbot/ui/features/agents/agent-profile";
 import { createFirstAgentDraft, type FirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { FALLBACK_STATUS } from "../../app-defaults";
-import { agentProfilesEqual, toAgentProfile } from "../../app-message-projection";
+import { agentProfilesEqual } from "../../app-message-projection";
 import { createStoredProfile, updateStored } from "../../app-stored-values";
 import { usePlatform } from "../../platform";
 import { createScopeGuard } from "../../scope-lifetime";
@@ -368,7 +369,6 @@ const Agents = createSimpleContext({
       agentListConnecting,
       agentListDisconnected,
       agentListSettled,
-      setAgentListSettled,
       duplicatingAgentIds,
       setDuplicatingAgentIds,
       modelOptions,

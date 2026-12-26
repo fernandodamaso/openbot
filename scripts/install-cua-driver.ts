@@ -1,6 +1,6 @@
-import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
 import { extractCuaDriverArchive } from "./cua-driver-archive";
 import {
@@ -15,26 +15,22 @@ import {
   loadCuaDriverLock,
 } from "./cua-driver-lock";
 import { sha256 } from "./remote-desktop-runtime-release";
-import { download, isCurrentInstallation } from "./runtime-install";
+import { download, installValidatedTree, isCurrentInstallation } from "./runtime-install";
 
 const logger = createOpenBotLogger("install-cua-driver");
 
-export async function installCuaDriver(
-  input: { sourceRoot?: string; outputRoot?: string; target?: CuaDriverTarget; fetchImpl?: typeof fetch } = {},
-): Promise<"installed" | "current"> {
-  const sourceRoot = input.sourceRoot ?? process.cwd();
-  const target = input.target ?? cuaDriverTarget();
-  const outputRoot = input.outputRoot ?? cuaDriverInstallRoot(sourceRoot, target);
-  const fetchImpl = input.fetchImpl ?? fetch;
+async function installCuaDriver(target: CuaDriverTarget): Promise<void> {
+  const sourceRoot = process.cwd();
+  const outputRoot = cuaDriverInstallRoot(sourceRoot, target);
   const lock = await loadCuaDriverLock(sourceRoot);
   const artifact = lock.artifacts[target];
 
   if (await isCurrentInstallation(() => verifyCuaDriverTree(outputRoot, target, lock))) {
     logger.info(`The ${target} cua-driver ${lock.version} build is current.`);
-    return "current";
+    return;
   }
 
-  const archiveBytes = await download(fetchImpl, cuaDriverDownloadUrl(lock, artifact.asset), "cua-driver");
+  const archiveBytes = await download(fetch, cuaDriverDownloadUrl(lock, artifact.asset), "cua-driver");
   if (archiveBytes.byteLength !== artifact.downloadBytes) {
     throw new Error(
       `The ${target} cua-driver asset is ${archiveBytes.byteLength} bytes and not ${artifact.downloadBytes}.`,
@@ -43,30 +39,26 @@ export async function installCuaDriver(
   if (sha256(archiveBytes) !== artifact.assetSha256) {
     throw new Error(`The ${target} cua-driver asset checksum is invalid.`);
   }
-  const licenseBytes = await download(fetchImpl, cuaDriverLicenseUrl(lock), "cua-driver license");
+  const licenseBytes = await download(fetch, cuaDriverLicenseUrl(lock), "cua-driver license");
   if (sha256(licenseBytes) !== lock.licenseSha256) throw new Error("The cua-driver licence checksum is invalid.");
 
   const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-cua-driver-install-"));
-  const staging = join(dirname(outputRoot), `.${basename(outputRoot)}.installing`);
   try {
     const archive = join(temporaryRoot, artifact.asset);
     const extracted = join(temporaryRoot, "extracted");
+    const staging = join(temporaryRoot, "runtime");
     await writeFile(archive, archiveBytes, { mode: 0o600 });
     await mkdir(extracted, { recursive: true });
     extractCuaDriverArchive(archive, extracted, CUA_DRIVER_TARGETS[target].archive);
-    await rm(staging, { recursive: true, force: true });
     await stageValidatedFiles(extracted, staging, target, lock);
     await writeFile(join(staging, CUA_DRIVER_LICENSE_FILE), licenseBytes, { mode: 0o644 });
     await verifyCuaDriverTree(staging, target, lock);
-    await rm(outputRoot, { recursive: true, force: true });
-    await rename(staging, outputRoot);
+    await installValidatedTree(staging, outputRoot);
     await verifyCuaDriverTree(outputRoot, target, lock);
   } finally {
     await rm(temporaryRoot, { recursive: true, force: true });
-    await rm(staging, { recursive: true, force: true });
   }
   logger.info(`Installed cua-driver ${lock.version} for ${target}.`);
-  return "installed";
 }
 
 export async function verifyCuaDriverTree(root: string, target: CuaDriverTarget, lock: CuaDriverLock): Promise<void> {
@@ -110,5 +102,5 @@ async function stageValidatedFiles(
 }
 
 if (import.meta.main) {
-  await installCuaDriver({ target: cuaDriverTarget(process.argv[2], process.argv[3]) });
+  await installCuaDriver(cuaDriverTarget(process.argv[2], process.argv[3]));
 }

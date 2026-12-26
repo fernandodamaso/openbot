@@ -42,7 +42,7 @@ export type TruthLocalCache = LocalAnswerCache<TruthAnswerKey>;
 
 export interface LocalAnswerCacheOptions {
   readonly mode: string | undefined;
-  readonly ttl: string | undefined;
+  readonly ttl?: string | undefined;
   readonly cacheName: string;
   readonly namespace: string;
   readonly purgeSettleS?: number;

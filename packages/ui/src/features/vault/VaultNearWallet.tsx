@@ -82,7 +82,7 @@ function createPassed(iso: () => string | null) {
   return passed;
 }
 
-export function VaultNearWalletRow(props: VaultNearWalletProps & { onOpen: () => void }) {
+export function VaultNearWalletRow(props: Omit<VaultNearWalletProps, "agents"> & { onOpen: () => void }) {
   const { t, format, sourceText } = useText();
   const [setup, setSetup] = createSignal(false);
   const connected = () => nearWalletConnected(props.status);
@@ -205,12 +205,13 @@ export function VaultNearWalletPage(props: VaultNearWalletProps & { menuMount?: 
     return network === balance.symbol ? "" : network;
   };
 
-  const payingIds = () => (props.status.allAgents ? props.agents.map((agent) => agent.id) : props.status.agentIds);
+  const knownPaying = () => props.agents.filter((agent) => props.status.agentIds.includes(agent.id));
+  const payingIds = () => (props.status.allAgents ? props.agents : knownPaying()).map((agent) => agent.id);
+  const payingCount = () => (props.agents.length === 0 ? props.status.agentIds.length : knownPaying().length);
   const canPayTitle = () => {
     if (props.status.allAgents) return t("vault.near.allCanPay");
-    const ids = props.status.agentIds;
-    if (ids.length === 0) return t("vault.near.noneCanPay");
-    const known = props.agents.filter((agent) => ids.includes(agent.id));
+    if (payingCount() === 0) return t("vault.near.noneCanPay");
+    const known = knownPaying();
     if (props.agents.length > 0 && known.length === props.agents.length) return t("vault.near.allCanPay");
     if (known.length > 0 && known.length <= 3)
       return t("vault.near.namesCanPay", {
@@ -220,14 +221,14 @@ export function VaultNearWalletPage(props: VaultNearWalletProps & { menuMount?: 
           known.map((agent) => agent.id),
         ),
       });
-    return t("vault.near.countCanPay", { count: ids.length });
+    return t("vault.near.countCanPay", { count: payingCount() });
   };
   const grantDetail = () => {
     const current = account();
     const count = props.status.allAgents
       ? t("vault.near.newAgentsToo")
       : t("vault.near.agentsOf", {
-          count: String(props.status.agentIds.length),
+          count: String(payingCount()),
           total: String(props.agents.length),
         });
     if (!current?.grantExpiresAt) return count;

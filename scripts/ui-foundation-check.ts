@@ -17,7 +17,6 @@ function matches(source: string, expression: RegExp): number {
 
 export interface UiFoundationReport {
   readonly failures: readonly string[];
-  readonly manualCompositeCount: number;
 }
 
 function classRegions(source: string): string[] {
@@ -153,35 +152,32 @@ export function checkUiFoundation(
   const colorLiteralCount =
     matches(legacyStyles, /#[\da-f]{3,8}|rgba?\([^)]*\)|hsla?\([^)]*\)/giu) +
     matches(legacyStyles, /(?<![-\w])(?:white|black|red|blue|green|yellow|purple|orange|gray|grey|pink)(?![-\w])/giu);
-  const debtBudgets = [
-    ["hand-rolled composite ARIA roles", manualCompositeCount, 0],
-    ["data-testid hooks in renderer markup", matches(testHookSource, /data-testid\s*=/gu), 0],
-    ["colour literals outside the palette", colorLiteralCount, 0],
-    ["untokenized font-size", matches(legacyStyles, /font-size:(?!\s*(?:var\(|inherit\b))\s*[^;]+/gu), 0],
+  const forbiddenCounts = [
+    ["hand-rolled composite ARIA roles", manualCompositeCount],
+    ["data-testid hooks in renderer markup", matches(testHookSource, /data-testid\s*=/gu)],
+    ["colour literals outside the palette", colorLiteralCount],
+    ["untokenized font-size", matches(legacyStyles, /font-size:(?!\s*(?:var\(|inherit\b))\s*[^;]+/gu)],
     [
       "untokenized border-radius",
       matches(legacyStyles, /border-radius:(?!\s*(?:var\(|0(?:\s|;)|inherit\b))\s*[^;]+/gu),
-      0,
     ],
     [
       "untokenized transition durations",
       matches(legacyStyles, /transition(?:-duration)?:(?![^;]*var\()(?!\s*(?:none|0\.01ms))[^;]*\b\d+m?s\b[^;]*/gu),
-      0,
     ],
   ] as const;
 
-  for (const [label, actual, maximum] of debtBudgets) {
-    if (actual > maximum)
-      failures.push(`${label}: ${actual} (migration budget: ${maximum}; the count may only go down)`);
+  for (const [label, actual] of forbiddenCounts) {
+    if (actual > 0) failures.push(`${label}: ${actual}`);
   }
 
-  return { failures, manualCompositeCount };
+  return { failures };
 }
 
 if (import.meta.main) {
   const logger = createOpenBotLogger("ui-foundation-check");
   const projectRoot = fileURLToPath(new URL("..", import.meta.url));
-  const { failures, manualCompositeCount } = checkUiFoundation(
+  const { failures } = checkUiFoundation(
     resolve(projectRoot, "src/renderer/src"),
     projectRoot,
     [
@@ -198,5 +194,5 @@ if (import.meta.main) {
     process.exit(1);
   }
 
-  logger.info(`UI foundation check passed. Legacy composite debt: ${manualCompositeCount}/0.`);
+  logger.info("UI foundation check passed.");
 }

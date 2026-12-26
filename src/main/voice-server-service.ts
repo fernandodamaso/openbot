@@ -20,10 +20,10 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import {
   decodeVoiceServerWav,
   joinSpeechAudio,
+  serverAddressHost,
   shortVoiceServerModel,
   transcriptWithoutPromptEcho,
   VOICE_SERVER_VOICE_PATHS,
-  voiceServerHost,
   voiceServerModelLists,
   voiceServerSpeechInputs,
   voiceServerVoiceNames,
@@ -180,7 +180,7 @@ export class VoiceServerService extends EventEmitter<VoiceServerEvents> {
         refused: (status) =>
           status === 404
             ? sourceText("error.voice.server.modelUnsupported", {
-                host: voiceServerHost(server.address),
+                host: serverAddressHost(server.address),
                 model: shortVoiceServerModel(model),
               })
             : null,
@@ -215,7 +215,7 @@ export class VoiceServerService extends EventEmitter<VoiceServerEvents> {
         (status) =>
           status === 404
             ? sourceText("error.voice.server.speechModelUnsupported", {
-                host: voiceServerHost(server.address),
+                host: serverAddressHost(server.address),
                 model: shortVoiceServerModel(model),
               })
             : null,
@@ -223,7 +223,7 @@ export class VoiceServerService extends EventEmitter<VoiceServerEvents> {
     return yield* Effect.forEach(voiceServerSpeechInputs(model, text), request).pipe(
       Effect.flatMap((parts) => {
         const audio = joinSpeechAudio(parts);
-        return audio ? Effect.succeed(audio) : Effect.fail(invalidAudio(voiceServerHost(server.address)));
+        return audio ? Effect.succeed(audio) : Effect.fail(invalidAudio(serverAddressHost(server.address)));
       }),
       Effect.mapError((failure) => new VoiceOperationError({ cause: new Error(failure.message) })),
     );
@@ -277,7 +277,7 @@ export function transcribeRecording(
       TRANSCRIPTION_TIMEOUT_MS,
       (wav.byteLength / WAV_BYTES_PER_SECOND) * TRANSCRIPTION_TIMEOUT_PER_AUDIO_SECOND_MS,
     ),
-    (response, host) => readJson(response, host, LIST_BODY_LIMIT),
+    (response, host) => readJson(response, host),
     caller.refused,
   ).pipe(
     Effect.flatMap((body) =>
@@ -301,7 +301,7 @@ function routeOff() {
 function invalidAnswer(address: string) {
   return new VoiceServerFailure({
     field: "address",
-    message: sourceText("error.voice.server.invalidAnswer", { host: voiceServerHost(address) }),
+    message: sourceText("error.voice.server.invalidAnswer", { host: serverAddressHost(address) }),
   });
 }
 
@@ -318,7 +318,7 @@ function exchange<A>(
   read: (response: Response, host: string) => Effect.Effect<A, VoiceServerFailure>,
   refused?: StatusText,
 ): Effect.Effect<A, VoiceServerFailure> {
-  const host = voiceServerHost(target.address);
+  const host = serverAddressHost(target.address);
   const fail = (field: VoiceServerProbeField, message: string) => new VoiceServerFailure({ field, message });
   return Effect.acquireUseRelease(
     Effect.sync(() => new AbortController()),
@@ -372,8 +372,8 @@ function readBody(response: Response, host: string, limit: number): Effect.Effec
   );
 }
 
-function readJson(response: Response, host: string, limit: number): Effect.Effect<unknown, VoiceServerFailure> {
-  return readBody(response, host, limit).pipe(
+function readJson(response: Response, host: string): Effect.Effect<unknown, VoiceServerFailure> {
+  return readBody(response, host, LIST_BODY_LIMIT).pipe(
     Effect.flatMap((body) =>
       Effect.try({
         try: (): unknown => JSON.parse(body.toString("utf8")),
@@ -390,9 +390,9 @@ function readJson(response: Response, host: string, limit: number): Effect.Effec
 function listModels(fetcher: typeof fetch, target: ServerTarget): Effect.Effect<VoiceServerModels, VoiceServerFailure> {
   return Effect.gen(function* () {
     const body = yield* exchange(fetcher, target, "models", { method: "GET" }, PROBE_TIMEOUT_MS, (response, host) =>
-      readJson(response, host, LIST_BODY_LIMIT),
+      readJson(response, host),
     );
-    const host = voiceServerHost(target.address);
+    const host = serverAddressHost(target.address);
     const lists = voiceServerModelLists(body);
     if (!lists)
       return yield* new VoiceServerFailure({
@@ -413,7 +413,7 @@ function listModels(fetcher: typeof fetch, target: ServerTarget): Effect.Effect<
 function listVoices(fetcher: typeof fetch, target: ServerTarget): Effect.Effect<string[]> {
   const attempt = (path: string) =>
     exchange(fetcher, target, path, { method: "GET" }, PROBE_TIMEOUT_MS, (response, host) =>
-      readJson(response, host, LIST_BODY_LIMIT),
+      readJson(response, host),
     ).pipe(
       Effect.map(voiceServerVoiceNames),
       Effect.catch(() => Effect.succeed([])),

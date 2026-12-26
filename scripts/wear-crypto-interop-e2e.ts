@@ -21,7 +21,7 @@ const SOURCES = [
   join(ROOT, "apps/mobile/wear/src/main/java/run/openbot/mobile/wear/core/WatchCrypto.kt"),
   join(ROOT, "scripts/wear-crypto-interop/Main.kt"),
 ];
-const KOTLIN_VERSION = process.env.OPENBOT_WEAR_KOTLIN_VERSION ?? "2.2.10";
+const KOTLIN_VERSION = "2.2.10";
 const GRADLE_CACHE = join(homedir(), ".gradle", "caches", "modules-2", "files-2.1");
 const COMPILER_ARTIFACTS = [
   ["org.jetbrains.kotlin", "kotlin-compiler-embeddable", KOTLIN_VERSION],

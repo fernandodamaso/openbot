@@ -116,6 +116,12 @@ export const messages = {
     many: "{count} gotowych",
     other: "{count} gotowego",
   },
+  "chat.subagents.stopped": {
+    one: "{count} zatrzymany",
+    few: "{count} zatrzymane",
+    many: "{count} zatrzymanych",
+    other: "{count} zatrzymanego",
+  },
   "chat.subagents.failed": {
     one: "{count} nieudany",
     few: "{count} nieudane",
@@ -255,6 +261,10 @@ export const messages = {
     "Poproś właściciela lub administratora o podniesienie limitu albo poczekaj do następnego miesiąca.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar i Google Drive wymagają kredytów po {free} darmowych wywołaniach w miesiącu.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar i Google Drive wymagają kredytów po darmowych wywołaniach w miesiącu.",
+  "chat.googleAppsStop.search": "Wyszukiwanie liczy się jako {search} wywołań.",
+  "chat.googleAppsStop.resets": "Nowe darmowe wywołania zaczną się {date}.",
   "chat.googleAppsStop.balance": "Ten serwer ma {amount}.",
   "chat.googleAppsStop.creditsMember": "Poproś właściciela lub administratora o zakup kredytów.",
   "chat.googleAppsStop.thanks": "Dziękuję!",
@@ -671,7 +681,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "Otwórz {name} w Marketplace",
   "chat.suggestion.dismissed": "Odrzucono propozycję: {name}.",
   "chat.suggestion.undo": "Cofnij",
-  "chat.suggestion.localOnly": "Połącz {name} w OpenBot na swoim komputerze.",
   "chat.suggestion.unavailable": "Ten serwer nie może połączyć {name}.",
   "chat.suggestion.notAllowed": "Tylko właściciel serwera lub administrator może połączyć {name}.",
   "chat.mcpSignIn.notNeeded": "{name} działa teraz bez logowania.",

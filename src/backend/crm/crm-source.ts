@@ -84,7 +84,7 @@ export const makeCrmSources = Effect.fn("makeCrmSources")(function* (options: {
           for (const row of [...batch.plans, ...batch.payments]) seen.add(row.ref);
           return sources.apply(sourceId, batch, skips);
         });
-      yield* session.list((batch) => write(batch).pipe(Effect.asVoid));
+      yield* session.list(write);
       const missing = yield* attempt(() => sources.openRefs(sourceId).filter((ref) => !seen.has(ref)));
       if (missing.length > 0) yield* write(yield* session.objects(missing));
       return skips;

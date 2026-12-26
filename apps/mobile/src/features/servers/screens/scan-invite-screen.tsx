@@ -23,7 +23,6 @@ export function ScanInviteScreen({
   const { session } = useMobileSession();
   return (
     <QrScanner
-      embedded
       pairing={false}
       onScan={async (data) => {
         try {

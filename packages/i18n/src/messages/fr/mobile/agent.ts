@@ -299,9 +299,18 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Les mois sans jour {day} sont ignorés.",
   "mobile.agent.record.cronHint":
     "Cinq champs : minute, heure, jour du mois, mois et jour de la semaine. Par exemple, 0 9 * * 1-5 s’exécute à 9 h 00 en semaine.",
-  "mobile.agent.record.intervalMinutes": "Toutes les {amount} minutes",
-  "mobile.agent.record.intervalHours": "Toutes les {amount} heures",
-  "mobile.agent.record.intervalDays": "Tous les {amount} jours",
+  "mobile.agent.record.intervalMinutes": {
+    one: "Toutes les minutes",
+    other: "Toutes les {count} minutes",
+  },
+  "mobile.agent.record.intervalHours": {
+    one: "Toutes les heures",
+    other: "Toutes les {count} heures",
+  },
+  "mobile.agent.record.intervalDays": {
+    one: "Tous les jours",
+    other: "Tous les {count} jours",
+  },
   "mobile.agent.record.intervalFirstRun": "Première exécution : {start}",
   "mobile.agent.record.intervalStarted": "Début : {start}",
   "mobile.agent.record.problem.invalidDate": "Ce mois n’a pas ce jour.",
@@ -618,7 +627,10 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "Jetons : {tokens}",
   "mobile.agent.usage.noDailyCost": "Aucune estimation de coût quotidien dans cette période.",
   "mobile.agent.usage.noDailyTokens": "Aucune utilisation de jetons enregistrée dans cette période.",
-  "mobile.agent.usage.selectedDay": "{date} · jetons : {tokens} · {cost} · sessions : {sessions}",
+  "mobile.agent.usage.selectedDay": {
+    one: "{date} · jetons : {tokens} · {cost} · session : {sessions}",
+    other: "{date} · jetons : {tokens} · {cost} · sessions : {sessions}",
+  },
   "mobile.agent.usage.selectDay": "Sélectionnez un jour pour voir ses totaux.",
   "mobile.agent.usage.tryOtherRange": "Essayez une autre période pour voir l’activité antérieure.",
   "mobile.agent.usage.activity": "Activité",

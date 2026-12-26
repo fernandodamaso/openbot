@@ -132,8 +132,6 @@ export function createServerCopyStore(
     draft.error = null;
   }
 
-  const loadError = () => state.fromError ?? state.toError;
-
   function followCopy(copying: RunningCopy): void {
     const settled = () => {
       if (disposed) return false;
@@ -203,7 +201,7 @@ export function createServerCopyStore(
     followCopy(copying);
   }
 
-  return { state, loadError, setFrom, setTo, setIncludeFiles, copy };
+  return { state, setFrom, setTo, setIncludeFiles, copy };
 }
 
 function copyProgress(

@@ -1,5 +1,3 @@
-// copyright, which gives more than the license, and it continues to apply to the contributions of
-
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";

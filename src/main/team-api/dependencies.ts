@@ -255,6 +255,7 @@ type TeamApiAgentMethods = Pick<
 
 export type TeamApiAgents = TeamApiAgentMethods & {
   studioHistory?: AgentService["studioHistory"];
+  runningTurnSteps?: AgentService["runningTurnSteps"];
   studioShare?: AgentService["studioShare"];
   routineCalendarRows?: AgentService["routineCalendarRows"];
   followUps?: Pick<
@@ -308,9 +309,7 @@ export interface TeamApiConnectors {
   >;
   messaging: Pick<
     MessagingService,
-    | "slackOverview"
-    | "discordOverview"
-    | "telegramOverview"
+    | "overview"
     | "connectSlackWorkspace"
     | "connectDiscordGuild"
     | "connectTelegramChat"

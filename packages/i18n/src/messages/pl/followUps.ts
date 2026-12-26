@@ -159,6 +159,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Dostawca nie podaje, ile limitu pozostało. Ustaw rezerwę na 0%, aby włączyć sprawdzanie.",
   "followUps.modelPause": "Wybierz ponownie agenta i model, aby wznowić analizy.",
+  "followUps.selectAgain": "Wybierz ponownie",
   "followUps.reviewFailed": "Model nie ukończył analizy.",
   "followUps.conflict": "Kolizja terminów",
   "followUps.conflictTiming": "Spotkanie zaczyna się o {meeting}. Dotrzesz na miejsce o {arrival}.",

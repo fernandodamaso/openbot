@@ -8,7 +8,7 @@ import {
   applyOpenBotMigrations,
   assertQuickCheck,
   assertQuickCheckResult,
-  openBotDatabaseHasSchema,
+  hasExistingSchema,
   openBotDatabaseNeedsMigration,
 } from "../openbot-database-schema";
 import { storedIO, storedSync } from "../stored-state-effects";
@@ -27,11 +27,10 @@ export interface OrchestrationEventInput {
   occurredAt?: string;
 }
 
-const SELECT_RECEIPT_SQL = "SELECT last_sequence, result_json FROM orchestration_command_receipts WHERE command_id = ?";
+const SELECT_RECEIPT_SQL = "SELECT result_json FROM orchestration_command_receipts WHERE command_id = ?";
 const RESERVED_SEQUENCE_BLOCK = 256;
 
 interface ReceiptRow {
-  last_sequence: number;
   result_json: string;
 }
 
@@ -72,7 +71,7 @@ export class DatabaseCore {
           db.exec(`PRAGMA wal_autocheckpoint = ${MAIN_THREAD_CHECKPOINT_PAGES}`);
           registerTextFunctions(db);
         });
-        const hadSchema = yield* storedSync(() => openBotDatabaseHasSchema(db));
+        const hadSchema = yield* storedSync(() => hasExistingSchema(db));
         const needsMigration = yield* storedSync(() => openBotDatabaseNeedsMigration(db));
         if (!closedCleanly && !needsMigration) yield* this.#assertIntact(db);
         const checkAfterMigration = yield* storedSync(() => {
@@ -251,7 +250,6 @@ function decodeReceiptRow(value: unknown): ReceiptRow | null {
   const row = databaseRow(value);
   if (!row) return null;
   return {
-    last_sequence: requiredNumberColumn(row, "last_sequence"),
     result_json: requiredStringColumn(row, "result_json"),
   };
 }
@@ -283,10 +281,10 @@ export function deleteReceiptsOf(db: DatabaseSync, commandIds: readonly string[]
 
 const SQLITE_IN_CHUNK_SIZE = 500;
 
-export function chunkValues<T>(values: readonly T[], size = SQLITE_IN_CHUNK_SIZE): T[][] {
+export function chunkValues<T>(values: readonly T[]): T[][] {
   const chunks: T[][] = [];
-  for (let offset = 0; offset < values.length; offset += size) {
-    chunks.push(values.slice(offset, offset + size));
+  for (let offset = 0; offset < values.length; offset += SQLITE_IN_CHUNK_SIZE) {
+    chunks.push(values.slice(offset, offset + SQLITE_IN_CHUNK_SIZE));
   }
   return chunks;
 }

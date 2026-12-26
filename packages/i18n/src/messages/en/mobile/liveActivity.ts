@@ -26,8 +26,6 @@ export const messages = defineMessages("mobile.liveActivity", {
   "mobile.liveActivity.confirm.cancel": "Cancel",
   "mobile.liveActivity.confirm.approve": "Approve",
   "mobile.liveActivity.requestChanged": "The request changed. Open the chat to review it.",
-  "mobile.liveActivity.error.openChat": "Could not open the chat",
-  "mobile.liveActivity.error.openChatFallback": "Try again.",
   "mobile.liveActivity.error.clearFailure": "Could not clear the failed task",
   "mobile.liveActivity.error.clearFailureFallback": "Open the chat and try again.",
   "mobile.liveActivity.error.answer": "Could not send the answer",

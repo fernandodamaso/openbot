@@ -1,4 +1,4 @@
-import { ChildProcess, spawnSync } from "node:child_process";
+import { ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -38,6 +38,7 @@ import { LocalServers } from "../src/main/local-servers/local-servers";
 import { toRemoteWorkflowError } from "../src/main/remote-service-effects";
 import { readAppsD1Truth, requireAppsD1TruthOnMain } from "./apps-d1-truth";
 import { developmentChildEnvironment } from "./development-environment";
+import { d1 } from "./local-auth-d1";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPORT = join(ROOT, ".openbot-build", "hosted-site-limits-e2e.json");
@@ -62,7 +63,6 @@ const SCENARIOS = [
 ] as const;
 type Scenario = (typeof SCENARIOS)[number];
 
-const d1ResultSchema = z.array(z.object({ results: z.array(z.unknown()) }));
 const listSchema = z.object({
   sites: z.array(z.object({ id: z.string(), status: z.string(), serverId: z.string().nullable() })),
   limit: z.number(),
@@ -72,22 +72,6 @@ const listSchema = z.object({
 const uploadSchema = z.object({ uploadId: z.string(), site: z.object({ id: z.string() }) });
 const registrationSchema = z.object({ machineToken: z.string() });
 const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
-
-function d1<T>(sql: string, schema: z.ZodType<T>): T[] {
-  const result = spawnSync(
-    join(ROOT, "node_modules/.bin/wrangler"),
-    ["d1", "execute", "openbot-auth", "--local", "--json", "--command", sql],
-    { cwd: join(ROOT, "apps/auth-api"), encoding: "utf8", env: developmentChildEnvironment(process.env, "app") },
-  );
-  if (result.status !== 0) {
-    const detail = result.stderr?.slice(0, 400) || result.error?.message || `exit ${String(result.status)}`;
-    throw new Error(`D1 failed: ${detail}`);
-  }
-  return d1ResultSchema
-    .parse(JSON.parse(result.stdout))
-    .flatMap((entry) => entry.results)
-    .map((row) => schema.parse(row));
-}
 
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
 const hash = (value: string) => createHash("sha256").update(value).digest("base64url");

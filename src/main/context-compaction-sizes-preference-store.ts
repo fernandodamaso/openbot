@@ -67,7 +67,6 @@ export function contextCompactionSizesControl(
   });
   return {
     get,
-    size,
     set: Effect.fn("ContextCompactionSizes.set")(function* (
       provider: ContextCompactionSizeProvider,
       tokens: number | null,

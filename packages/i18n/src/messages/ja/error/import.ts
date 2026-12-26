@@ -16,8 +16,9 @@ export const messages = {
   "error.import.routineLimit": "{name}: 最初の {limit} 個のルーティンのみをインポートします。",
   "error.import.routineInvalid":
     "{name}: 名前、テキスト、またはスケジュールが無効なため、ルーティン「{routine}」をスキップします。",
-  "error.import.memoriesSkipped":
-    "{name}: 空であるか {limit} 文字を超えるため、{skipped} 件のメモリーをスキップします。",
+  "error.import.memoriesSkipped": {
+    other: "{name}: 空であるか {limit} 文字を超えるため、{count} 件のメモリーをスキップします。",
+  },
   "error.import.memoryLimit": "{name}: 最初の {limit} 件のメモリーのみをインポートします。",
   "error.import.memoryInclusionReset":
     "{name}: すべてのチャットで使うメモリーを復元できなかったため、OpenBot が選び直しました。",
@@ -44,8 +45,9 @@ export const messages = {
   "error.import.zipInvalid":
     "選択したファイルは有効な .zip ではありません。Grok Bot がまだ保存中の場合は、待ってからもう一度選択してください。",
   "error.import.entryDamaged": "エクスポート内のファイルが破損しています。",
-  "error.import.foldersSkipped":
-    ".git と node_modules フォルダー内の {number} 個のファイルは除外されます。ツールで再作成できます。",
+  "error.import.foldersSkipped": {
+    other: ".git と node_modules フォルダー内の {count} 個のファイルは除外されます。ツールで再作成できます。",
+  },
   "error.import.fullPathsSkipped": {
     other: "名前がコンピューターの完全なパスのため、{count} 個のファイルを除外しました。",
   },
@@ -110,8 +112,9 @@ export const messages = {
     "以前のバージョンの OpenBot は、各エージェントの最初の {limit} 個のスキルだけを取り込みます。",
   "error.import.transferSkillLimit":
     "{name}: エージェントが持てるスキルは {limit} 個までのため、{total} 個のスキルのうち最初の {limit} 個だけがファイルに含まれています。",
-  "error.import.transferFilesGone":
-    "エクスポートの実行中に {number} 個のファイルが削除されたため、ファイルに含まれていません。",
+  "error.import.transferFilesGone": {
+    other: "エクスポートの実行中に {count} 個のファイルが削除されたため、ファイルに含まれていません。",
+  },
   "error.import.transferFileBusy":
     "別のプログラムが「{item}」を使用しているため、エクスポートで読み取れません。そのプログラムを閉じてから、もう一度お試しください。",
   "error.import.transferFileNoAccess":
@@ -128,8 +131,9 @@ export const messages = {
     "{name}: アプリはオフの状態で追加されます。もう一度接続してから、マーケットプレイス、アプリでオンにしてください。",
   "error.import.transferValuesCleared":
     "{name}: シークレットを含む可能性のある値が、引数またはアドレスから削除されました。設定で入力し直してください。",
-  "error.import.transferSharedKept":
-    "共有フォルダー内の {number} 個のファイルはすでにここにあるため、そのまま保持されます。",
+  "error.import.transferSharedKept": {
+    other: "共有フォルダー内の {count} 個のファイルはすでにここにあるため、そのまま保持されます。",
+  },
   "error.import.transferPartSkipped":
     "ファイルの一部をインポートできませんでした。ほかの部分はこのサーバーにあるため、ファイルを再度インポートしないでください。",
   "error.import.transferStalled":

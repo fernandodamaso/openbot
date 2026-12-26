@@ -15,7 +15,6 @@ const LANDING_PREVIEW_READY_RETRY_MS = 250;
 
 export interface OpenBotPlaygroundDependencies {
   createMock: (options?: MockOpenBotOptions) => MockOpenBotControls;
-  loadLandingController?: () => Promise<typeof import("./landing-demo")>;
   renderApp: () => JSX.Element;
 }
 
@@ -23,7 +22,6 @@ export interface OpenBotPlaygroundProps {
   dependencies?: OpenBotPlaygroundDependencies;
   options?: MockOpenBotOptions | undefined;
   variant?: "default" | "landing";
-  theme?: "dark" | "light";
 }
 
 export function OpenBotPlayground(props: OpenBotPlaygroundProps) {
@@ -37,13 +35,11 @@ export function OpenBotPlayground(props: OpenBotPlaygroundProps) {
   const mock = dependencies.createMock(landingOptions ?? props.options);
   window.openbot = mock.api;
   let landingController: { activate: () => void; dispose: () => void } | null = null;
-  let controllerLoading: Promise<void> | null = null;
   let disposed = false;
 
   function activateLandingController(): void {
     if (!landingPreview || disposed) return;
-    if (controllerLoading) return;
-    controllerLoading = (dependencies.loadLandingController?.() ?? import("./landing-demo")).then((module) => {
+    void import("./landing-demo").then((module) => {
       if (disposed) return;
       landingController = module.createLandingDemoController(mock, {
         agents: landingOptions?.agents ?? [],
@@ -51,14 +47,13 @@ export function OpenBotPlayground(props: OpenBotPlaygroundProps) {
       });
       landingController.activate();
     });
-    void controllerLoading;
   }
 
   onSettled(() => syncLogoColor());
 
   onSettled(() => {
     if (!landingPreview) return;
-    const scheme = syncColorScheme(() => props.theme ?? "dark");
+    const scheme = syncColorScheme(() => "dark");
     return () => scheme.stop();
   });
 

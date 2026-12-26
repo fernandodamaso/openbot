@@ -1,7 +1,7 @@
 import { ProviderModelPicker } from "@openbot/ui/components/ProviderModelPicker";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { STORY_AGENT_STATUS, STORY_MODELS } from "./fixtures";
+import { STORY_AGENT_STATUS, STORY_CUSTOM_PROVIDERS, STORY_MODELS } from "./fixtures";
 
 const args: Parameters<typeof ProviderModelPicker>[0] = {
   provider: "codex",
@@ -179,34 +179,6 @@ export const DiscoveredModels: Story = {
   },
 };
 
-export const OpenCodeCatalog: Story = {
-  args: {
-    provider: "opencode",
-    value: "opencode/example-free/low",
-    agentStatus: {
-      ...STORY_AGENT_STATUS,
-      providers: [{ id: "opencode", state: "available", version: "1.3.13", message: null }],
-    },
-    modelOptions: [
-      ["cerebras/qwen", "Cerebras/Qwen"],
-      ["openai/gpt", "OpenAI/GPT"],
-      ["opencode/example-free", "OpenCode Zen/Example Free"],
-      ["opencode/another-free", "OpenCode Zen/Another Free"],
-      ["opencode/example", "OpenCode Zen/Example"],
-      ["zai/glm", "Z.AI/GLM"],
-    ].flatMap(([id, name]) =>
-      ["", "low", "medium", "high", "xhigh"].map((effort) => ({
-        provider: "opencode" as const,
-        id: effort ? `${id}/${effort}` : id,
-        name: effort ? `${name} (${effort})` : name,
-        description: "Example model catalog",
-        defaultReasoningEffort: "medium" as const,
-        supportedReasoningEfforts: ["medium" as const],
-      })),
-    ),
-  },
-};
-
 const openCodeCatalog = (entries: [string, string][]) =>
   entries.map(([id, name]) => ({
     provider: "opencode" as const,
@@ -217,14 +189,39 @@ const openCodeCatalog = (entries: [string, string][]) =>
     supportedReasoningEfforts: ["medium" as const],
   }));
 
+const openCodeStatus = {
+  ...STORY_AGENT_STATUS,
+  providers: [{ id: "opencode" as const, state: "available" as const, version: "1.18.27", message: null }],
+};
+
+export const OpenCodeCatalog: Story = {
+  args: {
+    provider: "opencode",
+    value: "opencode/example-free/low",
+    agentStatus: openCodeStatus,
+    modelOptions: openCodeCatalog([
+      ["cerebras/qwen", "Cerebras/Qwen"],
+      ["openai/gpt", "OpenAI/GPT"],
+      ["opencode/example-free", "OpenCode Zen/Example Free"],
+      ["opencode/another-free", "OpenCode Zen/Another Free"],
+      ["opencode/example", "OpenCode Zen/Example"],
+      ["zai/glm", "Z.AI/GLM"],
+    ]).flatMap((model) => [
+      model,
+      ...["low", "medium", "high", "xhigh"].map((effort) => ({
+        ...model,
+        id: `${model.id}/${effort}`,
+        name: `${model.name} (${effort})`,
+      })),
+    ]),
+  },
+};
+
 export const OpenCodeLocalModels: Story = {
   args: {
     provider: "opencode",
     value: "ollama/qwen3-coder:30b",
-    agentStatus: {
-      ...STORY_AGENT_STATUS,
-      providers: [{ id: "opencode", state: "available", version: "1.3.13", message: null }],
-    },
+    agentStatus: openCodeStatus,
     modelOptions: openCodeCatalog([
       ["ollama/qwen3-coder:30b", "Ollama/Qwen3 Coder 30B"],
       ["ollama/gpt-oss:120b", "Ollama/GPT-OSS 120B"],
@@ -236,28 +233,6 @@ export const OpenCodeLocalModels: Story = {
     ]),
   },
 };
-
-const openCodeStatus = {
-  ...STORY_AGENT_STATUS,
-  providers: [{ id: "opencode" as const, state: "available" as const, version: "1.18.27", message: null }],
-};
-
-const customProviders = [
-  {
-    id: "studio-local",
-    name: "Studio Local",
-    baseUrl: "http://127.0.0.1:11434/v1",
-    hasApiKey: false,
-    models: [{ id: "qwen3-coder:30b", name: "Qwen3 Coder 30B" }],
-  },
-  {
-    id: "house-router",
-    name: "House Router",
-    baseUrl: "https://models.example.com/v1",
-    hasApiKey: true,
-    models: [{ id: "gpt-oss-120b", name: "GPT OSS 120B" }],
-  },
-];
 
 export const CustomTabEmpty: Story = {
   args: {
@@ -274,7 +249,7 @@ export const CustomTabWithModels: Story = {
     provider: "opencode",
     value: "studio-local/qwen3-coder:30b",
     agentStatus: openCodeStatus,
-    customProviders,
+    customProviders: STORY_CUSTOM_PROVIDERS,
     onAddCustomProvider: fn(),
     modelOptions: openCodeCatalog([
       ["studio-local/qwen3-coder:30b", "Studio Local/Qwen3 Coder 30B"],
@@ -291,7 +266,7 @@ export const CustomTabPending: Story = {
     provider: "opencode",
     value: "opencode/example",
     agentStatus: { ...STORY_AGENT_STATUS, providers: [{ ...openCodeStatus.providers[0], endpointsPending: true }] },
-    customProviders,
+    customProviders: STORY_CUSTOM_PROVIDERS,
     onAddCustomProvider: fn(),
     onManageProviders: fn(),
     modelOptions: openCodeCatalog([["opencode/example", "OpenCode Zen/Example"]]),
@@ -333,7 +308,7 @@ export const CustomTabUnlistedWithAgent: Story = {
       ...STORY_AGENT_STATUS,
       providers: [{ ...openCodeStatus.providers[0], endpointsPending: false }, acpStatus],
     },
-    customProviders,
+    customProviders: STORY_CUSTOM_PROVIDERS,
     customAgents: [qwenCodeAgent],
     onManageProviders: fn(),
     modelOptions: [qwenCodeModel],

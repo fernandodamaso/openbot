@@ -24,10 +24,7 @@ const accentBlue = [
   ["Focus tint", "--openbot-focus-tint", "The ring's outer glow"],
 ] as const;
 
-const accentPink = [
-  ["Badge new", "--openbot-badge-new", "The word in a New pill"],
-  ["Badge new soft", "--openbot-badge-new-soft", "Its fill"],
-] as const;
+const accentPink = [["Badge new", "--openbot-badge-new", "The word in a New pill"]] as const;
 
 const meta = {
   title: "Foundations/Colors",
@@ -78,7 +75,6 @@ export const Accents: Story = {
         </Heading>
         <Text tone="muted">The vibrant colours are text on a soft fill, which is where they read brightest.</Text>
         <div class="foundation-story-row">
-          <Badge variant="new">New</Badge>
           <Badge variant="info-light">Beta</Badge>
           <Badge variant="success-light">Connected</Badge>
           <Badge variant="warning-light">Paused</Badge>

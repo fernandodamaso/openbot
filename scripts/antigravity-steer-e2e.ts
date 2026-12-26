@@ -7,7 +7,9 @@ import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
+import { isProcessAlive } from "./dev-automation/registry-files";
 import { installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-steer-e2e");
 const TURN_TIMEOUT_MS = 60_000;
@@ -90,13 +92,12 @@ async function open(
   return { client, log };
 }
 
-async function waitForEntry(log: string, match: (entry: LogEntry) => boolean, timeoutMs = 10_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!(await readJsonl<LogEntry>(log)).some(match)) {
-    if (Date.now() > deadline) throw new Error("The fake agent did not log the expected request.");
-    await new Promise((settle) => setTimeout(settle, 25));
-  }
-}
+const waitForEntry = (log: string, match: (entry: LogEntry) => boolean, timeoutMs = 10_000) =>
+  waitFor(
+    "the expected request in the fake agent's log",
+    async () => (await readJsonl<LogEntry>(log)).some(match),
+    timeoutMs,
+  );
 
 const prompts = async (log: string) => (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "prompt");
 
@@ -159,11 +160,7 @@ async function startTurn(
   );
   const id = getString(getRecord(response, "turn"), "id");
   if (!id) throw new Error("turn/start answers no turn id.");
-  const deadline = Date.now() + 10_000;
-  while ((await prompts(log)).length <= before) {
-    if (Date.now() > deadline) throw new Error(`The fake agent did not get the prompt "${text}".`);
-    await new Promise((settle) => setTimeout(settle, 25));
-  }
+  await waitFor(`the fake agent to get the prompt "${text}"`, async () => (await prompts(log)).length > before, 10_000);
   return { id, done };
 }
 
@@ -196,22 +193,7 @@ async function sessionPid(log: string, text: string, index: number): Promise<num
   return pid;
 }
 
-function isRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function waitForExit(pid: number): Promise<void> {
-  const deadline = Date.now() + 10_000;
-  while (isRunning(pid)) {
-    if (Date.now() > deadline) throw new Error(`The session process ${pid} did not end.`);
-    await new Promise((settle) => setTimeout(settle, 25));
-  }
-}
+const waitForExit = (pid: number) => waitFor(`the session process ${pid} to end`, () => !isProcessAlive(pid), 10_000);
 
 async function commandWake(name: string, env: Readonly<Record<string, string>>): Promise<CommandWake> {
   const run = await open(name, env, "antigravity-command-wake");
@@ -475,11 +457,7 @@ try {
   ]);
   const cliRefusals = (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "refused").length;
   assert.equal(cliRefusals, 2, "Both steers must reach the CLI before its permission request.");
-  const deadline = Date.now() + 10_000;
-  while (approvals === approvalsBefore) {
-    if (Date.now() > deadline) throw new Error("The CLI did not ask for the permission.");
-    await new Promise((settle) => setTimeout(settle, 25));
-  }
+  await waitFor("the CLI to ask for the permission", () => approvals !== approvalsBefore, 10_000);
   heldApproval?.();
   const holdFinished = await holding.done;
   assert.equal(holdFinished.status, "completed");
@@ -517,9 +495,9 @@ try {
     laterPids.push(await sessionPid(held.log, "hello", index));
   }
   await Promise.all(laterPids.slice(0, 2).map((pid) => waitForExit(pid)));
-  const daemonRuns = isRunning(await sessionPid(held.log, "daemon", 0));
+  const daemonRuns = isProcessAlive(await sessionPid(held.log, "daemon", 0));
   assert.ok(daemonRuns, "The idle limit closed the session whose daemon command runs.");
-  const closedSessions = laterPids.filter((pid) => !isRunning(pid)).length;
+  const closedSessions = laterPids.filter((pid) => !isProcessAlive(pid)).length;
   report.heldWork = { status: daemon.status, releasable, closedSessions, daemonRuns };
 
   const notedPrompt = async (thread: string, text: string) => {

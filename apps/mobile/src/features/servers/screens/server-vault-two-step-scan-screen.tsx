@@ -22,8 +22,13 @@ export function ServerVaultTwoStepScanScreen() {
     );
   return (
     <QrScanner
-      embedded
       pairing={false}
+      texts={{
+        idle: t("mobile.server.vault.twoStep.scan"),
+        reading: t("mobile.server.vault.twoStep.codeLoading"),
+        readingDetail: null,
+        cameraReason: t("mobile.auth.camera.qrCodeReason"),
+      }}
       onScan={async (data) => {
         if (!parseTwoStepKey(data)) throw new Error(t("mobile.server.vault.twoStep.qrNoKey"));
         setKeyText(data);

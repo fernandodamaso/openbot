@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import type { ClientBrowserCommand } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { chromium, type Page, type Worker } from "playwright-core";
+import { buildTestExtension, extensionFlags, extensionTabId, htmlPage } from "./browser-extension-fixture";
+import { argument } from "./script-arguments";
 
 const NAME = "browser-extension-take-control-e2e";
 const OUT = resolve(import.meta.dirname, `../.openbot-build/${NAME}`);
-const EXTENSION = resolve(OUT, "extension");
 const EXECUTOR = resolve(import.meta.dirname, "../apps/browser-extension/src/client-browser-executor.ts");
 const LABELS = {
   working: "Chief is using this tab",
@@ -18,15 +19,12 @@ const LABELS = {
 };
 const COMMAND_MS = 100_000;
 const SHORT_HOLD_MS = 1_500;
-const EXECUTABLE_FLAG = "--browser-executable=";
-const executable = process.argv.find((arg) => arg.startsWith(EXECUTABLE_FLAG))?.slice(EXECUTABLE_FLAG.length);
+const executable = argument("browser-executable");
 const run = crypto.randomUUID().slice(0, 6);
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(EXTENSION, { recursive: true });
 
-const entry = resolve(OUT, "entry.ts");
-writeFileSync(
-  entry,
+const EXTENSION = await buildTestExtension(
+  OUT,
+  "OpenBot take control test",
   `import { installExecutor, runCommand, runOutsideHolds } from ${JSON.stringify(EXECUTOR)};
 installExecutor();
 const started = new Map();
@@ -49,28 +47,14 @@ Object.assign(globalThis, {
 });
 `,
 );
-const built = await Bun.build({ entrypoints: [entry], outdir: EXTENSION, naming: "background.js", target: "browser" });
-assert.ok(built.success, built.logs.map(String).join("\n"));
-writeFileSync(
-  resolve(EXTENSION, "manifest.json"),
-  JSON.stringify({
-    manifest_version: 3,
-    name: "OpenBot take control test",
-    version: "1.0.0",
-    permissions: ["debugger", "tabs", "tabGroups"],
-    background: { service_worker: "background.js", type: "module" },
-  }),
-);
 
-const html = (body: string) =>
-  new Response(`<!doctype html><meta charset="utf-8">${body}`, { headers: { "content-type": "text/html" } });
 const server = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
   fetch: (request) =>
     new URL(request.url).pathname === "/next"
-      ? html(`<title>Next ${run}</title><h1>Next page ${run}</h1>`)
-      : html(`<title>Request a demo ${run}</title>
+      ? htmlPage(`<title>Next ${run}</title><h1>Next page ${run}</h1>`)
+      : htmlPage(`<title>Request a demo ${run}</title>
 <style>body{font:16px system-ui;margin:40px;height:1400px}label{display:block;margin:12px 0}input{font:inherit;padding:6px}</style>
 <h1>Request a demo ${run}</h1>
 <label>Company <input id="company" name="company"></label>
@@ -87,7 +71,7 @@ const context = await chromium.launchPersistentContext(profile, {
   ...(executable ? { executablePath: executable } : { channel: "chromium" }),
   headless: true,
   viewport: { width: 1000, height: 700 },
-  args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
+  args: extensionFlags(EXTENSION),
 });
 interface Step {
   ok: boolean;
@@ -110,6 +94,7 @@ interface Report {
   islandAfterNavigation?: string;
   heldTooLong?: Step;
   sentCount?: string;
+  valueAfterMacSelectAll?: string;
   screenshots: string[];
   passed: boolean;
 }
@@ -155,10 +140,7 @@ try {
   const worker: Worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   const page = await context.newPage();
   await page.goto(pageUrl);
-  const tabId = await worker.evaluate<unknown>(
-    `chrome.tabs.query({ url: ${JSON.stringify(pageUrl)} }).then(([tab]) => String(tab?.id))`,
-  );
-  assert.ok(isString(tabId));
+  const tabId = await extensionTabId(worker, pageUrl);
   let key = 0;
   const start = async (command: ClientBrowserCommand, holdMs = COMMAND_MS): Promise<string> => {
     key += 1;
@@ -237,6 +219,22 @@ try {
   assert.equal(report.sentCount, "1", "The agent click reached the page.");
   report.islandAfterAgentClick = await island(page);
   assert.equal(report.islandAfterAgentClick, AGENT, "The click of the agent does not take control from it.");
+
+  if (process.platform === "darwin") {
+    const fieldRef = /\[(e\d+)\] input text "Company"/u.exec(report.snapshotAfterDone.text)?.[1];
+    assert.ok(fieldRef);
+    const steps: ClientBrowserCommand[] = [
+      { kind: "click", tabId, target: { ref: fieldRef } },
+      { kind: "press", tabId, key: "Meta+A" },
+      { kind: "press", tabId, key: "Backspace" },
+    ];
+    for (const step of steps) {
+      const result = await command(step);
+      assert.ok(result.ok, result.text);
+    }
+    report.valueAfterMacSelectAll = await page.locator("#company").inputValue();
+    assert.equal(report.valueAfterMacSelectAll, "", "Meta+A selects the full text of the field on a Mac.");
+  }
 
   await page.evaluate(() =>
     document.querySelector("openbot-agent-overlay")?.shadowRoot?.getElementById("handoff")?.click(),

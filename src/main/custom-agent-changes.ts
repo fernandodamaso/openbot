@@ -22,7 +22,6 @@ export interface CustomAgentChangeDependencies {
   service: Pick<AgentService, "saveCustomAgent" | "removeCustomAgent" | "reloadCustomAgents" | "customAgentUsage">;
   customAgents: Pick<CustomAgentStore, "list" | "save" | "remove" | "checkEnv" | "assertWritable">;
   resolve?: typeof resolveAgentCommand;
-  check?: typeof checkAcpAgent;
 }
 
 export interface CustomAgentChanges {
@@ -41,7 +40,7 @@ export function resolveCustomAgentCommand(
   installedExecutableFor: (command: string) => Effect.Effect<string | null>,
 ): typeof resolveAgentCommand {
   return (command, options) => {
-    const path = command.startsWith("~/") ? join(options?.home ?? homedir(), command.slice(2)) : command;
+    const path = command.startsWith("~/") ? join(homedir(), command.slice(2)) : command;
     return resolveAgentCommand(command, options).pipe(
       Effect.flatMap((found) => (found === null ? installedExecutableFor(path) : Effect.succeed(found))),
     );
@@ -52,7 +51,6 @@ export function createCustomAgentChanges({
   service,
   customAgents,
   resolve = resolveAgentCommand,
-  check = checkAcpAgent,
 }: CustomAgentChangeDependencies): CustomAgentChanges {
   const gate = Semaphore.makeUnsafe(1);
   function serialize<T>(run: () => Effect.Effect<T, ProviderRuntimeFailure>): Effect.Effect<T, ProviderRuntimeFailure> {
@@ -147,7 +145,7 @@ export function createCustomAgentChanges({
           });
         yield* runtimeSync(() => assertWindowsScriptArgs(executable, input.args));
         const path = yield* agentLaunchPath().pipe(toProviderRuntimeFailure);
-        return yield* check({ executable, args: input.args, env, path, listModels: true }).pipe(
+        return yield* checkAcpAgent({ executable, args: input.args, env, path, listModels: true }).pipe(
           toProviderRuntimeFailure,
         );
       })().pipe(Effect.uninterruptible),

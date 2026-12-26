@@ -8,7 +8,8 @@ import type { LaunchedProcess, ProcessLaunch, ProcessLaunchOptions } from "../sr
 import { launchedProcessOutput } from "../src/backend/process-launch-output";
 import { stopWindowsProcessTree } from "../src/backend/windows-process-tree";
 import { forkProcessLauncherHost, ProcessLauncher, type ProcessLauncherHost } from "../src/main/process-launcher";
-import { runOutputCases } from "./process-launcher-e2e-output";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { nodeProgram, runOutputCases } from "./process-launcher-e2e-output";
 
 const reportPath = process.env.PROCESS_LAUNCHER_E2E_REPORT ?? "";
 const hostPath = process.env.PROCESS_LAUNCHER_E2E_HOST ?? "";
@@ -39,25 +40,16 @@ spawn(process.execPath, ["-e", ${JSON.stringify(ORPHAN_PARENT)}], { stdio: "inhe
 process.stdin.resume();
 `;
 
-function nodeProgram(source: string): ProcessLaunchOptions {
-  return {
-    command: process.execPath,
-    args: ["-e", source],
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-  };
-}
-
-interface Outcome {
+export interface Outcome {
   stdout: string;
   stdoutBytes: number;
   stderr: string;
   exit: { code: number | null; signal: NodeJS.Signals | null } | null;
   error: { message: string; code: string | null } | null;
-  exitAfterError: boolean;
 }
 
-function settle(child: LaunchedProcess, settleAfterErrorMs = 300): Promise<Outcome> {
-  const outcome: Outcome = { stdout: "", stdoutBytes: 0, stderr: "", exit: null, error: null, exitAfterError: false };
+function settle(child: LaunchedProcess): Promise<Outcome> {
+  const outcome: Outcome = { stdout: "", stdoutBytes: 0, stderr: "", exit: null, error: null };
   child.stdout.on("data", (chunk: Buffer) => {
     outcome.stdoutBytes += chunk.length;
     if (outcome.stdout.length < 4096) outcome.stdout += chunk.toString();
@@ -68,12 +60,11 @@ function settle(child: LaunchedProcess, settleAfterErrorMs = 300): Promise<Outco
   return new Promise((resolve) => {
     child.once("exit", (code, signal) => {
       outcome.exit = { code, signal };
-      if (outcome.error) outcome.exitAfterError = true;
       resolve(outcome);
     });
     child.once("error", (error) => {
       outcome.error = { message: error.message, code: "code" in error ? String(error.code) : null };
-      setTimeout(() => resolve(outcome), settleAfterErrorMs);
+      setTimeout(() => resolve(outcome), 300);
     });
   });
 }
@@ -119,15 +110,6 @@ function directSpawn(options: ProcessLaunchOptions): LaunchedProcess {
   });
 }
 
-function processAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function closeWithin(child: LaunchedProcess, timeoutMs: number): Promise<boolean> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(false), timeoutMs);
@@ -149,7 +131,7 @@ async function stopWithOrphanPipe(start: (options: ProcessLaunchOptions) => Laun
   const outcome = await done;
   const stopMs = Number((performance.now() - before).toFixed(1));
   const holderPid = Number(/holder:(\d+)/.exec(outcome.stderr)?.[1] ?? Number.NaN);
-  const holderAliveAtStop = Number.isInteger(holderPid) && processAlive(holderPid);
+  const holderAliveAtStop = Number.isInteger(holderPid) && isProcessAlive(holderPid);
   const closed = closeWithin(child, 10_000);
   if (holderAliveAtStop) process.kill(holderPid);
   return { exit: outcome.exit, stopMs, holderAliveAtStop, closedAfterHolder: await closed, holdMs: ORPHAN_HOLD_MS };
@@ -173,7 +155,7 @@ async function readWithOrphanPipe(start: ProcessLaunch, cancel = false) {
   const waitMs = Math.round(performance.now() - exitTime);
   const pipesClosed = await closed;
   const holder = Number(/holder:(\d+)/.exec(errorText)?.[1]);
-  const holderAlive = Number.isInteger(holder) && processAlive(holder);
+  const holderAlive = Number.isInteger(holder) && isProcessAlive(holder);
   if (holderAlive) process.kill(holder);
   return {
     waitMs,
@@ -214,7 +196,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line", (line
       Effect.runPromise(Effect.result(rpc.request({ type: "get_messages" }, 5_000))),
     ]);
     const holder = Number(answer.holder);
-    const holderAlive = Number.isInteger(holder) && processAlive(holder);
+    const holderAlive = Number.isInteger(holder) && isProcessAlive(holder);
     if (holderAlive) process.kill(holder);
     return {
       holderAlive,

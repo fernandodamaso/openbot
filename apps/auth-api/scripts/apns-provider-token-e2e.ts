@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { exportPKCS8, exportSPKI, generateKeyPair, importSPKI, jwtVerify } from "jose";
 import { type Unstable_DevWorker, unstable_dev } from "wrangler";
 import type { ProbeRequest } from "./apns-provider-token-worker";
+import { createChecks, reportChecks } from "./e2e-checks.ts";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
@@ -18,10 +19,7 @@ const SENDERS = Array.from({ length: 20 }, (_, index) => `isolate-${index}`);
 const DEVICE = "f".repeat(64);
 const MINUTE = 60;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 interface SendResult {
   result: string;
@@ -270,8 +268,4 @@ try {
   apns.close();
 }
 
-const passed = checks.every((item) => item.passed);
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks, ...report }, null, 2)}\n`);
-for (const item of checks) console.log(`${item.passed ? "PASS" : "FAIL"} ${item.name}`);
-console.log(`${passed ? "PASS" : "FAIL"}: ${checks.filter((item) => item.passed).length}/${checks.length}`);
-if (!passed) process.exit(1);
+if (!(await reportChecks(OUT, checks, { fields: report }))) process.exit(1);

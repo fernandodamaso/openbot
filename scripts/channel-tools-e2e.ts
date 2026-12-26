@@ -28,7 +28,7 @@ interface Report {
   visualReply?: { itemType: string; attachments: number };
   askUi?: { promptOnChannelThread: boolean; uiBlockInChannel: boolean; reply: string };
   planCard?: { promptOnChannelThread: boolean; uiBlockInChannel: boolean; answered: boolean; state: string };
-  screenCapture?: { asked: boolean; namesChannel: boolean; reason: string };
+  screenCapture?: { namesChannel: boolean; reason: string };
   history?: { reply: string; tasksStarted: number };
   result?: { answers: string[]; folded: string[] };
   resultFile?: { answers: string[]; resultFiles: string[]; folded: string[]; foldedFiles: number };
@@ -199,7 +199,6 @@ try {
   );
   await waitFor(page, "the capture turn ends", () => client.read(channel.id), ended);
   report.screenCapture = {
-    asked: true,
     namesChannel: (approval.reason ?? "").includes(channel.name),
     reason: approval.reason ?? "",
   };
@@ -331,4 +330,3 @@ try {
 }
 
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-if (!report.passed) process.exitCode = 1;

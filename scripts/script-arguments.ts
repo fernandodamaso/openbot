@@ -3,6 +3,11 @@ import { redactText } from "@openbot/logging";
 
 const HELP_OPTION = { help: { type: "boolean", short: "h" } } as const satisfies ParseArgsOptionsConfig;
 
+export const argument = (name: string) =>
+  process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(`--${name}=`.length);
+
+export const option = (name: string): string | null => argument(name) || null;
+
 export interface ScriptArgumentsSpec<Options extends ParseArgsOptionsConfig> {
   usage: string;
   options: Options;

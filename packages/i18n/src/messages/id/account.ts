@@ -13,6 +13,7 @@ export const messages = {
   "account.usage.refreshTitle": "Segarkan penggunaan",
   "account.usage.poolOn": "Penggabungan aktif",
   "account.usage.poolOff": "Penggabungan nonaktif",
+  "account.usage.sameAccount": "Akun sama dengan {name}",
   "account.usage.session": "Sesi",
   "account.usage.windowLeft": "Sisa {window}",
   "account.usage.resetsIn": "Direset dalam",

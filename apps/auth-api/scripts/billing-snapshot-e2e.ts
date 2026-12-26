@@ -1,99 +1,25 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { LICENSE_METADATA, LICENSE_METADATA_KIND, licenseLookupKey } from "@openbot/contracts/license";
 import { Effect, Exit, Schema } from "effect";
 import { captureBillingSnapshot } from "../src/server/billing-snapshots";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "billing-snapshot-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const NOW = Date.UTC(2026, 9, 16, 12);
 const DAY = "2026-10-16";
 const EUR_USD = 1.1;
 const BINDINGS = { STRIPE_SECRET_KEY: "sk_test_e2e", OPENPANEL_CLIENT_ID: "client", OPENPANEL_CLIENT_SECRET: "secret" };
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function sqliteD1(database: DatabaseSync, queries: string[]): D1Database {
-  const changes = () => Number(database.prepare("SELECT total_changes() AS changes").get()?.changes);
-  const result = <T>(results: T[], changed: number): D1Result<T> => ({
-    success: true,
-    results,
-    meta: {
-      changes: changed,
-      duration: 0,
-      last_row_id: 0,
-      changed_db: changed > 0,
-      size_after: 0,
-      rows_read: 0,
-      rows_written: changed,
-    },
-  });
-  const statement = (query: string, values: SQLInputValue[] = []): D1PreparedStatement => ({
-    bind: (...input: unknown[]) =>
-      statement(
-        query,
-        input.map((value) => {
-          if (value === null || typeof value === "string" || typeof value === "number") return value;
-          throw new Error("Invalid binding");
-        }),
-      ),
-    async first<T>(column?: string): Promise<T | null> {
-      queries.push(query);
-      const row = database.prepare(query).get(...values);
-      return row ? JSON.parse(JSON.stringify(column ? row[column] : row)) : null;
-    },
-    async all<T>(): Promise<D1Result<T>> {
-      queries.push(query);
-      const before = changes();
-      const rows = JSON.parse(JSON.stringify(database.prepare(query).all(...values)));
-      return result<T>(rows, changes() - before);
-    },
-    async run<T>(): Promise<D1Result<T>> {
-      queries.push(query);
-      const before = changes();
-      database.prepare(query).run(...values);
-      return result<T>([], changes() - before);
-    },
-    raw: () => {
-      throw new Error("Unused raw");
-    },
-  });
-  const unused = () => {
-    throw new Error("Unused");
-  };
-  const batch = async <T>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> => {
-    database.exec("BEGIN");
-    try {
-      const results: D1Result<T>[] = [];
-      for (const item of statements) results.push(await item.run<T>());
-      database.exec("COMMIT");
-      return results;
-    } catch (error) {
-      database.exec("ROLLBACK");
-      throw error;
-    }
-  };
-  return {
-    prepare: (query: string) => statement(query),
-    batch,
-    exec: unused,
-    withSession: unused,
-    dump: unused,
-  };
-}
+const { checks, check } = createChecks();
 
 type StoredRow = { id: string; status: string; serverId?: string; licenseUsers?: number };
 
-function migratedDatabase(rows: readonly StoredRow[]): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+function databaseWith(rows: readonly StoredRow[]): DatabaseSync {
+  const database = migratedDatabase();
   database
     .prepare("INSERT INTO billing_fx_rates(day, currency, source_day, usd_rate) VALUES (?, 'eur', ?, ?)")
     .run(DAY, DAY, EUR_USD);
@@ -233,7 +159,7 @@ function storedEvents(database: DatabaseSync): (typeof SnapshotMetrics.Type)[] {
 }
 
 async function snapshotSkipsTerminalAndBadRows() {
-  const database = migratedDatabase([
+  const database = databaseWith([
     { id: "sub_canceled", status: "canceled" },
     { id: "sub_expired", status: "incomplete_expired" },
     { id: "sub_eur_1", status: "active", serverId: "server-1" },
@@ -259,7 +185,10 @@ async function snapshotSkipsTerminalAndBadRows() {
     },
     calls,
   );
-  const bindings = { ...BINDINGS, DB: sqliteD1(database, queries) };
+  const recordQuery = async (query: string) => {
+    queries.push(query);
+  };
+  const bindings = { ...BINDINGS, DB: sqliteD1(database, recordQuery) };
   const exit = await Effect.runPromiseExit(captureBillingSnapshot(bindings, NOW, fetcher));
   check("the snapshot succeeds with bad rows", Exit.isSuccess(exit), exit);
   const read = calls.map((url) => new URL(url).pathname.replace("/v1/subscriptions/", "")).sort();
@@ -310,7 +239,7 @@ async function snapshotSkipsTerminalAndBadRows() {
 }
 
 async function snapshotSplitsMrrByRenewalStatus() {
-  const database = migratedDatabase([
+  const database = databaseWith([
     { id: "sub_renews", status: "active" },
     { id: "sub_cancels", status: "active" },
     { id: "sub_late", status: "past_due" },
@@ -346,7 +275,7 @@ async function snapshotSplitsMrrByRenewalStatus() {
     },
     calls,
   );
-  const bindings = { ...BINDINGS, DB: sqliteD1(database, []) };
+  const bindings = { ...BINDINGS, DB: sqliteD1(database) };
   const first = await Effect.runPromiseExit(captureBillingSnapshot(bindings, NOW, fetcher));
   const waiting = storedEvents(database).length === 0 && progressRows(database) === 12;
   calls.length = 0;
@@ -390,7 +319,7 @@ async function snapshotSplitsMrrByRenewalStatus() {
 }
 
 async function transientStripeFailureIsRetriedThenSkipped() {
-  const database = migratedDatabase([
+  const database = databaseWith([
     { id: "sub_ok", status: "active" },
     { id: "sub_recovers", status: "active" },
     { id: "sub_unavailable", status: "active" },
@@ -409,7 +338,7 @@ async function transientStripeFailureIsRetriedThenSkipped() {
     },
     calls,
   );
-  const bindings = { ...BINDINGS, DB: sqliteD1(database, []) };
+  const bindings = { ...BINDINGS, DB: sqliteD1(database) };
   const ticks: { exit: string; calls: string[]; events: number }[] = [];
   for (let tick = 0; tick < 4; tick += 1) {
     calls.length = 0;
@@ -446,7 +375,7 @@ async function transientStripeFailureIsRetriedThenSkipped() {
 
 async function stripeReadsAreBoundedPerTick() {
   const total = 400;
-  const database = migratedDatabase(
+  const database = databaseWith(
     Array.from({ length: total }, (_, index) => ({ id: `sub_${String(index).padStart(4, "0")}`, status: "active" })),
   );
   const subscriptions: Record<string, StripeAnswer> = {};
@@ -456,7 +385,7 @@ async function stripeReadsAreBoundedPerTick() {
   }
   const calls: string[] = [];
   const fetcher = stripeFetch(subscriptions, calls);
-  const bindings = { ...BINDINGS, DB: sqliteD1(database, []) };
+  const bindings = { ...BINDINGS, DB: sqliteD1(database) };
   const perTick: { calls: number; events: number }[] = [];
   const allReads: string[] = [];
   for (let tick = 0; tick < 4; tick += 1) {
@@ -492,10 +421,10 @@ async function stripeReadsAreBoundedPerTick() {
 async function persistentStripeOutageStopsRetrying() {
   const total = 20;
   const rows = Array.from({ length: total }, (_, index) => ({ id: `sub_down_${index}`, status: "active" }));
-  const database = migratedDatabase(rows);
+  const database = databaseWith(rows);
   const calls: string[] = [];
   const fetcher = stripeFetch(Object.fromEntries(rows.map((row) => [row.id, 503])), calls);
-  const bindings = { ...BINDINGS, DB: sqliteD1(database, []) };
+  const bindings = { ...BINDINGS, DB: sqliteD1(database) };
   const perTick: number[] = [];
   let lastExit = "";
   for (let tick = 0; tick < 20; tick += 1) {
@@ -522,14 +451,14 @@ async function persistentStripeOutageStopsRetrying() {
 }
 
 async function allRowsBadFailsTheRun() {
-  const database = migratedDatabase([
+  const database = databaseWith([
     { id: "sub_other_1", status: "active" },
     { id: "sub_other_2", status: "past_due" },
     { id: "sub_closed", status: "canceled" },
   ]);
   const fetcher = stripeFetch({ sub_other_1: 404, sub_other_2: 404 }, []);
   const exit = await Effect.runPromiseExit(
-    captureBillingSnapshot({ ...BINDINGS, DB: sqliteD1(database, []) }, NOW, fetcher),
+    captureBillingSnapshot({ ...BINDINGS, DB: sqliteD1(database) }, NOW, fetcher),
   );
   const code = Exit.isFailure(exit) ? JSON.stringify(exit.cause) : null;
   check(
@@ -540,6 +469,7 @@ async function allRowsBadFailsTheRun() {
   check("a run with every row bad stores no event", storedEvents(database).length === 0);
 }
 
+let completed = false;
 let passed = false;
 try {
   await snapshotSkipsTerminalAndBadRows();
@@ -548,11 +478,8 @@ try {
   await stripeReadsAreBoundedPerTick();
   await persistentStripeOutageStopsRetrying();
   await allRowsBadFailsTheRun();
-  passed = checks.every((item) => item.passed);
+  completed = true;
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  passed = await reportChecks(OUT, checks, { completed });
 }
-for (const item of checks) console.log(`${item.passed ? "ok  " : "FAIL"} ${item.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
 if (!passed) process.exit(1);

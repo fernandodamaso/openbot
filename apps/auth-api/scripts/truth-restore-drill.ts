@@ -1,7 +1,8 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build/truth-restore-drill");
@@ -197,10 +198,6 @@ async function deleteAdminSecret(environment: Cloudflare): Promise<void> {
   await cloudflare(environment, `/workers/scripts/${TEST_WORKER}/secrets/${ADMIN_SECRET}`, { method: "DELETE" });
 }
 
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
 function secretToken(): string {
   return randomBytes(32).toString("base64url");
 }
@@ -258,9 +255,9 @@ async function step<A>(
     log(`${ok ? "PASS" : "FAIL"} ${part} ${name} ${Math.round(performance.now() - started)} ms`);
     return value;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    steps.push({ part, name, ok: false, ms: Math.round(performance.now() - started), at, detail: { error: message } });
-    log(`FAIL ${part} ${name}: ${message}`);
+    const reason = message(error);
+    steps.push({ part, name, ok: false, ms: Math.round(performance.now() - started), at, detail: { error: reason } });
+    log(`FAIL ${part} ${name}: ${reason}`);
     throw error;
   }
 }

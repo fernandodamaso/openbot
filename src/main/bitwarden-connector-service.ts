@@ -246,10 +246,6 @@ function itemFit(item: Item, folderId: string, origin: string): "fits" | Skipped
   return skipReason && item.reprompt !== undefined && item.reprompt !== 0 ? "reprompt" : skipReason;
 }
 
-function matches(item: Item, folderId: string, origin: string): boolean {
-  return itemFit(item, folderId, origin) === "fits";
-}
-
 export class BitwardenConnectorService implements PasswordVault {
   readonly #run: BitwardenCliRunner;
   readonly #find: BitwardenCliFinder;
@@ -465,7 +461,7 @@ export class BitwardenConnectorService implements PasswordVault {
           try: () => Schema.decodeUnknownSync(itemSchema)(JSON.parse(output)),
           catch: failure,
         });
-        if (item.id !== id || !matches(item, session.folderId, origin)) return null;
+        if (item.id !== id || itemFit(item, session.folderId, origin) !== "fits") return null;
         if (kind === "password") return item.login?.password ?? null;
         const savedKey = item.login?.totp;
         if (!savedKey) return null;

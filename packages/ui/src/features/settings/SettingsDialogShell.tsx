@@ -1,4 +1,4 @@
-import { PageHeader, type PageHeaderParent } from "@openbot/ui/features/window/PageHeader";
+import { PageHeader } from "@openbot/ui/features/window/PageHeader";
 import { cx, prefersReducedMotion } from "@openbot/ui/utils";
 import { type JSX, Portal } from "@solidjs/web";
 import { createEffect, createSignal, createUniqueId, onCleanup, Show, untrack } from "solid-js";
@@ -104,11 +104,6 @@ export function SettingsNavGroupLabel(props: { label: string }) {
 export function SettingsDialogShell(props: SettingsDialogShellProps) {
   const titleId = createUniqueId();
   const descriptionId = createUniqueId();
-  const pathTitle = () => props.crumb?.title ?? props.title;
-  const pathParents = (): PageHeaderParent[] => {
-    const crumb = props.crumb;
-    return crumb ? [{ title: props.title, onSelect: crumb.back }] : [];
-  };
   const [canScrollUp, setCanScrollUp] = createSignal(false);
   const [canScrollDown, setCanScrollDown] = createSignal(false);
   let shown = untrack(() => props.open);
@@ -200,14 +195,16 @@ export function SettingsDialogShell(props: SettingsDialogShellProps) {
             >
               <div class="settings-modal-main">
                 <Show when={props.crumb}>
-                  <Portal mount={page().path}>
-                    <PageHeader
-                      class="settings-page-path"
-                      title={pathTitle()}
-                      headingId={titleId}
-                      path={pathParents()}
-                    />
-                  </Portal>
+                  {(crumb) => (
+                    <Portal mount={page().path}>
+                      <PageHeader
+                        class="settings-page-path"
+                        title={crumb().title}
+                        headingId={titleId}
+                        path={[{ title: props.title, onSelect: crumb().back }]}
+                      />
+                    </Portal>
+                  )}
                 </Show>
                 <p id={descriptionId} class="settings-page-description">
                   {props.description}

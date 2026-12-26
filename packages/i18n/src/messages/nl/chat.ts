@@ -74,6 +74,7 @@ export const messages = {
   "chat.subagents.progress": "{finished} van {total}",
   "chat.subagents.progressLabel": "Subagents klaar",
   "chat.subagents.done": { one: "{count} klaar", other: "{count} klaar" },
+  "chat.subagents.stopped": { one: "{count} gestopt", other: "{count} gestopt" },
   "chat.subagents.failed": { one: "{count} mislukt", other: "{count} mislukt" },
   "chat.subagents.state.running": "Bezig",
   "chat.subagents.state.completed": "Klaar",
@@ -188,6 +189,10 @@ export const messages = {
     "Vraag een eigenaar of beheerder om deze te verhogen, of wacht tot volgende maand.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar en Google Drive hebben credits nodig na de {free} gratis aanroepen per maand.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar en Google Drive hebben credits nodig na de gratis aanroepen per maand.",
+  "chat.googleAppsStop.search": "Een zoekopdracht telt als {search} aanroepen.",
+  "chat.googleAppsStop.resets": "Nieuwe gratis aanroepen beginnen op {date}.",
   "chat.googleAppsStop.balance": "Deze server heeft {amount}.",
   "chat.googleAppsStop.creditsMember": "Vraag een eigenaar of beheerder om credits te kopen.",
   "chat.googleAppsStop.thanks": "Bedankt!",
@@ -560,7 +565,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "{name} openen in de marktplaats",
   "chat.suggestion.dismissed": "Suggestie {name} genegeerd.",
   "chat.suggestion.undo": "Ongedaan maken",
-  "chat.suggestion.localOnly": "Koppel {name} in OpenBot op je eigen computer.",
   "chat.suggestion.unavailable": "Deze server kan {name} niet koppelen.",
   "chat.suggestion.notAllowed": "Alleen de servereigenaar of een beheerder kan {name} verbinden.",
   "chat.mcpSignIn.signIn": "Inloggen",

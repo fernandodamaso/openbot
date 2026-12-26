@@ -90,10 +90,6 @@
   gap: var(--openbot-space-3);
 }
 
-.crm-bar:empty {
-  display: none;
-}
-
 .crm-tab-count {
   margin-left: var(--openbot-space-1-5);
   padding: 0 var(--openbot-space-1-5);
@@ -1824,10 +1820,4 @@
   height: 16px;
   flex: 0 0 auto;
   color: var(--openbot-text-muted);
-}
-
-.crm-connectors-empty {
-  padding: var(--openbot-space-3) var(--openbot-space-2);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
 }

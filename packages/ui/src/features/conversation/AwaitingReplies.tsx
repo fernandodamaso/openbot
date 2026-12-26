@@ -1,4 +1,4 @@
-import { Button, IconButton, X } from "@openbot/ui";
+import { Button, IconButton, UsersRound, X } from "@openbot/ui";
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
@@ -210,11 +210,18 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
                   data-stopped={item().state === "stopped" ? "" : undefined}
                   style={{ "--task-list-index": index() }}
                 >
-                  <AgentAvatar
-                    agent={item().agent}
-                    seed={item().agent ? undefined : item().name}
-                    class="awaiting-replies-avatar"
-                  />
+                  <Show
+                    when={item().channelId && !item().agent}
+                    fallback={
+                      <AgentAvatar
+                        agent={item().agent}
+                        seed={item().agent ? undefined : item().name}
+                        class="awaiting-replies-avatar"
+                      />
+                    }
+                  >
+                    <UsersRound class="awaiting-replies-avatar awaiting-replies-channel" aria-hidden="true" />
+                  </Show>
                   <Show when={showAction(item())} fallback={<span class="awaiting-replies-text">{label()}</span>}>
                     {(show) => (
                       <Button

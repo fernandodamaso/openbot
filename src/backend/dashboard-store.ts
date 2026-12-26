@@ -13,12 +13,15 @@ import {
   EMPTY_DASHBOARD,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
 import { writeFileAtomically } from "./atomic-json-file";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 import { readVersionedJsonFile, type VersionedJsonFormat } from "./versioned-json-store";
 
 export const DASHBOARD_FILE = "openbot-dashboard-v1.json";
+
+const logger = createOpenBotLogger("dashboard-store");
 
 const STORED_VERSION = 3;
 const NUMBER_FORMS_VERSION = 2;
@@ -126,7 +129,13 @@ export class DashboardStore {
         this.#unsaved = true;
         this.#saveTimer ??= setTimeout(() => {
           this.#saveTimer = null;
-          Effect.runFork(this.flush().pipe(Effect.ignore));
+          Effect.runFork(
+            this.flush().pipe(
+              Effect.catch(({ cause }) =>
+                Effect.sync(() => logger.warn("Could not save the dashboard.", { error: toLogValue(cause) })),
+              ),
+            ),
+          );
         }, REFRESH_WRITE_DELAY_MS);
         this.#saveTimer.unref?.();
         this.#notify();
@@ -190,7 +199,9 @@ export class DashboardStore {
     for (const listener of this.#listeners) {
       try {
         listener();
-      } catch {}
+      } catch (error) {
+        logger.warn("A dashboard change listener failed.", { error: toLogValue(error) });
+      }
     }
   }
 }

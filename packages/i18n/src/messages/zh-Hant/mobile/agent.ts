@@ -292,9 +292,15 @@ export const messages = {
   "mobile.agent.record.month": "月",
   "mobile.agent.record.lateMonthDay": "沒有 {day} 日的月份會被跳過。",
   "mobile.agent.record.cronHint": "五個欄位：分鐘、小時、日、月和星期。例如，0 9 * * 1-5 表示工作日 9:00 執行。",
-  "mobile.agent.record.intervalMinutes": "間隔 {amount} 分鐘",
-  "mobile.agent.record.intervalHours": "間隔 {amount} 小時",
-  "mobile.agent.record.intervalDays": "間隔 {amount} 天",
+  "mobile.agent.record.intervalMinutes": {
+    other: "間隔 {count} 分鐘",
+  },
+  "mobile.agent.record.intervalHours": {
+    other: "間隔 {count} 小時",
+  },
+  "mobile.agent.record.intervalDays": {
+    other: "間隔 {count} 天",
+  },
   "mobile.agent.record.intervalFirstRun": "首次執行：{start}",
   "mobile.agent.record.intervalStarted": "開始於：{start}",
   "mobile.agent.record.problem.invalidDate": "這個月沒有這一天。",
@@ -592,7 +598,9 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} token",
   "mobile.agent.usage.noDailyCost": "此範圍內沒有每日費用估算。",
   "mobile.agent.usage.noDailyTokens": "此範圍內沒有記錄到每日 token 用量。",
-  "mobile.agent.usage.selectedDay": "{date} · {tokens} token · 花費 {cost} · {sessions} 次會話",
+  "mobile.agent.usage.selectedDay": {
+    other: "{date} · {tokens} token · 花費 {cost} · {sessions} 次會話",
+  },
   "mobile.agent.usage.selectDay": "選擇某一天以檢視其總計。",
   "mobile.agent.usage.tryOtherRange": "試試其他日期範圍，檢視更早的活動。",
   "mobile.agent.usage.activity": "動態",

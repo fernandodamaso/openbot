@@ -120,9 +120,6 @@ export const messages = {
   "mcp.panel.signInWaiting": {
     other: "Selesaikan proses masuk di browser Anda. OpenBot berhenti menunggu setelah {count} menit.",
   },
-  "mcp.panel.signInWaitingOn": {
-    other: "Membuka halaman masuk di {host}. OpenBot berhenti menunggu setelah {count} menit.",
-  },
   "mcp.panel.addSignInApp": "Tambahkan aplikasi untuk masuk",
   "mcp.panel.appTitle": "Aplikasi untuk masuk",
   "mcp.panel.appDescription":

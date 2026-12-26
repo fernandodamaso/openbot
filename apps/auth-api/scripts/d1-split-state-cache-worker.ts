@@ -89,13 +89,12 @@ async function run(request: ProbeRequest, env: ProbeEnv) {
       };
     }
     case "write": {
-      const { isolate, env: routed } = bindings(env, request.isolate, request.mode);
-      const before = isolate.stateReads.length;
+      const { env: routed } = bindings(env, request.isolate, request.mode);
       await billingD1(routed)
         .prepare("INSERT INTO credit_code_limits(key_hash, window_start, count) VALUES (?1, ?2, ?3)")
         .bind(request.key, 1, request.count)
         .run();
-      return { stateReads: isolate.stateReads.length - before, now: Date.now() };
+      return {};
     }
     case "tick": {
       const { env: routed } = bindings(env, request.isolate, request.mode);

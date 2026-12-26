@@ -1,18 +1,17 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { Effect, Exit, Schema } from "effect";
 import { AccountDeletion } from "../src/server/account-deletion";
-import { sha256 } from "../src/server/crypto";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { liveTokenOwners } from "../src/server/token-owner-reads";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { jsonRows, same } from "./host-d1-fixtures";
+import { migrated } from "./migrated-databases";
 import { sqliteD1 } from "./sqlite-d1";
+import { tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "host-d1-mobile-revoke-order");
-const MAIN_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const HOST_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations-hosts");
 const NOW = 1_800_000_000_000;
 const LATER = NOW + 86_400_000;
 const HOUR = 3_600_000;
@@ -32,32 +31,10 @@ const decodeUser = Schema.decodeUnknownSync(
   Schema.Struct({ deleted_at: Schema.NullOr(Schema.Number), deletion_scheduled_at: Schema.NullOr(Schema.Number) }),
 );
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function migrated(directory: string): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(directory).sort()) database.exec(readFileSync(join(directory, name), "utf8"));
-  return database;
-}
-
-function hash(value: string): Promise<string> {
-  return Effect.runPromise(sha256(value));
-}
-
-function rows(database: DatabaseSync, sql: string): unknown[] {
-  return JSON.parse(JSON.stringify(database.prepare(sql).all()));
-}
+const { checks, check } = createChecks();
 
 function count(database: DatabaseSync, sql: string): number {
   return decodeCount(database.prepare(sql).get()).count;
-}
-
-function same(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function failing(database: DatabaseSync, name: string, event: string): () => void {
@@ -72,8 +49,8 @@ interface World {
 }
 
 async function world(ordered: boolean): Promise<World> {
-  const main = migrated(MAIN_MIGRATIONS);
-  const host = ordered ? migrated(HOST_MIGRATIONS) : main;
+  const main = migrated("migrations");
+  const host = ordered ? migrated("migrations-hosts") : main;
   main.exec(`
     INSERT INTO users(id, identity_key, email, created_at, updated_at, deletion_scheduled_at)
     VALUES ('user', 'email:user', 'user@example.test', 1, 1, ${NOW - 1});
@@ -82,8 +59,8 @@ async function world(ordered: boolean): Promise<World> {
     `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at)
      VALUES (?, 'user', ?, ?, ?, ?)`,
   );
-  session.run("desktop", await hash(DESKTOP_TOKEN), LATER, NOW - 1_000, NOW - 1_000);
-  session.run("phone-old", await hash(PHONE_TOKEN), LATER, NOW - 2_000, NOW - 1_000);
+  session.run("desktop", tokenHash(DESKTOP_TOKEN), LATER, NOW - 1_000, NOW - 1_000);
+  session.run("phone-old", tokenHash(PHONE_TOKEN), LATER, NOW - 2_000, NOW - 1_000);
   main
     .prepare(
       `INSERT INTO mobile_auth_sessions(session_id, user_id, device_id, device_name, platform, created_at, connect_link_host_id)
@@ -101,7 +78,7 @@ async function world(ordered: boolean): Promise<World> {
       `INSERT INTO mobile_connect_links(link_hash, user_id, desktop_session_id, host_id, host_fingerprint, created_at, use_count)
        VALUES (?, 'user', 'desktop', 'host', ?, ?, 1)`,
     )
-    .run(LINK, await hash(DEVICE_KEY), NOW - 3_000);
+    .run(LINK, tokenHash(DEVICE_KEY), NOW - 3_000);
   return { main, host, ordered };
 }
 
@@ -167,15 +144,15 @@ function link(state: World) {
 
 function sessionRows(state: World) {
   return {
-    sessions: rows(
+    sessions: jsonRows(
       state.main,
       "SELECT id, user_id, token_hash, expires_at, created_at, last_used_at, revoked_at FROM auth_sessions ORDER BY id",
     ),
-    mobile: rows(
+    mobile: jsonRows(
       state.main,
       "SELECT session_id, user_id, device_id, platform, created_at, connect_link_host_id FROM mobile_auth_sessions ORDER BY session_id",
     ),
-    link: rows(state.host, "SELECT link_hash, revoked_at, last_used_at, use_count FROM mobile_connect_links"),
+    link: jsonRows(state.host, "SELECT link_hash, revoked_at, last_used_at, use_count FROM mobile_connect_links"),
   };
 }
 
@@ -197,20 +174,20 @@ async function happyPath() {
 
 async function pendingRefused() {
   const state = await world(true);
-  const tokenHash = await hash("pending-token");
+  const pendingHash = tokenHash("pending-token");
   const views: { pendingRow: boolean; beforeActivation: boolean; afterExpiry: boolean; phoneKept: boolean }[] = [];
   const exit = await redeem(state, "pending", async (query) => {
     if (redeemStep(query) !== 3) return;
     const repo = repository(state);
     const at = async (time: number) => {
       const owners = await Effect.runPromise(
-        liveTokenOwners({ database: sqliteD1(state.main), sessionTruth: null, hashes: [tokenHash], now: time }),
+        liveTokenOwners({ database: sqliteD1(state.main), sessionTruth: null, hashes: [pendingHash], now: time }),
       );
       const devices = await Effect.runPromise(repo.listMobileAuthDevices("user", time, null));
       const sessions = await Effect.runPromise(repo.listAccountSessions("user", DESKTOP_TOKEN, time));
       return [
         (await Effect.runPromise(repo.authenticate("pending-token", time))) !== null,
-        (await Effect.runPromise(repo.authenticateTokenHash(tokenHash, time))) !== null,
+        (await Effect.runPromise(repo.authenticateTokenHash(pendingHash, time))) !== null,
         (await Effect.runPromise(repo.authenticateSessionId("pending", "user", time))) !== null,
         (await Effect.runPromise(repo.authenticateDesktopSession("pending-token", time))) !== null,
         (await Effect.runPromise(repo.sessionForToken("pending-token", time))) !== null,
@@ -417,6 +394,7 @@ function deletion(state: World): AccountDeletion {
   const repo = repository(state);
   return new AccountDeletion({
     database: sqliteD1(state.main),
+    hosts: sqliteD1(state.host),
     remote: () => ({
       ownedHosts: () => Effect.succeed([]),
       memberships: () => Effect.succeed([]),
@@ -489,11 +467,4 @@ await races();
 await revokeStops();
 await closeAccountRetry();
 
-await mkdir(OUT, { recursive: true });
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks }, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-const failed = checks.filter((entry) => !entry.passed);
-if (failed.length > 0) {
-  console.error(JSON.stringify(failed, null, 2));
-  process.exit(1);
-}
+if (!(await reportChecks(OUT, checks))) process.exit(1);

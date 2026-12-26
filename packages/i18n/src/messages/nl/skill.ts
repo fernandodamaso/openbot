@@ -63,7 +63,6 @@ export const messages = {
     "De vaardigheid wordt uit de vaardighedenbibliotheek en van elke agent die haar heeft verwijderd, met haar lokale wijzigingen. Dit kun je niet ongedaan maken.",
   "skill.local.deleteFailed": "Kan de vaardigheid niet verwijderen. Probeer het opnieuw.",
   "skill.preview.label": "Voorvertoning van {name}",
-  "skill.preview.creator": "Door {name}",
   "skill.preview.examplePrompt": "Help me deze vaardigheid te gebruiken.",
   "skill.preview.try": "Vaardigheid proberen",
   "skill.preview.linkFailed": "Kan de link niet openen.",

@@ -12,6 +12,7 @@ import {
 import { legacyAgentId } from "@openbot/contracts/validation";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result } from "effect";
+import { addedFolderRealPaths } from "./added-folder-state";
 import { type AttachmentOperationError, attachmentCall, attachmentFailure } from "./attachment-effects";
 import { isRecord } from "./protocol";
 
@@ -171,7 +172,7 @@ const resolveWorkspacePath = Effect.fn("Workspace.resolveWorkspacePath")(functio
   const workspaceRoot = yield* attachmentCall(() => realpath(agent.workspacePath));
   const candidatePath = workspacePathFromInput(agent.workspacePath, agent.id, inputPath);
   const memberMessage = sourceText("error.backend.workspacePathMissingForMember", { path: inputPath });
-  const readAllowedRoots = yield* Effect.cached(realRoots(options.allowedRoots ?? []));
+  const readAllowedRoots = yield* Effect.cached(addedFolderRealPaths(options.allowedRoots ?? []));
   const resolvedPath = yield* realpathWithLegacyRoot(agent, candidatePath).pipe(
     Effect.catch((error) => {
       const withoutLocation = candidatePath.replace(LOCATION_SUFFIX, "");

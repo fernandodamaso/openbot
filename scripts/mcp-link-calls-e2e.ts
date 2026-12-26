@@ -9,10 +9,11 @@ import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { decodeMcpLinkResult } from "@openbot/contracts/openbot-mcp";
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { plugin } from "bun";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { OpenBotMcpOptions } from "../src/main/openbot-mcp-tools";
+import { stubElectron } from "./electron-stub";
+import { refusingMcpHost } from "./mcp-link-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/mcp-link-calls-e2e");
 const HOUR_MS = 3_600_000;
@@ -22,38 +23,7 @@ const HOST_FINGERPRINTS = { localFingerprint: "host", remoteFingerprint: "client
 
 delete process.env.ELECTRON_RENDERER_URL;
 
-plugin({
-  name: "mcp-link-calls-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => "0.0.0", isPackaged: false, on: () => undefined },
-        BrowserWindow: class extends Inert {
-          static getAllWindows() {
-            return [];
-          }
-        },
-        MessageChannelMain: class extends Inert {},
-        Notification: class extends Inert {},
-        clipboard: {},
-        desktopCapturer: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: {},
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("mcp-link-calls-electron-boundary", "0.0.0");
 
 const { CentralAuthOperationError } = await import("../src/main/central-auth-effects");
 const { AuthApiError, authApiErrorCode } = await import("../src/main/central-auth-manager");
@@ -165,38 +135,13 @@ class HostBridge extends TeamWebRtcBridge {
     this.wire.toClient(peerId, channel, data);
 }
 
-function unexpected(): never {
-  throw new Error("This check must not call this operation.");
-}
 const unused = () => Effect.die(new Error("Not used by this check."));
 
 function mcpServer(root: string, own: string, extra: Partial<OpenBotMcpOptions> = {}) {
   const servers: McpServerConfig[] = [];
   const server = new OpenBotMcpServer(root, {
-    agents: {
-      listAgents: () => [],
-      listQueue: unexpected,
-      isDeletingAgent: unexpected,
-      startTask: unexpected,
-      sendMessage: unexpected,
-      stopTask: unexpected,
-      closeTask: unexpected,
-      reopenTask: unexpected,
-      taskWaitsForPerson: unexpected,
-      on: unexpected,
-      off: unexpected,
-    },
-    mailbox: {
-      getDelivery: unexpected,
-      deliveryForKey: unexpected,
-      taskIdForDelivery: unexpected,
-      senderMember: unexpected,
-      deliveriesForMember: () => [],
-      prepareImportedAttachments: unexpected,
-      discardDraft: unexpected,
-      resolveAttachment: unexpected,
-    },
-    turnAnswer: unexpected,
+    ...refusingMcpHost,
+    mailbox: { ...refusingMcpHost.mailbox, deliveriesForMember: () => [] },
     hostId: () => own,
     checkLink: () => Effect.succeed(null),
     linkRequest: unused,

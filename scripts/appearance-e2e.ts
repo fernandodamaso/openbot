@@ -2,18 +2,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { type AppAppearance, type AppAppearancePreference, isAppAppearance } from "@openbot/contracts/app-appearance";
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import { en } from "@openbot/i18n";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { Page } from "playwright-core";
-import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
-import { readDevInstanceRecords } from "./dev-automation/instance-registry";
-
-declare global {
-  interface Window {
-    openbot: OpenBotDesktopApi;
-  }
-}
+import { connectChannelE2e } from "./channel-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/appearance");
 const CANVAS = { dark: "#141414", light: "#f5f5f6" } as const;
@@ -23,23 +15,8 @@ const LABEL = {
   dark: en["settings.appearance.theme.dark"],
 } as const satisfies Record<AppAppearance, string>;
 
-const instances = readDevInstanceRecords().filter(
-  (record) => record.service === "app" && resolve(record.projectRoot) === resolve(process.cwd()),
-);
-assert.equal(instances.length, 1, "Start one dev app for this worktree first.");
-const instance = instances[0];
-assert.ok(instance);
-assertMutationAllowed({
-  command: "appearance-e2e",
-  allowMutations: process.argv.includes("--allow-mutations"),
-  instanceNamed: true,
-  target: instance.instanceId,
-});
 const logger = createOpenBotLogger("appearance-e2e");
-const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
-  expectedRendererPort: instance.rendererPort,
-  ownerPid: instance.pid,
-});
+const { page, close } = await connectChannelE2e("appearance-e2e");
 
 async function savedPreference(page: Page): Promise<AppAppearancePreference> {
   const preference = await page.evaluate(() => window.openbot.getAppAppearancePreference());
@@ -167,7 +144,6 @@ async function waitForScheme(page: Page, scheme: "light" | "dark") {
 }
 
 mkdirSync(OUT, { recursive: true });
-const page = session.page;
 assert.equal(
   await page.evaluate(() => document.visibilityState),
   "visible",
@@ -288,7 +264,7 @@ try {
   );
   const report = { original, hadBackdrop: originalBackdrop !== null, backdropRestored, results, glass };
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  await session.close();
+  await close();
   assert.ok(backdropRestored, "The original backdrop was not restored.");
 }
 logger.info(`Checked Light, Dark, System and Transparent window. Wrote ${resolve(OUT, "report.json")}.`);

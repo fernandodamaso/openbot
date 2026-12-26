@@ -64,7 +64,7 @@ export function GitHubConnectorPage({
   server: MobileServer;
   query: UseQueryResult<HostGitHubConnectorStatus>;
 }) {
-  const { t, format, errorMessage } = useText();
+  const { t, format, errorMessage, sourceText } = useText();
   const { githubConnector, disconnectGitHubAccount } = useMobileWorkspaceActions();
   const action = useConnectorAction(query.refetch);
   const status = query.data;
@@ -84,8 +84,7 @@ export function GitHubConnectorPage({
     });
   const login = status.login ?? "";
   const accounts = status.accounts ?? [];
-  const listsAccounts =
-    status.accounts !== null && accounts.length > 0 && (accountsState === "connected" || accountsState === "expired");
+  const listsAccounts = accounts.length > 0 && (accountsState === "connected" || accountsState === "expired");
   const canAddAccount = listsAccounts && accounts.length < MAX_GITHUB_CONNECTOR_ACCOUNTS;
   const removeAccount = (account: GitHubConnectorAccount) =>
     void action.perform(async () => {
@@ -133,7 +132,11 @@ export function GitHubConnectorPage({
         action.error,
         t("mobile.server.connectors.actionFailed", { name: t("mobile.server.connectors.github.title") }),
       )
-    : (status.error ?? (query.isError ? errorMessage(query.error, t("mobile.server.connectors.readFailed")) : null));
+    : status.error
+      ? sourceText(status.error)
+      : query.isError
+        ? errorMessage(query.error, t("mobile.server.connectors.readFailed"))
+        : null;
 
   return (
     <SettingsContent>

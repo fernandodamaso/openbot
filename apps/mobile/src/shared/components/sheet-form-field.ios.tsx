@@ -30,6 +30,7 @@ export function SheetFormField({
   appearance = "default",
   hideLabel = false,
   textAlign,
+  allowedText,
   onChangeText,
   onSubmitEditing,
   placeholder,
@@ -97,7 +98,9 @@ export function SheetFormField({
             }
             textStyle={{ color: String(foreground), fontFamily: APP_FONT, fontSize: 16 * textScale }}
             value={nativeValue}
-            onChangeText={(text) => {
+            onChangeText={(typed) => {
+              const text = allowedText ? allowedText(typed) : typed;
+              if (text !== typed) nativeValue.set(text);
               fieldTexts.current = [text, ...fieldTexts.current.slice(0, RECENT_FIELD_TEXTS - 1)];
               onChangeText(text);
             }}

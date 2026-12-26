@@ -22,7 +22,7 @@ export interface ViewerNetworkReport {
   state: ViewerNetworkState;
 }
 
-export interface ViewerReport {
+interface ViewerReport {
   state: ViewerState;
   route: ViewerRoute | null;
   message: string | null;

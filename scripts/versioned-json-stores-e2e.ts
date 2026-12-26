@@ -11,6 +11,7 @@ import { LibraryFoldersStore } from "../src/backend/library-folders-store";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { UserBrowsingLog } from "../src/backend/user-browsing-log";
 import { versionedJsonFallbackPath, versionedJsonLastGoodPath } from "../src/backend/versioned-json-store";
+import { ModelReleaseCatalog, ModelVisibility } from "../src/main/model-visibility";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/versioned-json-stores-e2e");
 const FUTURE_VERSION = 99;
@@ -54,7 +55,46 @@ const AGENTS = new Set(["agent-a"]);
 
 const browserTab = (url: string) => ({ id: `tab-${url.length}`, url, ownerThreadId: null, ownerAgentId: null });
 
+const hiddenModelsFile = (...hidden: string[]) => ({ version: 1, providers: { opencode: { hidden } } });
+
+async function openModelVisibility(path: string) {
+  let listed: string[] = [];
+  const store = new ModelVisibility({
+    path,
+    catalog: new ModelReleaseCatalog({}, dirname(path)),
+    listModels: () =>
+      listed.map((id) => ({
+        provider: "opencode",
+        id,
+        name: id,
+        description: "",
+        isDefault: false,
+        defaultReasoningEffort: "medium",
+        supportedReasoningEfforts: [],
+      })),
+    listAgents: () => [],
+    customEndpoints: () => [],
+    modelsChanged: () => {},
+  });
+  await run(store.load());
+  return {
+    store,
+    marker: () => [...(store.hiddenIn("opencode") ?? [])],
+    change: async (name: string) => {
+      listed = [name];
+      await run(store.set({ provider: "opencode", shown: [] }));
+    },
+  };
+}
+
 const STORES: StoreCase[] = [
+  {
+    name: "model visibility",
+    current: 1,
+    keepsLastGood: true,
+    released: [{ version: 1, file: hiddenModelsFile("Released"), marker: ["Released"] }],
+    open: openModelVisibility,
+  },
   {
     name: "sidebar layout",
     current: 2,
@@ -355,12 +395,39 @@ async function browserCase(root: string): Promise<StoreReport> {
   return report;
 }
 
+async function modelVisibilityCase(root: string) {
+  const path = join(root, "model-visibility-recovery.json");
+  await writeFile(path, `\uFEFF${JSON.stringify(hiddenModelsFile("Released"))}\n`);
+  assert.deepEqual((await openModelVisibility(path)).marker(), ["Released"], "a byte order mark lost the list");
+
+  await writeFile(path, '{"version": 1, "providers": []}');
+  assert.deepEqual((await openModelVisibility(path)).marker(), ["Released"], "a wrong shape lost the list");
+
+  const reset = await openModelVisibility(path);
+  await run(reset.store.set({ provider: "opencode", shown: null }));
+  assert.deepEqual((await openModelVisibility(path)).marker(), [], "a reset list came back after a restart");
+  await rm(path);
+  assert.deepEqual((await openModelVisibility(path)).marker(), [], "the copy still had the reset list");
+
+  const newer = Buffer.from(JSON.stringify({ version: FUTURE_VERSION }));
+  await writeFile(path, newer);
+  const imported = await openModelVisibility(path);
+  await run(imported.store.replaceHidden([{ provider: "opencode", hidden: ["Imported"] }]));
+  assert.ok((await bytes(path))?.equals(newer), "an import changed the file of a newer version");
+  assert.deepEqual((await openModelVisibility(path)).marker(), ["Imported"], "a restart lost the import");
+  return { byteOrderMark: "loaded", wrongShape: "restored", reset: "stays reset", newerFile: "unchanged" };
+}
+
 const root = await mkdtemp(join(tmpdir(), "openbot-versioned-json-stores-e2e-"));
-const report: { passed: boolean; stores: StoreReport[]; failure?: string } = { passed: false, stores: [] };
+const report: { passed: boolean; stores: StoreReport[]; modelVisibility?: Record<string, string>; failure?: string } = {
+  passed: false,
+  stores: [],
+};
 try {
   await mkdir(OUT, { recursive: true });
   for (const store of STORES) report.stores.push(await caseFor(root, store));
   report.stores.push(await browserCase(root));
+  report.modelVisibility = await modelVisibilityCase(root);
   report.passed = true;
 } catch (error) {
   report.failure = error instanceof Error ? error.message : String(error);

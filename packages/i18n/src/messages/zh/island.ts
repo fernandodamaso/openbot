@@ -50,7 +50,6 @@ export const messages = {
   "island.takeover.title": "浏览器里有一步需要你来做",
   "island.takeover.detail": "请在浏览器里完成登录、验证或同意授权。",
   "island.approval.fallback": "请在运行前查看所请求的操作。",
-  "island.approval.openOnDesktop": "请在桌面应用中打开此请求，批准前查看全部详情。",
   "island.approval.command": "命令",
   "island.approval.files": "文件",
   "island.approval.workspace": "智能体工作区",

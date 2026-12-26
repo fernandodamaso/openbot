@@ -143,7 +143,6 @@ export const InlineFileReferences: Story = {
   args: {
     body: `Review ${serializeAttachmentReference(firstStoryAttachment.name, firstStoryAttachment.id)} and keep the implementation aligned with ${serializeAttachmentReference(secondStoryAttachment.name, secondStoryAttachment.id)}.`,
     attachments: STORY_ATTACHMENTS,
-    onOpenAttachment: fn(),
   },
 };
 
@@ -151,7 +150,6 @@ export const PlainFileReferences: Story = {
   args: {
     body: `Here is ${firstStoryAttachment.name}. You can also review ~/OpenBot/Shared/brief.pdf.`,
     attachments: [firstStoryAttachment],
-    onOpenAttachment: fn(),
     onOpenSharedFile: fn(),
   },
 };
@@ -160,7 +158,6 @@ export const LongFileReference: Story = {
   args: {
     body: `Review ${serializeAttachmentReference(longAttachment.name, longAttachment.id)} before continuing.`,
     attachments: [longAttachment],
-    onOpenAttachment: fn(),
   },
   render: (storyArgs) => (
     <section aria-label="Long file reference sample" style={{ width: "320px" }}>
@@ -189,7 +186,6 @@ export const MixedReferencesStress: Story = {
     body: `Ask @Research to compare ${serializeAttachmentReference(longAttachment.name, longAttachment.id)} with ${serializeAttachmentReference(secondFileTypeAttachment.name, secondFileTypeAttachment.id)} and https://openbot.run/docs. Keep the decision traceable to the primary paper [1], then verify the compressed handoff in ${serializeAttachmentReference(fourthFileTypeAttachment.name, fourthFileTypeAttachment.id)} before shipping [2].`,
     attachments: [longAttachment, secondFileTypeAttachment, fourthFileTypeAttachment],
     citations,
-    onOpenAttachment: fn(),
   },
   render: (storyArgs) => (
     <article aria-label="Mixed references stress sample" style={{ width: "360px" }}>

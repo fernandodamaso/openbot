@@ -7,6 +7,27 @@
   view-transition-name: theme-sweep;
 }
 
+.theme-sweep-band {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  inline-size: 100vw;
+  block-size: 64vh;
+  pointer-events: none;
+  view-transition-name: theme-sweep;
+  background: linear-gradient(
+    to bottom,
+    var(--openbot-transparent) 0%,
+    color-mix(in srgb, var(--openbot-credit-max) 36%, var(--openbot-transparent)) 18%,
+    color-mix(in srgb, var(--openbot-credit-max) 94%, var(--openbot-transparent)) 34%,
+    color-mix(in srgb, var(--openbot-credit-plus) 72%, var(--openbot-credit-max)) 44%,
+    var(--openbot-credit-plus) 56%,
+    color-mix(in srgb, var(--openbot-credit-basic) 92%, var(--openbot-transparent)) 66%,
+    color-mix(in srgb, var(--openbot-credit-basic) 34%, var(--openbot-transparent)) 82%,
+    var(--openbot-transparent) 100%
+  );
+}
+
 .theme-sweep-beam {
   position: fixed;
   inset: 0;
@@ -36,7 +57,7 @@ html[data-openbot-window-glass]:active-view-transition-type(theme-sweep)::view-t
   mix-blend-mode: plus-lighter;
 }
 
-html:active-view-transition-type(theme-sweep)::view-transition-image-pair(root) {
+html:active-view-transition-type(theme-sweep-ripple)::view-transition-image-pair(root) {
   filter: url("#theme-sweep-ripple");
 }
 

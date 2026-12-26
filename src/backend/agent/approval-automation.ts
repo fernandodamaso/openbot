@@ -1,4 +1,4 @@
-import type { AgentApproval, ApprovalAutomationPreference } from "@openbot/contracts/ipc";
+import type { ApprovalAutomationPreference } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 
 export interface ApprovalAutomationPolicy {
@@ -13,7 +13,3 @@ export const NO_APPROVAL_AUTOMATION: ApprovalAutomationPolicy = {
   autoApproves: () => false,
   set: () => Effect.succeed({ defaultAutoApprove: false, autoApproveOverrides: {} }),
 };
-
-export function shouldAutoApprove(policy: ApprovalAutomationPolicy, approval: Pick<AgentApproval, "agentId">): boolean {
-  return policy.autoApproves(approval.agentId);
-}

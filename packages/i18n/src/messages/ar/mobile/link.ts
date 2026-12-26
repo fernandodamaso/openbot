@@ -16,7 +16,8 @@ export const messages = {
   "mobile.link.plugin.openFailed": "تعذّر فتح صفحة الإضافة.",
   "mobile.link.plugin.view": "عرض الإضافة",
   "mobile.link.email.title": "افتح هذا البريد على كمبيوتر",
-  "mobile.link.email.description": "صفحة البريد موجودة في OpenBot على الكمبيوتر. يمكنك أيضًا فتح البريد في متصفح.",
+  "mobile.link.email.description":
+    "لا يستطيع OpenBot فتح هذا البريد على هذا الهاتف الآن. يمكنك فتحه في متصفح بدلًا من ذلك.",
   "mobile.link.email.browser": "فتح في المتصفح",
   "mobile.link.email.openFailed": "تعذّر فتح البريد في المتصفح.",
   "mobile.link.unavailable.title": "الرابط غير متاح",

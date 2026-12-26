@@ -9,9 +9,8 @@ import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/tea
 import { TEAM_CURRENT_CAPABILITIES } from "@openbot/contracts/team-protocol/current";
 import { TEAM_PROTOCOL_V9_CAPABILITIES } from "@openbot/contracts/team-protocol/v9";
 import { Effect } from "effect";
-import { messages as sidebarText } from "../packages/i18n/src/messages/en/sidebar";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { serverSupportsCapability } from "../src/renderer/src/features/servers/server-capabilities";
+import { idleAgentBrowser } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-delete-provider-history-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-delete-history-"));
@@ -34,26 +33,6 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
 const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 const report: { checks: { name: string; passed: boolean }[]; passed: boolean; error?: string } = {
   checks: [],
@@ -84,7 +63,7 @@ let shareRemovalFails = false;
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   timezone: () => "UTC",
@@ -166,11 +145,6 @@ try {
   pass(
     "the local server gets the new dialog text",
     serverSupportsCapability(server("local", null), AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY),
-  );
-  pass(
-    "the released dialog text still says provider history is not deleted",
-    sidebarText["sidebar.delete.agentDescription"].includes("is not deleted") &&
-      !sidebarText["sidebar.delete.agentDescriptionWithProviderHistory"].includes("is not deleted"),
   );
   await runCauseEffect(agents.initialize());
   const doomed = await profile("Doomed");

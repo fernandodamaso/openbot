@@ -2,6 +2,7 @@ import type { FollowUpsEvent } from "@openbot/contracts/team-protocol/follow-ups
 import type { AssistanceChange, AssistanceSnapshot } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { primaryAgentChoice, primaryAgentUndo } from "@openbot/team-client/follow-ups";
 import { toast } from "@openbot/ui";
+import type { PrimaryAgentProposal } from "@openbot/ui/features/follow-ups/FollowUpsPanel";
 import type { SidebarPrimaryAgent } from "@openbot/ui/features/sidebar/sidebar-types";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js";
@@ -10,7 +11,7 @@ interface PrimaryAgentSource {
   serverId: () => string | undefined;
   assistance: (serverId: string, change?: AssistanceChange) => Promise<AssistanceSnapshot>;
   subscribe: (listener: (serverId: string, event?: FollowUpsEvent | "agents-changed") => void) => () => void;
-  review: () => void;
+  review: (proposal: PrimaryAgentProposal) => void;
 }
 
 export function createPrimaryAgent(source: PrimaryAgentSource) {
@@ -68,7 +69,7 @@ export function createPrimaryAgent(source: PrimaryAgentSource) {
   async function choose(serverId: string, agentId: string, agentName: string) {
     const before = await source.assistance(serverId);
     const choice = primaryAgentChoice(before, agentId);
-    if (choice.kind === "review") source.review();
+    if (choice.kind === "review") source.review({ serverId, agentId });
     if (choice.kind !== "change") return;
     await save(serverId, choice.change);
     const undo = async () => {

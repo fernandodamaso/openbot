@@ -1243,12 +1243,7 @@ function standaloneBubble(message: ConversationMessage): boolean {
     message.itemType !== ROUTINE_QUIET_ANSWER_ITEM_TYPE &&
     message.delivery?.status !== "queued" &&
     message.delivery?.status !== "cancelled" &&
-    Boolean(message.text.trim() || message.attachments?.length || message.imageGeneration || message.videoGeneration) &&
-    routineMarker(message) === null &&
-    !isContextResetMarker(message) &&
-    !isNoAnswerNotice(message) &&
-    !marketplaceSuggestionEvent(message) &&
-    !mcpSignInEvent(message)
+    Boolean(message.text.trim() || message.attachments?.length || message.imageGeneration || message.videoGeneration)
   );
 }
 

@@ -1,7 +1,7 @@
 import type { MessagingConnection } from "@openbot/contracts/ipc";
+import type { ChannelAgent } from "@openbot/ui/features/settings/ChannelParts";
 import {
   TelegramConnectDialog,
-  type TelegramIntegrationAgent,
   TelegramIntegrationPanel,
 } from "@openbot/ui/features/settings/TelegramIntegrationPanel";
 import { fn } from "storybook/test";
@@ -19,16 +19,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const AGENTS: TelegramIntegrationAgent[] = STORY_AGENT_SUMMARIES.map((agent) => ({
-  id: agent.id,
-  name: agent.name,
-  title: agent.title,
-  avatarSeed: agent.avatarSeed,
-  avatarHue: agent.avatarHue,
-  avatarUrl: null,
-}));
-
-const ORCHESTRATOR: TelegramIntegrationAgent = {
+const ORCHESTRATOR: ChannelAgent = {
   id: "agent-telegram-orchestrator",
   name: "Telegram Orchestrator",
   title: "Answers in Telegram and asks the team",
@@ -55,10 +46,10 @@ function chat(update: Partial<MessagingConnection> = {}): MessagingConnection {
 
 const DIRECT = chat({ workspaceId: "123456789", workspaceName: "Ada Lovelace" });
 
-const args = (connections: MessagingConnection[], busy = false) => ({
-  agents: [ORCHESTRATOR, ...AGENTS],
+const args = (connections: MessagingConnection[]) => ({
+  agents: [ORCHESTRATOR, ...STORY_AGENT_SUMMARIES],
   connections,
-  busy,
+  busy: false,
   onConnectChat: fn(async () => ({ link: "https://t.me/meetOpenBot?start=preview" })),
   onDisconnectChat: fn(),
   onDisconnectAll: fn(),
@@ -91,7 +82,7 @@ const dialogArgs = (connections: MessagingConnection[], start: "chat" | "agent")
   open: true,
   start,
   connections,
-  agents: [ORCHESTRATOR, ...AGENTS],
+  agents: [ORCHESTRATOR, ...STORY_AGENT_SUMMARIES],
   busy: false,
   onConnectChat: fn(async () => ({ link: "https://t.me/meetOpenBot?start=preview" })),
   onAddOrchestrator: fn(),

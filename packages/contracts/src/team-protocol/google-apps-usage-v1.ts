@@ -1,10 +1,4 @@
-import {
-  decodeGoogleAppsUsage,
-  GOOGLE_APPS_STOPS,
-  type GoogleAppsUsage,
-  isGoogleAppsLimit,
-  isGoogleAppsMonth,
-} from "../google-apps-usage";
+import { GOOGLE_APPS_STOPS, isGoogleAppsLimit, isGoogleAppsMonth } from "../google-apps-usage";
 import {
   type AdminDecoder,
   adminRoute,
@@ -48,7 +42,3 @@ export const GOOGLE_APPS_USAGE_CODECS: ReadonlyMap<string, OptionalRouteCodec> =
   [GOOGLE_APPS_USAGE_ROUTES.usage, adminRoute(empty, snapshot)],
   [GOOGLE_APPS_USAGE_ROUTES.limit, adminRoute(fields({ limitCredits: nullable(limit) }), snapshot)],
 ]);
-
-export function decodeGoogleAppsUsageResponse(value: unknown): GoogleAppsUsage {
-  return decodeGoogleAppsUsage(value);
-}

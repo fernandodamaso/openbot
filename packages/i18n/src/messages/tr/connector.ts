@@ -87,6 +87,10 @@ export const messages = {
   "connector.dangerZone": "Riskli bölge",
   "connector.statusUnknown": "Bilinmiyor",
   "connector.readFailed": "OpenBot, bu bağlantının durumunu okuyamadı.",
+  "connector.statusReconnecting": "Yeniden bağlanıyor",
+  "connector.summaryReconnecting": "OpenBot {app} bağlantısını yeniden kuruyor",
+  "connector.helpReconnecting":
+    "OpenBot {app} bağlantısını kendiliğinden yeniden kuruyor. O zamana kadar oradaki mesajları yanıtlamaz.",
   "connector.slack.title": "Slack",
   "connector.slack.description":
     "Kişiler Slack'te @OpenBot'tan söz eder veya ona doğrudan mesaj gönderir. Slack Orchestrator doğru ajana sorar ve yanıtlar.",
@@ -378,7 +382,6 @@ export const messages = {
     "Bir WhatsApp numarasını bu sunucuya bağlayın. WhatsApp Düzenleyicisi doğru ajana sorar ve yanıtlar.",
   "connector.whatsapp.statusConnected": "Bağlandı",
   "connector.whatsapp.statusAttention": "Dikkat gerekiyor",
-  "connector.whatsapp.statusReconnecting": "Yeniden bağlanıyor",
   "connector.whatsapp.summaryConnected": {
     one: "{count} numara · WhatsApp Düzenleyicisi yanıtlıyor",
     other: "{count} numara · WhatsApp Düzenleyicisi yanıtlıyor",
@@ -387,7 +390,6 @@ export const messages = {
     one: "{count} numara · Henüz yanıt veren bir ajan yok",
     other: "{count} numara · Henüz yanıt veren bir ajan yok",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot WhatsApp'a yeniden bağlanıyor",
   "connector.whatsapp.attentionTitle": {
     one: "{count} numara için işlem gerekiyor",
     other: "{count} numara için işlem gerekiyor",
@@ -432,7 +434,7 @@ export const messages = {
     "Yalnızca “Kendine mesaj gönder” sohbetiniz ve izin verdiğiniz kişiler yazabilir. Diğer kişiler yanıt almaz. Kapalıyken OpenBot tanımadığınız kişilere bir kodla yanıt verir.",
   "connector.whatsapp.workingMessage": "“Üzerinde çalışılıyor…” mesajı",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot bunu ajan çalışırken gönderir, sonra yanıtla değiştirir. Önceki bir isteği bekleyen istek de bir bekleme mesajı alır. Bu mesajları yalnızca “Kendine mesaj gönder” sohbetiniz alır, diğer sohbetler ve gruplar almaz. Yalnızca yanıtı göndermek için kapatın.",
+    "OpenBot bunu ajan çalışırken gönderir, sonra yanıtla değiştirir. Önceki bir isteği bekleyen istek de bir bekleme mesajı alır. Bu mesajları yalnızca “Kendine mesaj gönder” sohbetiniz alır, diğer sohbetler ve gruplar almaz. “Kişisel numara” kapalıyken doğrudan sohbet yine de kendi “Ekip arkadaşına atandı” metninizi ve bir istek durduğunda veya yanıtsız bittiğinde kısa bir mesaj alır. Yalnızca yanıtı göndermek için kapatın.",
   "connector.whatsapp.statusReactions": "Durum tepkileri",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot bir mesaj geldiğinde 👀, yanıt hazır olduğunda ✅ tepkisi verir. Hiç tepki göndermemek için kapatın.",

@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { HostCredentialCache } from "../src/server/host-credential-cache";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import { countedDatabase, type D1Call, type D1Count } from "./host-state-object-worker";
+import { compactSql, outcome } from "./probe-outcome";
 
 export interface ProbeOptions {
   cache: "on" | "off";
@@ -44,10 +45,6 @@ interface ProbeEnv {
 
 const HOST_ROW_READ = /^SELECT host_id, owner_user_id, .*signal_home.* FROM remote_hosts WHERE host_id = \? LIMIT 1$/u;
 
-function compact(sql: string): string {
-  return sql.replace(/\s+/gu, " ").trim();
-}
-
 class StaleHomeStatement implements D1PreparedStatement {
   constructor(
     readonly statement: D1PreparedStatement,
@@ -86,14 +83,10 @@ class StaleHomeStatement implements D1PreparedStatement {
 const unwrapped = (statements: D1PreparedStatement[]) =>
   statements.map((statement) => (statement instanceof StaleHomeStatement ? statement.statement : statement));
 
-function staleHomeStatement(statement: D1PreparedStatement, home: string | null): D1PreparedStatement {
-  return new StaleHomeStatement(statement, home);
-}
-
 function staleHomeDatabase(database: D1Database, home: string | null): D1Database {
   const wrap = (prepare: (sql: string) => D1PreparedStatement) => (sql: string) => {
     const statement = prepare(sql);
-    return HOST_ROW_READ.test(compact(sql)) ? staleHomeStatement(statement, home) : statement;
+    return HOST_ROW_READ.test(compactSql(sql)) ? new StaleHomeStatement(statement, home) : statement;
   };
   return {
     prepare: wrap((sql) => database.prepare(sql)),
@@ -109,13 +102,6 @@ function staleHomeDatabase(database: D1Database, home: string | null): D1Databas
     },
     dump: () => database.dump(),
   };
-}
-
-async function outcome<A>(operation: Effect.Effect<A, object>) {
-  const result = await Effect.runPromise(Effect.result(operation));
-  if (result._tag === "Success") return { ok: true as const, value: result.success };
-  const failure = result.failure;
-  return { ok: false as const, code: "code" in failure ? String(failure.code) : failure.constructor.name };
 }
 
 async function run(plane: RemoteControlPlane, request: ProbeRequest, env: ProbeEnv) {

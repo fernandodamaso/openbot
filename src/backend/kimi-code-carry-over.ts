@@ -18,7 +18,6 @@ const KIMI_CODE_SESSION_PREFIX = "ses_";
 const KIMI_SIGN_IN_CARRIED_MARKER = ".openbot-sign-in-carried";
 
 class KimiCodeCarryOverFailed extends Schema.TaggedError<KimiCodeCarryOverFailed>()("KimiCodeCarryOverFailed", {
-  step: Schema.Literals(["sign-in", "migrate"]),
   cause: Schema.Defect(),
 }) {}
 
@@ -42,7 +41,7 @@ const copyKimiSignIn = Effect.fn("KimiCodeCarryOver.copySignIn")(function* (env:
       }
       writeFileSync(carried, "");
     },
-    catch: (cause) => new KimiCodeCarryOverFailed({ step: "sign-in", cause }),
+    catch: (cause) => new KimiCodeCarryOverFailed({ cause }),
   });
   return copy;
 });
@@ -77,7 +76,7 @@ const runKimiMigrate = Effect.fn("KimiCodeCarryOver.migrate")(function* (
         windowsVerbatimArguments: target.windowsVerbatimArguments,
         env: { ...env, ...cliPathEnvironment(cli) },
       }),
-    catch: (cause) => new KimiCodeCarryOverFailed({ step: "migrate", cause }),
+    catch: (cause) => new KimiCodeCarryOverFailed({ cause }),
   });
 });
 
@@ -91,6 +90,9 @@ export function kimiCodeCarriedSessionId(
     Effect.gen(function* () {
       if (migrated) return;
       yield* runKimiMigrate(cli, env()).pipe(
+        Effect.tapError((failure) =>
+          Effect.sync(() => logger.warn("Could not move Kimi CLI chats to Kimi Code.", { error: failure.cause })),
+        ),
         Effect.mapError(
           () => new ProviderClientOperationError({ cause: new Error(sourceText("error.provider.tryAgain")) }),
         ),

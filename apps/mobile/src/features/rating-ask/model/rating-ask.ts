@@ -3,7 +3,6 @@ import * as SecureStore from "expo-secure-store";
 import { Linking } from "react-native";
 import { create } from "zustand";
 
-import { openStorePage } from "@/features/app-update/model/app-update";
 import { devShowRatingAsk } from "@/shared/lib/dev-feature-overrides";
 import { localDay } from "@/shared/lib/local-day";
 
@@ -61,34 +60,32 @@ function save(change: Partial<RatingAskRecord>): Promise<void> {
   return writes;
 }
 
-export function recordRatingAskUse(now = Date.now()): void {
+export function recordRatingAskUse(): void {
   const state = useRatingAsk.getState();
   if (!state.ready) return;
+  const now = Date.now();
   const today = localDay(new Date(now));
   if (state.days.includes(today)) return;
   void save({ days: [...state.days, today].slice(-MIN_USE_DAYS), firstUse: state.firstUse ?? now });
 }
 
-export function ratingAskDue(now = Date.now()): boolean {
+export function ratingAskDue(): boolean {
   if (devShowRatingAsk()) return true;
   const { ready, done, days, firstUse, lastAsked } = useRatingAsk.getState();
   if (!ready || done || days.length < MIN_USE_DAYS || firstUse === null) return false;
+  const now = Date.now();
   if (now - firstUse < MIN_AGE_MS) return false;
   return lastAsked === null || now - lastAsked >= COOLDOWN_MS;
 }
 
-export function markRatingAskShown(now = Date.now()): void {
+export function markRatingAskShown(): void {
   if (devShowRatingAsk()) return;
-  void save({ lastAsked: now });
+  void save({ lastAsked: Date.now() });
 }
 
 export function finishRatingAsk(): void {
   if (devShowRatingAsk()) return;
   void save({ done: true });
-}
-
-export function openStoreReview(): Promise<void> {
-  return openStorePage({ review: true });
 }
 
 export async function openXPost(): Promise<void> {

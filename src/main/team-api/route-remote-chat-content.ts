@@ -1,4 +1,3 @@
-import { hostRemoteChatContent } from "@openbot/contracts/ipc";
 import {
   REMOTE_CHAT_CONTENT_CAPABILITY,
   REMOTE_CHAT_CONTENT_ROUTES,
@@ -24,8 +23,8 @@ export async function routeRemoteChatContent(
   if (!setting || !capabilities.has(REMOTE_CHAT_CONTENT_CAPABILITY))
     throw new HttpError(400, sourceText("error.team.remoteChatContentUnsupported"));
   const body = await readJson(request);
-  if (url.pathname === REMOTE_CHAT_CONTENT_ROUTES.settings) return json(200, hostRemoteChatContent(setting.get()));
+  if (url.pathname === REMOTE_CHAT_CONTENT_ROUTES.settings) return json(200, setting.get());
   requireAdmin(member);
   if (typeof body.enabled !== "boolean") throw new HttpError(400, sourceText("error.team.remoteChatContentRequired"));
-  return json(200, hostRemoteChatContent(await runCauseEffect(setting.set({ enabled: body.enabled }))));
+  return json(200, await runCauseEffect(setting.set({ enabled: body.enabled })));
 }

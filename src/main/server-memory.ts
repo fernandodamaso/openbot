@@ -20,6 +20,8 @@ export const AGENT_PROCESS_VARIABLE = "OPENBOT_AGENT_PROCESS";
 const AGENT_PROCESS_ENTRY = `\0${AGENT_PROCESS_VARIABLE}=1\0`;
 const AGENT_PROCESS_NICE = 10;
 const STOP_GRACE_MS = 5_000;
+const PROGRAM_READ_TIMEOUT_MS = 1_000;
+const TCP_LISTEN = "0A";
 const STOP_MIN_AGE_MS = 5_000;
 const SERVICE_CGROUP = "/openbot.service";
 const MAIN_CGROUP = "/main";
@@ -33,7 +35,7 @@ const PROCESS_LIMIT_MARGIN_SHARE = 0.02;
 export interface ServerMemoryOptions {
   hostedPlan: boolean;
   onError: (message: string, error: unknown) => void;
-  onAgentProcessStopped?: (process: StoppedAgentProcess) => void;
+  onAgentProcessStopped?: (process: StoppedAgentProcess, program: LeftProgram | null) => void;
   now?: () => number;
 }
 
@@ -44,18 +46,21 @@ interface StoppedAgentProcess {
   signal: "SIGTERM" | "SIGKILL";
 }
 
-export function agentProcessEnvironment(
-  cpuLimitModule: string | null,
-  inherited: NodeJS.ProcessEnv = process.env,
-): Readonly<Record<string, string>> {
+export interface LeftProgram {
+  name: string;
+  folder: string;
+  ports: number[];
+}
+
+export function agentProcessEnvironment(cpuLimitModule: string | null): Readonly<Record<string, string>> {
   const preload = cpuLimitModule ? `--require=${JSON.stringify(cpuLimitModule)}` : null;
   return {
     [AGENT_PROCESS_VARIABLE]: "1",
-    ...(preload ? { NODE_OPTIONS: inherited.NODE_OPTIONS ? `${inherited.NODE_OPTIONS} ${preload}` : preload } : {}),
+    ...(preload ? { NODE_OPTIONS: process.env.NODE_OPTIONS ? `${process.env.NODE_OPTIONS} ${preload}` : preload } : {}),
   };
 }
 
-export interface MemorySample {
+interface MemorySample {
   total: number;
   available: number;
 }
@@ -162,7 +167,7 @@ export class ServerMemory implements HostMemory {
     this.#countOomKills();
     this.#level = this.#nextLevel();
     const stopped = yield* this.#agentProcesses.update(this.#bytesToFree(), this.#now());
-    for (const agentProcess of stopped) this.#options.onAgentProcessStopped?.(agentProcess);
+    for (const { program, ...agentProcess } of stopped) this.#options.onAgentProcessStopped?.(agentProcess, program);
     for (const listener of this.#listeners) {
       try {
         listener();
@@ -475,7 +480,7 @@ class AgentProcesses {
       { concurrency: PROC_READ_CONCURRENCY, discard: true },
     );
 
-    const stopped: StoppedAgentProcess[] = [];
+    const stopped: (StoppedAgentProcess & { program: LeftProgram | null })[] = [];
     const orphans = agents.filter(({ entry, known }) => known.marked && !descendants.has(entry.pid));
     let freeing = 0;
     for (const { entry } of orphans) {
@@ -485,7 +490,7 @@ class AgentProcesses {
       freeing += rssBytes;
       if (!stopping.killed && now - stopping.at >= STOP_GRACE_MS && signal(entry.pid, "SIGKILL")) {
         stopping.killed = true;
-        stopped.push({ pid: entry.pid, name: entry.name, rssBytes, signal: "SIGKILL" });
+        stopped.push({ pid: entry.pid, name: entry.name, rssBytes, signal: "SIGKILL", program: null });
       }
     }
     if (neededBytes <= freeing) return stopped;
@@ -500,12 +505,20 @@ class AgentProcesses {
       ({ entry }) => Effect.map(readRssBytes(entry.pid), (rssBytes) => ({ entry, rssBytes: rssBytes ?? 0 })),
       { concurrency: PROC_READ_CONCURRENCY },
     );
-    for (const { entry, rssBytes } of leaves.sort((left, right) => right.rssBytes - left.rssBytes)) {
+    leaves.sort((left, right) => right.rssBytes - left.rssBytes);
+    const programs = yield* readLeftPrograms(leaves, neededBytes - freeing);
+    for (const { entry, rssBytes } of leaves) {
       if (freeing >= neededBytes) break;
       if (!signal(entry.pid, "SIGTERM")) continue;
       this.#stopping.set(entry.pid, { start: entry.start, at: now, killed: false });
       freeing += rssBytes;
-      stopped.push({ pid: entry.pid, name: entry.name, rssBytes, signal: "SIGTERM" });
+      stopped.push({
+        pid: entry.pid,
+        name: entry.name,
+        rssBytes,
+        signal: "SIGTERM",
+        program: programs.get(entry.pid) ?? null,
+      });
     }
     return stopped;
   });
@@ -527,6 +540,83 @@ const readRssBytes = Effect.fn("ServerMemory.readRss")(function* (pid: number) {
   const status = yield* optionalMemoryIO(() => readFile(`/proc/${pid}/status`, "utf8"));
   const kib = status === null ? undefined : /^VmRSS:\s+(\d+) kB$/m.exec(status)?.[1];
   return kib === undefined ? null : Number(kib) * 1024;
+});
+
+const readLeftPrograms = Effect.fn("ServerMemory.readLeftPrograms")(function* (
+  largestFirst: readonly { entry: ProcessEntry; rssBytes: number }[],
+  neededBytes: number,
+) {
+  const programs = new Map<number, LeftProgram>();
+  let missing = neededBytes;
+  const next = largestFirst.filter(({ rssBytes }) => {
+    const stops = missing > 0;
+    missing -= rssBytes;
+    return stops;
+  });
+  yield* Effect.forEach(
+    next,
+    ({ entry }) =>
+      Effect.map(readLeftProgram(entry), (program) => {
+        if (program) programs.set(entry.pid, program);
+      }),
+    { concurrency: PROC_READ_CONCURRENCY, discard: true },
+  ).pipe(Effect.interruptible, Effect.timeoutOption(PROGRAM_READ_TIMEOUT_MS));
+  return programs;
+});
+
+const SCRIPT_RUNNER = /^(?:python|pypy|node|nodejs|bun|deno|ruby|perl|php|java|bash|dash|zsh|sh)[\d.]*$/u;
+const SCRIPT_FILE = /^(?:\.{0,2}\/|[\w.-]+\/)|\.(?:py|pyz|[cm]?[jt]sx?|sh|rb|pl|php|jar)$/u;
+const OPTIONS_WITH_NO_VALUE = new Set(["-u", "-B", "-jar"]);
+const PLAIN_NAME = /^[\w.+-]{1,64}$/u;
+
+function plainName(path: string | undefined): string | null {
+  const name = path?.split(/\s/u)[0]?.split("/").at(-1);
+  return name && PLAIN_NAME.test(name) ? name : null;
+}
+
+export function leftProgramName(commandLine: string, processName: string): string {
+  const [executable, ...parts] = commandLine.split("\0");
+  const program = plainName(executable) ?? plainName(processName) ?? "program";
+  if (!SCRIPT_RUNNER.test(program)) return program;
+  const first = parts.findIndex((part) => !OPTIONS_WITH_NO_VALUE.has(part));
+  const part = parts[first];
+  if (part === "-m") {
+    const module = parts[first + 1];
+    return module && PLAIN_NAME.test(module) && /^python|^pypy/u.test(program) ? `${program} -m ${module}` : program;
+  }
+  const script = part && SCRIPT_FILE.test(part) && !/\s/u.test(part) ? plainName(part) : null;
+  return script ? `${program} ${script}` : program;
+}
+
+const readLeftProgram = Effect.fn("ServerMemory.readLeftProgram")(function* ({ pid, name }: ProcessEntry) {
+  const folder = yield* optionalMemoryIO(() => readlink(`/proc/${pid}/cwd`));
+  if (folder === null) return null;
+  const line = yield* optionalMemoryIO(() => readFile(`/proc/${pid}/cmdline`, "utf8"));
+  return {
+    name: leftProgramName(line ?? "", name),
+    folder,
+    ports: yield* readListeningPorts(pid),
+  } satisfies LeftProgram;
+});
+
+const readListeningPorts = Effect.fn("ServerMemory.readListeningPorts")(function* (pid: number) {
+  const listening = new Map<string, number>();
+  for (const table of ["tcp", "tcp6"]) {
+    const text = yield* optionalMemoryIO(() => readFile(`/proc/${pid}/net/${table}`, "utf8"));
+    for (const row of (text ?? "").split("\n").slice(1)) {
+      const fields = row.trim().split(/\s+/u);
+      const inode = fields[9];
+      if (fields[3] !== TCP_LISTEN || inode === undefined) continue;
+      listening.set(`socket:[${inode}]`, Number.parseInt(fields[1]?.split(":")[1] ?? "", 16));
+    }
+  }
+  if (listening.size === 0) return [];
+  const files = (yield* optionalMemoryIO(() => readdir(`/proc/${pid}/fd`))) ?? [];
+  const links = yield* Effect.forEach(files, (file) => optionalMemoryIO(() => readlink(`/proc/${pid}/fd/${file}`)), {
+    concurrency: PROC_READ_CONCURRENCY,
+  });
+  const ports = links.flatMap((link) => (link === null ? [] : [listening.get(link) ?? 0])).filter((port) => port > 0);
+  return [...new Set(ports)].sort((left, right) => left - right);
 });
 
 function signal(pid: number, name: "SIGTERM" | "SIGKILL"): boolean {

@@ -523,8 +523,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "إيقاف",
   "settings.tab.general.title": "عام",
   "settings.tab.general.description": "اختر كيف تعمل المحادثات وما يشاركه OpenBot.",
-  "settings.tab.agents.title": "الوكلاء",
-  "settings.tab.agents.description": "اختر ما يمكن للوكلاء على هذا الحاسوب فعله عندما لا تحدده لوكيل.",
   "settings.tab.notifications.title": "الإشعارات",
   "settings.tab.notifications.description": "اختر كيف ينبّهك OpenBot.",
   "settings.tab.voice.title": "الصوت",
@@ -560,8 +558,6 @@ export const messages = {
   "settings.preferences.loadFailed": "تعذّر تحميل إعداداتك.",
   "settings.preferences.saveFailed": "تعذّر حفظ هذا الإعداد. حاول مرة أخرى.",
   "settings.agentSelect.placeholder": "اختر وكيلًا",
-  "settings.agentSelect.empty": "لا وكلاء محليين",
-  "settings.agentSelect.label": "التثبيت في",
   "settings.disconnect.action": "قطع الاتصال",
   "settings.disconnect.pending": "جارٍ قطع الاتصال…",
   "settings.mobileConnect.phones.title": "هواتفك",
@@ -885,9 +881,6 @@ export const messages = {
   "settings.hostedSites.deleting": "جارٍ الحذف…",
   "settings.hostedSites.loadFailed": "تعذّر تحميل المواقع المستضافة.",
   "settings.hostedSites.deleteFailed": "تعذّر حذف الموقع.",
-  "settings.hostedSites.reloadFailed": "تعذّرت إعادة تحميل المواقع المستضافة.",
-  "settings.hostedServers.title": "خوادمك",
-  "settings.hostedServers.description": "لكل خادم وكلاؤه وملفاته ومهامه الدورية.",
   "settings.hostedServers.add": "إضافة خادم",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU، وذاكرة {memory} GB، وتخزين {disk} GB",
   "settings.hostedServers.creating": "جارٍ الإنشاء…",
@@ -985,11 +978,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "اللغة التي تتحدث بها. يعرف هذا النموذج هذه اللغات فقط، ولا يكتشف اللغة بنفسه.",
   "settings.voice.language.parakeetChoose":
-    "يتعرّف Parakeet على اللغة المنطوقة بنفسه. إذا كتب بلغة خاطئة، فاختر لغتك هنا. يستخدم الإملاء الصوتي بعد ذلك Whisper large-v3 turbo ({size})، ولا يظهر النص إلا بعد أن تتوقف.",
+    "يتعرّف Parakeet على اللغة المنطوقة بنفسه. إذا كتب بلغة خاطئة، فاختر لغتك هنا. تستخدم الإنجليزية Parakeet Unified EN ({englishSize}). وتستخدم اللغات الأخرى Whisper large-v3 turbo ({size})، الذي لا يُظهر النص إلا بعد أن تتوقف.",
   "settings.voice.language.englishOnly":
     "يتعرّف Bark على الإنجليزية فقط. لتحديد لغة، استخدم Whisper أو Cohere أو ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "يتعرّف Parakeet Unified على الإنجليزية فقط. لتحديد لغة، استخدم Whisper أو Cohere أو ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "يتعرّف Parakeet Unified على الإنجليزية فقط. يستخدم الخيار «تلقائي» Parakeet TDT ({automaticSize}). وتستخدم اللغات الأخرى Whisper large-v3 turbo ({size})، الذي لا يُظهر النص إلا بعد أن تتوقف.",
   "settings.voice.language.automatic": "تلقائي",
   "settings.voice.pause.title": "التوقف قبل الإرسال",
   "settings.voice.pause.description":

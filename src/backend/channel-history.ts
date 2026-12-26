@@ -419,9 +419,7 @@ const summarize = Effect.fn("ChannelHistory.summarize")(function* (
 ) {
   const dependencies = yield* ChannelHistoryDependencies;
   let summary = yield* channelSync(() => dependencies.store.summary(channelId));
-  let { reset, recent } = yield* channelSync(() =>
-    recentConversation(dependencies.store, channelId, summary.throughSequence),
-  );
+  let { recent } = yield* channelSync(() => recentConversation(dependencies.store, channelId, summary.throughSequence));
   const limit = Math.floor(characterBudget * TRANSCRIPT_SHARE);
   while (render(recent).length > limit && recent.length > 1) {
     const old: ChannelMessage[] = [];
@@ -474,11 +472,8 @@ const summarize = Effect.fn("ChannelHistory.summarize")(function* (
       };
       yield* channelSync(() => dependencies.store.saveSummary(channelId, summary));
     }
-    ({ reset, recent } = yield* channelSync(() =>
-      recentConversation(dependencies.store, channelId, summary.throughSequence),
-    ));
+    ({ recent } = yield* channelSync(() => recentConversation(dependencies.store, channelId, summary.throughSequence)));
   }
-  return { reset, summary, recent };
 });
 
 class ChannelHistoryDependencies extends Context.Service<
@@ -507,7 +502,6 @@ export class ChannelHistory {
     requestedBudget = CONTEXT_CHARACTERS,
   ): Effect.Effect<void, ChannelOperationError> =>
     summarize(channelId, lead, fallbacks, Math.floor(Math.min(CONTEXT_CHARACTERS, requestedBudget) * AHEAD_SHARE)).pipe(
-      Effect.asVoid,
       Effect.provide(this.#layer),
     );
 

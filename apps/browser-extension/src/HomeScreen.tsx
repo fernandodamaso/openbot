@@ -252,6 +252,14 @@ export function HomeScreen(props: HomeScreenProps) {
             </>
           }
         >
+          <Show when={state().status === "failed"}>
+            <div class="ph-none ph-failed" role="alert">
+              <p>{state().error}</p>
+              <button type="button" class="ext-text-button" onClick={() => void props.workspace.load()}>
+                {t("common.retry")}
+              </button>
+            </div>
+          </Show>
           <Show when={state().status === "ready" && state().agents.length === 0}>
             <p class="ph-none">{t("extension.home.noAgents")}</p>
           </Show>

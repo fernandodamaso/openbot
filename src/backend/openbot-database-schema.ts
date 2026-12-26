@@ -8,9 +8,8 @@ import { MIGRATIONS } from "./migrations/registry";
 
 const BASELINE_SCHEMA_VERSION = 8;
 
-export interface OpenBotMigrationOptions {
+interface OpenBotMigrationOptions {
   appliedAt?: string;
-  warn?: (message: string, error: unknown) => void;
   closedCleanly?: boolean;
   throughVersion?: number;
 }
@@ -18,10 +17,6 @@ export interface OpenBotMigrationOptions {
 const logger = createOpenBotLogger("openbot-database-schema");
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? BASELINE_SCHEMA_VERSION;
-
-export function openBotDatabaseHasSchema(db: DatabaseSync): boolean {
-  return hasExistingSchema(db);
-}
 
 export function openBotDatabaseNeedsMigration(db: DatabaseSync): boolean {
   if (!hasExistingSchema(db)) return true;
@@ -63,8 +58,10 @@ export function applyOpenBotMigrations(db: DatabaseSync, options: OpenBotMigrati
         db.exec("VACUUM");
         db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
       } catch (error) {
-        const warn = options.warn ?? ((message: string, cause: unknown) => logger.warn(message, toLogValue(cause)));
-        warn(`OpenBot database migration to version ${migration.version} succeeded, but VACUUM failed.`, error);
+        logger.warn(
+          `OpenBot database migration to version ${migration.version} succeeded, but VACUUM failed.`,
+          toLogValue(error),
+        );
       }
     }
   }
@@ -84,7 +81,7 @@ function validateMigrationRegistry(): void {
   }
 }
 
-function hasExistingSchema(db: DatabaseSync): boolean {
+export function hasExistingSchema(db: DatabaseSync): boolean {
   return Boolean(
     db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' LIMIT 1").get(),
   );

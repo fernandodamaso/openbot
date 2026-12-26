@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, realpath } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
@@ -13,7 +13,6 @@ import {
   openbotConfig,
   promptContents,
   type RequestUsage,
-  removeRun,
   type SideSearch,
   sideSearch,
   startCodexAgent,
@@ -189,7 +188,7 @@ async function runChat(variant: Variant, run: number) {
     webRun = (await promptContents(thread.path)).tools.includes("web__run");
   } finally {
     await agent.stop();
-    await removeRun(root);
+    await rm(root, { recursive: true, force: true });
   }
   return { variant, run, webRun, totals: totals(turns), turns };
 }

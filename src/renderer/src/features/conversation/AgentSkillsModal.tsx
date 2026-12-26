@@ -188,31 +188,25 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
       setLocalSkillCount(0);
       return;
     }
-    try {
-      const localSkills = localLibrary() ? skillsPort().skills.localList() : Promise.resolve([]);
-      void localSkills.then(
-        (local) => {
-          setLocalSkillCount(local.length);
-        },
-        () => {
-          setLocalSkillCount(0);
-        },
-      );
-      const [marketplace, local] = await Promise.allSettled([catalogPort.list({ limit: 50 }), localSkills]);
-      const page = {
-        skills: [
-          ...(marketplace.status === "fulfilled" ? marketplace.value.skills : []),
-          ...(local.status === "fulfilled" ? local.value : []),
-        ],
-      };
-      const hints: Record<string, { description: string; iconUrl: string | null }> = {};
-      for (const skill of page.skills) {
-        hints[skill.id] = { description: skill.description, iconUrl: skill.iconUrl };
-      }
-      setCatalog(hints);
-    } catch {
-      setCatalog({});
+    const localSkills = localLibrary() ? skillsPort().skills.localList() : Promise.resolve([]);
+    void localSkills.then(
+      (local) => {
+        setLocalSkillCount(local.length);
+      },
+      () => {
+        setLocalSkillCount(0);
+      },
+    );
+    const [marketplace, local] = await Promise.allSettled([catalogPort.list({ limit: 50 }), localSkills]);
+    const listed = [
+      ...(marketplace.status === "fulfilled" ? marketplace.value.skills : []),
+      ...(local.status === "fulfilled" ? local.value : []),
+    ];
+    const hints: Record<string, { description: string; iconUrl: string | null }> = {};
+    for (const skill of listed) {
+      hints[skill.id] = { description: skill.description, iconUrl: skill.iconUrl };
     }
+    setCatalog(hints);
   }
 
   function closeDetail(): void {
@@ -300,7 +294,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
     }
   }
 
-  async function uninstall(skill: InstalledSkill, removeModified: boolean): Promise<void> {
+  async function uninstall(skill: InstalledSkill): Promise<void> {
     const analytics = desktopAnalytics.scope();
     let operationSucceeded = false;
     setSavingId(skill.skillId);
@@ -309,7 +303,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
       await calls().uninstall({
         agentId: props.agentId,
         skillId: skill.skillId,
-        ...(removeModified ? { removeModified: true } : {}),
+        ...(skill.state === "modified" ? { removeModified: true } : {}),
       });
       analytics.track("marketplace_action", { entity: "skill", action: "uninstall", result: "succeeded" });
       operationSucceeded = true;
@@ -331,7 +325,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
     }
   }
 
-  async function install(skill: InstalledSkill, replaceModified: boolean): Promise<void> {
+  async function install(skill: InstalledSkill): Promise<void> {
     const analytics = desktopAnalytics.scope();
     let operationSucceeded = false;
     setSavingId(skill.skillId);
@@ -340,7 +334,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
       await calls().install({
         agentId: props.agentId,
         skillId: skill.skillId,
-        ...(replaceModified ? { replaceModified: true } : {}),
+        ...(skill.state === "modified" ? { replaceModified: true } : {}),
       });
       analytics.track("marketplace_action", { entity: "skill", action: "update", result: "succeeded" });
       operationSucceeded = true;
@@ -366,8 +360,8 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
   function runConfirmed(): Promise<void> | undefined {
     const request = confirm();
     if (!request) return;
-    if (request.kind === "remove") return uninstall(request.skill, request.skill.state === "modified");
-    return install(request.skill, request.skill.state === "modified");
+    if (request.kind === "remove") return uninstall(request.skill);
+    return install(request.skill);
   }
 
   function cancelConfirm(): void {
@@ -416,10 +410,10 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                         skill={skill()}
                         disabled={savingId() === skill().skillId}
                         onUpdate={() =>
-                          skill().state === "modified" ? requestReplace(skill()) : void install(skill(), false)
+                          skill().state === "modified" ? requestReplace(skill()) : void install(skill())
                         }
                         onRepair={() =>
-                          skill().state === "modified" ? requestReplace(skill()) : void install(skill(), false)
+                          skill().state === "modified" ? requestReplace(skill()) : void install(skill())
                         }
                         onUninstall={() => requestRemove(skill())}
                       />
@@ -572,7 +566,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                                                 onClick={() =>
                                                   skill().state === "modified"
                                                     ? requestReplace(skill())
-                                                    : void install(skill(), false)
+                                                    : void install(skill())
                                                 }
                                               >
                                                 {t("skill.update")}
@@ -584,12 +578,12 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                                               onUpdate={() =>
                                                 skill().state === "modified"
                                                   ? requestReplace(skill())
-                                                  : void install(skill(), false)
+                                                  : void install(skill())
                                               }
                                               onRepair={() =>
                                                 skill().state === "modified"
                                                   ? requestReplace(skill())
-                                                  : void install(skill(), false)
+                                                  : void install(skill())
                                               }
                                               onUninstall={() => requestRemove(skill())}
                                               triggerRef={(element) => {
@@ -801,7 +795,7 @@ function canUpdate(skill: InstalledSkill): boolean {
 
 function skillMeta(skill: InstalledSkill, t: AppTranslate): string {
   if (canUpdate(skill)) {
-    return t("skill.versionUpdate", { installed: skill.installedVersion, available: skill.availableVersion ?? "" });
+    return t("skill.versionUpdate", { installed: skill.installedVersion, available: skill.availableVersion });
   }
   return t("skill.version", { version: skill.installedVersion });
 }

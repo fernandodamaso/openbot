@@ -154,6 +154,7 @@ export interface RuntimeSnapshotSources {
   attention: Pick<AttentionRegistry, "runtimeAttention">;
   usageLimits: Pick<UsageLimitGate, "limitedAgents" | "limitedModels" | "failedModels" | "agentFailedModels">;
   waitsForLimit: (agentId: string) => boolean;
+  waitsForHeldBackup: (agentId: string) => boolean;
   agentsWithPoolRoom: string[];
   workingAgentIds: ReadonlySet<string>;
 }
@@ -173,6 +174,7 @@ function buildRuntimeSnapshotNow({
   attention,
   usageLimits,
   waitsForLimit,
+  waitsForHeldBackup,
   agentsWithPoolRoom,
   workingAgentIds,
 }: RuntimeSnapshotSources): AgentRuntimeSnapshot {
@@ -225,6 +227,7 @@ function buildRuntimeSnapshotNow({
       });
     }
   }
+  const waitingAtLimit = usageLimits.limitedAgents().filter((limit) => waitsForLimit(limit.agentId));
   return fitRuntimeSnapshot({
     agents: runtimeAgents,
     activeTurns,
@@ -235,11 +238,12 @@ function buildRuntimeSnapshotNow({
     latestMessages,
     ...attention.runtimeAttention(),
     failedTurns: [...turn.failedTurns()].map(([agentId, turnId]) => ({ agentId, turnId })),
-    usageLimits: usageLimits.limitedAgents().filter((limit) => waitsForLimit(limit.agentId)),
+    usageLimits: waitingAtLimit,
     usageLimitedModels: usageLimits.limitedModels(),
     failedModels: usageLimits.failedModels(),
     agentFailedModels: usageLimits.agentFailedModels(),
     agentsWithPoolRoom,
+    agentsWaitingForBackup: waitingAtLimit.map(({ agentId }) => agentId).filter(waitsForHeldBackup),
     subagentTurns: turn.subagentTurns(agentIds),
     backgroundWork: turn.backgroundWork(agentIds),
     planSteps,

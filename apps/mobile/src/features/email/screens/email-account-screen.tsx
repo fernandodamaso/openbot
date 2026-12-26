@@ -96,9 +96,7 @@ function AccountForm({ serverId, account }: { serverId: string; account: EmailAc
         ? t("mobile.emailAccounts.account.aliasInvalid")
         : aliasTaken
           ? t("mobile.emailAccounts.account.aliasTaken", { address: alias })
-          : aliasFull
-            ? t("mobile.emailAccounts.account.aliasLimit")
-            : null;
+          : null;
   const nameChanged = draft.name.trim() !== baseline.name;
   const aliasesChanged = !sameAliases(draft.aliases, baseline.aliases) || draft.catchAll !== baseline.catchAll;
   const dirty = nameChanged || aliasesChanged || alias !== "";

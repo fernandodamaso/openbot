@@ -81,12 +81,12 @@ export function QuestionText({
   question,
   variant,
   header,
-  remoteContent = false,
+  remoteContent,
 }: {
   question: string;
   variant: "title" | "body" | "secondary";
   header?: string;
-  remoteContent?: boolean;
+  remoteContent: boolean;
 }) {
   const secondaryColor = useCSSVariable("--openbot-text-secondary");
   if (question.trim().includes("\n"))
@@ -105,7 +105,7 @@ export function QuestionText({
   );
 }
 
-export function QuestionDetail({ detail, remoteContent = false }: { detail: string; remoteContent?: boolean }) {
+export function QuestionDetail({ detail, remoteContent }: { detail: string; remoteContent: boolean }) {
   const secondaryColor = useCSSVariable("--openbot-text-secondary");
   return <ChatMarkdown body={detail} color={String(secondaryColor)} compact finished remoteContent={remoteContent} />;
 }
@@ -382,14 +382,14 @@ export function ChatConfirmPrompt({
   uiBlock,
   controller,
   canSend,
-  canEditPreview = false,
+  canEditPreview,
   refusedActionIds,
 }: {
   spec: UiConfirmBlock;
   uiBlock: ConversationUiBlock | undefined;
   controller: QuestionPromptController;
   canSend: boolean;
-  canEditPreview?: boolean;
+  canEditPreview: boolean;
   refusedActionIds?: readonly string[] | undefined;
 }) {
   const { t, locale } = useText();
@@ -572,12 +572,12 @@ export function ChatChoicePrompt({
   spec,
   controller,
   canSend,
-  remoteContent = false,
+  remoteContent,
 }: {
   spec: UiChoiceBlock;
   controller: QuestionPromptController;
   canSend: boolean;
-  remoteContent?: boolean;
+  remoteContent: boolean;
 }) {
   const { t } = useText();
   const card = useChatCardSurface();

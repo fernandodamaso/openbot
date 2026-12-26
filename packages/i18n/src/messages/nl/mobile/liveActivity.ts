@@ -27,8 +27,6 @@ export const messages = {
   "mobile.liveActivity.confirm.cancel": "Annuleren",
   "mobile.liveActivity.confirm.approve": "Goedkeuren",
   "mobile.liveActivity.requestChanged": "Het verzoek is gewijzigd. Open de chat om het te bekijken.",
-  "mobile.liveActivity.error.openChat": "Kan de chat niet openen",
-  "mobile.liveActivity.error.openChatFallback": "Probeer opnieuw.",
   "mobile.liveActivity.error.clearFailure": "Kan de mislukte taak niet wissen",
   "mobile.liveActivity.error.clearFailureFallback": "Open de chat en probeer opnieuw.",
   "mobile.liveActivity.error.answer": "Kan het antwoord niet versturen",

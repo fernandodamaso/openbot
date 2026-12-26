@@ -112,7 +112,6 @@ export function withStoreFeatures(source: string, store: MobileStore, version: s
 
 export interface PublishPlan {
   changes: FileChange[];
-  skipped: { version: string; store: MobileStore }[];
   announcementProblems: string[];
 }
 
@@ -161,7 +160,6 @@ export function publishPlan(version: string, stores: readonly MobileStore[], ski
   }
   return {
     changes,
-    skipped,
     announcementProblems: mobileAnnouncementProblems(readText(MOBILE_ANNOUNCEMENT_FILE), version),
   };
 }

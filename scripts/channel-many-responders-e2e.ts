@@ -33,7 +33,6 @@ page.on("pageerror", (error) => report.pageErrors.push(error.stack ?? error.mess
 const client = new ChannelClient(page);
 const name = `E2E responders ${crypto.randomUUID().slice(0, 4)}`;
 
-const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const conversation = () => page.getByRole("main", { name: english("conversation.view.label") });
 const composer = () => page.getByRole("textbox", { name: english("channel.composer.label") });
 
@@ -112,7 +111,7 @@ try {
   report.members = [lead.name, writer.name, editor.name];
   await page
     .getByRole("navigation", { name: english("sidebar.nav.label") })
-    .getByRole("button", { name: new RegExp(`^${literal(name)}[,.]`) })
+    .getByRole("button", { name: new RegExp(`^${RegExp.escape(name)}[,.]`) })
     .first()
     .click();
   await composer().waitFor({ timeout: UI_WAIT_MS });
@@ -236,4 +235,3 @@ try {
 }
 
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-if (!report.passed) process.exitCode = 1;

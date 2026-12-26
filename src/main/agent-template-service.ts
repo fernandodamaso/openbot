@@ -163,7 +163,6 @@ export class AgentTemplateService {
         ],
         { concurrency: "unbounded" },
       );
-      const skillsError = skills.error;
       return {
         ...this.profile(agent, skills.value),
         agentId,
@@ -171,7 +170,7 @@ export class AgentTemplateService {
         avatarUrl: agent.avatarUrl,
         updatedAt: agent.updatedAt,
         publication: owned ? this.publication(owned) : null,
-        skillsError,
+        skillsError: skills.error,
       };
     });
   }
@@ -298,8 +297,7 @@ export class AgentTemplateService {
       }
       let avatar: AvatarImageInput | null = null;
       if (detail.avatarUrl) {
-        const avatarUrl = detail.avatarUrl;
-        const bytes = yield* this.catalog.downloadAuthorized(avatarUrl).pipe(toAgentTemplateFailure);
+        const bytes = yield* this.catalog.downloadAuthorized(detail.avatarUrl).pipe(toAgentTemplateFailure);
         const mimeType = imageMimeType(bytes);
         if (!mimeType)
           return yield* new AgentTemplateFailure({ cause: new Error(sourceText("error.marketplace.avatarInvalid")) });
@@ -316,73 +314,65 @@ export class AgentTemplateService {
         })
         .pipe(toAgentTemplateFailure);
       const published: Array<{ id: string; revision: number }> = [];
-      {
-        const outcome = yield* Effect.result(
-          Effect.gen({ self: this }, function* () {
-            for (const skill of skills) {
-              if (skill.kind === "marketplace") {
-                yield* this.skills
-                  .installVersion({ agentId: agent.id, skillId: skill.skillId, versionId: skill.versionId })
-                  .pipe(toAgentTemplateFailure);
-                continue;
-              }
-              const plan = plans.get(skill.slug);
-              const existing = plan?.existing;
-              if (existing?.sameText) {
-                yield* this.skills
-                  .installLocal({ agentId: agent.id, skillId: existing.id, revision: existing.revision })
-                  .pipe(toAgentTemplateFailure);
-                continue;
-              }
-              const folder = `${SKILL_STAGING}/${skill.slug}`;
-              const target = join(agent.workspacePath, ...folder.split("/"));
-              yield* Effect.gen({ self: this }, function* () {
-                yield* templateIO(() => mkdir(target, { recursive: true }));
-                yield* templateIO(() => writeFile(join(target, "SKILL.md"), skill.markdown, { flag: "wx" }));
-                const revision = yield* Effect.gen(function* () {
-                  const revision = yield* (
-                    existing
-                      ? library.revise(agent.id, existing.id, existing.revision, folder, plan?.origin)
-                      : library.create(agent.id, folder, plan?.origin)
-                  ).pipe(toAgentTemplateFailure);
-                  published.push({ id: revision.id, revision: revision.version });
-                  return revision;
-                }).pipe(Effect.uninterruptible);
-                yield* this.skills
-                  .installLocal({ agentId: agent.id, skillId: revision.id, revision: revision.version })
-                  .pipe(toAgentTemplateFailure);
-              }).pipe(
-                Effect.ensuring(
-                  Effect.gen({ self: this }, function* () {
-                    yield* templateIO(() => rm(target, { recursive: true, force: true }));
-                  }).pipe(Effect.orDie),
-                ),
-              );
+      const outcome = yield* Effect.result(
+        Effect.gen({ self: this }, function* () {
+          for (const skill of skills) {
+            if (skill.kind === "marketplace") {
+              yield* this.skills
+                .installVersion({ agentId: agent.id, skillId: skill.skillId, versionId: skill.versionId })
+                .pipe(toAgentTemplateFailure);
+              continue;
             }
-            for (const routine of detail.routines)
-              yield* templateSync(() =>
-                this.agents.createRoutine(
-                  {
-                    agentId: agent.id,
-                    name: routine.name,
-                    instruction: routine.instruction,
-                    active: routine.active,
-                    timezone: input.timezone,
-                    schedule: localSchedule(routine.schedule),
-                  },
-                  { recordConversationEvent: false },
-                ),
-              );
-            if (avatar) agent = yield* this.agents.setAvatar(agent.id, avatar).pipe(toAgentTemplateFailure);
-          }),
-        );
-        if (Result.isFailure(outcome)) {
-          const error = outcome.failure.cause;
-          yield* this.agents.deleteAgent(agent.id).pipe(Effect.catch(() => Effect.void));
-          for (const skill of published.reverse())
-            yield* library.withdraw(skill.id, skill.revision).pipe(Effect.catch(() => Effect.void));
-          return yield* new AgentTemplateFailure({ cause: error });
-        }
+            const plan = plans.get(skill.slug);
+            const existing = plan?.existing;
+            if (existing?.sameText) {
+              yield* this.skills
+                .installLocal({ agentId: agent.id, skillId: existing.id, revision: existing.revision })
+                .pipe(toAgentTemplateFailure);
+              continue;
+            }
+            const folder = `${SKILL_STAGING}/${skill.slug}`;
+            const target = join(agent.workspacePath, ...folder.split("/"));
+            yield* Effect.gen({ self: this }, function* () {
+              yield* templateIO(() => mkdir(target, { recursive: true }));
+              yield* templateIO(() => writeFile(join(target, "SKILL.md"), skill.markdown, { flag: "wx" }));
+              const revision = yield* Effect.gen(function* () {
+                const revision = yield* (
+                  existing
+                    ? library.revise(agent.id, existing.id, existing.revision, folder, plan?.origin)
+                    : library.create(agent.id, folder, plan?.origin)
+                ).pipe(toAgentTemplateFailure);
+                published.push({ id: revision.id, revision: revision.version });
+                return revision;
+              }).pipe(Effect.uninterruptible);
+              yield* this.skills
+                .installLocal({ agentId: agent.id, skillId: revision.id, revision: revision.version })
+                .pipe(toAgentTemplateFailure);
+            }).pipe(Effect.ensuring(templateIO(() => rm(target, { recursive: true, force: true })).pipe(Effect.orDie)));
+          }
+          for (const routine of detail.routines)
+            yield* templateSync(() =>
+              this.agents.createRoutine(
+                {
+                  agentId: agent.id,
+                  name: routine.name,
+                  instruction: routine.instruction,
+                  active: routine.active,
+                  timezone: input.timezone,
+                  schedule: localSchedule(routine.schedule),
+                },
+                { recordConversationEvent: false },
+              ),
+            );
+          if (avatar) agent = yield* this.agents.setAvatar(agent.id, avatar).pipe(toAgentTemplateFailure);
+        }),
+      );
+      if (Result.isFailure(outcome)) {
+        const error = outcome.failure.cause;
+        yield* this.agents.deleteAgent(agent.id).pipe(Effect.catch(() => Effect.void));
+        for (const skill of published.reverse())
+          yield* library.withdraw(skill.id, skill.revision).pipe(Effect.catch(() => Effect.void));
+        return yield* new AgentTemplateFailure({ cause: error });
       }
       if (this.skills.installForNewAgent) yield* Effect.forkDetach(this.skills.installForNewAgent(agent.id));
       return { agent };

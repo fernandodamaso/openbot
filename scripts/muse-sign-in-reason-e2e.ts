@@ -10,6 +10,7 @@ import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
+import { idleProviderHooks } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/muse-sign-in-reason-e2e");
 const WAIT_MS = 20_000;
@@ -115,21 +116,7 @@ async function connect(item: Case): Promise<void> {
       () => undefined,
       () => store.list(),
     ),
-    hooks: {
-      bindClient: () => undefined,
-      onProvidersReady: () => Effect.void,
-      onProviderLost: () => undefined,
-      onClientStopped: () => Effect.void,
-      isStopping: () => false,
-      isProviderBusy: () => false,
-      isAgentBusy: () => false,
-      isProviderAssigned: () => true,
-      onAgentClientLost: () => Effect.void,
-      sharedRoot: () => join(root, "shared"),
-      onProviderResumed: () => undefined,
-      onProviderActivated: () => Effect.void,
-      captureConfigRevision: () => 0,
-    },
+    hooks: idleProviderHooks(root),
     emit: (event) => {
       if (event.type !== "status") return;
       const row = event.status.providers?.find((candidate) => candidate.id === "muse");

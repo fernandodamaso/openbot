@@ -186,12 +186,12 @@ export function EmailSendLine({
   notice,
   serverId,
   fallback,
-  nameFor = (address) => address,
+  nameFor,
 }: {
   serverId: string;
   notice: MailboxNotice | null;
   fallback: ReactNode;
-  nameFor?: (address: string) => string;
+  nameFor: (address: string) => string;
 }) {
   const { t } = useText();
   const status = useEmailSendStatus((state) => (state.status?.serverId === serverId ? state.status : null));

@@ -1,103 +1,37 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { AgentEvent, AgentTurnOrigin } from "@openbot/contracts/ipc";
+import type { AgentTurnOrigin } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
-import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { HistoryTools } from "../src/backend/agent/history-tools";
-import type { OpenBotToolResponse } from "../src/backend/agent/routine-tools";
-import { AgentStore } from "../src/backend/agent-store";
-import { AgentTasks, type ShownTaskReport } from "../src/backend/agent-tasks/agent-tasks";
-import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
+import type { ShownTaskReport } from "../src/backend/agent-tasks/agent-tasks";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import {
-  MailboxStore,
-  SHOWN_TASK_REPORT_KEY_PREFIX,
-  SKIPPABLE_TASK_REPORT_KEY_PREFIX,
-} from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { agentThreadModels } from "./agent-thread-models";
+import { SHOWN_TASK_REPORT_KEY_PREFIX, SKIPPABLE_TASK_REPORT_KEY_PREFIX } from "../src/backend/mailbox-store";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { taskTestBench, toolValue } from "./task-test-bench";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "task-follow-up-report-e2e");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
+const step = makeStep(report.steps);
 
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
-
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  try {
-    const value = await run();
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
-}
-
-function toolValue(response: OpenBotToolResponse | null): DynamicRecord {
-  assert.ok(response?.success, "The task tool succeeds.");
-  const item = response.contentItems[0];
-  assert.ok(item && item.type === "inputText", "The tool answers with text.");
-  const value = JSON.parse(item.text);
-  assert.ok(isDynamicRecord(value), "The tool answers with a JSON object.");
-  return value;
-}
-
-const root = await mkdtemp(join(tmpdir(), "openbot-task-follow-up-report-"));
-const database = new OpenBotDatabase(join(root, "state"));
-const store = new AgentStore(join(root, "state"), join(root, "home"), database);
-const mailbox = new MailboxStore(join(root, "state"), store.sharedRoot, database);
-const conversation = new ConversationRuntime(
-  store,
-  () => {},
-  () => store.list(),
-);
-const threads = new AgentThreadStore(database);
-const answers = new Map<string, string>();
 const shown: ShownTaskReport[] = [];
-const reportWork: Promise<void>[] = [];
 const selfStartedTurns = new Set<string>();
 let taskHold: string | null = null;
-const tasks = new AgentTasks({
-  store: threads,
-  mailbox,
-  conversation,
-  models: agentThreadModels(store),
-  hooks: {
-    emit: (_event: AgentEvent) => {},
-    agent: (agentId) => store.list().find((agent) => agent.id === agentId),
-    defaultTaskLimit: () => 4,
+const { root, database, store, mailbox, conversation, threads, answers, reportWork, tasks } = await taskTestBench(
+  "openbot-task-follow-up-report-",
+  {
     hold: () => taskHold,
-    queued: () => {},
-    messagedTask: () => {},
     reportShown: (shownReport) =>
       Effect.sync(() => {
         shown.push(shownReport);
       }),
-    turnActive: () => false,
     selfStartedTurn: (turnId) => selfStartedTurns.has(turnId),
-    backgroundWork: () => false,
-    waitsForUser: () => false,
-    activeRoutineIds: () => new Set<string>(),
-    archived: () => Effect.void,
-    turnAnswer: (_agentId, _threadId, turnId) => answers.get(turnId) ?? null,
-    closeTask: () => Effect.void,
-    fork: (work) => {
-      reportWork.push(Effect.runPromise(work));
-    },
   },
-});
+);
 
 let call = 0;
 
@@ -162,14 +96,14 @@ async function endTurn(
   return started.length > 0;
 }
 
-function reportMessageId(turnId: string): string {
-  const queued = [
-    `${SHOWN_TASK_REPORT_KEY_PREFIX}${turnId}`,
-    `${SKIPPABLE_TASK_REPORT_KEY_PREFIX}${turnId}`,
-    `task-report:${turnId}`,
-  ]
-    .map((key) => mailbox.deliveryForKey(key))
+function queuedReport(turnId: string) {
+  return [SHOWN_TASK_REPORT_KEY_PREFIX, SKIPPABLE_TASK_REPORT_KEY_PREFIX, "task-report:"]
+    .map((prefix) => mailbox.deliveryForKey(`${prefix}${turnId}`))
     .find((entry) => entry !== null);
+}
+
+function reportMessageId(turnId: string): string {
+  const queued = queuedReport(turnId);
   assert.ok(queued, "The report waits for the agent.");
   return queued.delivery.messageId;
 }
@@ -177,10 +111,7 @@ function reportMessageId(turnId: string): string {
 function reportFor(turnId: string): { shown: string | null; queued: boolean } {
   return {
     shown: shown.find((entry) => entry.turnId === turnId)?.text ?? null,
-    queued:
-      mailbox.deliveryForKey(`${SHOWN_TASK_REPORT_KEY_PREFIX}${turnId}`) !== null ||
-      mailbox.deliveryForKey(`${SKIPPABLE_TASK_REPORT_KEY_PREFIX}${turnId}`) !== null ||
-      mailbox.deliveryForKey(`task-report:${turnId}`) !== null,
+    queued: queuedReport(turnId) !== undefined,
   };
 }
 
@@ -570,4 +501,4 @@ try {
   await rm(root, { recursive: true, force: true });
 }
 
-process.stdout.write(`Task follow-up report E2E ${report.passed ? "passed" : "failed"}: ${join(OUT, "report.json")}\n`);
+process.stdout.write(`Task follow-up report E2E passed: ${join(OUT, "report.json")}\n`);

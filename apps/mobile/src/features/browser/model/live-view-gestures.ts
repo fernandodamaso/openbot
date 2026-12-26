@@ -402,7 +402,7 @@ export function createLiveViewGestures(host: LiveViewGestureHost, scheduler: Liv
         moveTwo(state, time);
       }
     },
-    up(changed: readonly LiveViewTouch[], time: number): number {
+    up(changed: readonly LiveViewTouch[], time: number): void {
       for (const touch of changed) {
         if (touches.has(touch.id)) touches.set(touch.id, { x: touch.x, y: touch.y });
         if (state.kind === "one" && state.id === touch.id) {
@@ -416,7 +416,6 @@ export function createLiveViewGestures(host: LiveViewGestureHost, scheduler: Liv
         touches.delete(touch.id);
       }
       if (touches.size === 0) state = { kind: "idle" };
-      return touches.size;
     },
     cancel() {
       if (state.kind === "one") {

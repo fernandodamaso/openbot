@@ -142,7 +142,7 @@ export function WidgetSync(props: WidgetSyncProps): ReactNode {
   return kit && lockKnown ? (
     <>
       <WidgetKitSync kit={kit} {...props} />
-      <CustomWidgetSync kit={kit} servers={props.servers} serversReady={props.serversReady} agents={props.agents} />
+      <CustomWidgetSync kit={kit} servers={props.servers} serversReady={props.serversReady} />
     </>
   ) : null;
 }

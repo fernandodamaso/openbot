@@ -96,8 +96,6 @@ function queuedRoute(message: QueuedSignalMessage): string {
   return `telegram:${message.chatId}`;
 }
 
-type LinkedRouteTicket = IngressRouteTicket;
-
 interface RouteFailure {
   error: string;
   cause: unknown;
@@ -117,7 +115,7 @@ interface RouteRequest {
   socket: WebSocket;
   webhook: boolean;
   github: boolean;
-  telegram: LinkedRouteTicket | null;
+  telegram: IngressRouteTicket | null;
 }
 
 const TELEGRAM_NOT_CONFIGURED = "telegram_not_configured";
@@ -130,7 +128,7 @@ function issuedRoute(result: IngressRouteResult): RouteIssue {
   return "error" in result ? { error: result.error, cause: { code: result.error } } : result;
 }
 
-function routeTicket(issue: RouteIssue | null | undefined): LinkedRouteTicket | null {
+function routeTicket(issue: RouteIssue | null | undefined): IngressRouteTicket | null {
   return issue && "ticket" in issue ? issue : null;
 }
 
@@ -138,14 +136,14 @@ function routeError(issue: RouteIssue | null | undefined): RouteFailure | null {
   return issue && "error" in issue ? issue : null;
 }
 
-function requiredRoute(issue: RouteIssue | undefined): Effect.Effect<LinkedRouteTicket | null, RemoteWorkflowError> {
+function requiredRoute(issue: RouteIssue | undefined): Effect.Effect<IngressRouteTicket | null, RemoteWorkflowError> {
   const failure = routeError(issue);
   return failure ? Effect.fail(new RemoteWorkflowError({ cause: failure.cause })) : Effect.succeed(routeTicket(issue));
 }
 
 type LinkedRouteIds = Record<LinkedRoutePlatform, ReadonlySet<string> | null>;
 
-function linkedRouteIds(route: LinkedRouteTicket | null): ReadonlySet<string> | null {
+function linkedRouteIds(route: IngressRouteTicket | null): ReadonlySet<string> | null {
   return route?.ids ? new Set(route.ids) : null;
 }
 
@@ -242,11 +240,11 @@ export interface SignalIngressOptions {
   hostId(): string | null;
   signedIn(): boolean;
   issueTicket(hostId: string): Effect.Effect<{ ticket: string; signalUrl: string }, RemoteWorkflowError>;
-  issueSlackRoute(hostId: string): Effect.Effect<LinkedRouteTicket, RemoteWorkflowError>;
+  issueSlackRoute(hostId: string): Effect.Effect<IngressRouteTicket, RemoteWorkflowError>;
   issueDiscordRoute(hostId: string): Effect.Effect<string, RemoteWorkflowError>;
   issueWebhookRoute(hostId: string): Effect.Effect<string, RemoteWorkflowError>;
   issueGitHubRoute(hostId: string): Effect.Effect<GitHubRouteIssue, RemoteWorkflowError>;
-  issueTelegramRoute?(hostId: string): Effect.Effect<LinkedRouteTicket, RemoteWorkflowError>;
+  issueTelegramRoute?(hostId: string): Effect.Effect<IngressRouteTicket, RemoteWorkflowError>;
   issueIngressTickets?(
     hostId: string,
     routes: readonly IngressTicketRoute[],
@@ -272,11 +270,11 @@ class SignalIngressAccount extends Context.Service<
   SignalIngressAccount,
   {
     ticket(hostId: string): Effect.Effect<{ ticket: string; signalUrl: string }, RemoteWorkflowError>;
-    slackRoute(hostId: string): Effect.Effect<LinkedRouteTicket, RemoteWorkflowError>;
+    slackRoute(hostId: string): Effect.Effect<IngressRouteTicket, RemoteWorkflowError>;
     discordRoute(hostId: string): Effect.Effect<string, RemoteWorkflowError>;
     webhookRoute(hostId: string): Effect.Effect<string, RemoteWorkflowError>;
     githubRoute(hostId: string): Effect.Effect<GitHubRouteIssue, RemoteWorkflowError>;
-    telegramRoute(hostId: string): Effect.Effect<LinkedRouteTicket, RemoteWorkflowError>;
+    telegramRoute(hostId: string): Effect.Effect<IngressRouteTicket, RemoteWorkflowError>;
     ingressTickets(
       hostId: string,
       routes: readonly IngressTicketRoute[],
@@ -1183,7 +1181,6 @@ export class SignalIngress implements MessagingIngress {
       ? yield* handler(message.teamId, {
           platform: "slack",
           kind: message.kind,
-          retryNum: message.retryNum,
           body: Buffer.from(message.bodyBase64, "base64"),
           queued,
         }).pipe(Effect.catch(() => Effect.succeed<IngressAnswer>({ status: 503 })))
@@ -1315,7 +1312,7 @@ export class SignalIngress implements MessagingIngress {
     hostId: string,
     routes: readonly IngressTicketRoute[],
   ): Effect.Effect<{ bootstrap: IngressBootstrap; routes: IssuedRoutes }, RemoteWorkflowError> {
-    const issuers: Record<IngressTicketRoute, Effect.Effect<LinkedRouteTicket, RemoteWorkflowError>> = {
+    const issuers: Record<IngressTicketRoute, Effect.Effect<IngressRouteTicket, RemoteWorkflowError>> = {
       slack: account.slackRoute(hostId),
       discord: account.discordRoute(hostId).pipe(Effect.map((ticket) => ({ ticket, ids: null }))),
       telegram: account.telegramRoute(hostId),
@@ -1345,7 +1342,7 @@ export class SignalIngress implements MessagingIngress {
     );
   }
 
-  #optionalWebhook(issue: RouteIssue | undefined): Effect.Effect<LinkedRouteTicket | null> {
+  #optionalWebhook(issue: RouteIssue | undefined): Effect.Effect<IngressRouteTicket | null> {
     const failure = routeError(issue);
     if (!failure) return Effect.succeed(routeTicket(issue));
     return Effect.sync(() => {

@@ -15,8 +15,8 @@ export function mockRoutineCalendar(
   input: RoutineCalendarInput,
   routines: ReadonlyMap<string, Routine[]>,
   routineRuns: ReadonlyMap<string, RoutineRun[]>,
-  now = Date.now(),
 ): RoutineCalendar {
+  const now = Date.now();
   const from = Date.parse(input.from);
   const to = Date.parse(input.to);
   const all = [...routines.values()].flat();

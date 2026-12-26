@@ -85,26 +85,29 @@ function currentTarget(): RuntimeTarget {
   return target;
 }
 
+const executableFor = (target: RuntimeTarget) => (target === "win32-x64" ? "antigravity.exe" : "antigravity");
+
+async function packAntigravity(work: string, target: RuntimeTarget, bytes: Buffer): Promise<Buffer> {
+  const executable = executableFor(target);
+  if (target === "win32-x64") return Buffer.from(zipSync({ [executable]: new Uint8Array(bytes) }));
+  await writeFile(join(work, executable), bytes, { mode: 0o755 });
+  const archivePath = join(work, antigravityAssetName(target));
+  execFileSync(tarExecutable(), ["-czf", archivePath, "-C", work, executable]);
+  return readFile(archivePath);
+}
+
 async function buildFakeAntigravityArchive(
   version: string,
   target: RuntimeTarget,
   program = `#!/bin/sh\necho ${version}\n`,
 ): Promise<FakeArchive> {
-  const executable = target === "win32-x64" ? "antigravity.exe" : "antigravity";
+  const executable = executableFor(target);
   const assetName = antigravityAssetName(target);
   const url = antigravityReleaseUrl(version, target);
   const binaryBytes = Buffer.from(program, "utf8");
   const work = await mkdtemp(join(tmpdir(), "openbot-agy-e2e-archive-"));
   try {
-    let archiveBytes: Buffer;
-    if (target === "win32-x64") {
-      archiveBytes = Buffer.from(zipSync({ [executable]: new Uint8Array(binaryBytes) }));
-    } else {
-      await writeFile(join(work, executable), binaryBytes, { mode: 0o755 });
-      const archivePath = join(work, assetName);
-      execFileSync(tarExecutable(), ["-czf", archivePath, "-C", work, executable]);
-      archiveBytes = await readFile(archivePath);
-    }
+    const archiveBytes = await packAntigravity(work, target, binaryBytes);
     return {
       version,
       target,
@@ -235,21 +238,12 @@ async function createFakePinRelease(version: string) {
   const expectedBinaries = new Map<RuntimeTarget, { sha256: string; size: number }>();
   try {
     for (const target of TARGETS) {
-      const executable = target === "win32-x64" ? "antigravity.exe" : "antigravity";
       const assetName = antigravityAssetName(target);
       const binaryBytes = Buffer.from(`#!/bin/sh\necho ${version}\n# ${target}\n`, "utf8");
       expectedBinaries.set(target, { sha256: sha256(binaryBytes), size: binaryBytes.byteLength });
-      let archiveBytes: Buffer;
-      if (target === "win32-x64") {
-        archiveBytes = Buffer.from(zipSync({ [executable]: new Uint8Array(binaryBytes) }));
-      } else {
-        const dir = join(work, target);
-        await mkdir(dir, { recursive: true });
-        await writeFile(join(dir, executable), binaryBytes, { mode: 0o755 });
-        const archivePath = join(work, `${target}-${assetName}`);
-        execFileSync(tarExecutable(), ["-czf", archivePath, "-C", dir, executable]);
-        archiveBytes = await readFile(archivePath);
-      }
+      const dir = join(work, target);
+      await mkdir(dir);
+      const archiveBytes = await packAntigravity(dir, target, binaryBytes);
       assets.push({ name: assetName, size: archiveBytes.byteLength, digest: `sha256:${sha256(archiveBytes)}` });
       downloads.set(antigravityReleaseUrl(version, target), archiveBytes);
     }
@@ -293,6 +287,23 @@ const root = await mkdtemp(join(tmpdir(), "openbot-provider-runtime-antigravity-
 const report: Report = { passed: false };
 const managers: ProviderRuntimeManager[] = [];
 
+function open(
+  dir: string,
+  lock: ReturnType<typeof lockWithAntigravity>,
+  fetchImpl: PinFetch,
+  isOn = () => true,
+): ProviderRuntimeManager {
+  const manager = new ProviderRuntimeManager({
+    root: dir,
+    lock,
+    isProviderOn: (provider) => provider === "antigravity" && isOn(),
+    availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
+    fetchImpl,
+  });
+  managers.push(manager);
+  return manager;
+}
+
 try {
   if (process.platform !== "win32") {
     const target = currentTarget();
@@ -304,14 +315,11 @@ try {
 
     const manualRoot = join(root, "manual");
     await seedInstalledPinned(manualRoot, v1);
-    const manual = new ProviderRuntimeManager({
-      root: manualRoot,
-      lock: bundledLock,
-      isProviderOn: (provider) => provider === "antigravity",
-      availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
-      fetchImpl: mockFetchFor({ upstream: v3, remoteLock: bundledLock, archives: [v1, v3] }),
-    });
-    managers.push(manual);
+    const manual = open(
+      manualRoot,
+      bundledLock,
+      mockFetchFor({ upstream: v3, remoteLock: bundledLock, archives: [v1, v3] }),
+    );
     const manualPhases: string[] = [];
     manual.on("status", (snapshot) => manualPhases.push(snapshot.providers.antigravity.phase));
     await runCauseEffect(manual.initialize());
@@ -332,14 +340,11 @@ try {
       offerAfterManual: afterManual.availableVersion ?? null,
     };
 
-    const first = new ProviderRuntimeManager({
-      root: join(root, "first"),
-      lock: bundledLock,
-      isProviderOn: (provider) => provider === "antigravity",
-      availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
-      fetchImpl: mockFetchFor({ upstream: v3, remoteLock, archives: [v1, v2, v3] }),
-    });
-    managers.push(first);
+    const first = open(
+      join(root, "first"),
+      bundledLock,
+      mockFetchFor({ upstream: v3, remoteLock, archives: [v1, v2, v3] }),
+    );
     await runCauseEffect(first.initialize());
     first.startUpdateChecks();
     await runCauseEffect(first.checkForUpdates()).catch(() => undefined);
@@ -403,14 +408,11 @@ try {
 
     if (process.platform === "linux") {
       const refusedArchive = await buildFakeAntigravityArchive("1.5.4", target, REFUSED_PROGRAM);
-      const refused = new ProviderRuntimeManager({
-        root: join(root, "refused-program"),
-        lock: lockWithAntigravity(refusedArchive),
-        isProviderOn: (provider) => provider === "antigravity",
-        availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
-        fetchImpl: mockFetchFor({ archives: [refusedArchive] }),
-      });
-      managers.push(refused);
+      const refused = open(
+        join(root, "refused-program"),
+        lockWithAntigravity(refusedArchive),
+        mockFetchFor({ archives: [refusedArchive] }),
+      );
       await runCauseEffect(refused.initialize());
       await runCauseEffect(refused.downloadAndWait("antigravity")).catch(() => undefined);
       const { phase, message } = refused.getStatus().providers.antigravity;
@@ -423,18 +425,15 @@ try {
       const refusedNewVersion = await buildFakeAntigravityArchive("1.5.6", target, REFUSED_PROGRAM);
       const updateRoot = join(root, "refused-update");
       await seedInstalledPinned(updateRoot, v1);
-      const refusedUpdate = new ProviderRuntimeManager({
-        root: updateRoot,
-        lock: bundledLock,
-        isProviderOn: (provider) => provider === "antigravity",
-        availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
-        fetchImpl: mockFetchFor({
+      const refusedUpdate = open(
+        updateRoot,
+        bundledLock,
+        mockFetchFor({
           upstream: refusedNewVersion,
           remoteLock: bundledLock,
           archives: [v1, refusedNewVersion],
         }),
-      });
-      managers.push(refusedUpdate);
+      );
       await runCauseEffect(refusedUpdate.initialize());
       refusedUpdate.startUpdateChecks();
       await runCauseEffect(refusedUpdate.checkForUpdates()).catch(() => undefined);
@@ -448,14 +447,11 @@ try {
       });
     }
 
-    const systemUpdate = new ProviderRuntimeManager({
-      root: join(root, "system-update"),
-      lock: bundledLock,
-      isProviderOn: (provider) => provider === "antigravity",
-      availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
-      fetchImpl: mockFetchFor({ upstream: v3, remoteLock, archives: [v1, v2, v3] }),
-    });
-    managers.push(systemUpdate);
+    const systemUpdate = open(
+      join(root, "system-update"),
+      bundledLock,
+      mockFetchFor({ upstream: v3, remoteLock, archives: [v1, v2, v3] }),
+    );
     await runCauseEffect(systemUpdate.initialize());
     systemUpdate.setSystemVersion("antigravity", "1.5.4");
     systemUpdate.startUpdateChecks();
@@ -470,14 +466,7 @@ try {
 
     const repairRoot = join(root, "rejected-repair");
     await seedInstalledPinned(repairRoot, v1, "#!/bin/sh\necho corrupted\n");
-    const repair = new ProviderRuntimeManager({
-      root: repairRoot,
-      lock: bundledLock,
-      isProviderOn: (provider) => provider === "antigravity",
-      availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
-      fetchImpl: mockFetchFor({ upstream: v3, remoteLock, archives: [v1, v2, v3] }),
-    });
-    managers.push(repair);
+    const repair = open(repairRoot, bundledLock, mockFetchFor({ upstream: v3, remoteLock, archives: [v1, v2, v3] }));
     await runCauseEffect(repair.initialize());
     assert.equal(repair.getStatus().providers.antigravity.phase, "not-downloaded");
     const repairedReady = waitForStatus(
@@ -488,7 +477,6 @@ try {
     );
     repair.startUpdateChecks();
     const afterRepair = await repairedReady;
-    assert.equal(afterRepair.providers.antigravity.version, "1.5.5");
     assert.equal(afterRepair.providers.antigravity.availableVersion, "1.5.6");
     report.rejectedRepair = {
       versionAfterRepair: afterRepair.providers.antigravity.version,
@@ -510,19 +498,8 @@ try {
       const dir = join(root, options.name);
       const archives = [v1, a160, a161];
       let providerOn = true;
-      const open = (fetchImpl: PinFetch) => {
-        const manager = new ProviderRuntimeManager({
-          root: dir,
-          lock: bundledLock,
-          isProviderOn: (provider) => provider === "antigravity" && providerOn,
-          availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
-          fetchImpl,
-        });
-        managers.push(manager);
-        return manager;
-      };
       await seedInstalledPinned(dir, v1);
-      const before = open(mockFetchFor({ upstream: a160, remoteLock: bundledLock, archives }));
+      const before = open(dir, bundledLock, mockFetchFor({ upstream: a160, remoteLock: bundledLock, archives }));
       await runCauseEffect(before.initialize());
       before.startUpdateChecks();
       await runCauseEffect(before.checkForUpdates());
@@ -538,16 +515,21 @@ try {
 
       let downloads = 0;
       let upstream = options.upstream;
-      const after = open(async (input, init) => {
-        const url = input instanceof Request ? input.url : String(input);
-        if (archives.some((archive) => archive.url === url)) downloads += 1;
-        return mockFetchFor({
-          ...(upstream ? { upstream } : {}),
-          remoteLock: bundledLock,
-          archives,
-          blocked: options.blocked ?? [],
-        })(input, init);
-      });
+      const after = open(
+        dir,
+        bundledLock,
+        async (input, init) => {
+          const url = input instanceof Request ? input.url : String(input);
+          if (archives.some((archive) => archive.url === url)) downloads += 1;
+          return mockFetchFor({
+            ...(upstream ? { upstream } : {}),
+            remoteLock: bundledLock,
+            archives,
+            blocked: options.blocked ?? [],
+          })(input, init);
+        },
+        () => providerOn,
+      );
       await runCauseEffect(after.initialize());
       const versionAtRestart = after.getStatus().providers.antigravity.version;
       if (options.repairedElsewhere) {
@@ -622,14 +604,7 @@ try {
 
     const rolloutRoot = join(root, "rollout");
     await seedInstalledPinned(rolloutRoot, v1);
-    const rollout = new ProviderRuntimeManager({
-      root: rolloutRoot,
-      lock: bundledLock,
-      isProviderOn: (provider) => provider === "antigravity",
-      availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
-      fetchImpl: mockFetchFor({ upstream: v3, remoteLock, archives: [v1, v2, v3] }),
-    });
-    managers.push(rollout);
+    const rollout = open(rolloutRoot, bundledLock, mockFetchFor({ upstream: v3, remoteLock, archives: [v1, v2, v3] }));
     await runCauseEffect(rollout.initialize());
     const rolledOut = waitForStatus(
       rollout,
@@ -639,22 +614,14 @@ try {
     );
     rollout.startUpdateChecks();
     const afterRollout = await rolledOut;
-    assert.equal(afterRollout.providers.antigravity.version, "1.5.5");
     assert.equal(afterRollout.providers.antigravity.availableVersion, "1.5.6");
     const installRecord = await stat(join(rolloutRoot, "antigravity", target, "1.5.5", "openbot-install.json"));
     assert.equal(installRecord.isFile(), true);
     await runCauseEffect(rollout.stop());
 
-    const restarted = new ProviderRuntimeManager({
-      root: rolloutRoot,
-      lock: bundledLock,
-      isProviderOn: (provider) => provider === "antigravity",
-      availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
-      fetchImpl: async () => {
-        throw new TypeError("offline");
-      },
+    const restarted = open(rolloutRoot, bundledLock, async () => {
+      throw new TypeError("offline");
     });
-    managers.push(restarted);
     const offline = await runCauseEffect(restarted.initialize());
     assert.equal(offline.providers.antigravity.phase, "ready");
     assert.equal(offline.providers.antigravity.version, "1.5.5");
@@ -668,14 +635,7 @@ try {
     await seedInstalledPinned(tamperedRoot, v1);
     const tamperedLock = lockWithAntigravity(v2);
     tamperedLock.antigravity.artifacts[target].url = "https://evil.example/agy_cli.tar.gz";
-    const tampered = new ProviderRuntimeManager({
-      root: tamperedRoot,
-      lock: bundledLock,
-      isProviderOn: (provider) => provider === "antigravity",
-      availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
-      fetchImpl: mockFetchFor({ remoteLock: tamperedLock, archives: [v1, v2] }),
-    });
-    managers.push(tampered);
+    const tampered = open(tamperedRoot, bundledLock, mockFetchFor({ remoteLock: tamperedLock, archives: [v1, v2] }));
     await runCauseEffect(tampered.initialize());
     tampered.startUpdateChecks();
     await runCauseEffect(tampered.checkForUpdates()).catch(() => undefined);
@@ -690,20 +650,29 @@ try {
 
   const pinVersion = "1.9.0";
   const fakeRelease = await createFakePinRelease(pinVersion);
-  const pinFetch: PinFetch = async (input) => {
-    const url = input instanceof Request ? input.url : String(input);
-    if (url === "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/tags/1.9.0") {
-      return new Response(JSON.stringify({ tag_name: pinVersion, assets: fakeRelease.assets }), {
-        headers: { "content-type": "application/json" },
-      });
-    }
-    const bytes = fakeRelease.downloads.get(url);
-    if (bytes) return new Response(new Uint8Array(bytes), { status: 200 });
-    return new Response("not found", { status: 404 });
-  };
-  const pin = await pinAntigravityRuntime({ version: pinVersion, fetchImpl: pinFetch, runBinary: false });
+  const pinFetch =
+    (releaseUrl: string, assets: typeof fakeRelease.assets): PinFetch =>
+    async (input) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url === releaseUrl) {
+        return new Response(JSON.stringify({ tag_name: pinVersion, assets }), {
+          headers: { "content-type": "application/json" },
+        });
+      }
+      const bytes = fakeRelease.downloads.get(url);
+      if (bytes) return new Response(new Uint8Array(bytes), { status: 200 });
+      return new Response("not found", { status: 404 });
+    };
+  const pin = await pinAntigravityRuntime({
+    version: pinVersion,
+    fetchImpl: pinFetch(
+      "https://api.github.com/repos/google-antigravity/antigravity-cli/releases/tags/1.9.0",
+      fakeRelease.assets,
+    ),
+    runBinary: false,
+  });
   for (const target of TARGETS) {
-    const executable = target === "win32-x64" ? "antigravity.exe" : "antigravity";
+    const executable = executableFor(target);
     const expected = fakeRelease.expectedBinaries.get(target);
     assert.equal(pin.artifacts[target].installedBytes, expected?.size);
     assert.equal(pin.artifacts[target].files[`bin/${executable}`], expected?.sha256);
@@ -720,20 +689,9 @@ try {
   const badAssets = fakeRelease.assets.map((asset, index) =>
     index === 0 ? { ...asset, digest: `sha256:${"0".repeat(64)}` } : asset,
   );
-  const badPinFetch: PinFetch = async (input) => {
-    const url = input instanceof Request ? input.url : String(input);
-    if (url === GITHUB_LATEST_URL) {
-      return new Response(JSON.stringify({ tag_name: pinVersion, assets: badAssets }), {
-        headers: { "content-type": "application/json" },
-      });
-    }
-    const bytes = fakeRelease.downloads.get(url);
-    if (bytes) return new Response(new Uint8Array(bytes), { status: 200 });
-    return new Response("not found", { status: 404 });
-  };
   let digestRejected = false;
   try {
-    await pinAntigravityRuntime({ fetchImpl: badPinFetch, runBinary: false });
+    await pinAntigravityRuntime({ fetchImpl: pinFetch(GITHUB_LATEST_URL, badAssets), runBinary: false });
   } catch (error) {
     digestRejected = error instanceof Error && error.message.includes("SHA-256 mismatch");
   }

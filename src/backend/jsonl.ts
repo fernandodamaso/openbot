@@ -16,14 +16,14 @@ export class LineTooLongError extends Error {
   }
 }
 
-export function limitLineLength(overflow: () => Error, limitBytes = PROVIDER_LINE_LIMIT_BYTES): Transform {
+export function limitLineLength(overflow: () => Error): Transform {
   let lineBytes = 0;
   return new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       const first = chunk.indexOf(NEWLINE);
       const ended = first < 0 ? 0 : lineBytes + first;
       lineBytes = first < 0 ? lineBytes + chunk.length : chunk.length - chunk.lastIndexOf(NEWLINE) - 1;
-      if (Math.max(ended, lineBytes) > limitBytes) callback(overflow());
+      if (Math.max(ended, lineBytes) > PROVIDER_LINE_LIMIT_BYTES) callback(overflow());
       else callback(null, chunk);
     },
   });
@@ -31,13 +31,11 @@ export function limitLineLength(overflow: () => Error, limitBytes = PROVIDER_LIN
 
 export class LineSplitter {
   readonly #overflow: () => Error;
-  readonly #limitBytes: number;
   #parts: Buffer[] = [];
   #held = 0;
 
-  constructor(overflow: () => Error, limitBytes = PROVIDER_LINE_LIMIT_BYTES) {
+  constructor(overflow: () => Error) {
     this.#overflow = overflow;
-    this.#limitBytes = limitBytes;
   }
 
   *push(chunk: Buffer): Generator<Buffer, void> {
@@ -52,10 +50,6 @@ export class LineSplitter {
     this.#parts.push(Buffer.from(chunk.subarray(start)));
   }
 
-  end(): Buffer {
-    return this.#take(Buffer.alloc(0));
-  }
-
   #take(tail: Buffer): Buffer {
     this.#count(tail.length);
     const line = this.#parts.length ? Buffer.concat([...this.#parts, tail]) : tail;
@@ -65,7 +59,7 @@ export class LineSplitter {
 
   #count(bytes: number): void {
     this.#held += bytes;
-    if (this.#held <= this.#limitBytes) return;
+    if (this.#held <= PROVIDER_LINE_LIMIT_BYTES) return;
     this.#clear();
     throw this.#overflow();
   }
@@ -80,11 +74,11 @@ export class JsonLineDecoder {
   readonly #lines: LineSplitter;
   #overflowed = false;
 
-  constructor(limitBytes = PROVIDER_LINE_LIMIT_BYTES) {
+  constructor() {
     this.#lines = new LineSplitter(() => {
       this.#overflowed = true;
       return new LineTooLongError("Codex");
-    }, limitBytes);
+    });
   }
 
   push(chunk: Uint8Array | string): RpcMessage[] {
@@ -98,13 +92,6 @@ export class JsonLineDecoder {
       const line = lineBytes.toString("utf8").trim();
       if (line) messages.push(this.#parseLine(line));
     }
-    return messages;
-  }
-
-  end(chunk?: Uint8Array | string): RpcMessage[] {
-    const messages = chunk ? this.push(chunk) : [];
-    const trailing = this.#lines.end().toString("utf8").trim();
-    if (trailing) messages.push(this.#parseLine(trailing));
     return messages;
   }
 

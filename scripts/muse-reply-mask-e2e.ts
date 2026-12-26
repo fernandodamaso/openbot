@@ -1,48 +1,21 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { EXPECTED_SCHEMA_FINGERPRINT } from "@muse-code/sdk";
 import type { AgentClient } from "../src/backend/agent-client";
-import { MuseAgentClient } from "../src/backend/muse-client";
 import { getRecord, getString, isRecord } from "../src/backend/protocol";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
+import { museServerSource, startMuseClient } from "./provider-fakes/muse-server";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/muse-reply-mask-e2e");
 const EMAIL = "anna@example.com";
 const SAVED_KEY = "muse-saved-key-7Qx2Lp9";
 
-const fixture = `#!${process.execPath}
-const readline = require("node:readline");
-const send = (entry) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...entry }) + "\\n");
-const email = ${JSON.stringify(EMAIL)};
-const key = ${JSON.stringify(SAVED_KEY)};
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
-  const message = JSON.parse(line);
-  const p = message.params || {};
-  const result = (value) => send({ id: message.id, result: value });
-  if (message.method === "initialize") {
-    return result({ experimentalApi: false, grantedCapabilities: ["sessionMcp"],
-      museHome: process.env.HOME, platformFamily: "unix", platformOs: process.platform,
-      schema: { version: 1, fingerprint: process.env.FIXTURE_FINGERPRINT },
-      serverInfo: { name: "reply-mask-fixture", version: "1" },
-      sessionDurability: "durable", userAgent: "local-e2e" });
-  }
-  if (message.method === "initialized") return;
-  if (message.method === "session/start" || message.method === "session/resume") {
-    return result({ session: { sessionId: p.sessionId } });
-  }
-  if (message.method === "session/read") {
-    return result({ session: { sessionId: p.sessionId },
-      history: { mode: "inline", items: [], snapshot: null }, pendingRequests: [], viewCursor: "1" });
-  }
-  if (message.method !== "turn/start") {
-    return send({ id: message.id, error: { code: -32601, message: "unexpected " + message.method } });
-  }
-  const turnId = p.commandId;
-  const sessionId = p.sessionId;
-  result({ commandId: turnId, status: "accepted", turnId });
-  const item = (itemId, kind, status, fields) =>
+const fixture = museServerSource(
+  "reply-mask-fixture",
+  `const email = ${JSON.stringify(EMAIL)};
+const key = ${JSON.stringify(SAVED_KEY)};`,
+  `  const item = (itemId, kind, status, fields) =>
     send({ method: status === "inProgress" ? "item/started" : "item/completed",
       params: { sessionId, item: { itemId, turnId, kind, revision: status === "inProgress" ? 1 : 2, status, ...fields } } });
   const delta = (itemId, field, text) => send({ method: "item/delta", params: { sessionId, itemId, field, delta: text } });
@@ -54,10 +27,8 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   item("reply", "agentMessage", "inProgress", { text: "" });
   delta("reply", "text", "Mail " + email + " key " + key.slice(0, 9));
   delta("reply", "text", key.slice(9) + " done");
-  item("reply", "agentMessage", "completed", { text: "Mail " + email + " key " + key + " done" });
-  send({ method: "turn/completed", params: { sessionId, turnId, terminal: "completed" } });
-});
-`;
+  item("reply", "agentMessage", "completed", { text: "Mail " + email + " key " + key + " done" });`,
+);
 
 interface Report {
   passed: boolean;
@@ -82,23 +53,7 @@ const report: Report = {
 const clients: AgentClient[] = [];
 
 try {
-  const executable = join(root, "fixture.cjs");
-  const workspace = join(root, "workspace");
-  const home = join(root, "home");
-  await mkdir(workspace);
-  await mkdir(home);
-  await writeFile(executable, fixture);
-  await chmod(executable, 0o700);
-  const client = new MuseAgentClient(
-    { executable, version: "fixture" },
-    {
-      apiKey: () => SAVED_KEY,
-      requestTimeoutMs: 8_000,
-      env: { HOME: home, TMPDIR: root, FIXTURE_FINGERPRINT: EXPECTED_SCHEMA_FINGERPRINT },
-    },
-  );
-  clients.push(client);
-  client.start();
+  const { client, workspace } = await startMuseClient(root, fixture, clients, { apiKey: SAVED_KEY });
   client.on("notification", (notification) => {
     const params = notification.params;
     if (notification.method === "item/agentMessage/delta") report.replyDeltas += getString(params, "delta") ?? "";

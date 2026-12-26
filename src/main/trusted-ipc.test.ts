@@ -1,5 +1,3 @@
-// @vitest-environment node
-
 import { describe, expect, it, vi } from "vitest";
 import { handleTrusted, handleTrustedWithEvent, type IpcCallRecord, setIpcCallObserver } from "./trusted-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";

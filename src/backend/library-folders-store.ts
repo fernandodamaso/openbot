@@ -15,10 +15,13 @@ import {
   libraryFolderName,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
 import { writeFileAtomically } from "./atomic-json-file";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 import { readVersionedJsonFile, type VersionedJsonFormat } from "./versioned-json-store";
+
+const logger = createOpenBotLogger("library-folders-store");
 
 export const LIBRARY_FOLDERS_FILE = "openbot-library-folders-v1.json";
 
@@ -175,13 +178,13 @@ export class LibraryFoldersStore {
     );
   }
 
-  removeAgent(agentId: string): Effect.Effect<LibraryFoldersSnapshot, StoredStateFailure> {
+  removeAgent(agentId: string): Effect.Effect<void, StoredStateFailure> {
     return this.#enqueue(
       Effect.gen({ self: this }, function* () {
         const gone = new Set(
           this.#snapshot.folders.filter((folder) => folder.agentId === agentId).map((folder) => folder.id),
         );
-        if (gone.size === 0) return this.getSnapshot();
+        if (gone.size === 0) return;
         yield* this.#commit({
           revision: this.#snapshot.revision + 1,
           folders: this.#snapshot.folders.filter((folder) => !gone.has(folder.id)),
@@ -189,7 +192,6 @@ export class LibraryFoldersStore {
             Object.entries(this.#snapshot.placement).filter(([, folderId]) => !gone.has(folderId)),
           ),
         });
-        return this.getSnapshot();
       }),
     );
   }
@@ -203,27 +205,26 @@ export class LibraryFoldersStore {
     });
   }
 
-  removeFiles(fileIds: Iterable<string>): Effect.Effect<LibraryFoldersSnapshot, StoredStateFailure> {
+  removeFiles(fileIds: Iterable<string>): Effect.Effect<void, StoredStateFailure> {
     const deleted = new Set(fileIds);
     return this.#keepFiles((fileId) => !deleted.has(fileId));
   }
 
-  reconcileFiles(fileIds: Pick<ReadonlySet<string>, "has">): Effect.Effect<LibraryFoldersSnapshot, StoredStateFailure> {
+  reconcileFiles(fileIds: Pick<ReadonlySet<string>, "has">): Effect.Effect<void, StoredStateFailure> {
     return this.#keepFiles((fileId) => fileIds.has(fileId));
   }
 
-  #keepFiles(keep: (fileId: string) => boolean): Effect.Effect<LibraryFoldersSnapshot, StoredStateFailure> {
+  #keepFiles(keep: (fileId: string) => boolean): Effect.Effect<void, StoredStateFailure> {
     return this.#enqueue(
       Effect.gen({ self: this }, function* () {
         const entries = Object.entries(this.#snapshot.placement);
         const kept = entries.filter(([fileId]) => keep(fileId));
-        if (kept.length === entries.length) return this.getSnapshot();
+        if (kept.length === entries.length) return;
         yield* this.#commit({
           ...this.#snapshot,
           revision: this.#snapshot.revision + 1,
           placement: Object.fromEntries(kept),
         });
-        return this.getSnapshot();
       }),
     );
   }
@@ -240,7 +241,9 @@ export class LibraryFoldersStore {
     for (const listener of this.#listeners) {
       try {
         listener();
-      } catch {}
+      } catch (error) {
+        logger.warn("A library folder change listener failed.", { error: toLogValue(error) });
+      }
     }
   });
 }

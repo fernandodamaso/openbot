@@ -1,5 +1,3 @@
-// @vitest-environment node
-
 import {
   DEFAULT_SPEECH_SETTINGS,
   type DraftAttachment,
@@ -30,6 +28,7 @@ import {
   parseVoiceServerConnection,
   parseVoiceServerSave,
   parseVoiceSettings,
+  parseVoiceSpeechCheck,
   parseVoiceStream,
   parseVoiceStreamAudio,
 } from "./voice-inputs";
@@ -85,6 +84,7 @@ function registerVoice(
     transcribe: withEvent
       ? eventPayloadHandler(decodeNote, (event, input) => transcribe(input, event))
       : payloadHandler(decodeNote, (input) => transcribe(input)),
+    hasSpeech: payloadHandler(parseVoiceSpeechCheck, () => true),
     setApiKey: payloadHandler(parseVoiceApiKey, () => READY),
     startStream: handler(() => ({ streamId: "stream-1" })),
     appendStream: payloadHandler(parseVoiceStreamAudio, () => undefined),

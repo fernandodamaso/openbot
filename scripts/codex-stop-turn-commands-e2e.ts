@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { getString, isRecord } from "../src/backend/protocol";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-stop-turn-commands-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-stop-turn-commands-"));
@@ -20,7 +22,6 @@ const refuseStartPath = `${logPath}.refuse-start`;
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
-process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
@@ -29,24 +30,16 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.178.0\\n");
-  process.exit(0);
-}
-const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify(entry) + "\\n");
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
+const FAKE_CODEX = fakeCodexProgram({
+  version: "0.178.0",
+  models: [{ model: "gpt-5.5", displayName: "GPT-5.5" }],
+  logPath,
+  setup: `const fs = require("node:fs");
 let commands = 0;
 const terminals = new Map();
 const held = new Map();
 const calls = new Map();
-process.stdout.on("error", (error) => { if (error.code === "EPIPE") process.exit(0); throw error; });
-const line = (message) => JSON.stringify(message) + "\\n";
-const write = (...messages) => process.stdout.write(messages.map(line).join(""));
+const send = (...messages) => process.stdout.write(messages.map((message) => JSON.stringify(message) + "\\n").join(""));
 const textOf = (input) => (input || []).filter((part) => part.type === "text").map((part) => part.text).join("\\n");
 const startCommand = (threadId, turnId, label, withProcessId) => {
   const processId = String(9000 + (++commands));
@@ -56,27 +49,17 @@ const startCommand = (threadId, turnId, label, withProcessId) => {
   const item = { type: "commandExecution", id, command: label, status: "inProgress", ...(withProcessId ? { processId } : {}) };
   return { method: "item/started", params: { threadId, turnId, item } };
 };
-const endTurn = (threadId, turnId, status) => ({ method: "turn/completed", params: { threadId, turn: { id: turnId, status } } });
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start":
+const endTurn = (threadId, turnId, status) => ({ method: "turn/completed", params: { threadId, turn: { id: turnId, status } } });`,
+  cases: `    case "thread/start":
     case "thread/resume": {
       const threadId = message.method === "thread/start" ? "thread-" + process.pid + "-" + (++threads) : params.threadId;
-      return write({ id: message.id, result: { thread: { id: threadId, turns: [] } } });
+      return reply(message, { thread: { id: threadId, turns: [] } });
     }
     case "thread/backgroundTerminals/list": {
       const rows = [...terminals].filter(([, terminal]) => terminal.threadId === params.threadId).map(([processId, terminal]) => ({ itemId: terminal.itemId, processId, command: terminal.label, cwd: "/fake" }));
       const start = Number(params.cursor ?? 0);
       const nextCursor = start + 1 < rows.length ? String(start + 1) : null;
-      write({ id: message.id, result: { data: rows.slice(start, start + 1), nextCursor } });
+      reply(message, { data: rows.slice(start, start + 1), nextCursor });
       const table = [...terminals.values()].map((terminal) => terminal.threadId + " " + terminal.label);
       return log({ answered: message.method, threadId: params.threadId, running: table });
     }
@@ -84,18 +67,14 @@ const answer = (message) => {
       const terminal = terminals.get(params.processId);
       const terminated = terminal !== undefined && terminal.threadId === params.threadId;
       if (terminated) terminals.delete(params.processId);
-      write({ id: message.id, result: { terminated } });
+      reply(message, { terminated });
       if (terminated) write({ method: "item/completed", params: { threadId: terminal.threadId, turnId: terminal.turnId, item: { type: "commandExecution", id: terminal.itemId, command: terminal.label, status: "failed" } } });
       return log({ answered: message.method, threadId: params.threadId, command: terminal ? terminal.label : null });
     }
-    case "thread/name/set": return write({ id: message.id, result: {} });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+    case "thread/name/set": return reply(message, {});
     case "turn/start": {
-      const heldThreadPath = process.env.OPENBOT_FAKE_CODEX_LOG + ".held-thread";
-      const refuseStartPath = process.env.OPENBOT_FAKE_CODEX_LOG + ".refuse-start";
+      const heldThreadPath = LOG + ".held-thread";
+      const refuseStartPath = LOG + ".refuse-start";
       if (fs.existsSync(heldThreadPath) && fs.readFileSync(heldThreadPath, "utf8") === params.threadId) {
         log({ answered: "turn/start held", threadId: params.threadId });
         const timer = setInterval(() => {
@@ -124,15 +103,15 @@ const answer = (message) => {
         const args = tool === "send_message" ? { recipientAgentIds: [agentId], text: "Encode the clip." } : { agentId, reason: "Stop the encode." };
         const id = "tool-" + turnId;
         calls.set(id, { threadId, turnId, tool });
-        return write(...opening, { id, method: "item/tool/call", params: { threadId, turnId, callId: "call-" + turnId, namespace: "openbot", tool: "tool_call", arguments: { name: "openbot." + tool, arguments: args } } });
+        return send(...opening, { id, method: "item/tool/call", params: { threadId, turnId, callId: "call-" + turnId, namespace: "openbot", tool: "tool_call", arguments: { name: "openbot." + tool, arguments: args } } });
       }
       if (!["Render the video.", "Mix the audio.", "Encode the clip."].some((work) => text.includes(work)) && !/Start the preview server[.]|Start a helper server[.]|Delegate the render[.]|Spawn a builder[.]/.test(text)) {
         const reply = { type: "agentMessage", id: "message-" + turnId, text: "Noted.", phase: "final_answer" };
-        return write(...opening, { method: "item/completed", params: { threadId, turnId, item: reply } }, endTurn(threadId, turnId, "completed"));
+        return send(...opening, { method: "item/completed", params: { threadId, turnId, item: reply } }, endTurn(threadId, turnId, "completed"));
       }
       if (text.includes("Start the preview server.")) {
         const reply = { type: "agentMessage", id: "message-" + turnId, text: "The preview server runs.", phase: "final_answer" };
-        return write(...opening, startCommand(threadId, turnId, "preview-server", true), { method: "item/completed", params: { threadId, turnId, item: reply } }, endTurn(threadId, turnId, "completed"));
+        return send(...opening, startCommand(threadId, turnId, "preview-server", true), { method: "item/completed", params: { threadId, turnId, item: reply } }, endTurn(threadId, turnId, "completed"));
       }
       if (text.includes("Start a helper server.") || text.includes("Delegate the render.")) {
         const child = "child-of-" + threadId;
@@ -149,10 +128,10 @@ const answer = (message) => {
         if (!helper) {
           held.set(turnId, { threadId, late: false });
           held.set(childTurn, { threadId: child, late: false });
-          return write(...opening, { method: "item/started", params: { threadId, turnId, item: collab } }, ...childWork);
+          return send(...opening, { method: "item/started", params: { threadId, turnId, item: collab } }, ...childWork);
         }
         const reply = { type: "agentMessage", id: "message-" + turnId, text: "The helper server runs.", phase: "final_answer" };
-        return write(...opening, { method: "item/started", params: { threadId, turnId, item: collab } }, ...childWork, endTurn(child, childTurn, "completed"), { method: "item/completed", params: { threadId, turnId, item: { ...collab, status: "completed" } } }, { method: "item/completed", params: { threadId, turnId, item: reply } }, endTurn(threadId, turnId, "completed"));
+        return send(...opening, { method: "item/started", params: { threadId, turnId, item: collab } }, ...childWork, endTurn(child, childTurn, "completed"), { method: "item/completed", params: { threadId, turnId, item: { ...collab, status: "completed" } } }, { method: "item/completed", params: { threadId, turnId, item: reply } }, endTurn(threadId, turnId, "completed"));
       }
       if (text.includes("Spawn a builder.")) {
         const child = "child-of-" + threadId;
@@ -160,25 +139,25 @@ const answer = (message) => {
         const collab = { type: "collabAgentToolCall", id: "collab-" + turnId, tool: "spawnAgent", receiverThreadIds: [child], prompt: "Build.", status: "inProgress" };
         const reply = { type: "agentMessage", id: "message-" + turnId, text: "The builder works.", phase: "final_answer" };
         held.set(childTurn, { threadId: child, late: false });
-        return write(...opening, { method: "item/started", params: { threadId, turnId, item: collab } }, { method: "item/completed", params: { threadId, turnId, item: { ...collab, status: "completed" } } }, { method: "turn/started", params: { threadId: child, turn: { id: childTurn } } }, startCommand(child, childTurn, "helper-build", true), startCommand(threadId, turnId, "builder-server", true), { method: "item/completed", params: { threadId, turnId, item: reply } }, endTurn(threadId, turnId, "completed"));
+        return send(...opening, { method: "item/started", params: { threadId, turnId, item: collab } }, { method: "item/completed", params: { threadId, turnId, item: { ...collab, status: "completed" } } }, { method: "turn/started", params: { threadId: child, turn: { id: childTurn } } }, startCommand(child, childTurn, "helper-build", true), startCommand(threadId, turnId, "builder-server", true), { method: "item/completed", params: { threadId, turnId, item: reply } }, endTurn(threadId, turnId, "completed"));
       }
       const tag = text.includes("Render the video.") ? "render" : text.includes("Encode the clip.") ? "encode" : "mix";
       held.set(turnId, { threadId, late: text.includes("Mix the audio.") });
-      return write(...opening, startCommand(threadId, turnId, tag + "-job", true), startCommand(threadId, turnId, tag + "-child", false));
+      return send(...opening, startCommand(threadId, turnId, tag + "-job", true), startCommand(threadId, turnId, tag + "-child", false));
     }
     case "turn/interrupt": {
-      write({ id: message.id, result: {} });
+      reply(message, {});
       const turn = held.get(params.turnId);
       if (!turn) return;
       held.delete(params.turnId);
       if (!turn.late) return write(endTurn(params.threadId, params.turnId, "interrupted"));
-      setTimeout(() => write(startCommand(params.threadId, params.turnId, "late-job", true)), 300);
+      setTimeout(() => send(startCommand(params.threadId, params.turnId, "late-job", true)), 300);
       setTimeout(() => {
         const child = "late-child-of-" + params.threadId;
         const childTurn = "turn-" + process.pid + "-" + (++turns);
         held.set(childTurn, { threadId: child, late: false });
         const collab = { type: "collabAgentToolCall", id: "collab-" + params.turnId, tool: "spawnAgent", receiverThreadIds: [child], status: "inProgress" };
-        write(
+        send(
           { method: "item/started", params: { ...params, item: collab } },
           endTurn(params.threadId, params.turnId, "interrupted"),
           { method: "turn/started", params: { threadId: child, turn: { id: childTurn } } },
@@ -186,34 +165,15 @@ const answer = (message) => {
         );
       }, 600);
       return;
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const text = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (text) {
-      const message = JSON.parse(text);
-      log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && calls.has(message.id)) {
-        const call = calls.get(message.id);
-        calls.delete(message.id);
-        log({ tool: call.tool, threadId: call.threadId, result: JSON.stringify(message.result ?? message.error ?? null) });
-        const reply = { type: "agentMessage", id: "message-" + call.turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: call.threadId, turnId: call.turnId, item: reply } }, endTurn(call.threadId, call.turnId, "completed"));
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });
+    if (!message.method && calls.has(message.id)) {
+      const call = calls.get(message.id);
+      calls.delete(message.id);
+      log({ tool: call.tool, threadId: call.threadId, result: JSON.stringify(message.result ?? message.error ?? null) });
+      finish(call.threadId, call.turnId);
+    }`,
 });
-`;
 
 interface CaseReport {
   name: string;
@@ -234,20 +194,6 @@ const report: { cases: CaseReport[]; starts: StartReport[]; passed: boolean; err
   passed: false,
 };
 
-async function waitFor<T>(
-  label: string,
-  read: () => T | null | undefined | false | Promise<T | null | undefined | false>,
-  timeoutMs = 20_000,
-): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 interface ProtocolEntry {
   started: string | null;
   launched: string | null;
@@ -260,9 +206,7 @@ interface ProtocolEntry {
 }
 
 function protocol(): ProtocolEntry[] {
-  return completeLines(readFileSync(logPath, "utf8"))
-    .filter(Boolean)
-    .map((line): unknown => JSON.parse(line))
+  return readJsonLines<unknown>(logPath)
     .filter(isRecord)
     .map((entry) => ({
       started: getString(entry, "started"),

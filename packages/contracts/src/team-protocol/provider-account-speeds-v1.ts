@@ -9,7 +9,7 @@ import {
 import { isDynamicRecord } from "../runtime-values";
 import { adminRoute, empty, fields, list, type OptionalRouteCodec, string } from "./admin-wire";
 import { PROVIDER_ACCOUNT_MODELS_LIMIT } from "./provider-account-models-v1";
-import { PROVIDER_ACCOUNT_ID } from "./provider-accounts-v1";
+import { providerAccountId } from "./provider-accounts-v1";
 
 export const PROVIDER_ACCOUNT_SPEEDS_CAPABILITY = "provider-account-speeds-v1";
 
@@ -19,7 +19,7 @@ export const PROVIDER_ACCOUNT_SPEEDS_ROUTES = {
 
 const PROVIDER_LIMIT = 64;
 const speed = fields({ id: string(160) }, { fastServiceTier: string(64), ultrafastServiceTier: string(64) });
-const account = fields({ accountId: PROVIDER_ACCOUNT_ID, models: list(speed, PROVIDER_ACCOUNT_MODELS_LIMIT) });
+const account = fields({ accountId: providerAccountId, models: list(speed, PROVIDER_ACCOUNT_MODELS_LIMIT) });
 const provider = fields({ provider: string(PROVIDER_LIMIT), accounts: list(account, MAX_PROVIDER_ACCOUNTS) });
 
 export const PROVIDER_ACCOUNT_SPEEDS_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([

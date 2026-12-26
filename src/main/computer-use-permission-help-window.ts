@@ -5,15 +5,6 @@ import type { BrowserWindow, NativeImage } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
 import { applicationBundleName } from "./computer-use-permission-app";
 
-export interface PermissionHelpWindow {
-  showInactive(): void;
-  hide(): void;
-  close(): void;
-  isDestroyed(): boolean;
-  on(event: "closed", listener: () => void): unknown;
-  readonly webContents: { id: number };
-}
-
 export interface PermissionAppDragSender {
   readonly id: number;
   startDrag(item: { file: string; icon: NativeImage | string }): void;
@@ -23,24 +14,28 @@ export interface PermissionGuide {
   close(): void;
 }
 
-export interface ComputerUsePermissionHelpWindowOptions<W extends PermissionHelpWindow = BrowserWindow> {
-  createWindow: () => W;
-  startGuide: (window: W, permission: MacPermissionId) => PermissionGuide;
-  loadWindow: (window: W, permission: MacPermissionId, application?: "sunshine" | "screen-ask") => Promise<void>;
+export interface ComputerUsePermissionHelpWindowOptions {
+  createWindow: () => BrowserWindow;
+  startGuide: (window: BrowserWindow, permission: MacPermissionId) => PermissionGuide;
+  loadWindow: (
+    window: BrowserWindow,
+    permission: MacPermissionId,
+    application?: "sunshine" | "screen-ask",
+  ) => Promise<void>;
   bundlePath: () => string | null;
   bundleIcon: (path: string) => Promise<NativeImage | string>;
   revealPath: (path: string) => void;
 }
 
-export class ComputerUsePermissionHelpWindowController<W extends PermissionHelpWindow = BrowserWindow> {
-  readonly #options: ComputerUsePermissionHelpWindowOptions<W>;
-  #window: W | null = null;
+export class ComputerUsePermissionHelpWindowController {
+  readonly #options: ComputerUsePermissionHelpWindowOptions;
+  #window: BrowserWindow | null = null;
   #guide: PermissionGuide | null = null;
   #permission: MacPermissionId | null = null;
   #generation = 0;
   #sunshineAppPath: string | null = null;
 
-  constructor(options: ComputerUsePermissionHelpWindowOptions<W>) {
+  constructor(options: ComputerUsePermissionHelpWindowOptions) {
     this.#options = options;
   }
 
@@ -49,7 +44,7 @@ export class ComputerUsePermissionHelpWindowController<W extends PermissionHelpW
   }
 
   readonly show = Effect.fn("PermissionHelpWindow.show")(function* (
-    this: ComputerUsePermissionHelpWindowController<W>,
+    this: ComputerUsePermissionHelpWindowController,
     permission: MacPermissionId,
     source?: "screen-ask" | { sunshineAppPath: string },
   ): Effect.fn.Return<void, PermissionHelpFailed> {
@@ -65,7 +60,7 @@ export class ComputerUsePermissionHelpWindowController<W extends PermissionHelpW
   }).bind(this);
 
   readonly permissionApp = Effect.fn("PermissionHelpWindow.permissionApp")(function* (
-    this: ComputerUsePermissionHelpWindowController<W>,
+    this: ComputerUsePermissionHelpWindowController,
     senderId?: number,
   ): Effect.fn.Return<ComputerUsePermissionApp | null> {
     const path = this.#bundlePath(senderId);
@@ -78,7 +73,7 @@ export class ComputerUsePermissionHelpWindowController<W extends PermissionHelpW
   }).bind(this);
 
   readonly startDrag = Effect.fn("PermissionHelpWindow.startDrag")(function* (
-    this: ComputerUsePermissionHelpWindowController<W>,
+    this: ComputerUsePermissionHelpWindowController,
     sender: PermissionAppDragSender,
   ): Effect.fn.Return<void, PermissionHelpFailed> {
     if (sender.id !== this.rendererId)
@@ -136,7 +131,7 @@ export class ComputerUsePermissionHelpWindowController<W extends PermissionHelpW
     if (window && !window.isDestroyed()) window.close();
   }
 
-  #ensureWindow(): W {
+  #ensureWindow(): BrowserWindow {
     if (this.#window && !this.#window.isDestroyed()) return this.#window;
     const window = this.#options.createWindow();
     this.#window = window;

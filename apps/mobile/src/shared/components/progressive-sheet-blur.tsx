@@ -31,12 +31,10 @@ const FADE_STOPS = Array.from({ length: 17 }, (_, index) => {
 
 export const ProgressiveSheetBlur = memo(function ProgressiveSheetBlur({
   style,
-  edge = "top",
   surface = "sheet",
   fadeStart = 0,
 }: {
   style: StyleProp<ViewStyle>;
-  edge?: "top" | "bottom";
   surface?: "canvas" | "sheet";
   fadeStart?: number;
 }) {
@@ -59,13 +57,7 @@ export const ProgressiveSheetBlur = memo(function ProgressiveSheetBlur({
     return (
       <Svg key={`${width}x${height}`} width={width} height={height}>
         <Defs>
-          <LinearGradient
-            id={maskId}
-            x1="0%"
-            x2="0%"
-            y1={edge === "top" ? "0%" : "100%"}
-            y2={edge === "top" ? "100%" : "0%"}
-          >
+          <LinearGradient id={maskId} x1="0%" x2="0%" y1="0%" y2="100%">
             {FADE_STOPS.map(({ progress, opacity }) => (
               <Stop key={progress} offset={start + progress * length} stopColor="#000000" stopOpacity={opacity} />
             ))}

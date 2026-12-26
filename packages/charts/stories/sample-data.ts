@@ -1,12 +1,11 @@
 import type { ChartRow } from "../src/chart-types";
+import { DAY_MS, MONTHS, wave } from "./trend-data";
 
-const DAY_MS = 86_400_000;
+export const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+
+export const credits = (value: number) => `${value.toLocaleString("en-US")} credits`;
+
 const START = Date.UTC(2026, 8, 1);
-
-function wave(seed: number, index: number, base: number, swing: number, trend: number): number {
-  const noise = Math.sin(index * 1.7 + seed * 3.1) * 0.35 + Math.sin(index * 0.43 + seed) * 0.65;
-  return Math.round(base + trend * index + noise * swing);
-}
 
 export const dailyUsage: ChartRow[] = Array.from({ length: 90 }, (_, index) => ({
   day: new Date(START + index * DAY_MS),
@@ -20,20 +19,7 @@ export const weeklyRevenue: ChartRow[] = Array.from({ length: 26 }, (_, index) =
   revenue: wave(4, index, 18_000, 2_600, 640),
 }));
 
-export const monthlyRuns: ChartRow[] = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-].map((month, index) => ({
+export const monthlyRuns: ChartRow[] = MONTHS.map((month, index) => ({
   month,
   routines: wave(5, index, 120, 30, 9),
   chats: wave(6, index, 210, 40, 6),

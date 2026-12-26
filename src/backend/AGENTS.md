@@ -150,7 +150,7 @@ Two rules those controllers depend on and a reader cannot infer. They hold the c
 closed database after `close()`. And a projection controller does not open a transaction of its own.
 Four places do, and each is load-bearing: `dispatch` and `deleteEventsAndReceipt` let a projector
 nest another dispatch inside the caller's transaction, and `ThreadReplay.rebuildThreadProjection` and
-the facade's `persistConversationAndMailbox` hold the dispatch inside each of them in one
+the facade's `persistConversationChangesAndMailbox` hold the dispatch inside each of them in one
 transaction. Remove one of these four and the replay or the mailbox write silently stops being
 atomic.
 

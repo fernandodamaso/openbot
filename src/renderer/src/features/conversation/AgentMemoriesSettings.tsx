@@ -66,9 +66,10 @@ export function AgentMemoriesSettings(props: AgentMemoriesSettingsProps) {
     if (hide) hidden.add(memoryId);
     else hidden.delete(memoryId);
     setHiddenIds(new Set(hidden));
-    props.onCountChange(visibleCount(memories(), hidden));
+    if (loaded) props.onCountChange(visibleCount(memories(), hidden));
   }
 
+  let loaded = false;
   let loadGeneration = 0;
   async function loadMemories(showLoading = true): Promise<void> {
     const generation = ++loadGeneration;
@@ -84,6 +85,7 @@ export function AgentMemoriesSettings(props: AgentMemoriesSettingsProps) {
       setSelection(nextSelection);
       setMemories(next);
       setArchived(nextArchived);
+      loaded = true;
       props.onCountChange(visibleCount(next, hidden));
     } catch (caught) {
       if (generation !== loadGeneration) return;
@@ -94,6 +96,15 @@ export function AgentMemoriesSettings(props: AgentMemoriesSettingsProps) {
   }
 
   const ownerId = createMemo(() => props.port.ownerId);
+  createEffect(ownerId, () => {
+    loadGeneration += 1;
+    loaded = false;
+    setMemories([]);
+    setArchived([]);
+    setSelection(null);
+    setError(null);
+    setLoading(false);
+  });
   createEffect(
     () => [props.open, ownerId()] as const,
     ([open]) => {

@@ -1,5 +1,5 @@
 import { Button, Check, CircleCheck, UserCheck, X } from "@openbot/ui";
-import { createSignal, Show, untrack } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { useText } from "../../text";
 import { AnswerProblems } from "./workflow-answer-parts";
 import { useBoard } from "./workflow-board";
@@ -12,14 +12,10 @@ interface Answer {
   step: string | undefined;
 }
 
-export function ApprovalNode(props: { id: string; question?: string }) {
+export function ApprovalNode(props: { id: string }) {
   const board = useBoard();
   const { t, format } = useText();
-  const [question, setQuestion] = useTextField(
-    () => props.id,
-    "question",
-    untrack(() => props.question ?? ""),
-  );
+  const [question, setQuestion] = useTextField(() => props.id, "question", "");
   const [answer, setAnswer] = createSignal<Answer>();
   const decision = () => {
     const current = answer();
@@ -32,7 +28,6 @@ export function ApprovalNode(props: { id: string; question?: string }) {
   const decide = (approved: boolean) => {
     const sent: Answer = { kind: approved ? "approved" : "rejected", at: new Date(), step: board.step(props.id) };
     setAnswer(sent);
-    if (approved) board.record(props.id, approvedText(sent.at));
     Promise.resolve(board.decide(props.id, approved)).catch(() => {
       if (answer() === sent) setAnswer(undefined);
     });

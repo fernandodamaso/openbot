@@ -9,7 +9,7 @@ import {
   string,
   variant,
 } from "./admin-wire";
-import { PROVIDER_ACCOUNT_ID, PROVIDER_ACCOUNTS_MESSAGE_LIMIT } from "./provider-accounts-v1";
+import { PROVIDER_ACCOUNTS_MESSAGE_LIMIT, providerAccountId } from "./provider-accounts-v1";
 
 export const PROVIDER_ACCOUNT_CODE_CAPABILITY = "provider-account-code-v1";
 
@@ -21,15 +21,15 @@ export const PROVIDER_ACCOUNT_CODE_ROUTES = {
 } as const;
 
 const url = string(2048);
-const account = fields({ provider: string(64), accountId: PROVIDER_ACCOUNT_ID });
+const account = fields({ provider: string(64), accountId: providerAccountId });
 
 export const PROVIDER_ACCOUNT_CODE_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [
     PROVIDER_ACCOUNT_CODE_ROUTES.start,
     adminRoute(
-      fields({ provider: string(64), accountId: nullable(PROVIDER_ACCOUNT_ID) }),
+      fields({ provider: string(64), accountId: nullable(providerAccountId) }),
       fields({
-        accountId: PROVIDER_ACCOUNT_ID,
+        accountId: providerAccountId,
         start: variant({
           code: fields(
             { kind: oneOf("code"), userCode: string(64), verificationUrl: url, expiresAt: count },
@@ -44,7 +44,7 @@ export const PROVIDER_ACCOUNT_CODE_CODECS: ReadonlyMap<string, OptionalRouteCode
   ],
   [
     PROVIDER_ACCOUNT_CODE_ROUTES.submit,
-    adminRoute(fields({ provider: string(64), accountId: PROVIDER_ACCOUNT_ID, code: string(2048) }), empty),
+    adminRoute(fields({ provider: string(64), accountId: providerAccountId, code: string(2048) }), empty),
   ],
   [
     PROVIDER_ACCOUNT_CODE_ROUTES.status,

@@ -1,7 +1,7 @@
 import type { ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { mergeImportedMessage, mergeLiveMessage } from "./conversation-writer";
-import { objectValue } from "./database-rows";
+import { databaseRow } from "./database-rows";
 import { currentConversationMessage } from "./legacy-conversation-message";
 
 export interface ThreadEventMessages {
@@ -23,7 +23,7 @@ export function threadEventMessages(record: DynamicRecord | null): ThreadEventMe
     ? record.changedMessages.map(currentConversationMessage)
     : [];
   return {
-    snapshot: conversationSnapshotValue(objectValue(record?.snapshot)),
+    snapshot: conversationSnapshotValue(databaseRow(record?.snapshot)),
     appendedMessage: currentConversationMessage(record?.appendedMessage),
     streamedMessage: currentConversationMessage(record?.streamedMessage),
     importedMessage: currentConversationMessage(record?.importedMessage),

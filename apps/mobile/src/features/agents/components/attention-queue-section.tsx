@@ -185,6 +185,11 @@ function withoutItem(snapshot: AttentionQueueSnapshot | undefined, id: string) {
   return snapshot ? { items: snapshot.items.filter((item) => item.id !== id) } : snapshot;
 }
 
+function withItem(snapshot: AttentionQueueSnapshot | undefined, item: AttentionQueueItem, index: number) {
+  if (!snapshot || snapshot.items.some((stored) => stored.id === item.id)) return snapshot;
+  return { items: [...snapshot.items.slice(0, index), item, ...snapshot.items.slice(index)] };
+}
+
 export function splitAttentionQueue(entries: readonly QueueEntry[]): {
   needs: QueueEntry[];
   replies: ReadonlyMap<string, readonly QueueEntry[]>;
@@ -210,7 +215,8 @@ function useQueueMarkRead(serverId: string): ((entry: QueueEntry) => void) | nul
       const { taskId, agentId, messageId, id } = entry.item;
       if (!taskId || !messageId) return;
       void haptics.selection();
-      const before = queryClient.getQueryData<AttentionQueueSnapshot>(queryKey);
+      const before = queryClient.getQueryData<AttentionQueueSnapshot>(queryKey)?.items ?? [];
+      const index = before.findIndex((item) => item.id === id);
       queryClient.setQueryData<AttentionQueueSnapshot>(queryKey, (stored) => withoutItem(stored, id));
       markAgentThreadRead({ agentId, taskId, throughMessageId: messageId }, serverId)
         .then((state) => {
@@ -219,8 +225,10 @@ function useQueueMarkRead(serverId: string): ((entry: QueueEntry) => void) | nul
           return queryClient.invalidateQueries({ queryKey: queryKeys.agentThreadReads(queryScope, serverId, agentId) });
         })
         .catch(() => {
-          if (before) queryClient.setQueryData(queryKey, before);
+          if (index >= 0)
+            queryClient.setQueryData<AttentionQueueSnapshot>(queryKey, (stored) => withItem(stored, entry.item, index));
           void haptics.notification("error");
+          void queryClient.invalidateQueries({ queryKey, exact: true });
         });
     },
     [markAgentThreadRead, applyThreadRead, queryClient, queryKey, queryScope, serverId],
@@ -287,14 +295,12 @@ export function AttentionQueueSection({
       busy.current = true;
       void haptics.impact("light");
       setPendingId(id);
-      const before = queryClient.getQueryData<AttentionQueueSnapshot>(queryKey);
       controlAgentTask("close", { agentId, taskId }, serverId)
         .then(() => {
           queryClient.setQueryData<AttentionQueueSnapshot>(queryKey, (stored) => withoutItem(stored, id));
           setArchived(entry);
         })
         .catch((cause: unknown) => {
-          if (before) queryClient.setQueryData(queryKey, before);
           const text = currentText();
           const title = text.t("mobile.server.threads.error.close");
           showFailureAlert(cause, "team", title, text.errorMessage(cause, title));

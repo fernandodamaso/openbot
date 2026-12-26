@@ -2,44 +2,21 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isAppLanguage } from "@openbot/contracts/app-language";
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import { en, TRANSLATED_LOCALES, type TranslatedLocale, translateFor } from "@openbot/i18n";
 import { type AppLanguage, appLanguageOption } from "@openbot/i18n/languages";
 import { createOpenBotLogger } from "@openbot/logging";
 import { userErrorMessage } from "@openbot/user-errors";
 import type { Page } from "playwright-core";
-import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
-import { readDevInstanceRecords } from "./dev-automation/instance-registry";
+import { connectChannelE2e } from "./channel-e2e-support";
 import { type FitProblem, measureFit } from "./i18n-fit-probe";
-
-declare global {
-  interface Window {
-    openbot: OpenBotDesktopApi;
-  }
-}
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/i18n-e2e");
 const LOCALES = TRANSLATED_LOCALES.filter((locale) => locale !== "en");
 const KEYS = new Set(Object.keys(en));
 const PLACEHOLDER = /\{[a-zA-Z]\w*\}/g;
 
-const instances = readDevInstanceRecords().filter(
-  (record) => record.service === "app" && resolve(record.projectRoot) === resolve(process.cwd()),
-);
-assert.equal(instances.length, 1, "Start one dev app for this worktree first.");
-const instance = instances[0];
-assert.ok(instance);
-assertMutationAllowed({
-  command: "i18n-e2e",
-  allowMutations: process.argv.includes("--allow-mutations"),
-  instanceNamed: true,
-  target: instance.instanceId,
-});
 const logger = createOpenBotLogger("i18n-e2e");
-const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
-  expectedRendererPort: instance.rendererPort,
-  ownerPid: instance.pid,
-});
+const { page, close } = await connectChannelE2e("i18n-e2e");
 
 async function savedLanguage(page: Page): Promise<AppLanguage> {
   const preference = await page.evaluate(() => window.openbot.getAppLanguagePreference());
@@ -103,7 +80,6 @@ async function hostError(page: Page): Promise<string> {
 }
 
 mkdirSync(OUT, { recursive: true });
-const page = session.page;
 const original = await savedLanguage(page);
 const results = [];
 let shown: TranslatedLocale = "en";
@@ -142,6 +118,6 @@ try {
 } finally {
   await page.evaluate((language) => window.openbot.setAppLanguagePreference({ language }), original);
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify({ original, results }, null, 2)}\n`);
-  await session.close();
+  await close();
 }
 logger.info(`Checked ${LOCALES.join(", ")}. Wrote ${resolve(OUT, "report.json")}.`);

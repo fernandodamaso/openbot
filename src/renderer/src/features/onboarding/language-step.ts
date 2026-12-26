@@ -2,18 +2,16 @@ import { createSignal } from "solid-js";
 
 export const LANGUAGE_STEP_STORAGE_KEY = "openbot:language-step-done";
 
-type StepStorage = Pick<Storage, "getItem" | "setItem">;
-
-function read(storage: StepStorage | undefined): boolean {
+function read(): boolean {
   try {
-    return (storage ?? window.localStorage).getItem(LANGUAGE_STEP_STORAGE_KEY) === "true";
+    return window.localStorage.getItem(LANGUAGE_STEP_STORAGE_KEY) === "true";
   } catch {
     return false;
   }
 }
 
-export function createLanguageStep(storage?: StepStorage) {
-  const [done, setDone] = createSignal(read(storage));
+export function createLanguageStep() {
+  const [done, setDone] = createSignal(read());
   const [reopened, setReopened] = createSignal(false);
   return {
     done,
@@ -26,7 +24,7 @@ export function createLanguageStep(storage?: StepStorage) {
       setReopened(false);
       setDone(true);
       try {
-        (storage ?? window.localStorage).setItem(LANGUAGE_STEP_STORAGE_KEY, "true");
+        window.localStorage.setItem(LANGUAGE_STEP_STORAGE_KEY, "true");
       } catch {}
     },
   };

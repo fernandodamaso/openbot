@@ -4,17 +4,16 @@ import { mkdir, mkdtemp, open, readFile, rm, stat, writeFile } from "node:fs/pro
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser, unusedInCheck } from "./provider-fakes/host";
 
 const label = process.argv.find((argument) => argument.startsWith("--label="))?.slice("--label=".length) ?? "run";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/attachment-load-bench");
 const APP_VERSION = "0.0.0-bench";
 const OWNER = { username: "owner-user", password: "owner-password-123" };
-const ROUND_TRIP_MS = Number(process.env.BENCH_ROUND_TRIP_MS ?? 100);
-const MEGABITS_PER_SECOND = Number(process.env.BENCH_MEGABITS ?? 20);
+const ROUND_TRIP_MS = 100;
+const MEGABITS_PER_SECOND = 20;
 const ONE_WAY_MS = ROUND_TRIP_MS / 2;
 const LINK_BYTES_PER_MS = (MEGABITS_PER_SECOND * 1024 * 1024) / 8 / 1000;
 const PIECE_BYTES = 512 * 1024;
@@ -28,42 +27,7 @@ const CLIENT_FINGERPRINTS = { localFingerprint: "client-fingerprint", remoteFing
 
 delete process.env.ELECTRON_RENDERER_URL;
 
-plugin({
-  name: "attachment-load-bench-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => APP_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: class extends Inert {
-          static getAllWindows() {
-            return [];
-          }
-        },
-        MessageChannelMain: class extends Inert {},
-        Notification: class extends Inert {
-          static isSupported() {
-            return false;
-          }
-        },
-        clipboard: {},
-        desktopCapturer: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: { getAllDisplays: () => [] },
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("attachment-load-bench-electron-boundary", APP_VERSION);
 
 const { AttachmentFiles } = await import("../src/backend/attachment-files");
 const { AgentService } = await import("../src/backend/agent-service");
@@ -219,60 +183,6 @@ function frameBytes(data: string | ArrayBuffer): number {
   return typeof data === "string" ? Buffer.byteLength(data) : data.byteLength;
 }
 
-const unused = () => Effect.die(new Error("Not used by this bench."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
-
 async function joinedServer() {
   const root = await mkdtemp(join(tmpdir(), "openbot-attachment-bench-webrtc-"));
   const userData = join(root, "user-data");
@@ -288,7 +198,7 @@ async function joinedServer() {
   const agents = new AgentService({
     store: agentStore,
     mailbox,
-    browser: agentBrowser,
+    browser: idleAgentBrowser,
     sidebarLayout: sidebar,
   });
   await runCauseEffect(team.configure("Bench Host", OWNER.username, OWNER.password));
@@ -299,7 +209,7 @@ async function joinedServer() {
     store: team,
     agents,
     mailbox,
-    browser: teamBrowser,
+    browser: idleTeamBrowser,
     sidebarLayout: sidebar,
     appVersion: APP_VERSION,
   });
@@ -397,19 +307,19 @@ async function joinedServer() {
         return { ticket, expiresAt: Date.now() + 60_000, signalUrl: "wss://signal.invalid/v1/connect" };
       }),
     endSession: () => Effect.void,
-    createInvite: unused,
-    listInvites: unused,
-    previewInvite: unused,
-    acceptInvite: unused,
-    revokeInvite: unused,
-    listMembers: unused,
-    updateMember: unused,
-    removeMember: unused,
-    removeOwnedHost: unused,
-    setHostHidden: unused,
+    createInvite: unusedInCheck,
+    listInvites: unusedInCheck,
+    previewInvite: unusedInCheck,
+    acceptInvite: unusedInCheck,
+    revokeInvite: unusedInCheck,
+    listMembers: unusedInCheck,
+    updateMember: unusedInCheck,
+    removeMember: unusedInCheck,
+    removeOwnedHost: unusedInCheck,
+    setHostHidden: unusedInCheck,
     getPrincipalId: () => accountUserId,
     controlPlaneUrl: "https://account.invalid/",
-    downloadHostLogo: unused,
+    downloadHostLogo: unusedInCheck,
     transferDirectory: join(root, "client-transfers"),
   });
   transport.pinHostKey(serverId, identity.publicKey);

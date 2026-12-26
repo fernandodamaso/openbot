@@ -2,13 +2,11 @@ import { z } from "zod";
 
 export const AGENT_SELECTION_STORAGE_KEY = "openbot:selected-agent:v1";
 
-type AgentSelectionStorage = Pick<Storage, "getItem" | "setItem">;
-
 const selectionSchema = z.record(z.string().min(1), z.string().min(1).nullable().catch(null));
 
-export function readAgentSelection(key: string, storage?: AgentSelectionStorage): Record<string, string> {
+export function readAgentSelection(key: string): Record<string, string> {
   try {
-    const value = (storage ?? window.localStorage).getItem(key);
+    const value = window.localStorage.getItem(key);
     const parsed = selectionSchema.safeParse(JSON.parse(value ?? "{}"));
     if (!parsed.success) return {};
     return Object.fromEntries(
@@ -19,17 +17,11 @@ export function readAgentSelection(key: string, storage?: AgentSelectionStorage)
   }
 }
 
-export function writeAgentSelection(
-  key: string,
-  serverId: string,
-  agentId: string,
-  storage?: AgentSelectionStorage,
-): void {
+export function writeAgentSelection(key: string, serverId: string, agentId: string): void {
   try {
-    const target = storage ?? window.localStorage;
-    const selections = readAgentSelection(key, target);
+    const selections = readAgentSelection(key);
     if (agentId) selections[serverId] = agentId;
     else delete selections[serverId];
-    target.setItem(key, JSON.stringify(selections));
+    window.localStorage.setItem(key, JSON.stringify(selections));
   } catch {}
 }

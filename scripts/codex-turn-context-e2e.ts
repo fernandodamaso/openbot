@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import type { Server as HttpServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type AgentMemory, type AgentSummary, DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import {
-  developerInstructions,
+  developerInstructionParts,
   isTurnContextBlock,
   memoryContext,
   type SectionTeammates,
@@ -16,10 +15,10 @@ import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { decodeRecordResponse, getRecord, getString } from "../src/backend/protocol";
-import { modelStreamServer } from "./provider-fakes/host";
+import { deadline, listenLocally, modelMessage, modelStreamServer } from "./provider-fakes/host";
+import { fakeModelConfig, initializeCodex } from "./provider-fakes/real-codex";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-turn-context-e2e");
-const NL = String.fromCharCode(10);
 const DEADLINE_MS = 60_000;
 const MEMORY_FULL = "<openbot_saved_memories>";
 const MEMORY_UPDATE = "<openbot_saved_memories_update>";
@@ -33,13 +32,6 @@ interface ResponsesRequest {
   tools?: unknown[];
   input?: Array<{ role?: string; content?: Array<{ text?: string }> }>;
   prompt_cache_key?: string;
-}
-
-interface OutputItem {
-  type: "message";
-  role: "assistant";
-  id: string;
-  content: Array<{ type: "output_text"; text: string }>;
 }
 
 interface Recorded {
@@ -74,35 +66,9 @@ function startFakeModel() {
         .filter((item) => item.role === "user")
         .flatMap((item) => (item.content ?? []).map((part) => part.text ?? "")),
     });
-    const item: OutputItem = {
-      type: "message",
-      role: "assistant",
-      id: "m",
-      content: [{ type: "output_text", text: "done" }],
-    };
-    return item;
+    return modelMessage("done");
   });
-  return listen(server).then((listening) => ({ requests, ...listening }));
-}
-
-async function listen(server: HttpServer) {
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const address = server.address();
-  assert(address && typeof address === "object");
-  return {
-    port: address.port,
-    close: () =>
-      new Promise<void>((done) => {
-        server.closeAllConnections();
-        server.close(() => done());
-      }),
-  };
-}
-
-function deadline(what: string): Promise<never> {
-  return new Promise((_, reject) => {
-    setTimeout(() => reject(new Error(`No answer for ${what} in ${DEADLINE_MS} ms.`)), DEADLINE_MS).unref();
-  });
+  return listenLocally(server).then((listening) => ({ requests, ...listening }));
 }
 
 function sharedPrefix(a: string, b: string): number {
@@ -113,7 +79,7 @@ function sharedPrefix(a: string, b: string): number {
 }
 
 function count(texts: string[], start: string): number {
-  return texts.filter((text) => text.startsWith(`${start}${NL}`)).length;
+  return texts.filter((text) => text.startsWith(`${start}\n`)).length;
 }
 
 const agent: AgentSummary = {
@@ -169,14 +135,14 @@ function instructionParams(memories: AgentMemory[], inTurns: boolean, savedLogin
     sectionTeammates: SECTION,
     homeSkills: [],
   };
-  const instructions = developerInstructions(
+  const instructions = developerInstructionParts(
     agent,
     "/shared",
     memories,
     "/automation",
     DEFAULT_AGENT_DEFAULTS,
     options,
-  );
+  ).instructions;
   return inTurns
     ? {
         developerInstructions: instructions,
@@ -215,14 +181,7 @@ class Session {
 
   async open(): Promise<void> {
     this.client.start();
-    await runCauseEffect(
-      this.client.request(
-        "initialize",
-        { clientInfo: { name: "openbot_e2e", title: "OpenBot E2E", version: "0.0.0" }, capabilities: {} },
-        decodeRecordResponse,
-      ),
-    );
-    this.client.notify("initialized");
+    await initializeCodex(this.client);
   }
 
   async restartAppServer(): Promise<void> {
@@ -290,7 +249,7 @@ class Session {
         decodeRecordResponse,
       ),
     );
-    await Promise.race([done, deadline(step)]);
+    await Promise.race([done, deadline(step, DEADLINE_MS)]);
     const requests = this.model.requests.slice(first);
     assert.equal(requests.length, 1, `${step}: Codex sent ${requests.length} model requests.`);
     const [request] = requests;
@@ -356,19 +315,7 @@ try {
   for (const [index, name] of (["before", "after"] as const).entries()) {
     const home = join(root, String(index));
     await mkdir(home, { recursive: true });
-    await writeFile(
-      join(home, "config.toml"),
-      [
-        'model = "fake-model"',
-        'model_provider = "fake"',
-        "[model_providers.fake]",
-        'name = "fake"',
-        `base_url = "http://127.0.0.1:${model.port}/v1"`,
-        'env_key = "FAKE_KEY"',
-        'wire_api = "responses"',
-        "",
-      ].join(NL),
-    );
+    await writeFile(join(home, "config.toml"), fakeModelConfig(model.port));
     const session = new Session(cli.executable, home, model);
     sessions.push(session);
     const inTurns = name === "after";
@@ -437,6 +384,6 @@ try {
   for (const session of sessions) await runCauseEffect(session.client.stop()).catch(() => undefined);
   await model.close();
   await rm(root, { recursive: true, force: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}${NL}`);
-  process.stdout.write(`${report.passed ? "passed" : "failed"}: ${join(OUT, "report.json")}${NL}`);
+  await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(`${report.passed ? "passed" : "failed"}: ${join(OUT, "report.json")}\n`);
 }

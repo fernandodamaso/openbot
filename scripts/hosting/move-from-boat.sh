@@ -13,6 +13,7 @@ OFFER=/etc/openbot-pool
 OFFER_INSTALL=/usr/local/lib/openbot-pool
 UPDATER=/opt/OpenBot/hosted/openbot-hosted-update
 UPDATER_LOCK=/run/openbot-update.lock
+IMPORT_LOCK=/run/openbot-move-import.lock
 MACHINE_FAULT_STATUS=3
 DATABASE=$USER_HOME/.config/OpenBot/openbot.db
 CHECKED=(
@@ -83,11 +84,16 @@ HERMES_IMAGE_HOME="tools installs cache"
 MOVED_BIN=$KEYRING_HOME/move-bin
 MOVED_CRONTAB=$KEYRING_HOME/move-crontab
 MOVE_REPORT=/var/lib/openbot-move-report
+LIVE=/var/lib/openbot-move-live
+LIVE_CHANGES=$LIVE/changes.gz
+LIVE_LISTING=$LIVE/listing.gz
+LIVE_COPY='^[0-9a-f]{32} [1-9][0-9]?$'
 STOPPED_PROGRAMS=/run/openbot-move-stopped-programs
 STOP_SECONDS=30
 SAFE_NAME='^\.?[A-Za-z0-9_@+][A-Za-z0-9._@+-]*$'
 UNIT_NAME='^[A-Za-z0-9_][A-Za-z0-9:_.@-]*\.(service|timer|socket|path)$'
 USER_UNITS=""
+AFTER_LIVE=""
 
 fail() {
   echo "$*" >&2
@@ -242,6 +248,15 @@ cache_exclusions() {
     case $name in rclone*) continue ;; esac
     echo "--exclude=./${USER_HOME#/}/.cache/$name"
   done < <(find "$USER_HOME/.cache" -mindepth 1 -maxdepth 1 -printf '%f\0')
+  echo "--wildcards"
+}
+
+mount_exclusions() {
+  local kind fstype target
+  echo "--no-wildcards"
+  while read -r kind fstype target; do
+    case $target in "$USER_HOME"/*) [ "$kind" = remote ] && echo "--exclude=./${target#/}" ;; esac
+  done < <(home_mounts)
   echo "--wildcards"
 }
 
@@ -567,6 +582,23 @@ import_state() {
   sed -n '1p' "$IMPORT_STATE" 2>/dev/null || true
 }
 
+live_copy() {
+  if [ "$(import_state)" = live ]; then sed -n 's/^copy=//p' "$IMPORT_STATE" | grep -E "$LIVE_COPY" || true; fi
+}
+
+move_delta() {
+  local source
+  source=$(cd "$(dirname "$0")" && pwd)
+  [ -f "$source/move-delta.py" ] || fail "Run this file from a copy of scripts/hosting."
+  python3 -I -S "$source/move-delta.py" "$@"
+}
+
+apply_changes() {
+  local source
+  source=$(cd "$(dirname "$0")" && pwd)
+  gzip -dc "$1" | runuser -u "$SERVICE_USER" -- python3 -I -S -c "$(cat "$source/move-delta.py")" apply
+}
+
 openbot_is_off() {
   ! systemctl is-enabled --quiet openbot.service 2>/dev/null && ! openbot_runs
 }
@@ -575,6 +607,11 @@ database_is_unchanged() {
   local sum
   sum=$(sed -n 's/^database=//p' "$IMPORT_STATE")
   [ -n "$sum" ] && [ -f "$DATABASE" ] && [ "$(sha256sum "$DATABASE" | cut -d' ' -f1)" = "$sum" ]
+}
+
+lock_import() {
+  exec 9>"$IMPORT_LOCK"
+  flock -n 9 || fail "An import still writes to this machine. Try again when it ended."
 }
 
 stop_offer() {
@@ -599,6 +636,7 @@ offer() {
     fail "Run this file from a copy of scripts/hosting."
   IFS= read -r token || true
   [[ $token =~ ^[A-Za-z0-9_-]{32,128}$ ]] || fail "Standard input has no token."
+  lock_import
   stop_offer
   is_hosted_install || fail "This machine is not prepared. Run \"$0 prepare\" first."
   openbot_is_off || fail "OpenBot is enabled or runs on this machine. It is not a prepared pool server."
@@ -702,6 +740,83 @@ keyring_files_present() {
   [ -s "$USER_HOME/.config/openbot-hosted/keyring-password" ] && [ -s "$KEYRING_HOME/keyrings/login.keyring" ]
 }
 
+collect_trees() {
+  local tree
+  trees="" members=() notes=""
+  while read -r tree; do
+    [ -n "$tree" ] || continue
+    if movable_tree "$tree"; then
+      trees+="$tree"$'\n'
+      members+=("./${tree#/}")
+    else
+      notes+="$tree: programs of root read it"$'\n'
+    fi
+  done < <(added_trees | sort -u)
+}
+
+collect_exclusions() {
+  local option
+  excluded=("${EXCLUDED[@]}")
+  while IFS= read -r option; do
+    [ -n "$option" ] && excluded+=("$option")
+  done < <(home_exclusions "$trees"; cache_exclusions)
+}
+
+list_members() {
+  local mode=$1 output=$2
+  shift 2
+  {
+    tar --create --file /dev/null --verbose --quoting-style=escape --numeric-owner --one-file-system \
+      --anchored --directory / "${excluded[@]}" "$@" || { [ "$?" -eq 1 ] && [ "$mode" = live ]; }
+  } 2>/dev/null | move_delta list "$mode" |
+    sort --field-separator=$'\t' --key=1,1 --unique --buffer-size=128M --temporary-directory="$LIVE" \
+      --compress-program=gzip | gzip -1 >"$output"
+}
+
+send_members() {
+  gzip -dc "$LIVE/send.gz" | tar --create --file - --blocking-factor=512 --numeric-owner --acls --xattrs \
+    --directory / "$@" --no-recursion --null --files-from=-
+}
+
+export_live() {
+  [ "$#" -eq 1 ] && [[ $1 =~ ^[1-9]$ ]] || fail "usage: $0 export-live <number of this copy>"
+  local pass=$1 id trees members notes excluded option old=- sent=0
+  [ ! -t 1 ] || fail "Send the archive through SSH to the VPS, not to the terminal."
+  is_hosted_install || fail "This machine is not a hosted server of the user $SERVICE_USER."
+  [ -s "$DATABASE" ] || fail "The home of $SERVICE_USER has no OpenBot database."
+  exec 3>&1 1>&2
+  if [ "$pass" -eq 1 ]; then
+    rm -rf "$LIVE"
+    install -d -m 0700 "$LIVE"
+    id=$(od -An -tx1 -N16 /dev/urandom | tr -d '[:space:]')
+  else
+    [ "$(cut -d' ' -f2 "$LIVE/copy" 2>/dev/null)" = "$((pass - 1))" ] || fail "The copy before this one is not complete."
+    id=$(cut -d' ' -f1 "$LIVE/copy")
+    old=$LIVE_LISTING
+  fi
+  collect_trees
+  collect_exclusions
+  while IFS= read -r option; do excluded+=("$option"); done < <(mount_exclusions)
+  list_members live "$LIVE/next.gz" "./${USER_HOME#/}"
+  move_delta delta "$old" "$LIVE/next.gz" "$LIVE_CHANGES" "$LIVE/send.gz" "$id $pass" >"$LIVE/count"
+  sync
+  send_members --ignore-failed-read "./${LIVE_CHANGES#/}" >&3 || sent=$?
+  exec 3>&-
+  [ "$sent" -le 1 ] || fail "The live copy is not complete. OpenBot was not stopped."
+  mv -f "$LIVE/next.gz" "$LIVE_LISTING"
+  printf '%s %s\n' "$id" "$pass" >"$LIVE/copy"
+  rm -f "$LIVE/send.gz" "$LIVE_CHANGES"
+  echo "Copied $(cat "$LIVE/count") files and folders. OpenBot was not stopped."
+}
+
+export_rest() {
+  [ "$#" -eq 0 ] || fail "usage: $0 export-rest"
+  [ -s "$LIVE_LISTING" ] && grep -qE "$LIVE_COPY" "$LIVE/copy" 2>/dev/null ||
+    fail "This machine has no complete live copy. Nothing was archived."
+  AFTER_LIVE=$(cat "$LIVE/copy")
+  export_data -
+}
+
 export_data() {
   [ "$#" -ge 1 ] || fail "usage: $0 export <archive | -> [<folder>...]"
   local archive=$1 copy=$1 version folder
@@ -743,16 +858,8 @@ export_data() {
   keyring_files_present ||
     fail "The server keyring or its password file is missing, and its copy did not restore it. OpenBot stays stopped. Nothing was archived."
 
-  local tree trees="" members=() commands name notes
-  while read -r tree; do
-    [ -n "$tree" ] || continue
-    if movable_tree "$tree"; then
-      trees+="$tree"$'\n'
-      members+=("./${tree#/}")
-    else
-      notes+="$tree: programs of root read it"$'\n'
-    fi
-  done < <(added_trees | sort -u)
+  local tree trees members commands name notes
+  collect_trees
   for folder in "$@"; do members+=("./${folder#/}"); done
   local tmp_paths counted=("${members[@]}")
   tmp_paths=$(tmp_entries)
@@ -763,10 +870,8 @@ export_data() {
   commands+=$'\n'$(package_commands "$trees" "$commands")
   notes+=$(not_moved)
   notes+=$'\n'$(local_mounts | sed 's/$/: a mount with local data/')
-  local excluded=("${EXCLUDED[@]}") option
-  while IFS= read -r option; do
-    [ -n "$option" ] && excluded+=("$option")
-  done < <(home_exclusions "$trees"; cache_exclusions)
+  local excluded
+  collect_exclusions
 
   rm -rf "$MOVED_BIN" "$MOVED_CRONTAB" "$MANIFEST"
   # shellcheck disable=SC2064
@@ -794,12 +899,26 @@ export_data() {
     sed '/^$/d; s/^/user_unit=/' <<<"$USER_UNITS"
   } >"$MANIFEST"
   chmod 0600 "$MANIFEST"
-  printf 'members=%s\n' "$(tar --create --file /dev/null --verbose --numeric-owner --acls --xattrs --one-file-system \
-    --anchored --directory / "${excluded[@]}" "./${MANIFEST#/}" "./${USER_HOME#/}" "./${KEYRING_HOME#/}" "${counted[@]}" \
-    2>/dev/null | wc -l)" >>"$MANIFEST"
+  if [ -n "$AFTER_LIVE" ]; then
+    list_members stopped "$LIVE/rest.gz" "--exclude=./${MANIFEST#/}" "./${USER_HOME#/}" "./${KEYRING_HOME#/}" "${members[@]}" ||
+      fail "The files of the server were not listed. OpenBot stays stopped."
+    rm -f "$LIVE/copy"
+    move_delta delta "$LIVE_LISTING" "$LIVE/rest.gz" "$LIVE_CHANGES" "$LIVE/send.gz" "$AFTER_LIVE" >"$LIVE/count"
+    mv -f "$LIVE/rest.gz" "$LIVE_LISTING"
+    printf 'live=%s\nmembers=%s\n' "$AFTER_LIVE" \
+      "$(gzip -dc "$LIVE_LISTING" | awk '!/^\.\/(var\/)?tmp\// { count++ } END { print count + 0 }')" >>"$MANIFEST"
+  else
+    printf 'members=%s\n' "$(tar --create --file /dev/null --verbose --numeric-owner --acls --xattrs --one-file-system \
+      --anchored --directory / "${excluded[@]}" "./${MANIFEST#/}" "./${USER_HOME#/}" "./${KEYRING_HOME#/}" "${counted[@]}" \
+      2>/dev/null | wc -l)" >>"$MANIFEST"
+  fi
 
   local created=0
-  if [ "$archive" = - ]; then
+  if [ -n "$AFTER_LIVE" ]; then
+    send_members "./${MANIFEST#/}" "./${LIVE_CHANGES#/}" "./${LIVE_LISTING#/}" >&3 || created=$?
+    exec 3>&-
+    echo "Copied $(cat "$LIVE/count") files and folders that changed after the live copy."
+  elif [ "$archive" = - ]; then
     tar --create --file - --blocking-factor=512 --numeric-owner --acls --xattrs --one-file-system --anchored --directory / \
       "${excluded[@]}" "./${MANIFEST#/}" "./${USER_HOME#/}" "./${KEYRING_HOME#/}" "${members[@]}" >&3 || created=$?
     exec 3>&-
@@ -1029,17 +1148,53 @@ report_commands() {
   fi
 }
 
-import_data() {
-  [ "$#" -ge 1 ] && [ -f "$1" ] || fail "usage: $0 import <archive> [<folder>...]"
-  local archive=$1 folder manifest version installed sums clis groups missing line trees present members group
-  local tmp_paths="" tmp_listed=0 tmp_present=0 extracted
+import_live() {
+  [ "$#" -eq 1 ] && [ -f "$1" ] || fail "usage: $0 import-live <archive>"
+  local archive=$1 before copy
+  lock_import
   stop_offer
   is_hosted_install || fail "This machine is not prepared. Run \"$0 prepare\" first."
   openbot_is_off || fail "OpenBot is enabled or runs on this machine. It is not a prepared pool server."
-  [ ! -e "$IMPORT_STATE" ] ||
+  before=$(live_copy)
+  if [ -z "$before" ]; then
+    [ ! -e "$IMPORT_STATE" ] && [ ! -e "$USER_HOME/.config/OpenBot" ] && [ ! -e "$KEYRING_HOME/keyrings" ] &&
+      [ ! -e "$KEYRING_BACKUP" ] || fail "This machine has the data of a server."
+  fi
+  rm -rf "$LIVE"
+  install -d -m 0700 "$LIVE"
+  tar --extract --file "$archive" --to-stdout --occurrence=1 "./${LIVE_CHANGES#/}" >"$LIVE_CHANGES" ||
+    fail "The archive is not a live copy."
+  copy=$(gzip -dc "$LIVE_CHANGES" | sed -n '1s/^copy //p')
+  [[ $copy =~ $LIVE_COPY ]] || fail "The archive is not a live copy."
+  if [ -z "$before" ]; then
+    [ "${copy#* }" -eq 1 ] || fail "This machine does not have the copy before this one."
+  else
+    [ "${copy% *}" = "${before% *}" ] && [ "${copy#* }" -eq "$((${before#* } + 1))" ] ||
+      fail "The archive does not continue the copy on this machine."
+  fi
+  echo importing >"$IMPORT_STATE"
+  apply_changes "$LIVE_CHANGES" || fail "The removed files of the live copy were not removed here."
+  runuser -u "$SERVICE_USER" -- tar --extract --file - --no-same-owner --same-permissions --acls --xattrs \
+    --xattrs-include='user.*' --delay-directory-restore --directory / "./${USER_HOME#/}" <"$archive" ||
+    fail "The live copy was not restored."
+  rm -rf "$LIVE"
+  printf 'live\ncopy=%s\n' "$copy" >"$IMPORT_STATE"
+  echo "Restored the live copy ${copy#* }. This machine waits for the rest of the server."
+}
+
+import_data() {
+  [ "$#" -ge 1 ] && [ -f "$1" ] || fail "usage: $0 import <archive> [<folder>...]"
+  local archive=$1 folder manifest version installed sums clis groups missing line trees present members group
+  local tmp_paths="" tmp_listed=0 tmp_present=0 extracted live
+  lock_import
+  live=$(live_copy)
+  stop_offer
+  is_hosted_install || fail "This machine is not prepared. Run \"$0 prepare\" first."
+  openbot_is_off || fail "OpenBot is enabled or runs on this machine. It is not a prepared pool server."
+  [ -n "$live" ] || [ ! -e "$IMPORT_STATE" ] ||
     fail "An import did not get to its start on this machine. Run \"$0 discard $(hostname)\", then run the import again."
-  [ ! -e "$USER_HOME/.config/OpenBot" ] && [ ! -e "$KEYRING_HOME/keyrings" ] && [ ! -e "$KEYRING_BACKUP" ] ||
-    fail "This machine has the data of a server."
+  { [ -n "$live" ] || [ ! -e "$USER_HOME/.config/OpenBot" ]; } && [ ! -e "$KEYRING_HOME/keyrings" ] &&
+    [ ! -e "$KEYRING_BACKUP" ] || fail "This machine has the data of a server."
   shift
   for folder in "$@"; do
     movable_folder "$folder" || fail "The import cannot restore $folder. Nothing was restored."
@@ -1053,6 +1208,8 @@ import_data() {
   fi
   manifest=$("${extract[@]}" --file "$archive" --to-stdout --occurrence=1 "./${MANIFEST#/}") ||
     fail "The archive has no manifest."
+  [ "$(sed -n 's/^live=//p' <<<"$manifest")" = "$live" ] ||
+    fail "The archive does not continue the copy on this machine. Nothing was restored."
   version=$(sed -n 's/^version=//p' <<<"$manifest")
   sums=$(sed -n 's/^sha256=//p' <<<"$manifest")
   [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ -n "$sums" ] || fail "The manifest has no version or no checksum."
@@ -1101,10 +1258,23 @@ import_data() {
     install -d -o "$SERVICE_USER" -g "$group" -m 0755 "$folder"
     members+=("./${folder#/}")
   done
+  if [ -n "$live" ]; then
+    extract+=(--delay-directory-restore)
+    rm -rf "$LIVE"
+    install -d -m 0700 "$LIVE"
+    tar --extract --file "$archive" --to-stdout --occurrence=1 "./${LIVE_CHANGES#/}" >"$LIVE_CHANGES" &&
+      tar --extract --file "$archive" --to-stdout --occurrence=1 "./${LIVE_LISTING#/}" >"$LIVE_LISTING" &&
+      apply_changes "$LIVE_CHANGES" ||
+      fail "The changes of the live copy were not applied. Run \"$0 discard $(hostname)\", then run the import again."
+  fi
   extracted=$(runuser -u "$SERVICE_USER" -- "${extract[@]}" --verbose --file - --no-same-owner --same-permissions --acls \
     --xattrs --xattrs-include='user.*' --directory / "${members[@]}" <"$archive" |
     awk '!/^\.\/(var\/)?tmp\// { count++ } END { print count + 0 }') ||
     fail "The archive was not restored. Run \"$0 discard $(hostname)\", then run the import again."
+  if [ -n "$live" ]; then
+    extracted=$(gzip -dc "$LIVE_LISTING" | move_delta verify) || fail "The restored files were not compared with the list of the server."
+    rm -rf "$LIVE"
+  fi
   rm -f "$MANIFEST"
   sha256sum --check --quiet <<<"$sums" ||
     fail "A restored file is not the file of the sandbox. Do not start OpenBot. Run \"$0 discard $(hostname)\"."
@@ -1233,15 +1403,16 @@ discard() {
   local state mode
   [ "$1" = "$(hostname)" ] || fail "This machine is $(hostname), not $1. Nothing was removed."
   is_hosted_install || fail "This machine is not prepared. Nothing was removed."
+  lock_import
   state=$(import_state)
-  [ "$state" = importing ] || [ "$state" = imported ] ||
+  [ "$state" = importing ] || [ "$state" = imported ] || [ "$state" = live ] ||
     fail "This machine has no import that waits for its start. To erase a server that ran here, reinstall the machine."
   openbot_is_off || fail "OpenBot is enabled or runs on this machine. Nothing was removed."
   if [ "$state" = imported ] && ! database_is_unchanged; then
     fail "The database changed after the import. Nothing was removed. To erase this server, reinstall the machine."
   fi
   find "$USER_HOME" "$KEYRING_HOME" -xdev -mindepth 1 -delete
-  rm -rf --one-file-system -- "$KEYRING_BACKUP"
+  rm -rf --one-file-system -- "$KEYRING_BACKUP" "$LIVE"
   sed -n 's/^tree=//p' "$IMPORT_STATE" | while read -r tree; do
     if [ -n "$tree" ] && movable_tree "$tree"; then rm -rf --one-file-system -- "$tree"; fi
   done
@@ -1283,6 +1454,11 @@ update() {
   [ "$#" -eq 0 ] || fail "usage: $0 update"
   is_hosted_install || fail "This machine is not prepared. Run \"$0 prepare\" first."
   openbot_is_off || fail "OpenBot is enabled or runs on this machine. It is not a free pool machine."
+  if [ -n "$(live_copy)" ]; then
+    flock -n "$UPDATER_LOCK" true || fail "The OpenBot updater runs. Try again later."
+    install_newest_release
+    return
+  fi
   [ ! -e "$USER_HOME/.config/OpenBot" ] && [ ! -e "$KEYRING_HOME/keyrings" ] && [ ! -e "$KEYRING_BACKUP" ] &&
     [ ! -e "$IMPORT_STATE" ] || fail "This machine has the data of a server. Do not update it here."
   flock -n "$UPDATER_LOCK" true || fail "The OpenBot updater runs. Try again later."
@@ -1329,10 +1505,13 @@ case $command in
   packages) packages "$@" ;;
   install-packages) install_packages "$@" ;;
   export) export_data "$@" ;;
+  export-live) export_live "$@" ;;
+  export-rest) export_rest "$@" ;;
   import) import_data "$@" ;;
+  import-live) import_live "$@" ;;
   restore) restore "$@" ;;
   start) start "$@" ;;
   resume) resume "$@" ;;
   discard) discard "$@" ;;
-  *) fail "usage: $0 prepare|upgrade|update|offer|withdraw|packages|install-packages|export|import|restore|start|resume|discard (the top of this file has the arguments)" ;;
+  *) fail "usage: $0 prepare|upgrade|update|offer|withdraw|packages|install-packages|export|export-live|export-rest|import|import-live|restore|start|resume|discard" ;;
 esac

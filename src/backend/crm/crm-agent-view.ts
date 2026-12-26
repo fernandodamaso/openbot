@@ -40,7 +40,7 @@ function activityParts(kind: string, field: unknown): CrmPrivateField[] {
   const parts: CrmPrivateField[] = [];
   if (kind === "status-changed") parts.push("status");
   if (kind === "tags-changed") parts.push("tags");
-  if (kind.startsWith("plan-")) parts.push("plans");
+  if (kind.startsWith("plan-") || (kind === "payment-changed" && field === "label")) parts.push("plans");
   if (field === "ownerAgentId") parts.push("owner");
   if (field === "method") parts.push("method");
   if (field === "amountMinor") parts.push("amounts");

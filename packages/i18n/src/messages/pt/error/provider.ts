@@ -17,6 +17,7 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "O {provider} recusou uma mensagem, então o OpenBot encerrou o processo dele. Envie sua mensagem de novo.",
   "error.provider.acpServerLost": "O {provider} perdeu a conexão. Envie sua mensagem de novo.",
+  "error.provider.accountCheckFailed": "Não foi possível verificar {provider}. A conexão existente foi mantida.",
   "error.provider.acpServerLostEnded": "O {provider} perdeu a conexão, então o OpenBot encerrou o processo dele.",
   "error.provider.acpModelLimited":
     "O {provider} não pode executar este modelo agora. Tente de novo em instantes ou escolha outro modelo.",
@@ -120,6 +121,8 @@ export const messages = {
     "Não foi possível instalar o ambiente de execução porque outro programa está com os arquivos dele abertos. Feche esse programa e tente de novo.",
   "error.provider.runtimeInstallFailed":
     "O download terminou, mas o OpenBot não conseguiu instalar os arquivos. Um antivírus ou outro programa pode bloqueá-los. Tente novamente.",
+  "error.provider.runtimeStartTimedOut":
+    "O download terminou, mas o programa não iniciou a tempo. O computador pode estar ocupado. Tente novamente. Se isso acontecer de novo, reinicie o computador que executa o OpenBot.",
   "error.provider.runtimeFilesNotInstalled":
     "O download terminou, mas o OpenBot não conseguiu instalar os arquivos neste computador. Tente novamente. Se o erro continuar, relate o problema ao OpenBot.",
   "error.provider.runtimeSetupFailed": "O OpenBot não conseguiu concluir a configuração. Tente novamente.",
@@ -269,6 +272,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "O OpenBot não pôde ativar a CLI gerenciada.",
   "error.provider.noMainlandChinaSignIn": "{provider} não tem login para a China continental.",
   "error.provider.cliNewVersionNotStarted": "A nova versão não foi iniciada.",
+  "error.provider.cliVersionNotStarted":
+    "A versão {version} não inicia neste computador. O OpenBot mantém a versão que funciona.",
   "error.provider.cliBusyReconnect":
     "A CLI de {provider} está trabalhando em um turno. Aguarde ela terminar e reconecte.",
   "error.provider.signOutBusyAgents":
@@ -908,7 +913,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "O Muse Code retornou um provedor de modelo inesperado.",
   "error.provider.museNoActiveTurn": "O Muse Code não tem um turno ativo para orientar.",
   "error.provider.museInvalidProtocol": "O Muse Code retornou uma resposta de protocolo inválida.",
-  "error.provider.museNotStarted": "O Muse Code não iniciou.",
   "error.provider.museNativeWindows": "O Muse Code exige um executável nativo no Windows.",
   "error.provider.museStartTimeout": "A inicialização do Muse Code expirou.",
   "error.provider.museStartStopped": "O Muse Code parou durante a inicialização.",

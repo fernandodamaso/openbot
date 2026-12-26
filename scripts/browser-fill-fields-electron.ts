@@ -168,12 +168,11 @@ function request(tool: string, args: unknown): DynamicToolCallParams {
   };
 }
 
-type Request = ReturnType<typeof request>;
 type Values = Array<{ ref: string; text: string }>;
 
 function harness(host: BrowserHost, origin: string) {
   let inputs = 0;
-  const invoke = (params: Request) => {
+  const invoke = (params: DynamicToolCallParams) => {
     if (params.tool === "fill_fields" || params.tool === "type") inputs++;
     return runCauseEffect(host.handleDynamicTool(params));
   };

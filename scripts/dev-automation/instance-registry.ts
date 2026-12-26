@@ -1,11 +1,11 @@
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { devRuntimeDirectory } from "../../src/main/development-runtime-directory";
 import {
-  assertRegistryDirectoryOwnership,
   ensureOwnerOnlyDirectory,
   isLiveRecordedProcess,
+  readRegistryRecords,
   writeRegistryFile,
 } from "./registry-files";
 
@@ -45,20 +45,18 @@ export function parseDevInstanceRecord(raw: unknown): DevInstanceRecord | null {
   return { service, instanceId, profile, projectRoot, rendererPort, remoteDebuggingPort, pid, startedAt };
 }
 
-function isPort(value: unknown): value is number {
+export function isPort(value: unknown): value is number {
   return isNumber(value) && Number.isInteger(value) && value >= 1_024 && value <= 65_535;
 }
 
-export function writeDevInstanceRecord(record: DevInstanceRecord, directory = devInstanceRegistryDirectory()): void {
+export function writeDevInstanceRecord(record: DevInstanceRecord): void {
+  const directory = devInstanceRegistryDirectory();
   ensureOwnerOnlyDirectory(directory);
   writeRegistryFile(recordPath(directory, record), `${JSON.stringify(record, null, 2)}\n`);
 }
 
-export function removeDevInstanceRecord(
-  record: Pick<DevInstanceRecord, "pid" | "service">,
-  directory = devInstanceRegistryDirectory(),
-): void {
-  rmSync(recordPath(directory, record), { force: true });
+export function removeDevInstanceRecord(record: Pick<DevInstanceRecord, "pid" | "service">): void {
+  rmSync(recordPath(devInstanceRegistryDirectory(), record), { force: true });
 }
 
 export function dropReusedDebuggingPorts(records: DevInstanceRecord[]): DevInstanceRecord[] {
@@ -74,25 +72,12 @@ export function readDevInstanceRecords(
   directory = devInstanceRegistryDirectory(),
   isAlive: (record: DevInstanceRecord) => boolean = isLiveRecordedProcess,
 ): DevInstanceRecord[] {
-  if (!existsSync(directory)) return [];
-  assertRegistryDirectoryOwnership(directory);
-  const records: DevInstanceRecord[] = [];
-  for (const entry of readdirSync(directory)) {
-    if (!entry.endsWith(".json")) continue;
-    const path = join(directory, entry);
-    let record: DevInstanceRecord | null = null;
-    try {
-      record = parseDevInstanceRecord(JSON.parse(readFileSync(path, "utf8")));
-    } catch {
-      record = null;
-    }
-    if (record && isAlive(record)) records.push(record);
-  }
+  const records = readRegistryRecords(directory, parseDevInstanceRecord, isAlive);
   return dropReusedDebuggingPorts(records).sort((left, right) => left.remoteDebuggingPort - right.remoteDebuggingPort);
 }
 
-export function readAllDevInstanceRecords(directory = devInstanceRegistryDirectory()): DevInstanceRecord[] {
-  return readDevInstanceRecords(directory, () => true);
+export function readAllDevInstanceRecords(): DevInstanceRecord[] {
+  return readDevInstanceRecords(undefined, () => true);
 }
 
 export interface DevInstanceQuery {

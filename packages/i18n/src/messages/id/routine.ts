@@ -26,9 +26,15 @@ export const messages = {
   "routine.summary.weeklySentence": "Pada hari {weekday} pukul {time}",
   "routine.summary.monthly": "tanggal {day} setiap bulan pukul {time}",
   "routine.summary.monthlySentence": "Pada tanggal {day} setiap bulan pukul {time}",
-  "routine.summary.intervalMinutes": "Setiap {amount} menit",
-  "routine.summary.intervalHours": "Setiap {amount} jam",
-  "routine.summary.intervalDays": "Setiap {amount} hari",
+  "routine.summary.intervalMinutes": {
+    other: "Setiap {count} menit",
+  },
+  "routine.summary.intervalHours": {
+    other: "Setiap {count} jam",
+  },
+  "routine.summary.intervalDays": {
+    other: "Setiap {count} hari",
+  },
   "routine.summary.advanced": "Jadwal lanjutan",
   "routine.summary.cron": "Cron {expression}",
   "routine.draftSummary.once": "Sekali pada {date} pukul {time}",
@@ -147,7 +153,6 @@ export const messages = {
   "routine.card.timeZone": "Waktu {city}",
   "routine.card.saved": "Tersimpan",
   "routine.card.saveFailed": "Gagal menyimpan jadwal.",
-  "routine.card.deleted": "Rutinitas ini telah dihapus.",
   "routine.card.created": "Membuat rutinitas",
   "routine.card.updated": "Memperbarui rutinitas",
   "routine.card.open": "Buka rutinitas {name}",

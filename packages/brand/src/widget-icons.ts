@@ -38,8 +38,6 @@ import {
   Zap,
 } from "./icons";
 
-export type { IconShape } from "./icon-shape";
-
 const MOTION_ATTRIBUTES = new Set(["data-icon-motion", "class", "pathLength", "vector-effect", "stroke-dasharray"]);
 
 function still(shapes: readonly IconShape[]): readonly IconShape[] {

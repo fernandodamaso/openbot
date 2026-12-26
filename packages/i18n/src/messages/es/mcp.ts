@@ -125,10 +125,6 @@ export const messages = {
     one: "Completa el inicio de sesión en tu navegador. OpenBot deja de esperar después de {count} minuto.",
     other: "Completa el inicio de sesión en tu navegador. OpenBot deja de esperar después de {count} minutos.",
   },
-  "mcp.panel.signInWaitingOn": {
-    one: "Abriendo la página de inicio de sesión en {host}. OpenBot deja de esperar después de {count} minuto.",
-    other: "Abriendo la página de inicio de sesión en {host}. OpenBot deja de esperar después de {count} minutos.",
-  },
   "mcp.panel.addSignInApp": "Añadir app de inicio de sesión",
   "mcp.panel.appTitle": "App de inicio de sesión",
   "mcp.panel.appDescription":

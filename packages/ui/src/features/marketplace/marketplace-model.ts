@@ -1,5 +1,6 @@
 import type {
   ClientAgentSummary,
+  ConnectorId,
   GithubSkillSource,
   InstalledSkill,
   LibrarySkill,
@@ -17,7 +18,6 @@ import type { McpConnectFlow } from "@openbot/contracts/mcp-connect-flows";
 import type { McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import type { JSX } from "@solidjs/web";
 import type { ConnectorDetail } from "../connectors/ConnectorDetailPanel";
-import type { ConnectorId } from "../connectors/connectors";
 import type {
   MarketplacePluginApp,
   MarketplacePluginDetail,
@@ -84,18 +84,7 @@ export type MarketplaceApp =
   | (AppBase & { kind: "x"; category: SkillCategory; agent: MarketplaceAgent | null; extensionUrl: string })
   | (AppBase & { kind: "custom"; server: McpServerConfig });
 
-export type AppSetup = "channel" | "vault" | "account" | "key" | "desktop" | "open" | "custom";
-
-const CONNECTOR_SETUP = {
-  slack: "channel",
-  discord: "channel",
-  telegram: "channel",
-  whatsapp: "channel",
-  onepassword: "vault",
-  bitwarden: "vault",
-  protonpass: "vault",
-  github: "account",
-} as const satisfies Record<ConnectorId, AppSetup>;
+export type AppSetup = "account" | "key" | "desktop" | "open";
 
 const FLOW_SETUP = {
   link: "account",
@@ -123,21 +112,6 @@ export function customServerStatus(
   app: Extract<MarketplaceApp, { kind: "custom" }>,
 ): "mcp.status.enabled" | "mcp.status.disabled" {
   return app.server.enabled ? "mcp.status.enabled" : "mcp.status.disabled";
-}
-
-export function appSetup(app: MarketplaceApp): AppSetup {
-  switch (app.kind) {
-    case "connector":
-      return CONNECTOR_SETUP[app.connector];
-    case "plugin": {
-      const [first] = app.plugin.apps;
-      return first ? pluginAppSetup(first) : "open";
-    }
-    case "custom":
-      return "custom";
-    case "x":
-      return "channel";
-  }
 }
 
 export interface MarketplaceConnector {

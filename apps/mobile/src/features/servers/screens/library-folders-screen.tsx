@@ -2,12 +2,11 @@ import {
   LIBRARY_FOLDER_LIMITS,
   type LibraryFolder,
   type LibraryFolderAction,
-  type LibraryFoldersSnapshot,
   libraryFolderOfFile,
   libraryFolderPath,
   libraryFolderTree,
-  type StoredFileRow,
 } from "@openbot/contracts/ipc";
+import { randomUUID } from "expo-crypto";
 import { router, Stack, useLocalSearchParams, useNavigation } from "expo-router";
 import { Typography } from "heroui-native";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -28,7 +27,7 @@ import {
   useLibraryPlace,
 } from "@/features/servers/model/library-place";
 import { useServerUnavailableCause } from "@/features/servers/model/server-unavailable-cause";
-import { newLibraryFolderId, useLibrary } from "@/features/servers/model/use-library-folders";
+import { useLibrary } from "@/features/servers/model/use-library-folders";
 import {
   SettingsContent,
   SettingsNote,
@@ -448,7 +447,7 @@ function MoveFileSheet({ fileId }: { fileId: string }) {
   const accent = String(useCSSVariable("--openbot-accent"));
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
   const [moving, setMoving] = useState(false);
-  const file: StoredFileRow | undefined = storage.query.data?.files.find((item) => item.id === fileId);
+  const file = storage.query.data?.files.find((item) => item.id === fileId);
   if (!snapshot || !storage.query.data) return <FoldersNote serverId={serverId} library={library} />;
   if (!file || !canOrganize(file.agentId))
     return (
@@ -550,7 +549,7 @@ export function LibraryFolderNameScreen() {
   const sheetStack = navigation.getParent();
   const hasListBelow = (navigation.getState()?.index ?? 0) > 0;
   const { folders, canOrganize } = useLibrary(serverId);
-  const snapshot: LibraryFoldersSnapshot | null = folders.snapshot;
+  const snapshot = folders.snapshot;
   const renaming = params.folderId ? snapshot?.folders.find((folder) => folder.id === params.folderId) : undefined;
   const parent = params.parentId ? snapshot?.folders.find((folder) => folder.id === params.parentId) : undefined;
   const agentId = renaming?.agentId ?? params.agentId ?? null;
@@ -588,7 +587,7 @@ export function LibraryFolderNameScreen() {
       ? { type: "rename", folderId: renaming.id, name: trimmed }
       : {
           type: "create",
-          id: newLibraryFolderId(),
+          id: randomUUID(),
           agentId,
           name: trimmed,
           ...(parent ? { parentId: parent.id } : {}),

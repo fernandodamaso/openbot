@@ -15,7 +15,6 @@ import { createOpenBotLogger, registerSecretValue, toLogValue } from "@openbot/l
 import { Effect, Exit, Result, Schema, Scope, Semaphore } from "effect";
 import { causeHelpers } from "../../backend/effect-boundary";
 import {
-  PASSWORD_MANAGER_BRANDS,
   type PasswordVault,
   PasswordVaultError,
   type VaultLogin,
@@ -296,7 +295,6 @@ export interface ProtonPassDriverOptions {
 export class ProtonPassDriver implements PasswordManagerDriver, PasswordVault {
   readonly id = "protonpass" as const;
   readonly prefix = "proton:";
-  readonly brand = PASSWORD_MANAGER_BRANDS.protonpass;
   readonly signInHosts: readonly string[] = PROTON_PASS_SIGN_IN_HOSTS;
   readonly vault: PasswordVault = this;
   readonly #options: ProtonPassDriverOptions;

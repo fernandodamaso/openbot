@@ -93,6 +93,35 @@
   ${endIf}
 !macroend
 
+!macro openBotRepairFolderWithoutBackslash PATH
+  Push $R8
+  Push $R9
+  StrCpy $R8 ${PATH} 1 1
+  StrCpy $R9 ${PATH} 1 2
+  ${if} $R8 == ":"
+  ${andIf} $R9 != "\"
+  ${andIf} $R9 != "/"
+    StrCpy $R8 ${PATH} 2
+    StrCpy $R9 ${PATH} "" 2
+    System::Call 'kernel32::GetFullPathNameW(w "$R8\$R9", i ${NSIS_MAX_STRLEN}, w .R8, p 0)'
+    System::Call 'kernel32::GetFullPathNameW(w "${PATH}", i ${NSIS_MAX_STRLEN}, w .R9, p 0)'
+    StrCpy ${PATH} $R8 "" 3
+    ${if} ${PATH} == ""
+      StrCpy ${PATH} "$LocalAppData\Programs\${APP_FILENAME}"
+    ${elseIf} ${FileExists} "$R8\${APP_EXECUTABLE_FILENAME}"
+      StrCpy ${PATH} $R8
+    ${elseIf} ${FileExists} "$R9\${APP_EXECUTABLE_FILENAME}"
+      StrCpy ${PATH} $R9
+    ${elseIf} ${FileExists} "$R8\*.*"
+      StrCpy ${PATH} "$LocalAppData\Programs\${APP_FILENAME}"
+    ${else}
+      StrCpy ${PATH} $R8
+    ${endIf}
+  ${endIf}
+  Pop $R9
+  Pop $R8
+!macroend
+
 !ifndef BUILD_UNINSTALLER
   ; "1" when the registry names an earlier installation in a folder with user data.
   Var openBotRegisteredInDataFolder
@@ -109,6 +138,17 @@
   ; page (`customPageAfterChangeDir`) refuses the folder with user data.
   !macro customInit
     ReadRegStr $1 SHCTX "${INSTALL_REGISTRY_KEY}" InstallLocation
+    StrCpy $0 $1
+    !insertmacro openBotRepairFolderWithoutBackslash $1
+    ${if} $1 != $0
+      WriteRegStr SHCTX "${INSTALL_REGISTRY_KEY}" InstallLocation $1
+      WriteRegStr SHCTX "${UNINSTALL_REGISTRY_KEY}" UninstallString '"$1\${UNINSTALL_FILENAME}" /currentuser'
+      DeleteRegValue SHCTX "${INSTALL_REGISTRY_KEY}" KeepShortcuts
+      ${if} $INSTDIR == $0
+        StrCpy $INSTDIR $1
+      ${endIf}
+    ${endIf}
+    !insertmacro openBotRepairFolderWithoutBackslash $INSTDIR
     !insertmacro openBotHoldsUserData $1 $0
     ${if} $0 == "1"
       StrCpy $openBotRegisteredInDataFolder "1"

@@ -67,10 +67,6 @@ export interface ServerUsageReporterOptions {
   canSend: () => boolean;
   send: (report: ServerUsageDay) => Effect.Effect<unknown, unknown>;
   now?: () => number;
-  saveDelayMs?: number;
-  checkIntervalMs?: number;
-  dayChangeSpreadMs?: number;
-  random?: () => number;
 }
 
 function usageDay(time: number): string {
@@ -134,10 +130,6 @@ export class ServerUsageReporter {
   #analyticsOn: boolean;
   readonly #send: ServerUsageReporterOptions["send"];
   readonly #now: () => number;
-  readonly #saveDelayMs: number;
-  readonly #checkIntervalMs: number;
-  readonly #dayChangeSpreadMs: number;
-  readonly #random: () => number;
   readonly #days = new Map<string, DayCounts>();
   readonly #writes = Semaphore.makeUnsafe(1);
   readonly #sends = Semaphore.makeUnsafe(1);
@@ -154,10 +146,6 @@ export class ServerUsageReporter {
     this.#analyticsOn = options.analyticsOn;
     this.#send = options.send;
     this.#now = options.now ?? Date.now;
-    this.#saveDelayMs = options.saveDelayMs ?? SAVE_DELAY_MS;
-    this.#checkIntervalMs = options.checkIntervalMs ?? CHECK_INTERVAL_MS;
-    this.#dayChangeSpreadMs = options.dayChangeSpreadMs ?? DAY_CHANGE_SPREAD_MS;
-    this.#random = options.random ?? Math.random;
     this.#today = usageDay(this.#now());
   }
 
@@ -166,7 +154,7 @@ export class ServerUsageReporter {
     if (Result.isSuccess(loaded)) this.#merge(loaded.success);
     else if (!isMissingFileError(loaded.failure.cause) && !(loaded.failure.cause instanceof SyntaxError))
       logger.warn("The server usage counts could not be read.", toLogValue(loaded.failure));
-    this.#checkTimer = setInterval(() => this.#check(), this.#checkIntervalMs);
+    this.#checkTimer = setInterval(() => this.#check(), CHECK_INTERVAL_MS);
     this.#checkTimer.unref?.();
     yield* this.sendClosedDays();
   });
@@ -324,7 +312,7 @@ export class ServerUsageReporter {
     this.#saveTimer = setTimeout(() => {
       this.#saveTimer = null;
       this.#run(this.save(), "The server usage counts could not be saved.");
-    }, this.#saveDelayMs);
+    }, SAVE_DELAY_MS);
     this.#saveTimer.unref?.();
   }
 
@@ -333,7 +321,7 @@ export class ServerUsageReporter {
     this.#dayChangeTimer = setTimeout(() => {
       this.#dayChangeTimer = null;
       this.#check();
-    }, this.#random() * this.#dayChangeSpreadMs);
+    }, Math.random() * DAY_CHANGE_SPREAD_MS);
     this.#dayChangeTimer.unref?.();
   }
 

@@ -38,8 +38,17 @@ import {
   requireProviderDriver,
 } from "../src/backend/provider-drivers";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
+import { mcpServerConfig } from "./mcp-e2e-support";
 import { referenceRequest } from "./provider-fakes/api-reference";
-import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, xorCipher } from "./provider-fakes/host";
+import {
+  installFakeAgent,
+  readJsonl,
+  runTurn,
+  startThread,
+  stopClients,
+  waitForEntry,
+  xorCipher,
+} from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-conformance-e2e");
 const NOT_COVERED = ["codex", "claude", "pi", "inception", "deepseek", "openrouter", "muse"] as const;
@@ -599,14 +608,6 @@ const root = await mkdtemp(join(tmpdir(), "openbot-provider-conformance-e2e-"));
 const report: Report = { passed: false, drivers: [], notCovered: NOT_COVERED };
 const clients: AgentClient[] = [];
 
-async function waitForEntry(log: string, match: (entry: LogEntry) => boolean, timeoutMs = 10_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!(await readJsonl<LogEntry>(log)).some(match)) {
-    if (Date.now() > deadline) throw new Error("The fake agent did not log the expected request.");
-    await new Promise((settle) => setTimeout(settle, 25));
-  }
-}
-
 async function driverSetup(
   driver: DriverCase,
   name: string,
@@ -746,19 +747,15 @@ async function customAgentMcpServers(driver: DriverCase, command: string): Promi
   const folder = join(await realpath(root), `${command}-server`);
   await mkdir(folder);
   await writeFile(join(folder, "server.cjs"), FOLDER_SERVER);
-  const server = (name: string, workingDirectory: string): McpServerConfig => ({
-    id: name,
-    name,
-    transport: "stdio",
-    enabled: true,
-    command: process.execPath,
-    args: ["./server.cjs"],
-    env: [],
-    envPassthrough: [],
-    workingDirectory,
-    url: "",
-    headers: [],
-  });
+  const server = (name: string, workingDirectory: string) =>
+    mcpServerConfig({
+      id: name,
+      name,
+      transport: "stdio",
+      command: process.execPath,
+      args: ["./server.cjs"],
+      workingDirectory,
+    });
   const log = join(root, `${command}-mcp.jsonl`);
   const drops: McpServerDrop[] = [];
   const servers = [server("folder", folder), server("plain", "")];
@@ -794,19 +791,7 @@ async function busyFolderCalls(version: string, processes: number): Promise<Busy
   const log = join(root, `${name}.jsonl`);
   const executable = join(root, name, "bin", "opencode");
   await installFakeAgent(executable, "opencode-session-calls", { FAKE_LOG: log, FAKE_VERSION: version });
-  const app: McpServerConfig = {
-    id: "app",
-    name: "app",
-    transport: "http",
-    enabled: true,
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url: "https://app.example/mcp",
-    headers: [],
-  };
+  const app = mcpServerConfig({ id: "app", name: "app", url: "https://app.example/mcp" });
   const computerUse: McpServerConfig = {
     ...app,
     id: COMPUTER_USE_MCP_SERVER_ID,

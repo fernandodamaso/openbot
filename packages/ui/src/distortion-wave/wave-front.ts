@@ -15,7 +15,7 @@
  * THE SOFTWARE.
  */
 
-import { duration, easeInOut, smooth, styleEase, type WaveStyle } from "./wave-style";
+import { defaultEase, duration, easeInOut, smooth, type WaveStyle } from "./wave-style";
 
 export interface Rect {
   x: number;
@@ -40,8 +40,6 @@ export interface Front {
   time: number;
   energy: number;
   swell: number;
-  width: number;
-  height: number;
   gravity: number;
   glow: number;
   clearRadius: number;
@@ -68,8 +66,6 @@ export function newFront(): Front {
     time: 0,
     energy: 0,
     swell: 0,
-    width: 0,
-    height: 0,
     gravity: 0,
     glow: 0,
     clearRadius: 0,
@@ -94,7 +90,7 @@ const LEAN_ANGLE = 0.45;
 const FADE_START = 0.2;
 const FADE_END = 0.55;
 
-function leanToward(focus: Point | null | undefined, source: Rect, style: WaveStyle): number {
+function leanToward(focus: Point | null, source: Rect, style: WaveStyle): number {
   if (style.type === "center" || !focus) return 0;
   const sideways = style.type === "horizontal";
   const span = sideways ? source.h : source.w;
@@ -108,15 +104,15 @@ export function waveFront(
   width: number,
   height: number,
   style: WaveStyle,
-  focus?: Point | null,
-  out?: Front,
+  focus: Point | null,
+  front: Front,
 ): Front {
   const total = duration(style);
   const time = Math.min(Math.max(progress, 0), 1) * total;
   const flight = time - style.anticipation;
   const gather = smooth(0, Math.max(style.anticipation, 1e-3), time);
   const travelled = Math.min(Math.max(flight / style.travel, 0), 1);
-  const moved = styleEase(style)(travelled);
+  const moved = defaultEase(travelled);
   const ring = style.type === "center";
   const sideways = style.type === "horizontal";
   const stretch = ring ? 1 : LINEAR_STRETCH;
@@ -151,7 +147,6 @@ export function waveFront(
   const gatherGlow = Math.min(GLOW_PER_GATHER * Math.max(style.gatherGlow, 0), 1);
   const clearStart = sourceRadius - style.rimSoftness;
   const clearEnd = farthest + (style.rimSoftness + style.swell) * stretch;
-  const front = out ?? newFront();
   const settle = smooth(0, 0.1, moved);
   front.ox = centerX + shift * settle * baseCos;
   front.oy = centerY + shift * settle * baseSin;
@@ -163,8 +158,6 @@ export function waveFront(
   front.time = time;
   front.energy = smooth(0, 0.05, travelled) * fade;
   front.swell = style.swell * smooth(0, 0.3, moved);
-  front.width = width;
-  front.height = height;
   front.gravity = style.pull * gather * (1 - smooth(0, GRAVITY_RELEASE, flight));
   front.glow = flight < 0 ? gatherGlow * gather : (gatherGlow + (1 - gatherGlow) * smooth(0, 0.07, travelled)) * fade;
   front.clearRadius =

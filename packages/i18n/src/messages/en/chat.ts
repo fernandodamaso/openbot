@@ -103,6 +103,7 @@ export const messages = defineMessages("chat", {
   "chat.subagents.progress": "{finished} of {total}",
   "chat.subagents.progressLabel": "Subagents finished",
   "chat.subagents.done": { one: "{count} done", other: "{count} done" },
+  "chat.subagents.stopped": { one: "{count} stopped", other: "{count} stopped" },
   "chat.subagents.failed": { one: "{count} failed", other: "{count} failed" },
   "chat.subagents.state.running": "Working",
   "chat.subagents.state.completed": "Done",
@@ -216,6 +217,10 @@ export const messages = defineMessages("chat", {
   "chat.googleAppsStop.limitMember": "Ask an owner or admin to raise it, or wait until next month.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar and Google Drive need credits after the {free} free calls each month.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar and Google Drive need credits after the free calls each month.",
+  "chat.googleAppsStop.search": "A search counts as {search} calls.",
+  "chat.googleAppsStop.resets": "New free calls start on {date}.",
   "chat.googleAppsStop.balance": "This server has {amount}.",
   "chat.googleAppsStop.creditsMember": "Ask an owner or admin to buy credits.",
   "chat.googleAppsStop.thanks": "Thank you!",
@@ -572,7 +577,6 @@ export const messages = defineMessages("chat", {
   "chat.suggestion.detailsNamed": "Open {name} in Marketplace",
   "chat.suggestion.dismissed": "{name} suggestion dismissed.",
   "chat.suggestion.undo": "Undo",
-  "chat.suggestion.localOnly": "Connect {name} in OpenBot on your own computer.",
   "chat.suggestion.unavailable": "This server cannot connect {name}.",
   "chat.suggestion.notAllowed": "Only the server owner or an admin can connect {name}.",
   "chat.mcpSignIn.signIn": "Sign in",

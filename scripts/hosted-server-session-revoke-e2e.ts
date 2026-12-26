@@ -1,44 +1,27 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import type { AccountSession } from "@openbot/contracts/mobile-connect";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { CentralAuthManager } from "../src/main/central-auth-manager";
+import { startAccountServer } from "./account-server";
+import { type E2eCheck, makeRecord } from "./e2e-report";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "hosted-server-session-revoke-e2e");
 const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const SERVER = join(ROOT, "apps", "auth-api", "scripts", "mobile-connected-devices-server.ts");
-const START_LIMIT_MS = 20_000;
 const YEAR_MS = 365 * 86_400_000;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 function errorCodeOf(body: unknown): string | null {
   return isDynamicRecord(body) && isDynamicRecord(body.error) && isString(body.error.code) ? body.error.code : null;
-}
-
-function startAccountServer(databasePath: string): Promise<{ child: ChildProcess; port: number }> {
-  const child = spawn(process.execPath, [SERVER, databasePath], { stdio: ["ignore", "pipe", "inherit"] });
-  return new Promise((resolvePort, reject) => {
-    const timer = setTimeout(() => reject(new Error("The account server did not start.")), START_LIMIT_MS);
-    child.once("exit", (code) => reject(new Error(`The account server stopped with code ${code}.`)));
-    if (!child.stdout) return reject(new Error("The account server has no output."));
-    createInterface({ input: child.stdout }).once("line", (line) => {
-      clearTimeout(timer);
-      const port = Number(JSON.parse(line).port);
-      if (!Number.isInteger(port)) return reject(new Error("The account server has no port."));
-      resolvePort({ child, port });
-    });
-  });
 }
 
 function addHostedServer(
@@ -77,7 +60,7 @@ for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readF
 let server: ChildProcess | undefined;
 let error: string | undefined;
 try {
-  const started = await startAccountServer(databasePath);
+  const started = await startAccountServer(SERVER, [databasePath]);
   server = started.child;
   const apiUrl = `http://127.0.0.1:${started.port}`;
   const desktop = new CentralAuthManager({

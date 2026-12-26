@@ -83,7 +83,6 @@ export interface WrappedStory {
   activeDays: number;
   streak: { start: number; length: number };
   busiest: WrappedDay;
-  turns: number;
   agents: ServerRecapAgent[];
   leadAgent: ServerRecapAgent | null;
   runnerUp: ServerRecapAgent | null;
@@ -97,7 +96,6 @@ export interface WrappedStory {
   tokenLeader: ServerRecapModel | null;
   modelLedWeeks: boolean[];
   modelMixWeeks: boolean[];
-  routines: ServerRecapRoutine[];
   scheduledRuns: number;
   nightRuns: number;
   runHourly: number[];
@@ -325,7 +323,6 @@ export function buildWrappedStory(recap: ServerRecap): WrappedStory {
     activeDays: activity.filter((value) => value > 0).length,
     streak: longestRun(activity),
     busiest,
-    turns,
     agents,
     leadAgent,
     runnerUp,
@@ -339,7 +336,6 @@ export function buildWrappedStory(recap: ServerRecap): WrappedStory {
     tokenLeader,
     modelLedWeeks,
     modelMixWeeks,
-    routines,
     scheduledRuns,
     nightRuns,
     runHourly,

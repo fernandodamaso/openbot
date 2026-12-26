@@ -12,8 +12,6 @@ import type { BrowserPageMenu } from "./browser-page-cover";
 import type { BrowserHistoryEntry } from "./browser-suggestions";
 import type { BrowserShortcutPlatform } from "./browser-view-shortcuts";
 
-export type { BrowserTabLabel } from "@openbot/contracts/ipc";
-
 export interface BrowserTeachBarProps {
   agentName: string;
   startedAt: number | null;
@@ -63,7 +61,6 @@ export interface BrowserFullViewProps {
   pageShownElsewhere?: BrowserPageShownElsewhere | undefined;
   canCloseTabs?: boolean;
   canEnterPip?: boolean;
-  canOpenWindow?: boolean;
   detached?: boolean;
   onBack: () => void;
   onEnterPip: () => void;

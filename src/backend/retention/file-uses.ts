@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { databaseRow, objectValue, optionalStringColumn, requiredNumberColumn } from "../database/database-rows";
+import { databaseRow, optionalStringColumn, requiredNumberColumn } from "../database/database-rows";
 import { storagePlacement } from "../database/storage-usage-queries";
 
 const PAGE_MILLISECONDS = 25;
@@ -61,7 +61,7 @@ const SOURCES: readonly FileSource[] = [
           END AS message_json FROM projection_channel_messages WHERE rowid > ? ORDER BY rowid`,
     read: (row) => {
       const text = optionalStringColumn(row, "message_json");
-      const entry = text === null ? null : objectValue(JSON.parse(text));
+      const entry = text === null ? null : databaseRow(JSON.parse(text));
       const message = entry && entry.deleted !== true ? entry.message : null;
       if (!isDynamicRecord(message)) return [];
       const createdAt = isString(message.createdAt) ? message.createdAt : "";

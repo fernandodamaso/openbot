@@ -1,9 +1,9 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage, type Server } from "node:http";
-import { createServer as createNetServer } from "node:net";
+import { createServer, type Server } from "node:http";
 import { resolve } from "node:path";
+import { text } from "node:stream/consumers";
 import { googleAppsMonth, googleAppsTierChanged } from "@openbot/contracts/google-apps-usage";
 import { GOOGLE_MCP_SCOPES } from "@openbot/contracts/google-mcp";
 import {
@@ -24,6 +24,8 @@ import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider
 import { CentralAuthOperationError } from "../src/main/central-auth-effects";
 import { type GoogleHost, type GoogleHostOptions, googleHost } from "../src/main/google-host";
 import { googleSignIn } from "../src/main/google-token-broker";
+import { freePort } from "./free-port";
+import { waitForSignalReady } from "./signal-e2e-support";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build/mcp-google-broker-e2e");
@@ -54,32 +56,10 @@ function expect(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createNetServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address ? resolvePort(address.port) : reject(new Error("No port.")),
-      );
-    });
-  });
-}
-
-function readBody(request: IncomingMessage): Promise<string> {
-  return new Promise((resolveBody, reject) => {
-    const chunks: Buffer[] = [];
-    request.on("data", (chunk: Buffer) => chunks.push(chunk));
-    request.on("end", () => resolveBody(Buffer.concat(chunks).toString()));
-    request.on("error", reject);
-  });
-}
-
 const googleCalls: Array<Record<string, string>> = [];
 function startGoogle(port: number): Promise<Server> {
   const server = createServer(async (request, response) => {
-    const form = Object.fromEntries(new URLSearchParams(await readBody(request)));
+    const form = Object.fromEntries(new URLSearchParams(await text(request)));
     googleCalls.push(form);
     const answer = (status: number, value: unknown) => {
       response.writeHead(status, { "Content-Type": "application/json" });
@@ -99,22 +79,6 @@ function startGoogle(port: number): Promise<Server> {
     return answer(400, { error: "invalid_grant" });
   });
   return new Promise((resolveServer) => server.listen(port, "127.0.0.1", () => resolveServer(server)));
-}
-
-async function waitForReady(url: string, child: ChildProcess) {
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`Signal exited with code ${child.exitCode}.`);
-    if (
-      await fetch(url).then(
-        (response) => response.ok,
-        () => false,
-      )
-    )
-      return;
-    await new Promise((wake) => setTimeout(wake, 200));
-  }
-  throw new Error("Signal did not become ready.");
 }
 
 const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -164,7 +128,7 @@ function appsMeter(report: ReturnType<GoogleAppsMeter["report"]>): GoogleAppsMet
 
 function startOldSignal(port: number, bodies: string[]): Promise<Server> {
   const server = createServer(async (request, response) => {
-    const body = await readBody(request);
+    const body = await text(request);
     bodies.push(body);
     response.writeHead(body.includes('"usage"') ? 400 : 200, { "Content-Type": "application/json" });
     response.end(
@@ -349,7 +313,7 @@ const withTicket: GoogleHost = {
 };
 
 try {
-  await waitForReady(`http://127.0.0.1:${signalPort}/health/ready`, child);
+  await waitForSignalReady({ name: "Signal", url: `http://127.0.0.1:${signalPort}/health/ready`, child }, 200);
   const records = new Map<string, McpOAuthRecord>();
   const opened: string[] = [];
   const oauth = oauthWith(records, withTicket, opened);
@@ -551,18 +515,26 @@ try {
         const paidTwo = await appsReceipt({ paid: 2 });
         const results = {
           earlierMonth: await outcome({ month: "2027-03", calls: 100_000 }),
-          free: await outcome({ month, calls: 5000 }),
-          overFree: await outcome({ month, calls: 5001 }),
-          paid: await outcome({ month, calls: 5100, receipt: paidTwo }),
-          overPaid: await outcome({ month, calls: 5101, receipt: paidTwo }),
-          otherHost: await outcome({ month, calls: 5100, receipt: await appsReceipt({ hid: "host-other", paid: 2 }) }),
-          otherMonth: await outcome({ month, calls: 5100, receipt: await appsReceipt({ month: "2020-01", paid: 2 }) }),
+          free: await outcome({ month, calls: 50_000 }),
+          overFree: await outcome({ month, calls: 50_001 }),
+          paid: await outcome({ month, calls: 50_100, receipt: paidTwo }),
+          overPaid: await outcome({ month, calls: 50_101, receipt: paidTwo }),
+          otherHost: await outcome({
+            month,
+            calls: 50_100,
+            receipt: await appsReceipt({ hid: "host-other", paid: 2 }),
+          }),
+          otherMonth: await outcome({
+            month,
+            calls: 50_100,
+            receipt: await appsReceipt({ month: "2020-01", paid: 2 }),
+          }),
           ticketAudience: await outcome({
             month,
-            calls: 5100,
+            calls: 50_100,
             receipt: await appsReceipt({ paid: 2 }, { audience: REMOTE_TICKET_AUDIENCE }),
           }),
-          expired: await outcome({ month, calls: 5100, receipt: await appsReceipt({ paid: 2 }, { expiresIn: -60 }) }),
+          expired: await outcome({ month, calls: 50_100, receipt: await appsReceipt({ paid: 2 }, { expiresIn: -60 }) }),
           badMonth: await outcome({ month: "2026-13", calls: 1 }),
           extraKey: await outcome({ month, calls: 1, account: "someone@gmail.com" }),
         };
@@ -608,10 +580,10 @@ try {
         }
       };
       const calls = googleCalls.length;
-      const paid = await refresh({ month, calls: 5050, receipt: await appsReceipt({ paid: 1 }) });
+      const paid = await refresh({ month, calls: 50_050, receipt: await appsReceipt({ paid: 1 }) });
       expect(paid === "token", `with a receipt: ${paid}`);
       expect(googleCalls.length === calls + 1, "Google got no code exchange with a receipt.");
-      const refused = await refresh({ month, calls: 5001 });
+      const refused = await refresh({ month, calls: 50_001 });
       expect(
         charged ? refused.includes(sourceText("error.backend.googleAppsMonthlyLimit")) : refused === "token",
         `over the free calls in ${month}: ${refused}`,
@@ -620,7 +592,7 @@ try {
         googleCalls.length === calls + (charged ? 1 : 2),
         "Google got a code exchange over the free calls, or none in a free month.",
       );
-      return `${month}: 5050 calls with 1 paid credit: ${paid}; 5001 calls with no receipt: ${refused}`;
+      return `${month}: 50050 calls with 1 paid credit: ${paid}; 50001 calls with no receipt: ${refused}`;
     });
 
     await check("A Signal that does not know the use report still gives tokens", async () => {

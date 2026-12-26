@@ -124,19 +124,6 @@ const COHERE_TRANSCRIBE_MODEL_FILES: readonly VoiceModelFile[] = [
 
 type DownloadedModelId = LocalVoiceModelId | LocalSpeechModelId;
 
-export {
-  LOMASUB_OPEN_MODEL_DIRECTORY,
-  PARAKEET_MODEL_DIRECTORY,
-  PARAKEET_MODEL_FILES,
-  PARAKEET_ULTRA_MODEL_DIRECTORY,
-  PARAKEET_UNIFIED_MODEL_DIRECTORY,
-  QWEN3_ASR_MODEL_DIRECTORY,
-  SENSE_VOICE_MODEL_DIRECTORY,
-  SUPERTONIC_MODEL_DIRECTORY,
-  WHISPER_TURBO_MODEL_DIRECTORY,
-  ZIPFORMER_THAI_MODEL_DIRECTORY,
-} from "@openbot/contracts/speech-models";
-
 const VOICE_MODEL_FILES: Record<DownloadedModelId, readonly VoiceModelFile[]> = {
   "parakeet-tdt-0.6b-v3": PARAKEET_MODEL_FILES,
   "parakeet-unified-en-0.6b": PARAKEET_UNIFIED_MODEL_FILES,
@@ -159,6 +146,25 @@ const RETIRED_MODEL_FILES: Partial<Record<DownloadedModelId, readonly string[]>>
   "whisper-turbo": ["turbo-decoder.int8.onnx"],
 };
 
+type VoiceModelFileVersion = Pick<VoiceModelFile, "bytes" | "sha256">;
+
+const PREVIOUS_MODEL_FILES: Partial<Record<DownloadedModelId, Readonly<Record<string, VoiceModelFileVersion>>>> = {
+  "parakeet-tdt-0.6b-v3": {
+    "encoder.int8.onnx": {
+      bytes: 652_184_281,
+      sha256: "acfc2b4456377e15d04f0243af540b7fe7c992f8d898d751cf134c3a55fd2247",
+    },
+    "decoder.int8.onnx": {
+      bytes: 11_845_275,
+      sha256: "179e50c43d1a9de79c8a24149a2f9bac6eb5981823f2a2ed88d655b24248db4e",
+    },
+    "joiner.int8.onnx": {
+      bytes: 6_355_277,
+      sha256: "3164c13fc2821009440d20fcb5fdc78bff28b4db2f8d0f0b329101719c0948b3",
+    },
+  },
+};
+
 export type DownloadedModelStatus<Id extends DownloadedModelId> = Omit<VoiceModelStatus, "modelId"> & { modelId: Id };
 
 interface VoiceModelEvents<Id extends DownloadedModelId> {
@@ -168,13 +174,13 @@ interface VoiceModelEvents<Id extends DownloadedModelId> {
 interface VoiceModelServiceOptions<Id extends DownloadedModelId> {
   modelId: Id;
   directory: string;
-  files?: readonly VoiceModelFile[];
   fetch?: ((input: string | URL | Request, init?: RequestInit) => Promise<Response>) | undefined;
 }
 
 interface VerifiedFile {
   size: number;
   mtimeMs: number;
+  previous: boolean;
 }
 
 export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitter<VoiceModelEvents<Id>> {
@@ -190,6 +196,8 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   #removal: Fiber.Fiber<DownloadedModelStatus<Id>, VoiceOperationError> | null = null;
   readonly #scope = Scope.makeUnsafe();
   #abortController: AbortController | null = null;
+  #replacement: { fiber: Fiber.Fiber<void>; controller: AbortController } | null = null;
+  #triedToReplace = false;
   #stopping = false;
   #cancelled = false;
 
@@ -197,7 +205,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
     super();
     this.modelId = options.modelId;
     this.#directory = options.directory;
-    this.#files = options.files ?? VOICE_MODEL_FILES[this.modelId];
+    this.#files = VOICE_MODEL_FILES[this.modelId];
     this.#totalBytes = this.#files.reduce((total, file) => total + file.bytes, 0);
     this.#fetch = options.fetch ?? fetch;
   }
@@ -230,6 +238,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
       Effect.gen({ self: this }, function* () {
         if (yield* this.#isComplete()) {
           if (this.#status.phase !== "ready") this.#setStatus({ phase: "ready", progress: 100, message: null });
+          yield* this.#replacePreviousFiles();
           return this.#copyStatus();
         }
         if (this.#stopping) {
@@ -304,6 +313,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
     const fiber = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
         if (this.#preparation) yield* this.cancel();
+        yield* this.#stopReplacement();
         yield* endHost;
         const removed = yield* Effect.result(voiceIO(() => rm(this.#directory, { recursive: true, force: true })));
         if (Result.isFailure(removed)) {
@@ -329,14 +339,50 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
     this.#abortController?.abort();
     if (this.#preparation) yield* Fiber.await(this.#preparation);
     if (this.#removal) yield* Fiber.await(this.#removal);
+    yield* this.#stopReplacement();
     yield* Scope.close(this.#scope, Exit.void);
   }, Effect.uninterruptible).bind(this);
+
+  #replacePreviousFiles(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const previous = this.#files.filter((file) => this.#verified.get(file.name)?.previous);
+      if (this.#triedToReplace || this.#stopping || previous.length === 0) return;
+      this.#triedToReplace = true;
+      const controller = new AbortController();
+      const fiber = yield* Effect.forkIn(
+        Effect.gen({ self: this }, function* () {
+          for (const file of previous)
+            yield* this.#download(file, join(this.#directory, file.name), controller.signal, null);
+          logger.info(`Replaced the previous files of the ${this.modelId} model.`);
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() =>
+              logger.warn(`Kept the previous files of the ${this.modelId} model.`, downloadFailureReason(error.cause)),
+            ),
+          ),
+          Effect.uninterruptible,
+        ),
+        this.#scope,
+      );
+      this.#replacement = { fiber, controller };
+    });
+  }
+
+  #stopReplacement(): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      if (!this.#replacement) return Effect.void;
+      const { fiber, controller } = this.#replacement;
+      this.#replacement = null;
+      controller.abort();
+      return Effect.asVoid(Fiber.await(fiber));
+    });
+  }
 
   #download(
     file: VoiceModelFile,
     path: string,
     signal: AbortSignal,
-    completedBytes: number,
+    completedBytes: number | null,
   ): Effect.Effect<void, VoiceOperationError> {
     const partialPath = `${path}.part`;
     let committed = false;
@@ -377,6 +423,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
                     writtenBytes += result.bytesWritten;
                   }
                   deadline.extend();
+                  if (completedBytes === null) continue;
                   const progress = Math.min(
                     100,
                     Math.floor(((completedBytes + receivedBytes) / this.#totalBytes) * 100),
@@ -400,7 +447,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
       yield* voiceIO(() => rename(partialPath, path));
       committed = true;
       const { size, mtimeMs } = yield* voiceIO(() => stat(path));
-      this.#verified.set(file.name, { size, mtimeMs });
+      this.#verified.set(file.name, { size, mtimeMs, previous: false });
     }).pipe(
       Effect.ensuring(Effect.sync(() => stall?.clear())),
       Effect.ensuring(
@@ -463,9 +510,13 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
       const known = this.#verified.get(file.name);
       if (known && known.size === size && known.mtimeMs === mtimeMs) return true;
       this.#verified.delete(file.name);
-      if (size !== file.bytes || !(yield* hasSha256(path, file.sha256))) return false;
-      this.#verified.set(file.name, { size, mtimeMs });
-      return true;
+      const previous = PREVIOUS_MODEL_FILES[this.modelId]?.[file.name];
+      for (const version of previous ? [file, previous] : [file]) {
+        if (size !== version.bytes || !(yield* hasSha256(path, version.sha256))) continue;
+        this.#verified.set(file.name, { size, mtimeMs, previous: version === previous });
+        return true;
+      }
+      return false;
     });
   }
 

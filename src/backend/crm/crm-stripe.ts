@@ -90,7 +90,6 @@ type Params = readonly (readonly [string, string])[];
 export interface StripeSourceOptions {
   fetch: (input: URL, init: RequestInit) => Promise<Response>;
   apiBase?: string;
-  now?: () => Date;
 }
 
 function day(value: number): string {
@@ -112,7 +111,6 @@ function every(interval: string, count: number): Exclude<CrmEvery, "once"> | nul
 
 export function stripeSource(options: StripeSourceOptions): CrmSourceAdapter {
   const apiBase = options.apiBase ?? "https://api.stripe.com";
-  const now = options.now ?? (() => new Date());
 
   const get = <S extends Schema.Top>(key: string, path: string, schema: S, params: Params = []) =>
     Effect.tryPromise({
@@ -318,7 +316,7 @@ export function stripeSource(options: StripeSourceOptions): CrmSourceAdapter {
               yield* pages(key, "/v1/subscriptions", Subscription, [...expand, ["status", status]], (data) =>
                 batch([], data, []).pipe(Effect.flatMap(page)),
               );
-            const since = String(Math.floor(now().getTime() / 1000) - 365 * 24 * 60 * 60);
+            const since = String(Math.floor(Date.now() / 1000) - 365 * 24 * 60 * 60);
             for (const params of [
               [["status", "open"]],
               [["status", "uncollectible"]],

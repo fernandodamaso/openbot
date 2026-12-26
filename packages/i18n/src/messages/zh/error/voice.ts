@@ -47,6 +47,9 @@ export const messages = {
   "error.voice.live.chooseAccount": "此 ChatGPT 账号无法使用实时语音。请在“设置 → 语音”中选择套餐包含语音的账号。",
   "error.voice.live.unavailable": "OpenAI 无法启动实时语音。问题出在 OpenAI 一方。请稍后重试。",
   "error.voice.live.refused": "OpenAI 拒绝启动实时语音。请稍后重试，或在 设置 中关闭实时语音以用语音对话。",
+  "error.voice.live.signInRefused":
+    "实时语音未接受 Codex 登录。请重新登录 Codex，并确认 ChatGPT 套餐包含语音，或在 设置 中关闭实时语音以用语音对话。",
+  "error.voice.live.limited": "实时语音已达到限制。请稍后重试，或在 设置 中关闭实时语音以用语音对话。",
   "error.voice.live.off": "Codex 实时语音已关闭。请在 设置 → 语音 中打开。",
   "error.voice.geminiLive.off": "Gemini 实时语音已关闭。请在 设置 → 语音 中打开。",
   "error.voice.geminiLive.serverKeyRequired":

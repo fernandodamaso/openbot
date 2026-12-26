@@ -224,7 +224,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       },
       olderArchived: tasks.olderArchived(agentId),
       onShowOlderArchived: () => tasks.loadArchivedPage(agentId),
-      onRename: editable ? (id, title) => void tabs.rename(agentId, id, title) : undefined,
+      onRename: editable ? (id, title) => void tasks.renameTask(agentId, id, title) : undefined,
       onDelete: editable ? (id) => void tabs.remove(agentId, id) : undefined,
     },
     side: {

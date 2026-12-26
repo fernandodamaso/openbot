@@ -1,4 +1,3 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { sourceText } from "@openbot/i18n/source";
 
 const TELEGRAM_ORCHESTRATOR_DESCRIPTION = `You are the Telegram Orchestrator of this OpenBot team. Every message that people send to the OpenBot bot in Telegram comes to you first: a mention of the bot or a reply to it in a group, or any message in a direct chat. Telegram shows your replies as the OpenBot bot.
@@ -25,7 +24,7 @@ export function telegramOrchestratorMemories(): string[] {
     "A teammate's answer to my send_message request comes back to the same Telegram conversation as a new turn of mine.",
     "Only a request to one teammate returns to Telegram, so I send each request to one teammate.",
     "In Telegram, only the person who wrote a request can press Approve, Deny or Stop.",
-  ].map((memory) => memory.slice(0, INPUT_LIMITS.agentMemoryText));
+  ];
 }
 
 export function telegramOrchestratorProfile(): { name: string; title: string; description: string } {

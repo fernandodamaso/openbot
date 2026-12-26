@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { createDiscordGuildKeyPair, openDiscordGuildGrant } from "@openbot/contracts/discord-guild-grant";
+import { openDiscordGuildGrant } from "@openbot/contracts/discord-guild-grant";
+import { createHostGrantKeyPair } from "@openbot/contracts/host-grant";
 import { Effect, Schema } from "effect";
 import { causeHelpers } from "../../effect-boundary";
 
@@ -22,7 +23,7 @@ export class DiscordConnect {
   readonly start = Effect.fnUntraced(function* (this: DiscordConnect, opensPage: boolean) {
     this.#prune();
     const nonce = randomBytes(24).toString("base64url");
-    const { privateKey, publicKey } = yield* connectIo(() => createDiscordGuildKeyPair());
+    const { privateKey, publicKey } = yield* connectIo(() => createHostGrantKeyPair());
     this.#pending.set(nonce, { privateKey, expiresAt: Date.now() + PENDING_TTL_MS });
     const url = yield* this.#port.authorize({ hostNonce: nonce, hostPublicKey: publicKey });
     if (opensPage) yield* connectIo(() => this.#port.openExternal(url));

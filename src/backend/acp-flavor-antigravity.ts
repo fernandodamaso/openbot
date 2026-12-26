@@ -5,7 +5,13 @@ import { RequestError } from "@agentclientprotocol/sdk";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { type CauseCode, isForbiddenReply } from "@openbot/telemetry";
-import { type AcpFlavor, ANTIGRAVITY_GOAL_MARKERS, antigravityModelRefused, shownFailureDetail } from "./acp-flavor";
+import {
+  ACP_WORK_HOLD_MAX_MS,
+  type AcpFlavor,
+  ANTIGRAVITY_GOAL_MARKERS,
+  antigravityModelRefused,
+  shownFailureDetail,
+} from "./acp-flavor";
 import { googleTokenRequestUnreachable, NETWORK_FAILURE_TEXT } from "./acp-sign-in";
 import { isStepListTool, stepListPlan } from "./agent/plan-updates";
 import {
@@ -19,6 +25,7 @@ import {
   GOOGLE_TIMED_QUOTA,
   geminiAppealLink,
 } from "./agent/provider-diagnostics";
+import { ANTIGRAVITY_CONTEXT_COMPACTION } from "./agent-client";
 import { readAntigravitySubagentUsage } from "./antigravity-subagent-usage";
 import { isMissingFileError } from "./file-errors";
 import { matchAntigravityPrompt } from "./invented-prompt";
@@ -585,6 +592,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   sessionFiles: antigravitySessionFiles,
   subagentUsage: antigravitySubagentUsage,
   relayStdioMcpServers: "unconfined",
+  refusesDamagedPictures: true,
   mcpToolCallLimitMs: 180_000,
   ignoresMcpProgress: true,
   mcpResourceLinksAsText: true,
@@ -647,12 +655,13 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   promptOpenForBackgroundTasks: true,
   silentTurnLimitMs: 15 * 60_000,
   openToolStallMs: 30 * 60_000,
+  awaitedCommandStallMs: ACP_WORK_HOLD_MAX_MS,
   wakesAfterPromptEnds: true,
   restartNoticeOnReload: true,
   selfWakeTools: /\b(?:start|invoke)_subagent\b|^(?:Run(?:ning)? )?schedule\??$/u,
   toolPlan: (name, update, input) =>
     isStepListTool(name) && update.status === "completed" ? stepListPlan(input) : null,
-  contextCompaction: "handoff",
+  contextCompaction: ANTIGRAVITY_CONTEXT_COMPACTION,
   closeKeepsSession: true,
   reopenKeepsPrompts: true,
   sessionProcesses: true,

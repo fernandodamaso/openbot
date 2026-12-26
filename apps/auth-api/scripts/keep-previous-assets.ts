@@ -3,6 +3,7 @@ import { readdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Option, Schema } from "effect";
+import { argument } from "../../../scripts/script-arguments";
 
 const logger = createOpenBotLogger("keep-previous-assets");
 
@@ -112,11 +113,6 @@ async function downloadAsset(origin: string, name: string): Promise<Uint8Array |
 function warn(message: string, error?: unknown): void {
   logger.warn(message, ...(error === undefined ? [] : [toLogValue(error)]));
   if (process.env.GITHUB_ACTIONS === "true") process.stdout.write(`::warning title=Earlier code files::${message}\n`);
-}
-
-function argument(name: string): string | undefined {
-  const prefix = `--${name}=`;
-  return process.argv.find((arg) => arg.startsWith(prefix))?.slice(prefix.length);
 }
 
 const clientDir = resolve(argument("client") ?? join(import.meta.dirname, "..", "dist", "client"));

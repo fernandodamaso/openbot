@@ -190,7 +190,6 @@ export function ConversationComposer() {
     dismissVoiceStopNotice,
     voiceLanguageNotice,
     dismissVoiceLanguageNotice,
-    otherVoiceLanguageModelId,
     chooseOtherVoiceLanguage,
     voiceLiveText,
     voicePhase: sharedVoicePhase,
@@ -932,12 +931,13 @@ export function ConversationComposer() {
               <ComposerNotice
                 tone="info"
                 body={t("composer.voice.languageNotice", {
-                  size: format.fileSize(localVoiceModelBytes(otherVoiceLanguageModelId())),
+                  size: format.fileSize(localVoiceModelBytes("whisper-turbo")),
                 })}
                 action={
-                  <Button type="button" size="sm" onClick={() => void chooseOtherVoiceLanguage()}>
-                    {t("composer.voice.languageNotice.action")}
-                  </Button>
+                  <VoiceLanguageChoice
+                    disabled={false}
+                    onChoose={(language) => void chooseOtherVoiceLanguage(language)}
+                  />
                 }
                 onDismiss={() => {
                   dismissVoiceLanguageNotice();

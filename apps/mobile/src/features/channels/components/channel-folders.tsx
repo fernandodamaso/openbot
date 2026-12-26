@@ -50,10 +50,6 @@ function useChannelFolders(serverId: string, channelId: string, enabled: boolean
   return { query, queryKey };
 }
 
-function alertChannelFolderFailure(cause: unknown) {
-  alertFolderFailure(cause, "team");
-}
-
 export function ChannelFoldersRow({
   serverId,
   channelId,
@@ -120,7 +116,7 @@ export function ChannelFolders({ channel, available }: { channel: ChannelFolderT
       queryClient.setQueryData(queryKey, changed.list);
       void haptics.notification("success");
     } catch (cause) {
-      alertChannelFolderFailure(cause);
+      alertFolderFailure(cause, "team");
     } finally {
       setBusy(false);
     }
@@ -246,7 +242,7 @@ export function ChannelFolderBrowser({ channel, available }: { channel: ChannelF
         params: { channelId: channel.channelId, serverId: channel.serverId },
       });
     } catch (cause) {
-      alertChannelFolderFailure(cause);
+      alertFolderFailure(cause, "team");
     } finally {
       setSaving(false);
     }

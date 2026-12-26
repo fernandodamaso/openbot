@@ -17,6 +17,7 @@ import { listenLoopbackExact } from "../src/main/listen-loopback";
 import { digest } from "../src/main/openbot-mcp-access";
 import { OpenBotMcpServer } from "../src/main/openbot-mcp-server";
 import type { OpenBotMcpOptions } from "../src/main/openbot-mcp-tools";
+import { mcpServerConfig } from "./mcp-e2e-support";
 
 function checkPublishedPatterns(schema: unknown) {
   if (!schema || typeof schema !== "object") return;
@@ -65,19 +66,12 @@ export async function checkOpenBotMcp(
     })
     .parse(JSON.parse(setup.stdout.slice(setup.stdout.indexOf("{")))).mcpServers["openbot-editor"];
   const url = `http://127.0.0.1:${port}/mcp`;
-  const config: McpServerConfig = {
+  const config = mcpServerConfig({
     id: "review",
     name: "review",
-    transport: "http",
-    enabled: true,
     url,
     headers: [{ key: "Authorization", value: editor }],
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-  };
+  });
   const call = async (name: string, args: McpToolArguments, authorization = editor) => {
     const response = await runCauseEffect(
       callMcpServerTool(

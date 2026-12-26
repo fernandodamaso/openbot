@@ -34,7 +34,7 @@ export function parseSelectionInstruction(body: string): SelectionInstruction | 
   if (separator <= 0) return null;
   const instruction = body.slice(0, separator).trim();
   const quoteLines = body.slice(separator + 2).split("\n");
-  if (!instruction || quoteLines.length === 0 || quoteLines.some((line) => !/^>(?: |$)/u.test(line))) return null;
+  if (!instruction || quoteLines.some((line) => !/^>(?: |$)/u.test(line))) return null;
   const quote = quoteLines
     .map((line) => line.replace(/^> ?/u, ""))
     .join("\n")

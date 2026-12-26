@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentSummary, usageReadingEvent } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
-import { Effect } from "effect";
 import type { z } from "zod";
 import type {
   createAgentToolSchema,
@@ -13,8 +12,13 @@ import type {
   updateAgentsToolSchema,
   updateProfileToolSchema,
 } from "../src/backend/agent/profile-tools";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { readJsonLines } from "./complete-lines";
 import { isProcessAlive } from "./dev-automation/registry-files";
+import { makePass } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser } from "./provider-fakes/host";
+import type { ToolLog } from "./provider-fakes/tool-calls";
+import { isIdle, waitFor } from "./wait-for";
 
 type ProfileToolArgs = z.input<typeof updateProfileToolSchema> &
   Pick<z.input<typeof createAgentToolSchema>, "initialMessage"> &
@@ -26,6 +30,7 @@ const root = await mkdtemp(join(tmpdir(), "openbot-profile-accounts-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
 const accountsRoot = join(root, "provider-accounts");
+const sharedLoginFile = join(root, "own-login-is-team-b");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const releaseFile = join(root, "release-held-turn");
@@ -74,121 +79,48 @@ const ENDPOINT = {
   harness: "opencode",
 } as const;
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync, writeFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  setup: `
+const fs = require("node:fs");
+const keyMark = process.env.CODEX_HOME + "/${KEY_HOME_MARK}";
 if (process.argv.includes("--with-api-key")) {
-  writeFileSync(process.env.CODEX_HOME + "/${KEY_HOME_MARK}", "");
+  fs.writeFileSync(keyMark, "");
   process.exit(0);
 }
-const LOG = ${JSON.stringify(fakeLog)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-const waiting = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const finish = (threadId, turnId) => {
-  const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-  write({ method: "item/completed", params: { threadId, turnId, item } });
-  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: existsSync(process.env.CODEX_HOME + "/${KEY_HOME_MARK}") ? { type: "apiKey" } : { type: "chatgpt", email: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? "team-b@example.com" : "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(TEAM_LIMITS)} : ${JSON.stringify(OWN_LIMITS)}, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(ACCOUNT_CATALOG)} : ${JSON.stringify(CATALOG)} } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+threads = process.pid * 1000;
+const second = process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)});`,
+  cases: `
+    case "account/read": return reply(message, { account: fs.existsSync(keyMark) ? { type: "apiKey" } : { type: "chatgpt", email: second || fs.existsSync(${JSON.stringify(sharedLoginFile)}) ? "team-b@example.com" : "codex@example.com" } });
+    case "account/rateLimits/read": return reply(message, { rateLimits: second ? ${JSON.stringify(TEAM_LIMITS)} : ${JSON.stringify(OWN_LIMITS)}, rateLimitsByLimitId: null });
+    case "model/list": return reply(message, { data: second ? ${JSON.stringify(ACCOUNT_CATALOG)} : ${JSON.stringify(CATALOG)} });
     case "turn/start": {
-      const turnId = "turn-" + process.pid + "-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      const match = text.includes(${JSON.stringify(CALL_MARK)}) ? /<<ARGS([\\s\\S]*?)ARGS>>/.exec(text) : null;
+      const text = inputText(message);
+      const turnId = startTurn(message, "turn-" + process.pid + "-" + ++turns);
       if (text.includes(${JSON.stringify(HOLD_MARK)})) {
         const held = setInterval(() => {
-          if (!existsSync(${JSON.stringify(releaseFile)})) return;
+          if (!require("node:fs").existsSync(${JSON.stringify(releaseFile)})) return;
           clearInterval(held);
           finish(params.threadId, turnId);
         }, 20);
         return;
       }
+      const match = text.includes(${JSON.stringify(CALL_MARK)}) ? /<<ARGS([\\s\\S]*?)ARGS>>/.exec(text) : null;
       if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
-      const id = "tool-" + turnId;
       const { __tool, __calls = 1, ...args } = JSON.parse(match[1]);
       const call = (left) => {
-        waiting.set(id + "-" + left, { threadId: params.threadId, turnId, next: left > 1 ? () => call(left - 1) : null });
-        write({
-        id: id + "-" + left,
-        method: "item/tool/call",
-        params: {
-          threadId: params.threadId,
-          turnId,
-          callId: "call-" + turnId,
-          namespace: "openbot",
-          tool: "tool_call",
-          arguments: { name: "openbot." + __tool, arguments: args },
-        },
-        });
+        callTool(params.threadId, turnId, __tool, args);
+        if (left > 1) waiting.get("tool-" + turnId).next = () => call(left - 1);
       };
       return call(__calls);
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
-        const turn = waiting.get(message.id);
-        waiting.delete(message.id);
-        if (turn.next) turn.next();
-        else {
-          log({ turnId: turn.turnId, result: message.result ?? null, error: message.error ?? null });
-          finish(turn.threadId, turn.turnId);
-        }
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `
+    const next = message.method ? undefined : waiting.get(message.id)?.next;
+    if (next) {
+      next();
+      continue;
+    }`,
 });
-`;
-
-interface ToolLog {
-  turnId: string;
-  result: { success: boolean; contentItems: { type: string; text: string }[] } | null;
-  error: unknown;
-}
 
 interface ChoiceBody {
   provider: string;
@@ -201,6 +133,7 @@ interface UsageToolAccount {
   providerAccountId: string;
   label?: string;
   yours?: boolean;
+  sharesQuotaWith?: string;
   windows?: { window: string; percentLeft: number; resetsAt: string | null }[];
 }
 
@@ -250,56 +183,9 @@ const report: {
   error?: string;
 } = { calls: [], checks: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
+const toolLogs = () => readJsonLines<ToolLog>(fakeLog);
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function toolLogs(): ToolLog[] {
-  let text = "";
-  try {
-    text = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return text
-    .slice(0, text.lastIndexOf("\n") + 1)
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
-function pass(name: string, condition: boolean, detail?: string) {
-  report.checks.push({ name, passed: condition });
-  assert.ok(condition, detail ? `${name}: ${detail}` : name);
-}
+const pass = makePass(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const accounts = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountsRoot);
@@ -315,7 +201,7 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   providerAccounts: accounts,
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
@@ -326,10 +212,7 @@ const agents = new AgentService({
   crmAgentVisibleToMembers: () => visibleToMembers,
 });
 
-const idle = (agentId: string) =>
-  agents
-    .listQueue(agentId)
-    .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status));
+const idle = (agentId: string) => isIdle(agents, agentId);
 
 async function callTool(
   name: string,
@@ -534,6 +417,49 @@ try {
       privateUsage.text.includes("on a card") &&
       !usage.text.includes("on a card"),
     JSON.stringify(privateCard),
+  );
+
+  const ownRow = () =>
+    agents
+      .getStatus()
+      .providers?.find((provider) => provider.id === "codex")
+      ?.accounts?.find((account) => account.id === "default");
+  await writeFile(sharedLoginFile, "");
+  await runCauseEffect(agents.restartProvider("codex"));
+  await waitFor("the first account to share the login", () => ownRow()?.message);
+  const sharedUsage = await callTool("read usage of one login in two accounts", coordinator.id, "read_usage");
+  pass(
+    "read_usage says that the second account shares the quota of the first one, and shows no email",
+    sharedUsage.body?.accounts?.length === 2 &&
+      sharedUsage.body.accounts[0]?.sharesQuotaWith === undefined &&
+      sharedUsage.body.accounts[1]?.providerAccountId === second.id &&
+      sharedUsage.body.accounts[1]?.sharesQuotaWith === "default" &&
+      !sharedUsage.text.includes("@"),
+    sharedUsage.text,
+  );
+  const sharedMemberUsage = await callTool(
+    "read usage of one login for a member",
+    coordinator.id,
+    "read_usage",
+    {},
+    MEMBER,
+  );
+  pass(
+    "read_usage for a member does not name an account that the member does not see",
+    sharedMemberUsage.body?.accounts?.length === 1 && !sharedMemberUsage.text.includes("sharesQuotaWith"),
+    sharedMemberUsage.text,
+  );
+  await rm(sharedLoginFile);
+  await runCauseEffect(agents.restartProvider("codex"));
+  await waitFor("the first account to have its own login", () => ownRow()?.email === "codex@example.com");
+  const separateUsage = await callTool("read usage of two logins", coordinator.id, "read_usage");
+  pass(
+    "read_usage has no shared quota after the first account has a different login",
+    usage.text.includes(second.id) &&
+      !usage.text.includes("sharesQuotaWith") &&
+      separateUsage.body?.accounts?.length === 2 &&
+      !separateUsage.text.includes("sharesQuotaWith"),
+    separateUsage.text,
   );
 
   const turnedOffReason =
@@ -1253,7 +1179,6 @@ try {
         .join(",") === `${MODEL}@default,${OTHER_MODEL}@${second.id}`,
     keptOutgoing.text,
   );
-  const queuedEffort = storedAgent(busy.id).pendingRuntime?.reasoningEffort;
   const modelWhileQueued = await callTool(
     "change the model while an account change waits",
     coordinator.id,
@@ -1265,19 +1190,12 @@ try {
     },
   );
   const mergedQueue = storedAgent(busy.id).pendingRuntime;
-  const mergedModel = agents
-    .listModels()
-    .find((option) => option.provider === "codex" && option.id === EXTRA_MODELS[0]);
-  const expectedEffort =
-    queuedEffort && mergedModel?.supportedReasoningEfforts.includes(queuedEffort)
-      ? queuedEffort
-      : mergedModel?.defaultReasoningEffort;
   pass(
     "A model change while an account change waits joins the waiting change and keeps its account",
     modelWhileQueued.success &&
       mergedQueue?.providerAccountId === second.id &&
       mergedQueue.model === EXTRA_MODELS[0] &&
-      mergedQueue.reasoningEffort === expectedEffort &&
+      mergedQueue.reasoningEffort === "medium" &&
       storedAgent(busy.id).model === MODEL &&
       storedAgent(busy.id).providerAccountId === undefined,
     `${modelWhileQueued.text} ${JSON.stringify(mergedQueue)}`,

@@ -1,10 +1,10 @@
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { isFixedSourceText, matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { type CauseCode, classifyFailure } from "@openbot/telemetry";
 import type { AgentProvider } from "../agent-client";
 import { ProviderReportedError } from "./profile-generation";
 import { isSpentBalanceDiagnostic } from "./provider-diagnostics";
-import { providerLabel } from "./thread-items";
 
 const PROVIDER_REASON_LIMIT = 300;
 
@@ -80,6 +80,19 @@ export function workflowMediaError(cause: unknown, provider: AgentProvider): str
   return workflowProviderError(failure, provider, failed) ?? failed;
 }
 
+export function workflowMediaStoreError(cause: unknown): string {
+  const text = cause instanceof Error ? cause.message : "";
+  return matchingSourceKeys(text).some((key) => MEDIA_STORE_TEXTS.has(key))
+    ? text
+    : sourceText("error.workflow.mediaFailed");
+}
+
+const MEDIA_STORE_TEXTS: ReadonlySet<string> = new Set([
+  "error.attachment.namedFileTooLarge",
+  "error.backend.generatedImageTooLarge",
+  "error.backend.generatedVideoTooLarge",
+]);
+
 const MEDIA_ANSWER_LENGTH = 500;
 
 export function workflowMediaAnswerError(answer: string): string {
@@ -96,7 +109,7 @@ function workflowProviderError(failure: Error | null, provider: AgentProvider, t
   const providerCause = failure?.cause instanceof Error ? classifyFailure(failure.cause) : "unknown";
   switch (providerCause === "unknown" ? classifyFailure(failure) : providerCause) {
     case "authentication":
-      return sourceText("error.provider.signInExpired", { provider: providerLabel(provider) });
+      return sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) });
     case "model_not_found":
       return sourceText("error.workflow.modelUnavailable");
     case "rate_limit":

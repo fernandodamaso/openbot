@@ -312,15 +312,15 @@ export function ComposeTools({
   files: { onPhotos: () => void; onFiles: () => void } | null;
   templates: ComposeTemplateTools | null;
   suggest: ComposeSuggestTools | null;
-  dictation: ComposeDictation | null;
+  dictation: ComposeDictation;
   disabled: boolean;
   onCleanup: () => void;
 }) {
   const { t } = useText();
   const liquidGlass = useLiquidGlass();
   const capsuleBackground = useThemeColor("default");
-  const listening = dictation?.listening === true;
-  const blocked = disabled || (dictation?.busy ?? false);
+  const listening = dictation.listening;
+  const blocked = disabled || dictation.busy;
   const moreActions: MenuAction[] = [
     { id: "cleanup", title: t("mobile.emailCompose.cleanupTitle"), image: "gearshape" },
   ];
@@ -348,21 +348,19 @@ export function ComposeTools({
         {templates ? <TemplateMenu tools={templates} disabled={blocked} /> : null}
         {templates ? <SignatureMenu tools={templates} disabled={blocked} /> : null}
         {suggest ? <SuggestTool tools={suggest} disabled={blocked} /> : null}
-        {dictation ? (
-          <ToolButton
-            icon={listening ? Square : Mic}
-            label={
-              listening
-                ? t("mobile.emailCompose.stopDictation")
-                : dictation.cleaning
-                  ? t("mobile.emailCompose.cleaning")
-                  : t("mobile.emailCompose.dictate")
-            }
-            disabled={disabled || (dictation.busy && !listening && !dictation.cleaning)}
-            busy={dictation.cleaning || (dictation.busy && !listening)}
-            onPress={dictation.toggle}
-          />
-        ) : null}
+        <ToolButton
+          icon={listening ? Square : Mic}
+          label={
+            listening
+              ? t("mobile.emailCompose.stopDictation")
+              : dictation.cleaning
+                ? t("mobile.emailCompose.cleaning")
+                : t("mobile.emailCompose.dictate")
+          }
+          disabled={disabled || (dictation.busy && !listening && !dictation.cleaning)}
+          busy={dictation.cleaning || (dictation.busy && !listening)}
+          onPress={dictation.toggle}
+        />
         <ToolMenu
           icon={Ellipsis}
           label={t("mobile.emailCompose.more")}

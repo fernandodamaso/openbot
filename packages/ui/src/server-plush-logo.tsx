@@ -1,5 +1,5 @@
 import { tintRamp } from "@norbert_bodziony/bloub/plush";
-import { type ServerPlushColor, serverPlushColor, serverPlushHex } from "@openbot/brand/bloub-avatar";
+import { automaticColor, type ServerPlushColor, serverPlushHex } from "@openbot/brand/bloub-avatar";
 import type { ServerAppearance, ServerAppearanceShape } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
@@ -117,10 +117,10 @@ export function ServerPlushLogo(props: ServerPlushLogoProps): JSX.Element {
   });
   const readySource = () => {
     const current = chosen();
-    if (!current) return PICTURES[serverPlushColor(props.seed)];
+    if (!current) return PICTURES[automaticColor(props.seed)];
     const drawn = tinted();
     if (drawn?.key !== current.key) return undefined;
-    return drawn.url ?? PICTURES[serverPlushColor(props.seed)];
+    return drawn.url ?? PICTURES[automaticColor(props.seed)];
   };
   const shownSource = createMemo<string | undefined>((lastShown) => readySource() ?? lastShown);
   return (

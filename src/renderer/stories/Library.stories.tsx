@@ -12,7 +12,8 @@ import type { ComponentProps } from "@solidjs/web";
 import { createSignal, untrack } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { FILES_AGENTS, FILES_GAMES, FILES_NOW, FILES_ROWS, FILES_WORKFLOW_ROWS } from "./files-fixtures";
+import { FILES_GAMES, FILES_NOW, FILES_ROWS, FILES_WORKFLOW_ROWS } from "./files-fixtures";
+import { STORY_AGENTS } from "./fixtures";
 import { MANY_AGENTS } from "./marketplace-story-support";
 
 const meta = {
@@ -27,7 +28,7 @@ type LibraryArgs = ComponentProps<typeof LibraryPage>;
 
 const libraryArgs = (): LibraryArgs => ({
   files: FILES_ROWS,
-  agents: FILES_AGENTS,
+  agents: STORY_AGENTS,
   now: FILES_NOW,
   canDelete: true,
   onOpen: fn(),
@@ -67,7 +68,7 @@ export const Ready: Story = { render: () => <LibraryStage args={libraryArgs()} /
 
 export const Games: Story = {
   render: () => (
-    <LibraryStage args={{ ...libraryArgs(), agents: [...FILES_AGENTS, ...FILES_GAMES], onPlayGame: fn() }} />
+    <LibraryStage args={{ ...libraryArgs(), agents: [...STORY_AGENTS, ...FILES_GAMES], onPlayGame: fn() }} />
   ),
 };
 
@@ -115,9 +116,9 @@ const FOLDERS_SNAPSHOT: LibraryFoldersSnapshot = {
 };
 
 const TEAM_AGENTS: readonly AgentProfile[] = (() => {
-  const known = new Set(FILES_AGENTS.map((agent) => agent.id));
-  const base = FILES_AGENTS[0];
-  if (!base) return FILES_AGENTS;
+  const known = new Set(STORY_AGENTS.map((agent) => agent.id));
+  const base = STORY_AGENTS[0];
+  if (!base) return STORY_AGENTS;
   const more = MANY_AGENTS.filter((summary) => !known.has(summary.id)).map(
     (summary): AgentProfile => ({
       ...base,
@@ -128,12 +129,12 @@ const TEAM_AGENTS: readonly AgentProfile[] = (() => {
       avatarHue: summary.avatarHue,
     }),
   );
-  return [...FILES_AGENTS, ...more];
+  return [...STORY_AGENTS, ...more];
 })();
 
 const TEAM_FILES: readonly StoredFileRow[] = [
   ...FILES_ROWS,
-  ...TEAM_AGENTS.slice(FILES_AGENTS.length, FILES_AGENTS.length + 17).flatMap((agent, index) =>
+  ...TEAM_AGENTS.slice(STORY_AGENTS.length, STORY_AGENTS.length + 17).flatMap((agent, index) =>
     [0, 1].flatMap((offset) => {
       const source = FILES_ROWS[(index * 2 + offset) % FILES_ROWS.length];
       if (!source) return [];

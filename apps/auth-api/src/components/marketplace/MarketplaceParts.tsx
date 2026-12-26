@@ -62,7 +62,7 @@ export function VerifiedMark(props: { verified: boolean }) {
   return (
     <Show when={props.verified}>
       <ShieldCheck class="marketplace-site-verified" aria-hidden="true" />
-      <span class="landing-visually-hidden">{t("sitePage.marketplace.verifiedName")}</span>
+      <span class="sr-only">{t("sitePage.marketplace.verifiedName")}</span>
     </Show>
   );
 }

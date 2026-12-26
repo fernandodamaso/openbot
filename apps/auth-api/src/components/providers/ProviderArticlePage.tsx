@@ -116,7 +116,7 @@ export function ProviderArticlePage(props: ProviderArticlePageProps) {
         </p>
         <div class="compare-table-frame">
           <table class="compare-table provider-table">
-            <caption class="landing-visually-hidden">
+            <caption class="sr-only">
               Apps from {props.page.vendor}, as checked on {formatArticleDate(props.page.checkedAt)}
             </caption>
             <thead>

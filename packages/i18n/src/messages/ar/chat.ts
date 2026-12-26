@@ -141,6 +141,14 @@ export const messages = {
     many: "اكتمل {count}",
     other: "اكتمل {count}",
   },
+  "chat.subagents.stopped": {
+    zero: "لم يتوقف شيء",
+    one: "توقف واحد",
+    two: "توقف اثنان",
+    few: "توقف {count}",
+    many: "توقف {count}",
+    other: "توقف {count}",
+  },
   "chat.subagents.failed": {
     zero: "لم يفشل شيء",
     one: "فشل واحد",
@@ -288,6 +296,10 @@ export const messages = {
   "chat.googleAppsStop.limit": "استخدم هذا الخادم حد الأرصدة الشهري لتطبيقات Google.",
   "chat.googleAppsStop.limitMember": "اطلب من مالك أو مسؤول رفعه، أو انتظر حتى الشهر القادم.",
   "chat.googleAppsStop.credits": "يحتاج Gmail وGoogle Calendar وGoogle Drive إلى أرصدة بعد {free} طلب مجاني كل شهر.",
+  "chat.googleAppsStop.creditsNoCount":
+    "يحتاج Gmail وGoogle Calendar وGoogle Drive إلى أرصدة بعد الطلبات المجانية كل شهر.",
+  "chat.googleAppsStop.search": "يُحتسب البحث {search} طلبات.",
+  "chat.googleAppsStop.resets": "تبدأ الطلبات المجانية الجديدة في {date}.",
   "chat.googleAppsStop.balance": "لدى هذا الخادم {amount}.",
   "chat.googleAppsStop.creditsMember": "اطلب من مالك أو مسؤول شراء أرصدة.",
   "chat.googleAppsStop.thanks": "شكرًا لك!",
@@ -727,7 +739,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "فتح {name} في المتجر",
   "chat.suggestion.dismissed": "تم تجاهل اقتراح {name}.",
   "chat.suggestion.undo": "تراجع",
-  "chat.suggestion.localOnly": "اربط {name} في OpenBot على حاسوبك.",
   "chat.suggestion.unavailable": "لا يمكن لهذا الخادم ربط {name}.",
   "chat.suggestion.notAllowed": "يمكن لمالك الخادم أو المسؤول فقط ربط {name}.",
   "chat.mcpSignIn.signIn": "تسجيل الدخول",

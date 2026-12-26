@@ -79,7 +79,7 @@ function play(audio: CueAudio, player: CuePlayer): boolean {
     native.playCue(audio.wav);
     return true;
   }
-  if (!native?.playPcm) return false;
+  if (!native) return false;
   played += 1;
   native.playPcm(`voice-cue-${played}`, audio.mono, audio.sampleRate);
   return true;

@@ -880,10 +880,6 @@ export const PencilLine: readonly IconShape[] = [
   ["path", { "data-icon-motion": "reply-line", d: "M10.5 17H18" }],
   ["path", { "data-icon-motion": "write", d: "M3 12 13 2a2 2 0 0 1 2.8 0L17 3.2a2 2 0 0 1 0 2.8L7 16l-5 1ZM11 4l4 4" }],
 ];
-export const PictureInPicture2: readonly IconShape[] = [
-  ["path", { d: "M8.5 17H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v2" }],
-  ["rect", { "data-icon-motion": "grow", x: "10.5", y: "10.5", width: "7.5", height: "6.5", rx: "1.75" }],
-];
 export const Pin: readonly IconShape[] = [
   ["path", { "data-icon-motion": "land", d: "M8 5.5 13 2l5 5-3.5 5-1.5 4-9-9ZM8.5 11.5 2 18" }],
 ];

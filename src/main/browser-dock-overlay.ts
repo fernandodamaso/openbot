@@ -34,6 +34,7 @@ const logger = createOpenBotLogger("browser-dock-overlay");
 const INITIAL_HEIGHT = 160;
 const SHRINK_DELAY_MS = 500;
 const HEIGHT_STEP = 8;
+const IDLE_CLOSE_MS = 60_000;
 const REOPEN_MAX = 3;
 const REOPEN_WINDOW_MS = 60_000;
 const REOPENABLE_EXITS: ReadonlySet<RenderProcessGoneDetails["reason"]> = new Set([
@@ -112,6 +113,7 @@ export class BrowserDockOverlay {
   #anchor: BrowserDockAnchor | null = null;
   #seq = -1;
   #shrinkTimer: ReturnType<typeof setTimeout> | null = null;
+  #idleTimer: ReturnType<typeof setTimeout> | null = null;
   #shown = false;
   #destroyed = false;
   #reopens: number[] = [];
@@ -141,6 +143,8 @@ export class BrowserDockOverlay {
     if (this.#destroyed) return;
     if (isDeepStrictEqual(this.#presentation, presentation) && (presentation === null || this.#view)) return;
     this.#presentation = presentation;
+    this.#cancelIdleClose();
+    if (presentation === null) this.#closeWhenIdle();
     yield* this.#present();
   }).bind(this);
 
@@ -181,6 +185,7 @@ export class BrowserDockOverlay {
     if (this.#destroyed) return;
     this.#destroyed = true;
     this.#cancelShrink();
+    this.#cancelIdleClose();
     this.#presentation = null;
     this.#page = null;
     const window = this.#options.mainWindow;
@@ -229,7 +234,11 @@ export class BrowserDockOverlay {
         const view = this.#createView();
         this.#view = view;
         yield* overlayCall(() => this.#options.load(view.webContents)).pipe(
-          Effect.tapError(() => Effect.sync(() => this.#dropView(view))),
+          Effect.tapError(() =>
+            Effect.sync(() => {
+              if (this.#view === view) this.#dropView(view);
+            }),
+          ),
         );
         if (this.#view === view && !view.webContents.isDestroyed()) this.#loaded = true;
       }),
@@ -286,6 +295,19 @@ export class BrowserDockOverlay {
   #cancelShrink(): void {
     if (this.#shrinkTimer) clearTimeout(this.#shrinkTimer);
     this.#shrinkTimer = null;
+  }
+
+  #closeWhenIdle(): void {
+    this.#idleTimer = setTimeout(() => {
+      this.#idleTimer = null;
+      if (this.#view) this.#dropView(this.#view);
+    }, IDLE_CLOSE_MS);
+    this.#idleTimer.unref();
+  }
+
+  #cancelIdleClose(): void {
+    if (this.#idleTimer) clearTimeout(this.#idleTimer);
+    this.#idleTimer = null;
   }
 
   #sync(): void {

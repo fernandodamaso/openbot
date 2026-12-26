@@ -1,6 +1,5 @@
 import type { FunnelStage } from "../src/FunnelChart";
 import type { SankeyData } from "../src/SankeyChart";
-import type { SunburstNode } from "../src/SunburstChart";
 
 export const onboardingFunnel: FunnelStage[] = [
   { label: "Signed up", value: 12_480 },
@@ -66,62 +65,5 @@ export const channelFlow: SankeyData = {
     { source: "email", target: "answered", value: 610 },
     { source: "email", target: "handoff", value: 290 },
     { source: "email", target: "routine", value: 80 },
-  ],
-};
-
-export const workspaceDisk: SunburstNode = {
-  name: "Workspace",
-  children: [
-    {
-      name: "Agents",
-      children: [
-        {
-          name: "Chief of Staff",
-          children: [
-            { name: "Memory", value: 46 },
-            { name: "Attachments", value: 212 },
-            { name: "Notes", value: 18 },
-          ],
-        },
-        {
-          name: "Researcher",
-          children: [
-            { name: "Sources", value: 164 },
-            { name: "Memory", value: 38 },
-          ],
-        },
-        {
-          name: "Builder",
-          children: [
-            { name: "Repositories", value: 388 },
-            { name: "Build cache", value: 142 },
-          ],
-        },
-      ],
-    },
-    {
-      name: "Library",
-      children: [
-        { name: "Images", value: 286 },
-        { name: "Documents", value: 124 },
-        { name: "Exports", value: 92 },
-      ],
-    },
-    {
-      name: "Browser data",
-      children: [
-        { name: "Cache", value: 318 },
-        { name: "Sessions", value: 44 },
-        { name: "Downloads", value: 136 },
-      ],
-    },
-    {
-      name: "Database",
-      children: [
-        { name: "openbot.db", value: 174 },
-        { name: "Write-ahead log", value: 22 },
-      ],
-    },
-    { name: "Logs", value: 58 },
   ],
 };

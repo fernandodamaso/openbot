@@ -28,9 +28,18 @@ export const messages = {
   "routine.summary.weeklySentence": "{weekday}, o {time}",
   "routine.summary.monthly": "dzień {day} każdego miesiąca o {time}",
   "routine.summary.monthlySentence": "W dniu {day} każdego miesiąca o {time}",
-  "routine.summary.intervalMinutes": "Co {amount} min",
-  "routine.summary.intervalHours": "Co {amount} godz.",
-  "routine.summary.intervalDays": "Co {amount} dni",
+  "routine.summary.intervalMinutes": {
+    one: "Co minutę",
+    other: "Co {count} min",
+  },
+  "routine.summary.intervalHours": {
+    one: "Co godzinę",
+    other: "Co {count} godz.",
+  },
+  "routine.summary.intervalDays": {
+    one: "Codziennie",
+    other: "Co {count} dni",
+  },
   "routine.summary.advanced": "Zaawansowany harmonogram",
   "routine.summary.cron": "Cron {expression}",
 
@@ -212,7 +221,6 @@ export const messages = {
   "routine.card.timeZone": "Czas: {city}",
   "routine.card.saved": "Zapisano",
   "routine.card.saveFailed": "Nie udało się zapisać harmonogramu.",
-  "routine.card.deleted": "Ta rutyna została usunięta.",
   "routine.card.created": "Utworzono rutynę",
   "routine.card.updated": "Zaktualizowano rutynę",
   "routine.card.open": "Otwórz rutynę {name}",

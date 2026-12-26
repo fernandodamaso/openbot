@@ -1360,8 +1360,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                                         ? provider === "openrouter"
                                           ? t("provider.picker.openrouterNoMatches")
                                           : t("provider.picker.noMatches")
-                                        : // Meta sends a signed-in Muse account an empty list where Muse is not offered (#5983).
-                                          provider === "muse"
+                                        : provider === "muse"
                                           ? t("provider.picker.museNoModels")
                                           : t("provider.picker.noModels", { name: railName(provider, t) })
                                     }

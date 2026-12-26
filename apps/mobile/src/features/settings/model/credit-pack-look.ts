@@ -67,8 +67,6 @@ export interface CreditPackPalette {
   bottom: string;
   deep: string;
   panel: string;
-  chip: string;
-  glow: string;
   light: string;
   ink: string;
 }
@@ -82,8 +80,6 @@ export function creditPackPalette(step: number, colors: CreditTierColors): Credi
     bottom: mixColor(tier, colors.ink, 0.22),
     deep: mixColor(tier, colors.ink, 0.42),
     panel: withAlpha(mixColor(tier, colors.ink, 0.55), 0.45),
-    chip: withAlpha(mixColor(tier, colors.ink, 0.6), 0.55),
-    glow: tier,
     light: colors.light,
     ink: colors.ink,
   };

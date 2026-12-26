@@ -82,7 +82,6 @@ export const AGENT_TEMPLATE_LIMITS = {
   embeddedSkills: 10,
   skillMarkdown: 65_536,
   skillName: 80,
-  skillSlug: 64,
   snapshotBytes: 1_000_000,
 } as const;
 

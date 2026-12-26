@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { ArchiveReport, ArchiveRun, MissingTarRun } from "./windows-launcher-codex-start-e2e-archive";
+import type { CodexRun, RelayRun } from "./windows-launcher-codex-start-e2e-main";
 
 const logger = createOpenBotLogger("windows-launcher-codex-start-e2e");
 const OUTPUT = resolve(".openbot-build/windows-launcher-codex-start-e2e");
@@ -41,26 +42,6 @@ function runElectron(): Promise<number | null> {
       resolveExit(code);
     });
   });
-}
-
-interface CodexRun {
-  roundTrip: boolean;
-  startBlockingMs: number;
-  roundTripMs: number;
-  stopMs: number;
-  pid: number;
-  grandchild: number;
-  pidRunningAfterStop: boolean;
-  grandchildRunningAfterStop: boolean;
-}
-
-interface RelayRun {
-  toolAnswer: string;
-  serverPid: number;
-  serverRunningAfterClose: boolean;
-  helperPid: number;
-  helperRunningAfterClose: boolean;
-  closeMs: number;
 }
 
 interface Report {

@@ -13,6 +13,7 @@ export const messages = {
   "account.usage.refreshTitle": "تحديث الاستخدام",
   "account.usage.poolOn": "التجميع مفعّل",
   "account.usage.poolOff": "التجميع متوقف",
+  "account.usage.sameAccount": "الحساب نفسه مثل {name}",
   "account.usage.session": "الجلسة",
   "account.usage.windowLeft": "المتبقي من {window}",
   "account.usage.resetsIn": "إعادة الضبط خلال",

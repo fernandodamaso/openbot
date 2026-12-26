@@ -1,5 +1,5 @@
 import { type BitwardenConnectorStatus, DISCONNECTED_BITWARDEN_CONNECTOR } from "@openbot/contracts/ipc";
-import { type BitwardenConnectorPort, bitwardenConnectorPort } from "./bitwarden-connector-port";
+import type { BitwardenConnectorPort } from "./bitwarden-connector-port";
 import {
   type ConnectorAnalyticsAction,
   type ConnectorController,
@@ -9,7 +9,7 @@ import {
 } from "./connector-controller";
 
 export function createBitwardenConnector(
-  port: () => BitwardenConnectorPort = bitwardenConnectorPort,
+  port: () => BitwardenConnectorPort,
   hostName?: () => string | undefined,
 ): ConnectorController {
   const actions = createConnectorActions("connector.bitwarden.actionFailed", "bitwarden");

@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { Effect } from "effect";
 import type { AgentClient } from "../src/backend/agent-client";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-api-key-models-e2e");
 const API_KEY = "sk-openbot-e2e-models-key-0123456789";
@@ -63,18 +64,11 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 const { checkCodexApiKey, codexHomeUsesApiKey } = await import("../src/backend/agent/codex-api-models");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
+const FAKE_CODEX = fakeCodexProgram({
+  version: "99.0.0",
+  setup: `const fs = require("node:fs");
 const path = require("node:path");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 99.0.0\\n");
-  process.exit(0);
-}
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+setInterval(() => {}, 1000);
 const saved = () => {
   try {
     return JSON.parse(fs.readFileSync(path.join(process.env.CODEX_HOME, "auth.json"), "utf8"));
@@ -100,40 +94,16 @@ const listedModels = () => {
   } catch {
     return [{ model: "gpt-5.5", displayName: "GPT-5.5" }];
   }
-};
-const answer = (message) => {
-  if (["thread/start", "thread/resume", "turn/start"].includes(message.method)) {
-    fs.appendFileSync(path.join(process.env.CODEX_HOME, "sent.jsonl"), JSON.stringify(message) + "\\n");
-    return write({ id: message.id, result: { ...activeSettings(), thread: { id: "thread-1", turns: [] }, turn: { id: "turn-1" } } });
-  }
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: account(), requiresOpenaiAuth: true } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: listedModels() } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: { config: { mcp_servers: {}, openai_base_url: process.env.OPENBOT_FAKE_OPENAI_BASE }, layers: [] } });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    default: return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+};`,
+  cases: `    case "thread/start":
+    case "thread/resume":
+    case "turn/start":
+      fs.appendFileSync(path.join(process.env.CODEX_HOME, "sent.jsonl"), JSON.stringify(message) + "\\n");
+      return reply(message, { ...activeSettings(), thread: { id: "thread-1", turns: [] }, turn: { id: "turn-1" } });
+    case "account/read": return reply(message, { account: account(), requiresOpenaiAuth: true });
+    case "model/list": return reply(message, { data: listedModels() });
+    case "config/read": return reply(message, { config: { mcp_servers: {}, openai_base_url: process.env.OPENBOT_FAKE_OPENAI_BASE }, layers: [] });`,
 });
-setInterval(() => {}, 1000);
-`;
 
 interface ListedModel {
   id: string;

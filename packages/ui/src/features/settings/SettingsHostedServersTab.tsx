@@ -30,8 +30,7 @@ import type { SettingsHostedServersStore } from "./stores/hosted-servers-store";
 
 interface SettingsHostedServersTabProps {
   store: SettingsHostedServersStore;
-  excludedServerIds?: readonly string[];
-  inBilling?: boolean;
+  excludedServerIds: readonly string[];
 }
 
 const PLAN_NAMES = {
@@ -70,7 +69,7 @@ const STATE_VARIANTS: Record<
 export function SettingsHostedServersTab(props: SettingsHostedServersTabProps) {
   const { t, format } = useText();
   const state = () => props.store.state;
-  const servers = () => state().servers.filter((server) => !props.excludedServerIds?.includes(server.serverId));
+  const servers = () => state().servers.filter((server) => !props.excludedServerIds.includes(server.serverId));
   const planEnded = (server: HostedServerSummary) => server.error === "plan_ended";
   const description = (server: HostedServerSummary) => {
     if (server.state === "awaiting_payment") return t("settings.hostedServers.paymentDescription");
@@ -94,10 +93,7 @@ export function SettingsHostedServersTab(props: SettingsHostedServersTabProps) {
   };
 
   return (
-    <SettingsSection
-      title={t(props.inBilling ? "billing.otherServers" : "settings.hostedServers.title")}
-      description={props.inBilling ? undefined : t("settings.hostedServers.description")}
-    >
+    <SettingsSection title={t("billing.otherServers")}>
       <Text tone="muted" variant="caption">
         {t("settings.hostedServers.usageNote")}
       </Text>
@@ -195,7 +191,7 @@ export function SettingsHostedServersTab(props: SettingsHostedServersTabProps) {
 
       <ConfirmDialog
         open={
-          state().pendingDelete !== null && !props.excludedServerIds?.includes(state().pendingDelete?.serverId ?? "")
+          state().pendingDelete !== null && !props.excludedServerIds.includes(state().pendingDelete?.serverId ?? "")
         }
         title={t("settings.hostedServers.deleteTitle", { name: state().pendingDelete?.name ?? "" })}
         description={t("settings.hostedServers.deleteDescription")}

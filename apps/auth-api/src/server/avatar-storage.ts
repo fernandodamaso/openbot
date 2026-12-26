@@ -2,7 +2,7 @@ import { isAvatarMimeType, isValidAvatarImage } from "@openbot/contracts/avatar-
 import { AVATAR_IMAGE_LIMITS } from "@openbot/contracts/input-limits";
 import { isUuidV4 } from "@openbot/contracts/validation";
 import { Effect, Result, Schema } from "effect";
-import { AuthOperationError, type AuthService, AuthServiceError } from "./auth-service";
+import type { AuthService } from "./auth-service";
 import type { AuthUser } from "./types";
 
 export interface StoredAvatarUpload {
@@ -57,23 +57,6 @@ export const readAvatarUpload = Effect.fn("AvatarStorage.readAvatarUpload")(func
   );
 });
 
-function updateAvatar(
-  service: Pick<AuthService, "updateAvatar">,
-  token: string,
-  avatarUrl: string | null,
-  previousUrl: string | null,
-) {
-  return service
-    .updateAvatar(token, avatarUrl, previousUrl)
-    .pipe(
-      Effect.mapError((error) =>
-        error instanceof AuthServiceError || error instanceof AuthOperationError
-          ? error
-          : new AvatarStorageError({ message: "Account avatar operation failed." }),
-      ),
-    );
-}
-
 export const storeAccountAvatar = Effect.fn("AvatarStorage.store")(function* (
   service: Pick<AuthService, "updateAvatar">,
   bucket: R2Bucket,
@@ -89,9 +72,9 @@ export const storeAccountAvatar = Effect.fn("AvatarStorage.store")(function* (
     }),
   );
   const avatarUrl = `/v1/avatars/${encodeURIComponent(user.id)}?v=${version}`;
-  const updated = yield* Effect.result(updateAvatar(service, token, avatarUrl, user.avatarUrl));
+  const updated = yield* Effect.result(service.updateAvatar(token, avatarUrl, user.avatarUrl));
   if (Result.isFailure(updated)) {
-    yield* avatarCall(() => bucket.delete(key));
+    yield* avatarCall(() => bucket.delete(key)).pipe(Effect.catch(() => Effect.void));
     return yield* updated.failure;
   }
   yield* deletePreviousAvatar(bucket, user);
@@ -104,7 +87,7 @@ export const removeAccountAvatar = Effect.fn("AvatarStorage.remove")(function* (
   token: string,
   user: AuthUser,
 ) {
-  const updated = yield* updateAvatar(service, token, null, user.avatarUrl);
+  const updated = yield* service.updateAvatar(token, null, user.avatarUrl);
   yield* deletePreviousAvatar(bucket, user);
   return updated;
 });

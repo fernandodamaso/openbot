@@ -13,6 +13,7 @@ export const messages = {
   "account.usage.refreshTitle": "Nutzungsdaten aktualisieren",
   "account.usage.poolOn": "Pool aktiv",
   "account.usage.poolOff": "Pool aus",
+  "account.usage.sameAccount": "Gleiches Konto wie {name}",
   "account.usage.session": "Sitzung",
   "account.usage.windowLeft": "{window} übrig",
   "account.usage.resetsIn": "Reset in",

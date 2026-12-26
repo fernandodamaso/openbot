@@ -1,36 +1,10 @@
 import { translateFor } from "@openbot/i18n";
-import type { JSX } from "@solidjs/web";
-import { createRootRoute, createRoute, createRouter, RouterContextProvider } from "@tanstack/solid-router";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import "../../styles.css";
 import type { NearSignRequest } from "../../lib/near-sign-request";
-import { siteText } from "../../lib/site-text";
-import { SiteTextProvider } from "../landing/SiteText";
+import { WithRouter } from "../story-router";
 import { NearSignView } from "./NearSignPage";
 import { nearSignText } from "./page-text";
-
-const rootRoute = createRootRoute();
-rootRoute.addChildren([
-  createRoute({ getParentRoute: () => rootRoute, path: "/" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/news" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/guides" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/marketplace" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/marketplace/apps" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/download" }),
-]);
-const router = createRouter({ routeTree: rootRoute });
-
-function WithRouter(props: { children: () => JSX.Element }) {
-  return (
-    <RouterContextProvider router={router}>
-      {() => (
-        <SiteTextProvider chrome={{ lang: "en", dir: "ltr", locale: "en", text: siteText(translateFor("en")) }}>
-          {props.children()}
-        </SiteTextProvider>
-      )}
-    </RouterContextProvider>
-  );
-}
 
 const REGISTER: NearSignRequest = {
   kind: "register",

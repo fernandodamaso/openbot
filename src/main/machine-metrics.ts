@@ -29,14 +29,12 @@ interface MemoryReading {
 
 export class MachineMetricsSampler {
   readonly #dataPath: string;
-  readonly #platform: NodeJS.Platform;
   #previous: CpuSample | null = null;
   #last: { at: number; metrics: MachineMetrics } | null = null;
   #pending: Deferred.Deferred<MachineMetrics> | null = null;
 
-  constructor(dataPath: string, platform: NodeJS.Platform = process.platform) {
+  constructor(dataPath: string) {
     this.#dataPath = dataPath;
-    this.#platform = platform;
   }
 
   read(): Effect.Effect<MachineMetrics> {
@@ -71,9 +69,12 @@ export class MachineMetricsSampler {
   }
 
   readonly #read = Effect.fn("MachineMetrics.read")(function* (this: MachineMetricsSampler) {
-    const [disk, memory, cpu] = yield* Effect.all([readDisk(this.#dataPath), readMemory(this.#platform), this.#cpu()], {
-      concurrency: "unbounded",
-    });
+    const [disk, memory, cpu] = yield* Effect.all(
+      [readDisk(this.#dataPath), readMemory(process.platform), this.#cpu()],
+      {
+        concurrency: "unbounded",
+      },
+    );
     return {
       diskUsedBytes: disk?.usedBytes ?? null,
       diskFreeBytes: disk?.freeBytes ?? null,
@@ -88,11 +89,11 @@ export class MachineMetricsSampler {
 
   #cpu = Effect.fn("MachineMetrics.cpu")(function* (this: MachineMetricsSampler) {
     let previous = this.#previous;
-    let current = yield* readCpu(this.#platform);
+    let current = yield* readCpu(process.platform);
     if (!previous || current.at - previous.at < CPU_FIRST_SAMPLE_MS || current.cores !== previous.cores) {
       previous = current;
       yield* Effect.sleep(CPU_FIRST_SAMPLE_MS);
-      current = yield* readCpu(this.#platform);
+      current = yield* readCpu(process.platform);
     }
     this.#previous = current;
     const capacity =

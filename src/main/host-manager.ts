@@ -16,6 +16,8 @@ import {
   writeProtocolJson,
 } from "./host-update-files";
 
+const HOST_ABORT_RETRY_MS = 3_600_000;
+
 export interface HostManagerOperations {
   stageLatest: () => Promise<string | null>;
   install: (version: string) => Promise<void>;
@@ -113,6 +115,7 @@ export class HostManager {
           )
         : null;
     this.#state = { ...this.#state, version };
+    this.#nextCheck = this.#now() + HOST_ABORT_RETRY_MS;
     yield* this.#publishEffect("aborted", error);
   });
 
@@ -146,8 +149,10 @@ export class HostManager {
       if (this.#state.phase !== "released") yield* this.#publishEffect("idle");
       this.#phaseStartedAt = this.#now();
     }
-    if (this.#state.phase === "failed" || this.#state.phase === "aborted") return;
+    if (this.#state.phase === "failed") return;
+    if (this.#state.phase === "aborted" && this.#now() < this.#nextCheck) return;
     return yield* Effect.gen({ self: this }, function* () {
+      if (this.#state.phase === "aborted") yield* this.#publishEffect("idle");
       if (this.#state.phase === "released") {
         yield* this.#checkHealthEffect(config);
         return;

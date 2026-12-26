@@ -5,20 +5,16 @@ import { promisify } from "node:util";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
 import { ControlChannel } from "./mobile-probe-control";
+import { option } from "./script-arguments";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mobile-chat-perf");
 const MODEL_URL =
-  "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/2bda32ec70b097a55adaa07d9a7173915b43cc78/decoder.int8.onnx";
+  "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/1b9656b62082e659d631466eedad15e7fa75b2e0/decoder.int8.onnx";
 const MEDIA_NAMES = ["perf-small.png", "perf-medium.png", "perf-large.mp4"];
 
 const logger = createOpenBotLogger("mobile-chat-perf-e2e");
 const run = promisify(execFile);
-
-function option(name: string): string | null {
-  const prefix = `--${name}=`;
-  return process.argv.find((arg) => arg.startsWith(prefix))?.slice(prefix.length) || null;
-}
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter(isString) : []);
 

@@ -18,7 +18,6 @@ import {
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
-  ArrowLeft,
   Button,
   buttonVariants,
   Dialog,
@@ -125,7 +124,6 @@ interface CustomProviderDialogProps {
   onDiscoverModels?: ((endpoint: CustomProviderEndpoint) => void) | undefined;
   onSubmit: (value: SaveCustomProviderInput) => void;
   onCancel: () => void;
-  onBack?: (() => void) | undefined;
 }
 
 export function CustomProviderDialog(props: CustomProviderDialogProps) {
@@ -479,17 +477,6 @@ export function CustomProviderDialog(props: CustomProviderDialogProps) {
             <Dialog.Description class="sr-only">{t("customProvider.form.description")}</Dialog.Description>
 
             <header class="custom-provider-header">
-              <Show when={props.onBack}>
-                <IconButton
-                  label={t("common.back")}
-                  variant="ghost"
-                  disabled={busy()}
-                  data-cuelume-tap="navigate"
-                  onClick={() => props.onBack?.()}
-                >
-                  <ArrowLeft />
-                </IconButton>
-              </Show>
               <span class="custom-provider-mark" aria-hidden="true">
                 <SlidersHorizontal />
               </span>

@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "Masuk dengan email OpenBot yang digunakan untuk membuat host ini.",
   "error.team.hostNotConfigured": "Host tim belum dikonfigurasi.",
   "error.team.alreadyConfigured": "Server tim sudah dikonfigurasi.",
-  "error.team.identityCreateFailed": "Gagal membuat identitas tim.",
   "error.team.accountChangedDuringCreate": "Akun yang digunakan untuk masuk berubah saat server ini dibuat.",
-  "error.team.notConfigured": "OpenBot ini belum dikonfigurasi.",
   "error.team.keyRotationMissing": "Tidak ada perubahan kunci server yang tertunda.",
   "error.team.serverNotActive": "Server ini bukan lagi server aktif untuk akun yang digunakan untuk masuk.",
   "error.team.newServerHasWallet":

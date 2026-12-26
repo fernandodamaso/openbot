@@ -306,7 +306,7 @@ export class NearWalletService implements NearWallet {
         const intent = yield* this.#generate({ type: "agent_freeze", agent_id: wallet.agentId }).pipe(
           Effect.catchIf(refusedWithCode("wallet_already_frozen"), () => Effect.succeed(null)),
         );
-        if (intent) yield* this.#signAndSubmit("freeze", intent, sourceText("status.agent.nearSummaryFreeze"), null);
+        if (intent) yield* this.#signAndSubmit("freeze", intent, sourceText("status.agent.nearSummaryFreeze"));
       }),
     );
   }).bind(this);
@@ -319,8 +319,7 @@ export class NearWalletService implements NearWallet {
         const intent = yield* this.#generate({ type: "agent_unfreeze", agent_id: wallet.agentId }).pipe(
           Effect.catchIf(refusedWithCode("wallet_already_unfrozen"), () => Effect.succeed(null)),
         );
-        if (intent)
-          yield* this.#signAndSubmit("unfreeze", intent, sourceText("status.agent.nearSummaryUnfreeze"), null);
+        if (intent) yield* this.#signAndSubmit("unfreeze", intent, sourceText("status.agent.nearSummaryUnfreeze"));
         yield* this.#store.update((record) =>
           record.wallet ? { ...record, wallet: { ...record.wallet, frozen: false } } : record,
         );
@@ -428,7 +427,7 @@ export class NearWalletService implements NearWallet {
       Effect.gen({ self: this }, function* () {
         const owner = this.#store.read().owner;
         if (!owner) return yield* nearFailure(sourceText("error.connector.nearNoWallet"));
-        const result = yield* this.#sign({ kind: "check", action: "check-backup", summary: "" }, owner, null);
+        const result = yield* this.#sign({ kind: "check", action: "check-backup", summary: "" }, owner);
         if (result.kind !== "backup") return yield* nearFailure(sourceText("error.connector.nearSigningInvalid"));
         yield* this.#saveBackup(result.backup);
       }),
@@ -557,8 +556,7 @@ export class NearWalletService implements NearWallet {
       const wallet = record.wallet;
       if (!wallet?.grant?.active) return yield* nearFailure(sourceText("error.connector.nearNoWallet"));
       if (wallet.frozen) return yield* nearFailure(sourceText("error.connector.nearFrozen"));
-      if (!this.#grantValid(record) || !wallet.grant)
-        return yield* nearFailure(sourceText("error.connector.nearGrantExpired"));
+      if (!this.#grantValid(record)) return yield* nearFailure(sourceText("error.connector.nearGrantExpired"));
       const rule = record.rules.find((candidate) => candidate.domain === payment.request.domain);
       const stored: NearStoredPayment = {
         idempotencyKey: newKey(),
@@ -597,7 +595,7 @@ export class NearWalletService implements NearWallet {
     let record = this.#store.read();
     const replace = input.passkey === "replace" && !record.wallet;
     if (!record.owner || replace) {
-      const result = yield* this.#sign({ kind: "register", action: "register", summary: "" }, null, null);
+      const result = yield* this.#sign({ kind: "register", action: "register", summary: "" }, null);
       if (result.kind !== "owner") return yield* nearFailure(sourceText("error.connector.nearSigningInvalid"));
       const ownerBackup = { state: result.backup, checkedAt: this.#now() };
       record = yield* this.#store.update((current) => ({
@@ -675,7 +673,6 @@ export class NearWalletService implements NearWallet {
       "create",
       intent,
       sourceText("status.agent.nearSummaryCreate", { amount: dailyBudgetUsd }),
-      null,
     ).pipe(Effect.result);
     if (Result.isFailure(signed)) {
       yield* this.#store.update((record) => ({ ...record, wallet: null }));
@@ -696,7 +693,7 @@ export class NearWalletService implements NearWallet {
     if (!wallet) return yield* nearFailure(sourceText("error.connector.nearNoWallet"));
     const current = wallet.grant;
     if (!renew && current?.active) return;
-    if (!renew && current && !current.active && current.correlationId) {
+    if (!renew && current?.correlationId) {
       const status = yield* this.#waitIntent(current.correlationId).pipe(Effect.orElseSucceed(() => "FAILED"));
       if (status === "SUCCESS") yield* this.#activateGrant(current.correlationId, current.token);
       if (this.#store.read().wallet?.grant?.active) return;
@@ -722,12 +719,7 @@ export class NearWalletService implements NearWallet {
       yield* this.#store.update((record) =>
         record.wallet ? { ...record, wallet: { ...record.wallet, grant } } : record,
       );
-    yield* this.#signAndSubmit(
-      "grant",
-      intent,
-      sourceText("status.agent.nearSummaryGrant", { days: GRANT_DAYS }),
-      null,
-    );
+    yield* this.#signAndSubmit("grant", intent, sourceText("status.agent.nearSummaryGrant", { days: GRANT_DAYS }));
     yield* this.#activateGrant(intent.correlation_id, credential.token, expiresAt);
   });
 
@@ -807,7 +799,7 @@ export class NearWalletService implements NearWallet {
       policy: { ...change(view.policy), confidential: true },
       expected_revision: view.revision,
     });
-    yield* this.#signAndSubmit(action, intent, summary, null);
+    yield* this.#signAndSubmit(action, intent, summary);
     const deadline = this.#now() + POLICY_SYNC_TIMEOUT_MS;
     while (this.#now() < deadline) {
       const next = yield* nearCall((signal) => api.getPolicy(wallet.agentId, { signal }));
@@ -834,9 +826,8 @@ export class NearWalletService implements NearWallet {
     action: NearSignAction,
     intent: GenerateIntentResponse,
     summary: string,
-    requestId: string | null,
   ) {
-    const signed = yield* this.#signIntent(action, intent, summary, requestId);
+    const signed = yield* this.#signIntent(action, intent, summary);
     yield* this.#submit(intent, signed);
   });
 
@@ -845,14 +836,13 @@ export class NearWalletService implements NearWallet {
     action: NearSignAction,
     intent: GenerateIntentResponse,
     summary: string,
-    requestId: string | null,
   ): Effect.fn.Return<SignedData, NearOperationError> {
     const owner = this.#store.read().owner;
     if (!owner) return yield* nearFailure(sourceText("error.connector.nearNoWallet"));
     const toSign = intentToSign(intent);
     if (!toSign)
       return yield* nearFailure(sourceText("error.connector.nearUnexpected", { detail: intent.intent.standard }));
-    const result = yield* this.#sign({ kind: "sign", action, summary, intent: toSign }, owner, requestId);
+    const result = yield* this.#sign({ kind: "sign", action, summary, intent: toSign }, owner);
     if (result.kind === "webauthn" && intent.intent.standard === "webauthn") {
       const backup = nearBackupState(result.credential.response.authenticatorData, owner.rp_id);
       if (backup !== null && backup !== this.#store.read().ownerBackup?.state) yield* this.#saveBackup(backup);
@@ -875,10 +865,9 @@ export class NearWalletService implements NearWallet {
     this: NearWalletService,
     request: NearSigningRequest,
     owner: NearOwner | null,
-    requestId: string | null,
   ) {
     const member = yield* NearMemberSigning;
-    this.#signingState = { action: request.action, requestId };
+    this.#signingState = { action: request.action, requestId: null };
     this.#emitStatus();
     const opened = () => {
       this.#emitStatus();
@@ -1088,7 +1077,7 @@ export class NearWalletService implements NearWallet {
                 approval_id: approvalId,
                 verdict: "approve",
               });
-              yield* this.#signAndSubmit("approve-payment", intent, summary, null);
+              yield* this.#signAndSubmit("approve-payment", intent, summary);
             }),
           )
           .pipe(Effect.result);

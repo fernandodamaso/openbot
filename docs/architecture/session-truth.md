@@ -53,9 +53,9 @@ wait costs little. Production uses the default.
 
 `SESSION_TRUTH_MODE` needs the `ACCOUNT_LIVE` binding. `env.preview` has no binding, so the copy is off there in all modes.
 
-Production sets `SESSION_TRUTH_COMPARE_SAMPLE` to 100 since 2026-12-08 (10 during the backfill). Each
-sampled compare and each sampled read check reads the D1 primary. With 10, these checks made about
-600 primary queries per minute.
+`SESSION_TRUTH_COMPARE_SAMPLE` has the default 100 in the code (`DEFAULT_COMPARE_SAMPLE`), and
+`wrangler.jsonc` does not set it. Each sampled compare and each sampled read check reads the D1
+primary. With 10, these checks made about 600 primary queries per minute.
 
 ## Parts
 

@@ -35,6 +35,10 @@ function pagePins(tab: BrowserHostTab): BrowserElementPin[] {
   );
 }
 
+function notesFull(tab: BrowserHostTab): boolean {
+  return (tab.elementNotes?.notes.length ?? 0) >= BROWSER_ELEMENT_NOTE_LIMITS.notes;
+}
+
 function stateOf(tab: BrowserHostTab): BrowserHostElementNotes {
   tab.elementNotes ??= { picking: false, labels: null, notes: [], generation: 0 };
   return tab.elementNotes;
@@ -70,6 +74,10 @@ export class BrowserElementNotePicker {
     labels: BrowserElementPickerLabels,
   ): Effect.fn.Return<void, BrowserOperationError> {
     yield* refuseSecretTab(tab);
+    if (notesFull(tab))
+      return yield* browserFailure(
+        new Error(sourceText("error.backend.browserElementNotesLimit", { limit: BROWSER_ELEMENT_NOTE_LIMITS.notes })),
+      );
     const state = stateOf(tab);
     state.labels = labels;
     state.picking = true;
@@ -98,7 +106,9 @@ export class BrowserElementNotePicker {
     if (!state?.notes.some((note) => note.id === noteId)) return;
     state.notes = state.notes.filter((note) => note.id !== noteId);
     this.#emitChanged();
-    yield* (state.picking ? run(tab, pickerPinsScript(pagePins(tab))) : this.#showPassivePins(tab)).pipe(Effect.ignore);
+    yield* (
+      state.picking ? run(tab, pickerPinsScript(pagePins(tab), notesFull(tab))) : this.#showPassivePins(tab)
+    ).pipe(Effect.ignore);
   }).bind(this);
 
   readonly open = Effect.fn("BrowserElementNotePicker.open")(function* (
@@ -185,7 +195,9 @@ export class BrowserElementNotePicker {
     const state = tab.elementNotes;
     if (!state?.notes.length) return;
     Effect.runFork(
-      (state.picking ? run(tab, pickerPinsScript(pagePins(tab))) : this.#showPassivePins(tab)).pipe(Effect.ignore),
+      (state.picking ? run(tab, pickerPinsScript(pagePins(tab), notesFull(tab))) : this.#showPassivePins(tab)).pipe(
+        Effect.ignore,
+      ),
     );
   }
 
@@ -194,7 +206,7 @@ export class BrowserElementNotePicker {
     const pins = pagePins(tab);
     if (!labels || pins.length === 0 || tab.secret || tab.secretDocument) return run(tab, PICKER_STOP_SCRIPT);
     if (this.#concealing.has(tab)) return Effect.void;
-    return run(tab, pickerScript(labels, pins, false));
+    return run(tab, pickerScript(labels, pins, false, notesFull(tab)));
   }
 
   #reveal(tab: BrowserHostTab): Effect.Effect<unknown, BrowserOperationError> {
@@ -211,7 +223,7 @@ export class BrowserElementNotePicker {
     if (!labels) return Effect.void;
     state.generation += 1;
     const generation = state.generation;
-    return run(tab, pickerScript(labels, pagePins(tab), true)).pipe(
+    return run(tab, pickerScript(labels, pagePins(tab), true, notesFull(tab))).pipe(
       Effect.andThen(
         this.#poll(tab, generation).pipe(Effect.ignore, Effect.forkIn(tab.scope, { startImmediately: true })),
       ),
@@ -261,12 +273,13 @@ export class BrowserElementNotePicker {
       }
     }
     state.notes = notes;
-    if (stopped) {
+    if (stopped || (notesFull(tab) && events.some((event) => event.kind === "save"))) {
+      stopped = true;
       state.picking = false;
       state.generation += 1;
     }
     this.#emitChanged();
     if (stopped) Effect.runFork(this.#showPassivePins(tab).pipe(Effect.ignore));
-    else Effect.runFork(run(tab, pickerPinsScript(pagePins(tab))).pipe(Effect.ignore));
+    else Effect.runFork(run(tab, pickerPinsScript(pagePins(tab), notesFull(tab))).pipe(Effect.ignore));
   }
 }

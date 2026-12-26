@@ -1,7 +1,5 @@
-import { createHostGrantKeyPair, type HostGrantKind, openHostGrant, sealHostGrant } from "./host-grant";
+import { type HostGrantKind, openHostGrant, sealHostGrant } from "./host-grant";
 import { isDynamicRecord, isString } from "./runtime-values";
-
-export { isRawP256PublicKey } from "./host-grant";
 
 export const SLACK_WORKSPACE_GRANT_VERSION = 2;
 
@@ -14,8 +12,6 @@ export interface SlackWorkspaceGrant {
   workspaceId: string;
   workspaceName: string;
 }
-
-export const createSlackWorkspaceKeyPair = createHostGrantKeyPair;
 
 export function sealSlackWorkspaceGrant(
   hostPublicKey: string,

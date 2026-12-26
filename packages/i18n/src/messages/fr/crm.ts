@@ -366,7 +366,6 @@ export const messages = {
   "crm.source.skippedLimit": "Au-delà d'une limite du CRM : {rows}",
   "crm.source.syncNow": "Synchroniser",
   "crm.connectors.title": "Connecteurs",
-  "crm.connectors.search": "Rechercher des connecteurs",
   "crm.connectors.synced": "Synchronisé {time}",
   "crm.source.disconnect": "Déconnecter",
   "crm.source.disconnectTitle": "Déconnecter {source} ?",

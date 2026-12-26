@@ -104,9 +104,7 @@ const Servers = createSimpleContext({
     }
 
     const activeServer = createMemo(() => servers().find((server) => server.active));
-    const activeServerId: () => string = createMemo(
-      (): string => activeServer()?.id ?? (serversLoaded() ? "" : "local"),
-    );
+    const activeServerId = createMemo((): string => activeServer()?.id ?? (serversLoaded() ? "" : "local"));
 
     function activeServerSupportsCapability(capability: TeamCurrentCapability): boolean {
       const server = activeServer();
@@ -204,18 +202,16 @@ const Servers = createSimpleContext({
           };
           const offerUpdate = opener && canUpdate && older !== "client";
           toast.warning(t("server.compatibility.versionMismatchTitle", { name: server.name }), {
-            ...{
-              description:
-                older === "host"
-                  ? t("server.compatibility.versionMismatchUpdateHostDescription", descriptionParams)
-                  : older === "client"
-                    ? t("server.compatibility.versionMismatchUpdateClientDescription", descriptionParams)
-                    : t("server.compatibility.versionMismatchDescription", descriptionParams),
-              action:
-                opener && offerUpdate
-                  ? { label: t("server.update.hostAction"), onClick: () => opener(serverId) }
-                  : undefined,
-            },
+            description:
+              older === "host"
+                ? t("server.compatibility.versionMismatchUpdateHostDescription", descriptionParams)
+                : older === "client"
+                  ? t("server.compatibility.versionMismatchUpdateClientDescription", descriptionParams)
+                  : t("server.compatibility.versionMismatchDescription", descriptionParams),
+            action:
+              opener && offerUpdate
+                ? { label: t("server.update.hostAction"), onClick: () => opener(serverId) }
+                : undefined,
             report: { operation: "team", source: "system", cause_code: "unknown" },
           });
         }

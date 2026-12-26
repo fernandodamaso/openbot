@@ -1,8 +1,7 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import type { CentralAuthUser } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
@@ -11,6 +10,8 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AnalyticsAccount, AnalyticsPreferenceService } from "../src/main/analytics-preference-service";
 import { writeAnalyticsPreference } from "../src/main/analytics-preference-store";
 import { CentralAuthManager } from "../src/main/central-auth-manager";
+import { startAccountServer } from "./account-server";
+import { type E2eCheck, makeRecord } from "./e2e-report";
 
 process.env.TZ = "America/New_York";
 
@@ -18,14 +19,11 @@ const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "server-analytics-linking-e2e");
 const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const SERVER = join(ROOT, "apps", "auth-api", "scripts", "server-analytics-linking-server.ts");
-const START_LIMIT_MS = 20_000;
 const WAIT_LIMIT_MS = 10_000;
 const FAST_REGION_RETRY_MS = 200;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 function waitFor(name: string): { promise: Promise<void>; wake: () => void } {
   let wake = () => {};
@@ -37,21 +35,6 @@ function waitFor(name: string): { promise: Promise<void>; wake: () => void } {
     };
   });
   return { promise, wake };
-}
-
-function startAccountServer(databasePath: string): Promise<{ child: ChildProcess; port: number }> {
-  const child = spawn(process.execPath, [SERVER, databasePath], { stdio: ["ignore", "pipe", "inherit"] });
-  return new Promise((resolvePort, reject) => {
-    const timer = setTimeout(() => reject(new Error("The account server did not start.")), START_LIMIT_MS);
-    child.once("exit", (code) => reject(new Error(`The account server stopped with code ${code}.`)));
-    if (!child.stdout) return reject(new Error("The account server has no output."));
-    createInterface({ input: child.stdout }).once("line", (line) => {
-      clearTimeout(timer);
-      const port = Number(JSON.parse(line).port);
-      if (!Number.isInteger(port)) return reject(new Error("The account server has no port."));
-      resolvePort({ child, port });
-    });
-  });
 }
 
 function recordOf(value: unknown): DynamicRecord {
@@ -98,7 +81,7 @@ const services: AnalyticsPreferenceService[] = [];
 const managers: CentralAuthManager[] = [];
 let error: string | undefined;
 try {
-  const started = await startAccountServer(databasePath);
+  const started = await startAccountServer(SERVER, [databasePath]);
   server = started.child;
   const apiUrl = `http://127.0.0.1:${started.port}`;
   await checkRegionRule(apiUrl);

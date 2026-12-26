@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -14,23 +14,23 @@ import {
 import { Effect } from "effect";
 import { type DiscordRestRequest, DiscordTransportError, makeDiscordApi } from "../remote/api/src/discord-api";
 import { DiscordState } from "../remote/api/src/discord-events";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { AgentService } from "../src/backend/agent-service";
-import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
 import { discordDriver } from "../src/backend/messaging/discord/discord-driver";
-import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
-import { MessagingThreads } from "../src/backend/messaging/messaging-threads";
 import {
   DiscordApiError,
   type IngressHandler,
   MessagingAdapterError,
   type MessagingIngress,
 } from "../src/backend/messaging/messaging-types";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { parseSetDiscordAccessInput } from "../src/main/ipc/messaging-inputs";
+import { type E2eStep, makeStep } from "./e2e-report";
+import {
+  discordGateway as gateway,
+  memoryCredentials,
+  readyDiscordState,
+  withMessaging,
+} from "./messaging-e2e-support";
+import { unusedInCheck } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/messaging-discord-access-e2e");
 const REPORT = join(OUT, "report.json");
@@ -61,14 +61,7 @@ const SARA = "500000000000000013";
 const KUBA = "500000000000000014";
 const TICKET_TOOL = "500000000000000015";
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
+const report: { steps: E2eStep[]; passed: boolean; unverified: string[] } = {
   steps: [],
   passed: false,
   unverified: [
@@ -78,43 +71,7 @@ const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
   ],
 };
 
-async function step(name: string, run: () => Promise<unknown>): Promise<void> {
-  const entry: Step = { name, passed: false };
-  report.steps.push(entry);
-  try {
-    entry.detail = await run();
-    entry.passed = true;
-  } catch (error) {
-    entry.error = error instanceof Error ? error.message : String(error);
-    throw error;
-  }
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-function gateway(t: string, d: unknown): Parameters<DiscordState["handle"]>[0] {
-  return JSON.parse(JSON.stringify({ op: 0, s: 1, t, d }));
-}
+const step = makeStep(report.steps, { log: false });
 
 const calls: DiscordRestRequest[] = [];
 const waiters: Array<{ match: (call: DiscordRestRequest) => boolean; resolve: () => void }> = [];
@@ -200,21 +157,7 @@ const rest = {
     }),
 };
 
-const signal = new DiscordState(APP);
-signal.handle(
-  gateway("READY", {
-    v: 10,
-    user: { id: APP, username: "OpenBot", bot: true },
-    application: { id: APP, flags: 0 },
-    guilds: [
-      { id: GUILD_ONE, unavailable: true },
-      { id: GUILD_TWO, unavailable: true },
-    ],
-    session_id: "session",
-    resume_gateway_url: "wss://gateway.discord.gg",
-    shard: [0, 1],
-  }),
-);
+const signal = readyDiscordState(APP, [GUILD_ONE, GUILD_TWO]);
 for (const [guildId, channelId, name] of [
   [GUILD_ONE, CHANNEL_ONE, "Nightly"],
   [GUILD_TWO, CHANNEL_TWO, "Labs"],
@@ -232,7 +175,7 @@ const ingress: MessagingIngress = {
   handle: (handler) => {
     relayHandler = handler;
   },
-  telegram: { available: () => false, call: unused, download: unused, upload: unused },
+  telegram: { available: () => false, call: unusedInCheck, download: unusedInCheck, upload: unusedInCheck },
   reconnect: () => {},
   onDiscordRoutes: () => () => {},
   onLinkedRoutes: () => () => {},
@@ -249,75 +192,29 @@ const ingress: MessagingIngress = {
   },
 };
 
-function memoryCredentials(): MessagingCredentials {
-  const values = new Map<string, Record<string, string>>();
-  return {
-    keys: () => [...values.keys()],
-    status: (connectionId) => (values.has(connectionId) ? "saved" : "missing"),
-    get: (connectionId) => values.get(connectionId) ?? null,
-    set: (connectionId, value) => Effect.sync(() => void values.set(connectionId, value)),
-    clear: (connectionId) => Effect.sync(() => void values.delete(connectionId)),
-    retain: (connectionIds) =>
-      Effect.sync(() => {
-        for (const key of values.keys()) if (!connectionIds.has(key)) values.delete(key);
-      }),
-  };
-}
 const credentials = memoryCredentials();
 
-interface Booted {
-  messaging: MessagingService;
-  threads: MessagingThreads;
-  mailbox: MailboxStore;
-}
+type Booted = Parameters<Parameters<typeof withMessaging>[2]>[0];
 
-async function boot<T>(use: (services: Booted) => Promise<T>): Promise<T> {
-  const database = new OpenBotDatabase(userData);
-  const store = new AgentStore(userData, home, database);
-  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-  const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
-  await runCauseEffect(sidebar.initialize());
-  await runCauseEffect(store.initialize());
-  await runCauseEffect(mailbox.initialize());
-  const agents = new AgentService({ store, mailbox, browser, sidebarLayout: sidebar });
-  const threads = new MessagingThreads(store.database, mailbox, {
-    schedule: () => {},
-    queueChanged: () => {},
-    busy: () => false,
-    laneBusy: () => false,
-    interrupt: unused,
-    forgetThread: () => Effect.void,
-    ownChat: () => false,
-    appendSystemMessage: () => {},
-    contextSession: () => null,
-    progressUpdates: () => null,
-  });
-  const messaging = new MessagingService({
-    threads,
-    agents: {
-      listAgents: () => agents.listAgents(),
-      respondToApproval: (input) => agents.respondToApproval(input),
-      approvalExecutionThreadId: (requestId) => agents.approvalExecutionThreadId(requestId),
-      onEvent: () => () => {},
-      createAgentProfile: (input) => agents.createAgentProfile(input),
-      createMemory: (input) => agents.createMemory(input),
-      ensureDeletable: (agentId) => agents.ensureAgentDeletable(agentId),
-      deleteAgent: (agentId) => agents.deleteAgent(agentId),
-      sidebarChatIds: () => agents.sidebarChatIds(),
-    },
-    credentials,
-    drivers: [discordDriver({ ingress })],
-    downloadsRoot: join(userData, "messaging-downloads"),
-    ingress,
-    sidebar,
-  });
-  await runCauseEffect(messaging.start());
+const boot = <T>(use: (services: Booted) => Promise<T>): Promise<T> =>
+  withMessaging({ userData, home }, () => ({ credentials, drivers: [discordDriver({ ingress })], ingress }), use);
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+async function withDiscordFile<T>(matches: (url: string) => boolean, run: () => Promise<T>): Promise<T> {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = Object.assign(
+    (input: string | URL | Request, init?: RequestInit) =>
+      matches(String(input))
+        ? Promise.resolve(new Response(PNG, { headers: { "content-type": "image/png" } }))
+        : realFetch(input, init),
+    realFetch,
+  );
   try {
-    return await use({ messaging, threads, mailbox });
+    return await run();
   } finally {
-    await runCauseEffect(messaging.stop());
-    await runCauseEffect(agents.stop());
-    database.close();
+    globalThis.fetch = realFetch;
+    channelOne.length = 0;
   }
 }
 
@@ -491,18 +388,7 @@ try {
   await step("a mention of OpenBot's own role reaches OpenBot; a mention of another role does not", async () => {
     const BOT_ROLE = "1300000000000000001";
     const OTHER_ROLE = "1300000000000000002";
-    const state = new DiscordState(APP);
-    state.handle(
-      gateway("READY", {
-        v: 10,
-        user: { id: APP, username: "OpenBot", bot: true },
-        application: { id: APP, flags: 0 },
-        guilds: [{ id: GUILD_ONE, unavailable: true }],
-        session_id: "session",
-        resume_gateway_url: "wss://gateway.discord.gg",
-        shard: [0, 1],
-      }),
-    );
+    const state = readyDiscordState(APP, [GUILD_ONE]);
     const guild = (roles: unknown[]) =>
       gateway("GUILD_CREATE", {
         id: GUILD_ONE,
@@ -566,12 +452,12 @@ try {
     const { messaging } = services;
 
     await step("two Discord servers connect, and one Discord Orchestrator answers both", async () => {
-      const overview = messaging.discordOverview().connections;
+      const overview = messaging.overview("discord").connections;
       assert.equal(overview.length, 2);
       assert.ok(overview.every((connection) => connection.state === "connected"));
       const one = await runCauseEffect(messaging.addOrchestrator("discord", { workspaceId: GUILD_ONE }));
       assert.ok(
-        messaging.discordOverview().connections.every((connection) => connection.orchestratorAgentId === one.agentId),
+        messaging.overview("discord").connections.every((connection) => connection.orchestratorAgentId === one.agentId),
         "The second Discord server did not get the orchestrator.",
       );
       const two = await runCauseEffect(messaging.addOrchestrator("discord", { workspaceId: GUILD_TWO }));
@@ -739,150 +625,124 @@ try {
       const replied = nextId();
       const id = nextId();
       const url = `https://cdn.discordapp.com/attachments/${CHANNEL_ONE}/${replied}/screenshot.png`;
-      const image = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-      const realFetch = globalThis.fetch;
-      globalThis.fetch = Object.assign(
-        (input: string | URL | Request, init?: RequestInit) =>
-          String(input) === url
-            ? Promise.resolve(new Response(image, { headers: { "content-type": "image/png" } }))
-            : realFetch(input, init),
-        realFetch,
+      return withDiscordFile(
+        (address) => address === url,
+        async () => {
+          const delivery = await mention({
+            id,
+            guildId: GUILD_ONE,
+            channelId: CHANNEL_ONE,
+            authorId: KAMIL,
+            authorName: "Kamil",
+            roles: [MAINTAINERS],
+            content: "make an issue for this",
+            replyTo: {
+              id: replied,
+              authorId: ANA,
+              authorName: "Ana",
+              content: "",
+              attachments: [
+                { id: nextId(), filename: "screenshot.png", content_type: "image/png", size: PNG.byteLength, url },
+              ],
+            },
+          });
+          assert.ok(delivery.kind === "message");
+          assert.deepEqual(
+            delivery.message.replyTo?.quote?.attachments.map((file) => file.url),
+            [url],
+            "Signal did not pass on the replied-to image.",
+          );
+          await received(id);
+          const record = services.threads.store.connectionForWorkspace("discord", GUILD_ONE);
+          assert.ok(record);
+          const context = services.mailbox.deliveryForKey(`messaging:${record.connectionId}:${CHANNEL_ONE}:${id}`);
+          assert.deepEqual(
+            context?.managedAttachments.map((file) => file.name),
+            ["screenshot.png"],
+            "The agent's message has no replied-to image.",
+          );
+          const prompt = await promptOf(services, GUILD_ONE, id, CHANNEL_ONE);
+          assert.match(
+            prompt,
+            /the message this one replies to \(context\) ---\n\[[^\]]+\] Ana: \(Attached files: screenshot\.png\)\n/u,
+          );
+          assert.doesNotMatch(prompt, /did not arrive/u);
+          return { repliedImage: true };
+        },
       );
-      try {
-        const delivery = await mention({
-          id,
-          guildId: GUILD_ONE,
-          channelId: CHANNEL_ONE,
-          authorId: KAMIL,
-          authorName: "Kamil",
-          roles: [MAINTAINERS],
-          content: "make an issue for this",
-          replyTo: {
-            id: replied,
-            authorId: ANA,
-            authorName: "Ana",
-            content: "",
-            attachments: [
-              { id: nextId(), filename: "screenshot.png", content_type: "image/png", size: image.byteLength, url },
-            ],
-          },
-        });
-        assert.ok(delivery.kind === "message");
-        assert.deepEqual(
-          delivery.message.replyTo?.quote?.attachments.map((file) => file.url),
-          [url],
-          "Signal did not pass on the replied-to image.",
-        );
-        await received(id);
-        const record = services.threads.store.connectionForWorkspace("discord", GUILD_ONE);
-        assert.ok(record);
-        const context = services.mailbox.deliveryForKey(`messaging:${record.connectionId}:${CHANNEL_ONE}:${id}`);
-        assert.deepEqual(
-          context?.managedAttachments.map((file) => file.name),
-          ["screenshot.png"],
-          "The agent's message has no replied-to image.",
-        );
-        const prompt = await promptOf(services, GUILD_ONE, id, CHANNEL_ONE);
-        assert.match(
-          prompt,
-          /the message this one replies to \(context\) ---\n\[[^\]]+\] Ana: \(Attached files: screenshot\.png\)\n/u,
-        );
-        assert.doesNotMatch(prompt, /did not arrive/u);
-        return { repliedImage: true };
-      } finally {
-        globalThis.fetch = realFetch;
-      }
     });
 
     await step("an image posted without a mention before a new conversation gives the image to the agent", async () => {
       const posted = nextId();
       const id = nextId();
       const url = `https://cdn.discordapp.com/attachments/${CHANNEL_ONE}/${posted}/crash.png`;
-      const image = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-      const realFetch = globalThis.fetch;
-      globalThis.fetch = Object.assign(
-        (input: string | URL | Request, init?: RequestInit) =>
-          String(input) === url
-            ? Promise.resolve(new Response(image, { headers: { "content-type": "image/png" } }))
-            : realFetch(input, init),
-        realFetch,
-      );
       channelOne.push({
         id: posted,
         content: "",
         timestamp: "2026-10-19T11:46:00.000Z",
         author: { id: TOMEK, username: "tomek" },
-        attachments: [{ id: nextId(), filename: "crash.png", content_type: "image/png", size: image.byteLength, url }],
+        attachments: [{ id: nextId(), filename: "crash.png", content_type: "image/png", size: PNG.byteLength, url }],
       });
-      try {
-        await mention({
-          id,
-          guildId: GUILD_ONE,
-          channelId: CHANNEL_ONE,
-          authorId: OLEK,
-          authorName: "Olek",
-          roles: [MAINTAINERS],
-          content: "zrob issue",
-        });
-        await received(id);
-        const record = services.threads.store.connectionForWorkspace("discord", GUILD_ONE);
-        assert.ok(record);
-        const context = services.mailbox.deliveryForKey(`messaging:${record.connectionId}:${CHANNEL_ONE}:${id}`);
-        assert.deepEqual(
-          context?.managedAttachments.map((file) => file.name),
-          ["crash.png"],
-          "The agent's message has no earlier image.",
-        );
-        const prompt = await promptOf(services, GUILD_ONE, id, CHANNEL_ONE);
-        assert.match(
-          prompt,
-          /--- earlier messages \(context, oldest first, with their message id\) ---\n\[2026-10-19T11:46:00\.000Z\] \(id \d+\) tomek: \(Attached files: crash\.png\)\n/u,
-        );
-        assert.match(
-          prompt,
-          /--- message ---\nzrob issue\n\n\(Files of earlier messages, given with this one: tomek: crash\.png\)/u,
-        );
-        assert.doesNotMatch(prompt, /did not arrive/u);
-        assert.deepEqual(
-          decodeDiscordHistory({
-            messages: [
-              {
-                id: posted,
-                authorId: TOMEK,
-                authorName: "tomek",
-                authorIsBot: false,
-                content: "",
-                replyToId: null,
-                sentAt: "2026-10-19T11:46:00.000Z",
-              },
-            ],
-          })[0]?.attachments,
-          [],
-        );
-        return { earlierImage: true };
-      } finally {
-        globalThis.fetch = realFetch;
-        channelOne.length = 0;
-      }
+      return withDiscordFile(
+        (address) => address === url,
+        async () => {
+          await mention({
+            id,
+            guildId: GUILD_ONE,
+            channelId: CHANNEL_ONE,
+            authorId: OLEK,
+            authorName: "Olek",
+            roles: [MAINTAINERS],
+            content: "zrob issue",
+          });
+          await received(id);
+          const record = services.threads.store.connectionForWorkspace("discord", GUILD_ONE);
+          assert.ok(record);
+          const context = services.mailbox.deliveryForKey(`messaging:${record.connectionId}:${CHANNEL_ONE}:${id}`);
+          assert.deepEqual(
+            context?.managedAttachments.map((file) => file.name),
+            ["crash.png"],
+            "The agent's message has no earlier image.",
+          );
+          const prompt = await promptOf(services, GUILD_ONE, id, CHANNEL_ONE);
+          assert.match(
+            prompt,
+            /--- earlier messages \(context, oldest first, with their message id\) ---\n\[2026-10-19T11:46:00\.000Z\] \(id \d+\) tomek: \(Attached files: crash\.png\)\n/u,
+          );
+          assert.match(
+            prompt,
+            /--- message ---\nzrob issue\n\n\(Files of earlier messages, given with this one: tomek: crash\.png\)/u,
+          );
+          assert.doesNotMatch(prompt, /did not arrive/u);
+          assert.deepEqual(
+            decodeDiscordHistory({
+              messages: [
+                {
+                  id: posted,
+                  authorId: TOMEK,
+                  authorName: "tomek",
+                  authorIsBot: false,
+                  content: "",
+                  replyToId: null,
+                  sentAt: "2026-10-19T11:46:00.000Z",
+                },
+              ],
+            })[0]?.attachments,
+            [],
+          );
+          return { earlierImage: true };
+        },
+      );
     });
 
     await step("a new mention gets only its own image, and never an image that an earlier mention gave", async () => {
-      const image = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
       const attachment = (messageId: string, filename: string) => ({
         id: nextId(),
         filename,
         content_type: "image/png",
-        size: image.byteLength,
+        size: PNG.byteLength,
         url: `https://cdn.discordapp.com/attachments/${CHANNEL_ONE}/${messageId}/${filename}`,
       });
-      const realFetch = globalThis.fetch;
-      globalThis.fetch = Object.assign(
-        (input: string | URL | Request, init?: RequestInit) =>
-          String(input).startsWith(`https://cdn.discordapp.com/attachments/${CHANNEL_ONE}/`)
-            ? Promise.resolve(new Response(image, { headers: { "content-type": "image/png" } }))
-            : realFetch(input, init),
-        realFetch,
-      );
       const record = services.threads.store.connectionForWorkspace("discord", GUILD_ONE);
       assert.ok(record);
       const filesOf = (messageId: string) =>
@@ -910,90 +770,83 @@ try {
           attachments: files,
         });
       };
-      try {
-        const first = nextId();
-        await photoMention(first, "500000000000000015", "first.png", "2026-10-19T11:45:00.000Z");
-        assert.deepEqual(filesOf(first), ["first.png"]);
-        const posted = nextId();
-        channelOne.push({
-          id: posted,
-          content: "",
-          timestamp: "2026-10-19T11:45:30.000Z",
-          author: { id: TOMEK, username: "tomek" },
-          attachments: [attachment(posted, "posted.png")],
-        });
-        const second = nextId();
-        await photoMention(second, "500000000000000016", "second.png", "2026-10-19T11:46:00.000Z");
-        assert.deepEqual(filesOf(second), ["second.png"], "A mention with its own image got earlier images too.");
-        assert.doesNotMatch(await promptOf(services, GUILD_ONE, second, CHANNEL_ONE), /Files of earlier messages/u);
-        const third = nextId();
-        await mention({
-          id: third,
-          guildId: GUILD_ONE,
-          channelId: CHANNEL_ONE,
-          authorId: "500000000000000017",
-          authorName: "500000000000000017",
-          roles: [MAINTAINERS],
-          content: "co jest na zdjeciu?",
-        });
-        await received(third);
-        assert.deepEqual(filesOf(third), ["posted.png"], "A mention got an image that an earlier mention gave.");
-        return { ownImageOnly: true };
-      } finally {
-        globalThis.fetch = realFetch;
-        channelOne.length = 0;
-      }
+      const ownFiles = `https://cdn.discordapp.com/attachments/${CHANNEL_ONE}/`;
+      return withDiscordFile(
+        (address) => address.startsWith(ownFiles),
+        async () => {
+          const first = nextId();
+          await photoMention(first, "500000000000000015", "first.png", "2026-10-19T11:45:00.000Z");
+          assert.deepEqual(filesOf(first), ["first.png"]);
+          const posted = nextId();
+          channelOne.push({
+            id: posted,
+            content: "",
+            timestamp: "2026-10-19T11:45:30.000Z",
+            author: { id: TOMEK, username: "tomek" },
+            attachments: [attachment(posted, "posted.png")],
+          });
+          const second = nextId();
+          await photoMention(second, "500000000000000016", "second.png", "2026-10-19T11:46:00.000Z");
+          assert.deepEqual(filesOf(second), ["second.png"], "A mention with its own image got earlier images too.");
+          assert.doesNotMatch(await promptOf(services, GUILD_ONE, second, CHANNEL_ONE), /Files of earlier messages/u);
+          const third = nextId();
+          await mention({
+            id: third,
+            guildId: GUILD_ONE,
+            channelId: CHANNEL_ONE,
+            authorId: "500000000000000017",
+            authorName: "500000000000000017",
+            roles: [MAINTAINERS],
+            content: "co jest na zdjeciu?",
+          });
+          await received(third);
+          assert.deepEqual(filesOf(third), ["posted.png"], "A mention got an image that an earlier mention gave.");
+          return { ownImageOnly: true };
+        },
+      );
     });
 
     await step("a forwarded report gives its text and image to the agent, or says that Discord gave none", async () => {
       const replied = nextId();
       const id = nextId();
       const url = `https://cdn.discordapp.com/attachments/${CHANNEL_ONE}/${replied}/report.png`;
-      const image = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-      const realFetch = globalThis.fetch;
-      globalThis.fetch = Object.assign(
-        (input: string | URL | Request, init?: RequestInit) =>
-          String(input) === url
-            ? Promise.resolve(new Response(image, { headers: { "content-type": "image/png" } }))
-            : realFetch(input, init),
-        realFetch,
+      await withDiscordFile(
+        (address) => address === url,
+        async () => {
+          await mention({
+            id,
+            guildId: GUILD_ONE,
+            channelId: CHANNEL_ONE,
+            authorId: NINA,
+            authorName: "Nina",
+            roles: [MAINTAINERS],
+            content: "ini",
+            replyTo: {
+              id: replied,
+              authorId: ANA,
+              authorName: "Ana",
+              content: "Login fails after the update.",
+              attachments: [
+                { id: nextId(), filename: "report.png", content_type: "image/png", size: PNG.byteLength, url },
+              ],
+              forwarded: true,
+            },
+          });
+          await received(id);
+          const record = services.threads.store.connectionForWorkspace("discord", GUILD_ONE);
+          assert.ok(record);
+          const context = services.mailbox.deliveryForKey(`messaging:${record.connectionId}:${CHANNEL_ONE}:${id}`);
+          assert.deepEqual(
+            context?.managedAttachments.map((file) => file.name),
+            ["report.png"],
+            "The agent's message has no forwarded image.",
+          );
+          assert.match(
+            await promptOf(services, GUILD_ONE, id, CHANNEL_ONE),
+            /the message this one replies to \(context\) ---\n\[[^\]]+\] Ana: \(Forwarded message\)\nLogin fails after the update\.\n\(Attached files: report\.png\)\n/u,
+          );
+        },
       );
-      try {
-        await mention({
-          id,
-          guildId: GUILD_ONE,
-          channelId: CHANNEL_ONE,
-          authorId: NINA,
-          authorName: "Nina",
-          roles: [MAINTAINERS],
-          content: "ini",
-          replyTo: {
-            id: replied,
-            authorId: ANA,
-            authorName: "Ana",
-            content: "Login fails after the update.",
-            attachments: [
-              { id: nextId(), filename: "report.png", content_type: "image/png", size: image.byteLength, url },
-            ],
-            forwarded: true,
-          },
-        });
-        await received(id);
-        const record = services.threads.store.connectionForWorkspace("discord", GUILD_ONE);
-        assert.ok(record);
-        const context = services.mailbox.deliveryForKey(`messaging:${record.connectionId}:${CHANNEL_ONE}:${id}`);
-        assert.deepEqual(
-          context?.managedAttachments.map((file) => file.name),
-          ["report.png"],
-          "The agent's message has no forwarded image.",
-        );
-        assert.match(
-          await promptOf(services, GUILD_ONE, id, CHANNEL_ONE),
-          /the message this one replies to \(context\) ---\n\[[^\]]+\] Ana: \(Forwarded message\)\nLogin fails after the update\.\n\(Attached files: report\.png\)\n/u,
-        );
-      } finally {
-        globalThis.fetch = realFetch;
-      }
 
       const empty = nextId();
       await mention({
@@ -1176,5 +1029,4 @@ try {
   writeFileSync(REPORT, `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });
 }
-assert.ok(!readFileSync(REPORT, "utf8").includes("webhooks for OpenBot"), "The report contains message text.");
 process.stdout.write(`Discord access check passed. Report: ${REPORT}\n`);

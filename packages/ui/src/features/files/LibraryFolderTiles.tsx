@@ -1,3 +1,4 @@
+import { fileReferenceBadge, fileReferenceTone } from "@openbot/brand/file-reference";
 import type { LibraryFolder } from "@openbot/contracts/ipc";
 import { Button, buttonVariants, DropdownMenu, Ellipsis, FolderPlus, Pencil, Trash2 } from "@openbot/ui";
 import type { AgentProfile } from "@openbot/ui/data";
@@ -6,7 +7,6 @@ import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { fileBadge } from "../conversation/AttachmentCards";
-import { attachmentReferenceBadge, attachmentReferenceTone } from "../conversation/AttachmentReference";
 import { fileTypeOf, type StoredFileRow } from "./files-view";
 import { FavoriteMenuItem, FolderNameField } from "./LibraryFolderTree";
 import type { LibraryDropMark } from "./library-folder-drag";
@@ -56,11 +56,8 @@ function PeekFile(props: { file: StoredFileRow; pictureUrl: (file: StoredFileRow
       <Show
         when={picture()}
         fallback={
-          <span
-            class="files-file-visual library-folder-card-badge"
-            data-file-tone={attachmentReferenceTone(props.file.name)}
-          >
-            {attachmentReferenceBadge(props.file.name) ?? fileBadge(props.file)}
+          <span class="files-file-visual library-folder-card-badge" data-file-tone={fileReferenceTone(props.file.name)}>
+            {fileReferenceBadge(props.file.name) ?? fileBadge(props.file)}
           </span>
         }
       >

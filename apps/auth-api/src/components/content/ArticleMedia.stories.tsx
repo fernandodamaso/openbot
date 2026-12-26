@@ -120,7 +120,6 @@ export const InTheArticle: Story = {
               width={2400}
               height={1064}
               mountOn={GUIDE.title}
-              mountPad="tight"
               caption="The same file with mountOn. The colours come from the article title, so this is the picture the reader met on the card."
             />
             <h2>Install it, then connect a provider</h2>
@@ -135,7 +134,6 @@ export const InTheArticle: Story = {
               width={1440}
               height={1484}
               mountOn={GUIDE.title}
-              mountPad="roomy"
               caption="The picker names the command-line tool and its version, so you can see which binary an answer came from."
             />
             <h2>Channels: more than one agent on one thing</h2>
@@ -189,17 +187,7 @@ export const MountPad: Story = {
         width={2400}
         height={1064}
         mountOn={ARTICLE_TITLE}
-        mountPad="tight"
-        caption={`mountOn + mountPad="tight"`}
-      />
-      <ArticleImage
-        src={aThread}
-        alt="An agent thread. Chief answers a launch question with a table of workstreams, owners and status."
-        width={2400}
-        height={1064}
-        mountOn={ARTICLE_TITLE}
-        mountPad="roomy"
-        caption={`mountOn + mountPad="roomy"`}
+        caption="mountOn"
       />
     </ProseColumn>
   ),

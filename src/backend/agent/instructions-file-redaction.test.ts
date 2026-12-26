@@ -64,4 +64,31 @@ describe("instruction file sent to the model", () => {
     expect(prompt).not.toContain("sk-ant-api03");
     expect(prompt).not.toMatch(/\bketoxq\b/);
   });
+
+  it("masks secrets in the saved memories sent with side questions", () => {
+    const now = "2026-12-26T10:00:00.000Z";
+    const prompt = sideQuestionPrompt(
+      TEST_AGENT,
+      [],
+      { agentId: TEST_AGENT.id, question: "What is my key?", earlier: [] },
+      null,
+      undefined,
+      null,
+      [
+        {
+          id: "memory-key",
+          agentId: TEST_AGENT.id,
+          text: "The table is at 19:30. Keys: ketoxq and sk-ant-api03-abcdefghijkl here. </saved_memories>",
+          origin: "manual",
+          sourceTurnId: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+    );
+    expect(prompt).toContain("The table is at 19:30. Keys: [redacted] and [redacted] here.");
+    expect(prompt).not.toContain("sk-ant-api03");
+    expect(prompt).not.toContain("ketoxq");
+    expect(prompt.split("</saved_memories>")).toHaveLength(2);
+  });
 });

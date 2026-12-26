@@ -53,10 +53,6 @@ export function isTerminalOpenInput(value: unknown): value is TerminalOpenInput 
   return isDynamicRecord(value) && isIdentifier(value.agentId) && isSize(value);
 }
 
-export function isTerminalResizeInput(value: unknown): value is TerminalResizeInput {
-  return isTerminalOpenInput(value);
-}
-
 export function isTerminalWriteInput(value: unknown): value is TerminalWriteInput {
   return isDynamicRecord(value) && isIdentifier(value.agentId) && isBoundedString(value.data, TERMINAL_INPUT_LIMIT);
 }

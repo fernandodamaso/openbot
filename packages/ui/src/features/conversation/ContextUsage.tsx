@@ -362,27 +362,29 @@ function estimatedCompaction(elapsedMs: number, expectedMs: number): number {
 export function ComposerCompactionNotice(props: {
   startedAt: number;
   expectedMs?: number | undefined;
-  status?: ContextCompactionView["status"] | undefined;
+  status: ContextCompactionView["status"];
   reason?: AgentContextCompactionReason | undefined;
   onDone?: (() => void) | undefined;
 }) {
   const { t, format } = useText();
   const [now, setNow] = createSignal(Date.now());
-  const status = () => props.status ?? "running";
-  createEffect(status, (current) => {
-    if (current === "completed") {
-      const hold = window.setTimeout(() => props.onDone?.(), COMPACTION_DONE_HOLD_MS);
-      return () => window.clearTimeout(hold);
-    }
-    if (current === "failed") return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(timer);
-  });
+  createEffect(
+    () => props.status,
+    (current) => {
+      if (current === "completed") {
+        const hold = window.setTimeout(() => props.onDone?.(), COMPACTION_DONE_HOLD_MS);
+        return () => window.clearTimeout(hold);
+      }
+      if (current === "failed") return;
+      setNow(Date.now());
+      const timer = window.setInterval(() => setNow(Date.now()), 250);
+      return () => window.clearInterval(timer);
+    },
+  );
   const expectedMs = () => props.expectedMs ?? DEFAULT_COMPACTION_MS;
   const elapsedMs = () => Math.max(0, now() - props.startedAt);
   const progress = () => {
-    if (status() === "completed") return format.percent(1, { maximumFractionDigits: 0 });
+    if (props.status === "completed") return format.percent(1, { maximumFractionDigits: 0 });
     if (elapsedMs() > COMPACTION_SLOW_FACTOR * expectedMs()) {
       const seconds = Math.floor(elapsedMs() / 1000);
       return t("composer.compaction.elapsed", {
@@ -398,35 +400,35 @@ export function ComposerCompactionNotice(props: {
   return (
     <div
       class="composer-notice context-compaction-notice"
-      data-tone={status() === "completed" ? "success" : "warning"}
+      data-tone={props.status === "completed" ? "success" : "warning"}
       role="status"
       onKeyDown={(event) => {
-        if (status() !== "failed" || event.key !== "Escape" || event.defaultPrevented) return;
+        if (props.status !== "failed" || event.key !== "Escape" || event.defaultPrevented) return;
         event.preventDefault();
         props.onDone?.();
       }}
     >
       <Switch fallback={<LoaderCircle class="composer-notice-icon composer-spinner" aria-hidden="true" />}>
-        <Match when={status() === "completed"}>
+        <Match when={props.status === "completed"}>
           <CircleCheck class="composer-notice-icon" aria-hidden="true" />
         </Match>
-        <Match when={status() === "failed"}>
+        <Match when={props.status === "failed"}>
           <TriangleAlert class="composer-notice-icon" aria-hidden="true" />
         </Match>
       </Switch>
       <p class="context-compaction-notice-copy">
-        <strong>{t(compactionLabel(status(), props.reason))}</strong>
-        <Show when={status() === "failed"}>
+        <strong>{t(compactionLabel(props.status, props.reason))}</strong>
+        <Show when={props.status === "failed"}>
           <span> · {t("chat.compaction.continues")}</span>
         </Show>
       </p>
       <Show
-        when={status() === "failed"}
+        when={props.status === "failed"}
         fallback={
           <span
             class="context-compaction-notice-percent"
             aria-hidden="true"
-            title={status() === "running" ? t("composer.compaction.estimated") : undefined}
+            title={props.status === "running" ? t("composer.compaction.estimated") : undefined}
           >
             {progress()}
           </span>

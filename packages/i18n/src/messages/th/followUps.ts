@@ -153,6 +153,7 @@ export const messages = {
   "followUps.reservePause": "หยุดตรวจสอบชั่วคราวเพื่อรักษาโควตาสำรอง",
   "followUps.reserveUnknown": "ผู้ให้บริการไม่รายงานโควตาที่เหลือ ตั้งค่าสำรองเป็น 0% เพื่ออนุญาตให้ตรวจสอบ",
   "followUps.modelPause": "เลือกเอเจนต์และโมเดลอีกครั้งเพื่อตรวจสอบต่อ",
+  "followUps.selectAgain": "เลือกอีกครั้ง",
   "followUps.reviewFailed": "โมเดลตรวจสอบไม่สำเร็จ",
   "followUps.conflict": "เวลาทับซ้อน",
   "followUps.conflictTiming": "นัดของคุณเริ่มเวลา {meeting} น. คุณจะไปถึงเวลา {arrival} น.",

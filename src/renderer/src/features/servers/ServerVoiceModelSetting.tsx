@@ -85,7 +85,7 @@ export function ServerVoiceModelSetting(
     }),
   );
   const choices = createMemo((): ModelChoice<LocalVoiceModelId>[] =>
-    localModels().map((model) => ({ id: model.id, name: model.name, place: "local" })),
+    localModels().map((model) => ({ id: model.id, name: model.name })),
   );
   const chosenModel = () => localModels().find((model) => model.id === selected());
   const note = () => {
@@ -171,7 +171,6 @@ export function ServerVoiceModelSetting(
             }}
             disabled={props.disabled}
             mount={props.menuMount}
-            onServer
           />
           <Show when={shownLanguage() !== null}>
             <VoiceLanguageRow

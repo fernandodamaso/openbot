@@ -65,8 +65,6 @@ export interface RoutineCheckScriptRun {
   scheduledFor: string;
 }
 
-type RoutineCheckScriptOutcome = "skip" | "wake";
-
 function routineCheckScriptSaysSkip(stdout: string): boolean {
   const lastLine = stdout
     .split(/\r?\n/u)
@@ -174,7 +172,7 @@ export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(functio
       agentId: run.agent.id,
       routineId: run.routineId,
     });
-    return "wake" satisfies RoutineCheckScriptOutcome;
+    return "wake";
   }
   const target = spawnTarget(run, script);
   if (target === null) {
@@ -182,7 +180,7 @@ export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(functio
       agentId: run.agent.id,
       routineId: run.routineId,
     });
-    return "wake" satisfies RoutineCheckScriptOutcome;
+    return "wake";
   }
   const stdout = yield* runTarget(target, run.agent.workspacePath, scriptEnvironment(run)).pipe(
     Effect.catch((error) =>
@@ -196,6 +194,6 @@ export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(functio
       }),
     ),
   );
-  if (stdout === null) return "wake" satisfies RoutineCheckScriptOutcome;
+  if (stdout === null) return "wake";
   return routineCheckScriptSaysSkip(stdout) ? "skip" : "wake";
 });

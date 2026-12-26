@@ -372,7 +372,6 @@ function applyFlatSidebarLayoutAction(
       if (action.sectionId === null) delete agentAssignments[action.agentId];
       else agentAssignments[action.agentId] = action.sectionId;
       if (agentAssignments[action.agentId] === current.agentAssignments[action.agentId]) return current;
-      if (action.sectionId === null && !(action.agentId in current.agentAssignments)) return current;
       return { ...current, revision: current.revision + 1, agentAssignments };
     }
     case "move-agent": {

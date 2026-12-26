@@ -6,12 +6,13 @@ import { join, resolve } from "node:path";
 import { visibleDynamicTools } from "../src/backend/agent/tool-catalog";
 import { resolvePiCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { type AppServerNotification, getRecord, getString } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { completeLines } from "./complete-lines";
-import { stopClients } from "./provider-fakes/host";
+import { quote, takeInceptionKey } from "./pi-measured-cli";
+import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-prompt-settings-bench");
+const TURN_DEADLINE_MS = 10 * 60_000;
 const REPLY_PROMPT = "Reply with the single word OK. Do not use any tool.";
 const TASK_PROMPT =
   "Read notes.md and count.txt. Then reply with one line: the title of notes.md and the number in count.txt. " +
@@ -133,9 +134,7 @@ const MODEL = argument("model") ?? "mercury-3";
 const BUDGET = Number(argument("budget") ?? 500_000);
 const variants = onlyVariant ? VARIANTS.filter((variant) => onlyVariant.split(",").includes(variant.name)) : VARIANTS;
 if (variants.length === 0) throw new Error(`Unknown variant: ${onlyVariant}`);
-const KEY = process.env.INCEPTION_API_KEY?.trim();
-if (!KEY) throw new Error("Set INCEPTION_API_KEY to an Inception key.");
-delete process.env.INCEPTION_API_KEY;
+const KEY = takeInceptionKey();
 
 const root = await realpath(await mkdtemp(join(tmpdir(), "openbot-pi-prompt-bench-")));
 const cli = await runCauseEffect(resolvePiCli({ bundledExecutable: process.env.PI_CLI }));
@@ -149,8 +148,6 @@ const report: { cli: { executable: string; version: string }; model: string; tok
 function git(cwd: string, ...args: string[]): void {
   execFileSync("git", ["-c", "user.name=OpenBot", "-c", "user.email=e2e@openbot.invalid", ...args], { cwd });
 }
-
-const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
 const BRIDGE_SCRIPT = `const changes = JSON.parse(process.argv[2]);
 const servers = JSON.parse(process.env.OPENBOT_PI_MCP_SERVERS || "[]").map((server) => {
@@ -233,22 +230,6 @@ for (const variant of variants) {
     mcpServers: () => [],
     providerStateDirectory: join(folder, "state"),
   });
-  const completions = new Map<string, () => void>();
-  const replies = new Map<string, string>();
-  const failures: string[] = [];
-  client.on("notification", (notification: AppServerNotification) => {
-    const threadId = getString(notification.params, "threadId");
-    if (notification.method === "error") failures.push(JSON.stringify(notification.params));
-    if (notification.method === "item/completed" && threadId)
-      replies.set(
-        threadId,
-        (replies.get(threadId) ?? "") + (getString(getRecord(notification.params, "item"), "text") ?? ""),
-      );
-    if (notification.method !== "turn/completed") return;
-    const status = getString(getRecord(notification.params, "turn"), "status");
-    if (status !== "completed") failures.push(`turn ended as ${status ?? "unknown"}`);
-    if (threadId) completions.get(threadId)?.();
-  });
   client.on("request", (request) => client.respond(request.id, { decision: "accept" }));
   client.start();
 
@@ -260,37 +241,25 @@ for (const variant of variants) {
     bridge: variant.bridge ?? null,
     turns: [],
   };
-  const runTurn = async (step: string, prompt: string) => {
+  const measureTurn = async (step: string, prompt: string) => {
     const file = join(folder, `${step}.jsonl`);
     process.env.OPENBOT_BENCH_MEASURE_FILE = file;
-    const threadId = await runCauseEffect(
-      client.request(
-        "thread/start",
-        {
-          cwd: workspace,
-          model: MODEL,
-          developerInstructions: "You are Ada, a careful assistant in an end-to-end benchmark.",
-          dynamicTools: visibleDynamicTools("pi"),
-        },
-        (value) => getString(getRecord(value, "thread"), "id"),
-      ),
-    );
-    if (!threadId) throw new Error("thread/start returned no thread id.");
-    const done = new Promise<void>((finish) => completions.set(threadId, finish));
-    await runCauseEffect(
-      client.request(
-        "turn/start",
-        { threadId, model: MODEL, input: [{ type: "text", text: prompt, text_elements: [] }] },
-        (value) => value,
-      ),
-    );
-    await done;
-    completions.delete(threadId);
+    const threadId = await startThread(client, {
+      cwd: workspace,
+      model: MODEL,
+      developerInstructions: "You are Ada, a careful assistant in an end-to-end benchmark.",
+      dynamicTools: visibleDynamicTools("pi"),
+    });
+    const { reply, error, status } = await runTurn(client, threadId, {
+      model: MODEL,
+      text: prompt,
+      timeoutMs: TURN_DEADLINE_MS,
+    });
     const requests = await readMeasures(file);
     const prompted = (request: RequestReport) => request.input + request.cacheRead + request.cacheWrite;
     const turn: TurnReport = {
       step,
-      reply: replies.get(threadId) ?? "",
+      reply,
       requests,
       firstRequestPrompt: requests[0] ? prompted(requests[0]) : 0,
       totalPrompt: requests.reduce((total, request) => total + prompted(request), 0),
@@ -298,12 +267,13 @@ for (const variant of variants) {
     };
     report.tokensUsed += turn.totalPrompt + turn.output;
     run.turns.push(turn);
-    if (failures.length > 0) throw new Error(`Turn ${step} failed: ${failures.join("; ")}`);
+    if (error || status !== "completed")
+      throw new Error(`Turn ${step} failed: ${error ?? `turn ended as ${status ?? "unknown"}`}`);
   };
 
   try {
-    await runTurn("reply", REPLY_PROMPT);
-    await runTurn("task", TASK_PROMPT);
+    await measureTurn("reply", REPLY_PROMPT);
+    await measureTurn("task", TASK_PROMPT);
   } catch (error) {
     run.error = error instanceof Error ? error.message : String(error);
   } finally {

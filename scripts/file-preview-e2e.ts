@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { checkArgument, checkWorktreeApp } from "./worktree-app-check";
+import { argument } from "./script-arguments";
+import { checkWorktreeApp } from "./worktree-app-check";
 
 const results: string[] = [];
 await checkWorktreeApp("file-preview-e2e", { results }, async (page, out) => {
-  const sample = checkArgument("file");
-  const text = checkArgument("rendered-text");
+  const sample = argument("file");
+  const text = argument("rendered-text");
   assert(sample && text, "Specify --file and --rendered-text.");
   const main = page.getByRole("main", { name: "Conversation" });
   const preview = page.getByRole("complementary", { exact: true, name: "File preview" });

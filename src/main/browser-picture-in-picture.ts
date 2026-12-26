@@ -178,10 +178,6 @@ export class BrowserPictureInPicture {
     this.#close("hide");
   }
 
-  destroy(): void {
-    this.close();
-  }
-
   #close(type: "dock" | "hide"): void {
     const window = this.#window;
     if (!window || window.isDestroyed()) {

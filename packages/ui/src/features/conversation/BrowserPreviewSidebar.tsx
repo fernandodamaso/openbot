@@ -45,10 +45,6 @@ export default function BrowserPreviewSidebar(props: BrowserPreviewSidebarProps)
     },
   );
 
-  const resizePanel = (width: number) => {
-    setPanelWidth(width);
-  };
-
   const resizeDefaultPanel = () => {
     setPanelWidth(Math.round(Math.min(props.maxWidth(), Math.max(BROWSER_PANEL_MIN, props.readWidth()))));
   };
@@ -75,7 +71,7 @@ export default function BrowserPreviewSidebar(props: BrowserPreviewSidebarProps)
         defaultValue={BROWSER_PANEL_MIN}
         min={BROWSER_PANEL_MIN}
         max={props.maxWidth}
-        onResize={resizePanel}
+        onResize={setPanelWidth}
         onResizeEnd={props.saveWidth}
         onParentResize={resizeDefaultPanel}
         onReset={resetPanelWidth}
@@ -170,20 +166,15 @@ export function BrowserPreviewCard(props: {
           void pending.then(refresh);
           return;
         }
-        try {
-          pending = capturePreview(id)
-            .then((preview) => {
-              if (!disposed) setState(() => ({ preview, failed: false }));
-            })
-            .catch(failed)
-            .finally(() => {
-              pending = undefined;
-              if (!disposed) timer = setTimeout(refresh, interval());
-            });
-        } catch {
-          failed();
-          if (!disposed) timer = setTimeout(refresh, interval());
-        }
+        pending = capturePreview(id)
+          .then((preview) => {
+            if (!disposed) setState(() => ({ preview, failed: false }));
+          })
+          .catch(failed)
+          .finally(() => {
+            pending = undefined;
+            if (!disposed) timer = setTimeout(refresh, interval());
+          });
       };
       refresh();
       wake = () => {

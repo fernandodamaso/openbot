@@ -345,7 +345,6 @@ export const messages = {
   "crm.source.skippedLimit": "超出 CRM 限制：{rows}",
   "crm.source.syncNow": "立即同步",
   "crm.connectors.title": "聯結器",
-  "crm.connectors.search": "搜尋聯結器",
   "crm.connectors.synced": "{time}已同步",
   "crm.source.disconnect": "斷開連線",
   "crm.source.disconnectTitle": "斷開 {source}？",

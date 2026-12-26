@@ -13,6 +13,7 @@ import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { WorkflowTriggers, workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
+import { makeCheck } from "./e2e-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-schedule-e2e");
 const ZONE = "UTC";
@@ -29,10 +30,7 @@ interface Report {
 }
 
 const report: Report = { checks: [], passed: false };
-const check = (name: string, ok: boolean, detail?: unknown) => {
-  assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
-  report.checks.push(name);
-};
+const check = makeCheck(report.checks);
 
 const trigger = (schedule: RoutineSchedule | undefined): WorkflowNode => ({
   id: "trigger",

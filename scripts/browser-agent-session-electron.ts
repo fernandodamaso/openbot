@@ -4,7 +4,6 @@ import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import type { AgentBrowserProfile } from "@openbot/contracts/ipc";
-import { redactText } from "@openbot/logging";
 import { app, BrowserWindow, session, type WebContents, webContents } from "electron";
 import { z } from "zod";
 import { BrowserHost } from "../src/backend/browser-host";
@@ -17,13 +16,14 @@ import {
   hiddenFixtureWindow,
   launchFixture,
   listenOnLoopback,
+  loadedContents,
   writeFixtureReport,
 } from "./browser-electron-fixture";
 
 const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const statePath = join(fixtureRoot, "tabs.json");
 const storedStateSchema = z.object({
   version: z.literal(2),
@@ -80,7 +80,7 @@ async function main(): Promise<void> {
     await app.whenReady();
     phase("electron-ready");
 
-    browser = new BrowserHost(newWindow(), join(fixtureRoot, "downloads"), statePath, hostOptions);
+    browser = new BrowserHost(hiddenFixtureWindow(), join(fixtureRoot, "downloads"), statePath, hostOptions);
     const first = browser;
     const a = await runCauseEffect(first.open(page("a"), "thread-a", "agent-a"));
     const b = await runCauseEffect(first.open(page("b"), "thread-b", "agent-b"));
@@ -151,7 +151,7 @@ async function main(): Promise<void> {
     );
     await writeFile(statePath, `${JSON.stringify(saved, null, 2)}\n`);
 
-    browser = new BrowserHost(newWindow(), join(fixtureRoot, "downloads"), statePath, hostOptions);
+    browser = new BrowserHost(hiddenFixtureWindow(), join(fixtureRoot, "downloads"), statePath, hostOptions);
     const second = browser;
     await runCauseEffect(second.restore());
     const restoredIds = second.listTabs().map((tab) => tab.id);
@@ -204,28 +204,15 @@ async function main(): Promise<void> {
     assert.deepEqual(await readValues(contentsFor(page("shared-restored"))), values("c"));
     recordCases("clear-profile-clears-only-that-profile");
 
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
-      scope:
-        "Owned hidden native process, temporary profile, and a loopback page. BrowserHost with agent sessions, named browser profiles, popups, a restart from the saved tab file, and session clearing. No provider calls, no agent service, no profile database, no Team API transport.",
-    };
-    await writeFixtureReport(reportPath, report);
+    await writeFixtureReport(
+      reportPath,
+      passedReport({
+        scope:
+          "Owned hidden native process, temporary profile, and a loopback page. BrowserHost with agent sessions, named browser profiles, popups, a restart from the saved tab file, and session clearing. No provider calls, no agent service, no profile database, no Team API transport.",
+      }),
+    );
   } catch (error) {
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
     if (browser) await runCauseEffect(browser.destroy());
@@ -236,10 +223,6 @@ async function main(): Promise<void> {
   }
 }
 
-function newWindow(): BrowserWindow {
-  return hiddenFixtureWindow();
-}
-
 function values(who: string): StoredValues {
   return { cookie: `who=${who}`, local: who, indexed: who };
 }
@@ -248,20 +231,6 @@ function contentsFor(url: string): WebContents {
   const contents = webContents.getAllWebContents().find((item) => item.getURL() === url);
   assert(contents, `Missing contents for ${url}.`);
   return contents;
-}
-
-function loadedContents(host: BrowserHost, url: string): Promise<WebContents> {
-  return new Promise((resolve) => {
-    const check = () => {
-      const contents = webContents.getAllWebContents().find((item) => item.getURL() === url && !item.isLoading());
-      if (!contents) return false;
-      unsubscribe();
-      resolve(contents);
-      return true;
-    };
-    const unsubscribe = host.onChanged(() => void check());
-    check();
-  });
 }
 
 const INDEXED_DB = `new Promise((resolve, reject) => {

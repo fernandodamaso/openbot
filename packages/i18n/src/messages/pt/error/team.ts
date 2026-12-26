@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "Entre com o e-mail do OpenBot que criou este anfitrião.",
   "error.team.hostNotConfigured": "O anfitrião da equipe não está configurado.",
   "error.team.alreadyConfigured": "O servidor da equipe já foi configurado.",
-  "error.team.identityCreateFailed": "Falha ao criar a identidade da equipe.",
   "error.team.accountChangedDuringCreate": "A conta conectada mudou enquanto este servidor estava sendo criado.",
-  "error.team.notConfigured": "Este OpenBot ainda não foi configurado.",
   "error.team.keyRotationMissing": "Nenhuma alteração de chave do servidor está pendente.",
   "error.team.serverNotActive": "Este servidor não é mais o ativo da conta conectada.",
   "error.team.newServerHasWallet":

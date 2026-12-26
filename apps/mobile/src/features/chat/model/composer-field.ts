@@ -2,6 +2,7 @@ export interface ComposerField {
   text: string;
   typed: string;
   look: string;
+  typingLook: string;
   tagged: boolean;
   split: boolean;
   blank: boolean;
@@ -9,18 +10,21 @@ export interface ComposerField {
 }
 
 export function composerField(text: string, look: string, tagged: boolean): ComposerField {
-  return { text, typed: text, look, tagged, split: false, blank: false, clears: 0 };
+  return { text, typed: text, look, typingLook: look, tagged, split: false, blank: false, clears: 0 };
 }
 
 export function syncComposerField(field: ComposerField, text: string, look: string, tagged: boolean): ComposerField {
   const shown = tagged ? text === field.text : text === field.typed;
-  if (shown && tagged === field.tagged && look === field.look) return field;
+  const typingLookFits = text === "" || look === field.typingLook;
+  if (shown && tagged === field.tagged && look === field.look && typingLookFits) return field;
   const sameTree = !tagged && !field.tagged && text === field.text && text !== field.typed;
   const splittable = Array.from(text).length > 1;
+  const emptied = text === "" && field.typed !== "";
   return {
     text,
     typed: text,
     look,
+    typingLook: emptied ? field.typingLook : look,
     tagged,
     split: sameTree && splittable ? !field.split : field.split,
     blank: sameTree && text !== "" && !splittable,

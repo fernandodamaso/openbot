@@ -183,9 +183,7 @@ export function ScreenAskHost() {
       const fallback = page();
       const rows =
         liveRows() ??
-        (fallback?.target === target
-          ? fromQuestion(fallback.rows ?? [], target.messageId, questionTime()?.time)
-          : undefined);
+        (fallback?.target === target ? fromQuestion(fallback.rows, target.messageId, questionTime()?.time) : undefined);
       const last = rows?.at(-1);
       const deliveryId = last?.author === "you" ? last.id : target.messageId;
       const delivery = queues()[agentId]?.deliveries.find((item) => item.id === deliveryId);

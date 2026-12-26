@@ -449,8 +449,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "關閉",
   "settings.tab.general.title": "常規",
   "settings.tab.general.description": "選擇聊天的工作方式以及 OpenBot 共享的內容。",
-  "settings.tab.agents.title": "智慧體",
-  "settings.tab.agents.description": "當你沒有為某個助手單獨設定時，選擇這台電腦上的助手可以做什麼。",
   "settings.tab.notifications.title": "通知提醒",
   "settings.tab.notifications.description": "選擇 OpenBot 如何提醒你。",
   "settings.tab.voice.title": "語音功能",
@@ -485,8 +483,6 @@ export const messages = {
   "settings.preferences.loadFailed": "你的設定載入失敗。",
   "settings.preferences.saveFailed": "無法儲存此設定。請重試。",
   "settings.agentSelect.placeholder": "選擇智慧體",
-  "settings.agentSelect.empty": "沒有本機智慧體",
-  "settings.agentSelect.label": "安裝給",
   "settings.disconnect.action": "斷開",
   "settings.disconnect.pending": "正在斷開連線…",
   "settings.mobileConnect.phones.title": "你的手機",
@@ -759,9 +755,6 @@ export const messages = {
   "settings.hostedSites.deleting": "移除中…",
   "settings.hostedSites.loadFailed": "託管站點載入失敗。",
   "settings.hostedSites.deleteFailed": "無法刪除該站點。",
-  "settings.hostedSites.reloadFailed": "託管站點重新載入失敗。",
-  "settings.hostedServers.title": "我的伺服器",
-  "settings.hostedServers.description": "每台伺服器都有自己的助手、檔案和自動化任務。",
   "settings.hostedServers.add": "新增伺服器",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU，{memory} GB 記憶體，{disk} GB 儲存",
   "settings.hostedServers.creating": "建立中…",
@@ -844,10 +837,10 @@ export const messages = {
   "settings.voice.language.description": "你所說的語言。「自動」會根據錄音識別語言。",
   "settings.voice.language.modelLanguages": "你說的語言。此模型只支援這些語言，不會自動識別語言。",
   "settings.voice.language.parakeetChoose":
-    "Parakeet 會自動識別語言。如果它寫成了錯誤的語言，請在這裡選擇你的語言。聽寫隨後會使用 Whisper large-v3 turbo（{size}），文字只在你停止後顯示。",
+    "Parakeet 會自動識別語言。如果它寫成了錯誤的語言，請在這裡選擇你的語言。英語使用 Parakeet Unified EN（{englishSize}）。其他語言使用 Whisper large-v3 turbo（{size}），文字只在你停止後顯示。",
   "settings.voice.language.englishOnly": "Bark 只能識別英語。要指定語言，請使用 Whisper、Cohere 或 ElevenLabs。",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified 只能識別英語。要指定語言，請使用 Whisper、Cohere 或 ElevenLabs。",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified 只能識別英語。「自動」使用 Parakeet TDT（{automaticSize}）。其他語言使用 Whisper large-v3 turbo（{size}），文字只在你停止後顯示。",
   "settings.voice.language.automatic": "自動識別",
   "settings.voice.pause.title": "傳送前的停頓",
   "settings.voice.pause.description":

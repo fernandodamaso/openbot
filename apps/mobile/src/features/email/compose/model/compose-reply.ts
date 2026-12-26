@@ -47,8 +47,7 @@ export function replyTarget(messages: readonly EmailMessage[]): ReplyTarget {
   };
 }
 
-export function sendableFrom(account: EmailAccount | undefined, address: string): string {
-  if (!account) return address;
+export function sendableFrom(account: EmailAccount, address: string): string {
   return canSendFromEmailAddress(account, address) ? address : account.address;
 }
 

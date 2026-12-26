@@ -155,7 +155,7 @@ export class AgentRoutineStore extends RoutineStore {
     return toRoutine(this.createRoutine(agentId, fields, now));
   }
 
-  update(input: UpdateRoutineInput & { legacyChat?: boolean }, now = new Date()): Routine {
+  update(input: UpdateRoutineInput & { legacyChat?: boolean; timezone?: string }, now = new Date()): Routine {
     const { agentId, ...fields } = input;
     return toRoutine(this.updateRoutine(agentId, fields, now));
   }

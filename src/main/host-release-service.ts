@@ -41,7 +41,6 @@ interface HostReleaseOptions {
   environment: NodeJS.ProcessEnv;
   updateStatus: () => Pick<UpdateStatus, "phase" | "managedByHost">;
   installationMode: string | null;
-  fetch?: typeof fetch;
 }
 
 export const readInstallationMode = Effect.fn("HostRelease.readInstallationMode")(function* () {
@@ -98,7 +97,7 @@ export class HostReleaseService {
     const target = this.#target;
     return yield* Effect.gen({ self: this }, function* () {
       const version = yield* Effect.tryPromise({
-        try: (signal) => fetchLatestRelease(target, this.#options.fetch ?? fetch, signal),
+        try: (signal) => fetchLatestRelease(target, fetch, signal),
         catch: () => new ReleaseCheckFailed(),
       });
       this.#latestVersion = version;

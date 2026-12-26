@@ -96,7 +96,6 @@ function TwoStepTimer({
 const DIGIT_SIZES = {
   body: { className: "text-body", letterSpacing: 0.5 },
   title: { className: "text-title", letterSpacing: 1.5 },
-  display: { className: "text-display", letterSpacing: 2 },
   hero: { className: "text-[44px] leading-[52px]", letterSpacing: 4 },
 } as const;
 
@@ -145,15 +144,7 @@ export function TwoStepRowCode({ code, now, site }: { code: LiveTwoStepCode; now
   );
 }
 
-export function TwoStepCodePanel({
-  code,
-  now,
-  caption,
-}: {
-  code: LiveTwoStepCode | undefined;
-  now: number;
-  caption?: string | undefined;
-}) {
+export function TwoStepCodePanel({ code, now }: { code: LiveTwoStepCode | undefined; now: number }) {
   const { t } = useText();
   const { copy, copied } = useCopyTwoStepCode();
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
@@ -162,7 +153,7 @@ export function TwoStepCodePanel({
     ? `${t("mobile.server.vault.twoStep.codeLabel", {
         code: groupedTwoStepCode(code.code),
       })} ${t("mobile.server.vault.twoStep.copy")}`
-    : (caption ?? t("mobile.server.vault.twoStep.codeLoading"));
+    : t("mobile.server.vault.twoStep.codeLoading");
   return (
     <Pressable
       accessibilityRole={code ? "button" : undefined}
@@ -191,10 +182,6 @@ export function TwoStepCodePanel({
             </Typography.Paragraph>
           </View>
         </View>
-      ) : caption ? (
-        <Typography.Paragraph type="body-xs" align="center" className="text-grouped-secondary">
-          {caption}
-        </Typography.Paragraph>
       ) : null}
     </Pressable>
   );

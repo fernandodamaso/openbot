@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-stored-sign-in-e2e");
 const REPORT = join(OUT, "report.json");
@@ -36,15 +36,7 @@ interface CaseResult {
 }
 
 function authStatusStarts(): number {
-  let text = "";
-  try {
-    text = readFileSync(logPath, "utf8");
-  } catch {
-    return 0;
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .filter((line) => JSON.parse(line).args[0] === "auth").length;
+  return readJsonLines<{ args: string[] }>(logPath).filter((entry) => entry.args[0] === "auth").length;
 }
 
 async function runCase(

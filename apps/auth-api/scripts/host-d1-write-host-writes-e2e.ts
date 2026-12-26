@@ -1,23 +1,33 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { type HostKeyHandover, hostKeyHandoverStatement } from "@openbot/contracts/host-key-handover";
+import { DatabaseSync } from "node:sqlite";
 import type { IngressHomeRequest } from "@openbot/contracts/remote-control-plane";
-import { Effect, Exit, Schema } from "effect";
-import { encodeBase64Url } from "../src/server/crypto";
+import { type Effect, Schema } from "effect";
 import { withD1RequestSession } from "../src/server/d1-request-session";
 import { HOST_D1_TABLES } from "../src/server/host-d1-tables";
 import { sampledD1 } from "../src/server/observed-d1";
-import { RemoteControlPlane, RemoteControlPlaneError } from "../src/server/remote-control-plane";
-import type { AuthUser } from "../src/server/types";
+import { RemoteControlPlane } from "../src/server/remote-control-plane";
+import { createChecks, reportChecks } from "./e2e-checks";
+import {
+  type Attempt,
+  attempt,
+  type Cell,
+  cell,
+  emptyHostTables,
+  hostKeyHandover,
+  insertUser,
+  testUser,
+} from "./host-d1-fixtures";
+import { hostKey } from "./host-keys";
+import { copyHostRows, migrated } from "./migrated-databases";
+import { runOperation } from "./run-operation";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "host-d1-write-host-writes");
 const BASELINE = join(ROOT, "apps", "auth-api", "scripts", "host-d1-write-host-writes.unset.json");
-const MAIN_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const HOST_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations-hosts");
 const WRITE_BASELINE = process.argv.includes("--write-baseline");
 const NOW = 1_800_000_000_000;
 const HOST = "host-1";
@@ -34,42 +44,13 @@ const HOST_TABLES = new Set(HOST_D1_TABLES.map((table) => table.name));
 const WRITE_PATTERN = /^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(\w+)/iu;
 const READ_PATTERN = /^\s*(?:SELECT|WITH)\b/iu;
 
-function user(id: string): AuthUser {
-  return { id, email: `${id}@example.test`, name: id, avatarUrl: null, analyticsEnabled: null, chatColor: null };
-}
+const OWNER = testUser("owner");
 
-const OWNER = user("owner");
+const { checks, check } = createChecks();
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function migrate(database: DatabaseSync, directory: string) {
-  for (const name of readdirSync(directory).sort()) database.exec(readFileSync(join(directory, name), "utf8"));
-}
-
-const decodeCell = Schema.decodeUnknownSync(Schema.Union([Schema.Null, Schema.String, Schema.Number]));
 const decodeStatements = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 
-type Cell = ReturnType<typeof decodeCell>;
-
-function value(database: DatabaseSync, sql: string, ...values: SQLInputValue[]): Cell {
-  const row = database.prepare(sql).get(...values);
-  return row ? decodeCell(Object.values(row)[0]) : null;
-}
-
-const ticketKeys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-const TICKET_BINDINGS = {
-  REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({
-    ...(await crypto.subtle.exportKey("jwk", ticketKeys.privateKey)),
-    kid: "ticket-1",
-  }),
-  REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-    keys: [{ ...(await crypto.subtle.exportKey("jwk", ticketKeys.publicKey)), kid: "ticket-1" }],
-  }),
-  REMOTE_TICKET_KEY_ID: "ticket-1",
-};
+const TICKET_BINDINGS = await ticketKeys();
 
 type StatementHook = ((query: string) => void) | null;
 
@@ -117,14 +98,9 @@ interface World {
 }
 
 function world(): World {
-  const main = new DatabaseSync(":memory:");
-  main.exec("PRAGMA foreign_keys = ON");
-  migrate(main, MAIN_MIGRATIONS);
-  const host = new DatabaseSync(":memory:");
-  migrate(host, HOST_MIGRATIONS);
-  main
-    .prepare("INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)")
-    .run(OWNER.id, `email:${OWNER.email}`, OWNER.email, OWNER.name);
+  const main = migrated("migrations");
+  const host = migrated("migrations-hosts");
+  insertUser(main, OWNER);
   const mainSql: string[] = [];
   const hostSql: string[] = [];
   const mainReplicaSql: string[] = [];
@@ -166,26 +142,6 @@ function world(): World {
         },
       ),
   };
-}
-
-async function run<A, E>(operation: Effect.Effect<A, E>): Promise<A> {
-  const exit = await Effect.runPromiseExit(operation);
-  if (Exit.isSuccess(exit)) return exit.value;
-  throw new Error(`Operation failed: ${JSON.stringify(exit.cause)}`);
-}
-
-type Attempt<A> = { readonly ok: true; readonly value: A } | { readonly ok: false; readonly code: string };
-
-async function attempt<A, E>(operation: Effect.Effect<A, E>): Promise<Attempt<A>> {
-  try {
-    const exit = await Effect.runPromiseExit(operation);
-    if (Exit.isSuccess(exit)) return { ok: true, value: exit.value };
-    const failure = exit.cause.reasons.find((reason) => reason._tag === "Fail");
-    const error = failure?._tag === "Fail" ? failure.error : null;
-    return { ok: false, code: error instanceof RemoteControlPlaneError ? error.code : JSON.stringify(exit.cause) };
-  } catch (error) {
-    return { ok: false, code: `defect: ${String(error)}` };
-  }
 }
 
 function hostTableWrites(statements: readonly string[]): string[] {
@@ -250,27 +206,8 @@ function evidence(trace: Traced<unknown>) {
   };
 }
 
-function copyHostRows(from: DatabaseSync, to: DatabaseSync) {
-  to.exec("PRAGMA foreign_keys = OFF");
-  for (const { name } of HOST_D1_TABLES) {
-    for (const row of from.prepare(`SELECT * FROM ${name}`).all()) {
-      const columns = Object.keys(row);
-      to.prepare(
-        `INSERT OR REPLACE INTO ${name}(${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
-      ).run(...columns.map((column): SQLInputValue => row[column] ?? null));
-    }
-  }
-  to.exec("PRAGMA foreign_keys = ON");
-}
-
-function emptyMainHostTables(target: World) {
-  target.main.exec("PRAGMA foreign_keys = OFF");
-  for (const { name } of HOST_D1_TABLES) target.main.exec(`DELETE FROM ${name}`);
-  target.main.exec("PRAGMA foreign_keys = ON");
-}
-
 function hostColumn(target: World, column: string): Cell {
-  return value(target.host, `SELECT ${column} FROM remote_hosts WHERE host_id = ?`, HOST);
+  return cell(target.host, `SELECT ${column} FROM remote_hosts WHERE host_id = ?`, HOST);
 }
 
 interface HostOnly {
@@ -280,43 +217,13 @@ interface HostOnly {
 
 async function hostOnly(): Promise<HostOnly> {
   const target = world();
-  const result = await run(
+  const result = await runOperation(
     target.plane().registerHost(OWNER, { hostId: HOST, name: "Studio", ownerMembershipId: "membership-owner" }),
   );
   copyHostRows(target.main, target.host);
-  emptyMainHostTables(target);
+  emptyHostTables(target.main);
   target.clock.now += 1_000;
   return { target, machineToken: result.machineToken ?? "" };
-}
-
-interface HostKey {
-  readonly pem: string;
-  readonly privateKey: CryptoKey;
-}
-
-async function hostKey(): Promise<HostKey> {
-  const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-  const spki = new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey));
-  const base64 = Buffer.from(spki).toString("base64");
-  const lines = base64.match(/.{1,64}/gu) ?? [base64];
-  return {
-    pem: `-----BEGIN PUBLIC KEY-----\n${lines.join("\n")}\n-----END PUBLIC KEY-----`,
-    privateKey: pair.privateKey,
-  };
-}
-
-async function sign(key: CryptoKey, message: Uint8Array<ArrayBuffer>) {
-  return encodeBase64Url(new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, key, message)));
-}
-
-async function handover(previous: HostKey, next: HostKey, issuedAt: number): Promise<HostKeyHandover> {
-  const fields = { hostId: HOST, issuedAt, previousPublicKey: previous.pem, publicKey: next.pem };
-  const statement = new TextEncoder().encode(hostKeyHandoverStatement(fields));
-  return {
-    ...fields,
-    previousSignature: await sign(previous.privateKey, statement),
-    signature: await sign(next.privateKey, statement),
-  };
 }
 
 async function createInviteWritesHost() {
@@ -332,8 +239,8 @@ async function createInviteWritesHost() {
     () => write.createInvite(OWNER, { hostId: HOST, role: "member", permanent: true }),
     "request-replica",
   );
-  const hostInvites = value(target.host, "SELECT COUNT(*) FROM remote_invites WHERE host_id = ?", HOST);
-  const mainInvites = value(target.main, "SELECT COUNT(*) FROM remote_invites");
+  const hostInvites = cell(target.host, "SELECT COUNT(*) FROM remote_invites WHERE host_id = ?", HOST);
+  const mainInvites = cell(target.main, "SELECT COUNT(*) FROM remote_invites");
   check(
     "createInvite: a one-use invite and a permanent invite are written only to HOST_DB",
     clean(single) && clean(permanent) && hostInvites === 2 && mainInvites === 0,
@@ -344,9 +251,9 @@ async function createInviteWritesHost() {
 async function revokeInviteWritesHost() {
   const { target } = await hostOnly();
   const write = target.plane({ write: true });
-  const invite = await run(write.createInvite(OWNER, { hostId: HOST, role: "member" }));
+  const invite = await runOperation(write.createInvite(OWNER, { hostId: HOST, role: "member" }));
   const revoked = await traced(target, () => write.revokeInvite(OWNER.id, invite.inviteId), "request-replica");
-  const revokedAt = value(target.host, "SELECT revoked_at FROM remote_invites WHERE invite_id = ?", invite.inviteId);
+  const revokedAt = cell(target.host, "SELECT revoked_at FROM remote_invites WHERE invite_id = ?", invite.inviteId);
   check(
     "revokeInvite: an invite that is only on HOST_DB is found on the HOST_DB primary and revoked there",
     clean(revoked) && revokedAt === target.clock.now,
@@ -388,7 +295,7 @@ async function setHostHiddenWritesHost() {
   const { target } = await hostOnly();
   const write = target.plane({ write: true });
   const hidden = await traced(target, () => write.setHostHidden(OWNER.id, HOST, true), "request-replica");
-  const hiddenAt = value(
+  const hiddenAt = cell(
     target.host,
     "SELECT hidden_at FROM remote_memberships WHERE host_id = ? AND user_id = ?",
     HOST,
@@ -406,7 +313,7 @@ async function handOverHostKeyWritesHost() {
   const first = await hostKey();
   const next = await hostKey();
   target.host.prepare("UPDATE remote_hosts SET device_public_key = ? WHERE host_id = ?").run(first.pem, HOST);
-  const step = await handover(first, next, target.clock.now);
+  const step = await hostKeyHandover(HOST, first, next, target.clock.now);
   const write = target.plane({ write: true });
   const moved = await traced(target, () =>
     write.handOverHostKey(OWNER, { hostId: HOST, machineToken, handover: step }),
@@ -415,7 +322,7 @@ async function handOverHostKeyWritesHost() {
     write.handOverHostKey(OWNER, { hostId: HOST, machineToken, handover: step }),
   );
   const deviceKey = hostColumn(target, "device_public_key");
-  const handovers = value(target.host, "SELECT COUNT(*) FROM remote_host_key_handovers WHERE host_id = ?", HOST);
+  const handovers = cell(target.host, "SELECT COUNT(*) FROM remote_host_key_handovers WHERE host_id = ?", HOST);
   check(
     "handOverHostKey: the handover and the new device key are written only to HOST_DB",
     clean(moved) &&
@@ -441,7 +348,7 @@ async function handOverHostKeyRaceReadsHost() {
   const first = await hostKey();
   const next = await hostKey();
   target.host.prepare("UPDATE remote_hosts SET device_public_key = ? WHERE host_id = ?").run(first.pem, HOST);
-  const step = await handover(first, next, target.clock.now);
+  const step = await hostKeyHandover(HOST, first, next, target.clock.now);
   let replicaAtRace = Number.POSITIVE_INFINITY;
   target.hooks.host = (query) => {
     if (!query.includes("INSERT INTO remote_host_key_handovers")) return;
@@ -478,7 +385,7 @@ async function handOverHostKeyRaceReadsHost() {
 async function issueTelegramLinkCodeWritesHost() {
   const { target, machineToken } = await hostOnly();
   const issued = await traced(target, () => target.plane({ write: true }).issueTelegramLinkCode(HOST, machineToken));
-  const codes = value(target.host, "SELECT COUNT(*) FROM telegram_link_codes WHERE host_id = ?", HOST);
+  const codes = cell(target.host, "SELECT COUNT(*) FROM telegram_link_codes WHERE host_id = ?", HOST);
   check("issueTelegramLinkCode: the link code is written only to HOST_DB", clean(issued) && codes === 1, {
     ...evidence(issued),
     codes,
@@ -547,7 +454,7 @@ async function registerWebhookRouteWritesHost() {
   const write = target.plane({ write: true });
   const first = await traced(target, () => write.registerWebhookRoute(HOST, machineToken, ROUTE_ID));
   const again = await traced(target, () => write.registerWebhookRoute(HOST, machineToken, ROUTE_ID));
-  const routes = value(target.host, "SELECT COUNT(*) FROM webhook_routes WHERE host_id = ?", HOST);
+  const routes = cell(target.host, "SELECT COUNT(*) FROM webhook_routes WHERE host_id = ?", HOST);
   check("registerWebhookRoute: the route is written only to HOST_DB", clean(first) && routes === 1, {
     ...evidence(first),
     routes,
@@ -582,39 +489,41 @@ async function issueIngressTicketsWritesHost(cuts?: string) {
 async function unsetFlow() {
   const target = world();
   const plane = target.plane();
-  const registeredHost = await run(
+  const registeredHost = await runOperation(
     plane.registerHost(OWNER, { hostId: HOST, name: "Studio", ownerMembershipId: "membership-owner" }),
   );
   const token = registeredHost.machineToken ?? "";
   target.clock.now += 1_000;
-  await run(plane.createInvite(OWNER, { hostId: HOST, role: "member" }));
-  const permanent = await run(plane.createInvite(OWNER, { hostId: HOST, role: "member", permanent: true }));
-  await run(plane.revokeInvite(OWNER.id, permanent.inviteId));
-  await run(plane.setHostLogo(OWNER.id, HOST, "logo-new"));
-  await run(plane.setHostAppearance(OWNER.id, HOST, { shape: "capsule", color: "#123456" }));
-  await run(plane.setHostHidden(OWNER.id, HOST, true));
-  await run(plane.setHostHidden(OWNER.id, HOST, false));
+  await runOperation(plane.createInvite(OWNER, { hostId: HOST, role: "member" }));
+  const permanent = await runOperation(plane.createInvite(OWNER, { hostId: HOST, role: "member", permanent: true }));
+  await runOperation(plane.revokeInvite(OWNER.id, permanent.inviteId));
+  await runOperation(plane.setHostLogo(OWNER.id, HOST, "logo-new"));
+  await runOperation(plane.setHostAppearance(OWNER.id, HOST, { shape: "capsule", color: "#123456" }));
+  await runOperation(plane.setHostHidden(OWNER.id, HOST, true));
+  await runOperation(plane.setHostHidden(OWNER.id, HOST, false));
   const first = await hostKey();
   const next = await hostKey();
   target.main.prepare("UPDATE remote_hosts SET device_public_key = ? WHERE host_id = ?").run(first.pem, HOST);
-  const step = await handover(first, next, target.clock.now);
-  await run(plane.handOverHostKey(OWNER, { hostId: HOST, machineToken: token, handover: step }));
-  await run(plane.handOverHostKey(OWNER, { hostId: HOST, machineToken: token, handover: step }));
-  await run(plane.issueTelegramLinkCode(HOST, token));
-  await run(plane.issueHostTicket(HOST, token, { signalHome: true, failedSignalUrl: null, preferredSignalHome: "a" }));
-  await run(plane.issueHostTicket(HOST, token, { signalHome: null, failedSignalUrl: null }));
+  const step = await hostKeyHandover(HOST, first, next, target.clock.now);
+  await runOperation(plane.handOverHostKey(OWNER, { hostId: HOST, machineToken: token, handover: step }));
+  await runOperation(plane.handOverHostKey(OWNER, { hostId: HOST, machineToken: token, handover: step }));
+  await runOperation(plane.issueTelegramLinkCode(HOST, token));
+  await runOperation(
+    plane.issueHostTicket(HOST, token, { signalHome: true, failedSignalUrl: null, preferredSignalHome: "a" }),
+  );
+  await runOperation(plane.issueHostTicket(HOST, token, { signalHome: null, failedSignalUrl: null }));
   target.hooks.main = (query) => {
     if (!query.startsWith(STORE_SIGNAL_HOME_SQL)) return;
     target.hooks.main = null;
     target.main.prepare("UPDATE remote_hosts SET signal_home = 'b' WHERE host_id = ?").run(HOST);
   };
-  const raced = await run(
+  const raced = await runOperation(
     plane.issueHostTicket(HOST, token, { signalHome: true, failedSignalUrl: null, preferredSignalHome: "a" }),
   );
-  await run(plane.registerWebhookRoute(HOST, token, ROUTE_ID));
-  await run(plane.registerWebhookRoute(HOST, token, ROUTE_ID));
-  await run(plane.issueIngressTickets(HOST, token, new Set(["webhook"]), "place"));
-  await run(target.plane({ cuts: "ingress" }).issueIngressTickets(HOST, token, new Set(["webhook"]), null));
+  await runOperation(plane.registerWebhookRoute(HOST, token, ROUTE_ID));
+  await runOperation(plane.registerWebhookRoute(HOST, token, ROUTE_ID));
+  await runOperation(plane.issueIngressTickets(HOST, token, new Set(["webhook"]), "place"));
+  await runOperation(target.plane({ cuts: "ingress" }).issueIngressTickets(HOST, token, new Set(["webhook"]), null));
   check(
     "option unset: the 11 functions send no statement to the host database",
     target.hostSql.length === 0 && raced.signalUrl === HOME_URLS.b,
@@ -658,7 +567,6 @@ const writeScenarios: [string, () => Promise<void>][] = [
   ["issueIngressTickets (ingress cut)", () => issueIngressTicketsWritesHost("ingress")],
 ];
 
-await mkdir(OUT, { recursive: true });
 const scenarios: [string, () => Promise<void>][] = WRITE_BASELINE
   ? [["option unset", unsetFlow]]
   : [...writeScenarios, ["option unset", unsetFlow]];
@@ -670,10 +578,4 @@ for (const [name, scenario] of scenarios) {
   }
 }
 
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks }, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-const failures = checks.filter((entry) => !entry.passed);
-if (failures.length > 0) {
-  console.error(JSON.stringify(failures, null, 2));
-  process.exit(1);
-}
+if (!(await reportChecks(OUT, checks))) process.exit(1);

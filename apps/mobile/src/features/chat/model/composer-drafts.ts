@@ -3,6 +3,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { type SetStateAction, useCallback } from "react";
 import { AppState } from "react-native";
 import { create } from "zustand";
+import { supportLog, supportLogValue } from "@/features/support/model/support-log";
 import { outboxChatKey } from "./outbox";
 
 export type ChatDraftTarget = Parameters<typeof outboxChatKey>[0];
@@ -21,6 +22,7 @@ const useComposerDrafts = create<{ drafts: Drafts }>(() => ({ drafts: {} }));
 
 let savedDrafts: File | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let saveFailureLogged = false;
 
 function draftsFolder(): Directory {
   return new Directory(Paths.document, DRAFTS_FOLDER);
@@ -70,7 +72,11 @@ function saveDrafts(): void {
     }
     draftsFolder().create({ intermediates: true, idempotent: true });
     file.writeSync(JSON.stringify({ version: 1, drafts }));
-  } catch {}
+  } catch (error) {
+    if (saveFailureLogged) return;
+    saveFailureLogged = true;
+    supportLog.add("warn", "app", `Message drafts not saved: ${supportLogValue(error)}`);
+  }
 }
 
 useComposerDrafts.subscribe(() => {

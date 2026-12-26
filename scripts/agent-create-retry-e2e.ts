@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -12,15 +12,9 @@ import {
 import { AGENT_PROVIDERS, type AgentEvent, type AgentProviderId, defaultProviderModel } from "@openbot/contracts/ipc";
 import { isDynamicRecord as isRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import {
-  TEAM_APP_VERSION_HEADER,
-  TEAM_CAPABILITIES_HEADER,
-  TEAM_PROTOCOL_VERSION_HEADER,
-} from "@openbot/contracts/team-protocol";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@openbot/contracts/team-protocol/agent-create-operation-v1";
 import { AGENT_PENDING_RUNTIME_ROUTES } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
 import { AGENT_QUIET_START_CAPABILITY } from "@openbot/contracts/team-protocol/agent-quiet-start-v1";
-import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
 import { teamHttpCodec } from "@openbot/contracts/team-protocol/http-codecs";
 import { STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { TEAM_PROTOCOL_V8 } from "@openbot/contracts/team-protocol/v8";
@@ -37,16 +31,19 @@ import {
 import { localeDirection } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentService as AgentServiceType } from "../src/backend/agent-service";
 import type { MailboxStore as MailboxStoreType } from "../src/backend/mailbox-store";
 import type { OpenBotDatabase as OpenBotDatabaseType } from "../src/backend/openbot-database";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { GAME_STUDIO_PROMPT } from "../src/renderer/src/features/game-studio/game-studio-prompt";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
+import { createTeamApiCall, login, stopTeamApiHost } from "./team-api-test-client";
 import { threeGameLibrary } from "./three-game-library-vite-plugin";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-create-retry-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -79,79 +76,27 @@ process.env.OPENBOT_CLAUDE_PATH = fakeClaude;
 mkdirSync(home, { recursive: true });
 mkdirSync(claudeHome, { recursive: true });
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, readFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
-const STATE = readFileSync(${JSON.stringify(fakeState)}, "utf8");
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  setup: `
+threads = process.pid * 1000;
+turns = process.pid * 1000;
+const STATE = require("node:fs").readFileSync(${JSON.stringify(fakeState)}, "utf8");`,
+  cases: `
     case "account/read": {
       if (STATE === "broken") return write({ id: message.id, error: { code: -32000, message: ${JSON.stringify(PRIVATE_REASON)} } });
-      if (STATE === "signed-out") return write({ id: message.id, result: { account: null, requiresOpenaiAuth: true } });
-      return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
+      if (STATE === "signed-out") return reply(message, { account: null, requiresOpenaiAuth: true });
+      return reply(message, { account: { type: "chatgpt", email: "codex@example.com" } });
     }
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: STATE === "no-models" ? [] : [{ model: "gpt-6-luna", displayName: "GPT-6 Luna", defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "high" }] }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+    case "model/list": return reply(message, { data: STATE === "no-models" ? [] : [{ model: "gpt-6-luna", displayName: "GPT-6 Luna", defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "high" }] }] });
     case "turn/start": {
-      const turnId = "turn-" + process.pid + "-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      appendFileSync(LOG, JSON.stringify({ turnId, text }) + "\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      const text = inputText(message);
+      const turnId = startTurn(message);
+      log({ turnId, text });
       if (text.includes(${JSON.stringify(HELD_TURN)})) return;
-      return setTimeout(() => {
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-      }, 20);
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+      return setTimeout(() => finish(params.threadId, turnId), 20);
+    }`,
 });
-`;
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 await writeFile(fakeState, "ready");
 
@@ -188,46 +133,13 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
 
-plugin({
-  name: "agent-create-retry-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("agent-create-retry-electron-boundary", HOST_VERSION);
 
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
 const { isThreeGamePage, threeGameHost } = await import("../src/main/three-game-builder");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "A real provider. A fake Codex app-server answers each turn.",
@@ -238,83 +150,7 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(
-  name: string,
-  run: () => Promise<T>,
-  summarize: (value: T) => unknown = (value) => value,
-): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 interface Host {
   database: OpenBotDatabaseType;
@@ -341,7 +177,7 @@ async function startHost(userData = readyUserData, on: readonly AgentProviderId[
   const agents = new AgentService({
     store: agentStore,
     mailbox,
-    browser: agentBrowser,
+    browser: idleAgentBrowser,
     sidebarLayout: sidebar,
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => !on.includes(provider)),
@@ -355,7 +191,7 @@ async function startHost(userData = readyUserData, on: readonly AgentProviderId[
     store: team,
     agents,
     mailbox,
-    browser: teamBrowser,
+    browser: idleTeamBrowser,
     sidebarLayout: sidebar,
     appVersion: HOST_VERSION,
     hiddenAgents: agents,
@@ -368,9 +204,7 @@ async function stopHost(): Promise<void> {
   if (!host) return;
   const stopping = host;
   host = null;
-  await Effect.runPromise(stopping.server.stop()).catch(() => undefined);
-  await runCauseEffect(stopping.agents.stop()).catch(() => undefined);
-  stopping.database.close();
+  await stopTeamApiHost(stopping);
 }
 
 function current(): Host {
@@ -378,57 +212,9 @@ function current(): Host {
   return host;
 }
 
-function turns(): { turnId: string; text: string }[] {
-  let log = "";
-  try {
-    log = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(log)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
+const turns = () => readJsonLines<{ turnId: string; text: string }>(fakeLog);
 
-async function waitFor<T>(read: () => T | null | undefined | false | Promise<T | null>): Promise<T> {
-  for (;;) {
-    const value = await read();
-    if (value) return value;
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-async function call(
-  method: string,
-  path: string,
-  input: { token?: string; body?: unknown; protocol?: typeof TEAM_PROTOCOL_V9 | typeof TEAM_PROTOCOL_V10 } = {},
-): Promise<{ status: number; body: unknown }> {
-  const protocol = input.protocol ?? TEAM_PROTOCOL_V9;
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(protocol),
-    [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-    ...(protocol === TEAM_PROTOCOL_V10
-      ? teamCapabilityHeaders(protocol, teamCapabilitiesForProtocol(protocol))
-      : { [TEAM_CAPABILITIES_HEADER]: teamCapabilitiesForProtocol(protocol).join(",") }),
-  };
-  if (input.body !== undefined) headers["Content-Type"] = "application/json";
-  if (input.token) headers.Authorization = `Bearer ${input.token}`;
-  const response = await fetch(`http://127.0.0.1:${current().port}${path}`, {
-    method,
-    headers,
-    body: input.body === undefined ? null : JSON.stringify(input.body),
-  });
-  const body = await response.text();
-  return { status: response.status, body: body ? JSON.parse(body) : null };
-}
-
-async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
-  assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  assert.ok(isRecord(response.body) && typeof response.body.sessionToken === "string", "Sign-in gave no token.");
-  return response.body.sessionToken;
-}
+const call = createTeamApiCall({ port: () => current().port, version: HOST_VERSION, protocol: TEAM_PROTOCOL_V9 });
 
 async function create(
   token: string,
@@ -458,15 +244,19 @@ function agentIds(): string[] {
 
 async function settled(agentId: string) {
   const { agents } = current();
-  return waitFor(async () => {
-    const conversation = await runCauseEffect(agents.readConversation(agentId));
-    const answered = conversation.messages.some((message) => message.author === "assistant");
-    return answered &&
-      conversation.activeTurnId === null &&
-      agents.listQueue(agentId).deliveries.every((delivery) => delivery.status === "completed")
-      ? conversation
-      : null;
-  });
+  return waitFor(
+    "the agent to answer and settle",
+    async () => {
+      const conversation = await runCauseEffect(agents.readConversation(agentId));
+      const answered = conversation.messages.some((message) => message.author === "assistant");
+      return answered &&
+        conversation.activeTurnId === null &&
+        agents.listQueue(agentId).deliveries.every((delivery) => delivery.status === "completed")
+        ? conversation
+        : null;
+    },
+    STEP_DEADLINE_MS,
+  );
 }
 
 async function sentFor(agentId: string, marker: string): Promise<{ messages: number; turns: number }> {
@@ -528,7 +318,7 @@ async function createStarter(token: string, starter: StudioStarter) {
 
 try {
   host = await startHost();
-  const ownerToken = await login(OWNER);
+  const ownerToken = await login(call, OWNER);
   const memberToken = await step(
     "setup: an owner and a member",
     async () => {
@@ -537,7 +327,7 @@ try {
         body: { inviteToken: invite.token, ...MEMBER },
       });
       assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
-      return login(MEMBER);
+      return login(call, MEMBER);
     },
     () => ({ member: MEMBER.username }),
   );
@@ -644,7 +434,7 @@ try {
   await step("after a restart, the same operationId gives the same agent", async () => {
     await stopHost();
     host = await startHost();
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const before = agentIds().length;
     const result = await create(token, "restart", operationId);
     assert.equal(result.status, 201);
@@ -655,7 +445,7 @@ try {
   });
 
   await step("an operationId that is not a UUID v4 is refused and makes no agent", async () => {
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const before = agentIds().length;
     const statuses = [];
     for (const invalid of ["not-a-uuid", 7, "00000000-0000-1000-8000-000000000000"])
@@ -666,7 +456,7 @@ try {
   });
 
   await step("creates without operationId each make an agent, as the released route does", async () => {
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const results = [await create(token, "plain"), await create(token, "plain")];
     assert.deepEqual(
       results.map((result) => result.status),
@@ -697,7 +487,7 @@ try {
       assert.ok(isRecord(value) && value.quietStart === true, "A protocol 10 codec dropped quietStart.");
     const v9 = JSON.parse(teamHttpCodec(TEAM_PROTOCOL_V9).encodeRequest("POST", path, body, {}));
     assert.equal(v9.quietStart, undefined, "The protocol 9 codec carried quietStart.");
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const refused = await call("POST", path, {
       token,
       protocol: TEAM_PROTOCOL_V10,
@@ -711,7 +501,7 @@ try {
     const support = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
     assert.ok(isRecord(support.body) && Array.isArray(support.body.capabilities));
     assert.ok(support.body.capabilities.includes(AGENT_QUIET_START_CAPABILITY), "The host does not advertise it.");
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const { agents, events } = current();
     const before = agentIds().length;
     const eventsBefore = events.length;
@@ -769,7 +559,7 @@ try {
   });
 
   await step("each App Studio starter opens as a finished app in the language of the person", async () => {
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const languages = ["en", "ar", "de", "zh-Hant"] as const;
     const opened = [];
     for (const [index, app] of STUDIO_STARTER_APPS.entries())
@@ -781,7 +571,7 @@ try {
   await step(
     "the host refuses a new agent at the agent limit of the server, and allows it above the limit",
     async () => {
-      const token = await login(OWNER);
+      const token = await login(call, OWNER);
       const before = agentIds().length;
       agentLimit = before;
       const refused = await call("POST", TEAM_API_ROUTES.agents.all, {
@@ -822,7 +612,7 @@ try {
       else await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
       await writeFile(fakeState, expected.state);
       host = await startHost(join(root, `user-data-${expected.state}`), expected.state === "off" ? [] : ["codex"]);
-      const token = await login(OWNER);
+      const token = await login(call, OWNER);
       const refused = await call("POST", TEAM_API_ROUTES.agents.all, {
         token,
         body: {
@@ -844,7 +634,7 @@ try {
     await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
     await writeFile(fakeState, "signed-out");
     host = await startHost(join(root, "user-data-starter"));
-    return createStarter(await login(OWNER), { app: "rocket", language: "pl" });
+    return createStarter(await login(call, OWNER), { app: "rocket", language: "pl" });
   });
 
   await step("a signed-out provider keeps its own catalog instruction", async () => {
@@ -863,7 +653,7 @@ try {
     await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
     await writeFile(fakeState, "ready");
     host = await startHost(join(root, "user-data-signed-out"));
-    const created = await create(await login(OWNER), "signed-in");
+    const created = await create(await login(call, OWNER), "signed-in");
     assert.equal(created.status, 201);
     return { status: created.status };
   });
@@ -887,7 +677,7 @@ try {
   await step("an idle agent stays on its provider when Claude is signed out, and the host says why", async () => {
     await stopHost();
     host = await startHost(join(root, "user-data-switch"), ["codex", "claude"]);
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const { id } = await create(token, "switch");
     assert.ok(id);
     await settled(id);
@@ -902,10 +692,10 @@ try {
   });
 
   await step("a working agent does not queue a switch to a signed-out Claude", async () => {
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const { id } = await create(token, HELD_TURN);
     assert.ok(id);
-    await waitFor(() => turns().some((turn) => turn.text.includes(HELD_TURN)));
+    await waitFor("the held turn", () => turns().some((turn) => turn.text.includes(HELD_TURN)), STEP_DEADLINE_MS);
     assert.deepEqual(await switchOrQueue(token, id), claudeRefused);
     assert.deepEqual(runtimeOf(id), { provider: "codex", pending: null });
     return claudeRefused;
@@ -913,7 +703,7 @@ try {
 
   await step("after Claude signs in, the same switch works", async () => {
     await writeFile(fakeClaudeState, "signed-in");
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const { id } = await create(token, "claude-ready");
     assert.ok(id);
     await settled(id);
@@ -932,7 +722,7 @@ try {
     await writeFile(fakeState, "broken");
     host = await startHost(join(root, "user-data-switch"), ["codex", "claude"]);
     const refused = await call("PATCH", TEAM_API_ROUTES.agent.one(id), {
-      token: await login(OWNER),
+      token: await login(call, OWNER),
       body: { provider: "codex", model: "gpt-6-luna", reasoningEffort: "medium" },
     });
     assert.deepEqual(refused, { status: 500, body: { error: sourceText("error.team.requestFailed") } });

@@ -90,8 +90,6 @@ export function startsDay(previous: AgentMessage, current: AgentMessage): boolea
   return current.createdAt !== undefined && dayMarkerLabel(previous.createdAt, current.createdAt) !== null;
 }
 
-export { isMeetSpeech };
-
 export function groupMeetTranscripts(messages: readonly AgentMessage[], discontinuous = false): AgentMessage[] {
   const rows: AgentMessage[] = [];
   let call: MeetTranscriptModel | undefined;

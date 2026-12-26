@@ -7,13 +7,11 @@ import { parseWhatsAppAgentToken } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { gc } from "bun";
 import { Effect, Result, Schema } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { AgentService } from "../src/backend/agent-service";
-import { AgentStore } from "../src/backend/agent-store";
+import type { AgentService } from "../src/backend/agent-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
+import type { MailboxStore } from "../src/backend/mailbox-store";
 import { messagingIdempotencyKey } from "../src/backend/messaging/messaging-idempotency";
-import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
+import type { MessagingService } from "../src/backend/messaging/messaging-service";
 import { WHATSAPP_AGENT_LIMITS } from "../src/backend/messaging/whatsapp-agent/whatsapp-agent-api";
 import {
   WHATSAPP_AGENT_CREDENTIAL,
@@ -21,9 +19,10 @@ import {
   whatsAppAgentDriver,
   whatsAppAgentWorkspaceId,
 } from "../src/backend/messaging/whatsapp-agent/whatsapp-agent-driver";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { parseConnectWhatsAppAgentInput } from "../src/main/ipc/messaging-inputs";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { memoryCredentials, withMessaging } from "./messaging-e2e-support";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/messaging-whatsapp-agent-e2e");
 const REPORT = join(OUT, "report.json");
@@ -41,14 +40,7 @@ const PNG = Buffer.from(
   "hex",
 );
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
+const report: { steps: E2eStep[]; passed: boolean; unverified: string[] } = {
   steps: [],
   passed: false,
   unverified: [
@@ -59,27 +51,10 @@ const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
   ],
 };
 
-async function step(name: string, run: () => Promise<unknown>): Promise<void> {
-  const entry: Step = { name, passed: false };
-  report.steps.push(entry);
-  try {
-    entry.detail = await run();
-    entry.passed = true;
-  } catch (error) {
-    entry.error = error instanceof Error ? error.message : String(error);
-    throw error;
-  }
-}
+const step = makeStep(report.steps, { log: false });
 
-async function until<T>(read: () => T | null | undefined | false, label: string, timeoutMs = 15_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out: ${label}.`);
-    await new Promise((resume) => setTimeout(resume, 25));
-  }
-}
+const until = <T>(read: () => T | null | undefined | false, label: string, timeoutMs = 15_000): Promise<T> =>
+  waitFor(label, read, timeoutMs);
 
 interface FakeInbound {
   from: string;
@@ -112,19 +87,18 @@ const StatusUpdate = Schema.Struct({
 type StatusUpdate = typeof StatusUpdate.Type;
 const decodeStatus = Schema.decodeUnknownSync(StatusUpdate);
 
-const PostArgs = Schema.Struct({
-  place: Schema.String,
-  text: Schema.String,
-  files: Schema.optional(Schema.Array(Schema.String)),
-});
-type PostArgs = typeof PostArgs.Type;
+interface PostArgs {
+  place: string;
+  text: string;
+  files?: string[];
+}
 
 class FakeAgentPlatform {
   readonly entries: Entry[] = [];
   readonly sent: SentMessage[] = [];
   readonly statuses: StatusUpdate[] = [];
   readonly media = new Map<string, { bytes: Uint8Array; mimeType: string }>();
-  readonly polls: Array<{ offset: string | null; at: number }> = [];
+  readonly polls: Array<{ offset: string | null }> = [];
   readonly contentAuth: string[] = [];
   token = TOKEN;
   refuseUploads: number | null = null;
@@ -243,7 +217,7 @@ class FakeAgentPlatform {
     this.#pollId += 1;
     const pollId = this.#pollId;
     const raw = url.searchParams.get("offset");
-    this.polls.push({ offset: raw, at: Date.now() });
+    this.polls.push({ offset: raw });
     const timeout = Math.min(25, Math.max(0, Number(url.searchParams.get("timeout") ?? 15)));
     const offset = raw === null ? this.#nextOffset : Math.max(0, Number(raw));
     const deadline = Date.now() + timeout * 1_000;
@@ -298,88 +272,25 @@ function error(status: number, code: number): Response {
   );
 }
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-function memoryCredentials(): MessagingCredentials {
-  const values = new Map<string, Record<string, string>>();
-  return {
-    keys: () => [...values.keys()],
-    status: (connectionId) => (values.has(connectionId) ? "saved" : "missing"),
-    get: (connectionId) => values.get(connectionId) ?? null,
-    set: (connectionId, value) => Effect.sync(() => void values.set(connectionId, value)),
-    clear: (connectionId) => Effect.sync(() => void values.delete(connectionId)),
-    retain: (connectionIds) =>
-      Effect.sync(() => {
-        for (const key of values.keys()) if (!connectionIds.has(key)) values.delete(key);
-      }),
-  };
-}
-
 const platform = new FakeAgentPlatform();
 const credentials = memoryCredentials();
 
-interface Booted {
-  agents: AgentService;
-  messaging: MessagingService;
-  mailbox: MailboxStore;
-}
-
-async function boot<T>(use: (services: Booted) => Promise<T>): Promise<T> {
-  const database = new OpenBotDatabase(userData);
-  const store = new AgentStore(userData, home, database);
-  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-  const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
-  await runCauseEffect(sidebar.initialize());
-  await runCauseEffect(store.initialize());
-  await runCauseEffect(mailbox.initialize());
-  const agents = new AgentService({ store, mailbox, browser, sidebarLayout: sidebar });
+async function boot<T>(
+  use: (services: { agents: AgentService; messaging: MessagingService; mailbox: MailboxStore }) => Promise<T>,
+): Promise<T> {
   const runtime = new WhatsAppAgentRuntime({ origin: platform.origin });
-  const messaging = new MessagingService({
-    threads: agents.messaging,
-    agents: {
-      listAgents: () => agents.listAgents(),
-      respondToApproval: (input) => agents.respondToApproval(input),
-      approvalExecutionThreadId: (requestId) => agents.approvalExecutionThreadId(requestId),
-      onEvent: () => () => {},
-      createAgentProfile: (input) => agents.createAgentProfile(input),
-      createMemory: (input) => agents.createMemory(input),
-      ensureDeletable: (agentId) => agents.ensureAgentDeletable(agentId),
-      deleteAgent: (agentId) => agents.deleteAgent(agentId),
-      sidebarChatIds: () => agents.sidebarChatIds(),
-    },
-    credentials,
-    drivers: [whatsAppAgentDriver({ runtime })],
-    downloadsRoot: join(userData, "messaging-downloads"),
-    whatsappAgent: runtime,
-    sidebar,
-  });
-  await runCauseEffect(messaging.start());
   try {
-    return await use({ agents, messaging, mailbox });
+    return await withMessaging(
+      { userData, home },
+      (_threads, agents) => ({
+        threads: agents.messaging,
+        credentials,
+        drivers: [whatsAppAgentDriver({ runtime })],
+        whatsappAgent: runtime,
+      }),
+      use,
+    );
   } finally {
-    await runCauseEffect(messaging.stop());
-    await runCauseEffect(agents.stop());
-    database.close();
     gc(true);
   }
 }
@@ -652,7 +563,7 @@ try {
 
     await step("burst: a third message while two wait joins the waiting request, not silence (#26353)", async () => {
       clearQueue(agents, mailbox);
-      const sent = platform.sent.length;
+      const sent = platform.textsToOwner().length;
       platform.text("wamid.busy-1", "first quick message");
       platform.text("wamid.busy-2", "second quick message");
       await until(

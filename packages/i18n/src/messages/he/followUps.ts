@@ -154,6 +154,7 @@ export const messages = {
   "followUps.reservePause": "הבדיקות הושהו כדי לשמור על עתודת התוכנית.",
   "followUps.reserveUnknown": "הספק לא מדווח כמה נשאר מהמכסה. כדי לאפשר בדיקות, יש להגדיר עתודה של 0%.",
   "followUps.modelPause": "כדי לחדש את הבדיקות יש לבחור שוב את הסוכן והמודל.",
+  "followUps.selectAgain": "יש לבחור שוב",
   "followUps.reviewFailed": "המודל לא הצליח לסיים את הבדיקה.",
   "followUps.conflict": "התנגשות בלוח הזמנים",
   "followUps.conflictTiming": "הפגישה שלך מתחילה בשעה {meeting}. שעת ההגעה שלך היא {arrival}.",

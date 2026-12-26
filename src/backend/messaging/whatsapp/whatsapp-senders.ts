@@ -111,6 +111,10 @@ export class WhatsAppPairingRequests {
     return { code: request.code, created: true };
   }
 
+  find(workspaceId: string, code: string): WhatsAppPairingRequest | null {
+    return this.list(workspaceId).find((request) => request.code === code) ?? null;
+  }
+
   take(workspaceId: string, code: string): WhatsAppPairingRequest | null {
     const live = this.list(workspaceId);
     const found = live.find((request) => request.code === code) ?? null;

@@ -57,7 +57,7 @@ function openBotWidget(props: WidgetProps, environment: WidgetEnvironment<AgentC
   const cardSoft = full ? (dark ? "#D8D8DE" : "#3C3C43") : secondary;
   const cardAlert = full ? (dark ? "#FFA04D" : "#B35300") : primary;
   const accessory = family.indexOf("accessory") === 0;
-  const big = family === "systemLarge" || family === "systemExtraLarge";
+  const big = family === "systemLarge";
   const wide = family !== "systemSmall";
   const edge = 16;
   const groupedEdge = 11;
@@ -123,14 +123,6 @@ function openBotWidget(props: WidgetProps, environment: WidgetEnvironment<AgentC
       {value}
     </Text>
   );
-  const ago = (at: number, color: typeof secondary | string) =>
-    at <= 0 ? null : (
-      <Text
-        date={new Date(at)}
-        dateStyle="relative"
-        modifiers={[font({ textStyle: "caption2" }), foregroundStyle(color), lineLimit(1)]}
-      />
-    );
   const avatar = (item: { avatar: string; photo: boolean }, size: number) =>
     item.avatar ? (
       <Image
@@ -216,7 +208,6 @@ function openBotWidget(props: WidgetProps, environment: WidgetEnvironment<AgentC
       </VStack>
     </ZStack>
   );
-  const halfCard = frame({ maxWidth: 10_000, maxHeight: 10_000, alignment: "topLeading" });
   const topCard = (height: number) =>
     frame({ maxWidth: 10_000, minHeight: height, maxHeight: height, alignment: "topLeading" });
   const spread = (items: ReactElement[], gap: number, prefix: string) =>
@@ -227,10 +218,7 @@ function openBotWidget(props: WidgetProps, environment: WidgetEnvironment<AgentC
     agent.state === "waiting" ? orange : agent.state === "working" ? blue : secondary;
   const name = (agent: WidgetAgent, server: boolean) =>
     server && agent.server ? `${agent.name} · ${agent.server}` : agent.name;
-  const row = (
-    agent: WidgetAgent,
-    options: { label?: boolean; text?: number; server?: boolean; time?: boolean; size?: number },
-  ) => (
+  const row = (agent: WidgetAgent, options: { text?: number; server?: boolean; size?: number }) => (
     <Link key={agent.key} destination={agent.url}>
       <HStack alignment="top" spacing={10}>
         {avatar(agent, options.size ?? 30)}
@@ -238,28 +226,15 @@ function openBotWidget(props: WidgetProps, environment: WidgetEnvironment<AgentC
           <HStack spacing={6}>
             {line(name(agent, options.server ?? true), "subheadline", primary)}
             <Spacer />
-            {options.time ? ago(agent.at, secondary) : null}
           </HStack>
-          {options.label ? line(agent.label, "caption", stateTint(agent)) : null}
-          {options.text
-            ? agent.state === "working" && !options.label
-              ? line(agent.text ? `${agent.label} · ${agent.text}` : agent.label, "footnote", blue, 1, true)
-              : line(agent.text, "footnote", secondary, options.text, true)
-            : null}
+          {line(agent.label, "caption", stateTint(agent))}
+          {options.text ? line(agent.text, "footnote", secondary, options.text, true) : null}
         </VStack>
         <Spacer />
       </HStack>
     </Link>
   );
   const updated = () => line(props.updated, "caption2", secondary);
-  const notice = () =>
-    props.notice ? (
-      <VStack alignment="leading" spacing={4} modifiers={[fill]}>
-        {symbol(props.status === "locked" ? "lock.fill" : "person.crop.circle", secondary, accessory ? 14 : 22)}
-        {line(props.notice.title, "headline", primary, 2)}
-        {accessory || family === "systemSmall" ? null : line(props.notice.detail, "footnote", secondary, 3)}
-      </VStack>
-    ) : null;
 
   if (!props?.kind) return root("openbot://widget", [symbol("bubble.left.fill", secondary, 28)]);
   if (props.notice) {
@@ -272,7 +247,17 @@ function openBotWidget(props: WidgetProps, environment: WidgetEnvironment<AgentC
         </ZStack>
       );
     }
-    return root(props.homeUrl, [notice()], accessory ? 0 : edge);
+    return root(
+      props.homeUrl,
+      [
+        <VStack key="notice" alignment="leading" spacing={4} modifiers={[fill]}>
+          {symbol(props.status === "locked" ? "lock.fill" : "person.crop.circle", secondary, accessory ? 14 : 22)}
+          {line(props.notice.title, "headline", primary, 2)}
+          {accessory || family === "systemSmall" ? null : line(props.notice.detail, "footnote", secondary, 3)}
+        </VStack>,
+      ],
+      accessory ? 0 : edge,
+    );
   }
 
   if (props.kind === "agentActions") {
@@ -451,7 +436,7 @@ function openBotWidget(props: WidgetProps, environment: WidgetEnvironment<AgentC
           ),
           <VStack key="others" alignment="leading" spacing={0} modifiers={[fill, padding({ top: 12, horizontal: 5 })]}>
             {spread(
-              agents.slice(1, 5).map((agent) => row(agent, { label: true, text: 1, time: false })),
+              agents.slice(1, 5).map((agent) => row(agent, { text: 1 })),
               10,
               "gap",
             )}
@@ -473,7 +458,7 @@ function openBotWidget(props: WidgetProps, environment: WidgetEnvironment<AgentC
           {line(first.text, "footnote", cardSoft, 2, true)}
         </VStack>,
       ],
-      halfCard,
+      fill,
     );
     if (others.length === 0) return root(first.url, [hero], groupedEdge);
     return root(
@@ -481,9 +466,9 @@ function openBotWidget(props: WidgetProps, environment: WidgetEnvironment<AgentC
       [
         <HStack key="split" alignment="top" spacing={12} modifiers={[fill]}>
           {hero}
-          <VStack alignment="leading" spacing={0} modifiers={[halfCard, padding({ vertical: 4 })]}>
+          <VStack alignment="leading" spacing={0} modifiers={[fill, padding({ vertical: 4 })]}>
             {spread(
-              others.map((agent) => row(agent, { label: true, server: false, size: 28 })),
+              others.map((agent) => row(agent, { server: false, size: 28 })),
               10,
               "gap",
             )}
@@ -503,7 +488,7 @@ function openBotWidget(props: WidgetProps, environment: WidgetEnvironment<AgentC
     const chosen = agents.find((agent) => agent.key === environment.configuration?.agent) ?? first;
     const tint = (agent: WidgetAgent) =>
       agent.state === "waiting" ? orange : agent.state === "working" ? blue : secondary;
-    if (family === "accessoryCircular" || family === "accessoryInline") {
+    if (family === "accessoryCircular") {
       return (
         <ZStack modifiers={[bare, widgetURL(chosen.url)]}>
           <AccessoryWidgetBackground />
@@ -619,7 +604,7 @@ function openBotWidget(props: WidgetProps, environment: WidgetEnvironment<AgentC
 
   const routines = props.routines;
   const next: WidgetRoutine | undefined = routines[0];
-  if (family === "accessoryRectangular" || family === "accessoryInline" || family === "accessoryCircular") {
+  if (family === "accessoryRectangular") {
     return (
       <VStack
         alignment="leading"
@@ -726,8 +711,8 @@ function openBotWidget(props: WidgetProps, environment: WidgetEnvironment<AgentC
     next.url,
     [
       <HStack key="split" alignment="top" spacing={12} modifiers={[fill]}>
-        {card("next", next.color, peek(next, 80, 22), nextContent(30), halfCard)}
-        <VStack alignment="leading" spacing={0} modifiers={[halfCard, padding({ vertical: 4 })]}>
+        {card("next", next.color, peek(next, 80, 22), nextContent(30), fill)}
+        <VStack alignment="leading" spacing={0} modifiers={[fill, padding({ vertical: 4 })]}>
           {spread(side, 10, "gap")}
           <Spacer />
           {failed}

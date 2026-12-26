@@ -65,8 +65,8 @@ const protectedResourceSchema = z.object({
   scopes_supported: z.array(z.string()),
 });
 
-function rpc(method: string, params?: DynamicRecord, id = 1) {
-  return JSON.stringify({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) });
+function rpc(method: string, params?: DynamicRecord) {
+  return JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params ? { params } : {}) });
 }
 
 function makeHeaders(token?: string) {
@@ -76,6 +76,15 @@ function makeHeaders(token?: string) {
     ...(token ? { authorization: `Bearer ${token}` } : {}),
   });
 }
+
+const post = (url: string, token: string, fetch: FetchLike, method: string, params?: DynamicRecord) =>
+  Effect.runPromise(
+    handleMicrosoftGraphMcpRequest(
+      url,
+      { method: "POST", headers: makeHeaders(token), body: rpc(method, params) },
+      { fetch },
+    ),
+  );
 
 function memoryStorage() {
   const map = new Map<string, McpOAuthRecord>();
@@ -93,11 +102,11 @@ function memoryStorage() {
   return { storage, map };
 }
 
-const results: Array<{ name: string; pass: boolean }> = [];
+const results: string[] = [];
 
 async function check(name: string, run: () => Promise<void>) {
   await run();
-  results.push({ name, pass: true });
+  results.push(name);
 }
 
 async function runMailMcpChecks() {
@@ -119,47 +128,21 @@ async function runMailMcpChecks() {
   await check("mail-mcp-expired-token-challenge", async () => {
     const fakeFetch: FetchLike = async () =>
       new Response(JSON.stringify({ error: { message: "Expired" } }), { status: 401 });
-    const response = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_MAIL_MCP_URL,
-        {
-          method: "POST",
-          headers: makeHeaders("expired-token"),
-          body: rpc("initialize", { protocolVersion: "2025-06-18" }),
-        },
-        { fetch: fakeFetch },
-      ),
-    );
+    const response = await post(OUTLOOK_MAIL_MCP_URL, "expired-token", fakeFetch, "initialize", {
+      protocolVersion: "2025-06-18",
+    });
     assert.equal(response.status, 401);
     assert.equal(response.headers.get("www-authenticate"), 'Bearer error="invalid_token"');
   });
 
   await check("mail-mcp-tools-without-direct-send", async () => {
     const fakeFetch: FetchLike = async () => Response.json({ id: "user-1" });
-    const init = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_MAIL_MCP_URL,
-        {
-          method: "POST",
-          headers: makeHeaders("valid-token"),
-          body: rpc("initialize", { protocolVersion: "2025-06-18" }),
-        },
-        { fetch: fakeFetch },
-      ),
-    );
+    const init = await post(OUTLOOK_MAIL_MCP_URL, "valid-token", fakeFetch, "initialize", {
+      protocolVersion: "2025-06-18",
+    });
     assert.equal(init.status, 200);
 
-    const listed = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_MAIL_MCP_URL,
-        {
-          method: "POST",
-          headers: makeHeaders("valid-token"),
-          body: rpc("tools/list"),
-        },
-        { fetch: fakeFetch },
-      ),
-    );
+    const listed = await post(OUTLOOK_MAIL_MCP_URL, "valid-token", fakeFetch, "tools/list");
     assert.equal(listed.status, 200);
     const body = toolsListResponseSchema.parse(await listed.json());
     const names = body.result.tools.map((tool) => tool.name);
@@ -179,20 +162,10 @@ async function runMailMcpChecks() {
       return Response.json({ value: [] });
     };
 
-    const unfiltered = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_MAIL_MCP_URL,
-        {
-          method: "POST",
-          headers: makeHeaders("tok-1"),
-          body: rpc("tools/call", {
-            name: "list_messages",
-            arguments: { after: "2026-12-01", before: "2026-12-18" },
-          }),
-        },
-        { fetch: fakeFetch },
-      ),
-    );
+    const unfiltered = await post(OUTLOOK_MAIL_MCP_URL, "tok-1", fakeFetch, "tools/call", {
+      name: "list_messages",
+      arguments: { after: "2026-12-01", before: "2026-12-18" },
+    });
     assert.equal(unfiltered.status, 200);
     const first = requestedUrls[0];
     assert.ok(first);
@@ -202,20 +175,10 @@ async function runMailMcpChecks() {
       "receivedDateTime ge 2026-12-01T00:00:00Z and receivedDateTime le 2026-12-18T23:59:59Z",
     );
 
-    const filtered = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_MAIL_MCP_URL,
-        {
-          method: "POST",
-          headers: makeHeaders("tok-1"),
-          body: rpc("tools/call", {
-            name: "list_messages",
-            arguments: { unreadOnly: true, from: "alex@example.com", after: "2026-12-10T09:30" },
-          }),
-        },
-        { fetch: fakeFetch },
-      ),
-    );
+    const filtered = await post(OUTLOOK_MAIL_MCP_URL, "tok-1", fakeFetch, "tools/call", {
+      name: "list_messages",
+      arguments: { unreadOnly: true, from: "alex@example.com", after: "2026-12-10T09:30" },
+    });
     assert.equal(filtered.status, 200);
     const second = requestedUrls[1];
     assert.ok(second);
@@ -225,20 +188,10 @@ async function runMailMcpChecks() {
       "isRead eq false and from/emailAddress/address eq 'alex@example.com' and receivedDateTime ge 2026-12-10T09:30:00Z",
     );
 
-    const invalidDate = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_MAIL_MCP_URL,
-        {
-          method: "POST",
-          headers: makeHeaders("tok-1"),
-          body: rpc("tools/call", {
-            name: "list_messages",
-            arguments: { after: "2026-13-45" },
-          }),
-        },
-        { fetch: fakeFetch },
-      ),
-    );
+    const invalidDate = await post(OUTLOOK_MAIL_MCP_URL, "tok-1", fakeFetch, "tools/call", {
+      name: "list_messages",
+      arguments: { after: "2026-13-45" },
+    });
     const invalidPayload = toolCallResponseSchema.parse(await invalidDate.json());
     assert.equal(invalidPayload.result.isError, true);
     assert.match(invalidPayload.result.content[0]?.text ?? "", /ISO 8601/u);
@@ -279,33 +232,19 @@ async function runMailMcpChecks() {
       return new Response(null, { status: 404 });
     };
 
-    const search = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_MAIL_MCP_URL,
-        {
-          method: "POST",
-          headers: makeHeaders("tok-1"),
-          body: rpc("tools/call", { name: "search_messages", arguments: { query: "quarterly review" } }),
-        },
-        { fetch: fakeFetch },
-      ),
-    );
+    const search = await post(OUTLOOK_MAIL_MCP_URL, "tok-1", fakeFetch, "tools/call", {
+      name: "search_messages",
+      arguments: { query: "quarterly review" },
+    });
     assert.equal(search.status, 200);
     assert.equal(calls[0]?.headers.get("consistencylevel"), "eventual");
     const searchJson = toolCallResponseSchema.parse(await search.json());
     assert.ok(searchJson.result.content[0]?.text.includes("Quarterly Review"));
 
-    const detail = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_MAIL_MCP_URL,
-        {
-          method: "POST",
-          headers: makeHeaders("tok-1"),
-          body: rpc("tools/call", { name: "get_message", arguments: { messageId: "msg-1" } }),
-        },
-        { fetch: fakeFetch },
-      ),
-    );
+    const detail = await post(OUTLOOK_MAIL_MCP_URL, "tok-1", fakeFetch, "tools/call", {
+      name: "get_message",
+      arguments: { messageId: "msg-1" },
+    });
     const detailJson = toolCallResponseSchema.parse(await detail.json());
     const parsed = messageDetailSchema.parse(JSON.parse(detailJson.result.content[0]?.text ?? "{}"));
     assert.ok(parsed.body.startsWith("Hello team\nLine 2"));
@@ -322,17 +261,10 @@ async function runMailMcpChecks() {
       return Response.json({ id: "msg-2", isDraft: false });
     };
 
-    const response = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_MAIL_MCP_URL,
-        {
-          method: "POST",
-          headers: makeHeaders("tok-1"),
-          body: rpc("tools/call", { name: "delete_draft", arguments: { draftId: "msg-2" } }),
-        },
-        { fetch: fakeFetch },
-      ),
-    );
+    const response = await post(OUTLOOK_MAIL_MCP_URL, "tok-1", fakeFetch, "tools/call", {
+      name: "delete_draft",
+      arguments: { draftId: "msg-2" },
+    });
     assert.equal(deleted, false);
     const payload = toolCallResponseSchema.parse(await response.json());
     assert.equal(payload.result.isError, true);
@@ -409,13 +341,7 @@ function fakeMailbox(initial: FakeFolder[]) {
     return answer(init?.method ?? "GET", url, typeof init?.body === "string" ? JSON.parse(init.body) : null);
   };
   const call = async (name: string, args: DynamicRecord) => {
-    const response = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_MAIL_MCP_URL,
-        { method: "POST", headers: makeHeaders("tok-1"), body: rpc("tools/call", { name, arguments: args }) },
-        { fetch: fakeFetch },
-      ),
-    );
+    const response = await post(OUTLOOK_MAIL_MCP_URL, "tok-1", fakeFetch, "tools/call", { name, arguments: args });
     const { result } = toolCallResponseSchema.parse(await response.json());
     return { isError: result.isError === true, text: result.content[0]?.text ?? "" };
   };
@@ -549,68 +475,38 @@ async function runCalendarMcpChecks() {
       return new Response(null, { status: 404 });
     };
 
-    const listResp = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_CALENDAR_MCP_URL,
-        {
-          method: "POST",
-          headers: makeHeaders("tok-cal"),
-          body: rpc("tools/call", {
-            name: "list_events",
-            arguments: {
-              startDateTime: "2026-12-18T00:00:00Z",
-              endDateTime: "2026-12-21T00:00:00Z",
-              timeZone: "Europe/Warsaw",
-            },
-          }),
-        },
-        { fetch: fakeFetch },
-      ),
-    );
+    const listResp = await post(OUTLOOK_CALENDAR_MCP_URL, "tok-cal", fakeFetch, "tools/call", {
+      name: "list_events",
+      arguments: {
+        startDateTime: "2026-12-18T00:00:00Z",
+        endDateTime: "2026-12-21T00:00:00Z",
+        timeZone: "Europe/Warsaw",
+      },
+    });
     assert.equal(listResp.status, 200);
     assert.equal(seen[0]?.prefer, 'outlook.timezone="Europe/Warsaw"');
 
-    const createResp = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_CALENDAR_MCP_URL,
-        {
-          method: "POST",
-          headers: makeHeaders("tok-cal"),
-          body: rpc("tools/call", {
-            name: "create_event",
-            arguments: {
-              subject: "Demo",
-              startDateTime: "2026-12-20T09:00:00",
-              endDateTime: "2026-12-20T09:30:00",
-              attendees: [{ email: "teammate@example.com", type: "required" }],
-            },
-          }),
-        },
-        { fetch: fakeFetch },
-      ),
-    );
+    const createResp = await post(OUTLOOK_CALENDAR_MCP_URL, "tok-cal", fakeFetch, "tools/call", {
+      name: "create_event",
+      arguments: {
+        subject: "Demo",
+        startDateTime: "2026-12-20T09:00:00",
+        endDateTime: "2026-12-20T09:30:00",
+        attendees: [{ email: "teammate@example.com", type: "required" }],
+      },
+    });
     assert.equal(createResp.status, 200);
     const created = toolCallResponseSchema.parse(await createResp.json());
     assert.ok(created.result.content[0]?.text.includes("evt-2"));
 
-    const unicodeTzResp = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_CALENDAR_MCP_URL,
-        {
-          method: "POST",
-          headers: makeHeaders("tok-cal"),
-          body: rpc("tools/call", {
-            name: "list_events",
-            arguments: {
-              startDateTime: "2026-12-18T00:00:00Z",
-              endDateTime: "2026-12-21T00:00:00Z",
-              timeZone: "Europe/Warsaw\u0007\u2014",
-            },
-          }),
-        },
-        { fetch: fakeFetch },
-      ),
-    );
+    const unicodeTzResp = await post(OUTLOOK_CALENDAR_MCP_URL, "tok-cal", fakeFetch, "tools/call", {
+      name: "list_events",
+      arguments: {
+        startDateTime: "2026-12-18T00:00:00Z",
+        endDateTime: "2026-12-21T00:00:00Z",
+        timeZone: "Europe/Warsaw\u0007\u2014",
+      },
+    });
     assert.equal(unicodeTzResp.status, 200);
     assert.equal(seen[2]?.prefer, 'outlook.timezone="Europe/Warsaw"');
   });
@@ -1235,37 +1131,17 @@ async function runDraftSendChecks() {
       return Response.json({});
     };
 
-    const badEvent = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_CALENDAR_MCP_URL,
-        {
-          method: "POST",
-          headers: makeHeaders("tok-cal"),
-          body: rpc("tools/call", {
-            name: "delete_event",
-            arguments: { calendarId: "cal-1", eventId: ".." },
-          }),
-        },
-        { fetch: fakeFetch },
-      ),
-    );
+    const badEvent = await post(OUTLOOK_CALENDAR_MCP_URL, "tok-cal", fakeFetch, "tools/call", {
+      name: "delete_event",
+      arguments: { calendarId: "cal-1", eventId: ".." },
+    });
     const badEventPayload = toolCallResponseSchema.parse(await badEvent.json());
     assert.equal(badEventPayload.result.isError, true);
 
-    const badFolder = await Effect.runPromise(
-      handleMicrosoftGraphMcpRequest(
-        OUTLOOK_MAIL_MCP_URL,
-        {
-          method: "POST",
-          headers: makeHeaders("tok-1"),
-          body: rpc("tools/call", {
-            name: "list_messages",
-            arguments: { folder: "." },
-          }),
-        },
-        { fetch: fakeFetch },
-      ),
-    );
+    const badFolder = await post(OUTLOOK_MAIL_MCP_URL, "tok-1", fakeFetch, "tools/call", {
+      name: "list_messages",
+      arguments: { folder: "." },
+    });
     const badFolderPayload = toolCallResponseSchema.parse(await badFolder.json());
     assert.equal(badFolderPayload.result.isError, true);
 

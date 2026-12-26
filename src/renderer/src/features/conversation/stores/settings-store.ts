@@ -49,7 +49,7 @@ export interface SettingsStoreDeps {
   setSettingsReasoning: (effort: AgentReasoningEffort) => void;
   setComposerError: (error: string | null, targetOverride?: ConversationTarget) => void;
   viewIsMounted: () => boolean;
-  saveAgentPatch: (updates: Omit<UpdateAgentInput, "agentId">, targetAgentId?: string) => Promise<boolean>;
+  saveAgentPatch: (updates: Omit<UpdateAgentInput, "agentId">, agentId: string) => Promise<boolean>;
 }
 
 interface AccountPick {
@@ -199,16 +199,14 @@ export function createSettingsStore(deps: SettingsStoreDeps) {
     return result.saved;
   }
 
-  async function selectModel(
+  async function selectAndConfirmModel(
     model: AgentModelId,
     provider: AgentProviderId,
-    persist = true,
-    reportComposerError = false,
     accountId?: string | null,
     preferredEffort?: AgentReasoningEffort,
-  ): Promise<boolean> {
+  ): Promise<void> {
     const option = findModelOption(deps.props.modelOptions, deps.props.agentStatus.providers, provider, model);
-    if (!option) return false;
+    if (!option) return;
     const preferred = preferredEffort ?? deps.settingsReasoning();
     const reasoningEffort = option.supportedReasoningEfforts.includes(preferred)
       ? preferred
@@ -216,24 +214,13 @@ export function createSettingsStore(deps: SettingsStoreDeps) {
     deps.setSettingsProvider(provider);
     deps.setSettingsModel(model);
     deps.setSettingsReasoning(reasoningEffort);
-    if (!persist) return true;
-    const result = await saveRuntimeSettings(
+    await saveRuntimeSettings(
       { provider, model, reasoningEffort },
       accountId === undefined
         ? { provider, model, reasoningEffort }
         : { provider, model, reasoningEffort, providerAccountId: accountId },
-      reportComposerError ? currentText().t("composer.error.changeModel") : null,
+      currentText().t("composer.error.changeModel"),
     );
-    return result.saved;
-  }
-
-  async function selectAndConfirmModel(
-    model: AgentModelId,
-    provider: AgentProviderId,
-    accountId?: string | null,
-    reasoningEffort?: AgentReasoningEffort,
-  ): Promise<void> {
-    await selectModel(model, provider, true, true, accountId, reasoningEffort);
   }
 
   async function selectAndConfirmReasoning(effort: AgentReasoningEffort): Promise<void> {
@@ -255,9 +242,7 @@ export function createSettingsStore(deps: SettingsStoreDeps) {
 
   return {
     pendingAccountPick,
-    saveRuntimeSettings,
     updateRuntimeSettings,
-    selectModel,
     selectAndConfirmModel,
     selectAndConfirmReasoning,
   };

@@ -143,7 +143,6 @@ interface CentralAuthManagerOptions {
   startupRetryWindowMs?: number;
   startupRequestTimeoutMs?: number;
   startupRetryDelaysMs?: readonly number[];
-  emailCodeRequestTimeoutMs?: number;
   companySignInBrowser?: CompanySignInBrowser | null;
   confirmSessionAtStart?: boolean;
 }
@@ -209,8 +208,6 @@ const UNCERTAIN_EMAIL_CODE_REQUEST_FAILURES = new Set([
 const remoteTicketJwksSchema = z.object({
   keys: z.array(z.object({ kty: z.string() }).loose()).min(1),
 });
-
-export type RemoteConnectionBootstrap = RemoteSessionTicket;
 
 export type RelayCaller = { kind: "server"; hostId: string } | { kind: "personal" };
 
@@ -308,7 +305,6 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       startupRetryWindowMs: options.startupRetryWindowMs ?? STARTUP_RETRY_WINDOW_MS,
       startupRequestTimeoutMs: options.startupRequestTimeoutMs ?? STARTUP_REQUEST_TIMEOUT_MS,
       startupRetryDelaysMs: options.startupRetryDelaysMs ?? STARTUP_RETRY_DELAYS_MS,
-      emailCodeRequestTimeoutMs: options.emailCodeRequestTimeoutMs ?? EMAIL_CODE_REQUEST_TIMEOUT_MS,
       companySignInBrowser: options.companySignInBrowser ?? null,
       confirmSessionAtStart: options.confirmSessionAtStart ?? false,
     };
@@ -540,13 +536,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
 
   getMobileConnectLink(host: MobileConnectHostBinding | null): MobileConnectLink | null {
     const stored = host && this.#mobileConnectLinks.get(host.hostId);
-    if (
-      !stored ||
-      !host ||
-      this.#state.status !== "signed_in" ||
-      stored.host.hostId !== host.hostId ||
-      stored.host.fingerprint !== host.fingerprint
-    )
+    if (!stored || !host || this.#state.status !== "signed_in" || stored.host.fingerprint !== host.fingerprint)
       return null;
     return this.#mobileConnectLinkView(stored);
   }
@@ -869,7 +859,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       this: CentralAuthManager,
       hostId: string,
       home?: RemoteHostTicketHome,
-    ): Effect.fn.Return<RemoteConnectionBootstrap, CentralAuthOperationError, CentralAuthTransport> {
+    ): Effect.fn.Return<RemoteSessionTicket, CentralAuthOperationError, CentralAuthTransport> {
       const machineToken = yield* this.#hostMachineToken(hostId);
       const body = home
         ? {
@@ -878,8 +868,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
             ...(home.failedSignalUrl === undefined ? {} : { failedSignalUrl: home.failedSignalUrl }),
             ...(home.preferredSignalHome ? { preferredSignalHome: home.preferredSignalHome } : {}),
           }
-        : // `false` keeps the stored home: the host peer of this build still connects to it.
-          { machineToken, signalHome: false };
+        : { machineToken, signalHome: false };
       return yield* this.#requestEffect(
         `/v2/remote/hosts/${encodeURIComponent(hostId)}/ticket`,
         { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
@@ -1388,7 +1377,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       this: CentralAuthManager,
       sessionId: string,
       clientPublicKey: string,
-    ): Effect.fn.Return<RemoteConnectionBootstrap, CentralAuthOperationError, CentralAuthTransport> {
+    ): Effect.fn.Return<RemoteSessionTicket, CentralAuthOperationError, CentralAuthTransport> {
       return yield* this.#authorizedRequestEffect(
         `/v2/remote/sessions/${encodeURIComponent(sessionId)}/ticket`,
         {
@@ -2072,7 +2061,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     let keyringChanged = false;
     if (this.#options.canPersist()) {
       let stage: StoredSessionStage = "read";
-      const attempt4 = yield* Effect.gen({ self: this }, function* () {
+      const restored = yield* Effect.gen({ self: this }, function* () {
         const encrypted = Buffer.from(yield* authCall(() => readFile(this.#options.storagePath, "utf8")), "base64");
         stage = "decrypt";
         const value = yield* authDecode(() => this.#options.decrypt(encrypted));
@@ -2080,8 +2069,8 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
         yield* authDecode(() => this.#restoreStoredSession(value));
         this.#storedSessionToken = this.#sessionToken;
       }).pipe(Effect.result);
-      if (Result.isFailure(attempt4)) {
-        const error = attempt4.failure.cause;
+      if (Result.isFailure(restored)) {
+        const error = restored.failure.cause;
         if (!isMissingFileError(error)) {
           this.#forgetSession();
           const failure = storedSessionFailure(stage, error);
@@ -2187,7 +2176,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
           body: JSON.stringify({ email: request.email }),
         },
         decodeEmailChallenge,
-        this.#options.emailCodeRequestTimeoutMs,
+        EMAIL_CODE_REQUEST_TIMEOUT_MS,
       );
       if (!result.challengeId || !Number.isFinite(result.expiresAt)) {
         return yield* new CentralAuthOperationError({
@@ -2203,35 +2192,32 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
         resendAvailableAt: result.resendAt ?? Math.min(result.expiresAt, Date.now() + RESEND_FALLBACK_DELAY_MS),
         ...(result.developmentCode ? { developmentCode: result.developmentCode } : {}),
       });
-    })
-      .pipe(
-        Effect.catch(({ cause: error }) =>
-          Effect.sync(() => {
-            if (error instanceof AuthApiError && error.code === "company_sign_in_required") {
-              if (this.#emailCodeRequest === request) this.#emailCodeRequest = null;
-              return this.#startCompanySignIn(request.email);
-            }
-            if (isDefinitiveEmailCodeRequestFailure(error) && this.#emailCodeRequest === request) {
-              this.#emailCodeRequest = null;
-            }
-            const issue = emailCodeRequestIssue(error, this.#options.apiUrl);
-            if (existingChallenge && !UNCERTAIN_EMAIL_CODE_REQUEST_FAILURES.has(issue.code)) {
-              return this.#setState({ ...existingChallenge, issue });
-            }
-            return this.#setState({
-              status: "error",
-              issue,
-            });
-          }),
-        ),
-      )
-      .pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            if (this.#emailCodeRequest === request) request.pending = null;
-          }).pipe(Effect.orDie),
-        ),
-      );
+    }).pipe(
+      Effect.catch(({ cause: error }) =>
+        Effect.sync(() => {
+          if (error instanceof AuthApiError && error.code === "company_sign_in_required") {
+            if (this.#emailCodeRequest === request) this.#emailCodeRequest = null;
+            return this.#startCompanySignIn(request.email);
+          }
+          if (isDefinitiveEmailCodeRequestFailure(error) && this.#emailCodeRequest === request) {
+            this.#emailCodeRequest = null;
+          }
+          const issue = emailCodeRequestIssue(error, this.#options.apiUrl);
+          if (existingChallenge && !UNCERTAIN_EMAIL_CODE_REQUEST_FAILURES.has(issue.code)) {
+            return this.#setState({ ...existingChallenge, issue });
+          }
+          return this.#setState({
+            status: "error",
+            issue,
+          });
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (this.#emailCodeRequest === request) request.pending = null;
+        }),
+      ),
+    );
   });
 
   readonly verifyEmailCode = Effect.fn("CentralAuth.verifyEmailCode")(
@@ -2650,11 +2636,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       this.#endCompanySignInTest();
       if (this.#sessionToken) {
         yield* this.#revokeHostCredentials(this.#sessionToken);
-        const attempt8 = yield* Effect.gen({ self: this }, function* () {
-          yield* this.#authorizedRequestEffect("/v1/auth/logout", { method: "POST" }, decodeVoid);
-        }).pipe(Effect.result);
-        if (Result.isFailure(attempt8)) {
-        }
+        yield* this.#authorizedRequestEffect("/v1/auth/logout", { method: "POST" }, decodeVoid).pipe(Effect.ignore);
       }
       yield* this.#clearStoredSessionEffect();
       return this.#setState({ status: "signed_out" });
@@ -3113,7 +3095,13 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
           },
           decodeVoid,
           HOST_CREDENTIAL_REVOKE_TIMEOUT_MS,
-        ).pipe(Effect.ignore),
+        ).pipe(
+          Effect.catch(({ cause }) =>
+            Effect.sync(() =>
+              logger.warn("The server credential was not revoked at sign-out.", { hostId, error: toLogValue(cause) }),
+            ),
+          ),
+        ),
       { concurrency: "unbounded", discard: true },
     );
   }
@@ -3221,7 +3209,7 @@ function serverClockOffsetMs(dateHeader: string | null, requestedAt: number, rec
   return 0;
 }
 
-export function readCentralAuthApiUrl(value: string | undefined, fallback = "http://127.0.0.1:3100"): string {
+export function readCentralAuthApiUrl(value: string | undefined, fallback: string): string {
   const url = new URL(value ?? fallback);
   const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost";
   if ((url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) || url.pathname !== "/") {

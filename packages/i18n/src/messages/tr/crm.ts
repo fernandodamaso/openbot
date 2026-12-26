@@ -365,7 +365,6 @@ export const messages = {
   "crm.source.skippedLimit": "CRM sınırını aşıyor: {rows}",
   "crm.source.syncNow": "Şimdi senkronize et",
   "crm.connectors.title": "Bağlayıcılar",
-  "crm.connectors.search": "Bağlayıcı ara",
   "crm.connectors.synced": "{time} eşitlendi",
   "crm.source.disconnect": "Bağlantıyı kes",
   "crm.source.disconnectTitle": "{source} bağlantısı kesilsin mi?",

@@ -85,6 +85,7 @@ export interface GlobalSearchAction {
   /** Fork: the thread this row opens, so the Needs you block can skip rows already nested below. */
   threadId?: string | undefined;
   detail?: string | undefined;
+<<<<<<< HEAD
   keywords?: string;
   /** Fork: when the thread was last used, to order agent groups by their newest thread. */
   updatedAt?: string | undefined;
@@ -93,6 +94,8 @@ export interface GlobalSearchAction {
   unread?: number | undefined;
   /** Fork: drawn under its agent in the All tab, so it drops the repeated avatar and detail. */
   indented?: boolean | undefined;
+=======
+>>>>>>> v0.96.6
   run: () => void;
 }
 
@@ -138,7 +141,6 @@ type PagedSearch<T> = (query: string, cursor?: string) => Promise<GlobalSearchPa
 type MessageHit = { agentId: string; message: AgentMessage };
 
 interface GlobalSearchProps {
-  open: boolean;
   openedByKeyboard?: boolean;
   isToggleShortcut?: (event: KeyboardEvent) => boolean;
   agents: AgentProfile[];
@@ -255,9 +257,7 @@ function resultSearchText(result: ResultData): string {
     case "routine":
       return normalizedSearchText(`${result.routine.name} ${result.routine.detail}`);
     case "action":
-      return normalizedSearchText(
-        `${result.action.label} ${result.action.detail ?? ""} ${result.action.keywords ?? ""}`,
-      );
+      return normalizedSearchText(`${result.action.label} ${result.action.detail ?? ""}`);
   }
 }
 
@@ -744,7 +744,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
       const search = props.onSearchMessages;
       const value = normalizedQuery();
       const category = tab();
-      if (!props.open || !search || !value || (category !== "all" && category !== "messages")) return null;
+      if (!search || !value || (category !== "all" && category !== "messages")) return null;
       return { search, query: value };
     },
     (hit) => `${hit.agentId}:${hit.message.id}`,
@@ -754,7 +754,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
       const search = props.onSearchFiles;
       const value = normalizedQuery();
       const category = tab();
-      if (!props.open || !search || (category === "all" ? !value : category !== "files")) return null;
+      if (!search || (category === "all" ? !value : category !== "files")) return null;
       return { search, query: value };
     },
     (file) => `${file.agentId}:${file.messageId}:${file.id}`,
@@ -949,15 +949,9 @@ export function GlobalSearch(props: GlobalSearchProps) {
     );
   };
 
-  createEffect(
-    () => props.open,
-    (open) => {
-      if (!open) return;
-      setTab("all");
-      setQuery("");
-      requestAnimationFrame(() => input?.focus());
-    },
-  );
+  onSettled(() => {
+    requestAnimationFrame(() => input?.focus());
+  });
   createEffect(
     () => `${tab()} ${normalizedQuery()}`,
     () => {
@@ -1031,7 +1025,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
   }
 
   return (
-    <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
+    <Dialog.Root open onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay class="global-search-overlay" data-instant={openedByKeyboard ? "" : undefined} />
         <Dialog.Content

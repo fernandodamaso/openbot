@@ -2,8 +2,6 @@ import type { RoutineSchedule } from "@openbot/contracts/ipc";
 import type { AppMessages } from "@openbot/i18n";
 import { currentText, type TextValue } from "../../text";
 
-export { routineTimeMinutes } from "@openbot/team-client/routine-schedule-draft";
-
 export interface RoutineSelectOption {
   value: string;
   label: string;
@@ -69,7 +67,7 @@ export function routineScheduleSummary(
       return sentence ? t("routine.summary.monthlySentence", params) : t("routine.summary.monthly", params);
     }
     case "interval":
-      return t(INTERVAL_SUMMARY[schedule.unit], { amount: schedule.amount });
+      return t(INTERVAL_SUMMARY[schedule.unit], { count: schedule.amount });
     case "advanced":
       return t("routine.summary.advanced");
     case "custom":

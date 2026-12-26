@@ -52,11 +52,7 @@ export function MarketplaceAppConnectScreen() {
 
   if (!listing || !method || (method.kind !== "key" && method.kind !== "link"))
     return (
-      <SheetScrollView
-        className="bg-sheet"
-        contentContainerClassName="px-4 pt-5"
-        contentInsetAdjustmentBehavior="automatic"
-      >
+      <SheetScrollView className="bg-sheet" contentContainerClassName="px-4 pt-5">
         <SettingsNote>{t("mobile.marketplace.listing.notFound")}</SettingsNote>
       </SheetScrollView>
     );
@@ -73,7 +69,6 @@ export function MarketplaceAppConnectScreen() {
     <SheetScrollView
       className="bg-sheet"
       contentContainerClassName="gap-6 px-4 pb-safe-offset-5 pt-5"
-      contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
     >

@@ -15,7 +15,6 @@ export const TEAM_PROTOCOL_V8_CAPABILITIES = [
   ...TEAM_PROTOCOL_V7_CAPABILITIES,
   TEAM_OPEN_PROVIDERS_CAPABILITY,
 ] as const;
-export type TeamProtocolV8Capability = (typeof TEAM_PROTOCOL_V8_CAPABILITIES)[number];
 
 export function decodeTeamProtocolV8HttpRequest(
   method: string,

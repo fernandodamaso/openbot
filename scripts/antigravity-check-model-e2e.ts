@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { AGENT_PROVIDERS, SIGNED_OUT_CHANNEL_MEMBER_ID } from "@openbot/contracts/ipc";
 import { ContextResetBusyError } from "@openbot/contracts/team-protocol/context-reset-v1";
 import { Effect } from "effect";
+import { isProcessAlive } from "./dev-automation/registry-files";
 import {
   idleAgentBrowser,
   installFakeAgent,
@@ -333,14 +334,7 @@ async function runAccountCase(): Promise<void> {
   };
   let app = await startApp();
   const log = () => readJsonl<Prompt>(logPath);
-  const alive = (entry: Prompt) => {
-    try {
-      process.kill(entry.pid ?? 0, 0);
-      return true;
-    } catch {
-      return false;
-    }
-  };
+  const alive = (entry: Prompt) => isProcessAlive(entry.pid ?? 0);
   const idle = (agentId: string) =>
     app.listQueue(agentId).deliveries.every(({ status }) => !["queued", "starting", "running"].includes(status));
   const say = async (agentId: string) => {

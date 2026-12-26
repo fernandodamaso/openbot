@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Schema } from "effect";
+import { reportDesktopProbe } from "./desktop-probe";
 import {
   buildHarness,
   checkOtherWorkspace,
@@ -113,8 +112,7 @@ try {
   desktop.move(seat.x, seat.y);
   await until(
     async () =>
-      (await app.eval("dock", "document.querySelector('.agent-dock-seat-button:hover') !== null", decodeBoolean)) ===
-      true,
+      await app.eval("dock", "document.querySelector('.agent-dock-seat-button:hover') !== null", decodeBoolean),
     "the hovered seat",
   );
   await settle(app);
@@ -123,17 +121,16 @@ try {
   desktop.click();
   await until(
     async () =>
-      (await app.eval("dock", "document.querySelector('.agent-dock-panel[data-open]') !== null", decodeBoolean)) ===
-      true,
+      await app.eval("dock", "document.querySelector('.agent-dock-panel[data-open]') !== null", decodeBoolean),
     "the open chat",
   );
   await until(
     async () =>
-      (await app.eval(
+      await app.eval(
         "dock",
         `document.querySelector('.agent-dock-panel [data-preview-kind="chart"] [role="img"][aria-label^="Dock chart"]') !== null`,
         decodeBoolean,
-      )) === true,
+      ),
     "the drawn chart in the dock chat",
   );
   await settle(app);
@@ -147,11 +144,7 @@ try {
   desktop.click();
   await until(
     async () =>
-      (await app.eval(
-        "dock",
-        `document.activeElement?.matches(${JSON.stringify(composer)}) === true`,
-        decodeBoolean,
-      )) === true,
+      await app.eval("dock", `document.activeElement?.matches(${JSON.stringify(composer)}) === true`, decodeBoolean),
     "the focused composer",
   );
   await desktop.type("Hello from Linux");
@@ -163,8 +156,7 @@ try {
   desktop.key("Escape");
   await until(
     async () =>
-      (await app.eval("dock", "document.querySelector('.agent-dock-panel[data-open]') === null", decodeBoolean)) ===
-      true,
+      await app.eval("dock", "document.querySelector('.agent-dock-panel[data-open]') === null", decodeBoolean),
     "the closed chat",
   );
 
@@ -243,14 +235,7 @@ try {
     .catch((reason: unknown) => String(reason));
 } finally {
   await closeSession(session);
-  await writeFile(
-    join(session.out, "report.json"),
-    `${JSON.stringify({ passed, steps, cpu, stats, dockPage, error }, null, 2)}\n`,
-  );
-  process.stdout.write(
-    `${passed ? "PASS" : "FAIL"}${error ? `: ${error}` : ""}: report in ${join(session.out, "report.json")}\n`,
-  );
-  if (!passed) process.exitCode = 1;
+  await reportDesktopProbe(session.out, { passed, steps, cpu, stats, dockPage, error });
 }
 
 interface App {

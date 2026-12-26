@@ -55,8 +55,6 @@ export interface XLabels {
   droppedBody: string;
 }
 
-const LABEL_KEYS = ["armed", "sentTitle", "sentBody", "droppedTitle", "droppedBody"] as const;
-
 export interface XStatus {
   ready: boolean;
   labels: XLabels | null;
@@ -87,18 +85,21 @@ export function decodeXRules(value: unknown): XPageRules | null {
 
 export function decodeXLabels(value: unknown): XLabels | null {
   if (!isDynamicRecord(value)) return null;
-  const read = new Map<string, string>();
-  for (const key of LABEL_KEYS) {
-    const text = value[key];
-    if (!isString(text)) return null;
-    read.set(key, text.slice(0, 300));
-  }
+  const { armed, sentTitle, sentBody, droppedTitle, droppedBody } = value;
+  if (
+    !isString(armed) ||
+    !isString(sentTitle) ||
+    !isString(sentBody) ||
+    !isString(droppedTitle) ||
+    !isString(droppedBody)
+  )
+    return null;
   return {
-    armed: read.get("armed") ?? "",
-    sentTitle: read.get("sentTitle") ?? "",
-    sentBody: read.get("sentBody") ?? "",
-    droppedTitle: read.get("droppedTitle") ?? "",
-    droppedBody: read.get("droppedBody") ?? "",
+    armed: armed.slice(0, 300),
+    sentTitle: sentTitle.slice(0, 300),
+    sentBody: sentBody.slice(0, 300),
+    droppedTitle: droppedTitle.slice(0, 300),
+    droppedBody: droppedBody.slice(0, 300),
   };
 }
 

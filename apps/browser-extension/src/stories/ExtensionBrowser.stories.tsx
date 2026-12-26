@@ -1,10 +1,8 @@
-import type { RemoteTeamHost } from "@openbot/team-client/remote-directory";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { BrowserAsks } from "../BrowserSharing";
 import { ASKS_KEY, type BrowserAsk } from "../client-browser-messages";
-import { HomeScreen } from "../HomeScreen";
-import { WithWorkspace } from "./story-frame";
-import { installStoryChrome } from "./story-server";
+import { StoryHomeScreen, WithWorkspace } from "./story-frame";
+import { installStoryChrome, storyHost } from "./story-server";
 
 const meta = {
   title: "Extension/Shared tabs",
@@ -14,14 +12,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const HOST: RemoteTeamHost = {
-  hostId: "host-home",
-  name: "Home server",
-  logoKey: null,
-  devicePublicKey: "story-key",
-  membershipId: "membership-host-home",
-  role: "owner",
-};
+const HOST = storyHost("host-home", "Home server");
 
 function Home(props: { asks?: BrowserAsk[] }) {
   installStoryChrome(props.asks ? { [ASKS_KEY]: props.asks.map((ask) => ({ ...ask })) } : {});
@@ -29,22 +20,7 @@ function Home(props: { asks?: BrowserAsk[] }) {
     <WithWorkspace>
       {(workspace) => (
         <>
-          <HomeScreen
-            workspace={workspace}
-            serverName={HOST.name}
-            hosts={[HOST]}
-            hostId={HOST.hostId}
-            offline={false}
-            onOpenAgent={() => undefined}
-            onOpenChannel={() => undefined}
-            onCreate={() => undefined}
-            onStartThread={() => undefined}
-            onSelectHost={() => undefined}
-            onSignOut={() => undefined}
-            onOpenSettings={() => undefined}
-            sharing
-            canShare
-          />
+          <StoryHomeScreen workspace={workspace} host={HOST} sharing />
           <BrowserAsks />
         </>
       )}

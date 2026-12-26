@@ -245,10 +245,13 @@ export function ServerProviderSignInScreen() {
   useEffect(() => {
     if (!accountCode || !provider || !accountCodeId) return;
     let current = true;
+    retry.reset();
     const timer = setInterval(() => {
       accountCode.status(provider, accountCodeId).then(
         (status) => {
-          if (!current || !status.result) return;
+          if (!current) return;
+          retry.reset();
+          if (!status.result) return;
           if (!status.result.error) {
             finish();
             return;
@@ -260,7 +263,7 @@ export function ServerProviderSignInScreen() {
           void refreshAccounts();
         },
         (cause: unknown) => {
-          if (!current) return;
+          if (!current || !retry.failedTooLong()) return;
           void accountCode
             .cancel(provider, accountCodeId)
             .catch(() => undefined)
@@ -279,7 +282,7 @@ export function ServerProviderSignInScreen() {
       current = false;
       clearInterval(timer);
     };
-  }, [accountCode, provider, accountCodeId, sourceText, refreshAccounts, finish]);
+  }, [accountCode, provider, accountCodeId, sourceText, refreshAccounts, finish, retry]);
 
   function startSignIn() {
     if (!admin || !provider || !method || off || locked.current) return;

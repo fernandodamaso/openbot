@@ -97,7 +97,7 @@ export function useServerBrowserProxies(serverId: string) {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey, exact: true }),
       queryClient.invalidateQueries({ queryKey: queryKeys.serverBrowserProfiles(queryScope, serverId), exact: true }),
-    ]).catch(() => undefined);
+    ]);
   }
 
   return {

@@ -25,7 +25,7 @@ import {
 import { type AccountAnalytics, type AccountSurface, NO_ACCOUNT_ANALYTICS } from "./account-analytics";
 import type { AccountAttribution } from "./account-attribution";
 import { randomToken, sha256 } from "./crypto";
-import { AuthStoreError } from "./d1-auth-repository";
+import { AuthStoreError, type D1AuthRepository } from "./d1-auth-repository";
 import { acceptEveryMailDomain, type MailDomainCheck } from "./mail-domain";
 import { allowEveryRecipient, type MailGuard, type MailPurpose } from "./mail-guard";
 import { mailDomainTypo } from "./mail-typo";
@@ -46,7 +46,6 @@ import {
 } from "./source-ip-rate-limit";
 import type {
   AnalyticsSetting,
-  AuthRepository,
   AuthUser,
   EmailChallengeRecord,
   EmailCodeDelivery,
@@ -67,7 +66,7 @@ const RATE_WINDOW_MS = 15 * 60_000;
 const DELIVERY_RATE_LIMIT_RETRY_SECONDS = 5 * 60;
 
 interface AuthServiceOptions {
-  repository: AuthRepository;
+  repository: D1AuthRepository;
   delivery: EmailCodeDelivery | null;
   exposeDevelopmentCode?: boolean;
   storeReviewSignIn?: StoreReviewSignIn | null;
@@ -107,7 +106,7 @@ type AuthWorkflowFailure =
 class AuthDependencies extends Context.Service<
   AuthDependencies,
   {
-    repository: AuthRepository;
+    repository: D1AuthRepository;
     delivery: EmailCodeDelivery | null;
     exposeDevelopmentCode: boolean;
     storeReviewSignIn: StoreReviewSignIn | null;
@@ -433,8 +432,7 @@ export class AuthService {
       return yield* new AuthServiceError(400, "invalid_sign_in_code", "The sign-in code is invalid.");
     }
     const idHash = yield* sha256(input.challengeId);
-    const normalizedCode = yield* authValidate(() => safeNormalizeCode(input.code));
-    const codeHash = yield* sha256(normalizedCode);
+    const codeHash = yield* sha256(normalizeSharedOneTimeCode(input.code) ?? "INVALIDCODE");
     const result = yield* dependencies.repository.verifyEmailChallenge({
       idHash,
       codeHash,
@@ -747,20 +745,6 @@ export class AuthService {
     },
     (operation) => operation.pipe(Effect.mapError(authFailure), Effect.provide(this.#layer)),
   );
-
-  readonly enforceTeamTunnelRateLimit = Effect.fn("AuthService.enforceTeamTunnelRateLimit")(
-    function* (
-      this: AuthService,
-      userId: string,
-      sourceIp: string,
-    ): Effect.fn.Return<void, AuthWorkflowFailure, AuthDependencies> {
-      const dependencies = yield* AuthDependencies;
-      const now = dependencies.now();
-      yield* this.#enforceRateLimit(`team-tunnel:user:${userId}`, 20, now);
-      yield* this.#enforceRateLimit(`team-tunnel:ip:${normalizeSourceIp(sourceIp)}`, 60, now);
-    },
-    (operation) => operation.pipe(Effect.mapError(authFailure), Effect.provide(this.#layer)),
-  ).bind(this);
 
   readonly enforceHostedServerClaimRateLimit = Effect.fn("AuthService.enforceHostedServerClaimRateLimit")(
     function* (this: AuthService, sourceIp: string): Effect.fn.Return<void, AuthWorkflowFailure, AuthDependencies> {
@@ -1081,7 +1065,7 @@ export class AuthService {
       this: AuthService,
       sessionToken: string,
     ): Effect.fn.Return<
-      Effect.Success<ReturnType<AuthRepository["listAccountSessions"]>>,
+      Effect.Success<ReturnType<D1AuthRepository["listAccountSessions"]>>,
       AuthWorkflowFailure,
       AuthDependencies
     > {
@@ -1135,15 +1119,6 @@ export class AuthService {
     (operation) => operation.pipe(Effect.mapError(authFailure), Effect.provide(this.#layer)),
   ).bind(this);
 
-  readonly logout = Effect.fn("AuthService.logout")(
-    function* (this: AuthService, sessionToken: string): Effect.fn.Return<void, AuthWorkflowFailure, AuthDependencies> {
-      const dependencies = yield* AuthDependencies;
-      yield* dependencies.repository.revokeSession(sessionToken, dependencies.now());
-      yield* dependencies.flushSessionRevocations();
-    },
-    (operation) => operation.pipe(Effect.mapError(authFailure), Effect.provide(this.#layer)),
-  ).bind(this);
-
   readonly logoutMobileSession = Effect.fn("AuthService.logoutMobileSession")(
     function* (this: AuthService, sessionToken: string): Effect.fn.Return<void, AuthWorkflowFailure, AuthDependencies> {
       const dependencies = yield* AuthDependencies;
@@ -1172,7 +1147,7 @@ export class AuthService {
       return yield* new AuthServiceError(
         429,
         "rate_limited",
-        "Too many sign-in attempts. Try again later.",
+        key.startsWith("start:") ? sourceText("error.team.tooManySignInAttempts") : sourceText("error.kind.rateLimit"),
         retryAfterSeconds,
       );
     }
@@ -1345,28 +1320,13 @@ export function normalizeEmail(value: string): string {
   return normalized;
 }
 
-function safeNormalizeCode(value: string): string {
-  try {
-    return normalizeOneTimeCode(value);
-  } catch {
-    return "INVALIDCODE";
-  }
-}
-
 function normalizeSourceIp(value: string): string {
   const normalized = value.trim();
   return normalized && normalized.length <= 64 ? normalized : "unknown";
 }
 
-function validateServerId(value: string): void {
-  if (!isUuidV4(value)) {
-    throw new AuthServiceError(400, "invalid_server_id", "The team server ID is invalid.");
-  }
-}
-
 function validateTeamServerId(value: string): void {
-  validateServerId(value);
-  if (value === MOBILE_CONNECT_SERVER_ID) {
+  if (!isUuidV4(value) || value === MOBILE_CONNECT_SERVER_ID) {
     throw new AuthServiceError(400, "invalid_server_id", "The team server ID is invalid.");
   }
 }

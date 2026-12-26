@@ -19,7 +19,6 @@ const COLOR_CHOICES = AVATAR_COLOR_CHOICES.flatMap((choice) => {
 export interface ServerAppearancePickerProps {
   serverId: string;
   appearance: ServerAppearance | null;
-  disabled?: boolean;
   onChange: (appearance: ServerAppearance | null) => void;
 }
 
@@ -39,7 +38,6 @@ export function ServerAppearancePicker(props: ServerAppearancePickerProps) {
               variant="outline"
               type="button"
               label={t("server.settings.appearanceReset")}
-              disabled={props.disabled}
               onClick={() => props.onChange(null)}
             >
               <RotateCcw aria-hidden="true" />
@@ -57,7 +55,6 @@ export function ServerAppearancePicker(props: ServerAppearancePickerProps) {
               aria-label={t("server.settings.appearanceShapeOption", { number: index() + 1 })}
               aria-pressed={shape() === option ? "true" : "false"}
               data-cuelume-tap="select"
-              disabled={props.disabled}
               onClick={() => choose({ shape: option, color: color() })}
             >
               <ServerPlushLogo
@@ -81,7 +78,6 @@ export function ServerAppearancePicker(props: ServerAppearancePickerProps) {
           aria-label={t("server.settings.appearanceAutoColor")}
           aria-pressed={color() === null ? "true" : "false"}
           data-cuelume-tap="select"
-          disabled={props.disabled}
           onClick={() => choose({ shape: shape(), color: null })}
         >
           <span class="avatar-color-swatch avatar-color-swatch-auto">{t("agentSettings.avatar.autoInitial")}</span>
@@ -97,7 +93,6 @@ export function ServerAppearancePicker(props: ServerAppearancePickerProps) {
               })}
               aria-pressed={color() === option.hex ? "true" : "false"}
               data-cuelume-tap="select"
-              disabled={props.disabled}
               onClick={() => choose({ shape: shape(), color: option.hex })}
             >
               <span class="avatar-color-swatch" style={{ background: option.choice.swatch }} />

@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { REMOTE_TICKET_AUDIENCE } from "@openbot/contracts/signal-protocol/ticket";
@@ -8,11 +7,13 @@ import { jwtVerify } from "jose";
 import type { HostTruthStore } from "../src/server/host-truth";
 import type { HostTruthSourceStore } from "../src/server/host-truth-source";
 import { RemoteControlPlane, type SignalLocation } from "../src/server/remote-control-plane";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
+import { tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "remote-signal-homes-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const ENTRY_URL = "wss://signal.test/v1/signal";
 const HOME_URLS = { a: "wss://signal-a.test/v1/signal", b: "wss://signal-b.test/v1/signal" } as const;
 const HOMES = `a=${HOME_URLS.a}, b=${HOME_URLS.b}`;
@@ -34,17 +35,7 @@ const PLACES = {
 };
 const WAIT_LIMIT_MS = 10_000;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-async function migratedDatabase() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readFile(join(MIGRATIONS, name), "utf8"));
-  return database;
-}
+const { checks, check } = createChecks();
 
 const ticketKeyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 const publicJwk = { ...(await crypto.subtle.exportKey("jwk", ticketKeyPair.publicKey)), kid: "ticket-1" };
@@ -74,7 +65,7 @@ function machineToken(hostId: string): string {
 }
 
 async function hostsWithSessions(hostIds: string[]) {
-  const database = await migratedDatabase();
+  const database = migratedDatabase();
   database
     .prepare(
       "INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES ('owner', 'email:owner', ?, 1, 1)",
@@ -86,7 +77,7 @@ async function hostsWithSessions(hostIds: string[]) {
         `INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, created_at, updated_at)
          VALUES (?, 'owner', 'Host', ?, 1, 1)`,
       )
-      .run(hostId, createHash("sha256").update(machineToken(hostId)).digest("base64url"));
+      .run(hostId, tokenHash(machineToken(hostId)));
     database
       .prepare(
         `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at)
@@ -805,7 +796,7 @@ async function aSignalLearnsWhichHostsHaveAnotherHome() {
 }
 
 async function aSignalLearnsTheIngressHome() {
-  const database = await migratedDatabase();
+  const database = migratedDatabase();
   const withHomes = await Effect.runPromise(plane(database, HOMES).ingressHome(null));
   check(
     "the ingress home is the entry Signal as an https origin with no home ID",
@@ -946,9 +937,4 @@ for (const scenario of scenarios) {
   }
 }
 
-await mkdir(OUT, { recursive: true });
-const report = { passed: checks.every((entry) => entry.passed), checks };
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
-if (!report.passed) process.exitCode = 1;
+if (!(await reportChecks(OUT, checks))) process.exitCode = 1;

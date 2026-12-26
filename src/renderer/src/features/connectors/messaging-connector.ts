@@ -3,7 +3,6 @@ import type {
   ConnectorMessagingPlatform,
   DiscordAccess,
   DiscordRoleList,
-  MessagingDesktopApi,
   MessagingOverview,
   MessagingRole,
   MessagingStatusInput,
@@ -11,10 +10,10 @@ import type {
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import type { AgentProfile } from "@openbot/ui/data";
+import type { ChannelOrchestratorChoice, ChannelOrchestratorModels } from "@openbot/ui/features/settings/ChannelParts";
+import { channelReconnecting } from "@openbot/ui/features/settings/messaging-reconnect";
 import type {
   DiscordAccessControl,
-  SlackOrchestratorChoice,
-  SlackOrchestratorModels,
   WorkspaceConnectResult,
   WorkspacePlatform,
 } from "@openbot/ui/features/settings/SlackIntegrationPanel";
@@ -24,6 +23,7 @@ import { createSignal, createStore, onCleanup, untrack } from "solid-js";
 import {
   type ConnectorAnalyticsAction,
   type ConnectorController,
+  createConnectionWatch,
   createConnectorActions,
 } from "./connector-controller";
 
@@ -41,7 +41,7 @@ export interface MessagingApi {
   setEnabled: (platform: ConnectorMessagingPlatform, workspaceId: string, enabled: boolean) => Promise<void>;
   addOrchestrator: (
     target: MessagingOrchestratorTarget,
-    choice: SlackOrchestratorChoice | null,
+    choice: ChannelOrchestratorChoice | null,
   ) => Promise<AddMessagingOrchestratorResult>;
   discordAccess: (workspaceId: string) => Promise<DiscordAccess>;
   discordRoles: (workspaceId: string) => Promise<DiscordRoleList>;
@@ -49,7 +49,8 @@ export interface MessagingApi {
   finishInstall?: ((link: string) => Promise<boolean>) | undefined;
 }
 
-export function localMessagingApi(messaging: () => MessagingDesktopApi = () => window.openbot.messaging): MessagingApi {
+export function localMessagingApi(): MessagingApi {
+  const messaging = () => window.openbot.messaging;
   return {
     statusMessages: (input) => messaging().statusMessages(input),
     overview: (platform) =>
@@ -98,8 +99,6 @@ export function localMessagingApi(messaging: () => MessagingDesktopApi = () => w
   };
 }
 
-const POLL_MS = 3_000;
-
 const ACTION_FAILED = {
   slack: "connector.slack.actionFailed",
   discord: "connector.discord.actionFailed",
@@ -114,7 +113,7 @@ export interface MessagingConnectorOptions {
   agents: () => AgentProfile[];
   hostName?: () => string | undefined;
   serverId?: () => string | undefined;
-  models?: () => SlackOrchestratorModels | undefined;
+  models?: () => ChannelOrchestratorModels | undefined;
   onOrchestratorSection?: (sectionId: string) => void;
   openLink?: (url: string) => void;
 }
@@ -209,7 +208,7 @@ export function createMessagingConnector(
   };
   const run = (action: () => Promise<unknown>, track?: ConnectorAnalyticsAction) =>
     actions.run(action, { settled: reload, ...(track ? { track } : {}) });
-  const addOrchestrator = (target: MessagingOrchestratorTarget, choice: SlackOrchestratorChoice | null) =>
+  const addOrchestrator = (target: MessagingOrchestratorTarget, choice: ChannelOrchestratorChoice | null) =>
     run(async () => {
       const { sectionId } = await api.addOrchestrator(target, choice);
       if (sectionId) options.onOrchestratorSection?.(sectionId);
@@ -227,6 +226,7 @@ export function createMessagingConnector(
     setEnabled: (workspaceId: string, enabled: boolean) =>
       run(() => api.setEnabled(platform, workspaceId, enabled), enabled ? "enabled" : "disabled"),
   };
+  const watchConnections = createConnectionWatch(reload, () => channelReconnecting(connections()));
   const base = {
     ready: () => current() !== null,
     available: () => true,
@@ -234,9 +234,7 @@ export function createMessagingConnector(
     reload,
     watch: () => {
       requested = new Set();
-      reload();
-      const timer = setInterval(reload, POLL_MS);
-      return () => clearInterval(timer);
+      return watchConnections();
     },
   };
 

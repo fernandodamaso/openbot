@@ -507,9 +507,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "Disattiva",
   "settings.tab.general.title": "Generale",
   "settings.tab.general.description": "Scegli come funzionano le chat e cosa condivide OpenBot.",
-  "settings.tab.agents.title": "Agenti",
-  "settings.tab.agents.description":
-    "Scegli cosa possono fare gli agenti su questo computer quando non lo imposti per un agente.",
   "settings.tab.notifications.title": "Notifiche",
   "settings.tab.notifications.description": "Decidi come OpenBot ti avvisa.",
   "settings.tab.voice.title": "Voce",
@@ -545,8 +542,6 @@ export const messages = {
   "settings.preferences.loadFailed": "Impossibile caricare le tue impostazioni.",
   "settings.preferences.saveFailed": "Impossibile salvare questa impostazione. Riprova.",
   "settings.agentSelect.placeholder": "Seleziona un agente",
-  "settings.agentSelect.empty": "Nessun agente in locale",
-  "settings.agentSelect.label": "Installa in",
   "settings.disconnect.action": "Scollega",
   "settings.disconnect.pending": "Disconnessione in corso…",
   "settings.mobileConnect.phones.title": "I tuoi telefoni",
@@ -845,9 +840,6 @@ export const messages = {
   "settings.hostedSites.deleting": "Eliminazione in corso…",
   "settings.hostedSites.loadFailed": "Non è stato possibile caricare i siti ospitati.",
   "settings.hostedSites.deleteFailed": "Non è stato possibile eliminare il sito.",
-  "settings.hostedSites.reloadFailed": "Non è stato possibile ricaricare i siti ospitati.",
-  "settings.hostedServers.title": "I tuoi server",
-  "settings.hostedServers.description": "Ogni server ha agenti, file e routine propri.",
   "settings.hostedServers.add": "Aggiungi un server",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, {memory} GB di memoria, {disk} GB di archiviazione",
   "settings.hostedServers.creating": "Creazione in corso…",
@@ -937,11 +929,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "La lingua che parli. Questo modello conosce solo queste lingue e non rileva la lingua da solo.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet riconosce da solo la lingua parlata. Se scrive nella lingua sbagliata, scegli qui la tua lingua. La dettatura usa poi Whisper large-v3 turbo ({size}) e il testo appare solo dopo lo stop.",
+    "Parakeet riconosce da solo la lingua parlata. Se scrive nella lingua sbagliata, scegli qui la tua. L'inglese usa Parakeet Unified EN ({englishSize}). Le altre lingue usano Whisper large-v3 turbo ({size}), che mostra il testo solo dopo lo stop.",
   "settings.voice.language.englishOnly":
     "Bark riconosce solo l'inglese. Per impostare una lingua, usa Whisper, Cohere o ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified riconosce solo l'inglese. Per impostare una lingua, usa Whisper, Cohere o ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified riconosce solo l'inglese. La scelta automatica usa Parakeet TDT ({automaticSize}). Le altre lingue usano Whisper large-v3 turbo ({size}), che mostra il testo solo dopo lo stop.",
   "settings.voice.language.automatic": "Rilevamento automatico",
   "settings.voice.pause.title": "Pausa prima dell’invio",
   "settings.voice.pause.description":

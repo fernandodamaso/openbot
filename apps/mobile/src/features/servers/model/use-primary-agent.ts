@@ -73,7 +73,12 @@ export function usePrimaryAgentAction({ id: agentId, serverId, name }: Pick<Mobi
   const makePrimary = useCallback(async () => {
     const before = await proactiveAssistance(serverId);
     const choice = primaryAgentChoice(before, agentId);
-    if (choice.kind === "review") router.push({ pathname: "/settings/proactivity-primary", params: { serverId } });
+    if (choice.kind === "review") {
+      const queryKey = queryKeys.assistance(scope, serverId);
+      await client.cancelQueries({ queryKey, exact: true });
+      client.setQueryData(queryKey, before);
+      router.push({ pathname: "/settings/proactivity-primary", params: { serverId, agentId } });
+    }
     if (choice.kind !== "change") return;
     await save(choice.change);
     const { t } = currentText();
@@ -91,7 +96,7 @@ export function usePrimaryAgentAction({ id: agentId, serverId, name }: Pick<Mobi
         void exclusively(undo);
       },
     });
-  }, [agentId, exclusively, name, proactiveAssistance, save, serverId, toast]);
+  }, [agentId, client, exclusively, name, proactiveAssistance, save, scope, serverId, toast]);
   return {
     canMakePrimary: current !== undefined && current !== agentId,
     makePrimary: () => void exclusively(makePrimary),

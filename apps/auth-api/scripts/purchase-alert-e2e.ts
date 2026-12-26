@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { CREDIT_METADATA, CREDIT_METADATA_KIND } from "@openbot/contracts/credits";
 import { licensePeriodAmount } from "@openbot/contracts/license";
 import { Effect } from "effect";
 import { createHostedBilling } from "../src/server/hosted-billing";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "purchase-alert-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const ALERT_URL = "https://alerts.example/webhook";
 const TRACK_URL = "https://analytics.openbot.run/api/track";
 const WEBHOOK_SECRET = "whsec_test";
@@ -22,15 +21,10 @@ const CREDIT_BUYER = { id: "credit-buyer", email: "credit.buyer@example.test" };
 const CLAIM_QUERY = "INSERT OR IGNORE INTO billing_webhook_events";
 const SERVER_ID = "0b0f6f0e-6f0f-4a55-9a51-2f5a4e7b8c01";
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
-function migratedDatabase(): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+function seededDatabase(): DatabaseSync {
+  const database = migratedDatabase();
   for (const user of [SERVER_BUYER, LICENSE_BUYER, CREDIT_BUYER]) {
     database
       .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
@@ -39,8 +33,12 @@ function migratedDatabase(): DatabaseSync {
   return database;
 }
 
+function catalogPrice(lookupKey: string) {
+  return { id: lookupKey, lookup_key: lookupKey, metadata: {}, currency: "usd", unit_amount: 1000 };
+}
+
 function subscriptions(periodEnd: number) {
-  return new Map<string, { id: string; [key: string]: unknown }>(
+  return new Map<string, { id: string; items: { data: unknown[] }; [key: string]: unknown }>(
     Object.entries({
       sub_server: {
         id: "sub_server",
@@ -99,12 +97,14 @@ interface TrackedAction {
 }
 
 async function run(alertUrl: string | undefined, analytics = false) {
-  const database = migratedDatabase();
+  const database = seededDatabase();
   const clock = { now: Date.UTC(2026, 10, 15, 12) };
   const stored = subscriptions(Math.floor(clock.now / 1000) + 30 * 24 * 3600);
   const alerts: string[] = [];
   const tracked: TrackedAction[] = [];
   const forms: Record<string, string>[] = [];
+  const paths: string[] = [];
+  const outage = { release: 0, schedule: 0 };
   const work: Promise<void>[] = [];
   const gate: { reads: number; waiting: (() => void)[] } = { reads: 0, waiting: [] };
   const report: { hold: boolean; held: PromiseWithResolvers<void>; resume: PromiseWithResolvers<void> } = {
@@ -144,6 +144,30 @@ async function run(alertUrl: string | undefined, analytics = false) {
           return new Response(null, { status: 202 });
         }
         const url = new URL(input);
+        if (init.method === "POST") paths.push(url.pathname);
+        const release = /^\/v1\/subscription_schedules\/([^/]+)\/release$/u.exec(url.pathname);
+        if (init.method === "POST" && release) {
+          if (outage.release > 0) {
+            outage.release -= 1;
+            return Response.json({ error: { type: "api_error" } }, { status: 500 });
+          }
+          for (const item of stored.values())
+            if (item.schedule === release[1]) stored.set(item.id, { ...item, schedule: null });
+          return Response.json({ id: release[1], phases: [] });
+        }
+        if (url.pathname === "/v1/prices")
+          return Response.json({ data: url.searchParams.getAll("lookup_keys[]").map(catalogPrice) });
+        if (init.method === "POST" && url.pathname.startsWith("/v1/subscription_schedules")) {
+          if (outage.schedule > 0) {
+            outage.schedule -= 1;
+            return Response.json({ error: { type: "api_error" } }, { status: 500 });
+          }
+          const form = Object.fromEntries(new URLSearchParams(String(init.body)));
+          const target = stored.get(form.from_subscription ?? "");
+          if (target) stored.set(target.id, { ...target, schedule: "sub_sched_2" });
+          else forms.push(form);
+          return Response.json({ id: "sub_sched_2", phases: [{ start_date: 1, end_date: 2 }] });
+        }
         const subscription = stored.get(decodeURIComponent(url.pathname.replace("/v1/subscriptions/", "")));
         if ((init.method ?? "GET") === "GET" && subscription) {
           if (gate.reads > 0) {
@@ -160,6 +184,18 @@ async function run(alertUrl: string | undefined, analytics = false) {
         if (init.method === "POST" && subscription) {
           const form = Object.fromEntries(new URLSearchParams(String(init.body)));
           forms.push(form);
+          const bought = form["items[0][price]"];
+          if (bought) {
+            const { data } = subscription.items;
+            const withStorage = {
+              ...subscription,
+              items: { data: [...data, { id: "si_storage", quantity: 1, price: catalogPrice(bought) }] },
+            };
+            stored.set(subscription.id, withStorage);
+            return Response.json(withStorage);
+          }
+          if (form.cancel_at_period_end !== undefined && subscription.schedule)
+            return Response.json({ error: { type: "invalid_request_error" } }, { status: 400 });
           const cancel = form.cancel_at_period_end === "true";
           const updated = {
             ...subscription,
@@ -194,9 +230,14 @@ async function run(alertUrl: string | undefined, analytics = false) {
       cancel_at?: number;
       canceled_at?: number;
       status?: string;
+      schedule?: string;
       cancellation_details?: { feedback: string | null; comment: string | null };
     },
-  ) => stored.set(id, { ...stored.get(id), ...patch, id });
+  ) => {
+    const current = stored.get(id);
+    assert.ok(current);
+    stored.set(id, { ...current, ...patch });
+  };
   const deliverTogether = (events: Parameters<typeof deliver>[]) => {
     gate.reads = events.length;
     return Promise.all(events.map((event) => deliver(...event)));
@@ -206,7 +247,21 @@ async function run(alertUrl: string | undefined, analytics = false) {
     await Promise.all(work.splice(0));
     return result;
   };
-  return { database, billing, clock, report, alerts, tracked, forms, settle, deliver, deliverTogether, change };
+  return {
+    database,
+    billing,
+    clock,
+    report,
+    alerts,
+    tracked,
+    forms,
+    paths,
+    outage,
+    settle,
+    deliver,
+    deliverTogether,
+    change,
+  };
 }
 
 const FIRST_CANCEL = 1_790_000_000;
@@ -468,6 +523,94 @@ async function appCancelWithoutReason() {
   );
 }
 
+async function cancelWhileADowngradeWaits() {
+  const { billing, database, paths, settle, deliver, change } = await run(undefined);
+  await deliver("customer.subscription.created", { id: "sub_server" });
+  change("sub_server", { schedule: "sub_sched_1" });
+  database
+    .prepare("UPDATE billing_subscriptions SET scheduled_plan = 'starter' WHERE stripe_subscription_id = 'sub_server'")
+    .run();
+  const renewal = await settle(Effect.runPromise(billing.setServerRenewal(SERVER_BUYER.id, SERVER_ID, true)));
+  const row = database
+    .prepare(
+      "SELECT scheduled_plan, cancel_at_period_end FROM billing_subscriptions WHERE stripe_subscription_id = 'sub_server'",
+    )
+    .get();
+  check(
+    "a cancel while a downgrade waits releases the Stripe schedule first and then stops the renewal",
+    renewal.subscriptionId === "sub_server" &&
+      paths.join() === "/v1/subscription_schedules/sub_sched_1/release,/v1/subscriptions/sub_server" &&
+      row?.scheduled_plan === null &&
+      row.cancel_at_period_end === 1,
+    { paths, row },
+  );
+}
+
+async function storagePurchaseWhileADowngradeWaits(failure: "none" | "release once" | "release" | "schedule") {
+  const { billing, database, paths, forms, outage, settle, deliver, change } = await run(undefined);
+  await deliver("customer.subscription.created", { id: "sub_server" });
+  change("sub_server", { schedule: "sub_sched_1" });
+  database.exec(
+    `UPDATE billing_subscriptions SET scheduled_plan = 'starter' WHERE stripe_subscription_id = 'sub_server';
+     INSERT INTO operator_hosts(host_id, location, product, added_at) VALUES ('leaseweb:1', 'AMS-01', 'VPS10', 1);
+     INSERT INTO hosted_servers(server_id, owner_user_id, name, size, plan, billing_interval, currency, desired_state,
+       observed_state, idempotency_key, operator_host, created_at, updated_at)
+     VALUES ('${SERVER_ID}', '${SERVER_BUYER.id}', 'Cloud server', 'default', 'standard', 'month', 'usd', 'running',
+       'running', 'key', 'leaseweb:1', 1, 1);`,
+  );
+  if (failure === "release once") outage.release = 1;
+  if (failure === "release") outage.release = 100;
+  if (failure === "schedule") outage.schedule = 100;
+  const buy = () =>
+    settle(
+      Effect.runPromise(
+        billing.buyStorage(SERVER_BUYER.id, { subscriptionId: "sub_server", tier: 1 }).pipe(
+          Effect.map(() => "done"),
+          Effect.catch((error) => Effect.succeed(String(error))),
+        ),
+      ),
+    );
+  const scheduledPlan = () =>
+    database
+      .prepare("SELECT scheduled_plan FROM billing_subscriptions WHERE stripe_subscription_id = 'sub_server'")
+      .get()?.scheduled_plan;
+  const purchases = () => paths.filter((path) => path === "/v1/subscriptions/sub_server").length;
+  const nextPhase = () => forms.findLast((form) => form.end_behavior === "release");
+  const keepsStorage = () =>
+    nextPhase()?.["phases[1][items][0][price]"] === "openbot_starter_month" &&
+    nextPhase()?.["phases[1][items][1][price]"] === "openbot_storage_starter_1_month";
+  const first = await buy();
+  const detail = () => ({ first, paths, scheduled: scheduledPlan(), next: nextPhase() });
+  if (failure === "none" || failure === "release once") {
+    check(
+      `a storage purchase while a downgrade waits puts the new storage in the downgrade (Stripe failure: ${failure})`,
+      first === "done" && purchases() === 1 && scheduledPlan() === "starter" && keepsStorage(),
+      detail(),
+    );
+    return;
+  }
+  if (failure === "schedule") {
+    check(
+      "a paid storage purchase succeeds when Stripe refuses the new schedule, and shows no waiting downgrade",
+      first === "done" && purchases() === 1 && scheduledPlan() === null && !nextPhase(),
+      detail(),
+    );
+    return;
+  }
+  check(
+    "a paid storage purchase succeeds when Stripe does not release the old schedule",
+    first === "done" && purchases() === 1 && scheduledPlan() === "starter" && !nextPhase(),
+    detail(),
+  );
+  outage.release = 0;
+  const second = await buy();
+  check(
+    "a repeated purchase of that storage takes no second payment and puts the storage in the downgrade",
+    second === "done" && purchases() === 1 && scheduledPlan() === "starter" && keepsStorage(),
+    { second, ...detail() },
+  );
+}
+
 async function portalReasonArrivesLater(id: "sub_server" | "sub_license") {
   const { alerts, tracked, clock, deliver, deliverTogether, change } = await run(ALERT_URL, true);
   const product = id === "sub_server" ? "server" : "license";
@@ -561,23 +704,26 @@ async function oldReasonSendsNothing() {
   check("a reason for a cancel that is older than one day sends no message", alerts.length === 2, alerts);
 }
 
+let completed = false;
 let passed = false;
 try {
   await purchasesAlertTheOperator();
   await noWebhookUrlSendsNothing();
   await appCancelSendsTheReason();
   await appCancelWithoutReason();
+  await cancelWhileADowngradeWaits();
+  await storagePurchaseWhileADowngradeWaits("none");
+  await storagePurchaseWhileADowngradeWaits("release once");
+  await storagePurchaseWhileADowngradeWaits("release");
+  await storagePurchaseWhileADowngradeWaits("schedule");
   await portalReasonArrivesLater("sub_server");
   await portalReasonArrivesLater("sub_license");
   await webhookOvertakesTheAppCancel("sub_server");
   await webhookOvertakesTheAppCancel("sub_license");
   await lateReasonWithoutDiscord();
   await oldReasonSendsNothing();
-  passed = checks.every((item) => item.passed);
+  completed = true;
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  passed = await reportChecks(OUT, checks, { completed });
 }
-for (const item of checks) console.log(`${item.passed ? "ok  " : "FAIL"} ${item.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
 if (!passed) process.exit(1);

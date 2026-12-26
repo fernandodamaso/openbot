@@ -1,17 +1,15 @@
 import type { AgentTask } from "@openbot/contracts/ipc";
 import { taskTone } from "@openbot/team-client/agent-tasks";
 import { Typography } from "heroui-native";
-import { memo, useRef, useState } from "react";
+import { memo } from "react";
 import { Pressable, View } from "react-native";
-import { useCSSVariable, useUniwind } from "uniwind";
+import { useCSSVariable } from "uniwind";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { AgentTaskMark } from "@/features/servers/components/agent-task-mark";
 import { agentTaskStatus } from "@/features/servers/model/agent-task-text";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
-import { type MenuAction, type MenuComponentRef, MenuView } from "@/shared/components/menu-view";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { haptics } from "@/shared/lib/haptics";
-import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 
@@ -23,8 +21,6 @@ interface TaskListRowProps {
   agent?: MobileAgent;
   dimmed?: boolean;
   onPress: (task: AgentTask) => void;
-  menu?: { actions: MenuAction[]; onAction: (task: AgentTask, id: string) => void };
-  slotWidth?: number;
 }
 
 export const TaskListRow = memo(
@@ -33,17 +29,11 @@ export const TaskListRow = memo(
     previous.task === next.task &&
     previous.agent === next.agent &&
     previous.dimmed === next.dimmed &&
-    previous.onPress === next.onPress &&
-    previous.slotWidth === next.slotWidth &&
-    sameMenu(previous.menu, next.menu),
+    previous.onPress === next.onPress,
 );
 
-function TaskListRowContent({ task, agent, dimmed = false, onPress, menu, slotWidth }: TaskListRowProps) {
+function TaskListRowContent({ task, agent, dimmed = false, onPress }: TaskListRowProps) {
   const { t, format } = useText();
-  const { theme } = useUniwind();
-  const menuRef = useRef<MenuComponentRef | null>(null);
-  const [measuredWidth, setMeasuredWidth] = useState<number>();
-  const width = slotWidth ?? measuredWidth;
   const status = agentTaskStatus(task, t);
   const when = formatUpdatedAt(task.closedAt ?? task.updatedAt, format);
   const line = agent
@@ -53,28 +43,16 @@ function TaskListRowContent({ task, agent, dimmed = false, onPress, menu, slotWi
   const tone = taskTone(task);
   const [success, danger] = useCSSVariable(["--openbot-success-text", "--openbot-danger-text"]);
   const mark = tone === "attention" ? String(success) : tone === "danger" ? String(danger) : null;
-  const menuItems = menu ? leafActions(menu.actions) : [];
-  const row = (
+  return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t("mobile.chat.threads.open", { title: task.title, status })}
-      accessibilityActions={menuItems.map((action) => ({ name: action.id, label: action.title }))}
-      onAccessibilityAction={(event) => menu?.onAction(task, event.nativeEvent.actionName)}
       className="flex-row items-center gap-3 px-5 py-2.5"
-      style={({ pressed }) => ({ width: menu ? width : undefined, opacity: pressed ? 0.58 : 1 })}
+      style={({ pressed }) => ({ opacity: pressed ? 0.58 : 1 })}
       onPress={() => {
         void haptics.selection();
         onPress(task);
       }}
-      delayLongPress={longPressDelay}
-      onLongPress={
-        menu
-          ? () => {
-              void haptics.longPress();
-              if (isAndroid) menuRef.current?.show();
-            }
-          : undefined
-      }
     >
       {agent ? (
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -124,39 +102,5 @@ function TaskListRowContent({ task, agent, dimmed = false, onPress, menu, slotWi
         <AgentTaskMark task={task} />
       )}
     </Pressable>
-  );
-  if (!menu) return row;
-  return (
-    <View onLayout={slotWidth === undefined ? (event) => setMeasuredWidth(event.nativeEvent.layout.width) : undefined}>
-      {width === undefined ? (
-        row
-      ) : (
-        <MenuView
-          {...(isAndroid
-            ? { ref: menuRef, colorScheme: theme === "dark" ? ("dark" as const) : ("light" as const) }
-            : null)}
-          shouldOpenOnLongPress
-          actions={menu.actions}
-          onPressAction={(event) => menu.onAction(task, event.nativeEvent.event)}
-        >
-          {row}
-        </MenuView>
-      )}
-    </View>
-  );
-}
-
-export function sameMenu(previous: TaskListRowProps["menu"], next: TaskListRowProps["menu"]): boolean {
-  if (!previous || !next) return previous === next;
-  return previous.onAction === next.onAction && JSON.stringify(previous.actions) === JSON.stringify(next.actions);
-}
-
-export function leafActions(actions: readonly MenuAction[]): { id: string; title: string }[] {
-  return actions.flatMap((action) =>
-    action.subactions
-      ? leafActions(action.subactions)
-      : action.attributes?.disabled || action.attributes?.hidden
-        ? []
-        : [{ id: action.id ?? action.title, title: action.title }],
   );
 }

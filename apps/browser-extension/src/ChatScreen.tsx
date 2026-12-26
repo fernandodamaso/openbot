@@ -13,12 +13,13 @@ import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { avatarAgent, bubbleColors, composerAgents, lookProfile } from "./agent-look";
 import { ChatComposer } from "./ChatComposer";
+import { conversationKey } from "./chat-drafts";
 import { createMenuPresence } from "./menu-presence";
-import { stickToBottom } from "./stick-to-bottom";
+import { type BottomStick, stickToBottom } from "./stick-to-bottom";
 import { UserMessageText } from "./UserMessageText";
 import { isChatMessage, type OpenChat, queuedMessageAction, queuedUserDelivery, type Workspace } from "./workspace";
 
-const SLIDE_MS = 340;
+export const SLIDE_MS = 340;
 const ROWS_WHILE_SLIDING = 12;
 
 interface ChatScreenProps {
@@ -43,6 +44,7 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
   const [menuOpen, setMenuOpen] = createSignal(false);
   const menu = createMenuPresence(menuOpen);
   let list: HTMLDivElement | undefined;
+  let stick: BottomStick | undefined;
   let focusField: () => void = () => undefined;
   const state = () => props.workspace.state;
   const color = () => state().colors[props.agent.id];
@@ -101,16 +103,24 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
   function openAttachment(attachment: AttachmentSummary) {
     const url = props.workspace.media.url(attachment.id);
     if (url) window.open(url, "_blank", "noopener");
-    else void props.workspace.media.save(attachment).catch(() => undefined);
+    else void props.workspace.saveChatFile(attachment);
   }
 
   createEffect(
-    () => [messages().length, messages().at(-1)?.text.length, answering()] as const,
-    () => {
-      if (list) list.scrollTop = list.scrollHeight;
+    () => conversationKey(props.chat),
+    () => stick?.toEnd(),
+  );
+  createEffect(
+    () => props.chat.sending,
+    (sending) => {
+      if (sending) stick?.toEnd();
     },
   );
-  onSettled(() => (list ? stickToBottom(list) : undefined));
+  onSettled(() => {
+    if (!list) return undefined;
+    stick = stickToBottom(list);
+    return stick.stop;
+  });
   onSettled(() => {
     const timer = setTimeout(() => setSlid(true), SLIDE_MS);
     return () => clearTimeout(timer);
@@ -252,7 +262,7 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
                         attachments={files()}
                         mediaSource={props.workspace.media}
                         onPreview={openAttachment}
-                        onAction={(attachment) => void props.workspace.media.save(attachment).catch(() => undefined)}
+                        onAction={(attachment) => void props.workspace.saveChatFile(attachment)}
                       />
                     </div>
                   )}
@@ -334,8 +344,9 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
       </div>
       <ChatComposer
         placeholder={t("extension.chat.ask", { name: props.agent.name })}
-        error={props.chat.error}
-        conversationKey={`${props.chat.agentId}:${props.chat.taskId ?? (props.chat.draftThread ? "new-thread" : "")}`}
+        error={props.chat.error ?? props.chat.loadError}
+        conversationKey={conversationKey(props.chat)}
+        drafts={props.workspace.drafts}
         onDismissError={() => props.workspace.clearChatError()}
         sending={props.chat.sending}
         transcribe={props.workspace.transcribe}

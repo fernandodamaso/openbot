@@ -25,17 +25,6 @@ const LOCK_WAIT_MS = 10_000;
 const LOCK_STALE_MS = 30_000;
 const LOCK_POLL_INTERVAL_MS = 25;
 
-export interface DevPortAllocationOptions {
-  directory?: string;
-  waitMs?: number;
-  staleMs?: number;
-  pollIntervalMs?: number;
-  now?: () => number;
-  wait?: (milliseconds: number) => Promise<void>;
-  readRecords?: () => DevStackRecord[];
-  onWait?: (holderPid: number) => void;
-}
-
 interface LockHolder {
   pid: number;
   acquiredAt: number;
@@ -70,19 +59,19 @@ function readCurrentLock(directory: string): HeldLock | null {
   return current;
 }
 
-function lockFileAgeMs(path: string, now: number): number | null {
+function lockFileAgeMs(path: string): number | null {
   try {
-    return now - statSync(path).mtimeMs;
+    return Date.now() - statSync(path).mtimeMs;
   } catch {
     return null;
   }
 }
 
-function isAbandonedLock(lock: HeldLock, now: number, staleMs: number, fileAgeMs = lockFileAgeMs): boolean {
+function isAbandonedLock(lock: HeldLock): boolean {
   if (lock.state.kind === "released") return true;
   if (lock.state.kind === "unreadable") {
-    const age = fileAgeMs(lock.path, now);
-    return age === null || age > staleMs;
+    const age = lockFileAgeMs(lock.path);
+    return age === null || age > LOCK_STALE_MS;
   }
   const { pid, acquiredAt } = lock.state.holder;
   return verifyRecordedProcess({ pid, startedAt: acquiredAt }) === "gone";
@@ -112,33 +101,21 @@ function readLockState(path: string): LockState {
   return holder === null ? { kind: "unreadable" } : { kind: "held", holder };
 }
 
-export async function withDevPortAllocation<T>(
-  run: (records: DevStackRecord[]) => Promise<T>,
-  options: DevPortAllocationOptions = {},
-): Promise<T> {
-  const {
-    directory = devStackRegistryDirectory(),
-    waitMs = LOCK_WAIT_MS,
-    staleMs = LOCK_STALE_MS,
-    pollIntervalMs = LOCK_POLL_INTERVAL_MS,
-    now = Date.now,
-    wait = (milliseconds) => new Promise<void>((resolveWait) => setTimeout(resolveWait, milliseconds)),
-    readRecords = () => readDevStackRecords(directory),
-    onWait,
-  } = options;
-  ensureDevStackRegistryDirectory(directory);
-  const holder: LockHolder = { pid: process.pid, acquiredAt: now() };
-  const deadline = now() + waitMs;
+export async function withDevPortAllocation<T>(run: (records: DevStackRecord[]) => Promise<T>): Promise<T> {
+  const directory = devStackRegistryDirectory();
+  ensureDevStackRegistryDirectory();
+  const holder: LockHolder = { pid: process.pid, acquiredAt: Date.now() };
+  const deadline = Date.now() + LOCK_WAIT_MS;
   let held = "";
   let generation = 0;
 
   for (;;) {
     const current = readCurrentLock(directory);
-    if (current === null || isAbandonedLock(current, now(), staleMs)) {
+    if (current === null || isAbandonedLock(current)) {
       generation = (current?.generation ?? 0) + 1;
       held = lockPath(directory, generation);
       if (tryCreateLock(held, holder)) break;
-      if (now() >= deadline) {
+      if (Date.now() >= deadline) {
         throw new Error(
           `Could not take the dev port allocation lock in ${directory}: another allocator won each attempt. ` +
             "Check `bun run dev:status` and wait for those dev stacks to finish starting.",
@@ -146,18 +123,18 @@ export async function withDevPortAllocation<T>(
       }
       continue;
     }
-    if (now() >= deadline) {
+    if (Date.now() >= deadline) {
       throw new Error(
         `The dev port allocation lock at ${current.path} is still held by pid ${lockHolderPid(current) ?? "unknown"}. ` +
           "Check `bun run dev:status` and stop that dev stack, or wait for it to finish starting.",
       );
     }
-    onWait?.(lockHolderPid(current) ?? 0);
-    await wait(Math.min(pollIntervalMs, Math.max(deadline - now(), 1)));
+    const delay = Math.min(LOCK_POLL_INTERVAL_MS, Math.max(deadline - Date.now(), 1));
+    await new Promise<void>((resolveWait) => setTimeout(resolveWait, delay));
   }
 
   try {
-    return await run(readRecords());
+    return await run(readDevStackRecords());
   } finally {
     releaseLock(held, holder);
   }

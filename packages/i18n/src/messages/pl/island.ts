@@ -56,8 +56,6 @@ export const messages = {
   "island.takeover.title": "Krok w przeglądarce czeka na ciebie",
   "island.takeover.detail": "Dokończ logowanie, weryfikację lub zgodę w przeglądarce.",
   "island.approval.fallback": "Przejrzyj żądaną akcję, zanim zostanie wykonana.",
-  "island.approval.openOnDesktop":
-    "Otwórz tę prośbę w aplikacji na komputer, aby przed zatwierdzeniem zobaczyć wszystkie szczegóły.",
   "island.approval.command": "Polecenie",
   "island.approval.files": "Pliki",
   "island.approval.workspace": "Obszar roboczy agenta",

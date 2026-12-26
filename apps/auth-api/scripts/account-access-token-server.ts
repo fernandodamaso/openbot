@@ -1,14 +1,12 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { runApiEffect } from "../src/server/effect-runtime";
+import { migrated } from "./migrated-databases";
 import { sqliteD1 } from "./sqlite-d1";
+import { tokenHash } from "./test-keys";
 
-const MIGRATIONS = join(resolve(import.meta.dirname, ".."), "migrations");
 const ACCESS_LIFETIME_MS = 10 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 const USER = { id: "user-1", email: "user@example.test", name: "User", avatarUrl: null };
@@ -65,9 +63,7 @@ function countingD1(base: D1Database, count: D1Count): D1Database {
   };
 }
 
-const database = new DatabaseSync(":memory:");
-database.exec("PRAGMA foreign_keys = ON");
-for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+const database = migrated("migrations");
 database
   .prepare("INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)")
   .run(USER.id, `email:${USER.email}`, USER.email, USER.name);
@@ -98,11 +94,7 @@ function addSession(token: string) {
     .prepare(
       "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?)",
     )
-    .run(`session-${sessionTokens.size}`, USER.id, hashOf(token), now() + DAY_MS, now(), now());
-}
-
-function hashOf(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
+    .run(`session-${sessionTokens.size}`, USER.id, tokenHash(token), now() + DAY_MS, now(), now());
 }
 
 function sign(body: string): string {
@@ -171,7 +163,7 @@ async function account(request: Request, url: URL): Promise<Response> {
     if (state.mode === "failing") return answer(503, errorBody("unavailable", "Unavailable."));
     if (bearer !== "session" || !(await sessionUser())) return answer(401, errorBody("unauthorized", "Sign in again."));
     const expiresAt = now() + state.lifetimeMs;
-    const accessToken = mint(hashOf(token), expiresAt);
+    const accessToken = mint(tokenHash(token), expiresAt);
     issued.push(accessToken);
     return answer(200, { accessToken, expiresAt });
   }

@@ -75,6 +75,7 @@ export const messages = {
   "chat.subagents.progress": "{finished} מתוך {total}",
   "chat.subagents.progressLabel": "תתי-סוכנים שסיימו",
   "chat.subagents.done": { one: "אחד הסתיים", two: "שניים הסתיימו", other: "{count} הסתיימו" },
+  "chat.subagents.stopped": { one: "אחד נעצר", two: "שניים נעצרו", other: "{count} נעצרו" },
   "chat.subagents.failed": { one: "אחד נכשל", two: "שניים נכשלו", other: "{count} נכשלו" },
   "chat.subagents.state.running": "עובד",
   "chat.subagents.state.completed": "הסתיים",
@@ -188,6 +189,10 @@ export const messages = {
   "chat.googleAppsStop.limitMember": "בקש מבעלים או ממנהל להעלות אותה, או המתן לחודש הבא.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar ו-Google Drive צריכים קרדיטים אחרי {free} הקריאות החינמיות בכל חודש.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar ו-Google Drive צריכים קרדיטים אחרי הקריאות החינמיות בכל חודש.",
+  "chat.googleAppsStop.search": "חיפוש נספר כ-{search} קריאות.",
+  "chat.googleAppsStop.resets": "קריאות חינמיות חדשות מתחילות ב-{date}.",
   "chat.googleAppsStop.balance": "לשרת הזה יש {amount}.",
   "chat.googleAppsStop.creditsMember": "בקש מבעלים או ממנהל לקנות קרדיטים.",
   "chat.googleAppsStop.thanks": "תודה!",
@@ -571,7 +576,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "פתיחת {name} בחנות",
   "chat.suggestion.dismissed": "ההצעה {name} נסגרה.",
   "chat.suggestion.undo": "ביטול",
-  "chat.suggestion.localOnly": "יש לחבר את {name} ב-OpenBot במחשב שלך.",
   "chat.suggestion.unavailable": "השרת הזה לא יכול לחבר את {name}.",
   "chat.suggestion.notAllowed": "רק הבעלים או מנהל של השרת יכולים לחבר את {name}.",
   "chat.mcpSignIn.signIn": "התחברות",

@@ -94,22 +94,15 @@ export function encodeMarketplaceCursor(
   return encodeBase64Url(new TextEncoder().encode(JSON.stringify({ v: 1, s: sort, ...keys })));
 }
 
-export function decodeMarketplaceCursor(
-  value: string | undefined,
-  sort: MarketplaceSort,
-): MarketplaceCursor | { legacyUpdatedAt: number } | null;
+export function decodeMarketplaceCursor(value: string | undefined, sort: MarketplaceSort): MarketplaceCursor | null;
 export function decodeMarketplaceCursor(value: string | undefined, sort: "recent"): MarketplaceRecentCursor | null;
 export function decodeMarketplaceCursor(value: string | undefined, sort: "name"): MarketplaceNameCursor | null;
 export function decodeMarketplaceCursor(
   value: string | undefined,
   sort: MarketplaceCursorSort,
-): MarketplaceCursor | MarketplaceRecentCursor | MarketplaceNameCursor | { legacyUpdatedAt: number } | null {
+): MarketplaceCursor | MarketplaceRecentCursor | MarketplaceNameCursor | null {
   if (!value) return null;
   if (value.length > MAX_CURSOR_LENGTH) throw invalidCursor();
-  if (/^\d+$/u.test(value) && sort === "updated") {
-    const legacyUpdatedAt = Number(value);
-    if (Number.isSafeInteger(legacyUpdatedAt)) return { legacyUpdatedAt };
-  }
   try {
     const parsed = JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
     if (

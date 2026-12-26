@@ -20,7 +20,7 @@ export const messages = {
   "mobile.link.plugin.view": "プラグインを表示",
   "mobile.link.email.title": "このメールはコンピューターで開いてください",
   "mobile.link.email.description":
-    "メールページはコンピューターの OpenBot にあります。ブラウザーで開くこともできます。",
+    "現在、OpenBot はこのスマートフォンでこのメールを開けません。代わりにブラウザーで開くことができます。",
   "mobile.link.email.browser": "ブラウザーで開く",
   "mobile.link.email.openFailed": "ブラウザーでメールを開けませんでした。",
   "mobile.link.unavailable.title": "リンクを使用できません",

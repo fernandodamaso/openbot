@@ -353,7 +353,6 @@ export const messages = defineMessages("crm", {
   "crm.source.skippedLimit": "Over a CRM limit: {rows}",
   "crm.source.syncNow": "Sync now",
   "crm.connectors.title": "Connectors",
-  "crm.connectors.search": "Search connectors",
   "crm.connectors.synced": "Synced {time}",
   "crm.source.disconnect": "Disconnect",
   "crm.source.disconnectTitle": "Disconnect {source}?",

@@ -40,7 +40,6 @@ function barCoverStops({ height, statusBarHeight, barBottom }: AndroidBarCover) 
 
 interface SheetScrollEdgeEffectProps {
   style: StyleProp<ViewStyle>;
-  edge?: "top" | "bottom";
   surface?: "canvas" | "sheet";
   fadeStart?: number;
   androidBarCover?: AndroidBarCover;
@@ -48,13 +47,12 @@ interface SheetScrollEdgeEffectProps {
 
 export function SheetScrollEdgeEffect({
   style,
-  edge = "top",
   surface = "canvas",
   fadeStart = 0,
   androidBarCover,
 }: SheetScrollEdgeEffectProps) {
   const maskWidth = useEdgeMaskWidth();
-  if (isIOS) return <ProgressiveSheetBlur style={style} edge={edge} surface={surface} fadeStart={fadeStart} />;
+  if (isIOS) return <ProgressiveSheetBlur style={style} surface={surface} fadeStart={fadeStart} />;
 
   const stops = androidBarCover ? barCoverStops(androidBarCover) : FADE_STOPS;
   return (
@@ -64,13 +62,7 @@ export function SheetScrollEdgeEffect({
         maskElement={
           <Svg height="100%" width={maskWidth}>
             <Defs>
-              <LinearGradient
-                id="sheet-scroll-edge-mask"
-                x1="0"
-                x2="0"
-                y1={edge === "top" ? "0" : "1"}
-                y2={edge === "top" ? "1" : "0"}
-              >
+              <LinearGradient id="sheet-scroll-edge-mask" x1="0" x2="0" y1="0" y2="1">
                 {stops.map(({ offset, opacity }) => (
                   <Stop key={offset} offset={offset} stopColor="#000000" stopOpacity={opacity} />
                 ))}

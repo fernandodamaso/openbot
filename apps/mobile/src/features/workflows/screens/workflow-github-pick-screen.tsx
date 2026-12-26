@@ -99,15 +99,15 @@ export function WorkflowGitHubPickScreen() {
         },
       };
     });
-  } else if (field === "repository") {
-    const current = output ? output.repository : "";
+  } else if (field === "repository" && output) {
+    const current = output.repository;
     const names = access.catalog?.repositories.map((repository) => repository.fullName) ?? [];
     const known = names.some((name) => name.toLowerCase() === current.toLowerCase());
     const list = current && current !== SAME_REPOSITORY && !known ? [current, ...names] : names;
     loading = access.admin && !access.catalog && !access.catalogFailed;
-    const reset: Record<string, string> = output ? { labels: "", person: "" } : { labels: "" };
+    const reset = { labels: "", person: "" };
     rows = [
-      ...(output && (output.fromEvent || output.repository === SAME_REPOSITORY) && !query
+      ...((output.fromEvent || output.repository === SAME_REPOSITORY) && !query
         ? [
             {
               value: SAME_REPOSITORY,

@@ -327,7 +327,6 @@ export const messages = {
   "crm.source.skippedLimit": "เกินขีดจำกัดของ CRM: {rows}",
   "crm.source.syncNow": "ซิงค์ตอนนี้",
   "crm.connectors.title": "ตัวเชื่อมต่อ",
-  "crm.connectors.search": "ค้นหาตัวเชื่อมต่อ",
   "crm.connectors.synced": "ซิงค์เมื่อ {time}",
   "crm.source.disconnect": "ยกเลิกการเชื่อมต่อ",
   "crm.source.disconnectTitle": "ยกเลิกการเชื่อมต่อ {source} ไหม",

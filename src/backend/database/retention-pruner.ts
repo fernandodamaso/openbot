@@ -2,7 +2,7 @@ import type { DatabaseCore } from "./database-core";
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { withTransaction } from "./sqlite-transaction";
 
-export interface RetentionPruneResult {
+interface RetentionPruneResult {
   threadActivitiesRemoved: number;
   syncTombstonesRemoved: number;
 }
@@ -40,18 +40,6 @@ const ROWS_PER_STEP = 256;
 const BATCH_MILLISECONDS = 15;
 
 export const FIRST_RETENTION_PRUNE_CURSOR: RetentionPruneCursor = { scope: "thread", afterOwnerId: null };
-
-export function pruneDatabaseRetention(core: DatabaseCore): RetentionPruneResult {
-  const result: RetentionPruneResult = { threadActivitiesRemoved: 0, syncTombstonesRemoved: 0 };
-  let cursor: RetentionPruneCursor | null = FIRST_RETENTION_PRUNE_CURSOR;
-  while (cursor) {
-    const batch = pruneDatabaseRetentionBatch(core, cursor);
-    result.threadActivitiesRemoved += batch.threadActivitiesRemoved;
-    result.syncTombstonesRemoved += batch.syncTombstonesRemoved;
-    cursor = batch.next;
-  }
-  return result;
-}
 
 export function pruneDatabaseRetentionBatch(core: DatabaseCore, cursor: RetentionPruneCursor): RetentionPruneBatch {
   const owners = ownersAfter(core, cursor);

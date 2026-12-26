@@ -7,11 +7,7 @@ import { routedD1Split } from "./d1-split-route";
 import { d1FailureClass, primaryD1 } from "./observed-d1";
 import type { WorkerBindings } from "./types";
 
-export type AppsD1Mode = D1SplitMode;
-
-export type AppsD1ModeBindings = Partial<
-  Pick<WorkerBindings, "APPS_DB" | "APPS_D1_MODE" | "APPS_D1_COMPARE_SAMPLE" | "APPS_D1_REPLICA_READS">
->;
+export type AppsD1ModeBindings = Partial<Pick<WorkerBindings, "APPS_DB" | "APPS_D1_MODE" | "APPS_D1_COMPARE_SAMPLE">>;
 
 export type AppsD1Bindings = Pick<WorkerBindings, "DB"> & AppsD1ModeBindings;
 
@@ -33,7 +29,7 @@ function appsCall<A>(stage: string, operation: () => Promise<A>): Effect.Effect<
   });
 }
 
-export function appsD1Mode(bindings: AppsD1ModeBindings): AppsD1Mode {
+export function appsD1Mode(bindings: AppsD1ModeBindings): D1SplitMode {
   return d1SplitMode(bindings.APPS_DB, bindings.APPS_D1_MODE);
 }
 
@@ -57,12 +53,7 @@ export function appsD1Main(bindings: AppsD1Bindings): D1Database | null {
 
 export function appsD1Reads(bindings: AppsD1Bindings): D1Database | null {
   if (appsD1Mode(bindings) !== "read" || !bindings.APPS_DB) return null;
-  return d1SplitReadsDatabase(
-    APPS_D1,
-    bindings.APPS_DB,
-    appsD1(bindings),
-    bindings.APPS_D1_REPLICA_READS?.trim() === "on",
-  );
+  return d1SplitReadsDatabase(APPS_D1, bindings.APPS_DB, appsD1(bindings), false);
 }
 
 export const tickAppsD1 = Effect.fn("AppsD1.tick")(function* (bindings: AppsD1CopyBindings, now: number) {

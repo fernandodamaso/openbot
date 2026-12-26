@@ -45,7 +45,6 @@ export function providerFailureStatus(
   const message = redactText(error instanceof Error ? error.message : String(error));
   if (error instanceof ProviderSignInError) return { state: "sign-in-required", version: version ?? null, message };
   if (error instanceof CodexCliError) {
-    if (error.code === "timeout") return { state: "error", version: version ?? null, message };
     if (error.code === "outdated") {
       return { state: "outdated", version: version ?? null, message };
     }
@@ -168,18 +167,15 @@ export const watchSavedSignIn = (
 ): Effect.Effect<SavedSignInWatch | undefined> =>
   read ? Effect.map(read, (before) => ({ before, read })) : Effect.succeed(undefined);
 
-export const orNewSavedSignIn = <A, E, R>(
-  effect: Effect.Effect<A, E, R>,
+export const orNewSavedSignIn = <E, R>(
+  effect: Effect.Effect<void, E, R>,
   watch: SavedSignInWatch | undefined,
-  value: A,
-): Effect.Effect<A, E, R> =>
+): Effect.Effect<void, E, R> =>
   watch
     ? effect.pipe(
         Effect.catch((failure) =>
           watch.read.pipe(
-            Effect.flatMap((after) =>
-              after !== null && after !== watch.before ? Effect.succeed(value) : Effect.fail(failure),
-            ),
+            Effect.flatMap((after) => (after !== null && after !== watch.before ? Effect.void : Effect.fail(failure))),
           ),
         ),
       )

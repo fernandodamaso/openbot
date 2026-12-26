@@ -36,16 +36,13 @@ export const desktopEngine: StudioEnginePort = {
 
 export function desktopStudioConversation(
   serverId: () => string,
-): Pick<StudioProjectPort, "read" | "markRead" | "send" | "stop" | "subscribe"> {
+): Pick<StudioProjectPort, "read" | "send" | "stop" | "subscribe"> {
   return {
     read: (agentId, before) =>
       conversationPort().agent.readConversationPage(
         { agentId, anchor: before ? { type: "before", cursor: before } : { type: "latest" }, limit: 50 },
         serverId(),
       ),
-    async markRead(agentId, throughMessageId) {
-      await conversationPort().agent.markConversationRead({ agentId, throughMessageId }, serverId());
-    },
     async send(agentId, text, attachmentDraftIds, clientMessageId) {
       await conversationPort().agent.sendMessage({ agentId, text, attachmentDraftIds, clientMessageId }, serverId());
     },

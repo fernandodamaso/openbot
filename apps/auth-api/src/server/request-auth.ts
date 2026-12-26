@@ -52,6 +52,7 @@ import { GitHubInstallationTokens, GitHubInstallationTokensError } from "./githu
 import { edgeGitHubResponseCache } from "./github-response-cache";
 import { type GoogleAppsCreditsRoute, GoogleAppsCreditsService } from "./google-apps-credits";
 import { hostD1, hostD1Rows, hostD1WriteTruth } from "./host-d1";
+import { HOST_TRUTH_UNAVAILABLE_RETRY_S } from "./host-truth-source";
 import { createHostedBilling } from "./hosted-billing";
 import { type HostedServerService, HostedServerServiceError } from "./hosted-server-service";
 import { HostedSiteInputError } from "./hosted-site-contract";
@@ -81,7 +82,6 @@ import { Referrals } from "./referrals";
 import {
   deliverPendingRemoteAuthEvents,
   HOST_TRUTH_UNAVAILABLE,
-  HOST_TRUTH_UNAVAILABLE_RETRY_AFTER_S,
   inRequestAuthEventLeases,
   notifyAccountProfileChanged,
   RemoteControlPlane,
@@ -384,7 +384,6 @@ export function requestNearIntentsRelay(): NearIntentsRelay {
   return new NearIntentsRelay({
     database: bindings.DB,
     partnerKey: bindings.NEAR_INTENTS_PARTNER_KEY,
-    upstream: bindings.NEAR_INTENTS_AGENT_API_URL,
     ownerLimiter: bindings.NEAR_RELAY_RATE_LIMITER,
     createLimiter: bindings.NEAR_CREATE_RATE_LIMITER,
   });
@@ -852,7 +851,7 @@ export function remoteControlPlaneErrorResponse(error: unknown): Response {
   if (!(error instanceof RemoteControlPlaneError)) return authErrorResponse(error);
   const response = apiError(error.status, error.code, error.message);
   if (error.code === HOST_TRUTH_UNAVAILABLE) {
-    response.headers.set("Retry-After", String(HOST_TRUTH_UNAVAILABLE_RETRY_AFTER_S));
+    response.headers.set("Retry-After", String(HOST_TRUTH_UNAVAILABLE_RETRY_S));
   } else if (error.retryAfterSeconds !== undefined) {
     response.headers.set("Retry-After", String(error.retryAfterSeconds));
   }

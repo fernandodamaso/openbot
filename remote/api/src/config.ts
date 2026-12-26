@@ -19,6 +19,7 @@ export interface RemoteApiConfig {
   turnTlsPort: number;
   metricsToken: string | null;
   adminToken: string | null;
+  fleetToken: string | null;
   maximumConnectionsPerUser: number;
   maximumConnectionsPerIp: number;
   maximumMessagesPerMinute: number;
@@ -212,13 +213,22 @@ export function readRemoteApiConfig(environment: Record<string, string | undefin
     turnTlsPort: positiveInteger(environment.TURN_TLS_PORT, 5349),
     metricsToken: optional(environment.REMOTE_METRICS_TOKEN),
     adminToken: optional(environment.REMOTE_ADMIN_TOKEN),
+    fleetToken: readOptionalSecret(
+      environment.REMOTE_FLEET_TOKEN,
+      "REMOTE_FLEET_TOKEN",
+      "The connected hosts route is off.",
+    ),
     maximumConnectionsPerUser: positiveInteger(environment.REMOTE_MAX_CONNECTIONS_PER_USER, 32),
     maximumConnectionsPerIp: positiveInteger(environment.REMOTE_MAX_CONNECTIONS_PER_IP, 32),
     maximumMessagesPerMinute: positiveInteger(environment.REMOTE_MAX_MESSAGES_PER_MINUTE, 600),
     trustProxy: environment.REMOTE_TRUST_PROXY === "true",
     sourceCommit: optional(environment.OPENBOT_SOURCE_COMMIT) ?? "unknown",
     slackSigningSecrets: readSlackSigningSecrets(environment.SLACK_SIGNING_SECRET),
-    githubWebhookSecret: readGitHubWebhookSecret(environment.GITHUB_WEBHOOK_SECRET),
+    githubWebhookSecret: readOptionalSecret(
+      environment.GITHUB_WEBHOOK_SECRET,
+      "GITHUB_WEBHOOK_SECRET",
+      "The GitHub route is off.",
+    ),
     telegram: readTelegramConfig(environment),
     discord: readDiscordBot(
       environment.DISCORD_BOT_TOKEN,
@@ -253,11 +263,11 @@ function readHandoffToken(token: string | undefined, metricsToken: string | unde
   return null;
 }
 
-function readGitHubWebhookSecret(value: string | undefined): string | null {
-  const secret = value?.trim() ?? "";
+function readOptionalSecret(value: string | undefined, name: string, effect: string): string | null {
+  const secret = optional(value);
   if (!secret) return null;
   if (new TextEncoder().encode(secret).byteLength < 32) {
-    console.error("GITHUB_WEBHOOK_SECRET must contain at least 32 bytes. The GitHub route is off.");
+    console.error(`${name} must contain at least 32 bytes. ${effect}`);
     return null;
   }
   return secret;

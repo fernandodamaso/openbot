@@ -4,13 +4,9 @@ import { OPENBOT_DOWNLOAD_LINKS } from "./landing-links";
 export type DownloadPlatform = PlatformLogoVariant;
 
 export interface DownloadPlatformDetails {
-  action: string;
-  available: boolean;
   description: string;
-  href?: string;
-  id: DownloadPlatform;
+  href: string;
   label: string;
-  status: "Available" | "Coming soon";
 }
 
 export interface PlatformNavigator {
@@ -23,30 +19,18 @@ export interface PlatformNavigator {
 
 export const DOWNLOAD_PLATFORMS: Record<DownloadPlatform, DownloadPlatformDetails> = {
   macos: {
-    id: "macos",
     label: "macOS",
-    status: "Available",
     description: "macOS 13+ · Apple silicon",
-    action: "Download for macOS",
-    available: true,
     href: OPENBOT_DOWNLOAD_LINKS.macos,
   },
   windows: {
-    id: "windows",
     label: "Windows",
-    status: "Available",
     description: "Windows 10+ · x64",
-    action: "Download for Windows",
-    available: true,
     href: OPENBOT_DOWNLOAD_LINKS.windows,
   },
   linux: {
-    id: "linux",
     label: "Linux",
-    status: "Available",
     description: "x64 · AppImage",
-    action: "Download for Linux",
-    available: true,
     href: OPENBOT_DOWNLOAD_LINKS.linux,
   },
 };

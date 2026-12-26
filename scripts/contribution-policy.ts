@@ -6,38 +6,23 @@ const TRUSTED_BOTS = new Set(["infeld-ai[bot]", "dependabot[bot]", "openbotgit[b
 const TRUSTED_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 const TRUSTED_PERMISSIONS = new Set(["admin", "maintain", "write"]);
 const LABEL_EXTERNAL = "external";
-const LABEL_NEEDS_ISSUE = "needs-approved-issue";
-const LABEL_APPROVED = "approved";
-const LABEL_EXEMPT = "policy-exempt";
 const LABEL_INVALID = "invalid";
-const STATUS_CONTEXT = "Contribution policy";
-const COMMENT_MARKER = "<!-- contribution-policy -->";
-const COMMENT_AUTHOR = "github-actions[bot]";
-const CLOSE_AFTER_DAYS = 7;
 const FORM_DIR = ".github/ISSUE_TEMPLATE";
 const REPORT_PATH = ".openbot-build/contribution-policy/report.json";
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
-const assumeLabelFlag = args.indexOf("--assume-label");
-const assumedLabel = assumeLabelFlag === -1 ? undefined : args[assumeLabelFlag + 1];
-const [command, numberArgument] = args.filter(
-  (arg, index) => !arg.startsWith("--") && (assumeLabelFlag === -1 || index !== assumeLabelFlag + 1),
-);
-
-if (assumedLabel !== undefined && !dryRun) fail("--assume-label works only with --dry-run.");
+const [command, numberArgument] = args.filter((arg) => !arg.startsWith("--"));
 
 const repository =
   process.env.GITHUB_REPOSITORY || gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
-const [owner, name] = repository.split("/");
 const policyUrl = `https://github.com/${repository}/blob/main/CONTRIBUTING.md#what-you-can-send`;
 
 interface Decision {
-  readonly kind: "pr" | "issue";
   readonly number: number;
   readonly author: string;
   readonly trusted: boolean;
-  readonly result: "skipped" | "pass" | "fail" | "closed";
+  readonly result: "skipped" | "pass" | "closed";
   readonly reason: string;
 }
 
@@ -68,12 +53,6 @@ function column(values: readonly string[], index: number): string {
   return value;
 }
 
-function readLines(path: string, jq: string): string[] {
-  return gh(["api", "--paginate", path, "--jq", jq])
-    .split("\n")
-    .filter((line) => line !== "");
-}
-
 function write(description: string, ghArgs: readonly string[], input?: string): void {
   writes.push(description);
   if (!dryRun) gh(ghArgs, input);
@@ -81,7 +60,7 @@ function write(description: string, ghArgs: readonly string[], input?: string): 
 
 function parseNumber(value: string | undefined): number {
   const number = Number(value);
-  if (!Number.isSafeInteger(number) || number <= 0) fail(`Expected an issue or pull request number, got "${value}".`);
+  if (!Number.isSafeInteger(number) || number <= 0) fail(`Expected an issue number, got "${value}".`);
   return number;
 }
 
@@ -112,208 +91,6 @@ function comment(number: number, body: string): void {
     ["api", "-X", "POST", `repos/${repository}/issues/${number}/comments`, "-F", "body=@-"],
     body,
   );
-}
-
-function upsertStickyComment(number: number, body: string, createIfMissing: boolean): void {
-  const text = `${COMMENT_MARKER}\n${body}`;
-  const [existing] = readLines(
-    `repos/${repository}/issues/${number}/comments?per_page=100`,
-    `.[] | select(.user.login == "${COMMENT_AUTHOR}" and (.body | contains("${COMMENT_MARKER}"))) | .id`,
-  );
-  if (existing !== undefined) {
-    write(
-      `edit policy comment on #${number}:\n${body}`,
-      ["api", "-X", "PATCH", `repos/${repository}/issues/comments/${existing}`, "-F", "body=@-"],
-      text,
-    );
-  } else if (createIfMissing) {
-    comment(number, text);
-  }
-}
-
-function setStatus(sha: string, state: "success" | "failure", description: string): void {
-  write(`status ${state} on ${sha.slice(0, 12)}: ${description}`, [
-    "api",
-    "-X",
-    "POST",
-    `repos/${repository}/statuses/${sha}`,
-    "-f",
-    `state=${state}`,
-    "-f",
-    `context=${STATUS_CONTEXT}`,
-    "-f",
-    `description=${description}`,
-    "-f",
-    `target_url=${policyUrl}`,
-  ]);
-}
-
-function linkedIssues(number: number): number[] {
-  const query =
-    "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){closingIssuesReferences(first:50){nodes{number}}}}}";
-  return gh([
-    "api",
-    "graphql",
-    "-f",
-    `query=${query}`,
-    "-F",
-    `owner=${owner}`,
-    "-F",
-    `name=${name}`,
-    "-F",
-    `number=${number}`,
-    "--jq",
-    ".data.repository.pullRequest.closingIssuesReferences.nodes[].number",
-  ])
-    .split("\n")
-    .filter((value) => value !== "")
-    .map(Number);
-}
-
-function approvedIssue(numbers: readonly number[]): number | undefined {
-  return numbers.find((issue) => {
-    try {
-      const row = read(
-        `repos/${repository}/issues/${issue}`,
-        '[(.pull_request != null), (.labels | map(.name) | join(","))] | @tsv',
-      ).split("\t");
-      return column(row, 0) === "false" && column(row, 1).split(",").includes(LABEL_APPROVED);
-    } catch {
-      return false;
-    }
-  });
-}
-
-interface PullRequest {
-  readonly number: number;
-  readonly author: string;
-  readonly association: string;
-  readonly sha: string;
-  readonly state: string;
-  readonly labels: readonly string[];
-}
-
-function loadPullRequest(number: number): PullRequest {
-  const row = read(
-    `repos/${repository}/pulls/${number}`,
-    '[.user.login, .author_association, .head.sha, .state, (.labels | map(.name) | join(","))] | @tsv',
-  ).split("\t");
-  const labels = column(row, 4)
-    .split(",")
-    .filter((label) => label !== "");
-  if (assumedLabel !== undefined && !labels.includes(assumedLabel)) labels.push(assumedLabel);
-  return {
-    number,
-    author: column(row, 0),
-    association: column(row, 1),
-    sha: column(row, 2),
-    state: column(row, 3),
-    labels,
-  };
-}
-
-function failureComment(author: string): string {
-  return [
-    `@${author}, thank you for the pull request. A maintainer marked it as a feature or a change to how OpenBot works.`,
-    "",
-    `Changes of this type need an issue with the \`${LABEL_APPROVED}\` label before we review code. To continue:`,
-    "",
-    "1. Open a feature request, or find the issue that already describes this change.",
-    `2. Wait until a maintainer adds the \`${LABEL_APPROVED}\` label to that issue.`,
-    "3. Link the issue in the description of this pull request, for example `Closes #123`.",
-    "",
-    `If this pull request does not link an approved issue in ${CLOSE_AFTER_DAYS} days, it closes automatically. See [What you can send](${policyUrl}).`,
-  ].join("\n");
-}
-
-function checkPullRequest(number: number): Decision {
-  const pr = loadPullRequest(number);
-  const record = (trusted: boolean, result: Decision["result"], reason: string): Decision => {
-    const decision: Decision = { kind: "pr", number, author: pr.author, trusted, result, reason };
-    decisions.push(decision);
-    return decision;
-  };
-
-  if (isTrusted(pr.author, pr.association)) {
-    if (pr.state === "open") setStatus(pr.sha, "success", "Trusted author.");
-    return record(true, "skipped", "trusted author");
-  }
-  if (pr.state !== "open") {
-    return record(false, "skipped", `pull request is ${pr.state}`);
-  }
-
-  addLabel(number, LABEL_EXTERNAL, pr.labels);
-  if (pr.labels.includes(LABEL_EXEMPT)) {
-    setStatus(pr.sha, "success", "A maintainer exempted this pull request.");
-    upsertStickyComment(
-      number,
-      "A maintainer exempted this pull request. The contribution policy check passes.",
-      false,
-    );
-    return record(false, "pass", LABEL_EXEMPT);
-  }
-  if (!pr.labels.includes(LABEL_NEEDS_ISSUE)) {
-    setStatus(pr.sha, "success", "No approved issue is necessary.");
-    upsertStickyComment(
-      number,
-      "This pull request does not need an approved issue. The contribution policy check passes.",
-      false,
-    );
-    return record(false, "pass", `no ${LABEL_NEEDS_ISSUE} label`);
-  }
-
-  const issues = linkedIssues(number);
-  const approved = approvedIssue(issues);
-  if (approved !== undefined) {
-    setStatus(pr.sha, "success", `Linked to approved issue #${approved}.`);
-    upsertStickyComment(
-      number,
-      `This pull request links approved issue #${approved}. The contribution policy check passes.`,
-      false,
-    );
-    return record(false, "pass", `approved issue #${approved}`);
-  }
-
-  setStatus(pr.sha, "failure", "Link an issue that has the approved label.");
-  upsertStickyComment(number, failureComment(pr.author), true);
-  return record(
-    false,
-    "fail",
-    issues.length === 0 ? "no linked issue" : `no approved issue among #${issues.join(", #")}`,
-  );
-}
-
-function waitingSince(number: number): Date | undefined {
-  const times = readLines(
-    `repos/${repository}/issues/${number}/events?per_page=100`,
-    `.[] | select((.event == "labeled" and .label.name == "${LABEL_NEEDS_ISSUE}") or .event == "reopened") | [.created_at, .event, .actor.login] | @tsv`,
-  )
-    .map((line) => line.split("\t"))
-    .filter((row) => column(row, 1) === "labeled" || isTrusted(column(row, 2), ""))
-    .map((row) => column(row, 0));
-  const latest = times.sort().at(-1);
-  return latest === undefined ? undefined : new Date(latest);
-}
-
-function sweep(): void {
-  const numbers = readLines(
-    `repos/${repository}/issues?state=open&labels=${LABEL_NEEDS_ISSUE}&per_page=100`,
-    ".[] | select(.pull_request != null) | .number",
-  ).map(Number);
-  for (const number of numbers) {
-    const decision = checkPullRequest(number);
-    if (decision.result !== "fail") continue;
-    const since = waitingSince(number);
-    if (since === undefined) continue;
-    const days = (Date.now() - since.getTime()) / 86_400_000;
-    if (days < CLOSE_AFTER_DAYS) continue;
-    comment(
-      number,
-      `@${decision.author}, this pull request did not link an issue with the \`${LABEL_APPROVED}\` label in ${CLOSE_AFTER_DAYS} days, so it is closed. When a maintainer approves the issue, link it and ask a maintainer to reopen this pull request. See [What you can send](${policyUrl}).`,
-    );
-    write(`close #${number}`, ["api", "-X", "PATCH", `repos/${repository}/pulls/${number}`, "-f", "state=closed"]);
-    decisions.push({ ...decision, result: "closed", reason: `waited ${Math.floor(days)} days` });
-  }
 }
 
 interface FormField {
@@ -361,9 +138,10 @@ function loadForms(): Form[] {
     });
 }
 
-function formSections(body: string): Map<string, string> {
+function formSections(form: Form, body: string): Map<string, string> {
   const sections = new Map<string, string>();
-  const parts = body.replace(/\r\n/g, "\n").split(/^### (.+)$/m);
+  const labels = form.fields.map((field) => RegExp.escape(field.label)).join("|");
+  const parts = body.replace(/\r\n/g, "\n").split(new RegExp(`^### (${labels})[ \\t]*$`, "mu"));
   for (let index = 1; index < parts.length; index += 2)
     sections.set(column(parts, index).trim(), column(parts, index + 1).trim());
   return sections;
@@ -389,12 +167,12 @@ function checkIssue(number: number): void {
     `repos/${repository}/issues/${number}`,
     '[.user.login, .author_association, (.pull_request != null), (.labels | map(.name) | join(","))] | @tsv',
   ).split("\t");
-  if (column(row, 2) === "true") fail(`#${number} is a pull request. Use the pr command.`);
+  if (column(row, 2) === "true") fail(`#${number} is a pull request, not an issue.`);
   const author = column(row, 0);
   const association = column(row, 1);
   const labelList = column(row, 3).split(",");
   const record = (trusted: boolean, result: Decision["result"], reason: string): void => {
-    decisions.push({ kind: "issue", number, author, trusted, result, reason });
+    decisions.push({ number, author, trusted, result, reason });
   };
 
   if (isTrusted(author, association)) {
@@ -403,8 +181,11 @@ function checkIssue(number: number): void {
   }
   addLabel(number, LABEL_EXTERNAL, labelList);
 
-  const sections = formSections(read(`repos/${repository}/issues/${number}`, '.body // ""'));
-  const results = loadForms().map((form) => ({ form, missing: missingAnswers(form, sections) }));
+  const body = read(`repos/${repository}/issues/${number}`, '.body // ""');
+  const results = loadForms().map((form) => {
+    const sections = formSections(form, body);
+    return { form, sections, missing: missingAnswers(form, sections) };
+  });
   const complete = results.find((result) => result.missing.length === 0);
   if (complete !== undefined) {
     record(false, "pass", `complete ${complete.form.file}`);
@@ -412,7 +193,7 @@ function checkIssue(number: number): void {
   }
 
   const best = results
-    .map((result) => ({ ...result, present: result.form.fields.filter((field) => sections.has(field.label)).length }))
+    .map((result) => ({ ...result, present: result.sections.size }))
     .sort((left, right) => right.present - left.present)[0];
   const reason =
     best === undefined || best.present === 0
@@ -440,21 +221,8 @@ function checkIssue(number: number): void {
   record(false, "closed", reason);
 }
 
-switch (command) {
-  case "pr":
-    checkPullRequest(parseNumber(numberArgument));
-    break;
-  case "issue":
-    checkIssue(parseNumber(numberArgument));
-    break;
-  case "sweep":
-    sweep();
-    break;
-  default:
-    fail(
-      "Usage: bun scripts/contribution-policy.ts <pr <number> | issue <number> | sweep> [--dry-run] [--assume-label <name>]",
-    );
-}
+if (command !== "issue") fail("Usage: bun scripts/contribution-policy.ts issue <number> [--dry-run]");
+checkIssue(parseNumber(numberArgument));
 
 const report = { repository, command, dryRun, decisions, writes };
 if (dryRun) {

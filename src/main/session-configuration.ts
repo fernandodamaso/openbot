@@ -37,7 +37,23 @@ import { canCheckRendererPermission, canRequestRendererPermission } from "./rend
 import type { TeamStore } from "./team-store";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 
+let contentSecurityPolicyConfigured = false;
+let rendererPermissionsConfigured = false;
+let applicationProtocolConfigured = false;
+
+export function isDefaultSessionConfigured(): boolean {
+  return contentSecurityPolicyConfigured || rendererPermissionsConfigured || applicationProtocolConfigured;
+}
+
+export function ensureDefaultSessionConfigured(entryHold: RendererEntryHold | null = null): void {
+  configureContentSecurityPolicy();
+  configureRendererPermissions();
+  configureApplicationProtocol(entryHold);
+}
+
 export function configureContentSecurityPolicy(): void {
+  if (contentSecurityPolicyConfigured) return;
+  contentSecurityPolicyConfigured = true;
   const policy = buildContentSecurityPolicy(
     app.isPackaged,
     process.env.REMOTE_SIGNAL_URL,
@@ -59,6 +75,8 @@ export function configureContentSecurityPolicy(): void {
 }
 
 export function configureRendererPermissions(): void {
+  if (rendererPermissionsConfigured) return;
+  rendererPermissionsConfigured = true;
   session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin, details) =>
     canCheckRendererPermission(permission, requestingOrigin, details),
   );
@@ -432,7 +450,9 @@ export function configureServerLogoProtocols({ teamStore, remoteServers }: Serve
 
 export const RENDERER_ROOT = resolve(__dirname, "../renderer");
 
-export function configureApplicationProtocol(entryHold: RendererEntryHold | null = null): void {
+function configureApplicationProtocol(entryHold: RendererEntryHold | null = null): void {
+  if (applicationProtocolConfigured) return;
+  applicationProtocolConfigured = true;
   if (session.defaultSession.protocol.isProtocolHandled("openbot-app")) return;
   session.defaultSession.protocol.handle("openbot-app", async (request) => {
     try {

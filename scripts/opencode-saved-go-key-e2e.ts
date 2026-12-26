@@ -11,6 +11,7 @@ import type { AgentClient } from "../src/backend/agent-client";
 import { resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
+import { isolateOpenCodeHome } from "./opencode-agent-harness";
 import { runTurn, startThread, stopClients, writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-saved-go-key-e2e");
@@ -48,16 +49,7 @@ const userPluginMark = join(root, "user-plugin-loaded");
 const openCodeData = join(root, "data", "opencode");
 const executable = process.env.OPENBOT_REAL_OPENCODE_PATH;
 for (const name of Object.keys(process.env)) if (/^OPENCODE_|_API_KEY$/u.test(name)) delete process.env[name];
-for (const [variable, folder] of [
-  ["HOME", "home"],
-  ["XDG_CONFIG_HOME", "config"],
-  ["XDG_DATA_HOME", "data"],
-  ["XDG_STATE_HOME", "state"],
-  ["XDG_CACHE_HOME", "cache"],
-] as const) {
-  process.env[variable] = join(root, folder);
-  await mkdir(join(root, folder), { recursive: true });
-}
+await isolateOpenCodeHome(root);
 if (executable) process.env.OPENBOT_OPENCODE_PATH = executable;
 
 const sentKeys: string[] = [];

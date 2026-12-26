@@ -642,7 +642,7 @@ try {
       await checkChat(page, task);
       assert.deepEqual((await roster(page)).map((item) => item.name).sort(), ["Atlas", "Delta", "OpenBot", "Relay"]);
       assert.deepEqual(await specialistShapes(page), { Atlas: "meduse", Delta: "carre", Relay: "fantome" });
-      await choice(page, t("onboarding.chat.weekly.review", { name: topic })).waitFor();
+      await weeklyReview(page, topic).waitFor();
       await choice(page, t("onboarding.chat.weekly.once")).waitFor();
       await openSpecialist(page, "Atlas");
     },
@@ -949,7 +949,7 @@ try {
         ({ id, serverId }) => window.openbot.events.listRoutines({ owner: { kind: "agent", id } }, serverId),
         { id: main.id, serverId: LOCAL_SERVER_ID },
       );
-    const review = choice(page, t("onboarding.chat.weekly.review", { name: topic }));
+    const review = weeklyReview(page, topic);
     const instruction = page.getByRole("textbox", { name: t("routine.settings.instruction"), exact: true });
     const title = page.getByPlaceholder(t("routine.settings.namePlaceholder"), { exact: true });
     const expected = t("onboarding.chat.shop.instruction", { topic });
@@ -1341,13 +1341,7 @@ try {
       await composer(page).fill(message);
       await composer(page).press("Enter");
       await example.waitFor({ state: "hidden" });
-      await page.waitForFunction(
-        async ({ id, message }) => {
-          const history = await window.openbot.agent.readConversation(id);
-          return history.messages.some((item) => item.author === "user" && item.text === message);
-        },
-        { id: main.id, message },
-      );
+      await waitForSent(page, main.id, message);
       assert.equal(await firstQuestion(page).count(), 0);
       assert.equal((await roster(page)).length, 1);
     },
@@ -2176,7 +2170,7 @@ try {
     await checkChat(page, t("onboarding.chat.goals.customers.label"));
     const inbox = openInbox(page);
     await inbox.waitFor();
-    const review = choice(page, t("onboarding.chat.weekly.review", { name: topic }));
+    const review = weeklyReview(page, topic);
     await review.waitFor();
     const [first, second] = [await inbox.boundingBox(), await review.boundingBox()];
     assert.ok(first && second && first.y < second.y);

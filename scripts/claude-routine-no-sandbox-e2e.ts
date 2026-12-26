@@ -1,13 +1,14 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { defaultProviderModel, type McpServerConfig } from "@openbot/contracts/ipc";
+import { defaultProviderModel } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n";
 import { teeLogLines } from "@openbot/logging";
 import { ProviderStoppedError } from "../src/backend/agent-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { getRecord, getString } from "../src/backend/protocol";
+import { mcpServerConfig } from "./mcp-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-routine-no-sandbox-e2e");
 const SANDBOX_ERROR =
@@ -210,26 +211,8 @@ for (const { output, failed = false, warnings } of COMMAND_OUTPUTS) {
 }
 await runCauseEffect(connectingClient.stop());
 
-const app: McpServerConfig = {
-  id: "reports",
-  name: "reports",
-  transport: "http",
-  enabled: true,
-  command: "",
-  args: [],
-  env: [],
-  envPassthrough: [],
-  workingDirectory: "",
-  url: "http://127.0.0.1:9/mcp",
-  headers: [],
-};
-const appClient = new ClaudeAgentClient(
-  { executable: otherClaude, version: VERSION },
-  undefined,
-  undefined,
-  30_000,
-  () => [app],
-);
+const app = mcpServerConfig({ id: "reports", name: "reports", url: "http://127.0.0.1:9/mcp" });
+const appClient = new ClaudeAgentClient({ executable: otherClaude, version: VERSION }, undefined, 30_000, () => [app]);
 const appExit = new Promise<string>((done) => appClient.once("exit", (error) => done(error.message)));
 appClient.start();
 const appStartFailure = await startThread(appClient, false)

@@ -8,7 +8,7 @@ import {
   FileText,
   Hash,
   IconButton,
-  Link,
+  Link2,
   toast,
   X,
 } from "@openbot/ui";
@@ -54,7 +54,7 @@ import {
 const SEARCH_DELAY_MS = 200;
 const LOAD_AHEAD_PX = 600;
 const COLUMN_WIDTH: Record<ColumnKind, number> = { number: 120, date: 150, link: 220, long: 280, text: 190 };
-const COLUMN_ICON = { number: Hash, date: CalendarClock, link: Link, long: FileText, text: FileText };
+const COLUMN_ICON = { number: Hash, date: CalendarClock, link: Link2, long: FileText, text: FileText };
 
 function isKind(value: string | undefined): value is ColumnKind {
   return value !== undefined && value in COLUMN_WIDTH;
@@ -244,7 +244,7 @@ export function TableRecords(props: {
         sort: { kind: kind === "number" || kind === "date" ? kind : "text", value: textIn },
         cell: (record) =>
           index === 0 ? (
-            <Button variant="ghost" class="crm-sheet-open" onClick={() => select(record)}>
+            <Button variant="ghost" class="crm-sheet-open" onClick={() => setSelected(record)}>
               <CellValue cell={record.cells[index]} />
             </Button>
           ) : (
@@ -258,14 +258,10 @@ export function TableRecords(props: {
   const ordered = createMemo(() => orderColumns(columns(), sheet.order));
   const shown = createMemo(() => visibleColumns(ordered(), sheet.hidden));
   const ids = (list: readonly SheetColumn<TableRecord>[]) => list.map((column) => column.id);
-  const change = (update: (draft: SheetState & { search: string }) => void) => setSheet(update);
-  const select = (record: TableRecord | null) => {
-    setSelected(record);
-  };
   const position = () => records().findIndex((record) => record.id === selected()?.id);
   const step = (by: number) => {
     const next = records()[position() + by];
-    if (next) select(next);
+    if (next) setSelected(next);
   };
   const drawerRecord = createMemo<TableRecord | null>((previous) => selected() ?? previous ?? null);
   const emptyText = () => t(data.filtered ? "sharedTable.noMatch" : "sharedTable.noRecords");
@@ -321,7 +317,7 @@ export function TableRecords(props: {
               label={t("sharedTable.search")}
               value={sheet.search}
               onChange={(search) =>
-                change((draft) => {
+                setSheet((draft) => {
                   draft.search = search;
                 })
               }
@@ -331,12 +327,12 @@ export function TableRecords(props: {
               hidden={sheet.hidden}
               moved={sheet.order.length > 0}
               onChange={(hidden) =>
-                change((draft) => {
+                setSheet((draft) => {
                   draft.hidden = hidden;
                 })
               }
               onReset={() =>
-                change((draft) => {
+                setSheet((draft) => {
                   draft.order = [];
                 })
               }
@@ -379,27 +375,27 @@ export function TableRecords(props: {
               sort={sheet.sort}
               widths={sheet.widths}
               onSort={(sort) =>
-                change((draft) => {
+                setSheet((draft) => {
                   draft.sort = sort;
                 })
               }
               onHide={(id) =>
-                change((draft) => {
+                setSheet((draft) => {
                   draft.hidden = [...draft.hidden, id];
                 })
               }
               onMove={(id, by) =>
-                change((draft) => {
+                setSheet((draft) => {
                   draft.order = moveColumn(ids(untrack(ordered)), ids(untrack(shown)), id, by);
                 })
               }
               onPlace={(id, target, after) =>
-                change((draft) => {
+                setSheet((draft) => {
                   draft.order = placeColumn(ids(untrack(ordered)), id, target, after);
                 })
               }
               onWidth={(id, width) =>
-                change((draft) => {
+                setSheet((draft) => {
                   if (width === null) delete draft.widths[id];
                   else draft.widths[id] = width;
                 })
@@ -407,24 +403,24 @@ export function TableRecords(props: {
               find={sheet.find}
               range={sheet.range}
               onFind={(id, text) =>
-                change((draft) => {
+                setSheet((draft) => {
                   if (text === "") delete draft.find[id];
                   else draft.find[id] = text;
                 })
               }
               onRange={(id, range) =>
-                change((draft) => {
+                setSheet((draft) => {
                   if (range === null) delete draft.range[id];
                   else draft.range[id] = range;
                 })
               }
               onClearFilters={() =>
-                change((draft) => {
+                setSheet((draft) => {
                   draft.find = {};
                   draft.range = {};
                 })
               }
-              onOpen={(id) => select(records().find((record) => record.id === id) ?? null)}
+              onOpen={(id) => setSelected(records().find((record) => record.id === id) ?? null)}
               current={(record) => record.id === selected()?.id}
               isPrivate={() => false}
               onPrivate={() => undefined}
@@ -462,7 +458,7 @@ export function TableRecords(props: {
                     variant="ghost"
                     size="icon-sm"
                     label={t("sharedTable.closeRecord")}
-                    onClick={() => select(null)}
+                    onClick={() => setSelected(null)}
                   >
                     <X aria-hidden="true" />
                   </IconButton>

@@ -160,6 +160,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Sağlayıcı kalan kotayı bildirmiyor. Kontrollere izin vermek için rezervi %0 olarak ayarlayın.",
   "followUps.modelPause": "Kontrollere devam etmek için ajanı ve modeli tekrar seç.",
+  "followUps.selectAgain": "Tekrar seç",
   "followUps.reviewFailed": "Model bu kontrolü tamamlayamadı.",
   "followUps.conflict": "Zaman çakışması",
   "followUps.conflictTiming": "Görüşmen saat {meeting} itibarıyla başlıyor. Varış saatin {arrival}.",

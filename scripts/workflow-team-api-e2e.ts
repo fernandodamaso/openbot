@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import {
   type AgentAccessChange,
   decodeWorkflowFile,
@@ -24,6 +25,7 @@ import {
   workflowFileAssetBytes,
   workflowVideoLengthChoices,
 } from "@openbot/contracts/ipc";
+import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
   TEAM_APP_VERSION_HEADER,
@@ -36,7 +38,6 @@ import {
   decodeTeamProtocolSupportExpanded,
   TEAM_CURRENT_CAPABILITIES,
   teamCapabilitiesForProtocol,
-  teamCapabilityHeaders,
 } from "@openbot/contracts/team-protocol/current";
 import { LIBRARY_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/library-folders-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
@@ -133,10 +134,7 @@ import {
   decodeRemoteWorkflowRunDetail,
   decodeRemoteWorkflowVersions,
 } from "@openbot/team-client/workflow-decoding";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import { providerLabel } from "../src/backend/agent/thread-items";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -154,8 +152,23 @@ import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/
 import { createEmailService } from "../src/main/email/email-service";
 import { GitHubRelay } from "../src/main/github-relay";
 import { LibraryFoldersService } from "../src/main/library-folders-service";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { createWorkflowFileExporter } from "../src/main/workflow-file-export";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import {
+  idleAgentBrowser as agentBrowser,
+  idleTeamBrowser as teamBrowser,
+  unusedInCheck as unused,
+} from "./provider-fakes/host";
+import {
+  createTeamApiCall,
+  login,
+  nextMessage,
+  record,
+  stopTeamApiHost,
+  type TeamApiAnswer,
+  text,
+} from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-team-api-e2e");
 const GITHUB_WATCHED = "e2e-owner/watched";
@@ -291,46 +304,13 @@ const NO_MODEL = "No model step runs in this check.";
 const modelReplies: string[] = [];
 const modelPrompts: string[] = [];
 
-plugin({
-  name: "workflow-team-api-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("workflow-team-api-electron-boundary", HOST_VERSION);
 
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { AGENT_ACCESS_FILE, AgentAccessStore } = await import("../src/main/agent-access-store");
 const { TeamStore } = await import("../src/main/team-store");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "A real agent turn: agent steps answer through stand-ins, so no provider CLI or model runs.",
@@ -340,105 +320,12 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(
-  name: string,
-  run: () => Promise<T>,
-  summarize: (value: T) => unknown = (value) => value,
-): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
-
-type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
-type JsonObject = { [key: string]: Json };
-
-function isRecord(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function record(value: unknown, label: string): JsonObject {
-  assert.ok(isRecord(value), `${label} is not an object.`);
-  return value;
-}
-
-function text(value: unknown, label: string): string {
-  assert.equal(typeof value, "string", `${label} is not text.`);
-  return String(value);
-}
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 function list(value: unknown, label: string): unknown[] {
   assert.ok(Array.isArray(value), `${label} is not a list.`);
   return value;
 }
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
 
 const root = await mkdtemp(join(tmpdir(), "openbot-workflow-team-api-"));
 const userData = join(root, "user-data");
@@ -756,10 +643,7 @@ async function stopHost(): Promise<void> {
   if (!host) return;
   const stopping = host;
   host = null;
-  await Effect.runPromise(stopping.server.stop()).catch(() => undefined);
-  await Effect.runPromise(stopping.workflows.close()).catch(() => undefined);
-  await runCauseEffect(stopping.agents.stop()).catch(() => undefined);
-  stopping.database.close();
+  await stopTeamApiHost(stopping, () => Effect.runPromise(stopping.workflows.close()).catch(() => undefined));
 }
 
 function current(): Host {
@@ -767,27 +651,15 @@ function current(): Host {
   return host;
 }
 
-async function call(
-  method: string,
-  path: string,
-  input: { token?: string; body?: unknown; capabilities?: readonly string[]; protocol?: number } = {},
-): Promise<{ status: number; body: unknown }> {
-  const protocol = input.protocol ?? TEAM_PROTOCOL_V7;
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(protocol),
-    [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-    ...teamCapabilityHeaders(protocol, input.capabilities ?? teamCapabilitiesForProtocol(protocol)),
-  };
-  if (input.body !== undefined) headers["Content-Type"] = "application/json";
-  if (input.token) headers.Authorization = `Bearer ${input.token}`;
-  const response = await fetch(`http://127.0.0.1:${current().port}${path}`, {
-    method,
-    headers,
-    body: input.body === undefined ? null : JSON.stringify(input.body),
-  });
-  const body = await response.text();
-  return { status: response.status, body: body ? JSON.parse(body) : null };
+const call = createTeamApiCall({
+  port: () => current().port,
+  version: HOST_VERSION,
+  protocol: TEAM_PROTOCOL_V7,
+});
+
+async function advertisedCapabilities(protocol: number): Promise<readonly string[]> {
+  const response = await call("GET", TEAM_API_ROUTES.compatibility, { protocol });
+  return decodeTeamProtocolSupportExpanded(response.body).capabilities;
 }
 
 async function wire(path: string, token: string, body: unknown): Promise<{ status: number; body: unknown }> {
@@ -837,13 +709,18 @@ type RefusalKey =
   | "error.team.agentManageDenied"
   | "error.workflow.stepMissing"
   | "error.workflow.runMissing"
+  | "error.workflow.serverTooOld"
   | "error.team.adminRequired";
+
+function refusal(response: TeamApiAnswer, status: number, key: RefusalKey, label = "") {
+  assert.equal(response.status, status, `${label}${JSON.stringify(response.body)}`);
+  assert.ok(JSON.stringify(response.body).includes(sourceText(key)), JSON.stringify(response.body));
+  return response.status;
+}
 
 async function refused(path: string, token: string, body: unknown, status: number, key: RefusalKey) {
   const response = await wire(path, token, body);
-  assert.equal(response.status, status, `${path} returned ${response.status}: ${JSON.stringify(response.body)}`);
-  assert.ok(JSON.stringify(response.body).includes(sourceText(key)), JSON.stringify(response.body));
-  return response.status;
+  return refusal(response, status, key, `${path} returned ${response.status}: `);
 }
 
 function answer<T>(path: string, body: unknown, decode: (value: unknown) => T): T {
@@ -852,16 +729,10 @@ function answer<T>(path: string, body: unknown, decode: (value: unknown) => T): 
   return decode(codec.response(200, body));
 }
 
-async function ok(path: string, token: string, body: unknown): Promise<JsonObject> {
+async function ok(path: string, token: string, body: unknown): Promise<DynamicRecord> {
   const response = await wire(path, token, body);
   assert.equal(response.status, 200, `${path} returned ${response.status}: ${JSON.stringify(response.body)}`);
   return record(response.body, path);
-}
-
-async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
-  assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  return text(record(response.body, "login").sessionToken, "session token");
 }
 
 let accessRevision = 0;
@@ -886,7 +757,7 @@ async function openEvents(token: string, extraCapabilities: readonly string[] = 
     socket.addEventListener("error", () => reject(new Error("The event socket did not open.")), { once: true });
   });
   const snapshot = nextMessage(socket, (value) =>
-    isRecord(value) && value.type === "runtime-snapshot" ? value : null,
+    isDynamicRecord(value) && value.type === "runtime-snapshot" ? value : null,
   );
   socket.send(
     JSON.stringify({
@@ -947,21 +818,6 @@ function closeCode(socket: WebSocket): Promise<number> {
 
 const spotAt = (event: WorkflowSpotEvent, x: number, y: number) => event.spot?.at?.x === x && event.spot.at.y === y;
 
-function nextMessage<T>(socket: WebSocket, pick: (value: unknown) => T | null): Promise<T> {
-  return new Promise((resolveMessage, reject) => {
-    const onMessage = (event: MessageEvent) => {
-      const picked = pick(JSON.parse(String(event.data)));
-      if (picked === null) return;
-      socket.removeEventListener("message", onMessage);
-      resolveMessage(picked);
-    };
-    socket.addEventListener("message", onMessage);
-    socket.addEventListener("close", (event) => reject(new Error(`The event socket closed: ${event.code}.`)), {
-      once: true,
-    });
-  });
-}
-
 const at = (x: number) => ({ x, y: 0 });
 const agentNode = (id: string, agentId: string): WorkflowNode => ({
   id,
@@ -1012,7 +868,7 @@ const requestId = () => `request-${++requests}`;
 
 try {
   host = await startHost();
-  const ownerToken = await login(OWNER);
+  const ownerToken = await login(call, OWNER);
 
   const setup = await step(
     "setup: an owner, a member, five agents with the levels manage, none, view, manage and chat",
@@ -1034,7 +890,7 @@ try {
         body: { inviteToken: invite.token, ...MEMBER },
       });
       assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
-      const memberToken = await login(MEMBER);
+      const memberToken = await login(call, MEMBER);
       await setLevels(ownerToken, { [closed]: "none", [viewer]: "view", [chatter]: "chat" });
       return { ids: { open, closed, viewer, later, chatter }, memberToken };
     },
@@ -1090,8 +946,7 @@ try {
         (capability) => capability !== WORKFLOWS_CAPABILITY,
       ),
     });
-    assert.equal(response.status, 400, JSON.stringify(response.body));
-    assert.ok(JSON.stringify(response.body).includes(sourceText("error.workflow.serverTooOld")));
+    refusal(response, 400, "error.workflow.serverTooOld");
     return { status: response.status };
   });
 
@@ -1404,13 +1259,8 @@ try {
   });
 
   await step("chats: workflows-chats-v1 goes to protocol 9; only an owner adds Telegram and Slack nodes", async () => {
-    const capabilities = async (protocol: number) =>
-      list(
-        record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-        "capabilities",
-      );
-    assert.ok((await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_CHATS_CAPABILITY));
-    assert.ok(!(await capabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_CHATS_CAPABILITY));
+    assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_CHATS_CAPABILITY));
+    assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_CHATS_CAPABILITY));
     const before = Number((await ok(WORKFLOWS_ROUTES.get, member, { workflowId: ids.open })).revision);
     const base = agentGraph(open);
     const chats: WorkflowGraph = withOutput(
@@ -1453,13 +1303,8 @@ try {
   });
 
   await step("email: workflows-email-v1 goes to protocol 10; only an owner adds email nodes", async () => {
-    const capabilities = async (protocol: number) =>
-      list(
-        record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-        "capabilities",
-      );
-    assert.ok((await capabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_EMAIL_CAPABILITY));
-    assert.ok(!(await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_EMAIL_CAPABILITY));
+    assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_EMAIL_CAPABILITY));
+    assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_EMAIL_CAPABILITY));
     const before = Number((await ok(WORKFLOWS_ROUTES.get, member, { workflowId: ids.open })).revision);
     const base = agentGraph(open);
     const mail: WorkflowGraph = withOutput(
@@ -1509,13 +1354,8 @@ try {
   });
 
   await step("channels: workflows-channels-v1 goes to protocol 9; only an owner adds a channel output", async () => {
-    const capabilities = async (protocol: number) =>
-      list(
-        record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-        "capabilities",
-      );
-    assert.ok((await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_CHANNELS_CAPABILITY));
-    assert.ok(!(await capabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_CHANNELS_CAPABILITY));
+    assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_CHANNELS_CAPABILITY));
+    assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_CHANNELS_CAPABILITY));
     const before = Number((await ok(WORKFLOWS_ROUTES.get, member, { workflowId: ids.open })).revision);
     const posting = withOutput(agentGraph(open), {
       id: "chat-channel-output",
@@ -1963,7 +1803,7 @@ try {
         strokes: [],
       };
       const hook = await hostWorkflow("Webhook", graph);
-      const urlOf = (detail: JsonObject) =>
+      const urlOf = (detail: DynamicRecord) =>
         record(
           list(detail.triggers, "triggers").find((row) => record(row, "trigger").nodeId === "hook"),
           "trigger",
@@ -2016,7 +1856,7 @@ try {
     );
     assert.ok(saved.ok);
     await setLevels(ownerToken, { [closed]: "none", [viewer]: "view", [chatter]: "chat", [later]: "none" });
-    const nodesOf = (detail: JsonObject) =>
+    const nodesOf = (detail: DynamicRecord) =>
       list(detail.steps, "steps")
         .map((row) => text(record(row, "step").nodeId, "node id"))
         .sort();
@@ -2059,7 +1899,7 @@ try {
       });
       const spec = "priority: high|low\ncount: number";
       const workflow = await hostWorkflow("Typed answer", typedGraph(spec));
-      const newest = (detail: JsonObject, nodeId: string) =>
+      const newest = (detail: DynamicRecord, nodeId: string) =>
         list(detail.steps, "steps")
           .map((row) => record(row, "step"))
           .filter((row) => row.nodeId === nodeId)
@@ -2164,13 +2004,8 @@ try {
   });
 
   await step("presence: the host advertises workflow-presence-v1 to a v10 client", async () => {
-    const advertised = async (protocol: number) =>
-      list(
-        record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-        "capabilities",
-      ).includes(WORKFLOW_PRESENCE_CAPABILITY);
-    assert.ok(await advertised(TEAM_PROTOCOL_V10));
-    assert.ok(!(await advertised(TEAM_PROTOCOL_V9)));
+    assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOW_PRESENCE_CAPABILITY));
+    assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOW_PRESENCE_CAPABILITY));
     return { capability: WORKFLOW_PRESENCE_CAPABILITY };
   });
 
@@ -2385,15 +2220,10 @@ try {
   await step(
     "media: a member keeps an uploaded PNG and an MP4 clip on the host; a GIF, a used draft and an old client are refused",
     async () => {
-      const capabilities = async (protocol: number) =>
-        list(
-          record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-          "capabilities",
-        );
-      assert.ok((await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_MEDIA_CAPABILITY));
-      assert.ok((await capabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_MEDIA_CLIPS_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_CLIPS_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_MEDIA_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_MEDIA_CLIPS_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_CLIPS_CAPABILITY));
       const codec = WORKFLOWS_MEDIA_CODECS.get(WORKFLOWS_MEDIA_ROUTES.keepPicture);
       assert.ok(codec, "No workflows-media-v1 codec for keep-picture.");
       const keep = async (draftId: string, capabilities = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9)) => {
@@ -2419,8 +2249,7 @@ try {
         pngDraft,
         teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).filter((capability) => capability !== WORKFLOWS_MEDIA_CAPABILITY),
       );
-      assert.equal(old.status, 400, JSON.stringify(old.body));
-      assert.ok(JSON.stringify(old.body).includes(sourceText("error.workflow.serverTooOld")), JSON.stringify(old.body));
+      refusal(old, 400, "error.workflow.serverTooOld");
 
       const gif = await keep(gifDraft);
       assert.notEqual(gif.status, 200, JSON.stringify(gif.body));
@@ -2467,13 +2296,8 @@ try {
   await step(
     "sunra: a member reads whether the host has a Sunra sign-in and its credits; an old client is refused",
     async () => {
-      const capabilities = async (protocol: number) =>
-        list(
-          record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-          "capabilities",
-        );
-      assert.ok((await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_SUNRA_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_SUNRA_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_SUNRA_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_SUNRA_CAPABILITY));
       const codec = WORKFLOWS_SUNRA_CODECS.get(WORKFLOWS_SUNRA_ROUTES.providers);
       assert.ok(codec, "No workflows-sunra-v1 codec for providers.");
       const read = async (capabilities = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9)) => {
@@ -2513,8 +2337,7 @@ try {
       const old = await read(
         teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).filter((capability) => capability !== WORKFLOWS_SUNRA_CAPABILITY),
       );
-      assert.equal(old.status, 400, JSON.stringify(old.body));
-      assert.ok(JSON.stringify(old.body).includes(sourceText("error.workflow.serverTooOld")), JSON.stringify(old.body));
+      refusal(old, 400, "error.workflow.serverTooOld");
       return {
         signedOut: signedOut.body,
         signedIn: signedIn.body,
@@ -2528,13 +2351,8 @@ try {
   await step(
     "higgsfield: a member reads whether the host has a Higgsfield sign-in and its credits; each media route answers only its own field; an old client is refused",
     async () => {
-      const capabilities = async (protocol: number) =>
-        list(
-          record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-          "capabilities",
-        );
-      assert.ok((await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_HIGGSFIELD_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_HIGGSFIELD_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_HIGGSFIELD_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_HIGGSFIELD_CAPABILITY));
       const codec = WORKFLOWS_HIGGSFIELD_CODECS.get(WORKFLOWS_HIGGSFIELD_ROUTES.providers);
       assert.ok(codec, "No workflows-higgsfield-v1 codec for providers.");
       const creditsCodec = WORKFLOWS_HIGGSFIELD_CODECS.get(WORKFLOWS_HIGGSFIELD_ROUTES.credits);
@@ -2576,8 +2394,7 @@ try {
           (capability) => capability !== WORKFLOWS_HIGGSFIELD_CAPABILITY,
         ),
       );
-      assert.equal(old.status, 400, JSON.stringify(old.body));
-      assert.ok(JSON.stringify(old.body).includes(sourceText("error.workflow.serverTooOld")), JSON.stringify(old.body));
+      refusal(old, 400, "error.workflow.serverTooOld");
       higgsfieldSignedIn = false;
       return {
         signedOut,
@@ -2594,13 +2411,8 @@ try {
   await step(
     "media account: the host advertises workflows-media-account-v1; an unknown account fails and never falls back",
     async () => {
-      const capabilities = async (protocol: number) =>
-        list(
-          record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-          "capabilities",
-        );
-      assert.ok((await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_ACCOUNT_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_MEDIA_ACCOUNT_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_ACCOUNT_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_MEDIA_ACCOUNT_CAPABILITY));
       const imageGraph = (account: string): WorkflowGraph => ({
         nodes: [promptNode, { id: "image", kind: "image", at: at(300), fields: { model: "gpt-image", account } }],
         edges: [{ id: "edge", from: "prompt", to: "image", type: "text" }],
@@ -2623,7 +2435,7 @@ try {
       assert.equal(missing.status, "failed");
       assert.equal(
         missing.error,
-        sourceText("error.provider.accountNotFound", { provider: providerLabel("codex") }),
+        sourceText("error.provider.accountNotFound", { provider: agentProviderName("codex") }),
         JSON.stringify(missing.error),
       );
       const own = await run("");
@@ -2638,13 +2450,8 @@ try {
   await step(
     "transparent image: the host advertises workflows-media-transparent-v1; GPT Image and Grok Imagine get a transparent request",
     async () => {
-      const capabilities = async (protocol: number) =>
-        list(
-          record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-          "capabilities",
-        );
-      assert.ok((await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_TRANSPARENT_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_MEDIA_TRANSPARENT_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_TRANSPARENT_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_MEDIA_TRANSPARENT_CAPABILITY));
       const run = async (fields: WorkflowNode["fields"]) => {
         const before = mediaRequests.length;
         const workflow = await hostWorkflow(`Transparent ${String(fields.model)}`, {
@@ -2681,13 +2488,8 @@ try {
   await step(
     "custom size, 4:5 and 5:4: the host advertises workflows-media-size-v1; the model gets the nearest aspect and the step keeps the cropped file",
     async () => {
-      const capabilities = async (protocol: number) =>
-        list(
-          record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-          "capabilities",
-        );
-      assert.ok((await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_SIZE_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_MEDIA_SIZE_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_SIZE_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_MEDIA_SIZE_CAPABILITY));
       const run = async (fields: WorkflowNode["fields"]) => {
         const before = { media: mediaRequests.length, size: sizeRequests.length };
         const workflow = await hostWorkflow(`Size ${JSON.stringify(fields)}`, {
@@ -2778,13 +2580,8 @@ try {
   await step(
     "media catalog: the host advertises workflows-media-catalog-v1; a member reads the live models and a price, and a step runs a model that only the live list has",
     async () => {
-      const capabilities = async (protocol: number) =>
-        list(
-          record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-          "capabilities",
-        );
-      assert.ok((await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_CATALOG_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_MEDIA_CATALOG_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_CATALOG_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V7)).includes(WORKFLOWS_MEDIA_CATALOG_CAPABILITY));
       const catalogCodec = WORKFLOWS_MEDIA_CATALOG_CODECS.get(WORKFLOWS_MEDIA_CATALOG_ROUTES.catalog);
       assert.ok(catalogCodec, "No workflows-media-catalog-v1 codec for catalog.");
       const priceCodec = WORKFLOWS_MEDIA_CATALOG_CODECS.get(WORKFLOWS_MEDIA_CATALOG_ROUTES.price);
@@ -2861,11 +2658,7 @@ try {
             (capability) => capability !== WORKFLOWS_MEDIA_CATALOG_CAPABILITY,
           ),
         );
-        assert.equal(old.status, 400, JSON.stringify(old.body));
-        assert.ok(
-          JSON.stringify(old.body).includes(sourceText("error.workflow.serverTooOld")),
-          JSON.stringify(old.body),
-        );
+        refusal(old, 400, "error.workflow.serverTooOld");
         return {
           signedOut,
           signedIn,
@@ -2884,11 +2677,8 @@ try {
   await step(
     "media catalog v2: the host advertises workflows-media-catalog-v2 to protocol 10; its catalog and price carry settings and 21:9, the v1 routes do not, and a step sends only the settings of its model",
     async () => {
-      const capabilities = async (protocol: number) =>
-        decodeTeamProtocolSupportExpanded((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body)
-          .capabilities;
-      assert.ok((await capabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_MEDIA_CATALOG_V2_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_CATALOG_V2_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_MEDIA_CATALOG_V2_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_CATALOG_V2_CAPABILITY));
       const codec = (route: string) => {
         const found = WORKFLOWS_MEDIA_CATALOG_V2_CODECS.get(route) ?? WORKFLOWS_MEDIA_CATALOG_CODECS.get(route);
         assert.ok(found, `No codec for ${route}.`);
@@ -2982,11 +2772,7 @@ try {
           {},
           TEAM_CURRENT_CAPABILITIES.filter((capability) => capability !== WORKFLOWS_MEDIA_CATALOG_V2_CAPABILITY),
         );
-        assert.equal(old.status, 400, JSON.stringify(old.body));
-        assert.ok(
-          JSON.stringify(old.body).includes(sourceText("error.workflow.serverTooOld")),
-          JSON.stringify(old.body),
-        );
+        refusal(old, 400, "error.workflow.serverTooOld");
         return {
           catalogV2,
           catalogV1,
@@ -3006,11 +2792,8 @@ try {
   await step(
     "credit media: the host advertises workflows-credit-media-v1 to protocol 10; its catalog and credits routes return the credit models and balance, and the service catalogs never list a credit model",
     async () => {
-      const capabilities = async (protocol: number) =>
-        decodeTeamProtocolSupportExpanded((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body)
-          .capabilities;
-      assert.ok((await capabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_CREDIT_MEDIA_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_CREDIT_MEDIA_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_CREDIT_MEDIA_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_CREDIT_MEDIA_CAPABILITY));
       const codec = (route: string) => {
         const found =
           WORKFLOWS_CREDIT_MEDIA_CODECS.get(route) ??
@@ -3046,11 +2829,7 @@ try {
           WORKFLOWS_CREDIT_MEDIA_ROUTES.catalog,
           TEAM_CURRENT_CAPABILITIES.filter((capability) => capability !== WORKFLOWS_CREDIT_MEDIA_CAPABILITY),
         );
-        assert.equal(old.status, 400, JSON.stringify(old.body));
-        assert.ok(
-          JSON.stringify(old.body).includes(sourceText("error.workflow.serverTooOld")),
-          JSON.stringify(old.body),
-        );
+        refusal(old, 400, "error.workflow.serverTooOld");
         return { catalog, credits, catalogV2, catalogV1, signedOut, old: old.status };
       } finally {
         higgsfieldSignedIn = false;
@@ -3063,11 +2842,12 @@ try {
   await step(
     "credit media unavailable: the host advertises workflows-credit-media-unavailable-v1 to protocol 10; its route lists a saved credit model with no route by name only, the credit catalog does not list it, and a peer without the capability gets server too old",
     async () => {
-      const capabilities = async (protocol: number) =>
-        decodeTeamProtocolSupportExpanded((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body)
-          .capabilities;
-      assert.ok((await capabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY));
+      assert.ok(
+        (await advertisedCapabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY),
+      );
+      assert.ok(
+        !(await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY),
+      );
       const route = WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_ROUTES.list;
       const codec = WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CODECS.get(route);
       assert.ok(codec, `No codec for ${route}.`);
@@ -3094,11 +2874,7 @@ try {
             (capability) => capability !== WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY,
           ),
         );
-        assert.equal(old.status, 400, JSON.stringify(old.body));
-        assert.ok(
-          JSON.stringify(old.body).includes(sourceText("error.workflow.serverTooOld")),
-          JSON.stringify(old.body),
-        );
+        refusal(old, 400, "error.workflow.serverTooOld");
         return { listed, catalog: catalog.body, empty: empty.body, old: old.status };
       } finally {
         creditModels = [];
@@ -3110,13 +2886,8 @@ try {
   await step(
     "service accounts: the host advertises workflows-media-service-account-v1 to a protocol 10 peer; a member reads each account and its credits; a step on a missing account fails and never falls back",
     async () => {
-      const capabilities = async (protocol: number) =>
-        list(
-          record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-          "capabilities",
-        );
-      assert.ok((await capabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_MEDIA_SERVICE_ACCOUNT_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_SERVICE_ACCOUNT_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_MEDIA_SERVICE_ACCOUNT_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_MEDIA_SERVICE_ACCOUNT_CAPABILITY));
       const raw = async (route: string, capabilities = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)) =>
         call("POST", route, { token: member, body: {}, protocol: TEAM_PROTOCOL_V10, capabilities });
       const read = async (route: string) => {
@@ -3173,11 +2944,7 @@ try {
             (capability) => capability !== WORKFLOWS_MEDIA_SERVICE_ACCOUNT_CAPABILITY,
           ),
         );
-        assert.equal(old.status, 400, JSON.stringify(old.body));
-        assert.ok(
-          JSON.stringify(old.body).includes(sourceText("error.workflow.serverTooOld")),
-          JSON.stringify(old.body),
-        );
+        refusal(old, 400, "error.workflow.serverTooOld");
         const before = mediaAccounts.length;
         const missing = await run("higgsfield-row-2");
         assert.equal(missing.status, "failed");
@@ -3208,15 +2975,10 @@ try {
   await step(
     "agent files: the host advertises workflows-agent-files-v1 and workflows-answers-v1 to a protocol 10 peer; an agent step gets each connected picture and a note to use them together; a missing file fails the step",
     async () => {
-      const capabilities = async (protocol: number) =>
-        list(
-          record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-          "capabilities",
-        );
-      assert.ok((await capabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_AGENT_FILES_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_AGENT_FILES_CAPABILITY));
-      assert.ok((await capabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_ANSWERS_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_ANSWERS_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_AGENT_FILES_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_AGENT_FILES_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_ANSWERS_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_ANSWERS_CAPABILITY));
       const run = async (fileIds: readonly string[]) => {
         const title = ["Agent files", fileIds.length, ...fileIds].join(" ");
         const workflow = await hostWorkflow(title, {
@@ -3283,13 +3045,8 @@ try {
   await step(
     "step settings: the host advertises workflows-step-settings-v1 to a protocol 10 peer; a member reads the settings and inputs of each attempt, and not those of a hidden agent",
     async () => {
-      const capabilities = async (protocol: number) =>
-        list(
-          record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-          "capabilities",
-        );
-      assert.ok((await capabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_STEP_SETTINGS_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_STEP_SETTINGS_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_STEP_SETTINGS_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_STEP_SETTINGS_CAPABILITY));
       const codec = WORKFLOWS_STEP_SETTINGS_CODECS.get(WORKFLOWS_STEP_SETTINGS_ROUTES.read);
       assert.ok(codec, "No workflows-step-settings-v1 codec for read.");
       const raw = (token: string, stepId: string, capabilities = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)) => {
@@ -3305,15 +3062,6 @@ try {
         const response = await raw(token, stepId);
         assert.equal(response.status, 200, JSON.stringify(response.body));
         return record(codec.response(response.status, response.body), "step settings");
-      };
-      const refusal = async (
-        response: { status: number; body: unknown },
-        status: number,
-        key: "error.workflow.stepMissing" | "error.workflow.serverTooOld" | "error.workflow.missing",
-      ) => {
-        assert.equal(response.status, status, JSON.stringify(response.body));
-        assert.ok(JSON.stringify(response.body).includes(sourceText(key)), JSON.stringify(response.body));
-        return response.status;
       };
       const runOnce = async (workflowId: string) => {
         const started = await ok(WORKFLOWS_ROUTES.startRun, member, { workflowId, requestId: requestId() });
@@ -3352,7 +3100,7 @@ try {
       assert.deepEqual(await read(member, first.agent.id), firstRead, "The edit changed the earlier attempt.");
       assert.deepEqual(await read(ownerToken, second.agent.id), secondRead);
 
-      const old = await refusal(
+      const old = refusal(
         await raw(
           member,
           first.agent.id,
@@ -3369,7 +3117,7 @@ try {
         current().workflows.startRun({ workflowId: hiddenWorkflow.id, requestId: requestId() }),
       );
       const hiddenStep = await settled(hiddenRun.id, "agent");
-      const hiddenWorkflowRead = await refusal(await raw(member, hiddenStep.id), 404, "error.workflow.missing");
+      const hiddenWorkflowRead = refusal(await raw(member, hiddenStep.id), 404, "error.workflow.missing");
       const withoutAgent = await runCauseEffect(
         current().workflows.saveGraph({
           workflowId: hiddenWorkflow.id,
@@ -3378,10 +3126,10 @@ try {
         }),
       );
       assert.ok(withoutAgent.ok, "The graph without the agent did not save.");
-      const hidden = await refusal(await raw(member, hiddenStep.id), 404, "error.workflow.stepMissing");
+      const hidden = refusal(await raw(member, hiddenStep.id), 404, "error.workflow.stepMissing");
       const ownerHidden = await read(ownerToken, hiddenStep.id);
       assert.deepEqual(ownerHidden.settings, { agentId: later });
-      const missing = await refusal(await raw(member, "step-missing-e2e"), 404, "error.workflow.stepMissing");
+      const missing = refusal(await raw(member, "step-missing-e2e"), 404, "error.workflow.stepMissing");
 
       current()
         .database.connection.prepare(
@@ -3398,13 +3146,8 @@ try {
   await step(
     "pause: the host advertises workflows-pause-v1 to a protocol 10 peer; a member who manages the agent pauses and resumes, a chat member is refused, and an old peer is told the server is too old",
     async () => {
-      const capabilities = async (protocol: number) =>
-        list(
-          record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-          "capabilities",
-        );
-      assert.ok((await capabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_PAUSE_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_PAUSE_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_PAUSE_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_PAUSE_CAPABILITY));
       const codec = WORKFLOWS_PAUSE_CODECS.get(WORKFLOWS_PAUSE_ROUTES.pause);
       assert.ok(codec, "No workflows-pause-v1 codec for pause.");
       const raw = (
@@ -3419,15 +3162,6 @@ try {
         const response = await raw(token, { workflowId, paused });
         assert.equal(response.status, 200, JSON.stringify(response.body));
         return record(codec.response(response.status, response.body), "paused summary");
-      };
-      const refusal = async (
-        response: { status: number; body: unknown },
-        status: number,
-        key: "error.workflow.serverTooOld" | "error.workflow.missing" | "error.team.agentManageDenied",
-      ) => {
-        assert.equal(response.status, status, JSON.stringify(response.body));
-        assert.ok(JSON.stringify(response.body).includes(sourceText(key)), JSON.stringify(response.body));
-        return response.status;
       };
 
       const workflow = await hostWorkflow("Pausable", agentGraph(open));
@@ -3450,20 +3184,20 @@ try {
       assert.equal(record(created.summary, "summary").paused, true);
 
       const chatWorkflow = await hostWorkflow("Chat pause", agentGraph(chatter));
-      const chat = await refusal(
+      const chat = refusal(
         await raw(member, { workflowId: chatWorkflow.id, paused: true }),
         403,
         "error.team.agentManageDenied",
       );
       const hiddenWorkflow = await hostWorkflow("Hidden pause", agentGraph(closed));
-      const hidden = await refusal(
+      const hidden = refusal(
         await raw(member, { workflowId: hiddenWorkflow.id, paused: true }),
         404,
         "error.workflow.missing",
       );
       assert.equal((await runCauseEffect(current().workflows.get(chatWorkflow.id))).summary.paused, undefined);
       assert.equal((await runCauseEffect(current().workflows.get(hiddenWorkflow.id))).summary.paused, undefined);
-      const old = await refusal(
+      const old = refusal(
         await raw(
           member,
           { workflowId: workflow.id, paused: true },
@@ -3482,13 +3216,8 @@ try {
   await step(
     "export: the host advertises workflows-portable-v1 to a protocol 10 peer; a member who manages the agent gets the file text and the list of files to download, a secret or a missing file is refused, a chat member is refused, and an old peer is told the server is too old",
     async () => {
-      const capabilities = async (protocol: number) =>
-        list(
-          record((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body, "compatibility").capabilities,
-          "capabilities",
-        );
-      assert.ok((await capabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_PORTABLE_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_PORTABLE_CAPABILITY));
+      assert.ok((await advertisedCapabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_PORTABLE_CAPABILITY));
+      assert.ok(!(await advertisedCapabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_PORTABLE_CAPABILITY));
       const codec = WORKFLOWS_PORTABLE_CODECS.get(WORKFLOWS_PORTABLE_ROUTES.export);
       assert.ok(codec, "No workflows-portable-v1 codec for export.");
       const raw = (
@@ -3509,15 +3238,6 @@ try {
         const response = await raw(token, workflowId);
         assert.equal(response.status, 200, JSON.stringify(response.body));
         return record(codec.response(response.status, response.body), "export");
-      };
-      const refusal = async (
-        response: { status: number; body: unknown },
-        status: number,
-        key: "error.workflow.serverTooOld" | "error.workflow.missing" | "error.team.agentManageDenied",
-      ) => {
-        assert.equal(response.status, status, JSON.stringify(response.body));
-        assert.ok(JSON.stringify(response.body).includes(sourceText(key)), JSON.stringify(response.body));
-        return response.status;
       };
       const withAsset = (agentId: string, fileId: string, task = "Describe the picture."): WorkflowGraph => ({
         nodes: [
@@ -3595,10 +3315,10 @@ try {
       assert.equal(record(missing.problem, "missing problem").kind, "asset-missing");
 
       const chatWorkflow = await hostWorkflow("Chat export", agentGraph(chatter));
-      const chat = await refusal(await raw(member, chatWorkflow.id), 403, "error.team.agentManageDenied");
+      const chat = refusal(await raw(member, chatWorkflow.id), 403, "error.team.agentManageDenied");
       const hiddenWorkflow = await hostWorkflow("Hidden export", agentGraph(closed));
-      const hidden = await refusal(await raw(member, hiddenWorkflow.id), 404, "error.workflow.missing");
-      const old = await refusal(
+      const hidden = refusal(await raw(member, hiddenWorkflow.id), 404, "error.workflow.missing");
+      const old = refusal(
         await raw(
           member,
           workflow.id,

@@ -1,4 +1,3 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { sourceText } from "@openbot/i18n/source";
 
 const DISCORD_ORCHESTRATOR_DESCRIPTION = `You are the Discord Orchestrator of this OpenBot team. Every message that mentions @OpenBot in a Discord server comes to you first, and Discord shows your replies as "OpenBot".
@@ -25,7 +24,7 @@ export function discordOrchestratorMemories(): string[] {
     "A teammate's answer to my send_message request comes back to the same Discord conversation as a new turn of mine.",
     "Only a request to one teammate returns to Discord, so I send each request to one teammate.",
     "In Discord, only the person who wrote a request can press Approve, Deny or Stop.",
-  ].map((memory) => memory.slice(0, INPUT_LIMITS.agentMemoryText));
+  ];
 }
 
 export function discordOrchestratorProfile(): { name: string; title: string; description: string } {

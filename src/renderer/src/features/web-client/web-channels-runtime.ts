@@ -6,7 +6,7 @@ import type { ChannelsPort } from "../channels/channels-port";
 import { webEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import { webChannelFoldersApi } from "./web-agent-settings";
 import { createWebAttachmentMedia } from "./web-attachment-media";
-import { createWebAttachmentFiles, openWebLink } from "./web-attachments";
+import { createWebAttachmentFiles } from "./web-attachments";
 import type { WebWorkspaceRuntime } from "./web-runtime";
 
 const unavailable = async (): Promise<never> => {
@@ -35,6 +35,7 @@ export function createWebChannelsPort(
   webhookSenderSecretEnabled: () => boolean,
   routinesOnceEnabled: () => boolean,
   webhookDomainEnabled: () => boolean,
+  routinesOnceTimezoneEnabled: () => boolean,
 ): ChannelsPort {
   const attachmentMedia = createWebAttachmentMedia(remote, hostId);
   onCleanup(() => attachmentMedia.dispose());
@@ -52,6 +53,8 @@ export function createWebChannelsPort(
         undefined,
         undefined,
         webhookDomainEnabled,
+        undefined,
+        routinesOnceTimezoneEnabled,
       )
     : undefined;
   async function importAttachments(chosen: File[]): Promise<AttachmentSummary[]> {
@@ -111,12 +114,5 @@ export function createWebChannelsPort(
     get eventRoutines() {
       return eventsEnabled() ? eventRoutines : undefined;
     },
-    browser: { capturePreview: remote.browserPreview ?? unavailable },
-    openUrl: openWebLink,
-    fileActions: "browser",
-    previewAttachment: files.preview,
-    attachmentMedia,
-    visualPage: files.visualPage,
-    importAttachments,
   };
 }

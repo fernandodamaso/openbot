@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import type { ProviderRuntimeSnapshot } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import lockValue from "../native-runtime.lock.json";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { ProviderRuntimeManager } from "../src/main/provider-runtime-manager";
 import { parseAgentRuntimeLock } from "./agent-runtime-lock";
+import { nextRuntimeStatus } from "./provider-fakes/managed-runtime";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-runtime-blocked-e2e");
 const WAIT_MS = 15_000;
@@ -31,6 +34,15 @@ interface Report {
   };
   notBlocked?: Scenario;
   userCli?: Scenario;
+  crashed?: Record<string, CrashView>;
+}
+
+interface CrashView {
+  phase: string;
+  version: string | null;
+  offer: string | null;
+  message: string | null;
+  brokenDownloads: number;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-provider-runtime-blocked-e2e-"));
@@ -84,30 +96,6 @@ async function writeCopy(versionRoot: string, version: string, executable: strin
   await writeFile(join(versionRoot, "openbot-install.json"), `${JSON.stringify(record)}\n`);
 }
 
-function nextStatus(
-  manager: ProviderRuntimeManager,
-  label: string,
-  check: (snapshot: ProviderRuntimeSnapshot) => boolean,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${label}.`)), WAIT_MS);
-    const listener = (snapshot: ProviderRuntimeSnapshot) => {
-      if (!check(snapshot)) return;
-      clearTimeout(timer);
-      manager.off("status", listener);
-      resolve();
-    };
-    manager.on("status", listener);
-  });
-}
-
-async function exists(path: string): Promise<boolean> {
-  return stat(path).then(
-    () => true,
-    () => false,
-  );
-}
-
 const managers: ProviderRuntimeManager[] = [];
 
 async function startManager(name: string, blocked: string[]) {
@@ -138,35 +126,171 @@ async function startManager(name: string, blocked: string[]) {
   return { manager, blockedRoot, open, leaveBlockedCopy };
 }
 
+const COPILOT_PINNED = baseLock.copilot.version;
+const COPILOT_BROKEN = "999.0.0";
+const COPILOT_NEXT = "999.0.1";
+const COPILOT_LATEST_URL = "https://api.github.com/repos/github/copilot-cli/releases/latest";
+const copilotProgram = (version: string) => `#!/bin/sh\necho "GitHub Copilot CLI ${version}."\n`;
+const CRASHING_PROGRAM =
+  "#!/bin/sh\necho 'dyld: failed to set up thread local variables: unsupported thread-local, larger than 4GB' >&2\nkill -ABRT $$\n";
+const FAILING_PROGRAM = "#!/bin/sh\necho 'temporary fault' >&2\nexit 1\n";
+
+async function copilotArchive(name: string, program: string): Promise<Buffer> {
+  const folder = join(root, `copilot-${name}`);
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "copilot"), program, { mode: 0o755 });
+  const archive = `${folder}.tar.gz`;
+  execFileSync("tar", ["-czf", archive, "-C", folder, "copilot"]);
+  return readFile(archive);
+}
+
+async function startCopilot(name: string, options: { installed: boolean; newest: string }) {
+  const newest = { version: COPILOT_BROKEN, archive: await copilotArchive(`${name}-newest`, options.newest) };
+  const pinnedArchive = await copilotArchive(`${name}-pinned`, copilotProgram(COPILOT_PINNED));
+  const store = join(root, name);
+  const probe = new ProviderRuntimeManager({ root: store, isProviderOn: () => false });
+  const executable = probe.executablePath("copilot");
+  assert.ok(executable, "this platform has a managed Copilot");
+  const target = basename(dirname(dirname(dirname(executable))));
+  assert.ok(isOpencodeTarget(target), "the store folder names a Copilot target");
+  const lock = structuredClone(baseLock);
+  Object.assign(lock.copilot.artifacts[target], {
+    assetSha256: createHash("sha256").update(pinnedArchive).digest("hex"),
+    downloadBytes: pinnedArchive.length,
+    files: { "bin/copilot": sha256(copilotProgram(COPILOT_PINNED)) },
+  });
+  if (options.installed) {
+    await mkdir(dirname(executable), { recursive: true });
+    await writeFile(executable, copilotProgram(COPILOT_PINNED), { mode: 0o755 });
+  }
+  let brokenDownloads = 0;
+  const fetchImpl = async (input: string | URL | Request) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url === BLOCKLIST_URL) return Response.json({ schemaVersion: 1, blocked: { copilot: [] } });
+    if (url === COPILOT_LATEST_URL)
+      return Response.json({
+        tag_name: `v${newest.version}`,
+        assets: [
+          {
+            name: `copilot-${target}.tar.gz`,
+            digest: `sha256:${createHash("sha256").update(newest.archive).digest("hex")}`,
+            size: newest.archive.length,
+          },
+        ],
+      });
+    if (url === lock.copilot.artifacts[target].url) return new Response(new Uint8Array(pinnedArchive));
+    if (url.includes(`/copilot-cli/releases/download/v${newest.version}/`)) {
+      if (newest.version === COPILOT_BROKEN) brokenDownloads += 1;
+      return new Response(new Uint8Array(newest.archive));
+    }
+    throw new TypeError("fetch failed");
+  };
+  const open = async () => {
+    const manager = new ProviderRuntimeManager({
+      root: store,
+      isProviderOn: (provider) => provider === "copilot",
+      lock,
+      fetchImpl,
+      availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
+    });
+    managers.push(manager);
+    await runCauseEffect(manager.initialize());
+    return manager;
+  };
+  const view = (manager: ProviderRuntimeManager): CrashView => {
+    const { phase, version, availableVersion, message } = manager.getStatus().providers.copilot;
+    return { phase, version, offer: availableVersion ?? null, message, brokenDownloads };
+  };
+  const checkAndSettle = async (manager: ProviderRuntimeManager) => {
+    manager.startUpdateChecks();
+    await runCauseEffect(manager.checkForUpdates()).catch(() => undefined);
+    const busy = () => ["downloading", "finishing"].includes(manager.getStatus().providers.copilot.phase);
+    if (busy())
+      await nextRuntimeStatus(
+        manager,
+        "the Copilot update to end",
+        (snapshot) => !["downloading", "finishing"].includes(snapshot.providers.copilot.phase),
+        WAIT_MS,
+      );
+    return view(manager);
+  };
+  const click = async (manager: ProviderRuntimeManager) => {
+    await runCauseEffect(manager.downloadAndWait("copilot")).catch(() => undefined);
+    return view(manager);
+  };
+  const recordPath = join(store, `.not-started-versions-${target}.json`);
+  return { newest, open, view, checkAndSettle, click, recordPath };
+}
+
+async function runCrashedVersion(): Promise<Record<string, CrashView>> {
+  const views: Record<string, CrashView> = {};
+  const kept = { version: COPILOT_PINNED, offer: null, brokenDownloads: 1 };
+  const notStarted = sourceText("error.provider.cliVersionNotStarted", { version: COPILOT_BROKEN });
+
+  const update = await startCopilot("crashed-update", { installed: true, newest: CRASHING_PROGRAM });
+  const manager = await update.open();
+  views.update = await update.checkAndSettle(manager);
+  assert.deepEqual(views.update, { ...kept, phase: "download-error", message: notStarted });
+  views.updateRetry = await update.click(manager);
+  assert.deepEqual(views.updateRetry, views.update, "Retry tries the version again and gives the same answer");
+  await runCauseEffect(manager.stop());
+  const restarted = await update.open();
+  views.updateAfterRestart = await update.checkAndSettle(restarted);
+  assert.deepEqual(views.updateAfterRestart, { ...kept, phase: "ready", message: null });
+  await runCauseEffect(restarted.stop());
+  update.newest.version = COPILOT_NEXT;
+  update.newest.archive = await copilotArchive("next", copilotProgram(COPILOT_NEXT));
+  views.nextVersion = await update.checkAndSettle(await update.open());
+  assert.equal(views.nextVersion.version, COPILOT_NEXT, "the next version installs as usual");
+
+  const first = await startCopilot("crashed-first-install", { installed: false, newest: CRASHING_PROGRAM });
+  const firstManager = await first.open();
+  await first.checkAndSettle(firstManager);
+  views.firstInstall = await first.click(firstManager);
+  assert.deepEqual(views.firstInstall, { ...kept, phase: "ready", message: null });
+
+  const damaged = await startCopilot("damaged-record", { installed: true, newest: copilotProgram(COPILOT_BROKEN) });
+  await writeFile(damaged.recordPath, "{ damaged");
+  views.damagedRecord = await damaged.checkAndSettle(await damaged.open());
+  assert.equal(views.damagedRecord.version, COPILOT_BROKEN, "a damaged record does not stop an update");
+
+  const failing = await startCopilot("failed-without-crash", { installed: true, newest: FAILING_PROGRAM });
+  views.withoutCrash = await failing.checkAndSettle(await failing.open());
+  assert.equal(views.withoutCrash.offer, COPILOT_BROKEN, "a version that did not crash stays offered");
+  assert.equal(existsSync(failing.recordPath), false, "a version that did not crash is not saved");
+  return views;
+}
+
 const version = (manager: ProviderRuntimeManager) => manager.getStatus().providers.opencode.version;
 
 try {
   const blocked = await startManager("blocked", [BLOCKED_VERSION]);
   const versionBefore = version(blocked.manager);
   assert.equal(versionBefore, BLOCKED_VERSION, "the newest verified copy runs at start");
-  const movedBack = nextStatus(
+  const movedBack = nextRuntimeStatus(
     blocked.manager,
     "the move back to the pinned OpenCode",
     (snapshot) =>
       snapshot.providers.opencode.phase === "ready" && snapshot.providers.opencode.version === pinnedVersion,
+    WAIT_MS,
   );
   blocked.manager.startUpdateChecks();
   await movedBack;
   await runCauseEffect(blocked.manager.downloadAndWait("opencode"));
   const versionAfter = version(blocked.manager);
-  const blockedCopyKept = await exists(blocked.blockedRoot);
+  const blockedCopyKept = existsSync(blocked.blockedRoot);
   await runCauseEffect(blocked.manager.stop());
   const restarted = await blocked.open();
   const versionAfterRestart = version(restarted);
   await blocked.leaveBlockedCopy();
   restarted.startUpdateChecks();
   await runCauseEffect(restarted.checkForUpdates()).catch(() => undefined);
-  const copyInUseKept = await exists(blocked.blockedRoot);
+  const copyInUseKept = existsSync(blocked.blockedRoot);
   const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
   await utimes(blocked.blockedRoot, old, old);
   restarted.setRunningExecutables(() => [join(blocked.blockedRoot, "bin", "opencode")]);
   await runCauseEffect(restarted.checkForUpdates()).catch(() => undefined);
-  const agentCopyKept = await exists(blocked.blockedRoot);
+  const agentCopyKept = existsSync(blocked.blockedRoot);
   restarted.setRunningExecutables(() => []);
   await runCauseEffect(restarted.checkForUpdates()).catch(() => undefined);
   report.blocked = {
@@ -176,7 +300,7 @@ try {
     versionAfterRestart,
     copyInUseKept,
     agentCopyKept,
-    unusedCopyKept: await exists(blocked.blockedRoot),
+    unusedCopyKept: existsSync(blocked.blockedRoot),
   };
   assert.equal(versionAfter, pinnedVersion, "a copy on a blocked version moves back to the pinned one");
   assert.equal(blockedCopyKept, false, "the blocked copy goes after the move back");
@@ -192,7 +316,7 @@ try {
   report.notBlocked = {
     versionBefore: notBlockedBefore,
     versionAfter: version(notBlocked.manager),
-    blockedCopyKept: await exists(notBlocked.blockedRoot),
+    blockedCopyKept: existsSync(notBlocked.blockedRoot),
   };
   assert.equal(report.notBlocked.versionAfter, BLOCKED_VERSION, "a newer copy that is not blocked stays");
 
@@ -204,9 +328,11 @@ try {
   report.userCli = {
     versionBefore: userCliBefore,
     versionAfter: version(userCli.manager),
-    blockedCopyKept: await exists(userCli.blockedRoot),
+    blockedCopyKept: existsSync(userCli.blockedRoot),
   };
   assert.equal(report.userCli.versionAfter, BLOCKED_VERSION, "OpenBot leaves OpenCode alone next to a user's CLI");
+
+  if (process.platform !== "win32") report.crashed = await runCrashedVersion();
 
   report.passed = true;
 } finally {

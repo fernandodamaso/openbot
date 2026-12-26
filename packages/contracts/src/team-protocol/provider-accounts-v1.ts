@@ -33,11 +33,10 @@ const AGENT_LIMIT = 10_000;
 
 const ACCOUNT_ID = /^(?:default|a[0-9a-f]{16})$/u;
 
-const accountId: AdminDecoder = (value) => {
+export const providerAccountId: AdminDecoder = (value) => {
   if (typeof value !== "string" || !ACCOUNT_ID.test(value)) throw new Error("Invalid provider account.");
   return value;
 };
-export const PROVIDER_ACCOUNT_ID: AdminDecoder = accountId;
 const provider = string(PROVIDER_LIMIT);
 const finite: AdminDecoder = (value) => {
   if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("Invalid admin number.");
@@ -46,7 +45,7 @@ const finite: AdminDecoder = (value) => {
 
 export const providerAccountWire = fields(
   {
-    id: accountId,
+    id: providerAccountId,
     label: nullable(string(PROVIDER_ACCOUNTS_LABEL_LIMIT)),
     email: nullable(string(254)),
     state: string(64),
@@ -58,7 +57,7 @@ export const providerAccountWire = fields(
 const window = fields({ usedPercent: finite, windowDurationMins: nullable(count), resetsAt: nullable(finite) });
 
 const byProvider = fields({ provider });
-const byAccount = fields({ provider, accountId });
+const byAccount = fields({ provider, accountId: providerAccountId });
 
 export const PROVIDER_ACCOUNTS_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [
@@ -70,7 +69,7 @@ export const PROVIDER_ACCOUNTS_CODECS: ReadonlyMap<string, OptionalRouteCodec> =
           fields({ provider, accounts: list(providerAccountWire, ACCOUNTS_PER_PROVIDER) }),
           PROVIDER_LIMIT,
         ),
-        agents: list(fields({ agentId: identifier, accountId }), AGENT_LIMIT),
+        agents: list(fields({ agentId: identifier, accountId: providerAccountId }), AGENT_LIMIT),
       }),
     ),
   ],
@@ -80,13 +79,21 @@ export const PROVIDER_ACCOUNTS_CODECS: ReadonlyMap<string, OptionalRouteCodec> =
       empty,
       fields({
         limits: list(
-          fields({ id: provider, accountId, primary: nullable(window), secondary: nullable(window) }),
+          fields({
+            id: provider,
+            accountId: providerAccountId,
+            primary: nullable(window),
+            secondary: nullable(window),
+          }),
           PROVIDER_LIMIT * ACCOUNTS_PER_PROVIDER,
         ),
       }),
     ),
   ],
-  [PROVIDER_ACCOUNTS_ROUTES.signInStart, adminRoute(fields({ provider, accountId: nullable(accountId) }), empty)],
+  [
+    PROVIDER_ACCOUNTS_ROUTES.signInStart,
+    adminRoute(fields({ provider, accountId: nullable(providerAccountId) }), empty),
+  ],
   [
     PROVIDER_ACCOUNTS_ROUTES.signInStatus,
     adminRoute(
@@ -100,8 +107,14 @@ export const PROVIDER_ACCOUNTS_CODECS: ReadonlyMap<string, OptionalRouteCodec> =
   [PROVIDER_ACCOUNTS_ROUTES.signInCancel, adminRoute(byProvider, empty)],
   [
     PROVIDER_ACCOUNTS_ROUTES.rename,
-    adminRoute(fields({ provider, accountId, label: nullable(string(PROVIDER_ACCOUNTS_LABEL_LIMIT)) }), empty),
+    adminRoute(
+      fields({ provider, accountId: providerAccountId, label: nullable(string(PROVIDER_ACCOUNTS_LABEL_LIMIT)) }),
+      empty,
+    ),
   ],
   [PROVIDER_ACCOUNTS_ROUTES.remove, adminRoute(byAccount, empty)],
-  [PROVIDER_ACCOUNTS_ROUTES.agent, adminRoute(fields({ agentId: identifier, accountId: nullable(accountId) }), empty)],
+  [
+    PROVIDER_ACCOUNTS_ROUTES.agent,
+    adminRoute(fields({ agentId: identifier, accountId: nullable(providerAccountId) }), empty),
+  ],
 ]);

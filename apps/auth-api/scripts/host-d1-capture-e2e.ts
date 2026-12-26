@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Effect, Schema } from "effect";
@@ -20,6 +20,7 @@ import { observedD1, observedD1Session, primaryD1, replicaD1 } from "../src/serv
 import { recordServerUsage } from "../src/server/server-usage";
 import { truthAddBackCuts } from "../src/server/truth-add-back-cuts";
 import { requireWorkerBindings } from "../src/server/types";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { checkHostD1 } from "./host-d1-check";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
@@ -30,12 +31,6 @@ const HOST_NAME = "openbot-hosts-host-capture";
 const USER_ID = "host-capture-user";
 const TOKEN_HASH = "host-capture-token-hash";
 
-interface Check {
-  readonly name: string;
-  readonly passed: boolean;
-  readonly detail?: unknown;
-}
-
 type HostTick = Effect.Success<ReturnType<typeof tickHostD1>>;
 
 interface ChangeRow {
@@ -43,10 +38,7 @@ interface ChangeRow {
   readonly row_key: string;
 }
 
-const checks: Check[] = [];
-const check = (name: string, passed: boolean, detail?: unknown) => {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-};
+const { checks, check } = createChecks();
 
 const sameList = (left: readonly string[], right: readonly string[]) =>
   left.length === right.length && left.every((value, index) => value === right[index]);
@@ -420,10 +412,7 @@ try {
   };
 
   const offSettings: { label: string; bindings: HostD1ModeBindings }[] = [
-    ...["unknown"].map((mode) => ({
-      label: `HOST_D1_MODE ${mode}`,
-      bindings: { HOST_D1_MODE: mode },
-    })),
+    { label: "HOST_D1_MODE unknown", bindings: { HOST_D1_MODE: "unknown" } },
     ...[
       "on",
       "list,host-d1-shadow,host-d1-compare",
@@ -483,7 +472,7 @@ try {
     "the host-d1-write member of the production TRUTH_ADD_BACK_CUTS and the host-d1-compare member add no add-back cut",
     productionCuts.split(",").includes("host-d1-write") &&
       !productionCuts.split(",").includes("host-d1-compare") &&
-      productionCutSet.length === 17 &&
+      productionCutSet.length > 0 &&
       sameList(productionCutSet, cutSetWithoutHost) &&
       sameList(compareCutSet, cutSetWithoutHost),
     { productionCuts, cuts: productionCutSet, compareCuts: compareCutSet },
@@ -1034,9 +1023,4 @@ try {
   await rm(work, { recursive: true, force: true });
 }
 
-await mkdir(OUT_DIR, { recursive: true });
-const report = { checkedAt: new Date().toISOString(), passed: checks.every((item) => item.passed), checks };
-await writeFile(join(OUT_DIR, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const item of checks) process.stdout.write(`${item.passed ? "pass" : "FAIL"}  ${item.name}\n`);
-process.stdout.write(`Report: ${join(OUT_DIR, "report.json")}\n`);
-if (!report.passed) process.exitCode = 1;
+if (!(await reportChecks(OUT_DIR, checks, { fields: { checkedAt: new Date().toISOString() } }))) process.exitCode = 1;

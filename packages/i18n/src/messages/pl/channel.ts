@@ -60,7 +60,7 @@ export const messages = {
   "channel.conversation.askSomeoneElse": "Zapytaj kogoś innego",
   "channel.conversation.waitWork": "Oczekiwanie – {name} zacznie, gdy skończy bieżącą pracę",
   "channel.conversation.waitStart": "Oczekiwanie – {name} jeszcze nie zaczyna pracy",
-  "channel.conversation.waitRestart": "Oczekiwanie – {name} zacznie po ponownym uruchomieniu",
+  "channel.conversation.waitRestart": "Oczekiwanie – {name} uruchomi się ponownie po zakończeniu bieżących zadań",
   "channel.conversation.waitServerBusy":
     "Oczekiwanie – {name} zacznie, gdy ten komputer będzie mógł uruchomić kolejny wątek",
   "channel.conversation.waitOneTurn": "Oczekiwanie – dostawca agenta {name} wykonuje jedną turę naraz",
@@ -78,7 +78,7 @@ export const messages = {
   "channel.conversation.waitReasonBrowser": "Najpierw {holder} używa przeglądarki",
   "channel.conversation.waitReasonWork": "Zacznie, gdy skończy bieżącą pracę",
   "channel.conversation.waitReasonStart": "Jeszcze nie zaczyna pracy",
-  "channel.conversation.waitReasonRestart": "Zacznie po ponownym uruchomieniu",
+  "channel.conversation.waitReasonRestart": "Uruchomi się ponownie po zakończeniu bieżących zadań",
   "channel.conversation.waitReasonServerBusy": "Zacznie, gdy ten komputer będzie mógł uruchomić kolejny wątek",
   "channel.conversation.waitReasonOneTurn": "Jego dostawca wykonuje jedną turę naraz",
   "channel.conversation.waitReasonLimit": "Osiągnął limit użycia",

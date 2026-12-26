@@ -15,7 +15,11 @@ import {
   clientComputerWaitMs,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { Effect } from "effect";
-import { type ClientComputer, ClientComputerFailed } from "../backend/agent/client-computer-tools";
+import {
+  type ClientComputer,
+  ClientComputerFailed,
+  type LostClientComputer,
+} from "../backend/agent/client-computer-tools";
 
 type Deliver = (memberId: string, sessionId: string, event: ClientComputerEvent) => boolean;
 
@@ -35,6 +39,15 @@ interface Pending {
 }
 
 const RECONNECT_WAIT_MS = 10_000;
+const LOST_COMPUTER_LIMIT = 200;
+
+interface LostPresence extends LostClientComputer {
+  memberId: string;
+}
+
+function lostKey(memberId: string, computerId: string): string {
+  return JSON.stringify([memberId, computerId]);
+}
 
 function refused(id: string, code: "not-shared" | "timeout"): ClientComputerAnswer {
   return { id, ok: false, error: "", code };
@@ -48,6 +61,7 @@ export interface ClientComputerHubTiming {
 
 export class ClientComputerHub implements ClientComputer {
   readonly #presence = new Map<string, Presence>();
+  readonly #lost = new Map<string, LostPresence>();
   readonly #pending = new Map<string, Pending>();
   readonly #deliver = new Set<Deliver>();
   readonly #timing: ClientComputerHubTiming;
@@ -74,6 +88,7 @@ export class ClientComputerHub implements ClientComputer {
     if (kept) clearTimeout(kept.expiry);
     const expiry = setTimeout(() => this.sessionEnded(sessionId), this.#timing.presenceMs);
     expiry.unref?.();
+    this.#lost.delete(lostKey(memberId, presence.computer.id));
     this.#presence.set(sessionId, {
       memberId,
       computer: presence.computer,
@@ -111,6 +126,7 @@ export class ClientComputerHub implements ClientComputer {
       if (presence.reconnecting) clearTimeout(presence.reconnecting);
     }
     this.#presence.delete(sessionId);
+    if (presence) this.#noteLost(presence);
     for (const [id, pending] of this.#pending)
       if (pending.sessionId === sessionId) {
         this.#pending.delete(id);
@@ -124,6 +140,13 @@ export class ClientComputerHub implements ClientComputer {
 
   computers(memberId: string): ClientComputerInfo[] {
     return this.#sessions(memberId).map(({ presence }) => presence.computer);
+  }
+
+  lostComputers(memberId: string): LostClientComputer[] {
+    return [...this.#lost.values()]
+      .filter((lost) => lost.memberId === memberId)
+      .map(({ name, lostAt }) => ({ name, lostAt }))
+      .reverse();
   }
 
   call(
@@ -194,7 +217,19 @@ export class ClientComputerHub implements ClientComputer {
     for (const sessionId of [...this.#presence.keys()]) this.sessionEnded(sessionId);
     for (const [id, pending] of this.#pending) pending.answer(refused(id, "not-shared"));
     this.#pending.clear();
+    this.#lost.clear();
     this.#deliver.clear();
+  }
+
+  #noteLost({ memberId, computer }: Presence): void {
+    if (this.computers(memberId).some(({ id }) => id === computer.id)) return;
+    const key = lostKey(memberId, computer.id);
+    this.#lost.delete(key);
+    this.#lost.set(key, { memberId, name: computer.name, lostAt: Date.now() });
+    for (const oldest of this.#lost.keys()) {
+      if (this.#lost.size <= LOST_COMPUTER_LIMIT) break;
+      this.#lost.delete(oldest);
+    }
   }
 
   #cancel(id: string): void {

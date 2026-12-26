@@ -55,7 +55,7 @@ export function groupsOf(ids: readonly string[], field: (id: string, key: string
 export const sameGroups = (one: readonly CanvasGroup[], other: readonly CanvasGroup[]) =>
   JSON.stringify(one) === JSON.stringify(other);
 
-export function joinPatch(ids: readonly string[], name: string, folded = false): WfnFieldPatch {
+export function joinPatch(ids: readonly string[], name: string): WfnFieldPatch {
   const id = `group-${crypto.randomUUID()}`;
   return Object.fromEntries(
     ids.map((member) => [
@@ -63,7 +63,7 @@ export function joinPatch(ids: readonly string[], name: string, folded = false):
       {
         [WORKFLOW_GROUP_FIELDS.id]: id,
         [WORKFLOW_GROUP_FIELDS.name]: name,
-        [WORKFLOW_GROUP_FIELDS.folded]: folded || undefined,
+        [WORKFLOW_GROUP_FIELDS.folded]: undefined,
       },
     ]),
   );

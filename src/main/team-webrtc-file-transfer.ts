@@ -478,18 +478,14 @@ export class TeamWebRtcFileTransfer {
     peerId: string,
     transferId: string,
   ): Effect.fn.Return<{ bytes: Uint8Array; name: string; mimeType: string }, RemoteWorkflowError> {
-    return yield* this.#owned(
-      Effect.gen({ self: this }, function* () {
-        return yield* this.useReceived(peerId, transferId, (file) =>
-          remoteCall(() => readFile(file.path)).pipe(
-            Effect.map((bytes) => ({
-              bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-              name: file.name,
-              mimeType: file.mimeType,
-            })),
-          ),
-        );
-      }),
+    return yield* this.useReceived(peerId, transferId, (file) =>
+      remoteCall(() => readFile(file.path)).pipe(
+        Effect.map((bytes) => ({
+          bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+          name: file.name,
+          mimeType: file.mimeType,
+        })),
+      ),
     );
   }).bind(this);
 
@@ -500,17 +496,15 @@ export class TeamWebRtcFileTransfer {
     use: (file: ReceivedWebRtcFile) => Effect.Effect<T, E, R>,
   ): Effect.fn.Return<T, E | RemoteWorkflowError, R> {
     return yield* this.#owned(
-      Effect.gen({ self: this }, function* () {
-        return yield* Effect.acquireUseRelease(this.receive(peerId, transferId), use, (file) =>
-          Effect.gen({ self: this }, function* () {
-            const key = transferKey(peerId, transferId);
-            this.#clearExpiration(key);
-            this.#completed.delete(key);
-            this.#admitWaitingOpensLater();
-            yield* remoteCall(() => rm(file.path, { force: true }));
-          }),
-        );
-      }),
+      Effect.acquireUseRelease(this.receive(peerId, transferId), use, (file) =>
+        Effect.gen({ self: this }, function* () {
+          const key = transferKey(peerId, transferId);
+          this.#clearExpiration(key);
+          this.#completed.delete(key);
+          this.#admitWaitingOpensLater();
+          yield* remoteCall(() => rm(file.path, { force: true }));
+        }),
+      ),
     );
   });
 

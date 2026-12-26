@@ -1,15 +1,20 @@
+import { fileReferenceTone } from "@openbot/brand/file-reference";
 import type { DraftAttachment } from "@openbot/contracts/ipc";
 import { Button, CircleAlert, FileNameText, ImageRemoveButton, RadialProgress, RotateCcw, Spinner } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { fileBadge } from "./AttachmentCards";
-import { attachmentReferenceTone } from "./AttachmentReference";
 import { ImageLightbox, type ImageLightboxOpening, isLightboxImage } from "./ImageLightbox";
 
-export interface ComposerPendingImage {
+export interface ComposerPendingFile {
   id: string;
   name: string;
+  size?: number | undefined;
+  preview: Promise<string | null> | undefined;
+}
+
+export interface ComposerPendingImage extends ComposerPendingFile {
   preview: Promise<string | null>;
 }
 
@@ -28,7 +33,7 @@ export interface ComposerUploadFile {
 
 export function ComposerAttachmentRow(props: {
   attachments: readonly DraftAttachment[];
-  pending?: readonly ComposerPendingImage[] | undefined;
+  pending?: readonly ComposerPendingFile[] | undefined;
   uploads?: readonly ComposerUploadFile[] | undefined;
   removeDisabled?: boolean | undefined;
   onRemove?: ((attachment: DraftAttachment) => void) | undefined;
@@ -58,7 +63,7 @@ export function ComposerAttachmentRow(props: {
                   fallback={
                     <span
                       class="composer-attachment-preview"
-                      data-file-tone={chip() === "file" ? attachmentReferenceTone(attachment.name) : undefined}
+                      data-file-tone={chip() === "file" ? fileReferenceTone(attachment.name) : undefined}
                     >
                       <Show when={chip() === "image"} fallback={fileBadge(attachment)}>
                         <img src={attachment.previewUrl ?? ""} alt="" />
@@ -105,7 +110,13 @@ export function ComposerAttachmentRow(props: {
           )}
         </For>
         <For each={props.pending ?? []}>
-          {(image) => <ComposerLocalPreview preview={image.preview} name={image.name} />}
+          {(file) => (
+            <ComposerLocalPreview
+              preview={file.preview}
+              name={file.name}
+              fallback={file.preview ? undefined : () => <ComposerUploadChip upload={pendingUpload(file)} />}
+            />
+          )}
         </For>
         <Show when={lightbox()}>
           {(opening) => (
@@ -122,13 +133,17 @@ export function ComposerAttachmentRow(props: {
   );
 }
 
+function pendingUpload({ id, name, size = 0 }: ComposerPendingFile): ComposerUploadFile {
+  return { key: id, uploadId: id, name, size, sent: null, error: null };
+}
+
 function opensInViewer(attachment: DraftAttachment): boolean {
   return attachment.kind === "image" && isLightboxImage(attachment);
 }
 
 function ComposerLocalPreview(props: {
   preview: Promise<string | null> | undefined;
-  fallback?: () => JSX.Element;
+  fallback?: (() => JSX.Element) | undefined;
   progress?: () => JSX.Element;
   name: string;
   remove?: (() => void) | undefined;
@@ -173,8 +188,8 @@ function ComposerLocalPreview(props: {
 
 function ComposerUploadChip(props: {
   upload: ComposerUploadFile;
-  onRemove: ((uploadId: string) => void) | undefined;
-  onRetry: ((uploadId: string) => void) | undefined;
+  onRemove?: ((uploadId: string) => void) | undefined;
+  onRetry?: ((uploadId: string) => void) | undefined;
 }) {
   const { t, format } = useText();
   const failed = () => props.upload.error !== null;
@@ -216,7 +231,7 @@ function ComposerUploadChip(props: {
     >
       <span
         class="composer-attachment-preview"
-        data-file-tone={failed() ? undefined : attachmentReferenceTone(props.upload.name)}
+        data-file-tone={failed() ? undefined : fileReferenceTone(props.upload.name)}
       >
         <Show when={!failed()} fallback={<CircleAlert class="composer-upload-failed-icon" aria-hidden="true" />}>
           {progress(<Spinner size="sm" label={uploadingLabel()} />)}

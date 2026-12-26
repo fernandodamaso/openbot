@@ -17,6 +17,13 @@ interface FittedImage {
   sourceHeight: number;
 }
 
-export type ImageFitResult = FittedImage | "unsupported" | "tooLarge";
+export type ImageFitResult = FittedImage | "unsupported" | "damaged" | "tooLarge";
 
-export type ImageFitter = (bytes: Uint8Array) => ImageFitResult;
+export type ImageFitter = (bytes: Uint8Array, unchangedUpToBytes?: number) => ImageFitResult;
+
+export const DAMAGED_PICTURE_FAILURE =
+  "The image file is damaged or incomplete, so OpenBot cannot open it. Tell the user, and ask for a new copy.";
+
+export function damagedPictureNote(path: string): string {
+  return `The attached picture ${JSON.stringify(path)} is not included: its file is damaged or incomplete, so you cannot see it. Do not open it with your file reading tool. Say in your answer that you could not see this picture because its file is incomplete, also when the chat shows it, and ask for a new copy, such as a screenshot of it.`;
+}

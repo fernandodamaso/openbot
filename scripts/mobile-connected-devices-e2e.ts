@@ -1,9 +1,8 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import { type MobileConnectHostBinding, parseMobileConnectUrl } from "@openbot/contracts/mobile-connect";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
@@ -11,19 +10,18 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { CentralAuthManager } from "../src/main/central-auth-manager";
 import { RemoteServerManager } from "../src/main/remote-server-manager";
 import { RemoteServerStore } from "../src/main/remote-server-store";
+import { startAccountServer } from "./account-server";
+import { type E2eCheck, makeRecord } from "./e2e-report";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mobile-connected-devices-e2e");
 const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const SERVER = join(ROOT, "apps", "auth-api", "scripts", "mobile-connected-devices-server.ts");
-const START_LIMIT_MS = 20_000;
 const COMPUTER_CLOCK_AHEAD_MS = 10 * 60_000;
 const MOBILE_TICKET_LIFETIME_LIMIT_MS = 2 * 60_000 + 2_000;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 function sessionIdsOf(body: unknown): string[] {
   if (!isDynamicRecord(body) || !Array.isArray(body.devices)) return [];
@@ -64,21 +62,6 @@ function publishHost(database: DatabaseSync, input: { hostId: string; deviceKey:
     .run(randomUUID(), input.hostId, input.userId, now, now);
 }
 
-function startAccountServer(databasePath: string): Promise<{ child: ChildProcess; port: number }> {
-  const child = spawn(process.execPath, [SERVER, databasePath], { stdio: ["ignore", "pipe", "inherit"] });
-  return new Promise((resolvePort, reject) => {
-    const timer = setTimeout(() => reject(new Error("The account server did not start.")), START_LIMIT_MS);
-    child.once("exit", (code) => reject(new Error(`The account server stopped with code ${code}.`)));
-    if (!child.stdout) return reject(new Error("The account server has no output."));
-    createInterface({ input: child.stdout }).once("line", (line) => {
-      clearTimeout(timer);
-      const port = Number(JSON.parse(line).port);
-      if (!Number.isInteger(port)) return reject(new Error("The account server has no port."));
-      resolvePort({ child, port });
-    });
-  });
-}
-
 const root = await mkdtemp(join(tmpdir(), "openbot-mobile-connected-devices-"));
 const databasePath = join(root, "auth.db");
 const database = new DatabaseSync(databasePath);
@@ -88,9 +71,15 @@ for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readF
 let server: ChildProcess | undefined;
 let error: string | undefined;
 try {
-  const started = await startAccountServer(databasePath);
+  const started = await startAccountServer(SERVER, [databasePath]);
   server = started.child;
   const apiUrl = `http://127.0.0.1:${started.port}`;
+  const redeemTicket = (ticket: string | undefined, deviceName: string) =>
+    fetch(`${apiUrl}/v1/mobile-auth/redeem`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticket, deviceId: randomUUID(), deviceName, platform: "ios" }),
+    });
   const desktop = new CentralAuthManager({
     apiUrl,
     storagePath: join(root, "session.bin"),
@@ -147,11 +136,7 @@ try {
     );
     const ticket = parseMobileConnectUrl(code.qrData)?.ticket;
     if (!ticket) throw new Error("The Mobile Connect code has no ticket.");
-    const redeem = await fetch(`${apiUrl}/v1/mobile-auth/redeem`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ticket, deviceId: randomUUID(), deviceName: "iPhone", platform: "ios" }),
-    });
+    const redeem = await redeemTicket(ticket, "iPhone");
     const phoneToken = stringField(await redeem.json(), "sessionToken");
     if (redeem.status !== 200 || !phoneToken)
       throw new Error(`The phone could not redeem the code (${redeem.status}).`);
@@ -240,16 +225,7 @@ try {
         desktop.getMobileConnectLink(local)?.url === localLink.url,
     );
     for (const link of [joinedLink, localLink]) {
-      const response = await fetch(`${apiUrl}/v1/mobile-auth/redeem`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ticket: parseMobileConnectUrl(link.url)?.ticket,
-          deviceId: randomUUID(),
-          deviceName: "Phone",
-          platform: "ios",
-        }),
-      });
+      const response = await redeemTicket(parseMobileConnectUrl(link.url)?.ticket, "Phone");
       if (!response.ok) throw new Error(`The phone could not use a link (${response.status}).`);
     }
     const linked = await runCauseEffect(desktop.listMobileConnectedDevices(joined.hostId));
@@ -272,16 +248,7 @@ try {
     );
     const cancelCode = await runCauseEffect(desktop.createMobileConnect(joined));
     await runCauseEffect(desktop.cancelMobileConnect(local));
-    const cancelled = await fetch(`${apiUrl}/v1/mobile-auth/redeem`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ticket: parseMobileConnectUrl(cancelCode.qrData)?.ticket,
-        deviceId: randomUUID(),
-        deviceName: "iPhone",
-        platform: "ios",
-      }),
-    });
+    const cancelled = await redeemTicket(parseMobileConnectUrl(cancelCode.qrData)?.ticket, "iPhone");
     check("cancelling after a server switch invalidates the original ticket", cancelled.status === 401);
     const realNow = Date.now;
     const computerNow = () => realNow() + COMPUTER_CLOCK_AHEAD_MS;
@@ -298,13 +265,7 @@ try {
       typeof aheadCode === "string" ? { error: aheadCode } : { remainingMs: aheadRemainingMs },
     );
     const aheadTicket = typeof aheadCode === "string" ? null : parseMobileConnectUrl(aheadCode.qrData)?.ticket;
-    const aheadRedeem = aheadTicket
-      ? await fetch(`${apiUrl}/v1/mobile-auth/redeem`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ticket: aheadTicket, deviceId: randomUUID(), deviceName: "iPhone", platform: "ios" }),
-        })
-      : null;
+    const aheadRedeem = aheadTicket ? await redeemTicket(aheadTicket, "iPhone") : null;
     check("the phone can use the code from the computer with the clock ahead", aheadRedeem?.status === 200, {
       status: aheadRedeem?.status ?? null,
     });

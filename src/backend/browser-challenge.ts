@@ -189,7 +189,7 @@ function widgetCheckbox(box: FrameBox, viewport: unknown): DetectedChallenge["ch
 export const detectChallenge = Effect.fn("Browser.detectChallenge")(function* (
   contents: WebContents,
   send: SendCommand,
-  childFrameIds: readonly string[] = [],
+  childFrameIds: readonly string[],
 ) {
   if (contents.isDestroyed()) return null;
   const url = contents.getURL();
@@ -224,9 +224,9 @@ export function describeChallenge(
   detected: DetectedChallenge | null,
   clearedVendor: string | null,
   waitedMs: number,
-  checking = false,
-  clickOnce: DetectedChallenge["checkbox"] = null,
-  afterTakeover = false,
+  checking: boolean,
+  clickOnce: DetectedChallenge["checkbox"],
+  afterTakeover: boolean,
 ): BrowserChallenge | undefined {
   if (detected?.kind === "block")
     return {

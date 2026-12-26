@@ -724,7 +724,7 @@ export class VideoReader implements VideoReaderHost {
         transcriptNote =
           "The video is too long for OpenBot to decode its sound, and OpenBot found no captions for it. The video page can show a transcript.";
       if (samples === 0 && !transcriptNote) transcriptNote = "The video has no sound that OpenBot can decode.";
-      duration ??= samples / SAMPLE_RATE;
+      if (samples > 0) duration ??= samples / SAMPLE_RATE;
       const heard = Math.min(samples, MAX_TRANSCRIPT_SECONDS * SAMPLE_RATE);
       const partLength = TRANSCRIPT_PART_SECONDS * SAMPLE_RATE;
       let speechNotUnderstood = false;

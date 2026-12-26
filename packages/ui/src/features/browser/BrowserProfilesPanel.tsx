@@ -317,11 +317,13 @@ export function BrowserProfilesPanel(props: BrowserProfilesPanelProps) {
                             onClear={() =>
                               setDraft((state) => {
                                 state.confirming = { kind: "clear", profile };
+                                state.failure = null;
                               })
                             }
                             onDelete={() =>
                               setDraft((state) => {
                                 state.confirming = { kind: "delete", profile };
+                                state.failure = null;
                               })
                             }
                           />

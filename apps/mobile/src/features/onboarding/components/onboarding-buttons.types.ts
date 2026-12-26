@@ -4,7 +4,7 @@ interface GlassTiming {
   appearDelay?: number;
 }
 
-export interface OnboardingPrimaryButtonProps extends GlassTiming {
+export interface OnboardingPrimaryButtonProps {
   label: string;
   onPress: () => void;
   disabled?: boolean;

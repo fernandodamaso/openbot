@@ -29,7 +29,7 @@ import {
 import { DiscordOutputFields } from "@/features/workflows/components/workflow-discord-fields";
 import { GitHubOutputFields } from "@/features/workflows/components/workflow-github-fields";
 import { MediaFields } from "@/features/workflows/components/workflow-media-fields";
-import { confirmRemove } from "@/features/workflows/model/use-workflow-step-menu";
+import { confirmRemove, connectLooseStep } from "@/features/workflows/model/use-workflow-step-menu";
 import { useWorkflowGitHubSupported } from "@/features/workflows/model/use-workflows";
 import {
   SLACK_OUTPUT_DEFAULTS,
@@ -331,7 +331,7 @@ export function WorkflowStepScreen() {
   const { t } = useText();
   const { nodeId } = useLocalSearchParams<{ nodeId: string }>();
   const draft = useWorkflowDraft((state) => state.draft);
-  const { move, duplicate, remove, connect } = useWorkflowDraft.getState();
+  const { move, duplicate, remove } = useWorkflowDraft.getState();
   const agents = useMobileWorkspaceSelector((current) => current.agents);
   const node = draft?.graph.nodes.find((item) => item.id === nodeId);
   if (!draft || !node)
@@ -454,8 +454,7 @@ export function WorkflowStepScreen() {
             <SettingsRow
               disclosure={false}
               onPress={() => {
-                connect(node.id);
-                router.back();
+                if (connectLooseStep(node.id)) router.back();
               }}
             >
               <Typography.Paragraph>{t("mobile.workflow.editor.connect")}</Typography.Paragraph>

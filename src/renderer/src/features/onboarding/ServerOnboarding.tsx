@@ -7,7 +7,7 @@ import { listenForEscape } from "./onboarding-escape";
 import { createSetupProviders, SetupProviderPicker, type SetupProviderProps } from "./SetupProviderPicker";
 import { createSetupNext } from "./setup-next";
 
-export interface ServerOnboardingProps {
+interface ServerOnboardingProps {
   serverName: string;
   setup: SetupProviderProps;
   onContinue: (provider: AgentProviderId, model: AgentModelId | null) => void;

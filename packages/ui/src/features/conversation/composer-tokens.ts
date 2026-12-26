@@ -17,7 +17,7 @@ export function truncateComposerValue(value: string, limit: number): string {
   let result = "";
   let cursor = 0;
   for (const match of value.matchAll(MENTION_PATTERN)) {
-    const index = match.index ?? 0;
+    const index = match.index;
     const text = value.slice(cursor, index);
     if (result.length + text.length >= limit) {
       return result + text.slice(0, limit - result.length);
@@ -371,7 +371,7 @@ export function renderEditorValue(
   editor.replaceChildren();
   let cursor = 0;
   for (const match of value.matchAll(MENTION_PATTERN)) {
-    const index = match.index ?? 0;
+    const index = match.index;
     if (index > cursor) editor.append(document.createTextNode(value.slice(cursor, index)));
     const semanticReference = chatTagReferences(match[0])[0];
     const name = semanticReference?.name ?? match[1] ?? "Agent";

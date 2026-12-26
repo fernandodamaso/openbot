@@ -27,7 +27,7 @@ const buttonVariants = cva("landing-button", {
 export type ButtonProps = Omit<PolymorphicProps<"a", ButtonRootProps<"a">>, "class"> &
   VariantProps<typeof buttonVariants> & {
     class?: string;
-    icon: "arrow-right" | "contact" | "download" | "github" | "open";
+    icon: "arrow-right" | "contact" | "download" | "open";
   };
 
 export function Button(props: ButtonProps) {
@@ -37,10 +37,9 @@ export function Button(props: ButtonProps) {
       as="a"
       class={cx(buttonVariants({ variant: props.variant, size: props.size }), props.class)}
       data-slot="button"
-      data-icon={props.icon === "github" ? props.icon : undefined}
       {...others}
     >
-      {props.icon !== "github" && <LandingIcon name={props.icon} />}
+      <LandingIcon name={props.icon} />
       {props.children}
     </Root>
   );

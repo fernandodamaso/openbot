@@ -91,7 +91,7 @@ export function readDevelopmentState(projectRoot: string): DevelopmentState {
   const current = readStateIfPresent(paths.state);
   if (current) return addMissingSecrets(paths, current);
 
-  const lock = acquireStateLock(paths.lock);
+  acquireStateLock(paths.lock);
   try {
     const afterLock = readStateIfPresent(paths.state);
     if (afterLock) return afterLock;
@@ -100,7 +100,7 @@ export function readDevelopmentState(projectRoot: string): DevelopmentState {
     publishInitialState(paths.state, state);
     return readStateIfPresent(paths.state) ?? state;
   } finally {
-    releaseStateLock(paths.lock, lock);
+    releaseStateLock(paths.lock);
   }
 }
 
@@ -111,7 +111,7 @@ export function setDevelopmentOverrides(
   const paths = developmentStatePaths(projectRoot);
   ensurePrivateDirectory(paths.directory);
   readDevelopmentState(projectRoot);
-  const lock = acquireStateLock(paths.lock);
+  acquireStateLock(paths.lock);
   try {
     const current = readStateIfPresent(paths.state);
     if (!current) throw new Error("The development state disappeared during update. Retry the operation.");
@@ -124,7 +124,7 @@ export function setDevelopmentOverrides(
     publishState(paths.state, next);
     return next;
   } finally {
-    releaseStateLock(paths.lock, lock);
+    releaseStateLock(paths.lock);
   }
 }
 
@@ -136,7 +136,7 @@ const ADDED_DEFAULTS: Record<string, () => string> = {
 
 function addMissingSecrets(paths: DevelopmentStatePaths, state: DevelopmentState): DevelopmentState {
   if (Object.keys(ADDED_DEFAULTS).every((name) => state.defaults[name])) return state;
-  const lock = acquireStateLock(paths.lock);
+  acquireStateLock(paths.lock);
   try {
     const current = readStateIfPresent(paths.state) ?? state;
     const defaults = { ...current.defaults };
@@ -145,7 +145,7 @@ function addMissingSecrets(paths: DevelopmentStatePaths, state: DevelopmentState
     publishState(paths.state, next);
     return next;
   } finally {
-    releaseStateLock(paths.lock, lock);
+    releaseStateLock(paths.lock);
   }
 }
 
@@ -180,7 +180,7 @@ function createInitialState(): DevelopmentState {
 
 function readStateIfPresent(path: string): DevelopmentState | undefined {
   if (!existsSync(path)) return undefined;
-  assertRegularPrivateFile(path, "development state");
+  assertRegularPrivateFile(path);
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(path, "utf8"));
@@ -227,7 +227,7 @@ function publishInitialState(path: string, state: DevelopmentState): void {
 }
 
 function publishState(path: string, state: DevelopmentState): void {
-  assertRegularPrivateFileIfPresent(path, "development state");
+  assertRegularPrivateFileIfPresent(path);
   const temporary = writeTemporary(path, state);
   try {
     renameSync(temporary, path);
@@ -251,7 +251,7 @@ function writeTemporary(path: string, state: DevelopmentState): string {
   return temporary;
 }
 
-function acquireStateLock(path: string): string {
+function acquireStateLock(path: string): void {
   try {
     mkdirSync(path, { mode: 0o700 });
   } catch (error) {
@@ -262,11 +262,9 @@ function acquireStateLock(path: string): string {
     }
     throw error;
   }
-  return path;
 }
 
-function releaseStateLock(path: string, lock: string): void {
-  if (lock !== path) return;
+function releaseStateLock(path: string): void {
   rmSync(path, { recursive: true, force: true });
 }
 
@@ -279,13 +277,13 @@ function ensurePrivateDirectory(path: string): void {
   chmodSync(path, 0o700);
 }
 
-function assertRegularPrivateFile(path: string, label: string): void {
+function assertRegularPrivateFile(path: string): void {
   const stat = lstatSync(path);
-  if (!stat.isFile()) throw new Error(`The ${label} path is not a regular file.`);
+  if (!stat.isFile()) throw new Error("The development state path is not a regular file.");
 }
 
-function assertRegularPrivateFileIfPresent(path: string, label: string): void {
-  if (existsSync(path)) assertRegularPrivateFile(path, label);
+function assertRegularPrivateFileIfPresent(path: string): void {
+  if (existsSync(path)) assertRegularPrivateFile(path);
 }
 
 function unlinkIfPresent(path: string): void {

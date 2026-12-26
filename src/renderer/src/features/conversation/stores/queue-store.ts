@@ -99,7 +99,6 @@ export function createQueueStore(deps: QueueStoreDeps) {
     orderedQueuedDeliveries,
     presentedQueueDeliveries,
     renderedQueueDeliveries,
-    setRenderedQueueDeliveries,
     queuePanelVisible,
     queueOpen,
     queueWait,

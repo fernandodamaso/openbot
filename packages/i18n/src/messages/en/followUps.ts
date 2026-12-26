@@ -154,6 +154,7 @@ export const messages = defineMessages("followUps", {
   "followUps.reserveUnknown":
     "The provider does not report the remaining allowance. Set the reserve to 0% to allow checks.",
   "followUps.modelPause": "Select the agent and model again to resume checks.",
+  "followUps.selectAgain": "Select again",
   "followUps.reviewFailed": "The model could not finish this check.",
   "followUps.conflict": "Schedule conflict",
   "followUps.conflictTiming": "Your meeting starts at {meeting}. You arrive at {arrival}.",

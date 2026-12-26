@@ -87,6 +87,7 @@ export const messages = {
   "chat.subagents.done": {
     other: "完成 {count} 个",
   },
+  "chat.subagents.stopped": { other: "已停下 {count} 个" },
   "chat.subagents.failed": {
     other: "失败 {count} 个",
   },
@@ -209,6 +210,9 @@ export const messages = {
   "chat.googleAppsStop.limit": "此服务器已用完 Google 应用的每月积分上限。",
   "chat.googleAppsStop.limitMember": "请让所有者或管理员提高上限，或等到下个月。",
   "chat.googleAppsStop.credits": "每月 {free} 次免费调用之后，Gmail、Google Calendar 和 Google Drive 需要积分。",
+  "chat.googleAppsStop.creditsNoCount": "每月的免费调用用完之后，Gmail、Google Calendar 和 Google Drive 需要积分。",
+  "chat.googleAppsStop.search": "一次搜索计为 {search} 次调用。",
+  "chat.googleAppsStop.resets": "新的免费调用从 {date} 开始。",
   "chat.googleAppsStop.balance": "此服务器有 {amount}。",
   "chat.googleAppsStop.creditsMember": "请让所有者或管理员购买积分。",
   "chat.googleAppsStop.thanks": "谢谢！",
@@ -574,7 +578,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "在市场中打开 {name}",
   "chat.suggestion.dismissed": "已忽略 {name} 的建议。",
   "chat.suggestion.undo": "撤回",
-  "chat.suggestion.localOnly": "请在你自己电脑上的 OpenBot 中连接 {name}。",
   "chat.suggestion.unavailable": "此服务器无法连接 {name}。",
   "chat.suggestion.notAllowed": "只有服务器所有者或管理员可以连接 {name}。",
   "chat.mcpSignIn.signIn": "登录",

@@ -1,6 +1,7 @@
 import { AVATAR_STATE_SLOTS } from "@openbot/contracts/avatar-images";
 import { customWidgetEvent } from "@openbot/contracts/custom-widgets";
 import { feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback";
+import { googleAppsStopEvent } from "@openbot/contracts/google-apps-stop-events";
 import { serverInstallEvent } from "@openbot/contracts/hosted-servers";
 import type { ConversationMessage, ConversationSearchPage, QueueDeliveryStatus } from "@openbot/contracts/ipc";
 import {
@@ -37,10 +38,6 @@ import { readFeedbackCardText } from "@openbot/i18n/feedback-card";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import { isNextStepContinuationNotice } from "@openbot/team-client/conversation-visibility";
 import { meetWorkNote } from "@openbot/team-client/meet-transcript";
-
-export { toAgentProfile } from "@openbot/ui/features/agents/agent-profile";
-
-import { googleAppsStopEvent } from "@openbot/contracts/google-apps-stop-events";
 import type {
   AgentDeliveryMarkerStatus,
   AgentMessage,
@@ -105,15 +102,11 @@ export function toAgentMessage(message: ConversationMessage, ownerAgentId?: stri
   const status =
     message.exchange || message.routine
       ? undefined
-      : message.delivery?.status === "queued"
-        ? `Queued #${message.delivery.position}`
-        : message.delivery?.status === "cancelled"
-          ? "Cancelled"
-          : message.status === "failed"
-            ? "Failed"
-            : message.status === "interrupted"
-              ? "Stopped"
-              : undefined;
+      : message.status === "failed"
+        ? "Failed"
+        : message.status === "interrupted"
+          ? "Stopped"
+          : undefined;
   return {
     id: message.id,
     ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
@@ -347,7 +340,6 @@ export function agentMessagesEqual(left: AgentMessage, right: AgentMessage): boo
     left.steered === right.steered &&
     left.reaction === right.reaction &&
     sameJson(left.reactions, right.reactions) &&
-    sameJson(left.reactionSummary, right.reactionSummary) &&
     sameJson(left.attachments, right.attachments) &&
     sameJson(left.questionPrompt, right.questionPrompt) &&
     sameJson(left.exchange, right.exchange) &&

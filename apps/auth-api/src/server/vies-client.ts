@@ -11,12 +11,11 @@ const VIES_BLOCKED_ERRORS = new Set(["VAT_BLOCKED", "IP_BLOCKED"]);
 
 export type ViesFetch = (input: string, init: RequestInit) => Promise<Response>;
 
-export class ViesUnavailableError extends Schema.TaggedError<ViesUnavailableError>()("ViesUnavailableError", {}) {}
+class ViesUnavailableError extends Schema.TaggedError<ViesUnavailableError>()("ViesUnavailableError", {}) {}
 
 export interface ViesResult {
   valid: boolean;
   requestIdentifier: string | null;
-  requestDate: string | null;
 }
 
 export interface ViesTiming {
@@ -35,7 +34,6 @@ type ViesAttempt =
 const checkSchema = Schema.Struct({
   valid: Schema.Boolean,
   requestIdentifier: Schema.optional(Schema.NullOr(Schema.String)),
-  requestDate: Schema.optional(Schema.NullOr(Schema.String)),
 });
 const failureSchema = Schema.Struct({
   errorWrappers: Schema.Array(Schema.Struct({ error: Schema.optional(Schema.String) })),
@@ -58,14 +56,12 @@ function readAttempt(ok: boolean, value: unknown): ViesAttempt {
       result: {
         valid: checked.value.valid,
         requestIdentifier: checked.value.requestIdentifier || null,
-        requestDate: checked.value.requestDate || null,
       },
     };
   }
   const failure = Schema.decodeUnknownOption(failureSchema)(value);
   const errors = Option.isSome(failure) ? failure.value.errorWrappers.map((wrapper) => wrapper.error ?? "") : [];
-  if (errors.includes("INVALID_INPUT"))
-    return { kind: "answered", result: { valid: false, requestIdentifier: null, requestDate: null } };
+  if (errors.includes("INVALID_INPUT")) return { kind: "answered", result: { valid: false, requestIdentifier: null } };
   if (errors.some((error) => VIES_REQUESTER_ERRORS.has(error))) return { kind: "requesterRefused" };
   if (errors.some((error) => VIES_BLOCKED_ERRORS.has(error))) return { kind: "blocked" };
   return { kind: "unavailable" };

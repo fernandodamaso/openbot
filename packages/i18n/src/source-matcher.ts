@@ -112,7 +112,6 @@ export function createSourceLocalizer(
       source: en,
       translation: translation(locale),
       locale,
-      sourceLocale: "en",
     });
     translators.set(locale, translate);
     return translate;

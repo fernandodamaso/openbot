@@ -109,6 +109,7 @@ import {
   decodeAgentSteeringModels,
   decodeCreditsAskMuted,
   decodeFoundWorkspacePath,
+  decodeMediaApprovalRead,
   decodeProviderModelSources,
   decodeSpreadsheetCellValue,
   decodeUsageCredits,
@@ -263,7 +264,6 @@ import { INSTANCE_TRANSFER_LARGE_ROUTES } from "@openbot/contracts/team-protocol
 import type { LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-v1";
 import {
   decodeCreditsHoldResponse,
-  decodeMediaApprovalReadResponse,
   MEDIA_APPROVAL_CHOICE_CAPABILITY,
   MEDIA_APPROVAL_CHOICE_ROUTES,
 } from "@openbot/contracts/team-protocol/media-approval-choice-v1";
@@ -606,7 +606,6 @@ export interface WebWorkspaceRuntime {
     seed: (pins: SetSidebarPinsInput) => Promise<SidebarPinsSnapshot>;
   };
   listAgentNotificationLevels?: (hostId: string) => Promise<AgentNotificationLevelsSnapshot>;
-  setAgentNotificationLevel?: (input: SetAgentNotificationLevelInput) => Promise<AgentNotificationLevelsSnapshot>;
   followUpRequest?: (
     hostId: string,
     capability?: FollowUpCapability | typeof LIVE_VOICE_CAPABILITY,
@@ -1473,14 +1472,7 @@ export function createWebWorkspaceRuntime(
         await selecting;
         const release =
           handover?.releaseLock ??
-          (await acquireOpenedWebHostLock(
-            accountId,
-            host.hostId,
-            hostChannel,
-            dependencies.acquireHostLock,
-            undefined,
-            takeOver,
-          ));
+          (await acquireOpenedWebHostLock(accountId, host.hostId, hostChannel, dependencies.acquireHostLock, takeOver));
         if (disposed) {
           release();
           throw new Error(currentText().t("webClient.error.connectionClosed"));
@@ -1977,7 +1969,7 @@ export function createWebWorkspaceRuntime(
     },
     async readMediaApproval(input) {
       if (!capabilities.includes(MEDIA_APPROVAL_CHOICE_CAPABILITY)) return { media: null, hold: null };
-      return decodeMediaApprovalReadResponse(await request("POST", MEDIA_APPROVAL_CHOICE_ROUTES.read, { ...input }));
+      return decodeMediaApprovalRead(await request("POST", MEDIA_APPROVAL_CHOICE_ROUTES.read, { ...input }));
     },
     async respondToMediaApproval(input) {
       if (!capabilities.includes(MEDIA_APPROVAL_CHOICE_CAPABILITY))
@@ -2271,11 +2263,6 @@ export function createWebWorkspaceRuntime(
       }
       if (!capabilities.includes(AGENT_NOTIFICATION_LEVELS_CAPABILITY)) return { server: null, agents: [] };
       return readNotificationLevels();
-    },
-    async setAgentNotificationLevel(input) {
-      if (!capabilities.includes(AGENT_NOTIFICATION_LEVELS_CAPABILITY))
-        throw new Error(currentText().t("error.team.agentNotificationLevelsUnsupported"));
-      return runTeamEffect(setAgentNotificationLevel(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
     },
     followUpRequest(hostId, capability = FOLLOW_UPS_CAPABILITY) {
       if (hostId !== lockedHostId) return hosts?.followUpRequest(hostId, capability);

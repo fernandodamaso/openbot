@@ -5,6 +5,7 @@ import { type AppTextKey, en, TRANSLATED_LOCALES, type TranslatedLocale, transla
 import { createOpenBotLogger } from "@openbot/logging";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { type FitProblem, measureFit } from "./i18n-fit-probe";
+import { argument as option } from "./script-arguments";
 
 const logger = createOpenBotLogger("i18n-fit-e2e");
 
@@ -16,10 +17,6 @@ declare global {
   interface Window {
     __STORYBOOK_PREVIEW__?: StorybookPreview;
   }
-}
-
-function option(name: string): string | undefined {
-  return process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 }
 
 const outName = option("out") ?? "i18n-fit";

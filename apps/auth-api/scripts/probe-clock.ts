@@ -50,14 +50,13 @@ async function probeClock(request, path) {
       fired += 1;
     }
   }
-  return Response.json({ held: waiting().length, fired, offsetMs: probeClockOffset });
+  return Response.json({ held: waiting().length, fired });
 }
 `;
 
 interface ClockState {
   readonly held: number;
   readonly fired: number;
-  readonly offsetMs: number;
 }
 
 async function clock(url: string, body: { op: "hold"; on: boolean } | { op: "fire" } | { op: "state" }) {

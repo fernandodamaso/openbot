@@ -477,7 +477,6 @@
     transform var(--openbot-duration-normal) var(--openbot-ease-out);
 }
 
-.dynamic-island-surface-row .dynamic-island-surface-avatar,
 .dynamic-island-surface-working-avatar-slot {
   width: 32px;
   height: 32px;

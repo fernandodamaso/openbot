@@ -13,33 +13,6 @@ if (process.env.FAKE_CRASH) {
   });
 }
 
-const EFFORT_MODELS: Readonly<Record<string, readonly string[]>> = {
-  plain: ["low", "medium"],
-  deep: ["low", "medium", "high"],
-  max: ["high", "max"],
-};
-const effortOptions = (model: string) => {
-  const efforts = EFFORT_MODELS[model] ?? [];
-  return [
-    {
-      id: "model",
-      name: "Model",
-      category: "model",
-      type: "select",
-      currentValue: model,
-      options: Object.keys(EFFORT_MODELS).map((value) => ({ value, name: value })),
-    },
-    {
-      id: "thinking",
-      name: "Thinking",
-      category: "thought_level",
-      type: "select",
-      currentValue: efforts[0],
-      options: efforts.map((value) => ({ value, name: value })),
-    },
-  ];
-};
-const sessionModels = new Map<string, string>();
 const signedOut = () =>
   Boolean(
     process.env.FAKE_SIGN_IN || (process.env.FAKE_SIGNED_IN_FILE && !existsSync(process.env.FAKE_SIGNED_IN_FILE)),
@@ -75,7 +48,6 @@ serveFakeAcpAgent(
       const response = {
         sessionId: `s-${sessionPrefix}${sessions}`,
         ...models,
-        ...(process.env.FAKE_EFFORTS ? { configOptions: effortOptions("plain") } : {}),
       };
       setTimeout(() => peer.reply(request, response), Number(process.env.FAKE_SESSION_DELAY_MS ?? 0));
     },
@@ -84,11 +56,6 @@ serveFakeAcpAgent(
       const refused = listsNoModels() || (modelId === "deep" && Boolean(process.env.FAKE_REFUSES_DEEP));
       if (!refused) return peer.reply(request, {});
       peer.fail(request, { code: -32602, message: `Unknown model ID: ${modelId}` });
-    },
-    "session/set_config_option": (request, peer) => {
-      const { sessionId = "", configId, value = "" } = request.params;
-      if (configId === "model") sessionModels.set(sessionId, value);
-      peer.reply(request, { configOptions: effortOptions(sessionModels.get(sessionId) ?? "plain") });
     },
     "session/prompt": (request, peer) => {
       const text = (request.params.prompt ?? [])

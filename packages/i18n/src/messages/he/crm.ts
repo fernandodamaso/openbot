@@ -369,7 +369,6 @@ export const messages = {
   "crm.source.skippedLimit": "מעל מגבלת CRM: {rows}",
   "crm.source.syncNow": "סנכרון עכשיו",
   "crm.connectors.title": "מחברים",
-  "crm.connectors.search": "חיפוש מחברים",
   "crm.connectors.synced": "סונכרן {time}",
   "crm.source.disconnect": "ניתוק",
   "crm.source.disconnectTitle": "לנתק את {source}?",

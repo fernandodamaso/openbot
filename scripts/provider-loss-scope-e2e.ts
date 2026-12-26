@@ -1,28 +1,27 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { getString, isRecord } from "../src/backend/protocol";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { type E2eCheck, makeRecord } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser } from "./provider-fakes/host";
+import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-loss-scope-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-provider-loss-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
 const logPath = join(root, "protocol.jsonl");
-const controlPath = join(root, "control.json");
 const exitedPath = join(root, "exited");
 const fakeCodex = join(root, "codex");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
-process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
-process.env.OPENBOT_FAKE_CODEX_CONTROL = controlPath;
-process.env.OPENBOT_FAKE_CODEX_EXITED = exitedPath;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
@@ -31,152 +30,65 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify(entry) + "\\n");
-const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8"));
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-const compacting = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+const FAKE_CODEX = fakeCodexProgram({
+  models: [{ model: "gpt-5.5", displayName: "GPT-5.5" }],
+  logPath,
+  setup: `const fs = require("node:fs");
+const EXITED = ${JSON.stringify(exitedPath)};
+const compacting = new Map();`,
+  onMessage: "log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });",
+  cases: `
     case "turn/start": {
       if (compacting.has(params.threadId)) {
-        log({ refused: params.threadId });
         return write({ id: message.id, error: { code: -32603, message: "failed to submit turn input: ActiveTurnNotSteerable { turn_kind: Compact }" } });
       }
-      const turnId = "turn-" + (++turns);
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      const turnId = startTurn(message);
       write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage: { total: { totalTokens: 90000 }, last: { totalTokens: 90000 }, modelContextWindow: 100000 } } });
-      setTimeout(() => {
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-      }, 50);
-      return;
+      return setTimeout(() => finish(params.threadId, turnId), 50);
     }
     case "thread/compact/start": {
-      const { compactionMs, ignoreInterrupt, exitDuringCompaction } = control();
       const turnId = "compact-turn-" + (++turns);
       const item = { type: "contextCompaction", id: "compact-item-" + turnId };
-      write({ id: message.id, result: {} });
-      if (exitDuringCompaction && !fs.existsSync(process.env.OPENBOT_FAKE_CODEX_EXITED)) {
-        write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-        write({ method: "item/started", params: { threadId: params.threadId, turnId, item } });
-        fs.writeFileSync(process.env.OPENBOT_FAKE_CODEX_EXITED, String(process.pid));
+      reply(message, {});
+      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      write({ method: "item/started", params: { threadId: params.threadId, turnId, item } });
+      if (!fs.existsSync(EXITED)) {
+        fs.writeFileSync(EXITED, String(process.pid));
         process.stdout.write("", () => process.exit(1));
         return;
       }
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      write({ method: "item/started", params: { threadId: params.threadId, turnId, item } });
-      const finish = (status) => {
+      const end = (status) => {
         if (compacting.get(params.threadId)?.turnId !== turnId) return;
         compacting.delete(params.threadId);
         clearTimeout(timer);
-        log({ compactionEnded: turnId, threadId: params.threadId, status });
         if (status === "completed") write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
         write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status } } });
       };
-      const timer = setTimeout(() => finish("completed"), compactionMs);
-      compacting.set(params.threadId, { turnId, finish, ignoreInterrupt });
+      const timer = setTimeout(() => end("completed"), 0);
+      compacting.set(params.threadId, { turnId, end });
       return;
     }
     case "turn/interrupt": {
-      write({ id: message.id, result: {} });
+      reply(message, {});
       const compaction = compacting.get(params.threadId);
-      if (compaction?.turnId === params.turnId) {
-        if (!compaction.ignoreInterrupt) compaction.finish("interrupted");
-        return;
-      }
+      if (compaction?.turnId === params.turnId) return compaction.end("interrupted");
       return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
 });
-`;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 const report: { passed: boolean; checks: typeof checks; error?: string } = { passed: false, checks };
 
 const calls = { clearControls: 0 };
-const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
+  ...idleAgentBrowser,
   clearControls: () => {
     calls.clearControls += 1;
   },
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
 };
 
-function protocol(): { method: string | null; threadId: string | null }[] {
-  try {
-    return completeLines(readFileSync(logPath, "utf8"))
-      .filter(Boolean)
-      .map((line) => protocolEntry(JSON.parse(line)));
-  } catch {
-    return [];
-  }
-}
+const protocol = () => readJsonLines(logPath).map(protocolEntry);
 
 function protocolEntry(value: unknown) {
   const entry = isRecord(value) ? value : {};
@@ -184,22 +96,11 @@ function protocolEntry(value: unknown) {
   return { method: getString(entry, "method"), threadId: getString(params, "threadId") };
 }
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 async function settle<T>(label: string, read: () => T | null | undefined | false, timeoutMs?: number) {
   return waitFor(label, read, timeoutMs).catch(() => null);
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-await writeFile(controlPath, JSON.stringify({ compactionMs: 0, ignoreInterrupt: false, exitDuringCompaction: true }));
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -226,10 +127,7 @@ try {
   const threadId = await waitFor("the first turn to end", () => {
     const session = store.activeProviderSession(agent.id)?.externalSessionId;
     const started = protocol().some((line) => line.method === "turn/start" && line.threadId === session);
-    const busy = agents
-      .listQueue(agent.id)
-      .deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
-    return session && started && !busy ? session : null;
+    return session && started && isIdle(agents, agent.id) ? session : null;
   });
   const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Second message." }));
   const deliveryId = receipt.deliveries[0]?.id;

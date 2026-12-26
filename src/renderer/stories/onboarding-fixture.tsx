@@ -6,8 +6,8 @@ import { createSignal, onCleanup, untrack } from "solid-js";
 import { fn } from "storybook/test";
 import type { FirstRunFlowProps } from "../src/features/onboarding/FirstRunFlow";
 import { providerKeyApi } from "../src/features/settings/provider-key-api";
+import { createMockOpenBot } from "../src/preview/mock-openbot";
 import { STORY_AGENT_STATUS } from "./fixtures";
-import { createMockOpenBot } from "./mock-openbot";
 import { createFakeConnection } from "./provider-connection-fixture";
 
 const noProvidersConnectedAgentStatus: AgentStatus = {
@@ -15,45 +15,27 @@ const noProvidersConnectedAgentStatus: AgentStatus = {
   phase: "blocked",
   cliVersion: null,
   auth: { kind: "unknown" },
-  providers: [
-    { id: "opencode", state: "not-installed", version: null, message: "Install OpenCode on this computer." },
-    {
-      id: "codex",
-      state: "sign-in-required",
-      version: "0.149.1",
-      message: "Connect ChatGPT to continue.",
-    },
-    {
-      id: "claude",
-      state: "sign-in-required",
-      version: "2.1.246",
-      message: "Connect Claude to continue.",
-    },
-    {
-      id: "grok",
-      state: "sign-in-required",
-      version: "1.0.5",
-      message: "Connect Grok to continue.",
-    },
-  ],
   capabilities: { ...STORY_AGENT_STATUS.capabilities, chat: "unavailable" },
   message: "Connect ChatGPT or Claude to create a local agent.",
 };
 
-export const lazyProviders: AgentProviderStatus[] = [
-  ...(noProvidersConnectedAgentStatus.providers ?? []).map(
-    ({ connectionState: _connectionState, ...provider }): AgentProviderStatus => ({
-      ...provider,
-      state: "not-installed",
-      message: null,
-    }),
-  ),
+const lazyProviders: AgentProviderStatus[] = [
+  { id: "opencode", state: "not-installed", version: null, message: null },
+  { id: "codex", state: "not-installed", version: "0.149.1", message: null },
+  { id: "claude", state: "not-installed", version: "2.1.246", message: null },
+  { id: "grok", state: "not-installed", version: "1.0.5", message: null },
   { id: "antigravity", state: "not-installed", version: null, message: null },
   { id: "cursor", state: "not-installed", version: null, message: null },
   { id: "cline", state: "not-installed", version: null, message: null },
   { id: "kimi", state: "not-installed", version: null, message: null },
 ];
 export const lazyProviderAgentStatus: AgentStatus = { ...noProvidersConnectedAgentStatus, providers: lazyProviders };
+export const openCodeInstalledAgentStatus: AgentStatus = {
+  ...lazyProviderAgentStatus,
+  providers: lazyProviders.map((option) =>
+    option.id === "opencode" ? { ...option, state: "sign-in-required", version: "1.18.27" } : option,
+  ),
+};
 
 const initialRuntimeStatuses = (): Record<ManagedProviderId, ProviderRuntimeStatus> => ({
   codex: { phase: "not-downloaded", progress: null, message: null, version: null },

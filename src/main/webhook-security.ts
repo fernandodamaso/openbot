@@ -32,7 +32,6 @@ export interface WebhookSignatureInput {
   timestamp: string;
   deliveryId: string;
   body: Uint8Array;
-  nowMs?: number;
 }
 
 function fail(code: WebhookSecurityError["code"]): never {
@@ -55,8 +54,7 @@ function verifySenderInput(input: WebhookSignatureInput): void {
 
 function verifyWebhookInput(input: WebhookSignatureInput): void {
   verifySenderInput(input);
-  if (Math.abs(Number(input.timestamp) * 1000 - (input.nowMs ?? Date.now())) > WEBHOOK_MAX_CLOCK_SKEW_MS)
-    fail("stale_timestamp");
+  if (Math.abs(Number(input.timestamp) * 1000 - Date.now()) > WEBHOOK_MAX_CLOCK_SKEW_MS) fail("stale_timestamp");
 }
 
 export function verifyWebhookSignature(secret: string, input: WebhookSignatureInput, signature: string): void {

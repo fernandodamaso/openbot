@@ -20,7 +20,7 @@ import type { StudioScreenProps } from "./GameStudioScreen";
 import { restoreProblem, trackedStudioAction } from "./game-studio-analytics";
 import { desktopVersionPreview } from "./game-studio-port";
 import { createStudioMessages } from "./studio-messages";
-import type { StudioModelChoice, StudioProject } from "./studio-project-port";
+import type { StudioProject, StudioProjectModel } from "./studio-project-port";
 import { createStudioSpeed } from "./studio-speed";
 import { createStudioVoice } from "./studio-voice";
 
@@ -177,7 +177,7 @@ export function AppStudioProject(
   function build() {
     void port.build?.(id).catch(() => undefined);
   }
-  async function changeModel(choice: StudioModelChoice) {
+  async function changeModel(choice: StudioProjectModel) {
     if (!canSend()) return;
     setChanging(true);
     try {

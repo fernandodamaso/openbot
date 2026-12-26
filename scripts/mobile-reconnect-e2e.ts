@@ -11,6 +11,7 @@ import {
   REMOTE_RETRY_LIMIT,
   type RemoteRecoveryStatus,
 } from "../packages/team-client/src/remote-recovery";
+import { type E2eCheck, makeRecord } from "./e2e-report";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mobile-reconnect-e2e");
@@ -22,23 +23,13 @@ const MOVE_LIMIT_MS = 200;
 const NETWORK_EVENT_LIMIT_MS = 3_000;
 const NETWORK_QUIET_MS = 1_500;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function settled<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve: (value: T) => void = () => {};
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 async function recoveryAfterDrops(failures: number) {
   const attempts: number[] = [];
   const statuses: RemoteRecoveryStatus[] = [];
-  const online = settled<number>();
+  const online = Promise.withResolvers<number>();
   const startedAt = performance.now();
   const recovery = createRemoteConnectionRecovery(
     async () => {
@@ -58,7 +49,7 @@ async function recoveryAfterDrops(failures: number) {
 }
 
 async function cooldownAfterLimit() {
-  const cooldown = settled<RemoteRecoveryStatus>();
+  const cooldown = Promise.withResolvers<RemoteRecoveryStatus>();
   let attempts = 0;
   const startedAt = performance.now();
   const recovery = createRemoteConnectionRecovery(
@@ -79,9 +70,9 @@ async function cooldownAfterLimit() {
 }
 
 async function growingCooldown() {
-  const firstOfCycle = new Map<number, ReturnType<typeof settled<RemoteRecoveryStatus>>>();
+  const firstOfCycle = new Map<number, ReturnType<typeof Promise.withResolvers<RemoteRecoveryStatus>>>();
   const cycle = (attempts: number) => {
-    const waiter = firstOfCycle.get(attempts) ?? settled<RemoteRecoveryStatus>();
+    const waiter = firstOfCycle.get(attempts) ?? Promise.withResolvers<RemoteRecoveryStatus>();
     firstOfCycle.set(attempts, waiter);
     return waiter;
   };
@@ -111,9 +102,9 @@ async function growingCooldown() {
 }
 
 async function hostAwayBackoff() {
-  const firstOfAttempt = new Map<number, ReturnType<typeof settled<RemoteRecoveryStatus>>>();
+  const firstOfAttempt = new Map<number, ReturnType<typeof Promise.withResolvers<RemoteRecoveryStatus>>>();
   const afterAttempt = (count: number) => {
-    const waiter = firstOfAttempt.get(count) ?? settled<RemoteRecoveryStatus>();
+    const waiter = firstOfAttempt.get(count) ?? Promise.withResolvers<RemoteRecoveryStatus>();
     firstOfAttempt.set(count, waiter);
     return waiter;
   };
@@ -249,7 +240,7 @@ async function runNetworkScenario(scenario: NetworkScenario) {
   native.state = { type: first.type, isConnected: true };
   native.address = first.address;
   const events: { change: NetworkChange; afterLastStepMs: number }[] = [];
-  const firstEvent = settled<void>();
+  const firstEvent = Promise.withResolvers<void>();
   let lastStepAt = performance.now();
   const initialRead = addressRead();
   const unsubscribe = subscribeNetworkMoves((change) => {

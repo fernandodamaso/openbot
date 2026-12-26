@@ -165,7 +165,7 @@ export function LandingAppPreview(props: LandingAppPreviewProps) {
       data-enter="preview"
       data-preview-state="idle"
     >
-      <h2 id="app-preview-title" class="landing-visually-hidden">
+      <h2 id="app-preview-title" class="sr-only">
         {text().preview.title}
       </h2>
       <span class="landing-preview-window-controls" aria-hidden="true">

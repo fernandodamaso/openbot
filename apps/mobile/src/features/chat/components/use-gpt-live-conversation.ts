@@ -184,7 +184,7 @@ function createController({
 
   function routeCall(): void {
     callAudio = true;
-    speechNative?.setCallAudio?.(true);
+    speechNative?.setCallAudio(true);
   }
 
   function startMeter(): void {
@@ -232,7 +232,7 @@ function createController({
     microphone?.release();
     microphone = null;
     reply = null;
-    if (callAudio) speechNative?.setCallAudio?.(false);
+    if (callAudio) speechNative?.setCallAudio(false);
     callAudio = false;
     update({ connected: false });
   }

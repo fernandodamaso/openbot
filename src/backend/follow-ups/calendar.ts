@@ -5,7 +5,7 @@ import { FOLLOW_UP_LIMITS, FOLLOW_UP_TOPICS, type FollowUpItem } from "@openbot/
 import { sourceText } from "@openbot/i18n/source";
 import { followUpInstant } from "@openbot/team-client/follow-ups";
 import { DAY, HOUR, iso } from "./policy";
-import { itemCapacity, safeItem } from "./review";
+import { freePlaces, makeRoom, safeItem } from "./review";
 import type { FollowUpCalendar, FollowUpEntry, FollowUpState } from "./store";
 
 export const CALENDAR_WINDOW = 2 * DAY;
@@ -179,12 +179,8 @@ export function applyCalendar(
     ];
   });
   const added = events.filter((event) => topic && !known.has(event.id));
-  const capacity = itemCapacity(state);
-  const excess = Math.max(0, items.length + added.length - capacity);
-  const closed = items.filter((entry) => entry.item.state !== "open" && !entry.calendar);
-  const evicted = new Set(closed.slice(Math.max(0, closed.length - excess)));
-  const kept = items.filter((entry) => !evicted.has(entry));
-  const room = Math.max(0, capacity - kept.length);
+  const kept = added.length ? makeRoom(items, { state, now, redact, needed: added.length }) : items;
+  const room = freePlaces(kept, state);
   const entries = added.slice(0, room).flatMap((event): FollowUpEntry[] =>
     topic
       ? [

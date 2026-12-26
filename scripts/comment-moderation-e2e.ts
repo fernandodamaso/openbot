@@ -46,7 +46,6 @@ interface Call {
 
 interface Decision {
   readonly result?: string;
-  readonly reason?: string;
   readonly findings?: readonly string[];
   readonly blocked?: string;
 }
@@ -151,6 +150,8 @@ function fakeGh(args: readonly string[]): never {
 
   if (endpoint === "graphql") {
     const query = fieldValue(args, "query") ?? "";
+    if (query.includes("minimizeComment") && booleanAt(state, "commentGone") === true)
+      fail("GraphQL: Could not resolve to a node with the global id of 'IC_attack' (minimizeComment)");
     if (query.includes("minimizeComment"))
       respond({ data: { minimizeComment: { minimizedComment: { isMinimized: true } } } });
     if (query.includes("deleteDiscussionComment") && booleanAt(state, "commentGone") === true)
@@ -195,10 +196,6 @@ function check(name: string, passed: boolean, detail: unknown): void {
   if (!passed) throw new Error(`${name}\n${JSON.stringify(detail, null, 2)}`);
 }
 
-function hasCall(calls: readonly Call[], match: (call: Call) => boolean): boolean {
-  return calls.some(match);
-}
-
 function writes(calls: readonly Call[]): readonly Call[] {
   return calls.filter(
     (call) =>
@@ -210,12 +207,11 @@ function writes(calls: readonly Call[]): readonly Call[] {
 }
 
 function hides(calls: readonly Call[]): boolean {
-  return hasCall(calls, (call) => call.args.some((arg) => arg.includes("minimizeComment")));
+  return calls.some((call) => call.args.some((arg) => arg.includes("minimizeComment")));
 }
 
 function deletesIssueComment(calls: readonly Call[]): boolean {
-  return hasCall(
-    calls,
+  return calls.some(
     (call) => call.args.includes("DELETE") && call.args.includes(`repos/${REPOSITORY}/issues/comments/1`),
   );
 }
@@ -329,8 +325,7 @@ async function main(): Promise<void> {
     check(
       "the author is blocked in the organization with the block token",
       attack.decision.blocked === "blocked" &&
-        hasCall(
-          attack.calls,
+        attack.calls.some(
           (call) =>
             call.token === BLOCK_TOKEN &&
             call.args.includes("PUT") &&
@@ -340,7 +335,7 @@ async function main(): Promise<void> {
     );
     check(
       "no comment is posted: the only writes are the delete and the block",
-      writes(attack.calls).length === 2 && !hasCall(attack.calls, (call) => call.args.includes("POST")),
+      writes(attack.calls).length === 2 && !attack.calls.some((call) => call.args.includes("POST")),
       attack.calls,
     );
     check(
@@ -369,6 +364,13 @@ async function main(): Promise<void> {
         writes(newcomer.calls).length === 1 &&
         hides(newcomer.calls),
       newcomer,
+    );
+
+    const goneNewcomer = run(issueEvent(LEGIT), { commentGone: true });
+    check(
+      "a clean comment that is already deleted does not fail the run",
+      goneNewcomer.status === 0 && goneNewcomer.decision.result === "hidden" && hides(goneNewcomer.calls),
+      goneNewcomer,
     );
 
     const boundary = run(issueEvent(LEGIT), { accounts: { "fresh-account": daysAgo(60) } });
@@ -460,7 +462,7 @@ async function main(): Promise<void> {
         noToken.decision.blocked === "no-token" &&
         deletesIssueComment(noToken.calls) &&
         noToken.stdout.includes("::warning::") &&
-        !hasCall(noToken.calls, (call) => call.args.some((arg) => arg.startsWith("orgs/"))),
+        !noToken.calls.some((call) => call.args.some((arg) => arg.startsWith("orgs/"))),
       noToken,
     );
 
@@ -469,16 +471,14 @@ async function main(): Promise<void> {
       "a discussion comment that is already deleted still gets its author blocked",
       goneDiscussion.status === 0 &&
         goneDiscussion.decision.blocked === "blocked" &&
-        hasCall(goneDiscussion.calls, (call) => call.args.includes("PUT")),
+        goneDiscussion.calls.some((call) => call.args.includes("PUT")),
       goneDiscussion,
     );
 
     const gone = run({ ...issueEvent(ATTACK), action: "edited" }, { commentGone: true });
     check(
       "an issue comment that is already deleted still gets its author blocked",
-      gone.status === 0 &&
-        gone.decision.blocked === "blocked" &&
-        hasCall(gone.calls, (call) => call.args.includes("PUT")),
+      gone.status === 0 && gone.decision.blocked === "blocked" && gone.calls.some((call) => call.args.includes("PUT")),
       gone,
     );
 
@@ -493,8 +493,7 @@ async function main(): Promise<void> {
     check(
       "a discussion comment is deleted with no new comment",
       discussion.status === 0 &&
-        hasCall(
-          discussion.calls,
+        discussion.calls.some(
           (call) =>
             call.args.some((arg) => arg.includes("deleteDiscussionComment")) && call.args.includes("id=DC_attack"),
         ) &&

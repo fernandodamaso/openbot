@@ -696,10 +696,6 @@ function place(node: DesignNode, width: number, height: number): void {
   for (const child of node.children) place(child, innerW, innerH);
 }
 
-function wants(plan: DesignArtPlan, kind: DesignArtKind): boolean {
-  return plan.kinds.has(kind);
-}
-
 function artPair(plan: DesignArtPlan, make: (dark: boolean) => CustomWidgetArtSpec): DesignArt | null {
   const light = make(false);
   const dark = make(true);
@@ -724,7 +720,7 @@ function colors(paint: DesignPaint, dark: boolean): string[] {
 function attachArt(node: DesignNode, plan: DesignArtPlan): void {
   switch (node.type) {
     case "stack":
-      if (node.background && designPaintIsGradient(node.background) && wants(plan, "fill")) {
+      if (node.background && designPaintIsGradient(node.background) && plan.kinds.has("fill")) {
         const background = node.background;
         node.art = artPair(plan, (dark) => ({
           kind: "fill",
@@ -740,7 +736,7 @@ function attachArt(node: DesignNode, plan: DesignArtPlan): void {
       for (const child of node.children) attachArt(child, plan);
       return;
     case "shape":
-      if ((node.shape !== "rect" || designPaintIsGradient(node.paint)) && wants(plan, "fill")) {
+      if ((node.shape !== "rect" || designPaintIsGradient(node.paint)) && plan.kinds.has("fill")) {
         const paint = node.paint;
         node.art = artPair(plan, (dark) => ({
           kind: "fill",
@@ -755,7 +751,7 @@ function attachArt(node: DesignNode, plan: DesignArtPlan): void {
       }
       return;
     case "icon":
-      if (wants(plan, "icon"))
+      if (plan.kinds.has("icon"))
         node.art = artPair(plan, (dark) => ({
           kind: "icon",
           size: px(plan, node.size),
@@ -764,7 +760,7 @@ function attachArt(node: DesignNode, plan: DesignArtPlan): void {
         }));
       return;
     case "chart":
-      if (wants(plan, "chart") && node.values.length > 0 && (node.kind !== "bar" || plan.barArt))
+      if (plan.kinds.has("chart") && node.values.length > 0 && (node.kind !== "bar" || plan.barArt))
         node.art = artPair(plan, (dark) => ({
           kind: "chart",
           width: px(plan, node.w),
@@ -776,7 +772,7 @@ function attachArt(node: DesignNode, plan: DesignArtPlan): void {
         }));
       return;
     case "progress":
-      if (node.shape === "ring" && wants(plan, "ring"))
+      if (node.shape === "ring" && plan.kinds.has("ring"))
         node.art = artPair(plan, (dark) => ({
           kind: "ring",
           size: px(plan, node.size),
@@ -819,7 +815,7 @@ function backgroundArt(
   if (!plan) return null;
   const size = WIDGET_FAMILY_SIZES[family];
   if (picture) {
-    if (dim <= 0 || !wants(plan, "picture")) return null;
+    if (dim <= 0 || !plan.kinds.has("picture")) return null;
     return artPair(plan, () => ({
       kind: "picture",
       width: px(plan, size.width),
@@ -828,7 +824,7 @@ function backgroundArt(
       dim,
     }));
   }
-  if (!designPaintIsGradient(paint) || !wants(plan, "fill")) return null;
+  if (!designPaintIsGradient(paint) || !plan.kinds.has("fill")) return null;
   return artPair(plan, (dark) => ({
     kind: "fill",
     width: px(plan, size.width),
@@ -891,11 +887,12 @@ export function resolveCustomWidgetDesign(input: DesignResolveInput): CustomWidg
     refreshUrl: input.refreshUrl ?? "",
   };
   const base = input.design.background;
-  const neutral: Ground = { light: SYSTEM_BACKGROUND.light, dark: SYSTEM_BACKGROUND.dark };
   const picture = isPictureBackground(base) ? input.picture(base.picture) : "";
   const dim = isPictureBackground(base) ? (base.dim ?? 0) : 0;
   const tone = isPictureBackground(base) ? dimmed(PICTURE_TONES[base.tone], dim) : "";
-  const background = isPictureBackground(base) ? solid(tone, tone, "quaternary") : paintOf(base, neutral, "back");
+  const background = isPictureBackground(base)
+    ? solid(tone, tone, "quaternary")
+    : paintOf(base, SYSTEM_BACKGROUND, "back");
   const seeThrough = seeThroughColors(base);
   const family = (name: WidgetDesignFamily) => familyProps(input, name, context, background, picture, dim);
   return {

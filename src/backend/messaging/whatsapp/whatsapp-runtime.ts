@@ -17,7 +17,6 @@ export interface WhatsAppPolicy {
 }
 
 export interface WhatsAppConnectionHandle {
-  storeId: string;
   store: WhatsAppAuthStore;
   session: WhatsAppSession;
   chats: WhatsAppChatState;
@@ -90,7 +89,6 @@ export class WhatsAppRuntime {
       ...(this.#options.now ? { now: this.#options.now } : {}),
     });
     const handle: WhatsAppConnectionHandle = {
-      storeId,
       store,
       session: this.#session(store, pairing),
       chats: new WhatsAppChatState(),

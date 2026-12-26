@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AgentProviderId } from "@openbot/contracts/agent-providers";
@@ -290,8 +290,4 @@ export async function answerCatalogTool(
   return result.error
     ? { text: "The web search did not finish.", success: false }
     : { text: result.answer, success: true };
-}
-
-export async function removeRun(root: string): Promise<void> {
-  await rm(root, { recursive: true, force: true });
 }

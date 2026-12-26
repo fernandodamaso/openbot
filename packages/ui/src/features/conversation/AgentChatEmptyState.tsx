@@ -1,13 +1,12 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { useAmbientMotion } from "../../ambient-motion";
-import type { AgentMessage, AgentProfile } from "../../data";
+import type { AgentMessage, AgentProfile, AgentStep } from "../../data";
 import { documentFocused } from "../../document-focus";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { AGENT_ACTIVITY_LABELS, AgentActivityIndicator } from "./AgentActivity";
-import type { AgentStep } from "./AgentSteps";
 import { ChatMessageRow } from "./ChatMessageRow";
 
 export interface AgentChatEmptyStateProps {

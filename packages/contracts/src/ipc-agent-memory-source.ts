@@ -194,13 +194,6 @@ export function agentMemoryAppUsesSelfHosted(
   );
 }
 
-export function agentMemoryAppRequiresSignIn(
-  app: AgentMemoryApp,
-  config: Pick<McpServerConfig, "url" | "headers">,
-): boolean {
-  return !agentMemoryAppUsesSelfHosted(app, config);
-}
-
 export function hindsightSingleBankUrl(url: string): boolean {
   const parsed = URL.parse(withoutMcpAccountFragment(url).trim());
   return parsed !== null && /(?:^|\/)mcp\/[^/]+\/?$/iu.test(parsed.pathname);

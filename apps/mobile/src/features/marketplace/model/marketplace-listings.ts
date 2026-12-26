@@ -1,11 +1,10 @@
-import {
-  type AvatarHue,
-  type LibrarySkill,
-  type MarketplaceAgentSummary,
-  type MarketplaceSkillSummary,
-  type McpServerConfig,
-  SKILL_CATEGORIES,
-  type SkillCategory,
+import type {
+  AvatarHue,
+  LibrarySkill,
+  MarketplaceAgentSummary,
+  MarketplaceSkillSummary,
+  McpServerConfig,
+  SkillCategory,
 } from "@openbot/contracts/ipc";
 import { OUTLOOK_CALENDAR_SLUG, OUTLOOK_MAIL_SLUG } from "@openbot/contracts/outlook-mcp";
 import type { MobileTextKey, MobileTranslate } from "@openbot/i18n/mobile";
@@ -198,8 +197,6 @@ export function matchesQuery(listing: MarketplaceListing, query: string): boolea
     text.toLocaleLowerCase().includes(needle),
   );
 }
-
-export const MARKETPLACE_CATEGORIES: readonly SkillCategory[] = SKILL_CATEGORIES;
 
 export const CATEGORY_LABELS = {
   coding: "mobile.marketplace.category.coding",

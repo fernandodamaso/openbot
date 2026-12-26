@@ -34,10 +34,10 @@ import { steerNote } from "./developer-instructions";
 import { type DrainScheduler, REMOVED_ENDPOINT_MESSAGE } from "./drain-scheduler";
 import type { LiveVoiceRelayed } from "./live-voice";
 import type { MailboxSync } from "./mailbox-sync";
+import { personWritesInMcpTask } from "./mcp-task-access";
 import type { ProviderRuntime } from "./provider-runtime";
 import { quietTeammateTurnDelivery } from "./routine-quiet-runs";
 import type { RoutineScheduler } from "./routine-scheduler";
-import { providerForAgent } from "./thread-items";
 
 export interface QueueControlsHooks {
   channelAssignment(deliveryId: string): ChannelAssignment | null;
@@ -192,7 +192,7 @@ export class QueueControls {
             sender,
           )
           .pipe(toQueueOperationFailed);
-        const snapshot = this.#conversation.snapshotToUpdate(agentId);
+        const snapshot = this.#conversation.snapshot(agentId);
         if (snapshot) {
           this.#mailboxSync.syncMailboxMessages(snapshot);
           this.#conversation.emitConversation(snapshot, "queue.message-updated");
@@ -224,7 +224,7 @@ export class QueueControls {
         sender,
       )
       .pipe(toQueueOperationFailed);
-    const snapshot = this.#conversation.snapshotToUpdate(input.agentId);
+    const snapshot = this.#conversation.snapshot(input.agentId);
     if (snapshot) this.#mailboxSync.syncMailboxMessages(snapshot);
     this.#mailboxSync.emitQueue(input.agentId);
     if (snapshot) this.#conversation.emitConversation(snapshot, "queue.message-updated");
@@ -315,8 +315,7 @@ export class QueueControls {
         };
       });
     const unsupported =
-      routineTurn ||
-      !agentSteersTurns({ provider: providerForAgent(agent), model: turnModel }, this.#endpoints.available());
+      routineTurn || !agentSteersTurns({ provider: agent.provider, model: turnModel }, this.#endpoints.available());
     if (unsupported) {
       const fallback = routineTurn ? "steer-failed" : "provider-unsupported";
       yield* this.#mailbox.markSteerFallback(input.deliveryId, fallback).pipe(toQueueOperationFailed);
@@ -327,7 +326,7 @@ export class QueueControls {
     const liveSnapshot = () => this.#conversation.ensureSnapshot(agent.id, publicThreadId);
     yield* this.#mailbox.markSteering(input.deliveryId, turnId).pipe(toQueueOperationFailed);
     this.#mailboxSync.emitQueue(agent.id);
-    const provider = providerForAgent(agent);
+    const provider = agent.provider;
     const note = steerNoteFor(provider, context.delivery.sender, context.delivery.text);
     const turnDeliveries = this.#mailbox
       .findDeliveriesByTurn(agent.id, turnId)
@@ -410,13 +409,14 @@ export class QueueControls {
               personAnswers: this.#hooks.personAnswers(context.delivery),
               tags: this.#hooks.tagReferences(agent.id, publicThreadId),
               liveVoice: this.#hooks.liveVoiceRelayed(input.deliveryId),
+              personInMcpTask: personWritesInMcpTask(this.#mailbox, context.delivery),
               fromChrome: this.#hooks.fromChrome(input.deliveryId),
               appChrome: this.#hooks.appChrome(agent.id, publicThreadId, [
                 ...this.#mailbox.findDeliveriesByTurn(agent.id, turnId),
                 context,
               ]),
-              sendsVoiceAudio: this.#hooks.sendsVoiceAudio(providerForAgent(agent)),
-              provider: providerForAgent(agent),
+              sendsVoiceAudio: this.#hooks.sendsVoiceAudio(agent.provider),
+              provider: agent.provider,
               sharedComputers: this.#hooks.sharedComputers(this.#mailbox.senderMember(context.delivery.messageId)?.id),
               sender: this.#mailbox.senderMember(context.delivery.messageId),
               senderRole: this.#hooks.senderRole(this.#mailbox.senderMember(context.delivery.messageId)?.id),
@@ -474,7 +474,7 @@ const PROVIDERS_THAT_FRAME_STEERS: ReadonlySet<AgentProvider> = new Set(["claude
 
 export function steerNoteFor(provider: AgentProvider, sender: QueueDelivery["sender"], text: string): string | null {
   if (PROVIDERS_THAT_FRAME_STEERS.has(provider)) return null;
-  if (sender.kind === "user") return text.startsWith("/") ? null : steerNote("user");
+  if (sender.kind === "user") return isSlashCommand(text) ? null : steerNote("user");
   return sender.kind === "agent" ? steerNote("teammate") : null;
 }
 

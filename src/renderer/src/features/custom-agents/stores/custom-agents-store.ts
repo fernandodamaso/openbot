@@ -12,7 +12,6 @@ import type { CustomAgentsEndpointApi } from "../custom-agents-port";
 
 interface CustomAgentsState {
   agents: CustomAgentSummary[];
-  loaded: boolean;
   usage: CustomAgentUsage[];
 }
 
@@ -23,7 +22,7 @@ export interface CustomAgentUsageRow {
 }
 
 export function createCustomAgentsStore(api: () => CustomAgentsEndpointApi | undefined) {
-  const [state, setState] = createStore<CustomAgentsState>({ agents: [], loaded: false, usage: [] });
+  const [state, setState] = createStore<CustomAgentsState>({ agents: [], usage: [] });
   let generation = 0;
   let listVersion = 0;
   let appliedVersion = 0;
@@ -33,16 +32,11 @@ export function createCustomAgentsStore(api: () => CustomAgentsEndpointApi | und
     appliedVersion = version;
     setState((current) => {
       current.agents = agents;
-      current.loaded = true;
     });
   }
 
   function customAgents(): CustomAgentSummary[] {
     return state.agents;
-  }
-
-  function customAgentsLoaded(): boolean {
-    return state.loaded;
   }
 
   async function refreshCustomAgents(): Promise<void> {
@@ -58,7 +52,6 @@ export function createCustomAgentsStore(api: () => CustomAgentsEndpointApi | und
     generation += 1;
     setState((current) => {
       current.agents = [];
-      current.loaded = false;
       current.usage = [];
     });
   }
@@ -105,7 +98,6 @@ export function createCustomAgentsStore(api: () => CustomAgentsEndpointApi | und
 
   return {
     customAgents,
-    customAgentsLoaded,
     refreshCustomAgents,
     resetCustomAgents,
     customAgentUsage,

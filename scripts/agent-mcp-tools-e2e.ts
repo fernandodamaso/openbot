@@ -6,7 +6,6 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import {
   CallToolResultSchema,
   ElicitRequestSchema,
@@ -45,6 +44,8 @@ import { startStdioMcpRelay } from "../src/backend/mcp-stdio-relay";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { catalogPluginSlug, loadCatalogPluginServers } from "../src/main/analytics-plugin-catalog";
+import { asTransport, mcpServerConfig } from "./mcp-e2e-support";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-mcp-tools-e2e");
 const URL_SECRET = "url-secret-7f3a91";
@@ -53,29 +54,6 @@ let toolDescriptionEdition: string | null = "first";
 let toolSchemaKeysReversed = false;
 
 type Mode = "open" | "sign-in" | "key" | "guarded";
-
-function asTransport(inner: {
-  start(): Promise<void>;
-  send: Transport["send"];
-  close(): Promise<void>;
-  onclose?: (() => void) | undefined;
-  onerror?: ((error: Error) => void) | undefined;
-  onmessage?: Transport["onmessage"] | undefined;
-  setProtocolVersion?: ((version: string) => void) | undefined;
-}): Transport {
-  const transport: Transport = {
-    start: () => {
-      inner.onclose = () => transport.onclose?.();
-      inner.onerror = (error) => transport.onerror?.(error);
-      inner.onmessage = (message, extra) => transport.onmessage?.(message, extra);
-      return inner.start();
-    },
-    send: (message, options) => inner.send(message, options),
-    close: () => inner.close(),
-    setProtocolVersion: (version) => inner.setProtocolVersion?.(version),
-  };
-  return transport;
-}
 
 async function body(request: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -257,8 +235,6 @@ interface LateServerBehavior {
 }
 
 interface LateStdioStartReport {
-  sessions: number;
-  processesBeforeCalls: number;
   failures: string[];
   alwaysStarted: string[];
 }
@@ -332,13 +308,27 @@ const lateServerRuns = (pid: number) => {
   }
 };
 
-async function waitUntil(what: string, ready: () => boolean): Promise<void> {
-  const deadline = performance.now() + 10_000;
-  while (!ready()) {
-    assert.ok(performance.now() < deadline, `timed out: ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+const waitUntil = (what: string, ready: () => boolean) => waitFor(what, ready, 10_000, 10);
+
+const stdioServerSource = (name: string, textExpression: string) => `let buffer = "";
+let calls = 0;
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  for (let end = buffer.indexOf("\\n"); end >= 0; end = buffer.indexOf("\\n")) {
+    const message = JSON.parse(buffer.slice(0, end));
+    buffer = buffer.slice(end + 1);
+    if (message.id === undefined) continue;
+    const result =
+      message.method === "initialize"
+        ? { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: ${JSON.stringify(name)}, version: "1" } }
+        : message.method === "tools/call"
+          ? { content: [{ type: "text", text: ${textExpression} }] }
+          : {};
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\\n");
   }
-}
+});
+`;
 
 async function lateServer(folder: string, name: string) {
   const program = join(folder, "late-mcp-server.mjs");
@@ -608,7 +598,7 @@ async function checkLateStdioStart(folder: string): Promise<LateStdioStartReport
   await capabilities.learn();
   await capabilities.learn({ roots: true });
   assert.equal(capabilities.pids().length, 2, "another client capability starts the server");
-  return { sessions: 5, processesBeforeCalls: 0, failures, alwaysStarted };
+  return { failures, alwaysStarted };
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-agent-mcp-tools-"));
@@ -671,6 +661,7 @@ try {
     approved = true,
     using = tools,
     inAgentTask = false,
+    inMcpTask = false,
   ) => {
     const approvals: string[] = [];
     const signInCards: string[] = [];
@@ -693,6 +684,7 @@ try {
             signInCards.push(config.id);
           }),
         inAgentTask,
+        inMcpTask,
         added: (config) =>
           Effect.sync(() => {
             added.push(config.id);
@@ -719,10 +711,16 @@ try {
     calls.push(entry);
     return entry;
   };
-  const appStatus = async (name: string, appId: string, app: MarketplaceAppServer, using = tools) => {
+  const appStatus = async (
+    name: string,
+    appId: string,
+    app: MarketplaceAppServer,
+    using = tools,
+    inMcpTask = false,
+  ) => {
     const signInCards: string[] = [];
     const response = await runCauseEffect(
-      marketplaceAppStatus(using, app, { agentId: "agent-a", threadId: "chat-a" }, (config) =>
+      marketplaceAppStatus(using, app, { agentId: "agent-a", threadId: "chat-a", inMcpTask }, (config) =>
         Effect.sync(() => {
           signInCards.push(config.id);
         }),
@@ -997,6 +995,20 @@ try {
   const tested = await call("test a saved server", "test_mcp_server", { name: "docs" });
   assert.equal(tested.result.status, "ready");
   assert.equal(tested.approvals.length, 0);
+  assert.equal(tested.result.next, undefined);
+
+  const testedInMcpTask = await call(
+    "test a server in a task from another server",
+    "test_mcp_server",
+    { name: "docs" },
+    true,
+    tools,
+    false,
+    true,
+  );
+  assert.equal(testedInMcpTask.result.status, "ready");
+  assert.match(String(testedInMcpTask.result.next), /not available in a task from another server or app/);
+  assert.match(String(testedInMcpTask.result.next), /ask in your own chat/);
 
   const setupSteps = ["Open the desktop app.", "Turn on its MCP server."];
   const disabledApp = row("docs");
@@ -1004,6 +1016,32 @@ try {
   const disabled = await appStatus("an installed app that is off", "notion", { config: disabledApp, setupSteps: [] });
   assert.equal(disabled.result.status, "disabled");
   assert.equal(disabled.signInCards.length, 0);
+
+  const offersSignIn = { ...tools, signInOffer: () => Effect.succeed("offered" as const) };
+  const offered = await call("a sign-in offer", "test_mcp_server", { name: "docs" }, true, offersSignIn);
+  assert.equal(offered.signInCards.length, 1);
+  const offeredInMcpTask = await call(
+    "a sign-in offer in a task from another server",
+    "test_mcp_server",
+    { name: "docs" },
+    true,
+    offersSignIn,
+    false,
+    true,
+  );
+  assert.equal(offeredInMcpTask.result.next, testedInMcpTask.result.next);
+  assert.equal(offeredInMcpTask.signInCards.length, 0);
+
+  const installed = { config: { ...disabledApp, enabled: true }, setupSteps: [] };
+  const installedInMcpTask = await appStatus(
+    "an installed app in a task from another server",
+    "notion",
+    installed,
+    tools,
+    true,
+  );
+  assert.equal(installedInMcpTask.result.status, "ready");
+  assert.equal(installedInMcpTask.result.next, testedInMcpTask.result.next);
 
   const calendar = row("calendar");
   assert.ok(calendar);
@@ -1248,19 +1286,7 @@ try {
     credentials: NO_PROVIDER_CREDENTIALS,
     computerUseMcpServer: () => null,
     githubConnector: {
-      mcpServer: () => ({
-        id: GITHUB_CONNECTOR_MCP_SERVER_ID,
-        name: "github",
-        transport: "http",
-        enabled: true,
-        command: "",
-        args: [],
-        env: [],
-        envPassthrough: [],
-        workingDirectory: "",
-        url: servers.open.url,
-        headers: [],
-      }),
+      mcpServer: () => mcpServerConfig({ id: GITHUB_CONNECTOR_MCP_SERVER_ID, name: "github", url: servers.open.url }),
       mcpAuthorization: () => Effect.succeed(null),
     },
     logger: createOpenBotLogger("agent-service", () => undefined),
@@ -1307,19 +1333,16 @@ try {
   const catalog = await Effect.runPromise(
     loadCatalogPluginServers(resolve(import.meta.dirname, "../resources/plugin-catalog")),
   );
-  const npxConfig = (name: string, args: readonly string[]): McpServerConfig => ({
-    id: "",
-    name,
-    transport: "stdio",
-    enabled: false,
-    command: "npx",
-    args: [...args],
-    env: [{ key: "ICLOUD_MODE", value: "local" }],
-    envPassthrough: [],
-    workingDirectory: root,
-    url: "",
-    headers: [],
-  });
+  const npxConfig = (name: string, args: readonly string[]) =>
+    mcpServerConfig({
+      name,
+      transport: "stdio",
+      enabled: false,
+      command: "npx",
+      args: [...args],
+      env: [{ key: "ICLOUD_MODE", value: "local" }],
+      workingDirectory: root,
+    });
   const npxRow = (name: string, args: readonly string[]) => store.save(npxConfig(name, args));
   for (const pin of CATALOG_PIN_MOVES) {
     const listed = catalog.find((server) => server.name === pin.name);
@@ -1370,24 +1393,7 @@ try {
   const stdioProgram = join(root, "stdio-mcp-server.js");
   await writeFile(
     stdioProgram,
-    `let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  for (let end = buffer.indexOf("\\n"); end >= 0; end = buffer.indexOf("\\n")) {
-    const message = JSON.parse(buffer.slice(0, end));
-    buffer = buffer.slice(end + 1);
-    if (message.id === undefined) continue;
-    const result =
-      message.method === "initialize"
-        ? { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "local", version: "1" } }
-        : message.method === "tools/call"
-          ? { content: [{ type: "text", text: message.params.name + " key=" + (process.env.LOCAL_KEY === "set") }] }
-          : {};
-    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\\n");
-  }
-});
-`,
+    stdioServerSource("local", 'message.params.name + " key=" + (process.env.LOCAL_KEY === "set")'),
   );
   const stdioRow = store.save({
     ...calendar,
@@ -1439,28 +1445,7 @@ process.stdin.on("data", (chunk) => {
   store.remove(stdioRow.id);
 
   const statefulProgram = join(root, "stateful-mcp-server.js");
-  await writeFile(
-    statefulProgram,
-    `let buffer = "";
-let calls = 0;
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  for (let end = buffer.indexOf("\\n"); end >= 0; end = buffer.indexOf("\\n")) {
-    const message = JSON.parse(buffer.slice(0, end));
-    buffer = buffer.slice(end + 1);
-    if (message.id === undefined) continue;
-    const result =
-      message.method === "initialize"
-        ? { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "stateful", version: "1" } }
-        : message.method === "tools/call"
-          ? { content: [{ type: "text", text: "pid=" + process.pid + " calls=" + ++calls }] }
-          : {};
-    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\\n");
-  }
-});
-`,
-  );
+  await writeFile(statefulProgram, stdioServerSource("stateful", '"pid=" + process.pid + " calls=" + ++calls'));
   const relay = await runCauseEffect(
     startStdioMcpRelay({
       command: process.execPath,

@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "SKILL.md 的前置元数据不是有效的 YAML。",
   "error.skill.descriptionLength": "SKILL.md 需要 1 到 {limit} 个字符的描述。",
   "error.skill.nameMismatch": 'SKILL.md 需要包含 "name: {slug}"，与它的文件夹名称相同。',
-  "error.skill.draftExpired": "所选的技能包已过期。请重新选择它。",
   "error.skill.localHasNoVersion": "本地技能还没有发布过任何版本。",
   "error.skill.publishLocalFirst": "发布该助手之前，请先单独发布本地技能。",
   "error.skill.bundleMismatch": "下载的技能与其已签名的目录记录不匹配。",
@@ -53,6 +52,8 @@ export const messages = {
   "error.skill.localNoRevisions": "本地技能没有已发布的修订。",
   "error.skill.localNotFound": "此本地技能不存在。请在本地技能列表中核对其 ID。",
   "error.skill.localRevisionNotFound": "此本地技能没有修订版本 {revision}。最新的修订版本是 {latest}。",
+  "error.skill.localRevisionDamaged":
+    "此技能的修订版本 {revision} 已损坏。请从技能文件夹重新保存。如果失败，请先复制其文件夹，卸载该技能，然后用副本重新创建。",
   "error.skill.localRevisionAhead":
     "此技能的修订版本 {revision} 还不存在。最新的修订版本是 {latest}。请将 expectedRevision 设为 {latest}。",
   "error.skill.localRevisionChanged":

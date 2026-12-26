@@ -149,8 +149,11 @@ scenario creates a real boat VM. Then, from the
 repository root:
 
 ```bash
-bun scripts/stripe-flows-e2e.ts --api http://127.0.0.1:<port> [scenario ...]
+bun scripts/stripe-flows-e2e.ts --api http://127.0.0.1:<port> [--sales-facts] [scenario ...]
 ```
+
+The sales fact checks run only with `--sales-facts`. Pass it when the Worker has an OpenPanel client: a
+payment with no sales fact then fails the scenario. Without the flag the report shows `SKIP`.
 
 The `promotion-link` scenario makes a coupon with two promotion codes in the sandbox and checks the
 Checkout pages of a discount link (`?promo=CODE`): an active code is applied, and a code that does not

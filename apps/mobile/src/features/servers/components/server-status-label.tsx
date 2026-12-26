@@ -3,7 +3,7 @@ import { serverStatusLabel, showsOnline } from "@/features/workspace/model/serve
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import { useText } from "@/shared/lib/text";
 
-export function ServerStatusLabel({ server, prefix = "" }: { server: MobileServer; prefix?: string }) {
+export function ServerStatusLabel({ server }: { server: MobileServer }) {
   const { t } = useText();
   const label = serverStatusLabel(server, t);
   return (
@@ -18,7 +18,6 @@ export function ServerStatusLabel({ server, prefix = "" }: { server: MobileServe
             : "text-grouped-secondary"
       }
     >
-      {prefix}
       {label}
     </Typography.Paragraph>
   );

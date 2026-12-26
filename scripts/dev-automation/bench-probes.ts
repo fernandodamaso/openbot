@@ -4,6 +4,7 @@ import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbo
 import type { Logger } from "@openbot/logging";
 import type { Browser, Page } from "playwright-core";
 import type { MetricValues } from "./bench-stats";
+import { devBrowserPages } from "./cdp-client";
 import type { InspectorClient } from "./inspector-client";
 
 export const PROBES_ENVIRONMENT = { OPENBOT_PERF_PROBES: "1" } as const;
@@ -30,10 +31,6 @@ export function assertBenchBuild(projectRoot: string): void {
   }
 }
 
-function allPages(browser: Browser): Page[] {
-  return browser.contexts().flatMap((context) => context.pages());
-}
-
 export interface ProbeOptions {
   solidCauses: boolean;
 }
@@ -46,11 +43,11 @@ async function startRenderer(page: Page, options: ProbeOptions): Promise<boolean
   return started === true;
 }
 
-function records(value: unknown): DynamicRecord[] {
+export function records(value: unknown): DynamicRecord[] {
   return Array.isArray(value) ? value.filter(isDynamicRecord) : [];
 }
 
-function numberAt(record: DynamicRecord, key: string): number {
+export function numberAt(record: DynamicRecord, key: string): number {
   const value = record[key];
   return isNumber(value) ? value : 0;
 }
@@ -164,7 +161,7 @@ export async function startProbes(
   }
   await inspector.evaluate(`${MAIN_API}.reset()`);
   const started = new Set<Page>();
-  for (const page of allPages(browser)) {
+  for (const page of devBrowserPages(browser)) {
     if (await startRenderer(page, options)) started.add(page);
   }
   if (started.size === 0) logger.warn("no renderer has probes; renderer counts are missing");

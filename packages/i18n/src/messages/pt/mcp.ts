@@ -125,10 +125,6 @@ export const messages = {
     one: "Conclua o login no navegador. O OpenBot para de esperar após {count} minuto.",
     other: "Conclua o login no navegador. O OpenBot para de esperar após {count} minutos.",
   },
-  "mcp.panel.signInWaitingOn": {
-    one: "Abrindo a página de login em {host}. O OpenBot para de esperar após {count} minuto.",
-    other: "Abrindo a página de login em {host}. O OpenBot para de esperar após {count} minutos.",
-  },
   "mcp.panel.addSignInApp": "Adicionar app de login",
   "mcp.panel.appTitle": "App de login",
   "mcp.panel.appDescription":

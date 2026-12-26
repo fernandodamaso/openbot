@@ -6,7 +6,6 @@ const MAX_STYLE_DEPTH = 16;
 const EMU_PER_PX = 9525;
 const TWIPS_PER_PT = 20;
 const DEFAULT_PAGE_WIDTH_PT = 612;
-const DEFAULT_PAGE_HEIGHT_PT = 792;
 const DEFAULT_MARGIN_PT = 72;
 
 const DOCX_XML_ENTRY =
@@ -95,7 +94,6 @@ export type WordListMarker = "disc" | "decimal" | "lower-alpha" | "upper-alpha" 
 type WordVerticalAlign = "top" | "middle" | "bottom";
 
 interface WordImage {
-  id: string;
   bytes: Uint8Array;
   mimeType: string;
   widthPx?: number;
@@ -166,7 +164,7 @@ type WordHeadingLevel = (typeof WORD_HEADING_LEVELS)[number];
 export type WordBlock =
   | { kind: "heading"; level: WordHeadingLevel; runs: WordRun[]; style: WordParagraphStyle }
   | { kind: "paragraph"; runs: WordRun[]; style: WordParagraphStyle }
-  | { kind: "list"; ordered: boolean; marker: WordListMarker; items: WordListItem[] }
+  | { kind: "list"; ordered: boolean; items: WordListItem[] }
   | { kind: "table"; rows: WordTableRow[]; borders: boolean }
   | { kind: "rule"; color?: string };
 
@@ -176,7 +174,6 @@ export interface WordPage {
 
 export interface WordPageSetup {
   widthPt: number;
-  heightPt: number;
   marginTopPt: number;
   marginRightPt: number;
   marginBottomPt: number;
@@ -185,7 +182,6 @@ export interface WordPageSetup {
 
 export interface WordDocumentData {
   pages: WordPage[];
-  blocks: WordBlock[];
   pageSetup: WordPageSetup;
   header: WordCellParagraph[];
   footer: WordCellParagraph[];
@@ -769,7 +765,6 @@ function extractDrawingImage(context: DocumentContext, drawing: Element): WordIm
   const alt = attribute(docPr, "descr") ?? attribute(docPr, "title") ?? attribute(docPr, "name") ?? undefined;
   context.imageCount += 1;
   return {
-    id: `${embedId}-${context.imageCount}`,
     bytes,
     mimeType,
     ...(widthPx !== undefined ? { widthPx } : {}),
@@ -983,7 +978,6 @@ function addListItem(
   const block: WordBlock = {
     kind: "list",
     ordered: list.ordered,
-    marker: list.marker,
     items: [{ level: list.level, ordered: list.ordered, marker: list.marker, runs, style }],
   };
   context.currentBlocks.push(block);
@@ -1168,14 +1162,12 @@ function parsePageSetup(body: Element): WordPageSetup {
   const pgSz = childElement(sectPr, "pgSz");
   const pgMar = childElement(sectPr, "pgMar");
   const widthPt = twipsToPt(attribute(pgSz, "w"));
-  const heightPt = twipsToPt(attribute(pgSz, "h"));
   const marginTopPt = twipsToPt(attribute(pgMar, "top"));
   const marginRightPt = twipsToPt(attribute(pgMar, "right"));
   const marginBottomPt = twipsToPt(attribute(pgMar, "bottom"));
   const marginLeftPt = twipsToPt(attribute(pgMar, "left"));
   return {
     widthPt: widthPt && widthPt > 0 ? clamp(widthPt, 240, 1440) : DEFAULT_PAGE_WIDTH_PT,
-    heightPt: heightPt && heightPt > 0 ? clamp(heightPt, 240, 1800) : DEFAULT_PAGE_HEIGHT_PT,
     marginTopPt: marginTopPt !== undefined && marginTopPt >= 0 ? clamp(marginTopPt, 18, 144) : DEFAULT_MARGIN_PT,
     marginRightPt:
       marginRightPt !== undefined && marginRightPt >= 0 ? clamp(marginRightPt, 18, 144) : DEFAULT_MARGIN_PT,
@@ -1286,10 +1278,8 @@ export function parseWordDocument(bytes: Uint8Array): WordDocumentData {
     context.pages.push({ blocks: context.currentBlocks });
   }
 
-  const blocks = context.pages.flatMap((page) => page.blocks);
   return {
     pages: context.pages,
-    blocks,
     pageSetup: parsePageSetup(body),
     header: parseHeaderOrFooter(context, body, "headerReference"),
     footer: parseHeaderOrFooter(context, body, "footerReference"),

@@ -12,12 +12,12 @@ import { RETENTION_CAPABILITY } from "@openbot/contracts/team-protocol/retention
 import { STORAGE_CHANNEL_CAPABILITY } from "@openbot/contracts/team-protocol/storage-channel-v1";
 import { classifyFailure } from "@openbot/telemetry";
 import type { AgentProfile } from "@openbot/ui/data";
+import { toAgentProfile } from "@openbot/ui/features/agents/agent-profile";
 import type { FileTransferProgress } from "@openbot/ui/features/conversation/FileTransferTooltip";
 import type { StoredFileAction, StoredFileRow } from "@openbot/ui/features/files/files-view";
 import { currentText } from "@openbot/ui/text";
 import { type Accessor, createEffect, createSignal, createStore, onCleanup, reconcile, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { toAgentProfile } from "../../app-message-projection";
 import { serverCanAdminister, serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { type FilesPort, filesPort } from "./files-port";
 
@@ -51,22 +51,26 @@ export function canManageStorage(server: ServerSummary): boolean {
 export function createServerAgents(
   serverId: () => string,
   calls: () => FilesPort = filesPort,
-): Accessor<AgentProfile[] | undefined> {
+): { agents: Accessor<AgentProfile[] | undefined>; reload: () => void } {
   const [agents, setAgents] = createSignal<AgentProfile[] | undefined>(undefined);
-  createEffect(serverId, (id) => {
-    setAgents(undefined);
-    let current = true;
+  let request = 0;
+  function read(id: string): void {
+    const current = ++request;
     untrack(calls)
       .agent.listAgents(id)
       .then((list) => {
-        if (current) setAgents(list.map(toAgentProfile));
+        if (current === request) setAgents(list.map(toAgentProfile));
       })
       .catch(() => undefined);
+  }
+  createEffect(serverId, (id) => {
+    setAgents(undefined);
+    read(id);
     return () => {
-      current = false;
+      request += 1;
     };
   });
-  return agents;
+  return { agents, reload: () => read(untrack(serverId)) };
 }
 
 export interface StorageTarget {
@@ -300,9 +304,7 @@ export function createStorageUsage(target: () => StorageTarget | null, calls: ()
     } catch (error) {
       const text = currentText();
       actionToast.error(text.t("files.storage.openFailed", { name: file.name }), {
-        ...{
-          description: text.errorMessage(error, text.t("files.storage.tryAgain")),
-        },
+        description: text.errorMessage(error, text.t("files.storage.tryAgain")),
         report: { operation: "other", source: "action", cause_code: classifyFailure(error) },
       });
     }

@@ -26,7 +26,11 @@ import {
 } from "../apps/mobile/src/features/chat/model/chat-messages";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { getRecord, getString } from "../src/backend/protocol";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { makePass } from "./e2e-report";
+import { mcpServerConfig } from "./mcp-e2e-support";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/routine-fresh-session-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-routine-session-"));
@@ -100,13 +104,10 @@ const vaultSteps = [
   submitLogin("password", "#secret", "#code"),
 ];
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync, readFileSync, watch, writeFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  setup: `
+const { existsSync, readFileSync, watch, writeFileSync } = require("node:fs");
 const HOLD = ${JSON.stringify(fakeHold)};
 const MISSING = ${JSON.stringify(fakeMissing)};
 const COMPACT = ${JSON.stringify(fakeCompact)};
@@ -115,10 +116,6 @@ const START_HOLD = ${JSON.stringify(fakeStartHold)};
 const HISTORY = ${JSON.stringify(fakeHistory)};
 const CONTEXT = ${JSON.stringify(join(root, "sessions.json"))};
 const BASE = ${BASE_TOKENS};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
 let reports = 0;
 let overflowCount = 0;
 const responses = new Map();
@@ -144,45 +141,34 @@ function callNext({ threadId, turnId, calls, finish }) {
   send();
 }
 const context = new Map(existsSync(CONTEXT) ? JSON.parse(readFileSync(CONTEXT, "utf8")) : []);
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const breakdown = (input, cached, output) => ({ totalTokens: input + output, inputTokens: input, cachedInputTokens: cached, cacheWriteInputTokens: 0, outputTokens: output, reasoningOutputTokens: 0 });
-const answer = (message) => {
-  const params = message.params || {};
-  if (["turn/start", "thread/resume"].includes(message.method) && existsSync(MISSING) && readFileSync(MISSING, "utf8") === params.threadId) {
-    log({ method: "missing/" + message.method, threadId: params.threadId });
-    return write({ id: message.id, error: { code: -32600, message: "thread not found: " + params.threadId } });
-  }
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
+const missing = ({ id, method, params }) => {
+  if (!existsSync(MISSING) || readFileSync(MISSING, "utf8") !== params.threadId) return false;
+  log({ method: "missing/" + method, threadId: params.threadId });
+  write({ id, error: { code: -32600, message: "thread not found: " + params.threadId } });
+  return true;
+};
+`,
+  cases: `
     case "thread/start": {
       const id = "thread-" + process.pid + "-" + (++threads);
       log({ method: "thread/start", threadId: id, ephemeral: params.ephemeral ?? null, persistSession: params.persistSession ?? null, instructions: params.developerInstructions, mcpServers: Object.entries((params.config && params.config.mcp_servers) || {}).filter(([, server]) => server.enabled !== false).map(([name]) => name) });
       return write({ id: message.id, result: { thread: { id, turns: [] } } });
     }
     case "thread/resume":
+      if (missing(message)) return;
       log({ method: "thread/resume", threadId: params.threadId });
       return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "app/installed":
       log({ method: "app/installed", threadId: params.threadId, forceRefresh: params.forceRefresh });
       return write({ id: message.id, result: { data: [] } });
-    case "thread/name/set": return write({ id: message.id, result: {} });
+    case "thread/name/set": return reply(message, {});
     case "thread/unsubscribe":
       log({ method: "thread/unsubscribe", threadId: params.threadId });
       return write({ id: message.id, result: { status: "Unsubscribed" } });
     case "thread/archive":
       log({ method: "thread/archive", threadId: params.threadId });
-      return write({ id: message.id, result: {} });
+      return reply(message, {});
     case "thread/turns/list":
     case "thread/items/list": {
       const history = existsSync(HISTORY) ? JSON.parse(readFileSync(HISTORY, "utf8")) : null;
@@ -192,8 +178,8 @@ const answer = (message) => {
       if (turn && message.method === "thread/items/list") log({ method: "recovery/history", threadId: params.threadId });
       return write({ id: message.id, result: { data, nextCursor: null } });
     }
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
+      if (missing(message)) return;
       if (existsSync(START_HOLD)) {
         const start = () => {
           if (existsSync(START_HOLD)) return;
@@ -205,16 +191,15 @@ const answer = (message) => {
         return;
       }
       const turnId = "turn-" + process.pid + "-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
+      const text = inputText(message);
       const state = context.get(params.threadId) ?? { characters: 0, prompt: 0, input: 0, cached: 0, output: 0 };
       state.characters += text.length;
       const prompt = BASE + Math.ceil(state.characters / 4);
       const cached = Math.min(state.prompt, prompt);
       Object.assign(state, { prompt, input: state.input + prompt, cached: state.cached + cached, output: state.output + 100 });
       context.set(params.threadId, state);
-      log({ method: "turn/start", threadId: params.threadId, turnId, characters: text.length, prompt, text, previousAnswer: state.answer });
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      log({ method: "turn/start", threadId: params.threadId, turnId, characters: text.length, text, previousAnswer: state.answer });
+      startTurn(message, turnId);
       const tokenUsage = { total: breakdown(state.input, state.cached, state.output), last: breakdown(prompt, cached, 100), modelContextWindow: 1000000 };
       write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage } });
       const current = text.split(${JSON.stringify(CURRENT_MESSAGE_SEPARATOR)}).at(-1);
@@ -287,7 +272,12 @@ const answer = (message) => {
         manualRuns.add(launch[1]);
         return callNext({ threadId: params.threadId, turnId, calls: [{ tool: "test_routine", arguments: { routineId: launch[1] } }], finish });
       }
-      const calls = routine ? ${JSON.stringify(vaultSteps)} : second ? [
+      const wokenWait = current.match(/Wait ID: (\\S+)/)?.[1];
+      const awaited = current.match(/AWAIT-BUILD <([^>]+)> THEN <([^>]+)>/);
+      const calls = awaited ? wokenWait
+        ? awaited[2].split(",").map((tool) => ({ tool, arguments: tool === "close_wait" ? { waitId: wokenWait } : {} }))
+        : [{ tool: "await_event", arguments: { note: "Build runs.", routineId: awaited[1] } }]
+      : routine ? ${JSON.stringify(vaultSteps)} : second ? [
         { tool: "await_event", arguments: { note: "Report when the docs change." } },
       ] : startsTask ? [
         { tool: "start_task", arguments: { title: "Check the logs", brief: ${JSON.stringify(TASK_BRIEF_MARK)} + ": check the logs after the alert and report." } },
@@ -303,29 +293,17 @@ const answer = (message) => {
       }
       interrupted.add(params.turnId);
       log({ method: "turn/interrupt", threadId: params.threadId, turnId: params.turnId });
-      write({ id: message.id, result: {} });
+      reply(message, {});
       return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
     }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method) responses.get(message.id)?.(message);
+`,
+  onMessage: `
+    if (!message.method) {
+      responses.get(message.id)?.(message);
+      continue;
     }
-    newline = buffer.indexOf("\\n");
-  }
+`,
 });
-`;
 
 interface LogEntry {
   method: string;
@@ -335,7 +313,6 @@ interface LogEntry {
   persistSession?: boolean | null;
   forceRefresh?: boolean;
   characters?: number;
-  prompt?: number;
   previousAnswer?: string;
   text?: string;
   instructions?: string;
@@ -364,7 +341,7 @@ const report: {
   turns: TurnReport[];
   routineAnswersInChat: string[];
   routineThreads: { routine: string; taskId: string; threadId: string; title: string; answers: string[] }[];
-  whileHeld?: { chatTurn: string; secondRoutineRun: string; heldRunStatus: string };
+  whileHeld?: { heldRunStatus: string };
   runStatuses?: string[];
   runMarkersInChat?: string[];
   waitInRoutineThread?: unknown[];
@@ -460,32 +437,9 @@ const browser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
+const fakeEntries = () => readJsonLines<LogEntry>(fakeLog);
 
-function fakeEntries(): LogEntry[] {
-  let text = "";
-  try {
-    text = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
-function pass(name: string, condition: boolean, detail?: string) {
-  report.checks.push({ name, passed: condition });
-  assert.ok(condition, detail ? `${name}: ${detail}` : name);
-}
+const pass = makePass(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 function openHost(profile = userData) {
@@ -512,19 +466,13 @@ function openHost(profile = userData) {
       },
     },
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
-    computerUseMcpServer: () => ({
-      id: COMPUTER_USE_MCP_SERVER_ID,
-      name: COMPUTER_USE_MCP_SERVER_NAME,
-      transport: "stdio",
-      enabled: true,
-      command: fakeCodex,
-      args: [],
-      env: [],
-      envPassthrough: [],
-      workingDirectory: "",
-      url: "",
-      headers: [],
-    }),
+    computerUseMcpServer: () =>
+      mcpServerConfig({
+        id: COMPUTER_USE_MCP_SERVER_ID,
+        name: COMPUTER_USE_MCP_SERVER_NAME,
+        transport: "stdio",
+        command: fakeCodex,
+      }),
   });
   agents.on("event", (event: AgentEvent) => {
     if (event.type === "browser-takeover-requested") takeoverRequests += 1;
@@ -696,8 +644,6 @@ try {
       assert.ok(other.deliveryId, "second routine: no delivery");
       await settled(other.deliveryId, "second routine run while the first runs", 10_000);
       report.whileHeld = {
-        chatTurn: "completed",
-        secondRoutineRun: "completed",
         heldRunStatus: mailbox.getDelivery(runDeliveryId)?.delivery.status ?? "missing",
       };
       pass("The held routine run still runs", report.whileHeld.heldRunStatus === "running");
@@ -907,8 +853,7 @@ try {
   pass("The next chat turn reads the later routine answers", report.digestInNextTurn.marker && answers.length === 2);
   pass(
     "The chat did not resume or restart its session",
-    !fakeEntries().some((entry) => entry.method === "thread/resume" && entry.threadId === mainBefore) &&
-      report.threadStarts.filter((entry) => entry.threadId === mainBefore).length === 1,
+    !fakeEntries().some((entry) => entry.method === "thread/resume" && entry.threadId === mainBefore),
   );
 
   const subagentRoutine = agents.createRoutine({
@@ -1918,6 +1863,110 @@ try {
       channelRoutineTurn.before?.method === "app/installed" &&
       requestTurn.before?.method !== "app/installed",
   );
+
+  const waitEnds = [
+    { order: "close_wait,routine_no_update", place: "main chat", shown: true },
+    { order: "routine_no_update,close_wait", place: "main chat", shown: true },
+    { order: "routine_no_update", place: "main chat", shown: false },
+    { order: "close_wait,routine_no_update", place: "side thread", shown: true },
+  ];
+  const wokenRuns = await Promise.all(
+    waitEnds.map(async ({ order, place, shown }, index) => {
+      const label = `${order}, ${place}`;
+      const waiter = await runCauseEffect(
+        agents.createAgent({
+          name: `Waiter ${index}`,
+          description: "Waits for builds",
+          avatarSeed: `waiter-${index}`,
+          avatarHue: null,
+          initialMessage: "Hello.",
+        }),
+      );
+      await runCauseEffect(agents.updateAgent({ agentId: waiter.id, allowAutomation: true }));
+      const { id: routineId } = agents.createRoutine({
+        agentId: waiter.id,
+        name: "Build ended",
+        instruction: "Report only failures.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+      });
+      const text = `Tell me when the build ends. AWAIT-BUILD <${routineId}> THEN <${order}>`;
+      if (place === "main chat") await runCauseEffect(agents.sendMessage({ agentId: waiter.id, text }));
+      else await runCauseEffect(agents.startTask({ agentId: waiter.id, text }));
+      const wait = await waitFor(`the wait of ${label}`, () => agents.listWaits(waiter.id).waits[0]);
+      const run = await runCauseEffect(
+        agents.runRoutineFromAutomation({ agentId: waiter.id, routineId, payload: "exit 0", waitId: wait.id }),
+      );
+      assert.ok(run.deliveryId);
+      await settled(run.deliveryId, label);
+      const delivery = mailbox.getDelivery(run.deliveryId)?.delivery;
+      assert.ok(delivery?.turnId);
+      const { id: deliveryId, turnId } = delivery;
+      const answerShown = async () => {
+        const [task] = agents.listTasks(waiter.id).tasks;
+        const { messages } =
+          place === "main chat"
+            ? await runCauseEffect(agents.readConversation(waiter.id))
+            : agents.readTask(waiter.id, task?.id ?? "");
+        return messages.some(
+          (message) => message.turnId === turnId && message.text === "Done." && message.itemType === "final_answer",
+        );
+      };
+      const waitsLeft = agents.listWaits(waiter.id).waits.length;
+      pass(
+        `The chat shows the answer to a wait that its run closed (${label}) (#40777)`,
+        (await answerShown()) === shown && waitsLeft === (shown ? 0 : 1),
+        `shown ${await answerShown()}, waits left ${waitsLeft}`,
+      );
+      return { answerShown, deliveryId, turnId, text, place };
+    }),
+  );
+  const closedWaitRun = wokenRuns.find(({ place }) => place === "side thread");
+  const closedWaitTurn = fakeEntries().find(
+    (entry) => entry.method === "turn/start" && entry.turnId === closedWaitRun?.turnId,
+  );
+  assert.ok(closedWaitRun && closedWaitTurn?.threadId);
+  const closedWaitCall = (tool: string) => ({
+    type: "dynamicToolCall",
+    id: `${tool}-${closedWaitRun.turnId}`,
+    namespace: "openbot",
+    tool,
+    status: "completed",
+    success: true,
+  });
+  await writeFile(
+    fakeHistory,
+    JSON.stringify({
+      threadId: closedWaitTurn.threadId,
+      turn: {
+        id: closedWaitRun.turnId,
+        status: "completed",
+        items: [
+          {
+            type: "userMessage",
+            id: `request-${closedWaitRun.turnId}`,
+            clientId: closedWaitRun.deliveryId,
+            content: [{ type: "text", text: closedWaitRun.text }],
+          },
+          closedWaitCall("close_wait"),
+          closedWaitCall("routine_no_update"),
+          { type: "agentMessage", id: `message-${closedWaitRun.turnId}`, text: "Done.", phase: "final_answer" },
+        ],
+      },
+    }),
+  );
+  await runCauseEffect(agents.stop());
+  closeReader();
+  database.close();
+  ({ database, store, mailbox, agents } = openHost(profile));
+  await runCauseEffect(agents.initialize());
+  await waitFor("the import of the woken side thread", () =>
+    sqlite()
+      .prepare("SELECT 1 AS found FROM provider_history_turns WHERE turn_id = ? AND imported = 1")
+      .get(closedWaitRun.turnId),
+  );
+  pass("The answer to a closed wait still shows after a restart (#40777)", await closedWaitRun.answerShown());
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

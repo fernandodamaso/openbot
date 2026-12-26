@@ -1,5 +1,3 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { createWriteStream, existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Schema } from "effect";
@@ -7,8 +5,21 @@ import { zipSync } from "fflate";
 import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
 import { APPS_D1_TABLES } from "../src/server/apps-d1-tables";
 import { checkAppsD1 } from "./apps-d1-check";
-import { freePort } from "./local-ports";
+import { createChecks } from "./e2e-checks";
 import { holdLongTimers, PROBE_CLOCK_SOURCE, passHeldTimers } from "./probe-clock";
+import { SPLIT_PROBE_SOURCE } from "./probe-sources";
+import { decodeSqlResults, expectMode, requestEmailCode, verifyEmailCode } from "./truth-probe-client";
+import {
+  buildWorker,
+  type DevWorker,
+  offlineWorkerVars,
+  parsedBody,
+  postJson,
+  probePost,
+  run,
+  startDevWorker,
+  stopDevWorker,
+} from "./wrangler-dev-harness";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "apps-d1-dual-write");
@@ -62,26 +73,7 @@ const emptyDatabase = () => ({ statements: 0, truthReads: 0, batches: 0, appsRea
 const empty = () => ({ requests: 0, main: emptyDatabase(), apps: emptyDatabase(), blocked: [] });
 let counts = empty();
 let failure = "none";
-let quiet = false;
-const pending = new Set();
-const statements = new WeakMap();
-const tags = new WeakMap();
-const patchedPrototypes = new Set();
-const directFetch = globalThis.fetch;
-globalThis.fetch = (input, init) => {
-  const url = new URL(input instanceof Request ? input.url : String(input));
-  if (url.hostname === "127.0.0.1" || url.hostname === "localhost") return directFetch(input, init);
-  counts.blocked.push(url.host);
-  return Promise.resolve(Response.json({ error: { code: "blocked", message: "blocked" } }, { status: 503 }));
-};
-
-function track(value) {
-  const settled = Promise.resolve(value).then(() => undefined, () => undefined);
-  pending.add(settled);
-  settled.then(() => pending.delete(settled));
-  return value;
-}
-
+${SPLIT_PROBE_SOURCE}
 function isAppsTable(sql) {
   return APPS_TABLES.test(sql) && !/\\bapps_d1_/i.test(sql);
 }
@@ -142,45 +134,19 @@ function statementInfo(statement) {
   return { tag: info ? info.tag : "main", sqls: [info ? info.sql : ""], batch: false };
 }
 
-function patchPrototypes(database) {
-  if (!database) return;
-  const databaseProto = Object.getPrototypeOf(database);
-  if (patchedPrototypes.has(databaseProto)) return;
-  patchedPrototypes.add(databaseProto);
-  const sessionProto = Object.getPrototypeOf(database.withSession("first-unconstrained"));
-  const statementProto = Object.getPrototypeOf(database.prepare("SELECT 1"));
-  const withSession = databaseProto.withSession;
-  databaseProto.withSession = function (...args) {
-    const session = withSession.apply(this, args);
-    tags.set(session, tags.get(this) ?? "main");
-    return session;
-  };
-  for (const proto of [databaseProto, sessionProto]) {
-    const prepare = proto.prepare;
-    proto.prepare = function (sql) {
-      const statement = prepare.call(this, sql);
-      statements.set(statement, { sql, tag: tags.get(this) ?? "main" });
-      return statement;
-    };
-    const batch = proto.batch;
-    proto.batch = measured(
-      (self, args) => batch.apply(self, args),
-      (self, [list]) => (proto === sessionProto && !tags.has(self) ? null : {
-        tag: tags.get(self) ?? "main",
-        sqls: list.map((statement) => statements.get(statement)?.sql ?? ""),
-        batch: true,
-      }),
-      (value) => value,
-    );
-  }
-  if (patchedPrototypes.has(statementProto)) return;
-  patchedPrototypes.add(statementProto);
-  const bind = statementProto.bind;
-  statementProto.bind = function (...values) {
-    const bound = bind.apply(this, values);
-    statements.set(bound, statements.get(this));
-    return bound;
-  };
+function measuredBatch(batch, session) {
+  return measured(
+    (self, args) => batch.apply(self, args),
+    (self, [list]) => (session && !tags.has(self) ? null : {
+      tag: tags.get(self) ?? "main",
+      sqls: list.map((statement) => statements.get(statement)?.sql ?? ""),
+      batch: true,
+    }),
+    (value) => value,
+  );
+}
+
+function measureStatements(statementProto) {
   const all = statementProto.all;
   const run = statementProto.run;
   const raw = statementProto.raw;
@@ -212,16 +178,6 @@ function prepareEnv(env) {
 
 async function settle() {
   while (pending.size > 0) await Promise.all([...pending]);
-}
-
-async function quietly(operation) {
-  await settle();
-  quiet = true;
-  try {
-    return await operation();
-  } finally {
-    quiet = false;
-  }
 }
 
 async function tableRows(database, table) {
@@ -281,12 +237,7 @@ export default {
     if (path === "${SQL_PATH}") {
       const body = await request.json();
       const database = body.database === "apps" ? env.APPS_DB : env.DB;
-      try {
-        const results = await quietly(() => database.batch(body.statements.map((sql) => database.prepare(sql))));
-        return Response.json(results.map((result) => result.results ?? []));
-      } catch (error) {
-        return Response.json({ error: String(error && error.message) }, { status: 409 });
-      }
+      return await runSql(() => database.batch(body.statements.map((sql) => database.prepare(sql))));
     }
     if (path === "${DIFF_PATH}") {
       return Response.json(await quietly(() => diff(env)));
@@ -307,16 +258,7 @@ export default {
     }
     if (path === "${SCHEDULED_PATH}") {
       counts.requests += 1;
-      const cron = new URL(request.url).searchParams.get("cron") ?? "";
-      const waits = [];
-      await worker.scheduled(
-        { cron, scheduledTime: Date.now(), noRetry() {} },
-        bindings,
-        { waitUntil: (promise) => waits.push(track(promise)), passThroughOnException() {}, props: ctx.props },
-      );
-      await Promise.allSettled(waits);
-      await settle();
-      return new Response(null, { status: 204 });
+      return await runScheduled(new URL(request.url).searchParams.get("cron") ?? "", bindings, ctx);
     }
     counts.requests += 1;
     const context = {
@@ -342,11 +284,6 @@ const GATEWAY_SOURCE = `export default {
 type Mode = "off" | "shadow" | "compare" | "read" | "write";
 type Failure = "none" | "all";
 type Database = "main" | "apps";
-
-interface Worker {
-  process: ChildProcess;
-  origin: string;
-}
 
 const DatabaseCountsSchema = Schema.Struct({
   statements: Schema.Number,
@@ -378,20 +315,6 @@ type JsonObject = Schema.JsonObject;
 
 const decodeCounts = Schema.decodeUnknownSync(Schema.fromJsonString(CountsSchema));
 const decodeDiffs = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, TableDiffSchema)));
-const decodeSqlResults = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Array(Schema.Array(Schema.Record(Schema.String, Schema.Json)))),
-);
-const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json));
-const decodeEmailStarted = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ challengeId: Schema.NonEmptyString, developmentCode: Schema.NonEmptyString })),
-);
-const decodeEmailVerified = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ sessionToken: Schema.NonEmptyString })),
-);
-const decodeMe = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ id: Schema.NonEmptyString })));
-const decodeModes = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ request: Schema.NullOr(Schema.String), global: Schema.NullOr(Schema.String) })),
-);
 const decodeTemplate = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ id: Schema.NonEmptyString })));
 const decodeUpload = Schema.decodeUnknownSync(
   Schema.fromJsonString(
@@ -405,56 +328,14 @@ const decodeCreator = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ creatorName: Schema.NullOr(Schema.String) })),
 );
 
-async function run(
-  command: string,
-  args: readonly string[],
-  cwd: string,
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<string> {
-  const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
-  let output = "";
-  child.stdout.on("data", (chunk) => {
-    output += chunk;
-  });
-  child.stderr.on("data", (chunk) => {
-    output += chunk;
-  });
-  const code = await new Promise<number | null>((done) => child.once("exit", done));
-  if (code !== 0) throw new Error(`${command} ${args.join(" ")} failed:\n${output.slice(-4_000)}`);
-  return output;
-}
-
 async function testVars(): Promise<Record<string, string>> {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
   return {
-    AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
-    CF_ACCESS_TEAM_DOMAIN: "",
-    CF_ACCESS_ADMIN_AUD: "",
-    EMAIL_SMTP_HOST: "",
-    EMAIL_SMTP_PORT: "",
-    EMAIL_SMTP_USERNAME: "",
-    EMAIL_SMTP_PASSWORD: "",
-    EMAIL_FROM: "",
-    OPENPANEL_CLIENT_ID: "",
-    OPENPANEL_CLIENT_SECRET: "",
-    STRIPE_SECRET_KEY: "sk_test_apps_dual_offline",
-    STRIPE_WEBHOOK_SECRET: "whsec_apps_dual_offline",
-    SKILLS_ADMIN_TOKEN: crypto.randomUUID(),
-    SITE_REPORT_HASH_SECRET: crypto.randomUUID(),
-    REMOTE_TICKET_KEY_ID: KEY_ID,
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: KEY_ID, alg: "ES256" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: KEY_ID, alg: "ES256", use: "sig" }] }),
-    REMOTE_AUTH_WEBHOOK_SECRET: crypto.randomUUID(),
-    REMOTE_AUTH_WEBHOOK_URL: "",
-    REMOTE_AUTH_WEBHOOK_URLS: "",
+    ...(await offlineWorkerVars(KEY_ID, "apps_dual")),
     BILLING_D1_MODE: "off",
     CATALOG_CACHE: "off",
     APPS_D1_MODE: "off",
     APPS_D1_BACKFILL_ROWS: String(BACKFILL_ROWS),
     APPS_D1_COMPARE_SAMPLE: "1",
-    APPS_D1_REPLICA_READS: "off",
     SITE_PUBLISH_ENABLED: "true",
     SITE_COOKIE_ISOLATION_READY: "true",
   };
@@ -540,113 +421,32 @@ async function prepareConfigs(app: string, vars: Record<string, string>) {
   };
 }
 
-async function startWorker(app: string, config: string, gatewayConfig: string, state: string): Promise<Worker> {
-  const port = await freePort();
-  const inspectorPort = await freePort([port]);
-  const child = spawn(
-    "bunx",
-    [
-      "wrangler",
-      "dev",
-      "--config",
-      config,
-      "--config",
-      gatewayConfig,
-      "--local",
-      "--persist-to",
-      state,
-      "--ip",
-      "127.0.0.1",
-      "--port",
-      String(port),
-      "--inspector-port",
-      String(inspectorPort),
-      "--local-upstream",
-      `127.0.0.1:${port}`,
-      "--show-interactive-dev-session=false",
-      "--log-level",
-      "log",
-    ],
-    { cwd: app, env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  let output = "";
-  const log = createWriteStream(join(OUT, "wrangler.log"), { flags: "a" });
-  child.stdout?.on("data", (chunk) => {
-    output += chunk;
-    log.write(chunk);
-  });
-  child.stderr?.on("data", (chunk) => {
-    output += chunk;
-    log.write(chunk);
-  });
-  child.once("close", () => log.end());
-  const origin = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 90_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`wrangler dev stopped:\n${output.slice(-4_000)}`);
-    const ready = await fetch(`${origin}/v1/me`).then(
-      (response) => response.status === 401,
-      () => false,
-    );
-    if (ready) return { process: child, origin };
-    await new Promise((done) => setTimeout(done, 250));
-  }
-  child.kill("SIGTERM");
-  throw new Error(`wrangler dev did not answer:\n${output.slice(-4_000)}`);
-}
-
-async function stopWorker(worker: Worker): Promise<void> {
-  if (worker.process.exitCode !== null) return;
-  const exited = new Promise((done) => worker.process.once("exit", done));
-  worker.process.kill("SIGTERM");
-  await exited;
-}
-
-async function probePost(worker: Worker, path: string, body: Json): Promise<Response> {
-  const response = await fetch(`${worker.origin}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) throw new Error(`${path} answered ${response.status}: ${(await response.text()).slice(0, 400)}`);
-  return response;
-}
-
-async function takeCounts(worker: Worker): Promise<Counts> {
+async function takeCounts(worker: DevWorker): Promise<Counts> {
   return decodeCounts(await (await fetch(`${worker.origin}${COUNTS_PATH}`)).text());
 }
 
-async function control(worker: Worker, failure: Failure): Promise<void> {
+async function control(worker: DevWorker, failure: Failure): Promise<void> {
   await (await probePost(worker, CONTROL_PATH, { failure })).arrayBuffer();
 }
 
-async function expectMode(worker: Worker, mode: Mode): Promise<void> {
-  const modes = decodeModes(await (await fetch(`${worker.origin}${MODE_PATH}`)).text());
-  if (modes.request !== mode || modes.global !== mode) throw new Error(`The Worker did not take mode ${mode}.`);
-}
-
-async function sql(worker: Worker, database: Database, statements: readonly string[]) {
+async function sql(worker: DevWorker, database: Database, statements: readonly string[]) {
   return decodeSqlResults(await (await probePost(worker, SQL_PATH, { database, statements: [...statements] })).text());
 }
 
-async function failedPost(worker: Worker, path: string, body: Json) {
-  const response = await fetch(`${worker.origin}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+async function failedPost(worker: DevWorker, path: string, body: JsonObject) {
+  const response = await postJson(worker, path, body);
   return { status: response.status, text: await response.text() };
 }
 
-async function sqlError(worker: Worker, database: Database, statements: readonly string[]) {
+async function sqlError(worker: DevWorker, database: Database, statements: readonly string[]) {
   return await failedPost(worker, SQL_PATH, { database, statements: [...statements] });
 }
 
-async function one(worker: Worker, database: Database, statement: string): Promise<JsonObject> {
+async function one(worker: DevWorker, database: Database, statement: string): Promise<JsonObject> {
   return (await sql(worker, database, [statement]))[0]?.[0] ?? {};
 }
 
-async function diff(worker: Worker): Promise<TableDiffs> {
+async function diff(worker: DevWorker): Promise<TableDiffs> {
   return decodeDiffs(await (await fetch(`${worker.origin}${DIFF_PATH}`)).text());
 }
 
@@ -677,7 +477,11 @@ interface RequestInit {
   headers?: Readonly<Record<string, string>>;
 }
 
-async function request(worker: Worker, path: string, init: RequestInit = {}): Promise<{ status: number; body: Json }> {
+async function request(
+  worker: DevWorker,
+  path: string,
+  init: RequestInit = {},
+): Promise<{ status: number; body: Json }> {
   const headers = new Headers(init.headers);
   if (init.token) headers.set("Authorization", `Bearer ${init.token}`);
   if (init.json !== undefined) headers.set("Content-Type", "application/json");
@@ -692,30 +496,8 @@ async function request(worker: Worker, path: string, init: RequestInit = {}): Pr
   return { status: response.status, body: parsedBody(text) };
 }
 
-function parsedBody(text: string): Json {
-  try {
-    return decodeJson(text);
-  } catch {
-    return text.slice(0, 200);
-  }
-}
-
-async function signIn(worker: Worker, email: string): Promise<Session> {
-  const started = decodeEmailStarted(
-    JSON.stringify((await request(worker, "/v1/auth/email/start", { method: "POST", json: { email } })).body),
-  );
-  const verified = decodeEmailVerified(
-    JSON.stringify(
-      (
-        await request(worker, "/v1/auth/email/verify", {
-          method: "POST",
-          json: { challengeId: started.challengeId, code: started.developmentCode },
-        })
-      ).body,
-    ),
-  );
-  const me = decodeMe(JSON.stringify((await request(worker, "/v1/me", { token: verified.sessionToken })).body));
-  return { token: verified.sessionToken, userId: me.id, email };
+async function signIn(worker: DevWorker, email: string): Promise<Session> {
+  return { ...(await verifyEmailCode(worker, await requestEmailCode(worker, email))), email };
 }
 
 function seedStatements(owner: string, now: number): string[] {
@@ -770,12 +552,6 @@ function sameJson(left: Json, right: Json): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-interface Check {
-  name: string;
-  passed: boolean;
-  detail?: Json;
-}
-
 const SITE_BODY = "<!doctype html><title>apps dual</title>";
 
 function sumMain(list: readonly Step[], field: "statements" | "appsReads" | "appsWrites" | "rowsRead" | "rowsWritten") {
@@ -795,20 +571,18 @@ async function scenario(app: string) {
   await rm(state, { recursive: true, force: true });
   const configs = await prepareConfigs(app, await testVars());
   const steps: Step[] = [];
-  const checks: Check[] = [];
-  const check = (name: string, passed: boolean, detail?: Json) => {
-    checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-    console.log(`${passed ? "ok" : "FAIL"} ${name}`);
-  };
+  const { checks, check } = createChecks();
   try {
     for (const binding of ["DB", "APPS_DB"]) {
       await applyLocalD1Migrations({ config: configs.config("off"), persistTo: state, database: binding });
     }
-    let worker = await startWorker(app, configs.config("off"), configs.gatewayConfig, state);
+    const startWorker = (config: string) =>
+      startDevWorker(app, [config, configs.gatewayConfig], state, join(OUT, "wrangler.log"));
+    let worker = await startWorker(configs.config("off"));
     const switchMode = async (mode: Mode) => {
-      await stopWorker(worker);
-      worker = await startWorker(app, configs.config(mode), configs.gatewayConfig, state);
-      await expectMode(worker, mode);
+      await stopDevWorker(worker);
+      worker = await startWorker(configs.config(mode));
+      await expectMode(worker, MODE_PATH, mode);
     };
     try {
       let phase = "setup";
@@ -889,7 +663,6 @@ async function scenario(app: string) {
       });
       if (bundle.status !== 204) throw new Error(`The skill bundle upload answered ${bundle.status}.`);
 
-      let truthDatabase: Database = "main";
       let siteId: string | null = null;
       let templateId = "";
       let measureRound = 0;
@@ -1062,7 +835,7 @@ async function scenario(app: string) {
       };
 
       phase = "off";
-      await expectMode(worker, "off");
+      await expectMode(worker, MODE_PATH, "off");
       const offStart = steps.length;
       const firstSite = await deploySite("(new unlinked site)");
       statusOk("first site deploy", Math.max(...firstSite), 201);
@@ -1290,8 +1063,7 @@ async function scenario(app: string) {
       phase = "write-cutover";
       const cutover = await burst("cutover", "Cutover burst");
       const cutoverState = await truthState();
-      truthDatabase = "apps";
-      const cutoverKept = await burstKept(truthDatabase, cutover.results);
+      const cutoverKept = await burstKept("apps", cutover.results);
       check(
         "write: the cutover under concurrent template publishes keeps every published template",
         cutover.tickStatus === 204 &&
@@ -1497,8 +1269,7 @@ async function scenario(app: string) {
       );
       const rollback = await burst("rollback", "Rollback burst");
       const rollbackState = await truthState();
-      truthDatabase = "main";
-      const rollbackKept = await burstKept(truthDatabase, rollback.results);
+      const rollbackKept = await burstKept("main", rollback.results);
       check(
         "rollback: the copy back under concurrent template publishes keeps every published template",
         rollback.tickStatus === 204 &&
@@ -1631,7 +1402,7 @@ async function scenario(app: string) {
       };
       return { checks, steps, measurements };
     } finally {
-      await stopWorker(worker);
+      await stopDevWorker(worker);
     }
   } finally {
     await configs.cleanup();
@@ -1639,14 +1410,10 @@ async function scenario(app: string) {
 }
 
 async function main() {
-  const build = !process.argv.includes("--no-build");
   await mkdir(OUT, { recursive: true });
   await rm(join(OUT, "wrangler.log"), { force: true });
   const app = join(ROOT, "apps", "auth-api");
-  if (build) await run("bun", ["run", "build"], app);
-  if (!existsSync(join(app, "dist", "server", "wrangler.json"))) {
-    throw new Error("Build the Worker first: bun run api:build, or leave out --no-build.");
-  }
+  await buildWorker(app);
   const result = await scenario(app);
   const passed = result.checks.length > 0 && result.checks.every((entry) => entry.passed);
   const report = { generatedAt: new Date().toISOString(), passed, ...result };

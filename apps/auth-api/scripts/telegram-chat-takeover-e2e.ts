@@ -1,16 +1,17 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Cause, Effect, Exit } from "effect";
+import { Effect } from "effect";
+import { expect, type SignalCheck, signalChecks } from "../../../scripts/signal-e2e-support";
 import { RemoteControlPlane, RemoteControlPlaneError } from "../src/server/remote-control-plane";
+import { migratedDatabase } from "../test/sqlite-d1";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys, tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = resolve(ROOT, ".openbot-build/telegram-chat-takeover");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const BOT_ID = "7000000002";
 const DIRECT_CHAT_ID = "880101";
 const GROUP_CHAT_ID = "-880102";
@@ -27,40 +28,13 @@ const ACCOUNT_B = {
 
 type Account = typeof ACCOUNT_A;
 
-interface Check {
-  name: string;
-  passed: boolean;
-  evidence: string;
-}
-
 const logger = createOpenBotLogger("telegram-chat-takeover-e2e");
-const checks: Check[] = [];
-
-async function check(name: string, run: () => Promise<string>) {
-  try {
-    const evidence = await run();
-    checks.push({ name, passed: true, evidence });
-    logger.info(`PASS ${name}`);
-  } catch (error) {
-    const evidence = error instanceof Error ? error.message : String(error);
-    checks.push({ name, passed: false, evidence });
-    logger.error(`FAIL ${name}: ${evidence}`);
-  }
-}
-
-function expect(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new Error(message);
-}
-
-async function run<A>(operation: Effect.Effect<A, unknown>): Promise<A> {
-  const exit = await Effect.runPromiseExit(operation);
-  if (Exit.isSuccess(exit)) return exit.value;
-  throw Cause.squash(exit.cause);
-}
+const checks: SignalCheck[] = [];
+const { check } = signalChecks(checks, logger);
 
 async function refusal(operation: Effect.Effect<unknown, unknown>): Promise<string> {
   try {
-    await run(operation);
+    await Effect.runPromise(operation);
   } catch (error) {
     if (error instanceof RemoteControlPlaneError) return error.code;
     throw error;
@@ -68,10 +42,8 @@ async function refusal(operation: Effect.Effect<unknown, unknown>): Promise<stri
   return "linked";
 }
 
-async function migratedDatabase(): Promise<DatabaseSync> {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readFile(join(MIGRATIONS, name), "utf8"));
+function seededDatabase(): DatabaseSync {
+  const database = migratedDatabase();
   for (const account of [ACCOUNT_A, ACCOUNT_B]) {
     database
       .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
@@ -81,32 +53,21 @@ async function migratedDatabase(): Promise<DatabaseSync> {
         `INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, created_at, updated_at)
          VALUES (?, ?, 'Telegram takeover host', ?, 1, 1)`,
       )
-      .run(account.hostId, account.userId, createHash("sha256").update(account.token).digest("base64url"));
+      .run(account.hostId, account.userId, tokenHash(account.token));
   }
   return database;
 }
 
-async function signingKeys() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = JSON.stringify({ ...(await crypto.subtle.exportKey("jwk", pair.privateKey)), kid: "takeover-1" });
-  const publicJwk = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "takeover-1", alg: "ES256" };
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: privateJwk,
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [publicJwk] }),
-    REMOTE_TICKET_KEY_ID: "takeover-1",
-  };
-}
-
-const database = await migratedDatabase();
+const database = seededDatabase();
 const plane = new RemoteControlPlane({
   DB: sqliteD1(database),
-  ...(await signingKeys()),
+  ...(await ticketKeys("takeover-1")),
   TELEGRAM_BOT_ID: BOT_ID,
   TELEGRAM_BOT_USERNAME: "openbot_takeover_e2e_bot",
 });
 
 async function link(account: Account, chatId: string) {
-  const { code } = await run(plane.issueTelegramLinkCode(account.hostId, account.token));
+  const { code } = await Effect.runPromise(plane.issueTelegramLinkCode(account.hostId, account.token));
   return plane.linkTelegramChat({ botId: BOT_ID, chatId, code });
 }
 
@@ -132,8 +93,8 @@ try {
   let oldDirectLinkedAt = 0;
 
   await check("Account A links a direct chat and a group", async () => {
-    const direct = await run(await link(ACCOUNT_A, DIRECT_CHAT_ID));
-    const group = await run(await link(ACCOUNT_A, GROUP_CHAT_ID));
+    const direct = await Effect.runPromise(await link(ACCOUNT_A, DIRECT_CHAT_ID));
+    const group = await Effect.runPromise(await link(ACCOUNT_A, GROUP_CHAT_ID));
     expect(direct.hostId === ACCOUNT_A.hostId, `direct host ${direct.hostId}`);
     expect(group.hostId === ACCOUNT_A.hostId, `group host ${group.hostId}`);
     oldDirectLinkedAt = direct.linkedAt;
@@ -150,7 +111,7 @@ try {
 
   await check("A new link from account B in the direct chat moves the claim to account B", async () => {
     const before = revokedEvents(DIRECT_CHAT_ID);
-    const moved = await run(await link(ACCOUNT_B, DIRECT_CHAT_ID));
+    const moved = await Effect.runPromise(await link(ACCOUNT_B, DIRECT_CHAT_ID));
     expect(moved.hostId === ACCOUNT_B.hostId, `host ${moved.hostId}`);
     const stored = route(DIRECT_CHAT_ID);
     expect(stored?.account_id === ACCOUNT_B.userId && stored.host_id === ACCOUNT_B.hostId, JSON.stringify(stored));
@@ -162,13 +123,13 @@ try {
   await check("The old host no longer gets the direct chat, and the new host does", async () => {
     const stored = route(DIRECT_CHAT_ID);
     expect(stored !== undefined, "No route.");
-    const old = await run(
+    const old = await Effect.runPromise(
       plane.validateTelegramRoute({
         hostId: ACCOUNT_A.hostId,
         chats: [{ id: DIRECT_CHAT_ID, botId: BOT_ID, linkedAt: oldDirectLinkedAt }],
       }),
     );
-    const current = await run(
+    const current = await Effect.runPromise(
       plane.validateTelegramRoute({
         hostId: ACCOUNT_B.hostId,
         chats: [{ id: DIRECT_CHAT_ID, botId: BOT_ID, linkedAt: stored.linked_at }],
@@ -180,7 +141,7 @@ try {
   });
 
   await check("Account A can still link its own group again", async () => {
-    const again = await run(await link(ACCOUNT_A, GROUP_CHAT_ID));
+    const again = await Effect.runPromise(await link(ACCOUNT_A, GROUP_CHAT_ID));
     expect(again.hostId === ACCOUNT_A.hostId, `host ${again.hostId}`);
     return "same-account link keeps working";
   });

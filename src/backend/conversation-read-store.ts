@@ -20,8 +20,6 @@ import { cachedStatement } from "./database/statement-cache";
 import type { OpenBotDatabase } from "./openbot-database";
 import { shortMessageId } from "./short-message-id";
 
-export type { ConversationMarkerExclusions } from "./database/conversation-queries";
-
 const UNREAD_FILTER = [
   "author != 'user'",
   ...READ_EXCLUDED_ITEM_TYPES.map((itemType) => `COALESCE(item_type, '') != '${itemType}'`),
@@ -84,7 +82,6 @@ export class ConversationReadStore {
          WHERE member_id = ?`,
       )
       .all(sourceMemberId);
-    if (!Array.isArray(rows)) throw new Error("The conversation read states are malformed.");
     for (const value of rows) {
       if (!isDynamicRecord(value) || !isString(value.thread_id)) {
         throw new Error("The conversation read state is malformed.");
@@ -118,26 +115,6 @@ export class ConversationReadStore {
     return stateFromSnapshot(snapshot, stored);
   }
 
-  markRead(
-    memberId: string,
-    snapshot: ConversationSnapshot,
-    throughMessageId: string | null,
-    options: ConversationMarkerExclusions = {},
-  ): ConversationReadState {
-    if (!snapshot.threadId) return emptyReadState();
-    const requestedIndex = throughMessageId
-      ? snapshot.messages.findIndex((message) => message.id === throughMessageId)
-      : -1;
-    if (throughMessageId && requestedIndex < 0) {
-      throw new Error(sourceText("error.backend.readBoundaryUnavailable"));
-    }
-    const stored = this.#storedCursor(snapshot.threadId, memberId);
-    const storedIndex = stored ? snapshot.messages.findIndex((message) => message.id === stored) : -1;
-    const nextThroughMessageId = storedIndex > requestedIndex ? (stored ?? null) : (throughMessageId ?? null);
-    this.#saveCursor(snapshot.threadId, memberId, nextThroughMessageId, "marked");
-    return this.#withSupportedCursor(snapshot.threadId, stateFromSnapshot(snapshot, nextThroughMessageId), options);
-  }
-
   markReadForThread(
     memberId: string,
     threadId: string | null,
@@ -155,12 +132,6 @@ export class ConversationReadStore {
     }
     this.#saveCursor(threadId, memberId, nextThroughMessageId, "marked");
     return this.#withSupportedCursor(threadId, this.#stateFromDatabase(threadId, nextThroughMessageId), options);
-  }
-
-  markUnread(memberId: string, snapshot: ConversationSnapshot): ConversationReadState {
-    if (!snapshot.threadId) return emptyReadState();
-    this.#saveCursor(snapshot.threadId, memberId, null, "marked");
-    return stateFromSnapshot(snapshot, null);
   }
 
   markUnreadForThread(

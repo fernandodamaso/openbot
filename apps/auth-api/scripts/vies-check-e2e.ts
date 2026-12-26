@@ -233,8 +233,7 @@ async function runDetailsCase(
       ),
     ),
   );
-  if (Result.isFailure(result))
-    return { name, status: `${result.failure._tag}`, savedVatId: null, customer, alerts: [] };
+  if (Result.isFailure(result)) return { name, status: result.failure._tag, savedVatId: null, customer, alerts: [] };
   return {
     name,
     status: "saved",
@@ -685,9 +684,7 @@ try {
   const stripePending = await runStripeCheckCase(
     "Stripe verifies a pending VAT ID: the check is recorded",
     "verified",
-    {
-      ...pendingCustomer(),
-    },
+    pendingCustomer(),
   );
   assert.equal(stripePending.customer.taxExempt, "reverse");
   assert.equal(stripePending.customer.metadata.openbot_vat_pending, "");

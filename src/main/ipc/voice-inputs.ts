@@ -34,6 +34,7 @@ import {
   type VoiceServerConnection,
   type VoiceServerSave,
   type VoiceSettings,
+  type VoiceSpeechCheckInput,
   type VoiceStream,
   type VoiceStreamAudio,
   type VoiceTranscriptionInput,
@@ -144,11 +145,14 @@ export function parseVoiceStream(input: unknown): VoiceStream {
 }
 
 export function parseVoiceStreamAudio(input: unknown): VoiceStreamAudio {
-  const { streamId } = parseVoiceStream(input);
+  return { ...parseVoiceStream(input), ...parseVoiceSpeechCheck(input) };
+}
+
+export function parseVoiceSpeechCheck(input: unknown): VoiceSpeechCheckInput {
   if (!isObject(input) || !(input.pcm instanceof Uint8Array)) throw new Error("Voice audio is required.");
   if (input.pcm.byteLength % 2 !== 0 || input.pcm.byteLength > VOICE_STREAM_LIMITS.maximumChunkBytes)
     throw new Error("Voice audio has an invalid length.");
-  return { streamId, pcm: input.pcm };
+  return { pcm: input.pcm };
 }
 
 export function parseSpeechSettings(input: unknown): SpeechSettings {

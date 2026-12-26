@@ -107,8 +107,7 @@ export class WarmGenerations {
           prompt,
           started
             ? Effect.void
-            : // Read before the process is spawned: an endpoint change finds no process to stop then.
-              Effect.suspend(() =>
+            : Effect.suspend(() =>
                 cancelled()
                   ? Effect.fail(
                       new ProfileGenerationFailed({

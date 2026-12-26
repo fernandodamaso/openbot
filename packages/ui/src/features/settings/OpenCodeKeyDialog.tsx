@@ -1,10 +1,5 @@
 import { isKeyOnlyProvider } from "@openbot/contracts/agent-providers";
-import type {
-  AgentProviderId,
-  ExternalDestination,
-  ProviderApiKeyState,
-  ProviderApiKeyStatus,
-} from "@openbot/contracts/ipc";
+import type { AgentProviderId, ProviderApiKeyState, ProviderApiKeyStatus } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Alert,
@@ -98,7 +93,6 @@ export interface ProviderKeyApi {
   getProviderApiKeyState: (provider: AgentProviderId) => Promise<ProviderApiKeyState>;
   setProviderApiKey: (input: { provider: AgentProviderId; key: string }) => Promise<unknown>;
   clearProviderApiKey: (provider: AgentProviderId) => Promise<unknown>;
-  openExternal: (destination: ExternalDestination) => Promise<void>;
 }
 
 export interface OpenCodeKeyDialogProps {

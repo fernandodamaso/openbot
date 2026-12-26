@@ -3,13 +3,13 @@ import type { ViewStyle } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { Bell, Inbox, Link2, SlidersHorizontal } from "@/shared/ui/icons";
+import { Bell, Inbox, Link, SlidersHorizontal } from "@/shared/ui/icons";
 
 const PROACTIVITY_TABS = [
   { value: "topics", icon: SlidersHorizontal, label: "followUps.topicSettings" },
   { value: "list", icon: Inbox, label: "followUps.list" },
   { value: "alerts", icon: Bell, label: "followUps.alertsTab" },
-  { value: "sources", icon: Link2, label: "followUps.sources" },
+  { value: "sources", icon: Link, label: "followUps.sources" },
 ] as const;
 
 export type ProactivityTab = (typeof PROACTIVITY_TABS)[number]["value"];

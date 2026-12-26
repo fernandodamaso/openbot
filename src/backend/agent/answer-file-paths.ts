@@ -9,6 +9,7 @@ import {
 const ABSOLUTE_PATH = /(?<=^|[\s"'`(<[*])(?:~\/|\/|[A-Za-z]:[\\/])[^\s"'`<>()[\]]+/gu;
 const PATH_CODE_SPAN = /`((?:~\/|\/|[A-Za-z]:[\\/])[^`\n]+)`/gu;
 const FILE_URL = /file:\/\/(\/[^\s"'`<>()[\]]+)/gu;
+const SLASH_BEFORE_DRIVE = /^\/(?=[A-Za-z]:[\\/])/u;
 const TRAILING_PUNCTUATION = /[.,;:!?*]+$/u;
 
 const ANSWER_FILE_EXTENSIONS: ReadonlySet<string> = new Set([
@@ -41,9 +42,9 @@ export function answerFilePaths(text: string): string[] {
   for (const match of text.matchAll(FILE_URL)) {
     const path = match[1] ?? "";
     try {
-      add(decodeURIComponent(path));
+      add(decodeURIComponent(path).replace(SLASH_BEFORE_DRIVE, ""));
     } catch {
-      add(path);
+      add(path.replace(SLASH_BEFORE_DRIVE, ""));
     }
   }
   for (const match of text.matchAll(PATH_CODE_SPAN)) add(match[1] ?? "");

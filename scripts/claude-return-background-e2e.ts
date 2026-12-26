@@ -141,7 +141,6 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
           undefined,
           undefined,
           undefined,
-          undefined,
           () => accountEnvironment,
         )
       : new ClaudeAgentClient(cli);

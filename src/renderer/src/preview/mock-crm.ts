@@ -40,9 +40,9 @@ const BUILTIN_TONES: Record<(typeof CRM_BUILTIN_STATUS_IDS)[number], CrmStatus["
   former: "outline",
 };
 
-const MONTHS: Record<Exclude<CrmEvery, "once">, number> = { month: 1, quarter: 3, year: 12 };
+export const MONTHS: Record<Exclude<CrmEvery, "once">, number> = { month: 1, quarter: 3, year: 12 };
 
-function addMonths(date: string, months: number): string {
+export function addMonths(date: string, months: number): string {
   const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
   const first = new Date(Date.UTC(year, month - 1 + months, 1));
   const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
@@ -55,10 +55,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 type CrmErrorKey = Exclude<Extract<keyof SourceMessages, `error.crm.${string}`>, "error.crm.amountDecimals">;
 
 class MockCrmError extends Error {
-  constructor(
-    key: CrmErrorKey,
-    readonly missing = key.endsWith("Missing"),
-  ) {
+  constructor(readonly key: CrmErrorKey) {
     super(sourceText(key));
   }
 }
@@ -405,7 +402,7 @@ export function mockCrm(seed: MockCrmSeed, emit: () => void): OpenBotDesktopApi[
           proposals = proposals.filter((entry) => entry.id !== proposal.id);
           return result;
         } catch (error) {
-          if (error instanceof MockCrmError && error.missing)
+          if (error instanceof MockCrmError && error.key.endsWith("Missing"))
             proposals = proposals.filter((entry) => entry.id !== proposal.id);
           throw error;
         }

@@ -15,7 +15,6 @@ const preview = {
 const args: Parameters<typeof JoinServerDialog>[0] = {
   inviteUrl:
     "https://openbot.run/join?api=https%3A%2F%2Fstory-host.openbot.run%2F&server=00000000-0000-4000-8000-000000000000&fingerprint=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&invite=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-  accountEmail: "person@example.com",
   onClose: fn(),
   onPreview: fn(async () => preview),
   onJoin: fn(async () => undefined),
@@ -79,7 +78,6 @@ export const JoinError: Story = {
 
 export const LongIdentity: Story = {
   args: {
-    accountEmail: "person.with.a.long.address@example-company-name.com",
     onPreview: fn(async () => ({
       ...preview,
       serverName: "Product design and research studio host",
@@ -90,9 +88,9 @@ export const LongIdentity: Story = {
 
 export const Narrow: Story = {
   args: { inviteUrl: "" },
-  parameters: { viewport: { defaultViewport: "joinServerNarrow" } },
+  globals: { viewport: "joinServerNarrow" },
 };
 
 export const NarrowVerified: Story = {
-  parameters: { viewport: { defaultViewport: "joinServerNarrow" } },
+  globals: { viewport: "joinServerNarrow" },
 };

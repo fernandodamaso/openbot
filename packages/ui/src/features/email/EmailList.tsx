@@ -18,7 +18,7 @@ import {
   IconButton,
   Inbox,
   Input,
-  Link,
+  Link2,
   Mail,
   Pencil,
   Plus,
@@ -334,7 +334,7 @@ function FolderTargets(props: {
           <ContextMenu.Item
             class="email-move-item"
             style={{ "--email-depth": String(entry.depth) }}
-            disabled={props.here(entry.folder.path)}
+            disabled={props.here(entry.folder.path) || !entry.folder.selectable}
             onSelect={() => props.onPick(entry.folder.path)}
           >
             <FolderMark icon={entry.folder.icon} />
@@ -469,7 +469,7 @@ function ThreadRowMenu(props: { view: EmailViewState; item: EmailListItem }) {
         <ContextMenu.Separator />
         <Show when={props.view.model.canLink}>
           <ContextMenu.Item onSelect={() => props.view.model.copyLink(props.item, "web")}>
-            <Link aria-hidden="true" />
+            <Link2 aria-hidden="true" />
             {t("email.action.copyLink")}
           </ContextMenu.Item>
           <ContextMenu.Item onSelect={() => props.view.model.copyLink(props.item, "app")}>

@@ -18,8 +18,6 @@ import {
   verifyTelegramWebhookSecret,
 } from "./tokens";
 
-export type TelegramFetch = (url: string, init: RequestInit) => Promise<Response>;
-
 interface TelegramSetWebhookParams {
   url: string;
   secret_token: string;
@@ -83,15 +81,13 @@ export class TelegramBotApi {
   readonly #tokens: ReadonlyMap<string, string>;
   readonly #webhookSecret: string;
   readonly #webhookOrigin: string | null;
-  readonly #fetch: TelegramFetch;
   readonly #apiOrigin: string;
 
-  constructor(config: TelegramConfig, options: { fetch?: TelegramFetch; apiOrigin?: string } = {}) {
+  constructor(config: TelegramConfig) {
     this.#tokens = new Map(config.bots.map((bot) => [bot.botId, bot.token]));
     this.#webhookSecret = config.webhookSecret;
     this.#webhookOrigin = config.webhookOrigin;
-    this.#fetch = options.fetch ?? ((url, init) => fetch(url, init));
-    this.#apiOrigin = options.apiOrigin ?? config.apiOrigin ?? "https://api.telegram.org";
+    this.#apiOrigin = config.apiOrigin ?? "https://api.telegram.org";
   }
 
   hasBot(botId: string): boolean {
@@ -111,7 +107,7 @@ export class TelegramBotApi {
         if (!token) return telegramFailure(403, "forbidden");
         const answer = yield* Effect.tryPromise({
           try: async (signal) => {
-            const response = await this.#fetch(`${this.#apiOrigin}/bot${token}/${method}`, {
+            const response = await fetch(`${this.#apiOrigin}/bot${token}/${method}`, {
               method: "POST",
               ...(body instanceof FormData
                 ? { body }
@@ -140,7 +136,7 @@ export class TelegramBotApi {
       if (!token) return yield* new TelegramApiError({ message: "The bot is not configured." });
       return yield* Effect.tryPromise({
         try: () =>
-          this.#fetch(`${this.#apiOrigin}/file/bot${token}/${filePath}`, {
+          fetch(`${this.#apiOrigin}/file/bot${token}/${filePath}`, {
             method: "GET",
             signal: AbortSignal.timeout(FILE_TIMEOUT_MILLISECONDS),
           }),

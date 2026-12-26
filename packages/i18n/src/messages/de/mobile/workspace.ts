@@ -44,6 +44,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "Serverreihenfolge konnte nicht gespeichert werden",
   "mobile.workspace.alert.serverOrderBody": "Deine vorherige Reihenfolge wurde beibehalten. Versuche es erneut.",
   "mobile.workspace.error.connectFailed": "Die Serververbindung ist fehlgeschlagen.",
-  "mobile.workspace.error.disconnectFailed": "Der Server wurde nicht sauber getrennt.",
   "mobile.workspace.error.queueEditRejected": "Der Host hat diese Änderung nicht angenommen.",
 } as const satisfies PartialTranslation<typeof source>;

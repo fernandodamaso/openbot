@@ -1,26 +1,38 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { createSocket, type Socket } from "node:dgram";
+import type { ChildProcess } from "node:child_process";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import { createServer as createNetServer } from "node:net";
-import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { resolve } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import type { IngressHomeRequest, IngressTicketRoute } from "@openbot/contracts/remote-control-plane";
 import { decodeSignalServerMessage } from "@openbot/contracts/signal-protocol/decode";
 import type { SignalClientMessage } from "@openbot/contracts/signal-protocol/messages";
 import { TELEGRAM_UPDATES_PATH } from "@openbot/contracts/signal-protocol/telegram-route";
 import { STANDARD_WEBHOOKS_FORMAT, WEBHOOK_EVENTS_PATH } from "@openbot/contracts/signal-protocol/webhook-route";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Cause, Effect, Exit } from "effect";
+import { Effect } from "effect";
 import { decodeJwt } from "jose";
+import { freePort } from "../../../scripts/free-port";
+import {
+  expect,
+  hmac,
+  metricValue,
+  type SignalCheck,
+  signalChecks,
+  signalMetrics,
+  spawnSignal,
+  startEntryDns,
+  startTurnServer,
+  until,
+  waitForEntryState,
+} from "../../../scripts/signal-e2e-support";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
+import { migratedDatabase } from "../test/sqlite-d1";
 import { sqliteD1 } from "./sqlite-d1";
+import { tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = resolve(ROOT, ".openbot-build/signal-host-home-ingress");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const WAIT_MS = 20_000;
 const ENTRY_HOST = "signal.entry.test";
 const ENTRY_IPV4 = "192.0.2.1";
@@ -44,55 +56,8 @@ const METRICS_TOKEN = randomBytes(32).toString("base64url");
 const TELEGRAM_WEBHOOK_SECRET = randomBytes(32).toString("base64url");
 const STANDARD_WEBHOOK_SECRET = randomBytes(32);
 
-interface Check {
-  name: string;
-  passed: boolean;
-  evidence: string;
-}
-const checks: Check[] = [];
-
-function record(name: string, passed: boolean, evidence: string) {
-  checks.push({ name, passed, evidence });
-  if (passed) logger.info(`PASS ${name}`);
-  else logger.error(`FAIL ${name}: ${evidence}`);
-}
-
-async function check(name: string, run: () => Promise<string>) {
-  try {
-    record(name, true, await run());
-  } catch (error) {
-    record(name, false, error instanceof Error ? error.message : String(error));
-  }
-}
-
-function expect(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new Error(message);
-}
-
-async function until(predicate: () => boolean | Promise<boolean>, label: string, limit = WAIT_MS): Promise<void> {
-  const deadline = Date.now() + limit;
-  while (!(await predicate())) {
-    if (Date.now() > deadline) throw new Error(`Timed out: ${label}.`);
-    await new Promise((wake) => setTimeout(wake, 50));
-  }
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createNetServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address ? resolvePort(address.port) : reject(new Error("No port.")),
-      );
-    });
-  });
-}
-
-function hmac(secret: string | Buffer, text: string) {
-  return createHmac("sha256", secret).update(text).digest("base64url");
-}
+const checks: SignalCheck[] = [];
+const { record, check } = signalChecks(checks, logger);
 
 function readBody(request: IncomingMessage): Promise<string> {
   return new Promise((resolveBody, reject) => {
@@ -101,48 +66,6 @@ function readBody(request: IncomingMessage): Promise<string> {
     request.on("end", () => resolveBody(Buffer.concat(chunks).toString()));
     request.on("error", reject);
   });
-}
-
-function startTurnServer(): Promise<Socket> {
-  const socket = createSocket("udp4");
-  socket.on("message", (request, sender) => {
-    if (request.length < 20 || request.readUInt32BE(4) !== 0x2112a442) return;
-    const header = Buffer.alloc(20);
-    header.writeUInt16BE(request.readUInt16BE(0) | 0x0100, 0);
-    request.copy(header, 4, 4, 20);
-    socket.send(header, sender.port, sender.address);
-  });
-  return new Promise((resolveSocket) => socket.bind(0, "127.0.0.1", () => resolveSocket(socket)));
-}
-
-function startEntryDns(): Promise<Socket> {
-  const socket = createSocket("udp4");
-  socket.on("message", (query, sender) => {
-    if (query.length < 12) return;
-    const labels: string[] = [];
-    let offset = 12;
-    while (offset < query.length && query[offset] !== 0) {
-      const length = query[offset] ?? 0;
-      labels.push(query.subarray(offset + 1, offset + 1 + length).toString());
-      offset += 1 + length;
-    }
-    const questionEnd = offset + 5;
-    if (questionEnd > query.length) return;
-    const matches = labels.join(".").toLowerCase() === ENTRY_HOST && query.readUInt16BE(offset + 1) === 1;
-    const header = Buffer.alloc(12);
-    query.copy(header, 0, 0, 2);
-    header.writeUInt16BE(matches ? 0x8180 : 0x8183, 2);
-    header.writeUInt16BE(1, 4);
-    header.writeUInt16BE(matches ? 1 : 0, 6);
-    const answer = matches
-      ? Buffer.concat([
-          Buffer.from([0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 0, 0, 4]),
-          Buffer.from(ENTRY_IPV4.split(".").map(Number)),
-        ])
-      : Buffer.alloc(0);
-    socket.send(Buffer.concat([header, query.subarray(12, questionEnd), answer]), sender.port, sender.address);
-  });
-  return new Promise((resolveSocket) => socket.bind(0, "127.0.0.1", () => resolveSocket(socket)));
 }
 
 function startBotApi(port: number): Promise<Server> {
@@ -154,10 +77,8 @@ function startBotApi(port: number): Promise<Server> {
   return new Promise((resolveServer) => server.listen(port, "127.0.0.1", () => resolveServer(server)));
 }
 
-async function migratedDatabase(): Promise<DatabaseSync> {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readFile(join(MIGRATIONS, name), "utf8"));
+function seededDatabase(): DatabaseSync {
+  const database = migratedDatabase();
   const now = Date.now();
   database
     .prepare(
@@ -169,7 +90,7 @@ async function migratedDatabase(): Promise<DatabaseSync> {
       `INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, signal_home, created_at, updated_at)
        VALUES (?, ?, 'Host home ingress', ?, 'b', 1, 1)`,
     )
-    .run(HOST_ID, OWNER, createHash("sha256").update(MACHINE_TOKEN).digest("base64url"));
+    .run(HOST_ID, OWNER, tokenHash(MACHINE_TOKEN));
   database
     .prepare("INSERT INTO webhook_routes(route_id, host_id, account_id, connected_at) VALUES (?, ?, ?, ?)")
     .run(ROUTE_ID, HOST_ID, OWNER, now);
@@ -190,12 +111,6 @@ async function signingKeys() {
   };
 }
 
-async function run<A>(operation: Effect.Effect<A, unknown>): Promise<A> {
-  const exit = await Effect.runPromiseExit(operation);
-  if (Exit.isSuccess(exit)) return exit.value;
-  throw Cause.squash(exit.cause);
-}
-
 type HomeId = "a" | "b";
 
 interface Home {
@@ -214,22 +129,15 @@ function spawnHome(
   publicJwk: JsonWebKey,
   ports: { signal: number; health: number; controlPlane: number; turn: number; dns: number; botApi: number },
 ) {
-  const child = spawn("bun", [resolve(ROOT, "remote/api/src/index.ts")], {
-    cwd: resolve(ROOT, "remote/api"),
-    env: {
-      PATH: process.env.PATH ?? "",
-      HOME: process.env.HOME ?? "",
-      REMOTE_SIGNAL_HOST: "127.0.0.1",
+  return spawnSignal(
+    {
       REMOTE_SIGNAL_PORT: String(ports.signal),
-      REMOTE_HEALTH_HOST: "127.0.0.1",
       REMOTE_HEALTH_PORT: String(ports.health),
-      REMOTE_TLS_DISABLED: "true",
       REMOTE_TICKET_PUBLIC_KEYS: JSON.stringify({ keys: [{ ...publicJwk, use: "sig" }] }),
       REMOTE_CONTROL_PLANE_URL: `http://127.0.0.1:${ports.controlPlane}`,
       REMOTE_SESSION_SECRET: SESSION_SECRET,
       REMOTE_AUTH_WEBHOOK_SECRET: AUTH_WEBHOOK_SECRET,
       TURN_SHARED_SECRET: TURN_SECRET,
-      TURN_HOST: "127.0.0.1",
       TURN_PORT: String(ports.turn),
       REMOTE_METRICS_TOKEN: METRICS_TOKEN,
       SIGNAL_ID: id,
@@ -242,48 +150,16 @@ function spawnHome(
       TELEGRAM_WEBHOOK_SECRET,
       TELEGRAM_TEST_API_ORIGIN: `http://127.0.0.1:${ports.botApi}`,
     },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  child.stdout?.on("data", (chunk: Buffer) => serviceOutput.push(`[${id}] ${chunk.toString()}`));
-  child.stderr?.on("data", (chunk: Buffer) => serviceOutput.push(`[${id}] ${chunk.toString()}`));
-  return child;
-}
-
-async function metrics(home: Home): Promise<string> {
-  const response = await fetch(`http://127.0.0.1:${home.healthPort}/metrics`, {
-    headers: { Authorization: `Bearer ${METRICS_TOKEN}` },
-  });
-  return response.text();
-}
-
-function metric(text: string, name: string): number {
-  const line = text.split("\n").find((value) => value.startsWith(`${name} `));
-  return line ? Number(line.slice(name.length + 1)) : Number.NaN;
+    (text) => serviceOutput.push(`[${id}] ${text}`),
+  );
 }
 
 async function forwardCounters(home: Home) {
-  const text = await metrics(home);
+  const text = await signalMetrics(home.healthPort, METRICS_TOKEN);
   return {
-    forwarded: metric(text, 'openbot_remote_ingress_forwards_total{result="forwarded"}'),
-    received: metric(text, 'openbot_remote_ingress_forwards_received_total{result="accepted"}'),
+    forwarded: metricValue(text, 'openbot_remote_ingress_forwards_total{result="forwarded"}'),
+    received: metricValue(text, 'openbot_remote_ingress_forwards_received_total{result="accepted"}'),
   };
-}
-
-async function waitForEntryState(home: Home, isEntry: boolean) {
-  await until(
-    async () => {
-      if (home.child.exitCode !== null) throw new Error(`Signal ${home.id} exited with code ${home.child.exitCode}.`);
-      const ready = await fetch(`http://127.0.0.1:${home.healthPort}/health/ready`).then(
-        (response) => response.ok,
-        () => false,
-      );
-      if (!ready) return false;
-      const text = await metrics(home).catch(() => "");
-      return metric(text, `openbot_remote_signal_entry{signal="${home.id}"}`) === (isEntry ? 1 : 0);
-    },
-    `Signal ${home.id} entry state ${isEntry}`,
-    30_000,
-  );
 }
 
 interface IngressHost {
@@ -381,7 +257,7 @@ async function postTelegram(home: Home, text: string, chatId = CHAT_ID) {
 
 mkdirSync(OUT, { recursive: true });
 
-const database = await migratedDatabase();
+const database = seededDatabase();
 const DB = sqliteD1(database);
 const keys = await signingKeys();
 const [aSignal, aHealth, bSignal, bHealth, controlPlanePort, botApiPort] = await Promise.all([
@@ -432,11 +308,12 @@ function startControlPlane(port: number): Promise<Server> {
       if (path === "/v2/remote/webhook-route/validate")
         return answer(200, { routes: payload.routes.map((route: { id: string }) => route.id) });
       if (path === "/v2/remote/telegram-route/validate") return answer(200, { chats: payload.chats });
-      if (path === "/v2/remote/telegram-route/link") return answer(200, await run(plane().linkTelegramChat(payload)));
+      if (path === "/v2/remote/telegram-route/link")
+        return answer(200, await Effect.runPromise(plane().linkTelegramChat(payload)));
       if (path === "/v2/remote/route-wake") {
         const remote = plane();
-        const hostId = await run(remote.routeHost(payload.route));
-        const home = await run(remote.ingressHome(hostId));
+        const hostId = await Effect.runPromise(remote.routeHost(payload.route));
+        const home = await Effect.runPromise(remote.ingressHome(hostId));
         routeWakes.push({ platform: String(payload.route?.platform), home });
         const located = home ? { home } : {};
         return answer(200, { hostId, state: "not_hosted", ...located });
@@ -450,7 +327,7 @@ function startControlPlane(port: number): Promise<Server> {
 }
 
 async function ingressTickets(request: IngressHomeRequest | null, routes: readonly IngressTicketRoute[]) {
-  const issued = await run(plane().issueIngressTickets(HOST_ID, MACHINE_TOKEN, new Set(routes), request));
+  const issued = await Effect.runPromise(plane().issueIngressTickets(HOST_ID, MACHINE_TOKEN, new Set(routes), request));
   const claim = decodeJwt(issued.ticket).signal;
   const routeTicket = (route: IngressTicketRoute) => {
     const result = issued.routes[route];
@@ -493,7 +370,7 @@ async function closeIngress(host: IngressHost | null) {
 }
 
 const turnServer = await startTurnServer();
-const dnsServer = await startEntryDns();
+const dnsServer = await startEntryDns(ENTRY_HOST, () => ENTRY_IPV4);
 const botApi = await startBotApi(botApiPort);
 const controlPlane = await startControlPlane(controlPlanePort);
 const ports = {
@@ -524,8 +401,8 @@ const remember = (host: IngressHost) => {
 };
 
 try {
-  await waitForEntryState(homeA, true);
-  await waitForEntryState(homeB, false);
+  await waitForEntryState(homeA, METRICS_TOKEN, true);
+  await waitForEntryState(homeB, METRICS_TOKEN, false);
   const signalsReadyAt = Date.now();
   logger.info("Signal a is the entry and Signal b is not. The host's Signal home is b.");
 
@@ -537,10 +414,8 @@ try {
     return "b closed the socket with 1013";
   });
 
-  let homeTickets: Tickets | null = null;
-
   await check("A desktop that asks for its home gets home b, its claim and its URL", async () => {
-    homeTickets = await ingressTickets("place", ROUTES);
+    const homeTickets = await ingressTickets("place", ROUTES);
     expect(homeTickets.signalUrl === HOME_B_URL, `signalUrl ${homeTickets.signalUrl}`);
     expect(homeTickets.claim === "b", `claim ${homeTickets.claim}`);
     expect(storedIngressHome() === "b", `stored ${storedIngressHome()}`);
@@ -548,7 +423,6 @@ try {
   });
 
   await check("The entry refuses a ticket made for home b", async () => {
-    expect(homeTickets !== null, "No tickets.");
     const host = openIngressHost(ENTRY_URL, ingressHello(await ingressTickets("place", ROUTES)));
     const code = await host.closed;
     expect(code === 1008, `close code ${code}`);
@@ -579,7 +453,7 @@ try {
   await check("A Telegram /start link sent to the entry links the chat to the host on home b", async () => {
     const host = current;
     expect(host !== null && host.url === HOME_B_URL, "No host on b.");
-    const { code } = await run(plane().issueTelegramLinkCode(HOST_ID, MACHINE_TOKEN));
+    const { code } = await Effect.runPromise(plane().issueTelegramLinkCode(HOST_ID, MACHINE_TOKEN));
     const linked = await postTelegram(homeA, `/start ${code}`);
     expect(linked === 200, `link status ${linked}`);
     await until(() => host.telegram.some((value) => value.chatId === CHAT_ID && value.linked), "linked delivery on b");
@@ -594,7 +468,7 @@ try {
     async () => {
       const host = current;
       expect(host !== null && host.url === HOME_B_URL, "No host on b.");
-      const { code } = await run(plane().issueTelegramLinkCode(HOST_ID, MACHINE_TOKEN));
+      const { code } = await Effect.runPromise(plane().issueTelegramLinkCode(HOST_ID, MACHINE_TOKEN));
       const before = { a: await forwardCounters(homeA), b: await forwardCounters(homeB) };
       const linked = await postTelegram(homeB, `/start ${code}`, DIRECT_CHAT_ID);
       expect(linked === 200, `link status ${linked}`);

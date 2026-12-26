@@ -4,14 +4,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentSummary, ChannelMessage, ChannelTask, ConversationSnapshot } from "@openbot/contracts/ipc";
+import type { ChannelMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import { ChannelImages } from "../src/backend/channel-images";
-import { ChannelService } from "../src/backend/channel-service";
-import type { ChannelAssignment } from "../src/backend/channel-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { agentSummary, channelAssignment, channelTask, createChannelService } from "./channel-service-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-unreadable-message-e2e");
 const PERSON = { id: "member-e2e", name: "Owner" };
@@ -44,23 +41,7 @@ interface Report {
 }
 const report: Report = { checks: {}, passed: false };
 
-const lead: AgentSummary = {
-  id: "agent-lead",
-  name: "Lead",
-  title: "",
-  description: "",
-  notifications: false,
-  provider: "codex",
-  model: "gpt-5.5",
-  reasoningEffort: "xhigh",
-  threadId: null,
-  workspacePath: "/workspace",
-  preview: "",
-  updatedAt: null,
-  avatarSeed: "agent-lead",
-  avatarHue: null,
-  avatarUrl: null,
-};
+const lead = agentSummary({ id: "agent-lead", name: "Lead" });
 
 const messageId = (sequence: number) => `message-${sequence}`.padEnd(sequence === LONG_ID ? 420 : 0, "A");
 
@@ -98,18 +79,7 @@ const database = new OpenBotDatabase(directory);
 
 try {
   await Effect.runPromise(database.initialize());
-  const mailbox = new MailboxStore(directory, join(directory, "shared"), database);
-  const service = new ChannelService(database, mailbox, new ChannelImages(join(directory, "channel-images")), {
-    agents: () => [lead],
-    generate: () => Effect.never,
-    schedule: () => {},
-    interrupt: () => Effect.void,
-    busy: () => false,
-    changed: () => {},
-    error: (error) => {
-      throw error;
-    },
-  });
+  const { service } = createChannelService(database, directory, { agents: () => [lead], generate: () => Effect.never });
   const channelId = randomUUID();
   await runCauseEffect(
     service.command(
@@ -199,41 +169,15 @@ try {
   report.checks.listedLastMessage = summary?.lastMessage?.text ?? null;
   assert.ok(summary, "The channel is missing from the list.");
 
-  const task: ChannelTask = {
+  const task = channelTask({
     id: "task-live",
     channelId,
-    parentTaskId: null,
-    rootTaskId: "task-live",
     ownerAgentId: lead.id,
     requestMessageId: messageId(1),
     instruction: "Answer.",
-    attachmentDraftIds: [],
-    expectedResult: "",
-    sourceMessageIds: [],
-    dependencies: [],
-    resources: [],
-    state: "running",
-    revision: 0,
     assignmentCount: 1,
-    error: null,
-  };
-  const assignment: ChannelAssignment = {
-    id: "assignment-live",
-    channelId,
-    taskId: task.id,
-    agentId: lead.id,
-    taskRevision: 0,
-    requestMessageId: task.requestMessageId,
-    resources: [],
-    deliveryId: null,
-    turnId: "turn-live",
-    state: "running",
-    throughSequence: 0,
-    summaryVersion: 0,
-    awaitedTaskIds: [],
-    pendingRevision: null,
-    pendingOutcome: null,
-  };
+  });
+  const assignment = channelAssignment(task, { id: "assignment-live", turnId: "turn-live" });
   store.update(store.get(channelId), { tasks: [task], assignments: [assignment] });
   const longIds = ["B", "C"].map((letter) => letter.repeat(420));
   const snapshot: ConversationSnapshot = {

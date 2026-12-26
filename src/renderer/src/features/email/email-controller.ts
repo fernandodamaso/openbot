@@ -1061,9 +1061,8 @@ export function createEmailController(
     change: EmailChange,
     counts?: (overview: EmailOverview) => void,
   ): void {
-    const before = item(key);
-    if (!before) return;
-    const saved = snapshot(before);
+    const saved = item(key);
+    if (!saved) return;
     const entry: PendingEdit = { key, hide: false, edit };
     const countEdit = counts ? editOverview(counts) : null;
     track(entry);

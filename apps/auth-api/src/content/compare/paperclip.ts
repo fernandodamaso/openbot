@@ -41,7 +41,7 @@ export const PAPERCLIP_COMPARISON: Comparison = {
       icon: "contact",
       topic: "How you work with agents",
       openbot:
-        "You chat with them. Agents give work to each other in shared channels, and you step in when a decision needs you. They can also answer in Slack, Discord and Telegram.",
+        "You chat with them. Agents give work to each other in shared channels, and you step in when a decision needs you. They can also answer in Slack, Discord, Telegram and WhatsApp.",
       rival:
         "Paperclip puts chat, tasks and decisions in the Coordinator workspace. Use Agent Chat to talk to an agent, and use tickets to assign and track work.",
       better: "openbot",

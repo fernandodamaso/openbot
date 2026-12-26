@@ -70,11 +70,8 @@ export function useWorkflowCommands(serverId: string) {
       router.push({ pathname: "/server-workflows/workflow", params: { serverId, workflowId } }),
     openRuns: (workflowId: string) =>
       router.push({ pathname: "/server-workflows/runs", params: { serverId, workflowId } }),
-    openRun: (workflowId: string, runId?: string) =>
-      router.push({
-        pathname: "/server-workflows/run",
-        params: runId ? { serverId, workflowId, runId } : { serverId, workflowId },
-      }),
+    openRun: (workflowId: string, runId: string) =>
+      router.push({ pathname: "/server-workflows/run", params: { serverId, workflowId, runId } }),
     openVersions: (workflowId: string) =>
       router.push({ pathname: "/server-workflows/versions", params: { serverId, workflowId } }),
     openVersion: (workflowId: string, versionId: string) =>

@@ -17,7 +17,7 @@ export const messages = {
   "mobile.link.plugin.openFailed": "לא ניתן לפתוח את דף התוסף.",
   "mobile.link.plugin.view": "הצגת התוסף",
   "mobile.link.email.title": "פתיחת ההודעה במחשב",
-  "mobile.link.email.description": "עמוד הדוא״ל נמצא ב-OpenBot במחשב. אפשר גם לפתוח את ההודעה בדפדפן.",
+  "mobile.link.email.description": "OpenBot לא יכול לפתוח את ההודעה בטלפון הזה כרגע. אפשר לפתוח אותה בדפדפן.",
   "mobile.link.email.browser": "פתיחה בדפדפן",
   "mobile.link.email.openFailed": "לא ניתן לפתוח את ההודעה בדפדפן.",
   "mobile.link.unavailable.title": "הקישור אינו זמין",

@@ -7,15 +7,15 @@ import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { Effect } from "effect";
 import type { TeamApiRequestContext } from "../src/main/team-api/request-context";
 import { routeTeam, type TeamRouteDependencies } from "../src/main/team-api/route-team";
+import { type E2eCheck, makeRecord } from "./e2e-report";
+import { unusedInCheck } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/team-session-end-e2e");
 const ORIGIN = "https://host.test";
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-const report: { passed: boolean; checks: typeof checks; error?: string } = { passed: false, checks };
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
+const report: { passed: boolean; checks: E2eCheck[]; error?: string } = { passed: false, checks };
 
 const OWNER: TeamMemberSummary = {
   id: "member-a",
@@ -41,16 +41,15 @@ function recorder() {
     calls[name] = [...(calls[name] ?? []), value];
     return Effect.void;
   };
-  const unused = () => Effect.die(new Error("Not used by this check."));
   const store: TeamRouteDependencies["store"] = {
     logout: (token) => record("store.logout", token),
-    changePassword: unused,
+    changePassword: unusedInCheck,
     resolveLogo: () => null,
     listMembers: () => [OWNER, MEMBER],
-    updateMember: unused,
-    removeMember: unused,
+    updateMember: unusedInCheck,
+    removeMember: unusedInCheck,
     listInvites: () => [],
-    revokeInvite: unused,
+    revokeInvite: unusedInCheck,
     listSessions: () => [SESSION_B],
     revokeSession: (sessionId) => record("store.revokeSession", sessionId),
   };

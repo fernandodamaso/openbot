@@ -1,8 +1,8 @@
 import { useText } from "@openbot/ui/text";
 import { scaleRadial } from "d3-scale";
-import { createMemo, For, Match, Show, Switch } from "solid-js";
-import { axisValueFormat, formatValue as defaultFormatValue } from "./chart-format";
-import { createEnterClock, REVEAL_EASE, tweenAt } from "./chart-motion";
+import { createMemo, For, Show } from "solid-js";
+import { useChartFormat } from "./chart-format";
+import { createEnterClock, tweenAt } from "./chart-motion";
 import {
   ariaFlag,
   ChartDataTable,
@@ -26,8 +26,6 @@ import {
   circlePath,
   degreesToRadians,
   fitArc,
-  isFullTurn,
-  OUT_EASE,
   outwardTransform,
   type Point,
   pointerAngle,
@@ -38,19 +36,7 @@ import { createRadialHover, createRadialTooltip, type RadialTooltipTarget } from
 import { cellAmount } from "./radial-rows";
 import "./radial-charts.css";
 
-export type RadialBarVariant = "bars" | "rings";
-
-export type RadialBarChartProps = Omit<ChartFrameProps, "aspectRatio" | "syncId"> &
-  Readonly<{
-    variant?: RadialBarVariant;
-    maxValue?: number;
-    startAngle?: number;
-    endAngle?: number;
-    innerRadius?: number;
-    cornerRadius?: number | "round";
-    ringGap?: number;
-    centerLabel?: string;
-  }>;
+export type RadialBarChartProps = Omit<ChartFrameProps, "aspectRatio">;
 
 type RadialSegment = Readonly<{
   key: string;
@@ -71,78 +57,57 @@ type RadialFrame = Readonly<{
   outer: number;
 }>;
 
-type RingBand = Readonly<{ inner: number; outer: number; gap: number }>;
-
 const DEFAULT_HEIGHT = 340;
 const BAR_LABEL_ROOM = 30;
-const RING_LABEL_ROOM = 8;
 const BAR_INNER = 0.49;
-const RING_INNER = 0.35;
 const BIN_PAD = 0.18;
-const RING_GAP = 0.3;
 const CATEGORY_OFFSET = 8;
 const CATEGORY_GAP = 10;
-const RING_LABEL_OFFSET = 8;
-const HORIZONTAL_LABEL = 0.7;
 const VALUE_TICKS = 3;
 const CENTER_INSET = 16;
 const MIN_CENTER = 48;
-const MIN_SWEEP = 0.001;
 const RISE_SPREAD = 600;
 const RISE_DURATION = 600;
-const TRACK_STAGGER = 80;
-const TRACK_DURATION = 500;
-const SWEEP_DELAY = 600;
-const SWEEP_STAGGER = 100;
-const SWEEP_DURATION = 1100;
+const FULL_TURN = degreesToRadians(360);
 
 export function RadialBarChart(props: RadialBarChartProps) {
   const { t } = useText();
   const [size, measure] = createElementSize();
   const series = createSeriesState(() => props.series);
   const rowTitle = createRowTitle(props);
+  const { axisValueFormat, formatValue: defaultFormatValue } = useChartFormat();
   const format = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
   const animate = () => props.animate !== false;
-  const variant = () => props.variant ?? "bars";
-  const start = () => degreesToRadians(props.startAngle ?? 0);
-  const end = () => degreesToRadians(props.endAngle ?? (variant() === "rings" ? 270 : 360));
-  const span = () => end() - start();
 
   const amounts = createMemo(() =>
     props.data.map((row) => series.visible().map((entry) => cellAmount(row[entry.key]))),
   );
   const totals = createMemo(() => amounts().map((values) => values.reduce((sum, value) => sum + value, 0)));
   const grandTotal = createMemo(() => totals().reduce((sum, value) => sum + value, 0));
-  const maximum = () => props.maxValue ?? Math.max(0, ...totals());
+  const maximum = () => Math.max(0, ...totals());
 
   const frame = createMemo((): RadialFrame => {
     const { width, height } = size();
-    const room = variant() === "bars" ? BAR_LABEL_ROOM : RING_LABEL_ROOM;
-    const innerShare = props.innerRadius ?? (variant() === "bars" ? BAR_INNER : RING_INNER);
     const fit = fitArc(
-      Math.max(0, width - room * 2),
-      Math.max(0, height - room * 2),
-      arcBounds(start(), end(), innerShare),
+      Math.max(0, width - BAR_LABEL_ROOM * 2),
+      Math.max(0, height - BAR_LABEL_ROOM * 2),
+      arcBounds(0, FULL_TURN, BAR_INNER),
       1,
     );
     return {
       width,
       height,
-      cx: fit.cx + room,
-      cy: fit.cy + room,
-      inner: fit.radius * innerShare,
+      cx: fit.cx + BAR_LABEL_ROOM,
+      cy: fit.cy + BAR_LABEL_ROOM,
+      inner: fit.radius * BAR_INNER,
       outer: fit.radius,
     };
   });
 
   const ready = () => size().width > 0 && props.loading !== true;
-  const elapsed = createEnterClock(
-    ready,
-    () => Math.max(RISE_SPREAD + RISE_DURATION, SWEEP_DELAY + SWEEP_STAGGER * props.data.length + SWEEP_DURATION),
-    animate,
-  );
+  const elapsed = createEnterClock(ready, () => RISE_SPREAD + RISE_DURATION, animate);
 
-  const binAngle = () => span() / Math.max(1, props.data.length);
+  const binAngle = () => FULL_TURN / Math.max(1, props.data.length);
   const valueScale = createMemo(() =>
     scaleRadial()
       .domain([0, maximum() || 1])
@@ -150,28 +115,13 @@ export function RadialBarChart(props: RadialBarChartProps) {
       .nice(VALUE_TICKS),
   );
 
-  const ringBands = createMemo((): RingBand[] => {
-    const view = frame();
-    const step = (view.outer - view.inner) / Math.max(1, props.data.length);
-    const gap = step * (props.ringGap ?? RING_GAP);
-    return props.data.map((_, index) => {
-      const inner = view.inner + index * step + gap / 2;
-      return { inner, outer: inner + step - gap, gap };
-    });
-  });
-
-  const ringCorner = (band: RingBand) => {
-    if (props.cornerRadius === "round") return (band.outer - band.inner) / 2;
-    return props.cornerRadius ?? 0;
-  };
-
   const barSegments = createMemo((): RadialSegment[] => {
     const scale = valueScale();
     const shown = series.visible();
     const count = Math.max(1, props.data.length);
     return amounts().flatMap((values, row) => {
       const rise = tweenAt(elapsed(), (row / count) * RISE_SPREAD, RISE_DURATION, RISE_EASE);
-      const from = start() + row * binAngle();
+      const from = row * binAngle();
       let stacked = 0;
       return values.flatMap((value, slot) => {
         const entry = shown[slot];
@@ -189,9 +139,8 @@ export function RadialBarChart(props: RadialBarChartProps) {
               outer: scale(stacked * rise),
               start: from,
               end: from + binAngle(),
-              pad: Math.abs(binAngle()) * BIN_PAD,
+              pad: binAngle() * BIN_PAD,
               padRadius: frame().inner,
-              corner: typeof props.cornerRadius === "number" ? props.cornerRadius : 0,
             }),
           },
         ];
@@ -199,56 +148,19 @@ export function RadialBarChart(props: RadialBarChartProps) {
     });
   });
 
-  const ringSegments = createMemo((): RadialSegment[] => {
-    const shown = series.visible();
-    const limit = maximum() || 1;
-    return amounts().flatMap((values, row) => {
-      const band = ringBands()[row];
-      if (!band) return [];
-      const sweep = tweenAt(elapsed(), SWEEP_DELAY + SWEEP_STAGGER * row, SWEEP_DURATION, REVEAL_EASE);
-      let stacked = 0;
-      return values.flatMap((value, slot) => {
-        const entry = shown[slot];
-        if (!entry || value <= 0) return [];
-        const from = start() + (span() * stacked * sweep) / limit;
-        stacked += value;
-        const to = start() + (span() * stacked * sweep) / limit;
-        if (Math.abs(to - from) < MIN_SWEEP) return [];
-        return [
-          {
-            key: `${row}-${entry.key}`,
-            row,
-            series: entry.key,
-            color: entry.color,
-            d: arcPath({ inner: band.inner, outer: band.outer, start: from, end: to, corner: ringCorner(band) }),
-          },
-        ];
-      });
-    });
-  });
-
-  const ringTracks = createMemo(() =>
-    ringBands().map((band, row) => ({
-      row,
-      d: arcPath({ inner: band.inner, outer: band.outer, start: start(), end: end(), corner: ringCorner(band) }),
-      growth: tweenAt(elapsed(), TRACK_STAGGER * row, TRACK_DURATION, OUT_EASE),
-    })),
-  );
-
   const gridRings = createMemo(() => {
     const scale = valueScale();
     const ticks = scale.ticks(VALUE_TICKS).filter((tick) => tick > 0);
     const tickFormat = axisValueFormat(ticks);
-    const labelAngle = start();
-    const backward: Point = { x: -Math.cos(labelAngle), y: -Math.sin(labelAngle) };
+    const backward: Point = { x: -1, y: 0 };
     return ticks.map((tick) => {
       const radius = scale(tick);
-      const at = polar(labelAngle, radius);
+      const at = polar(0, radius);
       return {
         key: `${tick}`,
-        d: circlePath(radius, start(), end()),
+        d: circlePath(radius),
         text: tickFormat(tick),
-        transform: outwardTransform(frame().cx + at.x + backward.x * 4, frame().cy + at.y, backward),
+        transform: outwardTransform(frame().cx + at.x - 4, frame().cy + at.y, backward),
       };
     });
   });
@@ -259,11 +171,11 @@ export function RadialBarChart(props: RadialBarChartProps) {
     if (count === 0) return [];
     const titles = props.data.map((row) => rowTitle(row));
     const radius = view.outer + CATEGORY_OFFSET;
-    const room = Math.abs(binAngle()) * radius;
+    const room = binAngle() * radius;
     const every = Math.max(1, Math.ceil((estimateLabelWidth(titles) + CATEGORY_GAP) / Math.max(1, room)));
     return titles.flatMap((text, row) => {
       if (row % every !== 0) return [];
-      const mid = start() + (row + 0.5) * binAngle();
+      const mid = (row + 0.5) * binAngle();
       const at = polar(mid, radius);
       return [
         {
@@ -276,28 +188,6 @@ export function RadialBarChart(props: RadialBarChartProps) {
     });
   });
 
-  const ringLabels = createMemo((): RadialLabel[] => {
-    const view = frame();
-    const backward: Point = { x: -Math.cos(start()), y: -Math.sin(start()) };
-    if (Math.abs(backward.x) < HORIZONTAL_LABEL || isFullTurn(start(), end())) return [];
-    return ringBands().map((band, row) => {
-      const at = polar(start(), (band.inner + band.outer) / 2);
-      const source = props.data[row];
-      return {
-        key: `${row}`,
-        row,
-        text: source ? rowTitle(source) : "",
-        transform: outwardTransform(
-          view.cx + at.x + backward.x * RING_LABEL_OFFSET,
-          view.cy + at.y + backward.y * RING_LABEL_OFFSET,
-          backward,
-        ),
-      };
-    });
-  });
-
-  const axisLabels = createMemo(() => (variant() === "bars" ? categoryLabels() : ringLabels()));
-
   const hover = createRadialHover(() => props.data.length);
 
   const hitRow = (x: number, y: number): number | null => {
@@ -305,27 +195,15 @@ export function RadialBarChart(props: RadialBarChartProps) {
     const dx = x - view.cx;
     const dy = y - view.cy;
     const distance = Math.hypot(dx, dy);
-    if (variant() === "rings") {
-      const index = ringBands().findIndex(
-        (band) => distance >= band.inner - band.gap / 2 && distance <= band.outer + band.gap / 2,
-      );
-      return index < 0 ? null : index;
-    }
     if (distance < view.inner * 0.8 || distance > view.outer + BAR_LABEL_ROOM) return null;
-    const fraction = angleFraction(pointerAngle(dx, dy), start(), end());
+    const fraction = angleFraction(pointerAngle(dx, dy), 0, FULL_TURN);
     if (fraction === null) return null;
     return Math.min(props.data.length - 1, Math.floor(fraction * props.data.length));
   };
 
   const anchorFor = (row: number): Point => {
     const view = frame();
-    if (variant() === "rings") {
-      const band = ringBands()[row];
-      const reach = (span() * (totals()[row] ?? 0)) / (maximum() || 1);
-      const at = polar(start() + reach, band ? (band.inner + band.outer) / 2 : view.outer);
-      return { x: view.cx + at.x, y: view.cy + at.y };
-    }
-    const at = polar(start() + (row + 0.5) * binAngle(), valueScale()(totals()[row] ?? 0));
+    const at = polar((row + 0.5) * binAngle(), valueScale()(totals()[row] ?? 0));
     return { x: view.cx + at.x, y: view.cy + at.y };
   };
 
@@ -365,7 +243,7 @@ export function RadialBarChart(props: RadialBarChartProps) {
   const centerLabel = () => {
     const row = hover.active();
     const source = row === null ? undefined : props.data[row];
-    return source ? rowTitle(source) : (props.centerLabel ?? t("chart.radial.total"));
+    return source ? rowTitle(source) : t("chart.radial.total");
   };
   const centerSize = () => frame().inner * 2 - CENTER_INSET;
 
@@ -393,39 +271,18 @@ export function RadialBarChart(props: RadialBarChartProps) {
           <Show when={frame().outer > frame().inner}>
             <svg class="openbot-chart-svg" width={frame().width} height={frame().height} aria-hidden="true">
               <g transform={`translate(${frame().cx},${frame().cy})`}>
-                <Switch>
-                  <Match when={variant() === "bars"}>
-                    <Show when={props.valueAxis !== false}>
-                      <For each={gridRings()} keyed={false}>
-                        {(ring) => <path class="openbot-chart-radial-grid" d={ring().d} />}
-                      </For>
-                    </Show>
-                    <For each={barSegments()} keyed={false}>
-                      {(segment) => <path class={segmentClass(segment())} d={segment().d} fill={segment().color} />}
-                    </For>
-                  </Match>
-                  <Match when={variant() === "rings"}>
-                    <For each={ringTracks()} keyed={false}>
-                      {(track) => (
-                        <path
-                          class={[
-                            "openbot-chart-radial-track openbot-chart-radial-ring",
-                            { "is-faded": isFaded(track().row) },
-                          ]}
-                          d={track().d}
-                          transform={`scale(${track().growth})`}
-                        />
-                      )}
-                    </For>
-                    <For each={ringSegments()} keyed={false}>
-                      {(segment) => <path class={segmentClass(segment())} d={segment().d} fill={segment().color} />}
-                    </For>
-                  </Match>
-                </Switch>
+                <Show when={props.valueAxis !== false}>
+                  <For each={gridRings()} keyed={false}>
+                    {(ring) => <path class="openbot-chart-radial-grid" d={ring().d} />}
+                  </For>
+                </Show>
+                <For each={barSegments()} keyed={false}>
+                  {(segment) => <path class={segmentClass(segment())} d={segment().d} fill={segment().color} />}
+                </For>
               </g>
             </svg>
             <div class="openbot-chart-labels" aria-hidden="true">
-              <Show when={variant() === "bars" && props.valueAxis !== false}>
+              <Show when={props.valueAxis !== false}>
                 <For each={gridRings()} keyed={false}>
                   {(ring) => (
                     <span class="openbot-chart-radial-label" style={{ transform: ring().transform }}>
@@ -434,7 +291,7 @@ export function RadialBarChart(props: RadialBarChartProps) {
                   )}
                 </For>
               </Show>
-              <For each={axisLabels()} keyed={false}>
+              <For each={categoryLabels()} keyed={false}>
                 {(label) => (
                   <span
                     class={[

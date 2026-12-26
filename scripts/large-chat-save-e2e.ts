@@ -11,7 +11,7 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 
 const NAME = "large-chat-save-e2e";
 const OUT = resolve(import.meta.dirname, `../.openbot-build/${NAME}`);
-const TARGET_EVENTS = Number(process.env.LARGE_CHAT_EVENTS ?? 300_000);
+const TARGET_EVENTS = 300_000;
 const AGENT_ID = "large-chat-agent";
 const THREAD_ID = `openbot-thread-${AGENT_ID}`;
 const FILLER = "The team checked the release plan, the open questions, and the next steps for each owner. ".repeat(3);
@@ -68,10 +68,11 @@ function storedOrdinal(database: OpenBotDatabase, messageId: string): number {
   const row = database.connection
     .prepare("SELECT ordinal FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?")
     .get(THREAD_ID, messageId);
-  return Number(row?.ordinal);
+  assert.ok(row, `The message ${messageId} has no row.`);
+  return Number(row.ordinal);
 }
 
-function seed(database: OpenBotDatabase): { messages: number; events: number } {
+function seed(database: OpenBotDatabase): void {
   const start = Date.now() - (TARGET_EVENTS + 1_000) * 1_000;
   let events = 0;
   let index = 0;
@@ -101,7 +102,6 @@ function seed(database: OpenBotDatabase): { messages: number; events: number } {
       }
     });
   }
-  return { messages: index, events };
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-large-chat-"));
@@ -120,10 +120,7 @@ try {
     database = seeding;
     await runCauseEffect(seeding.initialize());
     seeding.replaceAgents("large-chat:agent", [agentSummary()], "agent.created");
-    Object.assign(
-      seeded,
-      timed(timings, "seed", () => seed(seeding)),
-    );
+    timed(timings, "seed", () => seed(seeding));
     print(`Seeded ${seeded.messages} messages and ${seeded.events} chat events.`);
     seeding.connection.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     seeding.close();
@@ -191,7 +188,6 @@ try {
     opened.readConversationPage(AGENT_ID, THREAD_ID, { type: "latest" }, 100),
   );
   const full = timed(timings, "read full chat", () => opened.readConversation(AGENT_ID, THREAD_ID));
-  const revisionBefore = full.revision;
   const revisionAfter = timed(timings, "stream a message outside the loaded window", () =>
     opened.persistStreamingMessage({
       snapshot: {
@@ -207,7 +203,7 @@ try {
   );
   const kept = opened.readConversation(AGENT_ID, THREAD_ID);
   assert.equal(kept.messages.length, full.messages.length, "A stream flush outside the window removed messages.");
-  assert.equal(revisionAfter, revisionBefore, "A stream flush outside the window wrote an event.");
+  assert.equal(revisionAfter, full.revision, "A stream flush outside the window wrote an event.");
   timed(timings, "delete one message", () =>
     opened.persistConversationChanges({
       agentId: AGENT_ID,

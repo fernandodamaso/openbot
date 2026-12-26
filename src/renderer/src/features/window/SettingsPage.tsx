@@ -1,7 +1,7 @@
+import type { ConnectorId } from "@openbot/contracts/ipc";
 import { type AppTextKey, translateFor } from "@openbot/i18n";
 import { Button, Server, Store } from "@openbot/ui";
 import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
-import type { ConnectorId } from "@openbot/ui/features/connectors/connectors";
 import { waitForSettingRow } from "@openbot/ui/features/conversation/agent-setting-links";
 import { createEffect, createSignal, For, flush, onCleanup, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
@@ -66,7 +66,6 @@ const SEARCH_ROWS: ReadonlyArray<PersonalRow> = navItems.flatMap((item) => [
     tab: item.value,
     titleKey: item.titleKey,
     descriptionKey: item.descriptionKey,
-    ...(item.searchKeys && { searchKeys: item.searchKeys }),
   },
   ...item.rows.map((row) => ({ tab: item.value, ...row, anchor: row.titleKey })),
 ]);

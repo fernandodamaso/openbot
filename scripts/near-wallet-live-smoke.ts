@@ -14,36 +14,21 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createAgentApi } from "@near-intents-agent-api/sdk";
 import { type NearWalletStatus, parseNearDepositInput, parseNearWalletCreateInput } from "@openbot/contracts/ipc";
+import { NEAR_WALLET_SIGNING_PAGE_PATH } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { Effect, Result } from "effect";
-import { z } from "zod";
 import { NearWalletService } from "../src/main/near-wallet-service";
-import { NEAR_SIGNING_PATH, NearOwnerSigning } from "../src/main/near-wallet-signing";
+import { NearOwnerSigning } from "../src/main/near-wallet-signing";
 import { NearWalletStore } from "../src/main/near-wallet-store";
 import type { SecretCipher } from "../src/main/provider-credential-store";
-import { KeyedNearGateway } from "./near-wallet-fake-api";
+import { type Fragment, fragmentSchema, KeyedNearGateway } from "./near-wallet-fake-api";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/near-wallet-live");
 const PAGE_ORIGIN = "https://api.openbot.run";
-const BASE_URL = process.env.NEAR_LIVE_API_URL || undefined;
 const AGENT_ID = "live-smoke-agent";
 const TEST_WALLET_EXTERNAL_ID = "openbot-mainnet-test-wallet";
 const FIRST_BUDGET_USD = "5";
 const NEXT_BUDGET_USD = "6";
 const WAIT_MS = 180_000;
-
-const fragmentSchema = z.object({
-  nonce: z.string(),
-  kind: z.enum(["register", "sign"]),
-  action: z.string(),
-  port: z.number().int().positive(),
-  intent: z
-    .object({
-      standard: z.literal("webauthn"),
-      payload: z.object({ challenge: z.string(), rpId: z.string() }),
-    })
-    .optional(),
-});
-type Fragment = z.infer<typeof fragmentSchema>;
 
 interface Step {
   name: string;
@@ -73,11 +58,12 @@ class SoftwarePasskey {
   }
 
   readonly openExternal = async (url: string): Promise<void> => {
-    const prefix = `${PAGE_ORIGIN}${NEAR_SIGNING_PATH}#`;
+    const prefix = `${PAGE_ORIGIN}${NEAR_WALLET_SIGNING_PAGE_PATH}#`;
     assert.ok(url.startsWith(prefix), "the signing page URL uses the page origin");
     const fragment = fragmentSchema.parse(
       JSON.parse(Buffer.from(url.slice(prefix.length), "base64url").toString("utf8")),
     );
+    assert.ok(fragment.port, "the development fragment names the loopback port");
     this.signedActions.push(fragment.action);
     const data = Buffer.from(JSON.stringify(this.#answer(fragment))).toString("base64url");
     const response = await fetch(
@@ -190,7 +176,6 @@ async function adoptTestWallet(
   const api = createAgentApi({
     apiKey: "openbot-gateway",
     fetch: gateway.fetch("personal"),
-    ...(BASE_URL ? { baseUrl: BASE_URL } : {}),
   });
   const page = await api.listAgents({ external_user_id: TEST_WALLET_EXTERNAL_ID });
   const agent = page.data.find((item) => item.status === "ACTIVE" && item.wallet?.near_account_id === accountId);
@@ -229,7 +214,7 @@ async function main(): Promise<void> {
   const store = new NearWalletStore(join(OUT, "near-wallet.json"), new KeyCipher(ownerKey));
   const signing = new NearOwnerSigning({ pageOrigin: PAGE_ORIGIN, openExternal: passkey.openExternal, loopback: true });
   const gateway = new KeyedNearGateway(partnerKey);
-  const service = new NearWalletService({ store, signing, gateway, ...(BASE_URL ? { baseUrl: BASE_URL } : {}) });
+  const service = new NearWalletService({ store, signing, gateway });
   const steps: Step[] = [];
 
   const step = async (name: string, body: () => Promise<string>): Promise<boolean> => {
@@ -262,7 +247,7 @@ async function main(): Promise<void> {
       }
       if (stored?.accountId !== testWallet) await adoptTestWallet(store, gateway, passkey, testWallet);
       await run(service.load());
-      const input = parseNearWalletCreateInput({ dailyBudgetUsd: FIRST_BUDGET_USD, agentIds: [AGENT_ID] });
+      const input = parseNearWalletCreateInput({ dailyBudgetUsd: FIRST_BUDGET_USD });
       assert.ok(input);
       await run(service.create(input));
       const status = await waitFor(
@@ -324,7 +309,6 @@ async function main(): Promise<void> {
     await run(service.dispose());
     const report = {
       at: new Date().toISOString(),
-      api: BASE_URL ?? "sdk default",
       agentId: store.read().wallet?.agentId ?? null,
       signedActions: passkey.signedActions,
       steps,

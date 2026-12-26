@@ -20,7 +20,8 @@ import {
 } from "./provider-runtime-archive";
 import { ProviderRuntimeFailure, runtimeIO, runtimeSync, toProviderRuntimeFailure } from "./provider-runtime-effects";
 
-function registryTarget(platform = process.platform, arch = process.arch): string {
+function registryTarget(): string {
+  const { platform, arch } = process;
   return `${platform === "win32" ? "windows" : platform}-${arch === "arm64" ? "aarch64" : arch === "x64" ? "x86_64" : arch}`;
 }
 export function registryDistributions(agent: RegistryAgent): AcpRegistryDistribution[] {

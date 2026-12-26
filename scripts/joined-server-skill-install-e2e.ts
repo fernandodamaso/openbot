@@ -115,7 +115,8 @@ const report = {
     },
     {
       name: "a usual request to the same slow server still ends early",
-      passed: list.status === "rejected",
+      passed: list.status === "rejected" && String(list.reason).includes("TimeoutError"),
+      ...(list.status === "rejected" ? { reason: String(list.reason) } : {}),
     },
   ],
 };

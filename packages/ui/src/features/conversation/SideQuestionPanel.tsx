@@ -13,6 +13,7 @@ import type { JSX } from "@solidjs/web";
 import { For, onSettled, Show } from "solid-js";
 import { createScrollFades } from "../../components/createScrollFades";
 import { createComposerRowsResize } from "./createComposerRowsResize";
+import type { SendShortcut } from "./send-shortcut";
 
 export interface SideQuestionExchange {
   id: string;
@@ -34,6 +35,7 @@ export interface SideQuestionPanelProps {
   error: string | null;
   draft: string;
   focusRequest: number;
+  sendShortcut?: SendShortcut | undefined;
   onDraftChange: (value: string) => void;
   onAsk: (question: string) => void;
   onClosePanel: () => void;
@@ -193,6 +195,7 @@ export function SideQuestionPanel(props: SideQuestionPanelProps) {
               ariaLabel={t("conversation.sideQuestion.placeholder")}
               disabled={false}
               focusRequest={props.focusRequest}
+              sendShortcut={props.sendShortcut}
               onSubmit={ask}
               onValueChange={props.onDraftChange}
             />

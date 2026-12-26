@@ -88,8 +88,8 @@ export class ContaboApi {
     return token.access_token;
   }
 
-  async #call(method: string, path: string, body?: unknown, timeoutMs = 60_000) {
-    const response = await fetch(`${CONTABO_API}${path}`, {
+  async #call(method: string, path: string, body?: unknown) {
+    return fetch(`${CONTABO_API}${path}`, {
       method,
       headers: {
         authorization: `Bearer ${await this.#accessToken()}`,
@@ -97,9 +97,8 @@ export class ContaboApi {
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       body: body === undefined ? null : JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(60_000),
     });
-    return response;
   }
 
   async #json(method: string, path: string, body?: unknown): Promise<unknown> {

@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { type Options, query } from "@anthropic-ai/claude-agent-sdk";
+import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import { type AgentSummary, DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
 import {
   type DeveloperInstructionOptions,
@@ -13,6 +13,7 @@ import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { resolveClaudeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString } from "../src/backend/protocol";
+import { observedQuery } from "./claude-agent-harness";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-cache-e2e");
 const MODEL = "claude-haiku-5-5";
@@ -165,35 +166,25 @@ for (const variant of variants) {
 
   let requests = new Map<string, RequestUsage>();
   let processes = 0;
-  const createQuery = (params: Parameters<typeof query>[0]) => {
-    processes += 1;
-    const options = params.options ? variant.options(params.options) : params.options;
-    const real = query({ ...params, ...(options ? { options } : {}) });
-    const iterate = real[Symbol.asyncIterator].bind(real);
-    return Object.assign(real, {
-      async *[Symbol.asyncIterator]() {
-        const iterator = iterate();
-        for (;;) {
-          const next = await iterator.next();
-          if (next.done) return;
-          const message = next.value;
-          if (message.type === "assistant" && message.parent_tool_use_id === null) {
-            const usage = message.message.usage;
-            requests.set(message.message.id, {
-              id: message.message.id,
-              model: message.message.model,
-              input: usage.input_tokens,
-              cacheRead: usage.cache_read_input_tokens ?? 0,
-              cacheWrite: usage.cache_creation_input_tokens ?? 0,
-              cacheWriteOneHour: usage.cache_creation?.ephemeral_1h_input_tokens ?? 0,
-              output: usage.output_tokens,
-            });
-          }
-          yield message;
-        }
-      },
-    });
-  };
+  const createQuery = observedQuery(
+    (message) => {
+      if (message.type !== "assistant" || message.parent_tool_use_id !== null) return;
+      const usage = message.message.usage;
+      requests.set(message.message.id, {
+        id: message.message.id,
+        model: message.message.model,
+        input: usage.input_tokens,
+        cacheRead: usage.cache_read_input_tokens ?? 0,
+        cacheWrite: usage.cache_creation_input_tokens ?? 0,
+        cacheWriteOneHour: usage.cache_creation?.ephemeral_1h_input_tokens ?? 0,
+        output: usage.output_tokens,
+      });
+    },
+    (options) => {
+      processes += 1;
+      return variant.options(options);
+    },
+  );
 
   const client = new ClaudeAgentClient(cli, createQuery);
   const completions = new Map<string, () => void>();

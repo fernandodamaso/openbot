@@ -36,7 +36,6 @@ import {
 import { STORY_ALL_FEATURES, WorkflowAppWindow, WorkflowInAppStory, WorkflowStory } from "./workflow-story-host";
 
 const TASK = "Check competitor sites, changelogs and launch posts since yesterday";
-const RESULT = AGENT_RESULT;
 const AGENT = STORY_SEED.agentId;
 
 const CHATGPT_NOT_CONNECTED: WorkflowCatalogs = {
@@ -273,19 +272,25 @@ export const GroupsCollapsed: Story = {
 
 export const Text: Story = {
   render: () => (
-    <NodeGallery selected="heading">
+    <NodeGallery
+      selected="heading"
+      fields={{
+        heading: { text: "RESEARCH", size: "lg", bold: true },
+        body: { text: "Runs every weekday before the market stand-up." },
+      }}
+    >
       <TextNode id="empty" />
-      <TextNode id="heading" text="RESEARCH" size="lg" bold />
-      <TextNode id="body" text="Runs every weekday before the market stand-up." />
+      <TextNode id="heading" />
+      <TextNode id="body" />
     </NodeGallery>
   ),
 };
 
 export const Prompt: Story = {
   render: () => (
-    <NodeGallery selected="filled">
+    <NodeGallery selected="filled" fields={{ filled: { text: TASK } }}>
       <PromptNode id="empty" />
-      <PromptNode id="filled" text={TASK} />
+      <PromptNode id="filled" />
     </NodeGallery>
   ),
 };
@@ -333,9 +338,13 @@ export const AgentWithPictures: Story = {
 
 export const Agent: Story = {
   render: () => (
-    <NodeGallery selected="result" results={{ result: [{ id: "agent-result", at: todayAt(9, 14), value: RESULT }] }}>
-      <AgentNode id="empty" agentId={AGENT} />
-      <AgentNode id="result" agentId={AGENT} task={TASK} />
+    <NodeGallery
+      selected="result"
+      results={{ result: [{ id: "agent-result", at: todayAt(9, 14), value: AGENT_RESULT }] }}
+      fields={{ empty: { agentId: AGENT }, result: { agentId: AGENT, task: TASK } }}
+    >
+      <AgentNode id="empty" />
+      <AgentNode id="result" />
     </NodeGallery>
   ),
 };
@@ -358,7 +367,10 @@ function RunningAgentGallery() {
     <NodeGallery
       selected="research"
       status={{ research: "running" }}
-      fields={{ research: { stepName: "Research competitors" }, summary: { stepName: "Summary for #market" } }}
+      fields={{
+        research: { stepName: "Research competitors", agentId: AGENT, task: TASK },
+        summary: { stepName: "Summary for #market", prompt: "Summarize the research in 3 lines for the market team" },
+      }}
       edges={[{ id: "research>summary", from: "research", to: "summary", type: "text" }]}
       progress={(id) => {
         const current = LIVE_STEPS[step()];
@@ -372,8 +384,8 @@ function RunningAgentGallery() {
         };
       }}
     >
-      <AgentNode id="research" agentId={AGENT} task={TASK} />
-      <LlmNode id="summary" prompt="Summarize the research in 3 lines for the market team" />
+      <AgentNode id="research" />
+      <LlmNode id="summary" />
     </NodeGallery>
   );
 }
@@ -393,11 +405,16 @@ export const AgentWaitsForProvider: Story = {
         held: { provider: "ChatGPT", retryAt: null },
         again: { provider: "ChatGPT", retryAt: todayAt(14, 20) },
       }}
-      results={{ again: [{ id: "earlier-result", at: todayAt(9, 14), value: RESULT }] }}
+      results={{ again: [{ id: "earlier-result", at: todayAt(9, 14), value: AGENT_RESULT }] }}
+      fields={{
+        retried: { agentId: AGENT, task: TASK },
+        held: { agentId: AGENT, task: TASK },
+        again: { agentId: AGENT, task: TASK },
+      }}
     >
-      <AgentNode id="retried" agentId={AGENT} task={TASK} />
-      <AgentNode id="held" agentId={AGENT} task={TASK} />
-      <AgentNode id="again" agentId={AGENT} task={TASK} />
+      <AgentNode id="retried" />
+      <AgentNode id="held" />
+      <AgentNode id="again" />
     </NodeGallery>
   ),
 };
@@ -416,13 +433,15 @@ export const Llm: Story = {
           },
         ],
       }}
+      fields={{
+        result: {
+          prompt: "Summarize the research in 3 lines for the market team",
+          system: "You write for busy readers. Use short sentences and no adjectives.",
+        },
+      }}
     >
       <LlmNode id="empty" />
-      <LlmNode
-        id="result"
-        prompt="Summarize the research in 3 lines for the market team"
-        system="You write for busy readers. Use short sentences and no adjectives."
-      />
+      <LlmNode id="result" />
     </NodeGallery>
   ),
 };
@@ -430,9 +449,9 @@ export const Llm: Story = {
 export const LlmChatGptNotConnected: Story = {
   name: "LLM, ChatGPT not connected",
   render: () => (
-    <NodeGallery catalogs={CHATGPT_NOT_CONNECTED}>
+    <NodeGallery catalogs={CHATGPT_NOT_CONNECTED} fields={{ chief: { agentId: "chief" } }}>
       <LlmNode id="empty" />
-      <AgentNode id="chief" agentId="chief" />
+      <AgentNode id="chief" />
     </NodeGallery>
   ),
 };
@@ -440,14 +459,20 @@ export const LlmChatGptNotConnected: Story = {
 export const ImageStory: Story = {
   name: "Image",
   render: () => (
-    <NodeGallery selected="filled">
+    <NodeGallery
+      selected="filled"
+      results={{
+        filled: [{ id: "image-filled", at: todayAt(9, 14), value: STORY_IMAGES[0]?.name ?? "" }],
+        wide: [{ id: "image-wide", at: todayAt(9, 14), value: STORY_IMAGES[3]?.name ?? "" }],
+      }}
+      fields={{
+        filled: { prompt: "Hero image for the Atlas comparison page, one product window" },
+        wide: { aspect: "16:9" },
+      }}
+    >
       <ImageNode id="empty" />
-      <ImageNode
-        id="filled"
-        image={STORY_IMAGES[0]?.name}
-        prompt="Hero image for the Atlas comparison page, one product window"
-      />
-      <ImageNode id="wide" image={STORY_IMAGES[3]?.name} aspect="16:9" />
+      <ImageNode id="filled" />
+      <ImageNode id="wide" />
     </NodeGallery>
   ),
 };
@@ -473,12 +498,24 @@ export const VideoCustomLength: Story = {
       selected="custom"
       catalogs={{ ...STORY_CATALOGS, imageModels: [RANGE_VIDEO_MODEL, ...STORY_CATALOGS.imageModels] }}
       fields={{
-        listed: { media: "video", model: RANGE_VIDEO_MODEL.id, aspect: "16:9", duration: 10 },
-        custom: { media: "video", model: RANGE_VIDEO_MODEL.id, aspect: "16:9", duration: 7 },
+        listed: {
+          media: "video",
+          model: RANGE_VIDEO_MODEL.id,
+          aspect: "16:9",
+          duration: 10,
+          prompt: "A drone shot over a coastal town at sunrise",
+        },
+        custom: {
+          media: "video",
+          model: RANGE_VIDEO_MODEL.id,
+          aspect: "16:9",
+          duration: 7,
+          prompt: "A drone shot over a coastal town at sunrise",
+        },
       }}
     >
-      <ImageNode id="listed" prompt="A drone shot over a coastal town at sunrise" />
-      <ImageNode id="custom" prompt="A drone shot over a coastal town at sunrise" />
+      <ImageNode id="listed" />
+      <ImageNode id="custom" />
     </NodeGallery>
   ),
 };
@@ -491,9 +528,17 @@ export const VideoModelUnavailable: Story = {
     <NodeGallery
       selected="saved"
       catalogs={{ ...STORY_CATALOGS, imageModelsReady: true, unavailableModels: [UNAVAILABLE_VIDEO_MODEL] }}
-      fields={{ saved: { media: "video", model: UNAVAILABLE_VIDEO_MODEL.id, aspect: "16:9", duration: 5 } }}
+      fields={{
+        saved: {
+          media: "video",
+          model: UNAVAILABLE_VIDEO_MODEL.id,
+          aspect: "16:9",
+          duration: 5,
+          prompt: "A drone shot over a coastal town at sunrise",
+        },
+      }}
     >
-      <ImageNode id="saved" prompt="A drone shot over a coastal town at sunrise" />
+      <ImageNode id="saved" />
     </NodeGallery>
   ),
 };
@@ -510,13 +555,26 @@ export const VideoWithClip: Story = {
         imageModels: [RANGE_VIDEO_MODEL, ...STORY_CATALOGS.imageModels],
         media: (value, kind) => (kind === "video" && value === "plush-clip" ? STORY_CLIP : undefined),
       }}
+      results={{ clip: [{ id: "clip-result", at: todayAt(9, 14), value: "plush-clip" }] }}
       fields={{
-        empty: { media: "video", model: RANGE_VIDEO_MODEL.id, aspect: "16:9", duration: 6 },
-        clip: { media: "video", model: RANGE_VIDEO_MODEL.id, aspect: "16:9", duration: 6 },
+        empty: {
+          media: "video",
+          model: RANGE_VIDEO_MODEL.id,
+          aspect: "16:9",
+          duration: 6,
+          prompt: "A plush toy fishing from a small wooden pier at sunset",
+        },
+        clip: {
+          media: "video",
+          model: RANGE_VIDEO_MODEL.id,
+          aspect: "16:9",
+          duration: 6,
+          prompt: "A plush toy fishing from a small wooden pier at sunset",
+        },
       }}
     >
-      <ImageNode id="empty" prompt="A plush toy fishing from a small wooden pier at sunset" />
-      <ImageNode id="clip" image="plush-clip" prompt="A plush toy fishing from a small wooden pier at sunset" />
+      <ImageNode id="empty" />
+      <ImageNode id="clip" />
     </NodeGallery>
   ),
 };
@@ -526,6 +584,7 @@ export const ImageManyResults: Story = {
   render: () => (
     <NodeGallery
       selected="filled"
+      fields={{ filled: { prompt: "Hero image for the Atlas comparison page, one product window" } }}
       results={{
         filled: Array.from({ length: 12 }, (_, index) => ({
           id: `image-result-${index + 1}`,
@@ -534,7 +593,7 @@ export const ImageManyResults: Story = {
         })),
       }}
     >
-      <ImageNode id="filled" prompt="Hero image for the Atlas comparison page, one product window" />
+      <ImageNode id="filled" />
     </NodeGallery>
   ),
 };
@@ -544,6 +603,7 @@ export const ImageBatchFailedTake: Story = {
   render: () => (
     <NodeGallery
       selected="filled"
+      fields={{ filled: { prompt: "Hero image for the Atlas comparison page, one product window" } }}
       results={{
         filled: [
           ...Array.from({ length: 11 }, (_, index) => ({
@@ -561,7 +621,7 @@ export const ImageBatchFailedTake: Story = {
         ],
       }}
     >
-      <ImageNode id="filled" prompt="Hero image for the Atlas comparison page, one product window" />
+      <ImageNode id="filled" />
     </NodeGallery>
   ),
 };
@@ -592,7 +652,13 @@ export const ImagePaidWithCredits: Story = {
     <NodeGallery
       selected="batch"
       catalogs={ENOUGH_CREDITS}
-      fields={{ single: { model: CREDITS_IMAGE_MODEL.id }, batch: { model: CREDITS_IMAGE_MODEL.id, batch: 4 } }}
+      fields={{
+        single: {
+          model: CREDITS_IMAGE_MODEL.id,
+          prompt: "Hero image for the Atlas comparison page, one product window",
+        },
+        batch: { model: CREDITS_IMAGE_MODEL.id, batch: 4, prompt: "Four cover options for the Atlas launch post" },
+      }}
       results={{
         batch: [
           { id: "paid-result-1", at: todayAt(9, 0), value: STORY_IMAGES[0]?.name ?? "" },
@@ -600,8 +666,8 @@ export const ImagePaidWithCredits: Story = {
         ],
       }}
     >
-      <ImageNode id="single" prompt="Hero image for the Atlas comparison page, one product window" />
-      <ImageNode id="batch" prompt="Four cover options for the Atlas launch post" />
+      <ImageNode id="single" />
+      <ImageNode id="batch" />
     </NodeGallery>
   ),
 };
@@ -612,7 +678,13 @@ export const ImageBatchTooFewCredits: Story = {
     <NodeGallery
       selected="filled"
       catalogs={TOO_FEW_CREDITS}
-      fields={{ filled: { model: CREDITS_IMAGE_MODEL.id, batch: 4 } }}
+      fields={{
+        filled: {
+          model: CREDITS_IMAGE_MODEL.id,
+          batch: 4,
+          prompt: "Hero image for the Atlas comparison page, one product window",
+        },
+      }}
       results={{
         filled: [
           { id: "credits-result-1", at: todayAt(9, 0), value: STORY_IMAGES[0]?.name ?? "" },
@@ -620,7 +692,7 @@ export const ImageBatchTooFewCredits: Story = {
         ],
       }}
     >
-      <ImageNode id="filled" prompt="Hero image for the Atlas comparison page, one product window" />
+      <ImageNode id="filled" />
     </NodeGallery>
   ),
 };
@@ -705,11 +777,15 @@ export const ResultSettings: Story = {
         ],
         hero: [{ id: "image-saved", at: todayAt(9, 20), value: STORY_IMAGES[0]?.name ?? "" }],
       }}
-      fields={{ summary: { provider: "codex", model: "gpt-6-luna", effort: "low" } }}
+      fields={{
+        brief: { text: BRIEF },
+        summary: { provider: "codex", model: "gpt-6-luna", effort: "low", prompt: "Summarize the research in 3 lines" },
+        hero: { prompt: "Hero image for the Atlas comparison page" },
+      }}
     >
-      <PromptNode id="brief" text={BRIEF} />
-      <LlmNode id="summary" prompt="Summarize the research in 3 lines" />
-      <ImageNode id="hero" prompt="Hero image for the Atlas comparison page" />
+      <PromptNode id="brief" />
+      <LlmNode id="summary" />
+      <ImageNode id="hero" />
     </NodeGallery>
   ),
 };
@@ -725,17 +801,20 @@ export const ResultSettingsLongPrompt: Story = {
         brief: [{ id: "brief-long", at: todayAt(9, 10), value: LONG_BRIEF }],
         summary: [{ id: "llm-long", at: todayAt(9, 14), value: LLM_RESULT }],
       }}
-      fields={{ summary: { provider: "codex", model: "gpt-6-luna", effort: "low" } }}
+      fields={{
+        brief: { text: LONG_BRIEF },
+        summary: { provider: "codex", model: "gpt-6-luna", effort: "low", prompt: LONG_PROMPT },
+      }}
     >
-      <PromptNode id="brief" text={LONG_BRIEF} />
-      <LlmNode id="summary" prompt={LONG_PROMPT} />
+      <PromptNode id="brief" />
+      <LlmNode id="summary" />
     </NodeGallery>
   ),
 };
 
 const TWO_HIGGSFIELD_ACCOUNTS: WorkflowCatalogs = {
   ...STORY_CATALOGS,
-  imageModels: STORY_CATALOGS.imageModels?.map((model) =>
+  imageModels: STORY_CATALOGS.imageModels.map((model) =>
     model.provider === "higgsfield"
       ? {
           ...model,
@@ -751,15 +830,18 @@ const TWO_HIGGSFIELD_ACCOUNTS: WorkflowCatalogs = {
 export const ImageTwoHiggsfieldAccounts: Story = {
   name: "Image, two Higgsfield accounts",
   render: () => {
-    const model = TWO_HIGGSFIELD_ACCOUNTS.imageModels?.find((entry) => entry.provider === "higgsfield")?.id ?? "";
+    const model = TWO_HIGGSFIELD_ACCOUNTS.imageModels.find((entry) => entry.provider === "higgsfield")?.id ?? "";
     return (
       <NodeGallery
         selected="second"
         catalogs={TWO_HIGGSFIELD_ACCOUNTS}
-        fields={{ first: { model, account: "" }, second: { model, account: "a1b2c3d4" } }}
+        fields={{
+          first: { model, account: "", prompt: "Hero image for the Atlas comparison page" },
+          second: { model, account: "a1b2c3d4", prompt: "Hero image for the Atlas comparison page" },
+        }}
       >
-        <ImageNode id="first" prompt="Hero image for the Atlas comparison page" />
-        <ImageNode id="second" prompt="Hero image for the Atlas comparison page" />
+        <ImageNode id="first" />
+        <ImageNode id="second" />
       </NodeGallery>
     );
   },
@@ -809,11 +891,19 @@ export const Asset: Story = {
     };
     const catalogs = cutOut ? { ...STORY_CATALOGS, files: [...STORY_CATALOGS.files, cutOut] } : STORY_CATALOGS;
     return (
-      <NodeGallery selected="image" catalogs={catalogs}>
+      <NodeGallery
+        selected="image"
+        catalogs={catalogs}
+        fields={{
+          image: { file: "moodboard-01.jpg" },
+          file: { file: "pricing-sources.pdf" },
+          clear: { file: "cut-out.png" },
+        }}
+      >
         <AssetNode id="empty" />
-        <AssetNode id="image" file="moodboard-01.jpg" />
-        <AssetNode id="file" file="pricing-sources.pdf" />
-        <AssetNode id="clear" file="cut-out.png" />
+        <AssetNode id="image" />
+        <AssetNode id="file" />
+        <AssetNode id="clear" />
       </NodeGallery>
     );
   },
@@ -825,6 +915,9 @@ export const Trigger: Story = {
       selected="schedule"
       github={STORY_GITHUB}
       fields={{
+        manual: { trigger: "manual" },
+        webhook: { trigger: "webhook" },
+        message: { trigger: "message" },
         github: { trigger: "github", repository: "openbot-preview/app", event: "issue.opened", filters: "notBot" },
         "github-empty": { trigger: "github", event: "issue.opened", filters: "notBot" },
         "github-many": {
@@ -841,12 +934,12 @@ export const Trigger: Story = {
       }}
     >
       <TriggerNode id="schedule" nextRun={STORY_SEED.nextRun} />
-      <TriggerNode id="manual" trigger="manual" />
-      <TriggerNode id="webhook" trigger="webhook" webhookUrl={storyWebhook("webhook")} />
-      <TriggerNode id="message" trigger="message" />
-      <TriggerNode id="github" trigger="github" />
-      <TriggerNode id="github-empty" trigger="github" />
-      <TriggerNode id="github-many" trigger="github" />
+      <TriggerNode id="manual" />
+      <TriggerNode id="webhook" webhookUrl={storyWebhook("webhook")} />
+      <TriggerNode id="message" />
+      <TriggerNode id="github" />
+      <TriggerNode id="github-empty" />
+      <TriggerNode id="github-many" />
     </NodeGallery>
   ),
 };
@@ -867,8 +960,8 @@ export const EmailTrigger: Story = {
         empty: { trigger: "email", connectionId: "", folder: "", from: "", text: "", files: "any" },
       }}
     >
-      <TriggerNode id="support" trigger="email" />
-      <TriggerNode id="empty" trigger="email" />
+      <TriggerNode id="support" />
+      <TriggerNode id="empty" />
     </NodeGallery>
   ),
 };
@@ -882,12 +975,18 @@ export const Condition: Story = {
         { id: "branch.yes>post:text", from: "branch", to: "post", type: "text", branch: "yes" },
         { id: "branch.no>save:text", from: "branch", to: "save", type: "text", branch: "no" },
       ]}
+      fields={{
+        source: { text: AGENT_RESULT },
+        branch: { rule: STORY_SEED.rule },
+        post: { path: STORY_SEED.path, title: STORY_SEED.title },
+        save: { target: "file", path: STORY_SEED.path, title: STORY_SEED.title },
+      }}
       results={{ branch: [{ id: "branch-result", at: todayAt(9, 13), value: "yes" }] }}
     >
-      <PromptNode id="source" text={RESULT} />
-      <ConditionNode id="branch" rule={STORY_SEED.rule} />
-      <OutputNode id="post" path={STORY_SEED.path} title={STORY_SEED.title} />
-      <OutputNode id="save" target="file" path={STORY_SEED.path} title={STORY_SEED.title} />
+      <PromptNode id="source" />
+      <ConditionNode id="branch" />
+      <OutputNode id="post" />
+      <OutputNode id="save" />
     </NodeGallery>
   ),
 };
@@ -906,6 +1005,10 @@ export const Output: Story = {
         { id: "docs>review:text", from: "docs", to: "review", type: "text" },
       ]}
       fields={{
+        source: { text: AGENT_RESULT },
+        channel: { path: STORY_SEED.path, title: STORY_SEED.title },
+        file: { target: "file", path: STORY_SEED.path, title: STORY_SEED.title },
+        notify: { target: "notify", path: STORY_SEED.path, title: STORY_SEED.title },
         issue: { trigger: "github", repository: "openbot-preview/app", event: "issue.opened", filters: "notBot" },
         docs: { trigger: "github", repository: "openbot-preview/docs", event: "pr.opened", filters: "notBot" },
         comment: { target: "github", action: "comment" },
@@ -917,15 +1020,15 @@ export const Output: Story = {
         comment: [{ id: "github-result", at: todayAt(9, 15), value: "Commented on #42." }],
       }}
     >
-      <PromptNode id="source" text={RESULT} />
-      <OutputNode id="channel" path={STORY_SEED.path} title={STORY_SEED.title} />
-      <OutputNode id="file" target="file" path={STORY_SEED.path} title={STORY_SEED.title} />
-      <OutputNode id="notify" target="notify" path={STORY_SEED.path} title={STORY_SEED.title} />
-      <TriggerNode id="issue" trigger="github" />
-      <OutputNode id="comment" target="github" />
-      <OutputNode id="label" target="github" />
-      <TriggerNode id="docs" trigger="github" />
-      <OutputNode id="review" target="github" />
+      <PromptNode id="source" />
+      <OutputNode id="channel" />
+      <OutputNode id="file" />
+      <OutputNode id="notify" />
+      <TriggerNode id="issue" />
+      <OutputNode id="comment" />
+      <OutputNode id="label" />
+      <TriggerNode id="docs" />
+      <OutputNode id="review" />
     </NodeGallery>
   ),
 };
@@ -939,6 +1042,7 @@ export const EmailOutput: Story = {
         { id: "source>brief:text", from: "source", to: "brief", type: "text" },
       ]}
       fields={{
+        source: { text: AGENT_RESULT },
         start: {
           trigger: "email",
           connectionId: "story-mail-support",
@@ -961,10 +1065,10 @@ export const EmailOutput: Story = {
         reply: [{ id: "email-result", at: todayAt(9, 46), value: "Replied to jonas.weber@acme-logistics.com." }],
       }}
     >
-      <TriggerNode id="start" trigger="email" />
-      <PromptNode id="source" text={RESULT} />
-      <OutputNode id="reply" target="email" />
-      <OutputNode id="brief" target="email" />
+      <TriggerNode id="start" />
+      <PromptNode id="source" />
+      <OutputNode id="reply" />
+      <OutputNode id="brief" />
     </NodeGallery>
   ),
 };
@@ -978,21 +1082,34 @@ export const Approval: Story = {
         { id: "source>idle:text", from: "source", to: "idle", type: "text" },
         { id: "source>waiting:text", from: "source", to: "waiting", type: "text" },
       ]}
+      fields={{
+        source: { text: AGENT_RESULT },
+        idle: { question: STORY_SEED.question },
+        waiting: { question: STORY_SEED.question },
+      }}
     >
-      <PromptNode id="source" text={RESULT} />
-      <ApprovalNode id="idle" question={STORY_SEED.question} />
-      <ApprovalNode id="waiting" question={STORY_SEED.question} />
+      <PromptNode id="source" />
+      <ApprovalNode id="idle" />
+      <ApprovalNode id="waiting" />
     </NodeGallery>
   ),
 };
 
 export const Note: Story = {
   render: () => (
-    <NodeGallery selected="blue">
-      <NoteNode id="yellow" text="Runs every weekday before the market stand-up." />
-      <NoteNode id="blue" tone="blue" text="Ask Research before you change the sources." />
-      <NoteNode id="green" tone="green" />
-      <NoteNode id="pink" tone="pink" text="Atlas pricing changes often. Check it each week." />
+    <NodeGallery
+      selected="blue"
+      fields={{
+        yellow: { text: "Runs every weekday before the market stand-up." },
+        blue: { tone: "blue", text: "Ask Research before you change the sources." },
+        green: { tone: "green" },
+        pink: { tone: "pink", text: "Atlas pricing changes often. Check it each week." },
+      }}
+    >
+      <NoteNode id="yellow" />
+      <NoteNode id="blue" />
+      <NoteNode id="green" />
+      <NoteNode id="pink" />
     </NodeGallery>
   ),
 };
@@ -1007,9 +1124,13 @@ export const FailedStep: Story = {
         agent: "Claude stopped: the usage limit resets at 14:00.",
         llm: "The model did not answer in 60 seconds.",
       }}
+      fields={{
+        agent: { agentId: AGENT, task: TASK },
+        llm: { prompt: "Summarize the research in 3 lines for the market team" },
+      }}
     >
-      <AgentNode id="agent" agentId={AGENT} task={TASK} />
-      <LlmNode id="llm" prompt="Summarize the research in 3 lines for the market team" />
+      <AgentNode id="agent" />
+      <LlmNode id="llm" />
     </NodeGallery>
   ),
 };
@@ -1017,10 +1138,18 @@ export const FailedStep: Story = {
 export const MissingInput: Story = {
   name: "Missing input",
   render: () => (
-    <NodeGallery selected="condition" status={{ output: "waiting", approval: "waiting" }}>
-      <ConditionNode id="condition" rule={STORY_SEED.rule} />
-      <ApprovalNode id="approval" question={STORY_SEED.question} />
-      <OutputNode id="output" path={STORY_SEED.path} title={STORY_SEED.title} />
+    <NodeGallery
+      selected="condition"
+      status={{ output: "waiting", approval: "waiting" }}
+      fields={{
+        condition: { rule: STORY_SEED.rule },
+        approval: { question: STORY_SEED.question },
+        output: { path: STORY_SEED.path, title: STORY_SEED.title },
+      }}
+    >
+      <ConditionNode id="condition" />
+      <ApprovalNode id="approval" />
+      <OutputNode id="output" />
     </NodeGallery>
   ),
 };
@@ -1028,8 +1157,8 @@ export const MissingInput: Story = {
 export const AgentRemoved: Story = {
   name: "Agent removed",
   render: () => (
-    <NodeGallery selected="removed">
-      <AgentNode id="removed" agentId="deleted-agent" task={TASK} />
+    <NodeGallery selected="removed" fields={{ removed: { agentId: "deleted-agent", task: TASK } }}>
+      <AgentNode id="removed" />
     </NodeGallery>
   ),
 };
@@ -1044,29 +1173,39 @@ export const LongText: Story = {
       selected="agent"
       status={{ failed: "failed" }}
       errors={{ failed: `The provider sent an error that has no end. ${LONG_TASK}` }}
-      results={{ agent: [{ id: "long-result", at: todayAt(9, 14), value: `${RESULT} ${LONG_TASK}` }] }}
+      results={{ agent: [{ id: "long-result", at: todayAt(9, 14), value: `${AGENT_RESULT} ${LONG_TASK}` }] }}
+      fields={{
+        agent: { agentId: AGENT, task: LONG_TASK },
+        condition: { rule: LONG_TASK },
+        output: { target: "file", path: `Reports/${"competitor-watch-".repeat(8)}final.md`, title: STORY_SEED.title },
+        [LONG_WEBHOOK]: { trigger: "webhook" },
+        failed: { agentId: AGENT, task: TASK },
+      }}
     >
-      <AgentNode id="agent" agentId={AGENT} task={LONG_TASK} />
-      <ConditionNode id="condition" rule={LONG_TASK} />
-      <OutputNode
-        id="output"
-        target="file"
-        path={`Reports/${"competitor-watch-".repeat(8)}final.md`}
-        title={STORY_SEED.title}
-      />
-      <TriggerNode id={LONG_WEBHOOK} trigger="webhook" webhookUrl={storyWebhook(LONG_WEBHOOK)} />
-      <AgentNode id="failed" agentId={AGENT} task={TASK} />
+      <AgentNode id="agent" />
+      <ConditionNode id="condition" />
+      <OutputNode id="output" />
+      <TriggerNode id={LONG_WEBHOOK} webhookUrl={storyWebhook(LONG_WEBHOOK)} />
+      <AgentNode id="failed" />
     </NodeGallery>
   ),
 };
 
 export const Locked: Story = {
   render: () => (
-    <NodeGallery selected="agent" locked={["prompt", "agent", "trigger", "note"]}>
+    <NodeGallery
+      selected="agent"
+      locked={["prompt", "agent", "trigger", "note"]}
+      fields={{
+        prompt: { text: TASK },
+        note: { text: "Locked so that nobody moves the sources by mistake." },
+        agent: { agentId: AGENT, task: TASK },
+      }}
+    >
       <TriggerNode id="trigger" nextRun={STORY_SEED.nextRun} />
-      <PromptNode id="prompt" text={TASK} />
-      <AgentNode id="agent" agentId={AGENT} task={TASK} />
-      <NoteNode id="note" text="Locked so that nobody moves the sources by mistake." />
+      <PromptNode id="prompt" />
+      <AgentNode id="agent" />
+      <NoteNode id="note" />
     </NodeGallery>
   ),
 };

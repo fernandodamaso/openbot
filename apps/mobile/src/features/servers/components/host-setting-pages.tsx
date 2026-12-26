@@ -32,10 +32,6 @@ export interface HostSettingQuery {
   refetch: () => Promise<unknown>;
 }
 
-function openServerAgentSetting(serverId: string, setting: ServerAgentSetting) {
-  router.push({ pathname: "/server-settings/agent-setting", params: { serverId, setting } });
-}
-
 export function HostSettingLinkRow({
   icon,
   title,
@@ -53,7 +49,7 @@ export function HostSettingLinkRow({
     <SettingsRow
       leading={icon ? <RowIcon icon={icon} /> : undefined}
       value={value}
-      onPress={() => openServerAgentSetting(serverId, setting)}
+      onPress={() => router.push({ pathname: "/server-settings/agent-setting", params: { serverId, setting } })}
     >
       <Typography.Paragraph>{title}</Typography.Paragraph>
     </SettingsRow>

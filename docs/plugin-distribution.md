@@ -1,8 +1,8 @@
 # Plugin distribution and sharing
 
-Status: partly built. The catalog source, the build, the Apps tab of the Marketplace, install and
-uninstall, the public pages and the deep link exist. The served catalog does not: steps 3 to 5 of
-[Order of work](#8-order-of-work) are open. This document records the decisions.
+The Account Worker serves the catalog. See
+[Plugin distribution](architecture/skills-and-plugins.md#plugin-distribution) for how the clients and
+the host load it. This document records the decisions.
 
 The catalog has no GitHub plugin. The built-in GitHub connector is the GitHub app, in
 Marketplace › Apps. An MCP row that the retired plugin saved stays,
@@ -10,33 +10,11 @@ and the Marketplace shows it as a server that the user added. While that row is 
 hides the connector's MCP server from agents (`src/backend/agent/mcp-gateway.ts`), so the user must
 remove it.
 
-## Why this document exists
-
-The marketplace modal had a Plugins tab with a catalog list and a detail page
-(`MarketplacePluginDetail.tsx`, now the Apps tab and the app page in
-`packages/ui/src/features/marketplace/`). The tab had an agent picker beside `Install plugin`, and a
-`Copy link` button. When this document was written, all of it read
-story fixtures.
-
-Two things are not decided:
-
-- where the list of available plugins comes from;
-- what a shared plugin link opens.
-
-`Copy link` also copies `https://openbot.app/plugins/<slug>`. That host does not exist. The
-canonical site is `https://openbot.run` (`packages/contracts/src/invite-links.ts`).
-
-This document answers three questions:
-
-1. How does the catalog of available plugins get to the app?
-2. What does a shared plugin link open, in the browser and in the app?
-3. What does "Install plugin" do, when an MCP server is host-global and a skill is per agent?
-
 ## Decisions already made
 
 | Decision | Value |
 | --- | --- |
-| Catalog source | A static catalog on `openbot.run`. The app gets it and keeps a copy. |
+| Catalog source | A static catalog on `openbot.run`. The app loads it and keeps its bundled list for offline use. |
 | Not used | The Worker and D1 route that the skills and agents marketplaces use. |
 | Submissions | Out of scope in this round. A plugin is added in the repository. |
 | Install target | The app (the MCP server) is host-global. The skills go to the agent whose chat is open, else to the first agent. |
@@ -72,24 +50,7 @@ marketplace/plugin-catalog/
   plugins/<slug>/creator.png        # optional
 ```
 
-### 2.2 What the app gets
-
-The Account Worker (`apps/auth-api`) serves the catalog from its own bundle. The catalog is public, so requests do not use a session token.
-
-| URL | Content | Cache-Control |
-| --- | --- | --- |
-| `https://openbot.run/plugins/catalog.json` | The index: one summary for each plugin, with `detailSha256` | `public, max-age=300, stale-while-revalidate=3600, stale-if-error=86400`, and a strong `ETag` |
-| `https://openbot.run/plugins/<slug>/<version>.json` | One detail: prompts, apps, skills, links | `public, max-age=31536000, immutable` |
-| `https://openbot.run/plugins/assets/<name>.<sha8>.<ext>` | Icons and avatars | `public, max-age=31536000, immutable` |
-
-The version is in the detail path and the content hash is in the asset name. Thus `immutable` is
-correct: a change to the content gives a different URL.
-
-Each file has a `schemaVersion`. The index also has a `catalogVersion`, which always increases.
-If the `schemaVersion` is higher than the app knows, the app ignores the whole file and shows
-"Update OpenBot to see the newest plugins." The app must not read a part of a file it does not know.
-
-### 2.3 The detail shape
+### 2.2 The detail shape
 
 The detail gives the shape of the MCP server. It never gives a secret value.
 
@@ -148,7 +109,7 @@ The skills are pins into the skills marketplace. They are `marketplace_skills` i
 version identifiers. Thus the install reuses `installVersion` in
 `src/main/skill-marketplace-service.ts`. The catalog carries no bundle bytes.
 
-### 2.4 How the catalog is published
+### 2.3 How the catalog is published
 
 A new `scripts/build-plugin-catalog.ts` reads `marketplace/plugin-catalog/`. It follows
 `scripts/build-production-catalog.ts`. It hashes the icons and the details, and it writes:
@@ -170,64 +131,26 @@ The build script refuses:
 | A skill `versionId` that is not published | The install would fail for all users. |
 | More than one app in a plugin | Version 1 keeps the install simple. The array stays for later. |
 
-A `--check` mode fails when the generated module is not the same as a fresh build. No CI job runs it
-now, so CI does not stop a hand-edited generated file.
+CI runs `bun run marketplace:build:plugins -- --check`. It fails when the generated module is not the
+same as a fresh build.
 
 Publish order: publish the skills first with `scripts/publish-production-catalog.ts`, then deploy the
 Worker. The build script tests that each pinned skill version exists.
 
-### 2.5 Integrity
+### 2.4 Integrity
 
-Two controls protect the catalog:
-
-- HTTPS to `openbot.run`, which is a Cloudflare custom domain;
-- `detailSha256` in the index. The main process compares the hash after each detail download. This
-  is the control that `src/main/skill-marketplace-service.ts` already uses for a skill bundle
-  (`sha256(bundle) === detail.bundleSha256`).
+HTTPS to `openbot.run`, which is a Cloudflare custom domain, protects the catalog.
 
 There is **no signature**. The party that holds a signing key would also be the party that deploys
 the Worker that serves the file. Thus a signature would protect against nothing new. Add a signature
 only if the catalog moves to a host that OpenBot does not control.
-
-### 2.6 Fetch and cache in the app
-
-A new `src/main/plugin-catalog-service.ts` owns this. `src/main/application-services.ts` builds it.
-It does not use `CentralAuthManager`, because the browse path must work when the user is not signed
-in.
-
-| Item | Decision |
-| --- | --- |
-| Cache file | `userData/plugin-catalog.json`, written to a temporary file and then renamed. It holds the `ETag`, `fetchedAt`, the index, and the last 100 details. |
-| No new table | The catalog is a remote cache. The database is the source of truth, not a cache. A migration is irreversible, and a cache file can be deleted and built again. |
-| Freshness | `If-None-Match` with the stored `ETag`. A soft limit of 6 hours. A timeout of 10 seconds. |
-| Refresh | On the first list after the app starts, on a list when the copy is old, and when the user asks. There is no background timer. |
-| Details | Read when the user opens a listing. The hash is checked. A wrong hash is a hard failure. |
-| First run offline | The snapshot in `resources/plugin-catalog/` ships with the app through `extraResources` in `electron-builder.yml`. The app uses the newer of the snapshot and the cache, by `catalogVersion`. |
-| Logs | Status codes and `catalogVersion` only. Never a response body. |
-
-The renderer shows three failure states:
-
-- stale: "Showing the catalog from <time>. OpenBot could not reach openbot.run.";
-- cold and offline: "Plugins need a connection to openbot.run the first time.";
-- wrong hash: "This plugin listing did not match its checksum. Try again later."
-
-### 2.7 Contracts and IPC
-
-The plugin types move from the renderer to `packages/contracts/src/ipc-plugin-catalog.ts`. The
-renderer file exports them again, in the way that `src/renderer/src/features/servers/mcp-servers.ts`
-does over `packages/contracts/src/ipc-mcp-servers.ts`.
-
-New channels: `plugins:list`, `plugins:get`, `plugins:install-state`, `plugins:install`,
-`plugins:uninstall`. Each one gets a decoder in `src/preload/index.ts` and a mirror in
-`src/renderer/src/preview/mock-openbot.ts`. `src/main/ipc-channel-coverage.test.ts` enforces the
-mirror.
 
 ## 3. What "Install plugin" does
 
 The app is host-global. The skills are per agent. They go to the agent whose chat is open, else to
 the first agent. The app page has no agent picker.
 
-1. Read the detail, and check its hash.
+1. Read the detail.
 2. Check before any write: build the `McpServerConfig`, run `mcpConfigErrors`, and refuse a reserved
    name or a name that another plugin uses.
 3. Install each pinned skill into the chosen agent with
@@ -236,8 +159,7 @@ the first agent. The app page has no agent picker.
    `src/backend/mcp-server-store.ts` and then refreshes each agent runtime. The server is saved with
    `enabled: false` when it needs credentials. A server that cannot connect must not go to each agent
    on the machine.
-5. Write a receipt in `userData/plugin-installs.json`.
-6. If the app needs credentials, send the user to the MCP server form. The form is filled from the
+5. If the app needs credentials, send the user to the MCP server form. The form is filled from the
    record and shows the `helpUrl`. Only the user types the secret.
 
 The skills are installed before the app. Thus a failure leaves no server that has no skills.
@@ -246,20 +168,9 @@ The skills are installed before the app. Thus a failure leaves no server that ha
 
 A failure removes the skills that this attempt installed, and does not write the MCP record.
 `src/main/agent-marketplace-service.ts` already works in this way. A skill that the agent had before
-the attempt stays. A failed receipt write does not cancel the install, because the state is read
-again from the store.
+the attempt stays.
 
-### 3.2 What "Installed" means later
-
-`plugins:install-state` does not trust the receipt. For each plugin it tests:
-
-- the app is installed when the MCP record still exists. The user can delete it in settings;
-- a skill is installed when the agent's `<workspace>/.openbot/skills-lock.json` still lists it.
-
-A newer version in the index makes the button show "Update". If the receipt is lost, the app can
-find a probable install, but it then offers "Reinstall" and not a version.
-
-### 3.3 Uninstall
+### 3.2 Uninstall
 
 Uninstall removes the plugin's skills from that agent, and the plugin's apps from the
 host. Nothing is silent: the app page shows `Disconnect` in the Connect button's place, and a
@@ -283,9 +194,9 @@ Built, in `src/renderer/src/features/settings/marketplace-controller.ts`:
 
 There is no per-agent record of which agent an app was installed for, so "remove the app only when
 no other agent uses the plugin" from the first design is not what ships. The host-global removal is
-stated in the confirmation instead. A receipt store (3.1) would allow the narrower rule later.
+stated in the confirmation instead.
 
-### 3.4 Known limits
+### 3.3 Known limits
 
 | Limit | Effect |
 | --- | --- |
@@ -428,23 +339,13 @@ Degraded conditions:
 
 | Condition | Result |
 | --- | --- |
-| `openbot.run` is not available, and the plugin is in the cache | The listing opens from the cache. There is no request. |
-| `openbot.run` is not available, and the plugin is not in the cache | The `offline` state, with "Try again". |
+| `openbot.run` is not available, and the plugin is in the loaded or bundled catalog | The listing opens from that catalog. |
+| `openbot.run` is not available, and the plugin is not in the loaded or bundled catalog | The `offline` state, with "Try again". |
 | The plugin is no longer in the catalog | The `missing` state. |
 | The reader has no app | The page stays readable, and offers the download. |
 | The app is older than the link kind | The URL is dropped without a message, as today. |
 
-## 6. Tests that are mandatory
-
-This work changes the renderer-to-main boundary and the IPC contracts, so `AGENTS.md` makes tests
-mandatory. Check the link forms, the page, the install and the uninstall end to end with
-`bun run dev:automation`; the ones below are vitest files.
-
-| File | What it proves |
-| --- | --- |
-| `src/main/ipc-channel-coverage.test.ts` | Exists. It fails until the channels are in the contracts, the preload and the mock. |
-
-## 7. Open questions
+## 6. Open questions
 
 Ordered by cost.
 
@@ -461,36 +362,3 @@ Ordered by cost.
    `schemaVersion` permits.
 7. A version in the deep link (`openbot://plugins/<slug>@1.2.0`) is deferred. It needs an answer for
    a version that is no longer published.
-8. A social card for each plugin is deferred. Version 1 uses the site card.
-
-## 8. Order of work
-
-1. ~~Correct the fixture host to `openbot.run`, and build the share URL from the slug.~~ Done:
-   `createPluginShareUrl` in `packages/contracts/src/plugin-links.ts`.
-2. ~~`marketplace/plugin-catalog/` and `scripts/build-plugin-catalog.ts`, with fixtures and `--check`.~~ Done:
-   the source holds 17 listings (no-auth, header key, stdio env key, and OAuth
-   over HTTP, which the main process signs in to itself), and the build writes the renderer literal,
-   the Worker module, and the offline snapshot. CI checks catalog freshness with
-   `bun run marketplace:build:plugins -- --check`.
-3. The Worker routes: the JSON first, then the page and the sitemap entries. Partly done: the pages
-   (`apps/auth-api/src/routes/plugins/`) and the sitemap entries (`apps/auth-api/src/server/content-feed.ts`)
-   read the generated catalog. The JSON route does not exist.
-4. The contract types, the channels, the decoders, the preload and the mock.
-5. `src/main/plugin-catalog-service.ts`: the request, the cache and the snapshot.
-6. ~~Connect the Plugins tab (now the Apps tab) to the real data. Keep the fixtures for Storybook.~~ Partly done: the
-   tab reads the generated `src/renderer/src/features/settings/marketplace-plugin-catalog.ts`,
-   built from `marketplace/plugin-catalog/`. Steps 3 to 5 replace that generated
-   file with the served catalog; nothing the tab renders changes.
-7. Install and uninstall. Install is done: the page installs each pinned skill into the agent whose
-   chat is open (else the first agent), then saves the listing's MCP server through `saveMcpServer` on the selected host. It
-   reads the installed state back from `listMcpServers` and from the agent's installed skills, so a
-   listing counts as installed only when both halves are present. A skill installs by published
-   version through the optional `versionId` on `skills.install`, which the main process routes to
-   `installVersion`. A failure unwinds the skills this attempt installed, and writes no MCP record.
-   Uninstall is done as well: see 3.3. The MCP settings panel and the agent's skills panel still
-   remove one piece at a time, for a user who wants only one of them.
-8. ~~The deep-link router and the share link.~~ Done. `src/main/deep-link-router.ts` decides which
-   kind an `openbot://` link is, `openbot://plugins/<slug>` opens that app's page in the Apps tab
-   and installs nothing, and `openbot.run/plugins/<slug>` now answers, so the detail page offers
-   `Copy link` again. The public pages read the same catalog source as the tab, through the generated
-   `apps/auth-api/src/lib/plugin-catalog.generated.ts`.

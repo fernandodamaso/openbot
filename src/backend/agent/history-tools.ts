@@ -26,7 +26,8 @@ export const MAIN_CHAT_TASK_ID = "main";
 const THREADS_RESULT_CHARACTERS = 8_000;
 const RELATIVE_BOUND = /^(\d{1,4})([mhdw])$/;
 const DATE_BOUND = /^(\d{4})-(\d{2})-(\d{2})$/;
-const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}/;
+const REAL_DAY = z.iso.date();
 const UNIT_MS: Readonly<Record<string, number>> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
 
 function windowBound(text: string, now: number): string | null {
@@ -39,7 +40,7 @@ function windowBound(text: string, now: number): string | null {
     const day = new Date(Number(date[1]), Number(date[2]) - 1, Number(date[3]));
     return day.getDate() === Number(date[3]) && day.getMonth() === Number(date[2]) - 1 ? day.toISOString() : null;
   }
-  const time = ISO_TIME.test(text) ? Date.parse(text) : Number.NaN;
+  const time = REAL_DAY.safeParse(ISO_TIME.exec(text)?.[1]).success ? Date.parse(text) : Number.NaN;
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
@@ -333,6 +334,9 @@ const WAITING_SEARCH_CHARACTERS = 400;
 const WAITING_HINT =
   "The user sent these messages in that chat. They wait in its queue and start by themselves: do not do their work here.";
 
+const OWN_CHAT_WAITING_NOTE =
+  "Messages from agents, such as replies of teammates, wait for this chat. This result does not show them. OpenBot gives them to you by itself after this turn ends, so do not check for them again: finish the work that does not need them, then end your turn.";
+
 function stateNote({ state, hold, outcome }: ThreadWork): string {
   const note =
     state === "running"
@@ -371,6 +375,7 @@ interface UnfinishedWork extends ThreadProgress {
 
 interface HistoryToolOptions {
   waitingMessages?(agentId: string, threadId: string): readonly WaitingMessage[];
+  waitingAgentMessages?(agentId: string, threadId: string): number;
   threadWork?(threadId: string): ThreadWork | null;
   store: AgentStore;
   redact(text: string): string;
@@ -511,6 +516,7 @@ export class HistoryTools {
     const answer = () => {
       const last = page.at(-1)?.record;
       return openBotToolResult({
+        ...this.#ownChatWaiting(agentId, currentThreadId),
         now: new Date(now).toISOString(),
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
         threads: [...(main ? [main] : []), ...page.map((item) => item.entry).filter(shown)].sort((left, right) =>
@@ -549,7 +555,7 @@ export class HistoryTools {
         args,
         currentThreadId,
         SEARCH_SCAN_BUDGET,
-        this.#unfinishedWork(threadId, currentThreadId),
+        threadId === currentThreadId ? this.#ownChatWaiting(agentId, threadId) : this.#unfinishedWork(threadId),
       ),
     ).pipe(Effect.map(openBotToolResult));
 
@@ -558,8 +564,13 @@ export class HistoryTools {
     return work?.openWork ? { ...work, openWork: this.#options.redact(redactSecrets(work.openWork)) } : work;
   }
 
-  #unfinishedWork(threadId: string, currentThreadId: string | null): UnfinishedWork {
-    const work = threadId === currentThreadId ? null : this.#threadWork(threadId);
+  #ownChatWaiting(agentId: string, threadId: string): UnfinishedWork {
+    const waitingAgentMessages = this.#options.waitingAgentMessages?.(agentId, threadId) ?? 0;
+    return waitingAgentMessages > 0 ? { waitingAgentMessages, stateNote: OWN_CHAT_WAITING_NOTE } : {};
+  }
+
+  #unfinishedWork(threadId: string): UnfinishedWork {
+    const work = this.#threadWork(threadId);
     if (!work) return {};
     if (!isUnfinished(work)) return work.openWork ? { openWork: work.openWork } : {};
     return { ...threadProgress(work), stateNote: stateNote(work) };
@@ -623,7 +634,7 @@ export class HistoryTools {
     ];
     if (!ordered.some((conversation) => conversation.threadId === currentThreadId))
       ordered.unshift({ taskId: null, threadId: currentThreadId, record: null });
-    const result: {
+    const result: UnfinishedWork & {
       messages: HistoryEntry[];
       waiting?: WaitingEntry[];
       waitingNote?: string;
@@ -635,6 +646,7 @@ export class HistoryTools {
       partlySearched?: string[];
       next: string;
     } = {
+      ...this.#ownChatWaiting(agentId, currentThreadId),
       messages: [],
       more: capped,
       searched: 0,

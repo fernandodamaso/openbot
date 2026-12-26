@@ -38,7 +38,7 @@ export function StepScroll({ children }: { children: ReactNode }) {
   );
 }
 
-export function StepHeader({ title, body, motion }: { title: string; body?: string; motion: OnboardingMotion }) {
+export function StepHeader({ title, body, motion }: { title: string; body: string; motion: OnboardingMotion }) {
   return (
     <View className="gap-2">
       <Animated.View entering={popEntering(motion, STAGGER_MS)}>
@@ -46,11 +46,9 @@ export function StepHeader({ title, body, motion }: { title: string; body?: stri
           {title}
         </Typography.Heading>
       </Animated.View>
-      {body ? (
-        <Animated.View entering={popEntering(motion, STAGGER_MS * 2)}>
-          <Typography.Paragraph color="muted">{body}</Typography.Paragraph>
-        </Animated.View>
-      ) : null}
+      <Animated.View entering={popEntering(motion, STAGGER_MS * 2)}>
+        <Typography.Paragraph color="muted">{body}</Typography.Paragraph>
+      </Animated.View>
     </View>
   );
 }

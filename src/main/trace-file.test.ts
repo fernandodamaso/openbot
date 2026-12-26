@@ -31,6 +31,7 @@ describe("TraceFile", () => {
       turnId: "turn-1",
       status: "failed /Users/alice/private.txt token=sk-live-abcdefgh1234",
     });
+    trace.record({ kind: "stall", name: "main_loop", durationMs: 700, outcome: "blocked" });
     await Effect.runPromise(trace.flush());
 
     const path = join(directory, "trace.ndjson");
@@ -41,13 +42,14 @@ describe("TraceFile", () => {
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
-    expect(lines).toHaveLength(3);
+    expect(lines).toHaveLength(4);
     for (const line of lines) expect(Object.keys(line).sort()).toEqual(["at", "durationMs", "kind", "name", "outcome"]);
 
     await writeFile(path, `${text}{"kind":"ipc","name":"agent:se`);
     const summary = await Effect.runPromise(trace.summarize());
     expect(summary.map(({ kind, name, count, outcomes, maxMs }) => ({ kind, name, count, outcomes, maxMs }))).toEqual([
       { kind: "ipc", name: "agent:send", count: 2, outcomes: { ok: 1, error: 1 }, maxMs: 30 },
+      { kind: "stall", name: "main_loop", count: 1, outcomes: { blocked: 1 }, maxMs: 700 },
       { kind: "turn", name: "user", count: 1, outcomes: { other: 1 }, maxMs: lines[2].durationMs },
     ]);
   });

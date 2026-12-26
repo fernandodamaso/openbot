@@ -1,5 +1,5 @@
 import { Toaster, toast } from "@openbot/ui";
-import { createSignal, onCleanup, onSettled } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { createHostRestartToasts, type HostRestartView } from "../src/features/updates/host-restart-toast";
 
@@ -11,8 +11,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-function NoticeStory(props: { start: () => void }): ReturnType<typeof Toaster> {
-  onSettled(() => props.start());
+function NoticeStory(): ReturnType<typeof Toaster> {
   onCleanup(() => toast.dismiss());
   return (
     <main class="foundation-story">
@@ -26,7 +25,7 @@ function RestartStory(props: { restart: HostRestartView["restart"]; online: bool
     { id: "story-restart", name: "Studio", online: props.online, restart: props.restart, version: "0.24.0" },
   ]);
   createHostRestartToasts(hosts);
-  return <NoticeStory start={() => undefined} />;
+  return <NoticeStory />;
 }
 
 export const RestartWaiting: Story = {

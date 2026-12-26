@@ -19,7 +19,6 @@ export const messages = defineMessages("error.skill", {
   "error.skill.frontmatterInvalid": "The SKILL.md frontmatter is not valid YAML.",
   "error.skill.descriptionLength": "SKILL.md needs a description of 1 to {limit} characters.",
   "error.skill.nameMismatch": 'SKILL.md needs "name: {slug}", the same as its folder name.',
-  "error.skill.draftExpired": "The selected skill package expired. Choose it again.",
   "error.skill.localHasNoVersion": "A local skill has no published version.",
   "error.skill.publishLocalFirst": "Publish local skills separately before publishing this agent.",
   "error.skill.bundleMismatch": "The downloaded skill did not match its signed catalog record.",
@@ -57,6 +56,8 @@ export const messages = defineMessages("error.skill", {
   "error.skill.localNoRevisions": "Local skill has no published revisions.",
   "error.skill.localNotFound": "This local skill does not exist. Check its ID in the list of local skills.",
   "error.skill.localRevisionNotFound": "This local skill has no revision {revision}. Its latest revision is {latest}.",
+  "error.skill.localRevisionDamaged":
+    "Revision {revision} of this skill is damaged. Save the skill again from its folder. If that fails, copy its folder, uninstall the skill, then create it again from the copy.",
   "error.skill.localRevisionAhead":
     "Revision {revision} of this skill does not exist yet. Its latest revision is {latest}. Set expectedRevision to {latest}.",
   "error.skill.localRevisionChanged":

@@ -1,25 +1,9 @@
 import { translateFor } from "@openbot/i18n";
-import type { JSX } from "@solidjs/web";
-import { createRootRoute, createRoute, createRouter, RouterContextProvider } from "@tanstack/solid-router";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import "../../styles.css";
+import { WithRouter } from "../story-router";
 import { MessagingConnectView } from "./MessagingConnectPage";
 import { messagingConnectText } from "./page-text";
-
-const rootRoute = createRootRoute();
-rootRoute.addChildren([
-  createRoute({ getParentRoute: () => rootRoute, path: "/" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/news" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/guides" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/marketplace" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/marketplace/apps" }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/download" }),
-]);
-const router = createRouter({ routeTree: rootRoute });
-
-function WithRouter(props: { children: () => JSX.Element }) {
-  return <RouterContextProvider router={router}>{props.children}</RouterContextProvider>;
-}
 
 const SLACK_TEXT = messagingConnectText(translateFor("en"), "slack");
 const DISCORD_TEXT = messagingConnectText(translateFor("en"), "discord");

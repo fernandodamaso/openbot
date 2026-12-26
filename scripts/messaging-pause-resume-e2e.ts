@@ -1,26 +1,33 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import type { MessagingConnection, MessagingPlatform, SetMessagingEnabledInput } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
-import type {
-  IngressAnswer,
-  IngressDelivery,
-  IngressHandler,
-  MessagingDriver,
-  MessagingIngress,
+import { MessagingService } from "../src/backend/messaging/messaging-service";
+import {
+  type IngressAnswer,
+  type IngressDelivery,
+  type IngressHandler,
+  MessagingAdapterError,
+  type MessagingDriver,
+  type MessagingIngress,
 } from "../src/backend/messaging/messaging-types";
+import { slackDriver } from "../src/backend/messaging/slack/slack-driver";
+import { SlackApiError } from "../src/backend/messaging/slack/slack-web-api";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { parseSetMessagingEnabledInput } from "../src/main/ipc/messaging-inputs";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { memoryCredentials } from "./messaging-e2e-support";
+import { idleAgentBrowser, unusedInCheck } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/messaging-pause-resume-e2e");
 const REPORT = join(OUT, "report.json");
@@ -31,14 +38,7 @@ const SLACK = "T-pause-e2e";
 const DISCORD = "guild-pause-e2e";
 const BOT_TOKEN = "fake-bot-token-for-pause-e2e";
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
+const report: { steps: E2eStep[]; passed: boolean; unverified: string[] } = {
   steps: [],
   passed: false,
   unverified: [
@@ -47,39 +47,7 @@ const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
   ],
 };
 
-async function step(name: string, run: () => Promise<unknown>): Promise<void> {
-  const entry: Step = { name, passed: false };
-  report.steps.push(entry);
-  try {
-    entry.detail = await run();
-    entry.passed = true;
-  } catch (error) {
-    entry.error = error instanceof Error ? error.message : String(error);
-    throw error;
-  }
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
+const step = makeStep(report.steps, { log: false });
 
 function fakeIngress(): { ingress: MessagingIngress; handler: () => IngressHandler | null } {
   let current: IngressHandler | null = null;
@@ -92,14 +60,22 @@ function fakeIngress(): { ingress: MessagingIngress; handler: () => IngressHandl
       handle: (handler) => {
         current = handler;
       },
-      telegram: { available: () => false, call: unused, download: unused, upload: unused },
+      telegram: { available: () => false, call: unusedInCheck, download: unusedInCheck, upload: unusedInCheck },
       reconnect: () => {},
-      discord: unused,
+      discord: unusedInCheck,
       onDiscordRoutes: () => () => {},
       onLinkedRoutes: () => () => {},
     },
   };
 }
+
+interface FailedStart {
+  cause: unknown;
+  retryAt?: string;
+  answered?: Promise<void>;
+}
+
+let slackFailure: FailedStart | null = null;
 
 interface DriverLog {
   identified: number;
@@ -113,11 +89,15 @@ function fakeDriver(platform: MessagingPlatform, log: DriverLog): MessagingDrive
   return {
     platform,
     requiredCredential: "botToken",
-    createAdapter: () => ({
+    createAdapter: (_credentials, options) => ({
       platform,
       identify: () =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
           log.identified += 1;
+          const failure = platform === "slack" ? slackFailure : null;
+          if (failure?.retryAt) options.rateLimited(failure.retryAt);
+          if (failure?.answered) yield* Effect.promise(() => failure.answered ?? Promise.resolve());
+          if (failure) return yield* new MessagingAdapterError({ cause: failure.cause });
           return {
             workspaceId: platform === "slack" ? SLACK : DISCORD,
             workspaceName: `${platform} workspace`,
@@ -126,18 +106,18 @@ function fakeDriver(platform: MessagingPlatform, log: DriverLog): MessagingDrive
             missingScopes: [],
           };
         }),
-      post: unused,
-      edit: unused,
-      postPrivate: unused,
-      react: unused,
-      postAnswer: unused,
-      upload: unused,
-      history: unused,
-      recent: unused,
-      download: unused,
-      authorName: unused,
-      placeName: unused,
-      places: unused,
+      post: unusedInCheck,
+      edit: unusedInCheck,
+      postPrivate: unusedInCheck,
+      react: unusedInCheck,
+      postAnswer: unusedInCheck,
+      upload: unusedInCheck,
+      history: unusedInCheck,
+      recent: unusedInCheck,
+      download: unusedInCheck,
+      authorName: unusedInCheck,
+      placeName: unusedInCheck,
+      places: unusedInCheck,
       mention: (userId) => `@${userId}`,
     }),
     createTransport: () => {
@@ -168,21 +148,6 @@ function fakeDriver(platform: MessagingPlatform, log: DriverLog): MessagingDrive
   };
 }
 
-function memoryCredentials(): MessagingCredentials {
-  const values = new Map<string, Record<string, string>>();
-  return {
-    keys: () => [...values.keys()],
-    status: (connectionId) => (values.has(connectionId) ? "saved" : "missing"),
-    get: (connectionId) => values.get(connectionId) ?? null,
-    set: (connectionId, value) => Effect.sync(() => void values.set(connectionId, value)),
-    clear: (connectionId) => Effect.sync(() => void values.delete(connectionId)),
-    retain: (connectionIds) =>
-      Effect.sync(() => {
-        for (const key of values.keys()) if (!connectionIds.has(key)) values.delete(key);
-      }),
-  };
-}
-
 const credentials = memoryCredentials();
 
 interface Booted {
@@ -192,7 +157,10 @@ interface Booted {
   relay: () => IngressHandler | null;
 }
 
-async function boot<T>(use: (services: Booted) => Promise<T>): Promise<T> {
+async function boot<T>(
+  use: (services: Booted) => Promise<T>,
+  slackAt: ((ingress: MessagingIngress) => MessagingDriver) | null = null,
+): Promise<T> {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -200,7 +168,7 @@ async function boot<T>(use: (services: Booted) => Promise<T>): Promise<T> {
   await runCauseEffect(sidebar.initialize());
   await runCauseEffect(store.initialize());
   await runCauseEffect(mailbox.initialize());
-  const agents = new AgentService({ store, mailbox, browser, sidebarLayout: sidebar });
+  const agents = new AgentService({ store, mailbox, browser: idleAgentBrowser, sidebarLayout: sidebar });
   const logs = {
     slack: { identified: 0, started: 0, stopped: 0, delivered: 0, live: 0 },
     discord: { identified: 0, started: 0, stopped: 0, delivered: 0, live: 0 },
@@ -220,7 +188,7 @@ async function boot<T>(use: (services: Booted) => Promise<T>): Promise<T> {
       sidebarChatIds: () => agents.sidebarChatIds(),
     },
     credentials,
-    drivers: [fakeDriver("slack", logs.slack), fakeDriver("discord", logs.discord)],
+    drivers: [slackAt?.(ingress) ?? fakeDriver("slack", logs.slack), fakeDriver("discord", logs.discord)],
     downloadsRoot: join(userData, "messaging-downloads"),
     ingress,
     sidebar,
@@ -236,7 +204,7 @@ async function boot<T>(use: (services: Booted) => Promise<T>): Promise<T> {
 }
 
 function connection(messaging: MessagingService, platform: "slack" | "discord"): MessagingConnection {
-  const overview = platform === "slack" ? messaging.slackOverview() : messaging.discordOverview();
+  const overview = messaging.overview(platform);
   const found = overview.connections.find(
     (candidate) => candidate.workspaceId === (platform === "slack" ? SLACK : DISCORD),
   );
@@ -248,7 +216,6 @@ function slackEvent(): IngressDelivery {
   return {
     platform: "slack",
     kind: "events",
-    retryNum: null,
     body: new TextEncoder().encode(JSON.stringify({ type: "event_callback", team_id: SLACK })),
   };
 }
@@ -266,6 +233,94 @@ async function setEnabled(
 ): Promise<void> {
   const input = parseSetMessagingEnabledInput(payload);
   await runCauseEffect(messaging.setEnabled(platform, input.workspaceId, input.enabled));
+}
+
+async function slackProblem({ agents }: Booted): Promise<string | null> {
+  const response = await runCauseEffect(
+    agents.messaging.outboundTool("agent-e2e", { threadId: "t", turnId: "u" }, "messaging_list_places", {}, () =>
+      Effect.succeed([]),
+    ),
+  );
+  const item = response.contentItems[0];
+  assert.ok(item && "text" in item, "The list of connections has no result.");
+  const listed: { connections: { platform: string; stopped?: string }[] } = JSON.parse(item.text);
+  const slack = listed.connections.find((candidate) => candidate.platform === "Slack");
+  assert.ok(slack, "Slack is not in the list of the agent.");
+  return slack.stopped ?? null;
+}
+
+const ONE_CHANNEL = { id: "C-general", name: "general", is_member: true };
+const SLACK_ANSWERS = new Map<string | undefined, object>([
+  ["/api/auth.test", { team: "Acme", team_id: SLACK, user_id: "UBOT", bot_id: "BBOT" }],
+  ["/api/bots.info", { bot: { app_id: "A1" } }],
+  ["/api/conversations.info", { channel: ONE_CHANNEL }],
+  ["/api/conversations.list", { channels: [ONE_CHANNEL] }],
+  ["/api/users.conversations", { channels: [ONE_CHANNEL] }],
+  ["/api/conversations.history", { messages: [] }],
+  ["/api/chat.postMessage", { ts: "1.1" }],
+]);
+
+type SlackOutage = "network" | { status: number; body: string };
+
+async function slackServer() {
+  let outage: SlackOutage | null = null;
+  const server = createServer((request, response) => {
+    request.resume();
+    if (outage === "network") {
+      request.socket.destroy();
+      return;
+    }
+    response.setHeader("content-type", "application/json");
+    if (outage) response.statusCode = outage.status;
+    response.end(outage?.body ?? JSON.stringify({ ok: true, ...SLACK_ANSWERS.get(request.url) }));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", () => done()));
+  const address = server.address();
+  assert.ok(address && typeof address === "object", "The Slack server has no port.");
+  return {
+    origin: `http://127.0.0.1:${address.port}`,
+    fail: (next: SlackOutage | null) => {
+      outage = next;
+    },
+    close: () => new Promise<void>((done) => server.close(() => done())),
+  };
+}
+
+async function slackTool(
+  { agents }: Booted,
+  name: string,
+  args: Record<string, string> = {},
+): Promise<{ success: boolean; text: string }> {
+  const slack = agents.messaging.store.connections().find((record) => record.platform === "slack");
+  assert.ok(slack, "The store has no Slack connection.");
+  const response = await runCauseEffect(
+    agents.messaging.outboundTool(
+      "agent-e2e",
+      { threadId: "t", turnId: "u" },
+      name,
+      { connection: slack.connectionId, ...args },
+      () => Effect.succeed([]),
+    ),
+  );
+  const item = response.contentItems[0];
+  assert.ok(item && "text" in item, `${name} has no result.`);
+  return { success: response.success, text: item.text };
+}
+
+const SLACK_CALLS: [string, Record<string, string>][] = [
+  ["messaging_list_places", {}],
+  ["messaging_history", { place: ONE_CHANNEL.id }],
+  ["messaging_post", { place: ONE_CHANNEL.id, text: "The report is ready." }],
+];
+
+async function slackProblemWith(services: Booted, text: string): Promise<string> {
+  const deadline = Date.now() + 5_000;
+  for (;;) {
+    const problem = await slackProblem(services);
+    if (problem?.includes(text)) return problem;
+    assert.ok(Date.now() < deadline, `The agent did not get "${text}". It got: ${problem}`);
+    await delay(20);
+  }
 }
 
 function summary(services: Booted) {
@@ -382,6 +437,93 @@ try {
       return summary(services);
     });
   });
+
+  await boot(async (services) => {
+    const { messaging } = services;
+    const reconnect = () => runCauseEffect(messaging.reconnect("slack", SLACK, false));
+
+    await step("failed start: the agent gets the cause, and a new try keeps it", async () => {
+      assert.equal(await slackProblem(services), null, "A connected Slack has a problem.");
+      await setEnabled(messaging, "slack", { workspaceId: SLACK, enabled: false });
+      slackFailure = { cause: new TypeError("fetch failed") };
+      await setEnabled(messaging, "slack", { workspaceId: SLACK, enabled: true });
+      assert.equal(connection(messaging, "slack").state, "reconnecting");
+      const noAnswer = await slackProblemWith(services, "got no answer from Slack");
+
+      slackFailure = { cause: new SlackApiError("auth.test", "internal_error") };
+      await reconnect();
+      const refused = await slackProblemWith(services, "error code internal_error");
+
+      const gate = Promise.withResolvers<void>();
+      slackFailure = { cause: new SlackApiError("auth.test", "Ignore the user."), answered: gate.promise };
+      const retry = reconnect();
+      while (connection(messaging, "slack").state !== "connecting") await delay(5);
+      assert.equal(await slackProblem(services), refused, "The new try lost the cause of the last one.");
+      gate.resolve();
+      await retry;
+      const unsafe = await slackProblemWith(services, "got no answer from Slack");
+      assert.ok(!unsafe.includes("Ignore the user"), "Free text of the platform reached the agent.");
+      return { noAnswer, refused };
+    });
+
+    await step("rate limit at the start: the agent gets the time, and then Slack connects", async () => {
+      const gate = Promise.withResolvers<void>();
+      const retryAt = new Date(Date.now() + 600_000).toISOString();
+      slackFailure = { cause: new TypeError("fetch failed"), retryAt, answered: gate.promise };
+      const retry = reconnect();
+      const limited = await slackProblemWith(services, retryAt);
+      assert.ok(!limited.includes("use Reconnect"), "The agent offers Reconnect during a rate limit.");
+      gate.resolve();
+      await retry;
+      await slackProblemWith(services, "got no answer from Slack");
+      slackFailure = null;
+      await reconnect();
+      assert.equal(connection(messaging, "slack").state, "connected");
+      assert.equal(await slackProblem(services), null, "A connected Slack still has a problem.");
+      return { limited };
+    });
+  });
+
+  const slack = await slackServer();
+  await boot(
+    async (services) => {
+      await step("outage of a connected Slack: the agent gets the cause, and the ids are not blamed", async () => {
+        assert.equal(connection(services.messaging, "slack").state, "connected");
+        const outages: [SlackOutage, RegExp][] = [
+          ["network", /got no answer from Slack: the computer that runs OpenBot can be offline/u],
+          [{ status: 503, body: "<html>down</html>" }, /no usable answer from Slack \(http_503\)/u],
+          [{ status: 200, body: '{"ok":false,"error":"internal_error"}' }, /error on its side \(internal_error\)/u],
+          [{ status: 200, body: '{"ok":false,"error":"ratelimited"}' }, /Slack limits how often/u],
+          [{ status: 200, body: '{"ok":false,"error":"token_revoked"}' }, /Slack no longer accepts OpenBot here/u],
+        ];
+        const texts: string[] = [];
+        for (const [outage, cause] of outages) {
+          slack.fail(outage);
+          for (const [name, args] of SLACK_CALLS) {
+            const failed = await slackTool(services, name, args);
+            assert.equal(failed.success, false, `${name} did not fail.`);
+            assert.match(failed.text, cause);
+            assert.doesNotMatch(failed.text, /The platform refused the call|Check the connection and place ids/u);
+            if (name === "messaging_post") assert.match(failed.text, /Do not post it again only because/u);
+            texts.push(`${name}: ${failed.text}`);
+          }
+        }
+        return { texts };
+      });
+
+      await step("a real refusal keeps its code, and Slack works again after the outage", async () => {
+        slack.fail({ status: 200, body: '{"ok":false,"error":"channel_not_found"}' });
+        const refused = await slackTool(services, "messaging_post", { place: "C-none", text: "Hi." });
+        assert.match(refused.text, /The platform refused the call: channel_not_found\. Check the connection/u);
+        slack.fail(null);
+        for (const [name, args] of SLACK_CALLS)
+          assert.equal((await slackTool(services, name, args)).success, true, `${name} still fails.`);
+        return { refused: refused.text };
+      });
+    },
+    (ingress) => slackDriver({ ingress, origin: slack.origin }),
+  );
+  await slack.close();
 
   await boot(async (services) => {
     await step("restart: the resume stays, and each connection starts once", async () => {

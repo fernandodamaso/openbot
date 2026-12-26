@@ -49,7 +49,7 @@ export function agentMemoriesPort(
   agentName: string,
   limit: number | null,
   api: AgentMemoriesApi = window.openbot.agent,
-  archiveSupported = false,
+  archiveSupported: boolean,
 ): MemoriesPort {
   return {
     ownerId: agentId,
@@ -95,11 +95,7 @@ export type ChannelMemoriesApi = Pick<
   | "onEvent"
 >;
 
-export function channelMemoriesPort(
-  channelId: string,
-  channelName: string,
-  api: ChannelMemoriesApi = window.openbot.agent,
-): MemoriesPort {
+export function channelMemoriesPort(channelId: string, channelName: string, api: ChannelMemoriesApi): MemoriesPort {
   return {
     ownerId: channelId,
     ownerLabel: channelName,

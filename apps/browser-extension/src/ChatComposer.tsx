@@ -5,7 +5,8 @@ import { ComposerErrorBanner } from "@openbot/ui/features/conversation/ComposerE
 import { ComposerStackCard } from "@openbot/ui/features/conversation/ComposerStackCard";
 import { useText } from "@openbot/ui/text";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
-import { createEffect, createSignal, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
+import type { ChatDrafts } from "./chat-drafts";
 import { DictationMic, DictationStrip } from "./DictationStrip";
 import { createDictation } from "./dictation";
 import { clipboardImages, createPastedImages } from "./pasted-images";
@@ -20,6 +21,7 @@ export function ChatComposer(props: {
   placeholder: string;
   error: string | null;
   conversationKey: string;
+  drafts: ChatDrafts;
   onDismissError: () => void;
   sending: boolean;
   transcribe: ((wav: Uint8Array) => Promise<string>) | null;
@@ -28,11 +30,14 @@ export function ChatComposer(props: {
   onFocusReady?: (focus: () => void) => void;
 }) {
   const { t } = useText();
-  const [draft, setDraft] = createSignal("");
+  const drafts = untrack(() => props.drafts);
+  const discardImage = untrack(() => props.images.discard);
+  let closed = false;
+  const draft = () => drafts.read(props.conversationKey);
   const [imageError, setImageError] = createSignal<string | null>(null);
   const images = createPastedImages({
     upload: (file) => props.images.upload(file),
-    discard: (attachmentId) => props.images.discard(attachmentId),
+    discard: discardImage,
     onError: (error) =>
       setImageError(error instanceof Error && error.message ? error.message : t("composer.upload.failed")),
   });
@@ -41,7 +46,7 @@ export function ChatComposer(props: {
     ? createDictation({
         transcribe: props.transcribe,
         onText: (text) => {
-          setDraft((current) => appendVoiceTranscript(current, text));
+          writeDraft(appendVoiceTranscript(draft(), text));
           queueMicrotask(() => {
             resize();
             field?.focus();
@@ -54,6 +59,13 @@ export function ChatComposer(props: {
   const canSend = () =>
     (draft().trim().length > 0 || images.ready().length > 0) && !props.sending && !dictating() && !images.busy();
 
+  createEffect(
+    () => props.conversationKey,
+    (key, previous) => {
+      if (previous !== undefined && props.sending) drafts.move(previous, key);
+    },
+  );
+  createEffect(draft, () => resize());
   createEffect(
     () => `${props.conversationKey}:${props.images.accepts ? "images" : "text"}`,
     (_target, previous) => {
@@ -68,11 +80,15 @@ export function ChatComposer(props: {
     };
     document.addEventListener("keydown", drop);
     return () => {
+      closed = true;
       document.removeEventListener("keydown", drop);
       images.clear();
     };
   });
 
+  function writeDraft(text: string) {
+    drafts.write(props.conversationKey, text);
+  }
   function resize() {
     if (!field) return;
     field.style.height = "auto";
@@ -81,14 +97,29 @@ export function ChatComposer(props: {
   async function submit(event?: SubmitEvent) {
     event?.preventDefault();
     if (!canSend()) return;
+    const key = props.conversationKey;
     const text = draft().trim();
     const attachments = images.take();
-    setDraft("");
+    writeDraft("");
     setImageError(null);
-    queueMicrotask(resize);
-    await props.onSend(text, attachments).catch(() => {
-      for (const attachment of attachments) props.images.discard(attachment.id);
-    });
+    await props
+      .onSend(
+        text,
+        attachments.map((attachment) => ({ ...attachment, previewUrl: null })),
+      )
+      .then(
+        () => images.release(attachments),
+        () => restoreUnsent(key, text, attachments),
+      );
+  }
+  function restoreUnsent(key: string, text: string, attachments: AttachmentSummary[]) {
+    drafts.putBack(key, text);
+    if (!closed && key === props.conversationKey) {
+      images.restore(attachments);
+      return;
+    }
+    images.release(attachments);
+    for (const attachment of attachments) discardImage(attachment.id);
   }
 
   function sendButton() {
@@ -169,7 +200,7 @@ export function ChatComposer(props: {
             }
             aria-label={props.placeholder}
             onInput={(event) => {
-              setDraft(event.currentTarget.value);
+              writeDraft(event.currentTarget.value);
               resize();
             }}
             onPaste={(event) => {

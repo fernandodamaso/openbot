@@ -632,10 +632,6 @@ export interface SnapshotOptions {
 
 export interface Snapshot {
   canvas: HTMLCanvasElement;
-  walk: number;
-  raster: number;
-  nodes: number;
-  size: number;
 }
 
 interface WalkState {
@@ -645,7 +641,6 @@ interface WalkState {
   out: string[];
   rules: string[];
   classes: number;
-  nodes: number;
   missing: Map<string, DataLoader>;
   families: Set<string>;
 }
@@ -884,7 +879,6 @@ function walk(
   if ((!isSvg && SKIPPED_TAGS.has(localName)) || !TAG_NAME.test(localName)) return;
   const computed = getComputedStyle(element);
   if (computed.getPropertyValue("display") === "none") return;
-  state.nodes++;
   const {
     tag,
     attributes: contentAttributes,
@@ -963,7 +957,6 @@ function walkRoot(root: HTMLElement, options: SnapshotOptions, context: StyleCon
     out: [],
     rules: [],
     classes: 0,
-    nodes: 0,
     missing: new Map(),
     families: new Set(),
   };
@@ -1028,17 +1021,12 @@ function svgMarkup(
 export async function snapshot(root: HTMLElement, options: SnapshotOptions): Promise<Snapshot> {
   const context = prepareStyleContext();
   if (!context) throw new Error("distortion-waves: no document to read styles in");
-  const walkStart = performance.now();
   let state = walkRoot(root, options, context);
-  let walkTime = performance.now() - walkStart;
   if (state.missing.size) {
     await Promise.all(Array.from(state.missing, ([key, load]) => loadOnce(key, load)));
-    const secondStart = performance.now();
     state = walkRoot(root, options, context);
-    walkTime += performance.now() - secondStart;
   }
   const fonts = await fontFaceCss(state.families);
-  const rasterStart = performance.now();
   const width = +options.width.toFixed(3);
   const height = +options.height.toFixed(3);
   const pixelWidth = Math.max(1, Math.round(options.width * options.scale));
@@ -1064,11 +1052,5 @@ export async function snapshot(root: HTMLElement, options: SnapshotOptions): Pro
   context2d.fillStyle = options.background;
   context2d.fillRect(0, 0, pixelWidth, pixelHeight);
   context2d.drawImage(image, 0, 0, pixelWidth, pixelHeight);
-  return {
-    canvas,
-    walk: walkTime,
-    raster: performance.now() - rasterStart,
-    nodes: state.nodes,
-    size: svg.length,
-  };
+  return { canvas };
 }

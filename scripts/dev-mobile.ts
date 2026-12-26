@@ -28,7 +28,7 @@ const logger = createOpenBotLogger("dev-mobile", writeLine, "info");
 const cdpLogger = createOpenBotLogger("dev-mobile", writeLine, "warn");
 const runCommand = promisify(execFile);
 
-export interface DevMobileOptions {
+interface DevMobileOptions {
   pairOnly: boolean;
   tunnel: boolean;
   release: boolean;
@@ -37,7 +37,7 @@ export interface DevMobileOptions {
   mobileArgs: string[];
 }
 
-export function parseDevMobileArgs(argv: string[]): DevMobileOptions {
+function parseDevMobileArgs(argv: string[]): DevMobileOptions {
   const mobileArgs: string[] = [];
   let pairOnly = false;
   let tunnel = false;
@@ -74,7 +74,7 @@ export function hasMobileRuntime(targets: unknown): boolean {
   );
 }
 
-export function hasNewIosDevice(devices: unknown, since: number): boolean {
+function hasNewIosDevice(devices: unknown, since: number): boolean {
   return (
     Array.isArray(devices) &&
     devices.some(
@@ -267,13 +267,12 @@ async function main(): Promise<void> {
   if (!options.pairOnly) {
     startChild(MOBILE_BUILD, "bun", ["scripts/mobile-ios.ts", ...options.mobileArgs], "inherit", options.release);
   }
-  const forward = (signal: NodeJS.Signals) => {
-    for (const { child } of children) child.kill(signal);
-  };
   process.on("SIGINT", () => {
     if (children.length === 0) process.exit(130);
   });
-  process.on("SIGTERM", () => forward("SIGTERM"));
+  process.on("SIGTERM", () => {
+    for (const { child } of children) child.kill("SIGTERM");
+  });
 
   try {
     desktop ??= await waitFor("this worktree's dev app", DESKTOP_TIMEOUT_MS, async () => findWorktreeDesktop());

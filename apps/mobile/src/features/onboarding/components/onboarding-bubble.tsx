@@ -1,5 +1,4 @@
 import { Typography } from "heroui-native";
-import { useThemeColor } from "heroui-native/hooks";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimated";
@@ -21,8 +20,7 @@ const DOT = {
 };
 const RESIZE = LinearTransition.duration(180).easing(SPLASH_EASE_OUT).reduceMotion(ReduceMotion.System);
 
-function TypingDots({ color }: { color: string | undefined }) {
-  const muted = String(useThemeColor("muted"));
+function TypingDots({ color }: { color: string }) {
   return (
     <View className="h-7 flex-row items-center gap-1.5 px-1">
       {[0, 1, 2].map((index) => (
@@ -30,7 +28,7 @@ function TypingDots({ color }: { color: string | undefined }) {
           key={index}
           className="size-2 rounded-full"
           style={{
-            backgroundColor: color ?? muted,
+            backgroundColor: color,
             animationName: DOT,
             animationDuration: 360,
             animationDelay: index * 120,
@@ -49,19 +47,18 @@ export function SpeechBubble({
   textKey = text,
   motion,
   tail,
-  delay = 0,
+  delay,
   color,
 }: {
   text: string;
   textKey?: string;
   motion: OnboardingMotion;
   tail: "bottom" | "top";
-  delay?: number;
-  color?: string;
+  delay: number;
+  color: string;
 }) {
   const typing = motion === "full";
-  const ink = color ? readableOn(color) : undefined;
-  const fill = color ? { backgroundColor: color } : null;
+  const ink = readableOn(color);
   const [spoken, setSpoken] = useState(!typing);
   useEffect(() => {
     if (spoken) return;
@@ -77,8 +74,8 @@ export function SpeechBubble({
     >
       {tail === "top" ? <Tail placement="top" color={color} /> : null}
       <View
-        className={color ? "max-w-80 rounded-[22px] px-4 py-3" : "max-w-80 rounded-[22px] bg-grouped px-4 py-3"}
-        style={[{ borderCurve: "continuous" }, fill]}
+        className="max-w-80 rounded-[22px] px-4 py-3"
+        style={{ borderCurve: "continuous", backgroundColor: color }}
         accessibilityLiveRegion="polite"
       >
         {spoken ? (
@@ -88,7 +85,7 @@ export function SpeechBubble({
               accessibilityRole="header"
               align={tail === "bottom" ? "center" : "start"}
               className="tracking-openbot-tight"
-              style={ink ? { color: ink } : undefined}
+              style={{ color: ink }}
             >
               {text}
             </Typography.Heading>
@@ -102,12 +99,12 @@ export function SpeechBubble({
   );
 }
 
-function Tail({ placement, color }: { placement: "top" | "bottom"; color: string | undefined }) {
+function Tail({ placement, color }: { placement: "top" | "bottom"; color: string }) {
   return (
     <View
-      className={color ? "size-3.5" : "size-3.5 bg-grouped"}
+      className="size-3.5"
       style={{
-        ...(color ? { backgroundColor: color } : null),
+        backgroundColor: color,
         transform: [{ rotate: "45deg" }],
         marginTop: placement === "bottom" ? -8 : 0,
         marginBottom: placement === "top" ? -8 : 0,

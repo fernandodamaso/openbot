@@ -14,7 +14,7 @@ const WAIT_TEXT = {
   takeover: "sidebar.state.waitingTakeover",
 } as const satisfies Record<SidebarWaitReason, AppTextKey>;
 
-function threadStatusLabel(status: ThreadStatus, t: TextValue["t"]): string {
+export function threadStatusLabel(status: ThreadStatus, t: TextValue["t"]): string {
   switch (status.kind) {
     case "working":
       return t("sidebar.state.working");
@@ -52,7 +52,7 @@ function waitReason(status: ThreadMark): SidebarWaitReason | undefined {
   return status.kind === "waiting" ? status.reason : undefined;
 }
 
-function StatusBadge(props: { status: ThreadMark }) {
+export function ThreadStatusBadge(props: { status: ThreadMark }) {
   return (
     <span class="agent-threads-tab-mark" data-kind={props.status.kind}>
       <Show when={props.status.kind === "working"}>
@@ -98,7 +98,7 @@ function StatusIcon(props: { status: ThreadMark }) {
   const open = () => (props.status.kind === "idle" ? undefined : "");
   return (
     <span class="agent-threads-tab-mark-slot" data-open={open()} aria-hidden="true">
-      <StatusBadge status={shown()} />
+      <ThreadStatusBadge status={shown()} />
     </span>
   );
 }
@@ -111,7 +111,7 @@ export function ThreadTabIcon(props: {
   const mark = () => threadMark(props.status, props.unread);
   return (
     <Show when={mark().kind !== "idle"} fallback={props.idle?.() ?? <Split aria-hidden="true" />}>
-      <StatusBadge status={mark()} />
+      <ThreadStatusBadge status={mark()} />
     </Show>
   );
 }

@@ -169,20 +169,10 @@ export interface HostDiscordAccessInput {
   workspaceId: string;
 }
 
-export type HostSetDiscordAccessInput = SetDiscordAccessInput;
-
 export interface FinishMessagingInstallInput {
   link: string;
 }
 
-export type SlackOverview = MessagingOverview;
-export type SlackWorkspaceInput = MessagingWorkspaceInput;
-export type SetSlackEnabledInput = SetMessagingEnabledInput;
-export type AddSlackOrchestratorInput = AddMessagingOrchestratorInput;
-export type AddSlackOrchestratorResult = AddMessagingOrchestratorResult;
-
-export type TelegramOverview = MessagingOverview;
-export type TelegramChatInput = MessagingWorkspaceInput;
 export type SetTelegramEnabledInput = SetMessagingEnabledInput;
 
 export interface ConnectTelegramChatInput {
@@ -302,7 +292,7 @@ export function isAddMessagingOrchestratorResult(value: unknown): value is AddMe
   );
 }
 
-export function isTelegramOverview(value: unknown): value is TelegramOverview {
+export function isTelegramOverview(value: unknown): value is MessagingOverview {
   return (
     isDynamicRecord(value) &&
     Array.isArray(value.connections) &&
@@ -471,10 +461,6 @@ export interface WhatsAppEveryMessageList {
   numbers: { workspaceId: string; everyMessage: string[] }[];
 }
 
-export type AddWhatsAppOrchestratorInput = Omit<AddMessagingOrchestratorInput, "workspaceId">;
-
-export type WhatsAppAgentOverview = MessagingOverview;
-
 export const WHATSAPP_AGENT_LIMIT = 5;
 
 export interface ConnectWhatsAppAgentInput {
@@ -499,13 +485,13 @@ export function parseWhatsAppAgentToken(value: unknown): string | null {
   return WHATSAPP_AGENT_TOKEN.test(token) ? token : null;
 }
 
-export function isWhatsAppAgentOverview(value: unknown): value is WhatsAppAgentOverview {
+export function isWhatsAppAgentOverview(value: unknown): value is MessagingOverview {
   return (
     isMessagingOverview(value) && value.connections.every((connection) => connection.platform === "whatsapp-agent")
   );
 }
 
-export function decodeHostWhatsAppAgentOverview(value: unknown): WhatsAppAgentOverview {
+export function decodeHostWhatsAppAgentOverview(value: unknown): MessagingOverview {
   if (!isWhatsAppAgentOverview(value)) throw new Error("Invalid WhatsApp response.");
   return value;
 }

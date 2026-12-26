@@ -12,18 +12,14 @@ const configs = list(mcpServerConfigWire, 100);
 const signIns = list(fields({ mcpServerId: identifier, signedIn: boolean }), 100);
 const SIGN_IN_LIST_ROUTES: ReadonlySet<string> = new Set([MCP_SIGN_IN_ROUTES.list, MCP_SIGN_IN_ROUTES.signOut]);
 
-function pathname(path: string): string {
-  return teamRoutePathname(path);
-}
-
 export function mcpManyServersResponse(path: string, status: number, value: unknown): TeamProtocolV2Json {
-  return status < 400 && isMcpRoute(path) && pathname(path) !== MCP_ROUTES.test
+  return status < 400 && isMcpRoute(path) && teamRoutePathname(path) !== MCP_ROUTES.test
     ? configs(value)
     : mcpResponse(path, status, value);
 }
 
 export function isMcpSignInListRoute(path: string): boolean {
-  return SIGN_IN_LIST_ROUTES.has(pathname(path));
+  return SIGN_IN_LIST_ROUTES.has(teamRoutePathname(path));
 }
 
 export function mcpManySignInsResponse(value: unknown): TeamProtocolV2Json {

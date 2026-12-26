@@ -5,7 +5,7 @@ import { HEADER_COLLECTIONS } from "./content";
 import type { CollectionArticle, ContentCollection } from "./content-collection";
 import { OPENBOT_LINKS } from "./landing-links";
 import { MARKETPLACE_APPS_ROUTE } from "./marketplace-routes";
-import { SITE_PANEL_PLUGINS, SITE_PLUGIN_COUNT, type SitePanelPlugin } from "./plugin-panel.generated";
+import { SITE_PANEL_PLUGINS, type SitePanelPlugin } from "./plugin-panel.generated";
 import { PRICING_ROUTE } from "./pricing-page";
 import type { SiteLinkId, SiteResourceId } from "./site-text";
 import { TEAMS_ROUTE } from "./teams-page";
@@ -27,7 +27,6 @@ export interface PluginNavigationSection {
   id: "plugins";
   indexRoute: typeof MARKETPLACE_APPS_ROUTE;
   plugins: readonly SitePanelPlugin[];
-  pluginCount: number;
 }
 
 export type ResourceLink = {
@@ -60,7 +59,6 @@ export const SITE_NAVIGATION_SECTIONS: readonly SiteNavigationSection[] = [
     id: "plugins",
     indexRoute: MARKETPLACE_APPS_ROUTE,
     plugins: SITE_PANEL_PLUGINS,
-    pluginCount: SITE_PLUGIN_COUNT,
   },
   {
     kind: "resources",

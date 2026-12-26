@@ -144,7 +144,7 @@ function LifecycleStory(props: LifecycleStoryProps) {
           title={t("billing.servers.title")}
           description="Manage each server separately. Cancelling renewal keeps its data."
         >
-          <div class="billing-lifecycle-list">
+          <div class="grid gap-3">
             <For each={state.servers}>
               {(server) => (
                 <BillingServerLifecycle
@@ -161,7 +161,9 @@ function LifecycleStory(props: LifecycleStoryProps) {
                     }),
                   })}
                   paidThrough={server.paidThrough}
-                  running={server.running}
+                  statusLabel={t(
+                    server.running ? "settings.hostedServers.state.running" : "settings.hostedServers.state.stopped",
+                  )}
                   scheduled={server.scheduled}
                   cancelAtPeriodEnd={server.cancelAtPeriodEnd}
                   action={state.activeServerId === server.id ? state.action : null}

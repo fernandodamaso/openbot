@@ -73,7 +73,6 @@ export function mobileSidebarItems(
   layout: SidebarLayoutSnapshot | null,
   agents: MobileAgent[],
   channels: ChannelSummary[],
-  collapsedSectionIds: ReadonlySet<string> = new Set(),
   t: MobileTranslate = currentText().t,
   order: {
     recent?: boolean;
@@ -109,7 +108,6 @@ export function mobileSidebarItems(
   const parents = sidebarFolderParents(layout);
   return layout.order.flatMap((id) => {
     const ancestorIds = sidebarFolderAncestors(parents, id);
-    if (ancestorIds.some((ancestorId) => collapsedSectionIds.has(ancestorId))) return [];
     const all = groups.get(id) ?? [];
     const group = aside ? all.filter((chat) => !aside.has(chat.id)) : all;
     const custom = names.has(id);
@@ -131,7 +129,7 @@ export function mobileSidebarItems(
         custom,
         empty: all.length === 0 && ![...parents.values()].includes(id),
       },
-      ...(collapsedSectionIds.has(id) ? [] : group),
+      ...group,
     ];
   });
 }

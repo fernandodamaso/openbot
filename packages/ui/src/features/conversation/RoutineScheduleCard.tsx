@@ -4,7 +4,7 @@ import { ChatActionCard, type ChatActionCardStatus } from "./ChatActionCard";
 import { RoutineSchedulePicker } from "./RoutineSchedulePicker";
 import type { RoutineDraftKindOption, RoutineScheduleDraft } from "./routine-schedule-draft";
 
-type RoutineScheduleCardState = "idle" | "saving" | "saved" | "error" | "deleted";
+type RoutineScheduleCardState = "idle" | "saving" | "saved" | "error";
 
 export interface RoutineScheduleCardProps {
   routineName: string;
@@ -27,7 +27,6 @@ export interface RoutineScheduleCardProps {
 export function RoutineScheduleCard(props: RoutineScheduleCardProps) {
   const { t } = useText();
   const state = () => props.state ?? "idle";
-  const deleted = () => state() === "deleted";
   const nextRun = () =>
     props.nextRunLabel
       ? [t("routine.card.nextRun", { when: props.nextRunLabel }), props.timeZoneLabel, props.endLabel]
@@ -42,8 +41,6 @@ export function RoutineScheduleCard(props: RoutineScheduleCardProps) {
         return { kind: "done", text: [t("routine.card.saved"), nextRun()].filter(Boolean).join(" · ") };
       case "error":
         return { kind: "error", text: props.errorText ?? t("routine.card.saveFailed") };
-      case "deleted":
-        return { kind: "note", text: t("routine.card.deleted") };
       case "idle": {
         const text = nextRun() ?? props.pausedLabel;
         return text ? { kind: "note", text } : undefined;
@@ -56,7 +53,6 @@ export function RoutineScheduleCard(props: RoutineScheduleCardProps) {
       icon={<CalendarClock />}
       eyebrow={props.action === "created" ? t("routine.card.created") : t("routine.card.updated")}
       title={props.routineName}
-      removed={deleted()}
       onOpen={props.onOpenRoutine}
       openLabel={t("routine.card.open", { name: props.routineName })}
       status={status()}
@@ -67,7 +63,7 @@ export function RoutineScheduleCard(props: RoutineScheduleCardProps) {
         today={props.today}
         kinds={props.kinds}
         timeZone={props.timeZone}
-        disabled={deleted() || !props.onChange}
+        disabled={!props.onChange}
         onChange={(schedule) => props.onChange?.(schedule)}
         onEditEnd={() => props.onEditEnd?.()}
       />

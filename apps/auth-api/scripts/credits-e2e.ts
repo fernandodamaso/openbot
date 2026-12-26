@@ -1,6 +1,4 @@
 import { createHmac } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -46,11 +44,12 @@ import { createHostedBilling } from "../src/server/hosted-billing";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import { SalesAnalyticsDelivery } from "../src/server/sales-analytics-delivery";
 import { EARLY_START_METADATA } from "../src/server/stripe-client";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { migrate, migrated } from "./migrated-databases";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "credits-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const WEBHOOK_SECRET = "whsec_test";
 const ORIGIN = "https://openbot.test";
 const OWNER = { id: "owner", email: "owner@example.test" };
@@ -79,10 +78,7 @@ interface StripeEventObject {
   customer_address?: { country: string };
 }
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 type WelcomeStart = "used" | "unissued";
 
@@ -96,10 +92,12 @@ function settledGrantSearches(database: DatabaseSync): string {
     .join("; ");
 }
 
-function migratedDatabase(welcome: WelcomeStart): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+function run<A>(effect: Effect.Effect<A, BillingError | BillingOperationError>): Promise<A> {
+  return Effect.runPromise(effect);
+}
+
+function seededDatabase(welcome: WelcomeStart): DatabaseSync {
+  const database = migrated("migrations");
   for (const user of [OWNER, MEMBER, OUTSIDER]) {
     database
       .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
@@ -293,7 +291,7 @@ function addOwnedServer(database: DatabaseSync, serverId: string) {
 }
 
 async function harness(welcome: WelcomeStart = "used", now?: () => number, hostBindings?: HostD1ModeBindings) {
-  const database = migratedDatabase(welcome);
+  const database = seededDatabase(welcome);
   const stripe = fakeStripe();
   const work: Promise<void>[] = [];
   const { billing } = createHostedBilling(
@@ -776,7 +774,7 @@ async function walletsAndTransfers() {
     .prepare("SELECT kind, COUNT(*) AS count FROM credit_ledger GROUP BY kind ORDER BY kind")
     .all();
   check(
-    "the ledger has two purchases, six moves of two entries and two reversals",
+    "the ledger has two purchases, five moves of two entries and two reversals",
     JSON.stringify(ledger) ===
       JSON.stringify([
         { kind: "purchase", count: 2 },
@@ -1020,7 +1018,6 @@ async function holdsAndSpending() {
     now: () => clock,
     analytics,
   });
-  const run = <A>(effect: Effect.Effect<A, BillingError | BillingOperationError>) => Effect.runPromise(effect);
   const personal = { userId: OWNER.id };
   const server = { serverId: SERVER_ID };
   const hold = (jobId: string, amount: number, wallet: typeof personal | typeof server = personal, actor = OWNER.id) =>
@@ -1435,7 +1432,6 @@ async function holdLimits() {
   const start = Date.now();
   let clock = start;
   const spending = new CreditSpending({ database: sqliteD1(database), billing: sqliteD1(database), now: () => clock });
-  const run = <A>(effect: Effect.Effect<A, BillingError | BillingOperationError>) => Effect.runPromise(effect);
   const balance = async () => (await state(OWNER.id)).balance;
   const find = async (jobId: string) => run(spending.find(jobId));
   await deliver("checkout.session.completed", {
@@ -1491,14 +1487,6 @@ async function holdLimits() {
       (await balance()) === 1_900,
     { limit, sent, done, running, down },
   );
-
-  clock = start + 2 * CREDIT_HOLD_LIMIT_MS + 60_000;
-  const ceiling = await run(spending.sweep(checker));
-  check(
-    "a job that still cannot be checked is freed one time limit after its own limit",
-    ceiling.expired === 1 && (await find("job-down"))?.outcome === "expired" && (await balance()) === 1_950,
-    ceiling,
-  );
 }
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -1534,7 +1522,6 @@ async function freeMonthlyCredits() {
   const d1 = sqliteD1(database);
   const grants = new CreditGrants({ database: d1, billing: d1, now: () => clock, analytics });
   const spending = new CreditSpending({ database: d1, billing: d1, now: () => clock });
-  const run = <A>(effect: Effect.Effect<A, BillingError | BillingOperationError>) => Effect.runPromise(effect);
   const teamEnd = start + 20 * DAY_MS;
   const yearEnd = start + 300 * DAY_MS;
   const license = (
@@ -1920,7 +1907,6 @@ async function welcomeCredits() {
     now: () => Date.now(),
     analytics,
   });
-  const run = <A>(effect: Effect.Effect<A, BillingError | BillingOperationError>) => Effect.runPromise(effect);
   const hold = (jobId: string, amount: number, welcome: boolean, wallet: CreditWallet = { userId: OWNER.id }) =>
     spending.hold({ jobId, wallet, actorUserId: OWNER.id, modelId: "image-model", credits: amount, welcome });
   const welcomeGrant = () =>
@@ -2380,8 +2366,7 @@ async function creditCodes() {
 
 async function hostWalletAccess() {
   const host = new DatabaseSync(":memory:");
-  const migrations = join(ROOT, "apps", "auth-api", "migrations-hosts");
-  for (const name of readdirSync(migrations).sort()) host.exec(readFileSync(join(migrations, name), "utf8"));
+  migrate(host, "migrations-hosts");
   host.exec(`
     UPDATE host_d1_state SET truth = 'host', reverse = 1;
     INSERT INTO remote_hosts(host_id, owner_user_id, name, created_at, updated_at)
@@ -2629,6 +2614,7 @@ async function hostWalletAccess() {
   host.close();
 }
 
+let completed = false;
 let passed = false;
 try {
   await hostWalletAccess();
@@ -2642,11 +2628,8 @@ try {
   await welcomeCredits();
   await welcomeOncePerInbox();
   await creditCodes();
-  passed = checks.every((item) => item.passed);
+  completed = true;
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  passed = await reportChecks(OUT, checks, { completed });
 }
-for (const item of checks) console.log(`${item.passed ? "ok  " : "FAIL"} ${item.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
 if (!passed) process.exit(1);

@@ -1,6 +1,6 @@
 import { FOCUS_USE_INTERVAL_MS } from "@openbot/contracts/team-protocol/focus-use-v1";
 
-export function createFocusUsePing(send: (serverId: string) => void, now = Date.now) {
+export function createFocusUsePing(send: (serverId: string) => void) {
   let target: string | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const sentAt = new Map<string, number>();
@@ -11,10 +11,10 @@ export function createFocusUsePing(send: (serverId: string) => void, now = Date.
     const serverId = target;
     if (serverId === null) return;
     const last = sentAt.get(serverId);
-    const delay = last === undefined ? 0 : Math.max(0, last + FOCUS_USE_INTERVAL_MS - now());
+    const delay = last === undefined ? 0 : Math.max(0, last + FOCUS_USE_INTERVAL_MS - Date.now());
     timer = setTimeout(() => {
       timer = null;
-      sentAt.set(serverId, now());
+      sentAt.set(serverId, Date.now());
       send(serverId);
       schedule();
     }, delay);

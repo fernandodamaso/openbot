@@ -9,7 +9,7 @@ import {
   syncName,
 } from "@openbot/contracts/team-protocol/sync-v1";
 
-export type SyncStatus = "idle" | "syncing" | "synced" | "stale" | "unavailable";
+type SyncStatus = "idle" | "syncing" | "synced" | "stale" | "unavailable";
 
 export interface SyncMutation<Entity, Result> {
   key: string;

@@ -2,8 +2,6 @@ import { SERVER_NOTIFICATION_LEVELS, type ServerNotificationLevel } from "@openb
 import { createSignal, onCleanup } from "solid-js";
 import { z } from "zod";
 
-type NotificationStorage = Pick<Storage, "getItem" | "setItem">;
-
 const storedSchema = z.record(
   z.string(),
   z
@@ -31,17 +29,17 @@ function storageKey(accountId: string): string {
   return `openbot.web.server-notifications:${accountId}`;
 }
 
-function read(accountId: string, storage: NotificationStorage): Stored {
+function read(accountId: string): Stored {
   try {
-    const parsed = storedSchema.safeParse(JSON.parse(storage.getItem(storageKey(accountId)) ?? "{}"));
+    const parsed = storedSchema.safeParse(JSON.parse(window.localStorage.getItem(storageKey(accountId)) ?? "{}"));
     return parsed.success ? parsed.data : {};
   } catch {
     return {};
   }
 }
 
-export function createWebServerNotifications(accountId: string, storage: NotificationStorage = window.localStorage) {
-  const [stored, setStored] = createSignal<Stored>(read(accountId, storage));
+export function createWebServerNotifications(accountId: string) {
+  const [stored, setStored] = createSignal<Stored>(read(accountId));
   const [synced, setSynced] = createSignal<Readonly<Record<string, ServerNotificationLevel | null>>>({});
   const [tick, setTick] = createSignal(0);
   let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -64,7 +62,7 @@ export function createWebServerNotifications(accountId: string, storage: Notific
     setStored(next);
     scheduleExpiry(next);
     try {
-      storage.setItem(storageKey(accountId), JSON.stringify(next));
+      window.localStorage.setItem(storageKey(accountId), JSON.stringify(next));
     } catch {}
   }
   function update(hostId: string, change: Stored[string]): void {
@@ -73,7 +71,7 @@ export function createWebServerNotifications(accountId: string, storage: Notific
   }
   function listen(event: StorageEvent): void {
     if (event.key !== storageKey(accountId)) return;
-    const next = read(accountId, storage);
+    const next = read(accountId);
     setStored(next);
     scheduleExpiry(next);
   }

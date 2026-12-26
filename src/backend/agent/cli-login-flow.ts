@@ -192,7 +192,7 @@ export class CliLoginFlow {
     return yield* Effect.gen({ self: this }, function* () {
       const candidate = yield* this.#options.authenticate(provider, pending.cli);
       if (this.#pending.get(provider) !== pending) {
-        yield* candidate.client.stop().pipe(toCliLoginFailed).pipe(Effect.ignore);
+        yield* candidate.client.stop().pipe(Effect.ignore);
         return false;
       }
       yield* this.#options.activate(provider, candidate.client, pending.cli, candidate.account, {

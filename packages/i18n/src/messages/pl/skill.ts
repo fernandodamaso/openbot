@@ -62,7 +62,6 @@ export const messages = {
     "Umiejętność zostanie usunięta z biblioteki umiejętności i z każdego agenta, który ją ma, razem z lokalnymi zmianami. Tego nie można cofnąć.",
   "skill.local.deleteFailed": "Nie udało się usunąć umiejętności. Spróbuj ponownie.",
   "skill.preview.label": "Podgląd: {name}",
-  "skill.preview.creator": "Autor: {name}",
   "skill.preview.examplePrompt": "Pomóż mi użyć tej umiejętności.",
   "skill.preview.try": "Wypróbuj",
   "skill.preview.linkFailed": "Nie udało się otworzyć linku.",

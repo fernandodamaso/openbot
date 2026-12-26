@@ -207,7 +207,7 @@ export class RemoteServerClient {
       if (server.transport === "webrtc-v2") {
         const transport = yield* remoteDecode(() => this.#requireTransport());
         const url = new URL(input);
-        const attempt2 = yield* Effect.gen({ self: this }, function* () {
+        return yield* Effect.gen({ self: this }, function* () {
           const compatibility = yield* this.ensureCompatibility(server);
           const contentType = new Headers(init.headers).get("Content-Type") ?? undefined;
           const requestBody = yield* remoteDecode(() => webRtcRequestBody(init.body, contentType));
@@ -235,11 +235,7 @@ export class RemoteServerClient {
             status: response.status,
             headers,
           });
-        }).pipe(Effect.result);
-        if (Result.isFailure(attempt2)) {
-          const error = attempt2.failure.cause;
-          return yield* remoteDecode(() => rethrowAsRemoteRequestError(error));
-        } else return attempt2.success;
+        }).pipe(Effect.catch(({ cause }) => remoteDecode(() => rethrowAsRemoteRequestError(cause))));
       }
       const compatibility = yield* this.ensureCompatibility(server);
       const headers = new Headers(init.headers);
@@ -463,22 +459,19 @@ export class RemoteServerClient {
     protocol: number,
     capabilities: readonly TeamCurrentCapability[],
   ): Effect.fn.Return<{ support: TeamProtocolSupportV9; lists: boolean }, RemoteWorkflowError> {
-    const attempt4 = yield* Effect.gen({ self: this }, function* () {
-      return yield* requestJson(apiUrl, TEAM_API_ROUTES.compatibility, decodeCompatibilityAnswer, {
-        protocol,
-        capabilities,
-      }).pipe(
-        Effect.mapError(
-          (failure) =>
-            new RemoteWorkflowError({
-              cause:
-                failure instanceof RemoteRequestError || failure instanceof RemoteProtocolError
-                  ? failure
-                  : failure.cause,
-            }),
-        ),
-      );
-    }).pipe(Effect.result);
+    const attempt4 = yield* requestJson(apiUrl, TEAM_API_ROUTES.compatibility, decodeCompatibilityAnswer, {
+      protocol,
+      capabilities,
+    }).pipe(
+      Effect.mapError(
+        (failure) =>
+          new RemoteWorkflowError({
+            cause:
+              failure instanceof RemoteRequestError || failure instanceof RemoteProtocolError ? failure : failure.cause,
+          }),
+      ),
+      Effect.result,
+    );
     if (Result.isFailure(attempt4)) {
       const error = attempt4.failure.cause;
       if (error instanceof RemoteRequestError && error.status === 404) {

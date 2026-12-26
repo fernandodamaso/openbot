@@ -158,7 +158,7 @@ const MAX_COMMENT_PAGES = 10;
 
 const FEEDBACK_APP = "openbotgit";
 
-export interface GitHubIssue {
+interface GitHubIssue {
   number: number;
   url: string;
 }

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -8,6 +7,7 @@ import { attachmentReferences, serializeAttachmentReference } from "@openbot/con
 import { redactText } from "@openbot/logging";
 import { AttachmentFiles, type StoredAttachment } from "../src/backend/attachment-files";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { digest } from "./attachment-e2e-fixture";
 
 const repository = resolve(import.meta.dirname, "..");
 const directory = join(repository, ".openbot-build");
@@ -35,7 +35,6 @@ const storedNames = [
   ["notes.md..", "notes.md"],
   [`${"🏝️".repeat(80)}.md`, `${"🏝️".repeat(33)}.md`],
 ] as const;
-const digest = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
 
 async function aliases(directory: string, a: string, b: string) {
   await mkdir(directory);

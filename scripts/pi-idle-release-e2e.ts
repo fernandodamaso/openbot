@@ -6,7 +6,7 @@ import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
-import { installFakeAgent, readJsonl, runTurn, startThread, stopClients } from "./provider-fakes/host";
+import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-idle-release-e2e");
 
@@ -56,15 +56,7 @@ function levelsOf(entries: readonly LogEntry[], pid: number): string[] {
   );
 }
 
-async function waitFor<T>(what: string, ready: () => Promise<T | null>): Promise<T> {
-  const deadline = Date.now() + 10_000;
-  for (;;) {
-    const value = await ready();
-    if (value !== null) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out: ${what}.`);
-    await new Promise((settle) => setTimeout(settle, 25));
-  }
-}
+const waitForState = (what: string, ready: () => Promise<true | null>) => waitForProvider(what, ready, 10_000);
 
 function nextTurnStatus(client: AgentClient, thread: string): Promise<string | null> {
   return new Promise((settle, fail) => {
@@ -109,7 +101,7 @@ try {
   const second = await startThread(client, { cwd: root });
   const secondTurn = await runTurn(client, second, { timeoutMs: 20_000 });
   assert.equal(secondTurn.status, "completed");
-  await waitFor("the first thread's release", () => released(first));
+  await waitForState("the first thread's release", () => released(first));
   assert.ok(await processOf(second), "The second thread keeps its process.");
   await step("second thread idle", { first, second });
 
@@ -132,13 +124,15 @@ try {
     "The resumed process uses the effort of the last turn, not the effort the thread opened with.",
   );
   report.resumed = { pid: resumedPid, sessionFile: first };
-  await waitFor("the second thread's process to exit", async () => ((await processOf(second)) === null ? true : null));
+  await waitForState("the second thread's process to exit", async () =>
+    (await processOf(second)) === null ? true : null,
+  );
   await step("first thread resumed", { first, second });
 
   const third = await startThread(client, { cwd: root });
   const thirdTurn = await runTurn(client, third, { timeoutMs: 20_000 });
   assert.equal(thirdTurn.status, "completed");
-  await waitFor("the first thread's process to exit again", async () =>
+  await waitForState("the first thread's process to exit again", async () =>
     (await processOf(first)) === null ? true : null,
   );
   await runCauseEffect(client.request("thread/compact/start", { threadId: first }, (value) => value));
@@ -163,7 +157,7 @@ try {
   const heldPid = await processOf(first);
   assert.ok(heldPid, "The first thread has a process after its background turn.");
   assert.equal((await runTurn(client, third, { timeoutMs: 20_000 })).status, "completed");
-  await waitFor("the client to hold the first thread for its background work", async () =>
+  await waitForState("the client to hold the first thread for its background work", async () =>
     client.backgroundWorkThreads?.().includes(first) ? true : null,
   );
   assert.equal(await processOf(first), heldPid, "The first thread keeps its process while its work runs.");
@@ -173,12 +167,12 @@ try {
   await rm(work);
   report.wakeStatus = await wake;
   assert.equal(report.wakeStatus, "completed", "The end of the background work starts a turn of the agent.");
-  await waitFor("the third thread's release", () => released(third));
+  await waitForState("the third thread's release", () => released(third));
   assert.equal(await processOf(first), heldPid, "The woken thread keeps its process.");
   await step("background work woke the agent", { first, third });
 
   assert.equal((await runTurn(client, third, { timeoutMs: 20_000 })).status, "completed");
-  await waitFor("the first thread's release after its work", () => released(first));
+  await waitForState("the first thread's release after its work", () => released(first));
   await step("first thread released after its work", { first, third });
 
   report.passed = true;

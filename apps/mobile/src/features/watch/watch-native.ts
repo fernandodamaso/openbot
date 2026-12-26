@@ -129,10 +129,6 @@ export function sendWatchSnapshot(snapshot: WatchSnapshot, started: number): voi
   native.updateContext(JSON.stringify(snapshot));
 }
 
-export function watchSnapshotText(snapshot: WatchSnapshot): string {
-  return JSON.stringify(snapshot);
-}
-
 const watchKeys = new Map<string, string>();
 const pairedSessions = new Map<string, WatchAccountCredential>();
 

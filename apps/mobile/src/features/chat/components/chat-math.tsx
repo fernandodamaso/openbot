@@ -265,7 +265,6 @@ function radicalLayout(content: readonly MathNode[], index: MathNode | undefined
   const indexReserve = indexElement ? heightOf(indexElement, indexContext) : 0;
   return {
     padding,
-    inner,
     scale: inner > line ? inner / line : 1,
     index: indexElement,
     indexContext,
@@ -286,7 +285,6 @@ function isArrow(text: string): boolean {
 
 function stretchyHeight(text: string, context: MathContext): number {
   const { size, line, rule } = metrics(context);
-  if (isArrow(text)) return line;
   if (BRACES.has(text)) return size * 0.25;
   if (RULES.has(text)) return rule + 2 * size * 0.08;
   return line;

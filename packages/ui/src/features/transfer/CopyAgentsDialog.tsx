@@ -53,7 +53,8 @@ export interface CopyAgentsDialogProps {
   onToChange: (serverId: string) => void;
   fromAgents: readonly CopyAgentsAgent[] | null;
   toAgents: readonly CopyAgentsAgent[] | null;
-  loadError: string | null;
+  fromError: string | null;
+  toError: string | null;
   phase: CopyAgentsPhase;
   progress?: CopyAgentsProgress | null | undefined;
   result: InstanceTransferResult | null;
@@ -90,7 +91,8 @@ export function CopyAgentsDialog(props: CopyAgentsDialogProps) {
   const duplicates = createMemo(() => selected().filter((agent) => takenNames().has(agent.name.toLowerCase())));
   const [confirmingDuplicates, setConfirmingDuplicates] = createSignal(false);
   const startCopy = () => props.onCopy(selected().map((agent) => agent.id));
-  const readingDestination = () => props.toAgents === null && !props.loadError;
+  const loadError = () => props.fromError ?? props.toError;
+  const readingDestination = () => props.toAgents === null && !loadError();
   const busy = () => props.phase === "copying";
   const copyProgress = () => (busy() ? props.progress : null);
   const done = () => props.phase === "done";
@@ -148,7 +150,7 @@ export function CopyAgentsDialog(props: CopyAgentsDialogProps) {
                     class="storage-rows copy-agents-list"
                     aria-label={t("settings.transfer.copy.agentsOn", { server: from()?.name ?? "" })}
                   >
-                    <Show when={props.fromAgents} fallback={<Loading />}>
+                    <Show when={props.fromAgents} fallback={<NotLoaded failed={Boolean(props.fromError)} />}>
                       <Show when={agents().length > 0} fallback={<Empty />}>
                         <Show when={!query()}>
                           <li>
@@ -211,7 +213,7 @@ export function CopyAgentsDialog(props: CopyAgentsDialogProps) {
                         class="storage-rows copy-agents-list"
                         aria-label={t("settings.transfer.copy.agentsOn", { server: server().name })}
                       >
-                        <Show when={props.toAgents} fallback={<Loading />}>
+                        <Show when={props.toAgents} fallback={<NotLoaded failed={Boolean(props.toError)} />}>
                           {(toAgents) => (
                             <>
                               <Show when={!done()}>
@@ -255,7 +257,7 @@ export function CopyAgentsDialog(props: CopyAgentsDialogProps) {
                   />
                 </ItemGroup>
               </Show>
-              <Show when={props.loadError}>
+              <Show when={loadError()}>
                 {(message) => <TransferAlert title={t("settings.transfer.copy.loadFailed")} description={message()} />}
               </Show>
               <Show when={props.error}>
@@ -406,9 +408,13 @@ function AgentName(props: { agent: CopyAgentsAgent }) {
   );
 }
 
-function Loading() {
+function NotLoaded(props: { failed: boolean }) {
   const { t } = useText();
-  return <li class="storage-row copy-agents-status">{t("settings.transfer.loading")}</li>;
+  return (
+    <li class="storage-row copy-agents-status">
+      {t(props.failed ? "settings.transfer.copy.loadFailed" : "settings.transfer.loading")}
+    </li>
+  );
 }
 
 function Empty() {

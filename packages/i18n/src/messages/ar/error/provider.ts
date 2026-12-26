@@ -15,6 +15,7 @@ export const messages = {
   "error.provider.acpSignInLost": "فقد {provider} تسجيل دخوله، لذا أنهى OpenBot عمليته. أرسل رسالتك مرة أخرى.",
   "error.provider.acpRefusedUntilRestart": "رفض {provider} رسالة، لذا أنهى OpenBot عمليته. أرسل رسالتك مرة أخرى.",
   "error.provider.acpServerLost": "فقد {provider} اتصاله. أرسل رسالتك مرة أخرى.",
+  "error.provider.accountCheckFailed": "تعذّر التحقق من {provider}. سيبقى الاتصال الحالي كما هو.",
   "error.provider.acpServerLostEnded": "فقد {provider} اتصاله، لذا أنهى OpenBot عمليته.",
   "error.provider.acpModelLimited":
     "لا يستطيع {provider} تشغيل هذا النموذج الآن. حاول مرة أخرى بعد قليل، أو اختر نموذجًا آخر.",
@@ -108,6 +109,8 @@ export const messages = {
   "error.provider.runtimeFilesInUse": "تعذّر تثبيت بيئة التشغيل لأن برنامجًا آخر يفتح ملفاتها. أغلقه وأعد المحاولة.",
   "error.provider.runtimeInstallFailed":
     "اكتمل التنزيل، لكن تعذّر على OpenBot تثبيت الملفات. قد يحظرها برنامج مكافحة الفيروسات أو برنامج آخر. حاول مرة أخرى.",
+  "error.provider.runtimeStartTimedOut":
+    "اكتمل التنزيل، لكن البرنامج لم يبدأ في الوقت المحدد. قد يكون الحاسوب مشغولًا. حاول مرة أخرى. إذا تكرر ذلك، فأعد تشغيل الحاسوب الذي يشغّل OpenBot.",
   "error.provider.runtimeFilesNotInstalled":
     "اكتمل التنزيل، لكن تعذّر على OpenBot تثبيت الملفات على هذا الكمبيوتر. حاول مرة أخرى. إذا استمر الخطأ، فأبلغ OpenBot بالمشكلة.",
   "error.provider.runtimeSetupFailed": "تعذّر على OpenBot إكمال الإعداد. حاول مرة أخرى.",
@@ -244,6 +247,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "تعذّر على OpenBot تفعيل واجهة CLI المُدارة.",
   "error.provider.noMainlandChinaSignIn": "لا يوفر {provider} تسجيل دخول للصين القارية.",
   "error.provider.cliNewVersionNotStarted": "لم يبدأ تشغيل الإصدار الجديد.",
+  "error.provider.cliVersionNotStarted":
+    "لا يبدأ الإصدار {version} على هذا الكمبيوتر. يحتفظ OpenBot بالإصدار الذي يعمل.",
   "error.provider.cliBusyReconnect": "تعمل واجهة {provider} CLI على دور. انتظر حتى ينتهي، ثم أعد الاتصال.",
   "error.provider.signOutBusyAgents":
     "لا يزال هؤلاء الوكلاء يستخدمون {provider}: {agents}. أوقف عملهم أو انتظر حتى ينتهي، ثم افصل الاتصال. لا يمكن للوكيل فصل المزوّد الذي يستخدمه.",
@@ -865,7 +870,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "أرجع Muse Code مزوّد نموذج غير متوقع.",
   "error.provider.museNoActiveTurn": "لا يوجد لدى Muse Code دور نشط لتوجيهه.",
   "error.provider.museInvalidProtocol": "أرجع Muse Code استجابة بروتوكول غير صالحة.",
-  "error.provider.museNotStarted": "لم يبدأ Muse Code.",
   "error.provider.museNativeWindows": "يتطلب Muse Code ملفًا تنفيذيًا أصليًا على Windows.",
   "error.provider.museStartTimeout": "انتهت مهلة تهيئة Muse Code.",
   "error.provider.museStartStopped": "توقف Muse Code أثناء التهيئة.",

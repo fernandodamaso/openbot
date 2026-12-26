@@ -9,7 +9,7 @@ import { LayoutProvider } from "../src/layout";
 import { PlatformProvider } from "../src/platform";
 import { requireFixture, STORY_SERVERS } from "../src/preview/fixtures";
 import type { MockChannelSeed } from "../src/preview/mock-channels";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockOpenBot } from "../src/preview/mock-openbot";
 import { SettingsPageStory } from "./settings-page-story";
 
 const storyLocalServer = requireFixture(STORY_SERVERS[0], "local server");
@@ -113,6 +113,7 @@ function NotificationRulesStory(props: {
                 errorCode: null,
               }}
               onUpdateAction={async () => undefined}
+              onRestartWhenIdle={async () => undefined}
               account={{ id: "user-1", email: "person@example.com", name: "Norbert", avatarUrl: null }}
               onUpdateAccountName={async () => undefined}
               onUpdateAccountAvatar={async () => undefined}

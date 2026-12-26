@@ -10,14 +10,12 @@ import {
   TURN_FAILURE_NOTICE_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
 import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { AcpAgentClient } from "../src/backend/acp-client";
 import { type AcpFlavor, CURSOR_ACP_FLAVOR, customAgentFlavor, HERMES_ACP_FLAVOR } from "../src/backend/acp-flavor";
 import { turnAnswerOrAnnouncement } from "../src/backend/agent/next-step-note";
 import { generateTextWithoutTools } from "../src/backend/agent/profile-generation";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient } from "../src/backend/agent-client";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
@@ -28,6 +26,7 @@ import { type AppServerNotification, getRecord, getString, isRecord } from "../s
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
 import {
+  idleAgentBrowser,
   installFakeAgent,
   readJsonl,
   runTurn,
@@ -627,28 +626,6 @@ const CURSOR_VERSION = "2026.12.02-5c6ebdc";
 const ANTIGRAVITY_VERSION = "1.6.1";
 const SETTLED = ["completed", "failed", "interrupted", "cancelled"];
 
-const unusedBrowserCall = () => Effect.die(new Error("Not used by this check."));
-const noBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unusedBrowserCall,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unusedBrowserCall,
-  resolveUploadTarget: unusedBrowserCall,
-  handleDynamicTool: unusedBrowserCall,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
 async function runRelayPlanContinuation(
   parent: string,
   provider: "acp" | "cursor" | "antigravity" | "opencode",
@@ -680,7 +657,7 @@ async function runRelayPlanContinuation(
   const agents = new AgentService({
     store,
     mailbox: new MailboxStore(userData, store.sharedRoot, store.database),
-    browser: noBrowser,
+    browser: idleAgentBrowser,
     preferredProvider: provider,
     offProviders: AGENT_PROVIDERS.filter((other) => other !== provider),
     credentials: {

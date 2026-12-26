@@ -236,7 +236,7 @@ function CustomProvidersSection({ serverId, admin }: { serverId: string; admin: 
       title={t("mobile.server.customProviders.title")}
       footer={t("mobile.server.customProviders.description")}
     >
-      {list.isPending && !list.isError ? (
+      {list.isPending ? (
         <SettingsRow disclosure={false}>
           <Typography.Paragraph className="text-grouped-secondary">
             {t("mobile.server.customProviders.loading")}
@@ -362,7 +362,7 @@ function AgentsSection({ serverId, admin }: { serverId: string; admin: ProviderA
           : "mobile.server.customProviders.agentsRegistryHint",
       )}
     >
-      {admin.customAgents && list.isPending && !list.isError ? (
+      {admin.customAgents && list.isPending ? (
         <SettingsRow disclosure={false}>
           <Typography.Paragraph className="text-grouped-secondary">
             {t("mobile.server.customAgents.loading")}

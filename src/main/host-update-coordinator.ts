@@ -26,7 +26,7 @@ interface HostUpdateCoordinatorOptions {
   currentVersion: string;
   now?: () => number;
   describeReadiness: () => RestartReadiness;
-  checkHealth: () => Effect.Effect<{ ok: boolean; checks: string[] }, RemoteWorkflowError>;
+  checkHealth: () => Effect.Effect<{ ok: boolean }, RemoteWorkflowError>;
   setManagedByHost: (managed: boolean) => void;
   setHostState?: (state: HostUpdateState) => void;
   onDiagnostic?: (message: string) => void;
@@ -140,13 +140,10 @@ export class HostUpdateCoordinator {
       return;
     const stopHandler = this.#stopHandler;
     this.#stopRequested = true;
-    return yield* Effect.gen({ self: this }, function* () {
-      yield* remoteCall(() => stopHandler());
-    }).pipe(
-      Effect.catch(({ cause: error }) =>
-        Effect.gen({ self: this }, function* () {
+    return yield* remoteCall(() => stopHandler()).pipe(
+      Effect.tapError(() =>
+        Effect.sync(() => {
           this.#stopRequested = false;
-          return yield* new RemoteWorkflowError({ cause: error });
         }),
       ),
     );

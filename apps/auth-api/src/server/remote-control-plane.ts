@@ -176,7 +176,6 @@ import {
 } from "./host-truth";
 import type { HostTruthExpected, HostTruthHost } from "./host-truth-object";
 import {
-  HOST_TRUTH_UNAVAILABLE_RETRY_S,
   type HostTruthSourceStore,
   hostTruthSourceStore,
   type SourceHost,
@@ -238,7 +237,6 @@ import type { AuthUser, WorkerBindings } from "./types";
 const TICKET_TTL_SECONDS = 180;
 const PEER_SESSION_TTL_MS = 10 * 60_000;
 const MEMBERSHIP_REVOKE_SKEW_SECONDS = 10;
-const LEGACY_SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/u;
 const truthCopiedHosts = new WeakSet<HostIdentity>();
 const AUTH_EVENT_CLAIM_MS = 2 * 60_000;
 const HOST_STATE_RETRY_TARGETS = JSON.stringify(["host-state:"]);
@@ -489,8 +487,6 @@ function removedAtAfterChange(change: { revoke: boolean; leave: boolean; activat
   return "CASE WHEN status = 'revoked' AND removed_at > 0 THEN removed_at ELSE ? END";
 }
 
-export type { RemoteMemberRole };
-
 function hostedStorage(
   plan: string | null,
   storageTier: number | null,
@@ -554,7 +550,6 @@ export class RemoteControlPlaneError extends Schema.TaggedError<RemoteControlPla
 }
 class RemoteOperationError extends Schema.TaggedError<RemoteOperationError>()("RemoteOperationError", {}) {}
 export const HOST_TRUTH_UNAVAILABLE = "host_truth_unavailable";
-export const HOST_TRUTH_UNAVAILABLE_RETRY_AFTER_S = HOST_TRUTH_UNAVAILABLE_RETRY_S;
 function remotePermissionDenied(): RemoteControlPlaneError {
   return new RemoteControlPlaneError(
     403,
@@ -2245,7 +2240,6 @@ export class RemoteControlPlane {
       | "HOST_LIVE_PUSH"
       | "ACCOUNT_LIVE"
       | "SIGNAL_ROUTE_CACHE"
-      | "SIGNAL_ROUTE_CACHE_TTL_S"
       | "HOSTED_SERVER_D1_CUTS"
       | "SESSION_TRUTH_MODE"
       | "SESSION_TRUTH_SOURCE"
@@ -2464,8 +2458,7 @@ export class RemoteControlPlane {
         !existing?.machine_token_hash ||
         input.rotateCredential !== false ||
         existing.device_public_key !== devicePublicKey ||
-        existing.machine_token_hash !== providedMachineTokenHash ||
-        LEGACY_SHA256_HEX_PATTERN.test(existing.machine_token_hash ?? "");
+        existing.machine_token_hash !== providedMachineTokenHash;
       if (!rotateCredential && existing) {
         const hostWrites = dependencies.hostTruthDatabase ?? dependencies.database;
         const current = read
@@ -8457,17 +8450,16 @@ const sweepRevokedAccountRemoteSessions = Effect.fn("RemoteControlPlane.sweepRev
     .bind(cursor, now);
   if (ended.length === 0) {
     yield* remoteCall(() => saved.run());
-    return { checked: open.length, ended: 0 };
+    return;
   }
   const scope = listedRemoteSessions(ended);
-  const [, endedRows] = yield* remoteCall(() =>
-    host.batch<EndedRemoteSession>([
+  yield* remoteCall(() =>
+    host.batch([
       missedRemoteSessionEndsStatement(host, scope, [], now, "host"),
       endRemoteSessionsStatement(host, scope, now),
       saved,
     ]),
   );
-  return { checked: open.length, ended: endedRows?.results?.length ?? 0 };
 });
 
 interface HostAppsChangeRow {
@@ -8654,8 +8646,8 @@ const deliverRemoteAuthEvents = Effect.fn("RemoteControlPlane.deliverAuthEvents"
   webhookUrls: readonly string[];
   webhookSecret: string | null;
   accountLive: AccountLiveStore | null;
-  hostTruth?: HostTruthStore | null;
-  serverWallets?: ServerWalletCache | null;
+  hostTruth: HostTruthStore | null;
+  serverWallets: ServerWalletCache | null;
   fetch: RemoteFetch;
   now: number;
   leasedEventIds?: readonly string[];
@@ -8665,11 +8657,10 @@ const deliverRemoteAuthEvents = Effect.fn("RemoteControlPlane.deliverAuthEvents"
   claimOnlyWhenReplicaShowsDue?: boolean;
   outbox?: AuthEventOutbox;
 }) {
-  const { webhookSecret, accountLive } = input;
+  const { webhookSecret, accountLive, hostTruth } = input;
   const outbox = input.outbox ?? "main";
   const retries = outbox === "host" ? hostAuthEventRetries : authEventRetries;
   const webhookUrls = webhookSecret ? input.webhookUrls : [];
-  const hostTruth = input.hostTruth ?? null;
   if (webhookUrls.length === 0 && !accountLive && !hostTruth) return;
   const leasedEventIds = input.leasedEventIds ?? [];
   const leasedRows = input.leasedRows ?? [];

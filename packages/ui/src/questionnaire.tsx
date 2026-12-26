@@ -10,9 +10,7 @@ interface QuestionnaireContextValue {
   readonly current: number;
   readonly disabled: boolean;
   readonly first: boolean;
-  readonly last: boolean;
   readonly total: number;
-  next: () => void;
   previous: () => void;
   skip: () => void;
 }
@@ -29,13 +27,12 @@ export interface QuestionnaireRootProps extends ComponentProps<"form"> {
   current: number;
   disabled?: boolean;
   total: number;
-  onNext?: () => void;
   onPrevious?: () => void;
   onSkip?: () => void;
 }
 
 function QuestionnaireRoot(props: QuestionnaireRootProps): JSX.Element {
-  const others = omit(props, "class", "current", "disabled", "total", "onNext", "onPrevious", "onSkip");
+  const others = omit(props, "class", "current", "disabled", "total", "onPrevious", "onSkip");
   const context: QuestionnaireContextValue = {
     get current() {
       return props.current;
@@ -46,13 +43,9 @@ function QuestionnaireRoot(props: QuestionnaireRootProps): JSX.Element {
     get first() {
       return props.current <= 1;
     },
-    get last() {
-      return props.total === 0 || props.current >= props.total;
-    },
     get total() {
       return props.total;
     },
-    next: () => props.onNext?.(),
     previous: () => props.onPrevious?.(),
     skip: () => props.onSkip?.(),
   };
@@ -72,11 +65,7 @@ function QuestionnaireRoot(props: QuestionnaireRootProps): JSX.Element {
   );
 }
 
-export interface QuestionnaireProgressProps extends Omit<ComponentProps<"div">, "children"> {
-  children?: JSX.Element;
-}
-
-function QuestionnaireProgress(props: QuestionnaireProgressProps): JSX.Element {
+function QuestionnaireProgress(props: ComponentProps<"div">): JSX.Element {
   const context = useQuestionnaireContext("Questionnaire.Progress");
   const { t } = useText();
   const others = omit(props, "children", "class");
@@ -100,23 +89,6 @@ function QuestionnaireProgress(props: QuestionnaireProgressProps): JSX.Element {
     >
       {props.children ?? `${context.current} / ${context.total}`}
     </div>
-  );
-}
-
-export interface QuestionnaireItemProps extends ComponentProps<"section"> {
-  active: boolean;
-}
-
-function QuestionnaireItem(props: QuestionnaireItemProps): JSX.Element {
-  const others = omit(props, "active", "class");
-  return (
-    <section
-      data-slot="questionnaire-item"
-      data-active={props.active ? "" : undefined}
-      class={cx("ui-questionnaire-item", props.class)}
-      hidden={!props.active}
-      {...others}
-    />
   );
 }
 
@@ -208,28 +180,6 @@ function QuestionnaireInput(props: InputProps): JSX.Element {
   return <Input data-slot="questionnaire-input" class={cx("ui-questionnaire-input", props.class)} {...others} />;
 }
 
-export interface QuestionnaireErrorProps extends ComponentProps<"p"> {
-  visible?: boolean;
-}
-
-function QuestionnaireError(props: QuestionnaireErrorProps): JSX.Element {
-  const others = omit(props, "class", "visible");
-  return (
-    <p
-      data-slot="questionnaire-error"
-      class={cx("ui-questionnaire-error", props.class)}
-      role={props.visible === false ? undefined : "alert"}
-      hidden={props.visible === false}
-      {...others}
-    />
-  );
-}
-
-function QuestionnaireActions(props: ComponentProps<"div">): JSX.Element {
-  const others = omit(props, "class");
-  return <div data-slot="questionnaire-actions" class={cx("ui-questionnaire-actions", props.class)} {...others} />;
-}
-
 type QuestionnaireNavigationProps = Omit<ButtonProps, "onClick">;
 
 function QuestionnairePrevious(props: QuestionnaireNavigationProps): JSX.Element {
@@ -245,7 +195,7 @@ function QuestionnairePrevious(props: QuestionnaireNavigationProps): JSX.Element
       onClick={context.previous}
       {...others}
     >
-      {props.children ?? "Previous"}
+      {props.children}
     </Button>
   );
 }
@@ -263,41 +213,7 @@ function QuestionnaireSkip(props: QuestionnaireNavigationProps): JSX.Element {
       onClick={context.skip}
       {...others}
     >
-      {props.children ?? "Skip"}
-    </Button>
-  );
-}
-
-function QuestionnaireNext(props: QuestionnaireNavigationProps): JSX.Element {
-  const context = useQuestionnaireContext("Questionnaire.Next");
-  const others = omit(props, "children", "disabled");
-  return (
-    <Button
-      data-slot="questionnaire-next"
-      data-cuelume-tap="navigate"
-      type="button"
-      aria-disabled={context.disabled || context.last || props.disabled ? "true" : undefined}
-      disabled={context.disabled || context.last || Boolean(props.disabled)}
-      onClick={context.next}
-      {...others}
-    >
-      {props.children ?? "Next"}
-    </Button>
-  );
-}
-
-function QuestionnaireSubmit(props: ButtonProps): JSX.Element {
-  const context = useQuestionnaireContext("Questionnaire.Submit");
-  const others = omit(props, "children", "disabled");
-  return (
-    <Button
-      data-slot="questionnaire-submit"
-      type="submit"
-      disabled={context.disabled || Boolean(props.disabled)}
-      hidden={!context.last || context.total === 0}
-      {...others}
-    >
-      {props.children ?? "Submit"}
+      {props.children}
     </Button>
   );
 }
@@ -305,16 +221,11 @@ function QuestionnaireSubmit(props: ButtonProps): JSX.Element {
 export const Questionnaire = {
   Root: QuestionnaireRoot,
   Progress: QuestionnaireProgress,
-  Item: QuestionnaireItem,
   Title: QuestionnaireTitle,
   Description: QuestionnaireDescription,
   Choices: QuestionnaireChoices,
   Choice: QuestionnaireChoice,
   Input: QuestionnaireInput,
-  Error: QuestionnaireError,
-  Actions: QuestionnaireActions,
   Previous: QuestionnairePrevious,
   Skip: QuestionnaireSkip,
-  Next: QuestionnaireNext,
-  Submit: QuestionnaireSubmit,
 };

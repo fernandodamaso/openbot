@@ -3,34 +3,13 @@ import { APNS_PROVIDER_TOKEN_OBJECT_NAME, apnsProviderTokenSource } from "../src
 import { ApnsProviderToken, type ApnsProviderTokenValue } from "../src/server/apns-provider-token-object";
 import { ApnsRelaySender } from "../src/server/live-activity-relay";
 import type { WorkerBindings } from "../src/server/types";
+import { measuredRowsWritten, measureSqlRows } from "./measured-account-live";
 
 const OFFSET_KEY = "probe:offset-seconds";
-const MINIFLARE_TABLE_PREFIX = "__miniflare_";
-const cursors = new WeakMap<DurableObjectState, { readonly rowsWritten: number }[]>();
-
-function measureRows(ctx: DurableObjectState): void {
-  const opened: { readonly rowsWritten: number }[] = [];
-  const sql = ctx.storage.sql;
-  const exec = sql.exec.bind(sql);
-  function measuredExec<T extends Record<string, SqlStorageValue>>(
-    query: string,
-    ...bindings: SqlStorageValue[]
-  ): SqlStorageCursor<T> {
-    const cursor = exec<T>(query, ...bindings);
-    if (!query.includes(MINIFLARE_TABLE_PREFIX)) opened.push(cursor);
-    return cursor;
-  }
-  sql.exec = measuredExec;
-  cursors.set(ctx, opened);
-}
-
-function measuredRowsWritten(ctx: DurableObjectState): number {
-  return (cursors.get(ctx) ?? []).reduce((rows, cursor) => rows + cursor.rowsWritten, 0);
-}
 
 export class ClockedApnsProviderToken extends ApnsProviderToken {
   constructor(ctx: DurableObjectState, env: WorkerBindings) {
-    measureRows(ctx);
+    measureSqlRows(ctx);
     super(ctx, env);
   }
 

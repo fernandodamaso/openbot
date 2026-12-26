@@ -74,9 +74,7 @@ export function useServerActions() {
 
   function selectFailed(error: unknown): void {
     actionToast.error(t("server.select.failedTitle"), {
-      ...{
-        description: errorMessage(error, t("server.select.failedDescription")),
-      },
+      description: errorMessage(error, t("server.select.failedDescription")),
       report: { operation: "team", source: "action", cause_code: classifyFailure(error) },
     });
   }

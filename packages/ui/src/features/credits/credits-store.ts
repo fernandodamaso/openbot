@@ -40,7 +40,7 @@ interface CreditsStoreState {
   pending: CreditsAction | null;
   credits: CreditsState | null;
   checkout: CreditsCheckout | null;
-  added: { serverId: string | null; credits: number; nonce: number } | null;
+  added: { nonce: number } | null;
   activity: CreditActivity | null;
   activityFailed: boolean;
 }
@@ -155,7 +155,7 @@ export function createCreditsStore(
       draft.credits = credits;
       if (!checkout || added === 0) return;
       addedNonce += 1;
-      draft.added = { serverId: checkout.serverId, credits: added, nonce: addedNonce };
+      draft.added = { nonce: addedNonce };
       draft.checkout = null;
     });
     if (checkout && added > 0) announceAdded(credits, checkout.serverId, added);

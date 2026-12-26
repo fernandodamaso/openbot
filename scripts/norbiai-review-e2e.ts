@@ -4,13 +4,10 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
-
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
-type JsonObject = { [key: string]: JsonValue };
+import { isJsonObject, type JsonObject, type JsonValue, toJsonValue } from "./norbiai-review";
 
 type ScenarioResult = {
   name: string;
-  passed: boolean;
   details: string;
 };
 
@@ -41,28 +38,6 @@ const PROMPT_SOURCE = join(REPO_ROOT, ".github", "norbiai-review-prompt.md");
 const ENGLISH = "packages/i18n/src/messages/en/common.ts";
 const FRENCH = "packages/i18n/src/messages/fr/common.ts";
 const CHINESE = "packages/i18n/src/messages/zh-Hant/mobile/app.ts";
-
-function isJsonObject(value: JsonValue | undefined): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function toJsonValue(value: unknown): JsonValue | undefined {
-  if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-    return value;
-  }
-  if (Array.isArray(value)) {
-    return value.map(toJsonValue).filter((entry): entry is JsonValue => entry !== undefined);
-  }
-  if (typeof value === "object") {
-    const record: JsonObject = {};
-    for (const [key, entry] of Object.entries(value)) {
-      const converted = toJsonValue(entry);
-      if (converted !== undefined) record[key] = converted;
-    }
-    return record;
-  }
-  return undefined;
-}
 
 function parseJsonObject(raw: string): JsonObject {
   const parsed = toJsonValue(JSON.parse(raw));
@@ -308,7 +283,7 @@ function makeToolCall(id: string, name: string, input: JsonObject, isError = fal
   ];
 }
 
-export function makeClaudeStream(output: JsonObject, toolCalls: number, tokens = 1200): string {
+export function makeClaudeStream(output: JsonObject, toolCalls: number): string {
   const lines: string[] = [];
   for (let i = 0; i < toolCalls; i += 1) lines.push(...makeToolCall(`tool-${i + 1}`, "Bash", {}));
   lines.push(
@@ -318,7 +293,7 @@ export function makeClaudeStream(output: JsonObject, toolCalls: number, tokens =
       is_error: false,
       result: JSON.stringify(output),
       structured_output: output,
-      usage: { input_tokens: tokens - 600, cache_read_input_tokens: 600, output_tokens: 100 },
+      usage: { input_tokens: 600, cache_read_input_tokens: 600, output_tokens: 100 },
     }),
   );
   return `${lines.join("\n")}\n`;
@@ -527,7 +502,7 @@ function main(): void {
     };
     const pass = { findings: [], withdrawn: [] };
     const accepted = { stdout: makeClaudeStream(pass, 0) };
-    const check = (name: string, details: string) => results.push({ name, passed: true, details });
+    const check = (name: string, details: string) => results.push({ name, details });
     const commit = (files: Record<string, string>) => {
       for (const [file, text] of Object.entries(files)) {
         const path = join(repoDir, file);
@@ -675,6 +650,25 @@ function main(): void {
       "incremental-rebuttal-and-withdrawn-carry",
       "Used the new range after main advanced and checked the maintainer response.",
     );
+
+    const duringReview = run(commit2Sha, {
+      comments: [
+        reviewComment(
+          201,
+          `<!-- norbiai-review -->\n\`\`\`\`json\n${JSON.stringify({ commit: commit1Sha, findings: [], withdrawn: [], commentsReadAt: "2026-12-18T10:50:00.000Z" })}\n\`\`\`\``,
+        ),
+        {
+          id: 202,
+          user: { login: "maintainer", type: "User" },
+          author_association: "MEMBER",
+          created_at: "2026-12-18T10:55:00Z",
+          body: "COMMENT_DURING_REVIEW",
+        },
+      ],
+    });
+    assert(duringReview.claudeCalls[0]?.prompt.includes("COMMENT_DURING_REVIEW"));
+    assert(!Number.isNaN(Date.parse(String(duringReview.posted().data.commentsReadAt))));
+    check("comment-during-review", "Read a maintainer comment that was posted while the last review ran.");
 
     const notes = commit({
       "changelog.d/change.md": "### Fixed\n\n- Release note.\n",

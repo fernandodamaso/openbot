@@ -64,7 +64,7 @@ export function DictationLanguageSection({
               value={selected ?? AUTOMATIC_DICTATION_LANGUAGE}
               options={[
                 { value: AUTOMATIC_DICTATION_LANGUAGE, label: t("mobile.settings.dictation.automatic") },
-                ...options.map((option) => ({ value: option.value, label: option.label })),
+                ...options,
               ]}
               enabled={language.ready && !language.saving}
               dark={dark}

@@ -6,7 +6,7 @@ import {
 import type { OutsideTarget } from "../../workspace/model/outside-target";
 
 export interface LiveActivityRequest {
-  action: LiveActivityAction;
+  action: Exclude<LiveActivityAction, { type: "open-agent" }>;
   command: string | null;
 }
 

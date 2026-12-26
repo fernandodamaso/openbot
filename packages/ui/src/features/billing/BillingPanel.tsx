@@ -232,7 +232,7 @@ export function BillingPanel(props: BillingPanelProps): JSX.Element {
               hosting().state.servers.some((server) => !managedIds().includes(server.serverId))
             }
           >
-            <SettingsHostedServersTab store={hosting()} excludedServerIds={managedIds()} inBilling />
+            <SettingsHostedServersTab store={hosting()} excludedServerIds={managedIds()} />
           </Show>
         )}
       </Show>

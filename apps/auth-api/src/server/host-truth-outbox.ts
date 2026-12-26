@@ -144,12 +144,12 @@ export function hostTruthSource(env: { readonly HOST_TRUTH_SOURCE?: string | und
   return source === "object" || source === "drain" ? source : "d1";
 }
 
-export function outboxRetryAt(failedAt: number, failures: number, random: () => number = Math.random): number {
+export function outboxRetryAt(failedAt: number, failures: number): number {
   const delay =
     failures >= OUTBOX_RETRY_TRIES
       ? OUTBOX_RETRY_PAUSE_MS
       : Math.min(OUTBOX_RETRY_MS * 2 ** Math.max(0, failures - 1), OUTBOX_RETRY_CAP_MS);
-  return failedAt + delay + Math.floor(random() * OUTBOX_RETRY_JITTER_MS);
+  return failedAt + delay + Math.floor(Math.random() * OUTBOX_RETRY_JITTER_MS);
 }
 
 export function outboxRetriesSpent(failures: number): boolean {

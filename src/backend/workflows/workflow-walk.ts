@@ -347,7 +347,7 @@ export function blankTextMeansSilence(
   return cause === "nothing-to-say" || cause === "branch-not-taken";
 }
 
-export interface StepRecord {
+interface StepRecord {
   name: string;
   settings: WorkflowFields;
   sources: WorkflowStepSource[];

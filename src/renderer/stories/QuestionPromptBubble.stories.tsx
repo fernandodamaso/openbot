@@ -196,10 +196,6 @@ export const SecretAnswer: Story = {
   args: { questions: secretQuestion },
 };
 
-export const Sending: Story = {
-  args: { pending: true },
-};
-
 export const Empty: Story = {
   args: { questions: [] },
 };
@@ -329,8 +325,4 @@ export const PersistedLongAnswerNarrow: Story = {
       </div>
     ),
   ],
-};
-
-export const PreviewOnly: Story = {
-  args: { readOnly: true },
 };

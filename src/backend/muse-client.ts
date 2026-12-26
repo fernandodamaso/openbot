@@ -418,21 +418,14 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       return yield* providerFailure(new Error(sourceText("error.provider.museProfileUnsupported")));
     if (this.#host) return this.#host;
     if (!this.#starting) this.#starting = yield* Effect.forkDetach(this.#launch());
-    const host = yield* Fiber.join(this.#starting);
-    if (!host) return yield* providerFailure(new Error(sourceText("error.provider.museNotStarted")));
-    return host;
+    return yield* Fiber.join(this.#starting);
   });
 
   readonly #launch = Effect.fn("MuseAgentClient.launch")(function* (
     this: MuseAgentClient,
   ): Effect.fn.Return<SpawnedMspConnection, ProviderClientOperationError> {
     const handshake = yield* providerSync(() => {
-      const base = cliSpawnTarget(
-        this.#cli.executable,
-        this.#options.profileGeneration
-          ? ["serve", "--disable-shell", "--disable-write", "-c", "hooks={}", "-c", "managed_hooks_path=null"]
-          : ["serve", "--trust-workspace", "--disable-sandbox"],
-      );
+      const base = cliSpawnTarget(this.#cli.executable, ["serve", "--trust-workspace", "--disable-sandbox"]);
       const target = this.#options.confine?.(base) ?? base;
       if (target.windowsVerbatimArguments) throw new Error(sourceText("error.provider.museNativeWindows"));
       const environment: NodeJS.ProcessEnv = {
@@ -641,7 +634,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       return { thread: { id } };
     }
     const cwd = yield* providerSync(() => requiredString(params, "cwd"));
-    const tools = this.#options.profileGeneration ? [] : getArray(params, "dynamicTools").filter(isNamespace);
+    const tools = getArray(params, "dynamicTools").filter(isNamespace);
     const bridge = yield* this.#bridge
       .createSession(
         id,
@@ -661,7 +654,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       .pipe(toProviderClientOperationError);
     const setup = Effect.gen({ self: this }, function* () {
       const resolved = yield* usableMcpServers(
-        this.#options.profileGeneration ? [] : sessionMcpServers(this.#options.mcpServers, sessionMcpScope(params)),
+        sessionMcpServers(this.#options.mcpServers, sessionMcpScope(params)),
         this.#options.mcpToolRuntimes?.(),
         this.#options.mcpEndpoint,
         mcpAgentParam(params),
@@ -1215,18 +1208,16 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     approval: typeof MuseApproval.Type,
     signal: AbortSignal,
   ) {
-    const response = this.#options.profileGeneration
-      ? { decision: "decline" }
-      : yield* this.#requests.call(
-          "item/commandExecution/requestApproval",
-          {
-            threadId: thread.id,
-            turnId: thread.turn?.id,
-            command: approval.subject.command ?? null,
-            reason: approval.subject.path ?? approval.subject.kind,
-          },
-          signal,
-        );
+    const response = yield* this.#requests.call(
+      "item/commandExecution/requestApproval",
+      {
+        threadId: thread.id,
+        turnId: thread.turn?.id,
+        command: approval.subject.command ?? null,
+        reason: approval.subject.path ?? approval.subject.kind,
+      },
+      signal,
+    );
     const accept = getString(response, "decision") === "accept" || getString(response, "decision") === "approved";
     const choices = approval.availableChoices;
     const choice = accept

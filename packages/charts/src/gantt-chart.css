@@ -1,15 +1,6 @@
-@property --openbot-chart-gantt-progress {
-  syntax: "<percentage>";
-  inherits: true;
-  initial-value: 100%;
-}
-
 .openbot-chart-gantt {
   --gantt-edge: color-mix(in srgb, var(--chart-foreground) 9%, transparent);
   --gantt-surface: var(--chart-surface, var(--openbot-bg-canvas));
-  --gantt-link: color-mix(in srgb, var(--chart-foreground) 38%, transparent);
-  --gantt-link-active: color-mix(in srgb, var(--chart-foreground) 75%, transparent);
-  --gantt-deadline: var(--chart-negative);
   --gantt-intro-ease: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -18,10 +9,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--openbot-space-3);
-}
-
-.openbot-chart-gantt-toolbar:empty {
-  display: none;
 }
 
 .openbot-chart-gantt-scale {
@@ -219,8 +206,7 @@
 }
 
 .openbot-chart-gantt-weekends,
-.openbot-chart-gantt-grid,
-.openbot-chart-gantt-deadline {
+.openbot-chart-gantt-grid {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -250,38 +236,6 @@
 
 .openbot-chart-gantt-line.is-day {
   background: color-mix(in srgb, var(--chart-foreground) 4%, transparent);
-}
-
-.openbot-chart-gantt-deadline-region {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  background: color-mix(in srgb, var(--gantt-deadline) 5%, transparent);
-}
-
-.openbot-chart-gantt-deadline-line {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: var(--gantt-deadline);
-  opacity: 0.5;
-}
-
-.openbot-chart-gantt-deadline-label {
-  position: absolute;
-  top: var(--openbot-space-1);
-  translate: var(--openbot-space-2) 0;
-  color: var(--gantt-deadline);
-  font-weight: var(--openbot-weight-medium);
-  font-size: var(--openbot-text-xs);
-  line-height: var(--openbot-leading-xs);
-  white-space: nowrap;
-}
-
-.openbot-chart-gantt-deadline-label.is-flipped {
-  translate: calc(-100% - var(--openbot-space-2)) 0;
 }
 
 .openbot-chart-gantt-row {
@@ -322,14 +276,6 @@
     box-shadow var(--openbot-duration-normal) var(--openbot-ease-out);
 }
 
-.openbot-chart-gantt-bar.is-partial {
-  mask-image: linear-gradient(
-    to right,
-    #000 var(--openbot-chart-gantt-progress),
-    rgb(0 0 0 / 0.4) var(--openbot-chart-gantt-progress)
-  );
-}
-
 .openbot-chart-gantt-bar.is-hovered {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chart-foreground) 25%, transparent);
 }
@@ -338,49 +284,13 @@
   opacity: 0.25;
 }
 
-.openbot-chart-gantt-progress-edge {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--openbot-chart-gantt-progress) - 2px);
-  width: 2px;
-  background: color-mix(in srgb, var(--gantt-surface) 45%, transparent);
-}
-
-.openbot-chart-gantt-start,
-.openbot-chart-gantt-progress-label {
-  display: inline-flex;
-  position: absolute;
-  top: 50%;
-  align-items: center;
-  color: var(--chart-label);
-  font-size: var(--openbot-text-xs);
-  line-height: var(--openbot-leading-xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.openbot-chart-gantt-start {
-  translate: calc(-100% - var(--openbot-space-2)) -50%;
-}
-
-.openbot-chart-gantt-progress-label {
-  translate: var(--openbot-space-2) -50%;
-}
-
-.openbot-chart-gantt-progress-label svg {
-  width: 14px;
-  height: 14px;
-}
-
 .openbot-chart-gantt-offview {
   display: inline-flex;
   position: absolute;
   top: 50%;
   align-items: center;
   gap: 2px;
-  height: var(--openbot-space-5);
+  height: 20px;
   padding: 0 var(--openbot-space-2);
   translate: 0 -50%;
   border: 1px solid var(--gantt-edge);
@@ -404,48 +314,6 @@
 
 .openbot-chart-gantt-offview.is-after {
   right: var(--openbot-space-2);
-}
-
-.openbot-chart-gantt-links {
-  position: absolute;
-  top: 0;
-  left: 0;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.openbot-chart-gantt-link {
-  transition: opacity var(--chart-dim-duration) var(--openbot-ease-in-out);
-}
-
-.openbot-chart-gantt-link.is-muted {
-  opacity: 0.175;
-}
-
-.openbot-chart-gantt-link-path {
-  fill: none;
-  stroke: var(--gantt-link);
-  stroke-width: 1.25;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: stroke var(--openbot-duration-normal) var(--openbot-ease-out);
-}
-
-.openbot-chart-gantt-links.is-dashed .openbot-chart-gantt-link-path {
-  stroke-dasharray: 4 4;
-}
-
-.openbot-chart-gantt-link-arrow {
-  fill: var(--gantt-link);
-  transition: fill var(--openbot-duration-normal) var(--openbot-ease-out);
-}
-
-.openbot-chart-gantt-link.is-active .openbot-chart-gantt-link-path {
-  stroke: var(--gantt-link-active);
-}
-
-.openbot-chart-gantt-link.is-active .openbot-chart-gantt-link-arrow {
-  fill: var(--gantt-link-active);
 }
 
 .openbot-chart-gantt-crosshair {
@@ -491,7 +359,6 @@
   color: var(--chart-label);
   font-size: var(--openbot-text-xs);
   line-height: var(--openbot-leading-xs);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -555,29 +422,8 @@
   animation: openbot-chart-gantt-wipe 1100ms var(--gantt-intro-ease) var(--gantt-delay) both;
 }
 
-.openbot-chart-gantt.is-entering .openbot-chart-gantt-bar.is-partial {
-  animation: openbot-chart-gantt-progress 900ms var(--gantt-intro-ease) calc(var(--gantt-delay) + 550ms) both;
-}
-
-.openbot-chart-gantt.is-entering .openbot-chart-gantt-deadline {
-  animation: openbot-chart-gantt-fade 420ms var(--openbot-ease-out) 300ms both;
-}
-
 .openbot-chart-gantt.is-entering .openbot-chart-gantt-today {
   animation: openbot-chart-gantt-fade 400ms var(--openbot-ease-out) 500ms both;
-}
-
-.openbot-chart-gantt.is-entering .openbot-chart-gantt-links.is-solid .openbot-chart-gantt-link-path {
-  stroke-dasharray: 1;
-  animation: openbot-chart-gantt-draw 700ms var(--openbot-ease-out) var(--gantt-delay) both;
-}
-
-.openbot-chart-gantt.is-entering .openbot-chart-gantt-links.is-dashed .openbot-chart-gantt-link-path {
-  animation: openbot-chart-gantt-fade 500ms var(--openbot-ease-out) var(--gantt-delay) both;
-}
-
-.openbot-chart-gantt.is-entering .openbot-chart-gantt-link-arrow {
-  animation: openbot-chart-gantt-fade 300ms var(--openbot-ease-out) calc(var(--gantt-delay) + 550ms) both;
 }
 
 @keyframes openbot-chart-gantt-fade {
@@ -617,22 +463,6 @@
   }
 }
 
-@keyframes openbot-chart-gantt-progress {
-  from {
-    --openbot-chart-gantt-progress: 0%;
-  }
-}
-
-@keyframes openbot-chart-gantt-draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .openbot-chart-gantt.is-entering
     :is(
@@ -641,11 +471,7 @@
       .openbot-chart-gantt-label,
       .openbot-chart-gantt-track,
       .openbot-chart-gantt-row-content,
-      .openbot-chart-gantt-bar,
-      .openbot-chart-gantt-deadline,
-      .openbot-chart-gantt-today,
-      .openbot-chart-gantt-link-path,
-      .openbot-chart-gantt-link-arrow
+      .openbot-chart-gantt-today
     ) {
     animation: none;
   }
@@ -658,7 +484,6 @@
       .openbot-chart-gantt-bar,
       .openbot-chart-gantt-band,
       .openbot-chart-gantt-crosshair,
-      .openbot-chart-gantt-link,
       .openbot-chart-gantt-tick-label
     ) {
     transition: none;

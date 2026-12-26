@@ -930,32 +930,6 @@ index 804ec784ee3663f7e724b9e18a64ff9a383bc127..ee2e36017a711fa88db66928e743bafa
  		ref?.dispatchEvent(new Event("input", {
  			bubbles: true,
  			cancelable: true
-diff --git a/dist/rating/index.js b/dist/rating/index.js
-index 51d9efaf61c467b127ffbc21b9719c632c8bc931..afb1a2e131c915ac00a1e76fe7ec4307d44584c4 100644
---- a/dist/rating/index.js
-+++ b/dist/rating/index.js
-@@ -351,7 +351,7 @@ function RatingRoot(props) {
- 	}, props);
- 	const formControlProps = omit(mergedProps, "ref", "value", "defaultValue", "onChange", "allowHalf", "orientation", "aria-labelledby", "aria-describedby");
- 	const others = omit(mergedProps, "ref", "value", "defaultValue", "onChange", "allowHalf", "orientation", "aria-labelledby", "aria-describedby", ...FORM_CONTROL_PROP_NAMES);
--	const [items, setItems] = createSignal([]);
-+	const [items, setItems] = createSignal([], { ownedWrite: true });
- 	const { DomCollectionProvider } = createDomCollection({
- 		items,
- 		onItemsChange: setItems
-diff --git a/dist/rating/index.jsx b/dist/rating/index.jsx
-index 37fab336dc4866a58d11de9d0953319b51bb61f2..1add17f7eb3dc64697b6a7b76da226066ffbddc9 100644
---- a/dist/rating/index.jsx
-+++ b/dist/rating/index.jsx
-@@ -280,7 +280,7 @@ function RatingRoot(props) {
- 	}, props);
- 	const formControlProps = omit(mergedProps, "ref", "value", "defaultValue", "onChange", "allowHalf", "orientation", "aria-labelledby", "aria-describedby");
- 	const others = omit(mergedProps, "ref", "value", "defaultValue", "onChange", "allowHalf", "orientation", "aria-labelledby", "aria-describedby", ...FORM_CONTROL_PROP_NAMES);
--	const [items, setItems] = createSignal([]);
-+	const [items, setItems] = createSignal([], { ownedWrite: true });
- 	const { DomCollectionProvider } = createDomCollection({
- 		items,
- 		onItemsChange: setItems
 diff --git a/dist/select/C2EhSCqp.jsx b/dist/select/C2EhSCqp.jsx
 index c59f01b8f5d79f3d349b315a7b131100cf2a0033..8d1839b006676f64be7b595746e59d1edce25098 100644
 --- a/dist/select/C2EhSCqp.jsx
@@ -1273,29 +1247,3 @@ index 6386365bd6e1ef3d76be952cd214f54dfa53e937..64cc8ce831512869a2c00d5f7c09e690
  		lastSelectedKey = selectedKey;
  	});
  	const triggerIdsMap = /* @__PURE__ */ new Map();
-diff --git a/dist/toggle-group/BlH1G1LS.js b/dist/toggle-group/BlH1G1LS.js
-index 4f4e9ab172a08be4772adda3b49a05bdeb233cf2..639f8bc6de5882b0fbbab4c508b6a3d3f6b2b1a9 100644
---- a/dist/toggle-group/BlH1G1LS.js
-+++ b/dist/toggle-group/BlH1G1LS.js
-@@ -83,7 +83,7 @@ function ToggleGroupBase(props) {
- 		orientation: "horizontal"
- 	}, props);
- 	const others = omit(mergedProps, "ref", "value", "defaultValue", "disabled", "orientation", "selectionMode", "onChange", "onKeyDown", "onMouseDown", "onFocusIn", "onFocusOut");
--	const [items, setItems] = createSignal([]);
-+	const [items, setItems] = createSignal([], { ownedWrite: true });
- 	const { DomCollectionProvider } = createDomCollection({
- 		items,
- 		onItemsChange: setItems
-diff --git a/dist/toggle-group/CPNWpItg.jsx b/dist/toggle-group/CPNWpItg.jsx
-index 2de0aa7c76c766b076336b82e1d916366eb2d517..98d5f56053478b18d1120a3bd40d6b3cc5c91dcf 100644
---- a/dist/toggle-group/CPNWpItg.jsx
-+++ b/dist/toggle-group/CPNWpItg.jsx
-@@ -52,7 +52,7 @@ function ToggleGroupBase(props) {
- 		orientation: "horizontal"
- 	}, props);
- 	const others = omit(mergedProps, "ref", "value", "defaultValue", "disabled", "orientation", "selectionMode", "onChange", "onKeyDown", "onMouseDown", "onFocusIn", "onFocusOut");
--	const [items, setItems] = createSignal([]);
-+	const [items, setItems] = createSignal([], { ownedWrite: true });
- 	const { DomCollectionProvider } = createDomCollection({
- 		items,
- 		onItemsChange: setItems

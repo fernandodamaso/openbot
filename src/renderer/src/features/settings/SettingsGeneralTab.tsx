@@ -76,7 +76,6 @@ interface SettingsGeneralTabProps {
   variant: AppVariant;
   selectMount: HTMLElement | undefined;
   onUpdateSetting: <Key extends keyof GeneralSettingsValue>(key: Key, value: GeneralSettingsValue[Key]) => void;
-  onUpdateSettings: (patch: Partial<GeneralSettingsValue>) => void;
   chatColor: AvatarColor | null;
   onSetChatColor: (color: AvatarColor | null) => Promise<void>;
 }

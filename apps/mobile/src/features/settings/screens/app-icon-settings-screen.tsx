@@ -1,4 +1,4 @@
-import { type AppLogoColor, DEFAULT_APP_LOGO_COLOR } from "@openbot/contracts/app-logo-color";
+import { APP_LOGO_COLORS, type AppLogoColor, DEFAULT_APP_LOGO_COLOR } from "@openbot/contracts/app-logo-color";
 import {
   BlendColor,
   Blur,
@@ -35,14 +35,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useCSSVariable } from "uniwind";
 import eyesAsset from "@/assets/icons/app-icon.icon/Assets/eyes.png";
 import { SettingsContent } from "@/features/settings/components/settings-content";
-import {
-  APP_ICON_LABELS,
-  APP_ICONS,
-  appIconLook,
-  loadAppIcon,
-  saveAppIcon,
-  useAppIcon,
-} from "@/features/settings/model/app-icon";
+import { APP_ICON_LABELS, appIconLook, loadAppIcon, saveAppIcon, useAppIcon } from "@/features/settings/model/app-icon";
 import { SaveError } from "@/shared/components/save-error";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
@@ -50,7 +43,7 @@ import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 import { clamp, rubberBand } from "@/shared/lib/worklet-math";
 
-const COUNT = APP_ICONS.length;
+const COUNT = APP_LOGO_COLORS.length;
 const LAST = COUNT - 1;
 const SNAP = { duration: 400, dampingRatio: 0.8, reduceMotion: ReduceMotion.System } as const;
 const DIGIT_SPRING = { duration: 350, dampingRatio: 0.9, reduceMotion: ReduceMotion.System } as const;
@@ -85,7 +78,7 @@ export function AppIconSettingsScreen() {
   const [width, setWidth] = useState(0);
   const eyes = useImage(eyesAsset);
 
-  const startIndex = Math.max(0, APP_ICONS.indexOf(value ?? DEFAULT_APP_LOGO_COLOR));
+  const startIndex = Math.max(0, APP_LOGO_COLORS.indexOf(value ?? DEFAULT_APP_LOGO_COLOR));
   const [index, setIndex] = useState(startIndex);
   const progress = useSharedValue(startIndex);
   const dragStart = useSharedValue(0);
@@ -100,7 +93,7 @@ export function AppIconSettingsScreen() {
 
   useEffect(() => {
     if (value === null) return;
-    const next = APP_ICONS.indexOf(value);
+    const next = APP_LOGO_COLORS.indexOf(value);
     if (!placed.current) {
       placed.current = true;
       progress.set(next);
@@ -165,7 +158,7 @@ export function AppIconSettingsScreen() {
     progress.set(withSpring(clamp(target, 0, LAST), SNAP));
   };
 
-  const color = APP_ICONS[index] ?? DEFAULT_APP_LOGO_COLOR;
+  const color = APP_LOGO_COLORS[index] ?? DEFAULT_APP_LOGO_COLOR;
   const name = t(APP_ICON_LABELS[color]);
   const isCurrent = value === color;
   const description =
@@ -196,7 +189,7 @@ export function AppIconSettingsScreen() {
           >
             {width > 0 ? (
               <Canvas style={{ width, height: canvasHeight }} pointerEvents="none">
-                {APP_ICONS.map((icon, at) => (
+                {APP_LOGO_COLORS.map((icon, at) => (
                   <CarouselIcon
                     key={icon}
                     index={at}
@@ -379,7 +372,7 @@ function Names({ progress, current }: { progress: SharedValue<number>; current: 
       <Typography.Heading type="h4" align="center" className="opacity-0">
         {current}
       </Typography.Heading>
-      {APP_ICONS.map((icon, index) => (
+      {APP_LOGO_COLORS.map((icon, index) => (
         <NameLabel key={icon} index={index} progress={progress} label={t(APP_ICON_LABELS[icon])} />
       ))}
     </View>

@@ -123,7 +123,7 @@ export function FlightsPage() {
     { time: "21:30 → 01:00", price: "$205", note: "Direct · 3 h 30 min · Bag included", best: false },
   ];
   return (
-    <div class="site site-flights">
+    <div class="site">
       <header class="site-bar">
         <strong class="site-logo">✈ SkyCompare</strong>
         <nav>
@@ -169,7 +169,7 @@ export function FlightsPage() {
 
 export function ShopPage() {
   return (
-    <div class="site site-shop">
+    <div class="site">
       <header class="site-bar">
         <strong class="site-logo">Northwind Audio</strong>
         <nav>
@@ -364,7 +364,7 @@ export function MailPage() {
     },
   ];
   return (
-    <div class="site site-mail">
+    <div class="site">
       <header class="site-bar">
         <strong class="site-logo">✉ Mailbox</strong>
         <div class="mail-search">

@@ -56,10 +56,6 @@ export function promoteState(record: SessionRecord, index: number, state: Sessio
   record.states.unshift(state);
 }
 
-export function cloneState(state: SessionState): SessionState {
-  return structuredClone(state);
-}
-
 export function serializeSessionRecord(record: SessionRecord): Uint8Array {
   const writer = new ProtoWriter().uint32(1, RECORD_FORMAT);
   for (const state of record.states) writer.bytes(2, encodeState(state));

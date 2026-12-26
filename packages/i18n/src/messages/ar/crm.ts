@@ -443,7 +443,6 @@ export const messages = {
   "crm.source.skippedLimit": "تجاوز حدًا في CRM: {rows}",
   "crm.source.syncNow": "زامن الآن",
   "crm.connectors.title": "الموصلات",
-  "crm.connectors.search": "ابحث في الموصلات",
   "crm.connectors.synced": "تمت المزامنة {time}",
   "crm.source.disconnect": "فصل الربط",
   "crm.source.disconnectTitle": "فصل ربط {source}؟",

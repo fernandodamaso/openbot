@@ -43,9 +43,7 @@ export function startClaudeAgent(
   const client = new ClaudeAgentClient(
     cli,
     createQuery,
-    undefined,
     options.requestTimeoutMs,
-    undefined,
     undefined,
     undefined,
     undefined,

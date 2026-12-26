@@ -13,6 +13,7 @@ REQUESTS=/run/openbot
 STATE=/run/openbot-update.state
 UNIT_DIRECTORY=/etc/systemd/system
 MEMORY_GUARD_CONFIG=/etc/systemd/oomd.conf.d/50-openbot.conf
+MEMORY_RULES_FILE=50-openbot.conf
 TMP_MOUNT_UNIT=/usr/lib/systemd/system/tmp.mount
 TMP_MOUNT_FROM_FSTAB=/run/systemd/generator/tmp.mount
 REQUEST_UNITS=(openbot-update-request.path openbot-update-request.service)
@@ -379,9 +380,24 @@ self_hosted() {
   [ -r "$INSTALL/hosted/mode" ] && [ "$(<"$INSTALL/hosted/mode")" = self ]
 }
 
+install_memory_rules() {
+  local file=$UNIT_DIRECTORY/$1.d/$MEMORY_RULES_FILE content=$2
+  [ -f "$file" ] && [ "$(<"$file")" = "$content" ] && return 0
+  mkdir -p "${file%/*}" && printf '%s\n' "$content" >"$file.new" && chmod 0644 "$file.new" && mv -f "$file.new" "$file" || return 1
+  memory_rules_changed=1
+}
+
+guard_memory_outside_openbot() {
+  local memory_rules_changed=0
+  install_memory_rules cron.service $'[Service]\nMemoryMax=50%\nMemorySwapMax=25%\nOOMPolicy=continue' || return 1
+  install_memory_rules -.slice $'[Slice]\nManagedOOMSwap=kill' || return 1
+  [ "$memory_rules_changed" -eq 0 ] || systemctl daemon-reload
+}
+
 install_memory_guard() {
   local source=$1/openbot-oomd.conf restart=0
   if self_hosted || [ ! -f "$source" ]; then return 0; fi
+  guard_memory_outside_openbot || echo "The memory rules for the processes outside OpenBot are not installed." >&2
   if ! installed_package systemd-oomd; then
     available_package systemd-oomd || return 0
     apt_install systemd-oomd || { apt-get -o DPkg::Lock::Timeout=600 update && apt_install systemd-oomd; } || return 1
@@ -472,7 +488,7 @@ stage() {
   [ -n "$current" ] || fail "The installed version is not known."
   newer "$version" "$current" || return 0
   [ -d "$INSTALL/staged" ] && return 0
-  echo "Staging OpenBot $version (installed: ${current:-unknown})."
+  echo "Staging OpenBot $version (installed: $current)."
   work=$(mktemp -d "$SCRATCH/openbot-update.XXXXXX")
   trap 'rm -rf "$work"; rm -f "$STATE"' EXIT
   download "$RELEASES/download/v$version/$path" "$work/OpenBot.AppImage" "$size"
@@ -557,8 +573,7 @@ trigger() {
   fi
   (repair_packages "$source") || echo "The missing packages that OpenBot needs are not installed." >&2
   [ -e "$UNIT_DIRECTORY/openbot-update-request.path" ] || return 0
-  systemctl is-active --quiet openbot-update-request.path ||
-    systemctl start --no-block openbot-update-request.path
+  systemctl restart --no-block openbot-update-request.path
 }
 
 request() {

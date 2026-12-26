@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "도구 검색 인수가 올바르지 않아요. 선언된 스키마와 원래의 정규화된 도구 이름을 사용하세요.",
   "error.agent.mcpTaskToolsOff":
-    "도구가 실행되지 않았어요. 다른 서버나 앱이 보낸 작업에서는 OpenBot 도구가 꺼져 있어요. 보낸 쪽의 액세스가 허용할 때 위임만 실행돼요. 이 작업에서는 다른 OpenBot 도구를 시도하지 마세요. 답변은 텍스트로 주세요. 작업을 보낸 서버의 도구가 파일을 받으면 그 도구로 파일을 보낼 수 있어요.",
+    "도구가 실행되지 않았어요. 다른 서버나 앱이 보낸 작업에서는 OpenBot 도구가 꺼져 있어요. 보낸 쪽의 액세스가 허용할 때 위임만 실행돼요. 이 작업에서는 다른 OpenBot 도구를 시도하지 마세요. 답변은 텍스트로 주세요.",
   "error.agent.toolCallArgumentsNotObject":
     "도구가 실행되지 않았어요. tool_call의 arguments는 텍스트가 아니라 JSON 객체여야 해요. arguments를 객체로 바꿔 다시 호출하세요.",
   "error.agent.toolCallDiscoveryTool":
@@ -219,6 +219,19 @@ export const messages = {
     "지금은 대신 이어받을 백업 모델이 없어요. Windows와 Linux에서는 이 에이전트의 백업 모델이 '워크스페이스만'에서 작동하지 않아요. 지금 계속하려면 에이전트 설정에서 권한을 '전체 접근'으로 바꾸거나, Claude 또는 ChatGPT 백업 모델을 추가하거나, 한도가 초기화될 때까지 기다리세요.",
   "error.agent.backupModelsProviderPaused":
     "지금은 대신 이어받을 백업 모델이 없어요. 백업 모델의 제공자가 여러 번 연속으로 시작되지 않았어요. OpenBot이 다시 시작을 시도해요. 시작되면 메시지를 다시 보내세요. 시작되지 않으면 제공자를 새로 고치거나 재설정을 기다리세요.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 모두 한도에 도달했거나 조금 전에 실패했어요. 에이전트 설정에서 다른 제공자의 모델을 추가하세요.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 여기서는 백업 모델이 '워크스페이스만'에서 작동하지 않아요. 에이전트 설정에서 Claude 또는 ChatGPT 백업 모델을 추가하세요.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 백업 모델의 제공자가 여러 번 연속으로 시작되지 않았어요. OpenBot이 다시 시작을 시도해요.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 백업 모델의 제공자가 아직 시작되는 중이었어요. 잠시 후 다시 시도하세요.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 백업 모델의 제공자에 로그인해야 해요. 로그인한 다음 다시 시도하세요.",
+  "error.agent.backupNoteShort": "{detail}\n\n준비된 백업 모델이 없었어요.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 지금 사용할 수 있는 모델이 없어요. 에이전트 설정에서 백업 모델을 확인하세요.",
   "error.agent.taskLimitLocalOnly": "작업 한도는 에이전트를 실행하는 컴퓨터에서만 설정할 수 있어요.",
   "error.agent.localScriptsOff": "이 에이전트는 로컬 스크립트를 허용하지 않아요.",
   "error.agent.localScriptsRateLimited":

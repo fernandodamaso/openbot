@@ -20,7 +20,6 @@ export const TEAM_PROTOCOL_V7_CAPABILITIES = [
   "local-providers-v2",
   TEAM_PI_MUSE_CAPABILITY,
 ] as const;
-export type TeamProtocolV7Capability = (typeof TEAM_PROTOCOL_V7_CAPABILITIES)[number];
 
 export function decodeTeamProtocolV7HttpRequest(
   method: string,

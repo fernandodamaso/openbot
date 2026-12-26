@@ -38,7 +38,7 @@ export function useOnboardingGate(): { active: boolean; finish: () => void } {
   }, [next]);
 
   const finish = useCallback(() => {
-    if (userId !== null) void finishOnboarding(userId).catch(() => undefined);
+    if (userId !== null) finishOnboarding(userId);
     setDecision("hide");
   }, [userId]);
 

@@ -58,7 +58,7 @@ export function ServerMembersScreen() {
             : undefined
         }
       >
-        {members.isPending && !members.isError ? (
+        {members.isPending ? (
           <SettingsRow disclosure={false}>
             <Typography.Paragraph className="text-grouped-secondary">
               {t("mobile.server.members.loading")}
@@ -74,7 +74,7 @@ export function ServerMembersScreen() {
             <SettingsRow
               key={member.membershipId}
               disclosure={false}
-              leading={<ProfileAvatar neutral name={name} size={36} />}
+              leading={<ProfileAvatar name={name} size={36} />}
               trailing={label(role)}
               accessibilityLabel={t("mobile.server.members.rowLabel", { name, role })}
               onPress={() =>
@@ -94,7 +94,7 @@ export function ServerMembersScreen() {
           <SettingsRow
             key={invite.inviteId}
             disclosure={false}
-            leading={<ProfileAvatar neutral name={invite.email ?? ""} size={36} />}
+            leading={<ProfileAvatar name={invite.email ?? ""} size={36} />}
             trailing={label(t("mobile.server.members.invited"))}
             accessibilityLabel={t("mobile.server.members.rowLabel", {
               name: invite.email ?? "",

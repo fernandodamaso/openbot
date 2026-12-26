@@ -8,10 +8,9 @@ export {
   isForbiddenReply,
   operationForCode,
   safeProperties,
-  safeReport,
   structuredCause,
 } from "./events";
 export { currentAnalyticsInstallId, newAnalyticsInstallId } from "./install-id";
 export type { ReportStorage, ReportTransport } from "./queue";
-export { REPORT_BYTES, REPORT_LIMIT, REPORT_TTL, ReportQueue, TelemetryFailure, telemetryIO } from "./queue";
+export { ReportQueue, telemetryIO } from "./queue";
 export { openPanelTransport } from "./transport";

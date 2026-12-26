@@ -1,13 +1,8 @@
-:where(svg.openbot-icon, svg.ui-glyph-20, svg.ui-glyph-16) {
+:where(svg.openbot-icon) {
   stroke-width: var(--openbot-icon-stroke);
 }
 
-:where(
-  svg.openbot-icon > *,
-  svg.ui-glyph-20 > *,
-  svg.ui-glyph-16 > *,
-  svg.openbot-icon:is(:not(.rail-icon), .openbot-icon-activity) > g > :not([stroke-width])
-) {
+:where(svg.openbot-icon > *, svg.openbot-icon:is(:not(.rail-icon), .openbot-icon-activity) > g > :not([stroke-width])) {
   vector-effect: non-scaling-stroke;
 }
 
@@ -45,7 +40,7 @@
       [data-open-tag] .composer-mention-token:is([data-tab-id], [data-thread-id]),
       [data-open-quote] .composer-mention-token[data-quote-message-id]
     ):where(:hover)
-    :where(svg.openbot-icon, svg.ui-glyph-20, svg.ui-glyph-16):where(
+    :where(svg.openbot-icon):where(
       :not(
         :disabled *,
         [data-disabled] *,
@@ -55,7 +50,6 @@
         [role="status"] *,
         [role="status"],
         .openbot-icon-loader-circle,
-        .animate-spin,
         .openbot-icon-stop,
         .openbot-icon-circle-alert,
         .openbot-icon-triangle-alert,

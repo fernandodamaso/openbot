@@ -74,6 +74,8 @@ export const messages = {
   "error.backend.browserHttpSignInUnsupported": "لا يمكن لهذا المضيف البعيد استقبال تسجيل دخول إلى موقع.",
   "error.backend.browserElementNotesUnavailable":
     "الملاحظات على عناصر الصفحة غير متاحة في علامة التبويب هذه أو على هذا المضيف.",
+  "error.backend.browserElementNotesLimit":
+    "يمكن أن تحتوي علامة التبويب هذه على {limit} ملاحظات كحد أقصى. أرسل ملاحظات أو أزلها لإضافة المزيد.",
   "error.backend.sharedDataLocalOnly": "تتم إدارة البيانات المشتركة على الحاسوب الذي يشغّل هؤلاء الوكلاء.",
   "error.backend.browserUrlProtocol": "يُسمح فقط بعناوين URL من نوع HTTP(S) في المتصفح.",
   "error.backend.sunshineNotReady": "لم يصبح Sunshine جاهزًا.",

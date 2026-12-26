@@ -98,6 +98,12 @@ function platformsOf(options: Options, fallback?: "all"): UpdatePlatform[] {
   throw new UsageError("Give --platform ios, android or all.");
 }
 
+function onePlatformOf(options: Options): UpdatePlatform {
+  const [platform, ...others] = platformsOf(options);
+  if (!platform || others.length > 0) throw new UsageError("Give --platform ios or android.");
+  return platform;
+}
+
 function channelOf(options: Options): string {
   const channel = options.values.get("channel") ?? "production";
   if (!CHANNEL_PATTERN.test(channel)) throw new UsageError(`The channel ${channel} is not valid.`);
@@ -121,15 +127,15 @@ interface AppConfig {
   certificatePath: string | null;
 }
 
-function appConfig(mobileDir = MOBILE): AppConfig {
-  const expo = JSON.parse(readFileSync(join(mobileDir, "app.json"), "utf8")).expo;
+function appConfig(): AppConfig {
+  const expo = JSON.parse(readFileSync(join(MOBILE, "app.json"), "utf8")).expo;
   const certificate = expo.updates?.codeSigningCertificate;
   const updatesUrl = String(expo.updates?.url);
   return {
     version: String(expo.version),
     updatesUrl,
     serverUrl: new URL(updatesUrl).origin,
-    certificatePath: typeof certificate === "string" ? join(mobileDir, certificate) : null,
+    certificatePath: typeof certificate === "string" ? join(MOBILE, certificate) : null,
   };
 }
 
@@ -503,10 +509,8 @@ async function androidSettings(archive: string, config: AppConfig, channel: stri
 }
 
 async function commandVerifyBuild(options: Options) {
-  const platforms = platformsOf(options);
-  const [platform] = platforms;
+  const platform = onePlatformOf(options);
   const artifact = options.values.get("artifact");
-  if (!platform || platforms.length !== 1) throw new UsageError("Give --platform ios or android.");
   if (!artifact || !existsSync(artifact)) throw new UsageError("Give --artifact with the .ipa or .aab file.");
   const channel = channelOf(options);
   const config = appConfig();
@@ -544,9 +548,8 @@ async function commandVerifyBuild(options: Options) {
 }
 
 async function commandRecordBuild(options: Options) {
-  const [platform] = platformsOf(options);
+  const platform = onePlatformOf(options);
   const build = options.values.get("build") ?? "";
-  if (!platform || platformsOf(options).length !== 1) throw new UsageError("Give --platform ios or android.");
   if (!/^\d+$/u.test(build)) throw new UsageError("Give --build with the build number of the store build.");
   const token = process.env.GH_TOKEN;
   const repository = process.env.GITHUB_REPOSITORY;
@@ -571,9 +574,7 @@ async function commandRecordBuild(options: Options) {
 }
 
 async function commandRuntimeVersion(options: Options) {
-  const platforms = platformsOf(options);
-  const [platform] = platforms;
-  if (!platform || platforms.length !== 1) throw new UsageError("Give --platform ios or android.");
+  const platform = onePlatformOf(options);
   const runtimeVersion = await fingerprint(platform, MOBILE);
   const output = process.env.GITHUB_OUTPUT;
   if (output) appendFileSync(output, `runtime=${runtimeVersion}\n`);

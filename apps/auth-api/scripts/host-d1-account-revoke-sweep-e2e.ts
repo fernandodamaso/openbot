@@ -1,7 +1,7 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { Effect, Exit, Schema } from "effect";
 import {
   listedRemoteSessions,
@@ -9,7 +9,6 @@ import {
   REVOKED_ACCOUNT_SESSIONS_SQL,
   revokedAccountRemoteSessions,
 } from "../src/server/auth-event-push";
-import { sha256 } from "../src/server/crypto";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import {
   deliverDueRemoteAuthEvents,
@@ -17,13 +16,16 @@ import {
   type RemoteFailure,
   remoteSessionEndPush,
 } from "../src/server/remote-control-plane";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { failOn, same } from "./host-d1-fixtures";
+import { migrated } from "./migrated-databases";
+import { runOperation } from "./run-operation";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys, tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "host-d1-account-revoke-sweep");
 const UNSET_FIXTURE = join(import.meta.dirname, "host-d1-account-revoke-sweep.unset.json");
-const MAIN_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const HOST_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations-hosts");
 const SIGNAL_URL = "https://signal.test/internal/auth-events";
 const SECRET = "webhook-secret";
 const NOW = 1_800_000_000_000;
@@ -43,46 +45,13 @@ interface Logged {
   readonly sql: string;
 }
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function migrate(database: DatabaseSync, directory: string) {
-  for (const name of readdirSync(directory).sort()) database.exec(readFileSync(join(directory, name), "utf8"));
-}
+const { checks, check } = createChecks();
 
 function rows(database: DatabaseSync, sql: string, ...values: SQLInputValue[]): Row[] {
   return database.prepare(sql).all(...values);
 }
 
-function same(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
-}
-
-function hash(value: string): Promise<string> {
-  return Effect.runPromise(sha256(value));
-}
-
-function failOn(database: DatabaseSync, table: string, action: "INSERT" | "UPDATE"): () => void {
-  const trigger = `fail_${table}_${action.toLowerCase()}`;
-  database.exec(
-    `CREATE TRIGGER ${trigger} BEFORE ${action} ON ${table} BEGIN SELECT RAISE(ABORT, 'host write failed'); END`,
-  );
-  return () => database.exec(`DROP TRIGGER ${trigger}`);
-}
-
-const ticketKeys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-const TICKET_BINDINGS = {
-  REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({
-    ...(await crypto.subtle.exportKey("jwk", ticketKeys.privateKey)),
-    kid: "ticket-1",
-  }),
-  REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-    keys: [{ ...(await crypto.subtle.exportKey("jwk", ticketKeys.publicKey)), kid: "ticket-1" }],
-  }),
-  REMOTE_TICKET_KEY_ID: "ticket-1",
-};
+const TICKET_BINDINGS = await ticketKeys();
 
 function fakeSignal() {
   const sent: string[] = [];
@@ -194,21 +163,19 @@ const SECOND_TOKEN = "token-a2";
 const OTHER_TOKEN = "token-b";
 
 async function world(mode: Mode, push: Push) {
-  const main = new DatabaseSync(":memory:");
-  migrate(main, MAIN_MIGRATIONS);
-  const host = new DatabaseSync(":memory:");
-  migrate(host, HOST_MIGRATIONS);
+  const main = migrated("migrations");
+  const host = migrated("migrations-hosts");
   for (const userId of [USER, OTHER]) seedUser(main, userId);
   seedHost(main, [USER, OTHER]);
   seedHost(host, [USER, OTHER]);
-  const tokenHash = await hash(TOKEN);
-  const secondHash = await hash(SECOND_TOKEN);
-  const otherHash = await hash(OTHER_TOKEN);
-  seedAuthSession(main, "as-a", USER, tokenHash, true);
+  const firstHash = tokenHash(TOKEN);
+  const secondHash = tokenHash(SECOND_TOKEN);
+  const otherHash = tokenHash(OTHER_TOKEN);
+  seedAuthSession(main, "as-a", USER, firstHash, true);
   seedAuthSession(main, "as-a2", USER, secondHash);
   seedAuthSession(main, "as-b", OTHER, otherHash);
   const sessionCopies = mode === "unset" ? [main, host] : [host];
-  seedRemoteSession(sessionCopies, "rs-a", USER, tokenHash);
+  seedRemoteSession(sessionCopies, "rs-a", USER, firstHash);
   seedRemoteSession(sessionCopies, "rs-a-legacy", USER, null);
   seedRemoteSession(sessionCopies, "rs-a2", USER, secondHash);
   seedRemoteSession(sessionCopies, "rs-b", OTHER, otherHash);
@@ -245,16 +212,10 @@ async function world(mode: Mode, push: Push) {
       if (work) await Effect.runPromiseExit(work);
     }
   };
-  return { main, host, mainD1, hostD1, log, signal, bindings, repository, plane, settle, tokenHash };
+  return { main, host, mainD1, hostD1, log, signal, bindings, repository, plane, settle, tokenHash: firstHash };
 }
 
 type World = Awaited<ReturnType<typeof world>>;
-
-async function run<A, E>(operation: Effect.Effect<A, E>): Promise<A> {
-  const exit = await Effect.runPromiseExit(operation);
-  if (Exit.isSuccess(exit)) return exit.value;
-  throw new Error(`Operation failed: ${JSON.stringify(exit.cause)}`);
-}
 
 interface Revoke {
   readonly name: string;
@@ -308,7 +269,7 @@ async function unsetStatements(): Promise<Record<string, Logged[]>> {
   for (const push of ["off", "on"] as const) {
     for (const revoke of REVOKES) {
       const state = await world("unset", push);
-      await run(revoke.act(state));
+      await runOperation(revoke.act(state));
       await state.settle();
       statements[`${revoke.name} push=${push}`] = state.log;
       check(
@@ -351,7 +312,7 @@ async function mainRevokeThenHostEnd() {
   for (const push of ["off", "on"] as const) {
     for (const revoke of REVOKES) {
       const state = await world("write", push);
-      await run(revoke.act(state));
+      await runOperation(revoke.act(state));
       await state.settle();
       const revoked = revokeIndex(state.log);
       const hostEnd = firstHostEnd(state.log);
@@ -391,7 +352,7 @@ async function crashRepairedBySweep() {
       restore();
       const revokedOnMain = rows(state.main, "SELECT id FROM auth_sessions WHERE revoked_at IS NOT NULL").length > 0;
       const openAfterCrash = openSessions(state.host);
-      await run(deliverDueRemoteAuthEvents(state.bindings, NOW + 60_000, state.signal.fetch, state.hostD1));
+      await runOperation(deliverDueRemoteAuthEvents(state.bindings, NOW + 60_000, state.signal.fetch, state.hostD1));
       const swept = revoke.ended.filter((id) => id !== "rs-a-legacy");
       check(
         `crash between the main revoke and the host end (push ${push}, ${revoke.name}) is repaired by the next sweep tick`,
@@ -415,15 +376,15 @@ async function crashRepairedBySweep() {
 
 async function sweepKeepsValidSessions() {
   const state = await world("write", "off");
-  const goneHash = await hash("token-gone");
+  const goneHash = tokenHash("token-gone");
   seedRemoteSession([state.host], "rs-gone", USER, goneHash);
   seedRemoteSession([state.host], "rs-wrong-user", OTHER, state.tokenHash);
-  const expiredHash = await hash("token-expired");
+  const expiredHash = tokenHash("token-expired");
   seedAuthSession(state.main, "as-expired", USER, expiredHash);
   state.main.prepare("UPDATE auth_sessions SET expires_at = ? WHERE id = 'as-expired'").run(NOW - 1);
   seedRemoteSession([state.host], "rs-expired", USER, expiredHash);
   state.main.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE id = 'as-a2'").run(NOW);
-  await run(deliverDueRemoteAuthEvents(state.bindings, NOW, state.signal.fetch, state.hostD1));
+  await runOperation(deliverDueRemoteAuthEvents(state.bindings, NOW, state.signal.fetch, state.hostD1));
   check(
     "the sweep ends only sessions whose account session is revoked, expired, gone or of another user, and keeps valid and legacy sessions open",
     same(openSessions(state.host), ["rs-a", "rs-a-legacy", "rs-b"]) &&
@@ -435,7 +396,7 @@ async function sweepKeepsValidSessions() {
 async function sweepRunsOnlyWithOption() {
   const state = await world("unset", "off");
   state.main.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE id = 'as-a2'").run(NOW);
-  await run(deliverDueRemoteAuthEvents(state.bindings, NOW, state.signal.fetch));
+  await runOperation(deliverDueRemoteAuthEvents(state.bindings, NOW, state.signal.fetch));
   check(
     "option unset: the cron path does not sweep HOST_DB",
     same(openSessions(state.host), allOpen()) && state.log.every((entry) => entry.db === "main"),
@@ -448,11 +409,11 @@ async function sweepLimitHolds() {
   state.host.exec("DELETE FROM remote_sessions");
   for (let index = 0; index < 120; index += 1) {
     const id = String(index).padStart(3, "0");
-    seedRemoteSession([state.host], `rs-${id}`, USER, await hash(`token-gone-${id}`));
+    seedRemoteSession([state.host], `rs-${id}`, USER, tokenHash(`token-gone-${id}`));
   }
   const ticks: { open: number; cursor: string }[] = [];
   for (let tick = 0; tick < 3; tick += 1) {
-    await run(deliverDueRemoteAuthEvents(state.bindings, NOW + tick, state.signal.fetch, state.hostD1));
+    await runOperation(deliverDueRemoteAuthEvents(state.bindings, NOW + tick, state.signal.fetch, state.hostD1));
     ticks.push({
       open: openSessions(state.host).length,
       cursor: String(rows(state.host, "SELECT cursor FROM host_account_revoke_sweep WHERE id = 1")[0]?.cursor),
@@ -518,7 +479,6 @@ async function indexedReads() {
 }
 
 await rm(OUT, { recursive: true, force: true });
-await mkdir(OUT, { recursive: true });
 await sameStatementsWhenUnset();
 await mainRevokeThenHostEnd();
 await crashRepairedBySweep();
@@ -527,10 +487,4 @@ await sweepRunsOnlyWithOption();
 await sweepLimitHolds();
 await indexedReads();
 
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks }, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-const failed = checks.filter((entry) => !entry.passed);
-if (failed.length > 0) {
-  console.error(JSON.stringify(failed, null, 2));
-  process.exit(1);
-}
+if (!(await reportChecks(OUT, checks))) process.exit(1);

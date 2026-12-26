@@ -1,5 +1,6 @@
 import type { ServerCreditBalances } from "@openbot/contracts/credits";
 import {
+  GOOGLE_APP_NAMES,
   GOOGLE_APPS,
   GOOGLE_APPS_DEFAULT_LIMIT,
   GOOGLE_APPS_LIMIT_MAX,
@@ -45,12 +46,6 @@ import { PluginIcon } from "../marketplace/PluginIcon";
 const DAY_MS = 86_400_000;
 const LIMIT_SCALE_REACH = 3;
 
-const APP_NAMES: Record<GoogleApp, string> = {
-  gmail: "Gmail",
-  calendar: "Google Calendar",
-  drive: "Google Drive",
-};
-
 const APP_ICONS: Record<GoogleApp, string> = {
   gmail: "https://ssl.gstatic.com/images/branding/product/2x/gmail_2020q4_48dp.png",
   calendar: "https://ssl.gstatic.com/images/branding/product/2x/calendar_2020q4_48dp.png",
@@ -66,7 +61,6 @@ export interface GoogleAppsUsageSectionProps {
   loading: boolean;
   error: string | null;
   disabled?: boolean;
-  now?: number;
   onRetry?: () => void;
   onBuy?: (() => void) | undefined;
   onSetLimit: (limitCredits: number | null) => void;
@@ -397,12 +391,12 @@ function AppRows(props: { plan: UsagePlan }) {
             <PluginIcon iconUrl={APP_ICONS[app]} />
           </ItemMedia>
           <ItemContent>
-            <ItemTitle>{APP_NAMES[app]}</ItemTitle>
+            <ItemTitle>{GOOGLE_APP_NAMES[app]}</ItemTitle>
             <Progress
               class="google-apps-app-bar"
               value={(props.plan.usage.calls[app] / top()) * 100}
               aria-label={text.t("settings.googleApps.apps.bar", {
-                app: APP_NAMES[app],
+                app: GOOGLE_APP_NAMES[app],
                 calls: text.calls(props.plan.usage.calls[app]),
                 month: text.month(props.plan),
               })}
@@ -460,7 +454,7 @@ export function GoogleAppsUsageSection(props: GoogleAppsUsageSectionProps) {
   );
   const plan = createMemo((previous?: UsagePlan | null) => {
     const usage = props.usage;
-    return usage ? planUsage(usage, props.balances, props.now ?? Date.now()) : (previous ?? null);
+    return usage ? planUsage(usage, props.balances, Date.now()) : (previous ?? null);
   });
   const disabled = () => props.disabled === true;
   return (

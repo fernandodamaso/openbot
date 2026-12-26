@@ -4,12 +4,10 @@ import { createSocket, type Socket } from "node:dgram";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
-import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { McpManagementInput } from "@openbot/contracts/openbot-mcp";
 import { decodeMcpManagementState } from "@openbot/contracts/openbot-mcp";
 import { MCP_RELAY_PATH } from "@openbot/contracts/signal-protocol/mcp-relay";
@@ -25,6 +23,9 @@ import { OpenBotMcpServer } from "../src/main/openbot-mcp-server";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { SignalIngress } from "../src/main/signal-ingress";
 import { WebhookRelay } from "../src/main/webhook-relay";
+import { freePort } from "./free-port";
+import { asTransport } from "./mcp-e2e-support";
+import { expect, type SignalCheck, signalChecks, until } from "./signal-e2e-support";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build/openbot-mcp-public-address");
@@ -38,42 +39,8 @@ const logger = createOpenBotLogger("openbot-mcp-public-address-e2e");
 const SESSION_SECRET = randomBytes(32).toString("base64url");
 const AUTH_WEBHOOK_SECRET = randomBytes(32).toString("base64url");
 
-const checks: { name: string; passed: boolean; evidence: string }[] = [];
-
-async function check(name: string, run: () => Promise<string>) {
-  const started = Date.now();
-  try {
-    checks.push({ name, passed: true, evidence: await run() });
-    logger.info(`PASS ${name} (${Date.now() - started} ms)`);
-  } catch (error) {
-    const evidence = error instanceof Error ? error.message : String(error);
-    checks.push({ name, passed: false, evidence });
-    logger.error(`FAIL ${name}: ${evidence}`);
-  }
-}
-
-function expect(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new Error(message);
-}
-
-async function until(predicate: () => boolean | Promise<boolean>, label: string, limit = 20_000) {
-  const deadline = Date.now() + limit;
-  while (!(await predicate())) {
-    if (Date.now() > deadline) throw new Error(`Timed out: ${label}.`);
-    await new Promise((wake) => setTimeout(wake, 50));
-  }
-}
-
-function freePort(): Promise<number> {
-  return new Promise((done, reject) => {
-    const server = createNetServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() => (typeof address === "object" && address ? done(address.port) : reject(new Error("No port."))));
-    });
-  });
-}
+const checks: SignalCheck[] = [];
+const { check } = signalChecks(checks, logger);
 
 function bindUdp(onMessage: (socket: Socket, message: Buffer, port: number, address: string) => void) {
   const socket = createSocket("udp4");
@@ -348,29 +315,6 @@ const post = (url: string, headers: Record<string, string>, body: string = rpc) 
     headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", ...headers },
     body,
   });
-
-function asTransport(inner: {
-  start(): Promise<void>;
-  send: Transport["send"];
-  close(): Promise<void>;
-  onclose?: (() => void) | undefined;
-  onerror?: ((error: Error) => void) | undefined;
-  onmessage?: Transport["onmessage"] | undefined;
-  setProtocolVersion?: ((version: string) => void) | undefined;
-}): Transport {
-  const transport: Transport = {
-    start: () => {
-      inner.onclose = () => transport.onclose?.();
-      inner.onerror = (error) => transport.onerror?.(error);
-      inner.onmessage = (message, extra) => transport.onmessage?.(message, extra);
-      return inner.start();
-    },
-    send: (message, options) => inner.send(message, options),
-    close: () => inner.close(),
-    setProtocolVersion: (version) => inner.setProtocolVersion?.(version),
-  };
-  return transport;
-}
 
 async function callListAgents(url: string, apiKey: string) {
   const client = new Client({ name: "public-address-e2e", version: "1.0.0" });

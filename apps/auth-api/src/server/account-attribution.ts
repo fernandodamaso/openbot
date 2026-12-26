@@ -1,6 +1,8 @@
 import { FIRST_TOUCH_CAMPAIGN_FIELDS, type FirstTouch, parseFirstTouch } from "@openbot/contracts/first-touch";
 import { Effect, Schema } from "effect";
 import { safeScreenPath } from "../lib/analytics";
+import { isPluginPath, pluginSlugFromPath } from "../lib/plugin-links";
+import { findPlugin } from "../lib/plugins";
 import type { AccountAnalytics, AttributionSource } from "./account-analytics";
 
 const CHECKOUT_ATTRIBUTION_WINDOW_MS = 24 * 60 * 60_000;
@@ -33,18 +35,21 @@ export class AccountAttributionError extends Schema.TaggedError<AccountAttributi
 
 export function requestFirstTouch(value: unknown): FirstTouch | null {
   const touch = parseFirstTouch(value);
-  return touch && safeScreenPath(touch.landingPage) === touch.landingPage ? touch : null;
+  return touch && isKnownLandingPage(touch.landingPage) ? touch : null;
+}
+
+function isKnownLandingPage(path: string): boolean {
+  if (isPluginPath(path)) return findPlugin(pluginSlugFromPath(path)) !== null;
+  return safeScreenPath(path) === path;
 }
 
 export class AccountAttribution {
   readonly #database: D1Database;
   readonly #analytics: AccountAnalytics;
-  readonly #now: () => number;
 
-  constructor(options: { database: D1Database; analytics: AccountAnalytics; now?: () => number }) {
+  constructor(options: { database: D1Database; analytics: AccountAnalytics }) {
     this.#database = options.database;
     this.#analytics = options.analytics;
-    this.#now = options.now ?? Date.now;
   }
 
   readonly record = Effect.fn("AccountAttribution.record")(function* (
@@ -74,7 +79,7 @@ export class AccountAttribution {
           touch.utmContent ?? null,
           touch.utmTerm ?? null,
           via,
-          this.#now(),
+          Date.now(),
         )
         .run(),
     );
@@ -92,7 +97,7 @@ export class AccountAttribution {
     const checkout = yield* d1(() =>
       this.#database
         .prepare("SELECT user_id FROM billing_sales_checkouts WHERE session_id = ? AND created_at > ?")
-        .bind(sessionId, this.#now() - CHECKOUT_ATTRIBUTION_WINDOW_MS)
+        .bind(sessionId, Date.now() - CHECKOUT_ATTRIBUTION_WINDOW_MS)
         .first<{ user_id: string }>(),
     );
     if (!checkout) return false;

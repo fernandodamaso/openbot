@@ -3,11 +3,12 @@ import { Effect, Schema } from "effect";
 import { CONTACT_LIMITS, contactTopicLabel } from "../lib/contact";
 import { AuthServiceError, emailDeliveryFailure, isEmailDeliveryFailure, normalizeEmail } from "./auth-service";
 import { sha256 } from "./crypto";
+import type { D1AuthRepository } from "./d1-auth-repository";
 import { SOURCE_IP_RETRY_AFTER_SECONDS, type SourceIpAllowance } from "./source-ip-rate-limit";
-import type { AuthRepository, ContactMessageDelivery } from "./types";
+import type { ContactMessageDelivery } from "./types";
 
 export interface ContactMessageServices {
-  repository: Pick<AuthRepository, "incrementRateLimit">;
+  repository: Pick<D1AuthRepository, "incrementRateLimit">;
   now: () => number;
   allowSourceIp: SourceIpAllowance;
   delivery: () => ContactMessageDelivery | null;

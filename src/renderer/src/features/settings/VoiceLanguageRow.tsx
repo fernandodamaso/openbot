@@ -31,11 +31,9 @@ interface VoiceLanguageRowProps {
 
 function flagFor(language: VoiceLanguage): string {
   if (language === AUTOMATIC_VOICE_LANGUAGE) return "🌐";
-  try {
-    const region = new Intl.Locale(language === "jw" ? "jv" : language).maximize().region;
-    if (region && /^[A-Z]{2}$/u.test(region))
-      return String.fromCodePoint(...[...region].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65));
-  } catch {}
+  const region = new Intl.Locale(language === "jw" ? "jv" : language).maximize().region;
+  if (region && /^[A-Z]{2}$/u.test(region))
+    return String.fromCodePoint(...[...region].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65));
   return "🌐";
 }
 

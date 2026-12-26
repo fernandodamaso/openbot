@@ -57,7 +57,6 @@ export const messages = {
   "mobile.emailAccounts.account.removeAlias": "Hapus {address}",
   "mobile.emailAccounts.account.aliasInvalid": "Masukkan alamat email.",
   "mobile.emailAccounts.account.aliasTaken": "{address} sudah ada dalam daftar.",
-  "mobile.emailAccounts.account.aliasLimit": "Jumlah alias untuk kotak surat ini sudah mencapai batas maksimum.",
   "mobile.emailAccounts.account.catchAll": "Kirim dari alamat mana pun di {domain}",
   "mobile.emailAccounts.account.aliasesFooter": "Anggota dan agen dapat mengirim email dari alamat ini.",
   "mobile.emailAccounts.account.save": "Simpan kotak surat",

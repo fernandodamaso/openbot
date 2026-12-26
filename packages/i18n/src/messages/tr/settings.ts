@@ -474,9 +474,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "Kapat",
   "settings.tab.general.title": "Genel ayarlar",
   "settings.tab.general.description": "Sohbetlerin nasıl çalışacağını ve OpenBot'un neyi paylaşacağını seçin.",
-  "settings.tab.agents.title": "Ajanlar",
-  "settings.tab.agents.description":
-    "Bir ajan için ayarlamadığınızda bu bilgisayardaki ajanların neler yapabileceğini seçin.",
   "settings.tab.notifications.title": "Bildirimler",
   "settings.tab.notifications.description": "OpenBot'un sizi nasıl uyaracağını seçin.",
   "settings.tab.voice.title": "Ses",
@@ -512,8 +509,6 @@ export const messages = {
   "settings.preferences.loadFailed": "Ayarlarınız yüklenemedi.",
   "settings.preferences.saveFailed": "Bu ayar kaydedilemedi. Tekrar deneyin.",
   "settings.agentSelect.placeholder": "Ajan seçin",
-  "settings.agentSelect.empty": "Yerel ajan bulunmuyor",
-  "settings.agentSelect.label": "Şuraya kur",
   "settings.disconnect.action": "Bağlantıyı kopar",
   "settings.disconnect.pending": "Bağlantı koparılıyor…",
   "settings.mobileConnect.phones.title": "Telefonlarınız",
@@ -805,9 +800,6 @@ export const messages = {
   "settings.hostedSites.deleting": "Siliniyor",
   "settings.hostedSites.loadFailed": "Barındırılan siteler getirilemedi.",
   "settings.hostedSites.deleteFailed": "Site silinirken bir sorun çıktı.",
-  "settings.hostedSites.reloadFailed": "Barındırılan siteler tekrar getirilemedi.",
-  "settings.hostedServers.title": "Sunucularım",
-  "settings.hostedServers.description": "Her sunucunun ajanları, dosyaları ve rutinleri ayrıdır.",
   "settings.hostedServers.add": "Yeni sunucu ekle",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, {memory} GB RAM, {disk} GB disk",
   "settings.hostedServers.creating": "Hazırlanıyor…",
@@ -900,11 +892,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Konuştuğunuz dil. Bu model yalnızca bu dilleri bilir ve dili kendisi bulmaz.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet konuşulan dili kendisi bulur. Yanlış dilde yazarsa dilinizi buradan seçin. Dikte bundan sonra Whisper large-v3 turbo ({size}) kullanır ve metin yalnızca durduktan sonra görünür.",
+    "Parakeet konuşulan dili kendisi bulur. Yanlış dilde yazarsa dilinizi buradan seçin. İngilizce, Parakeet Unified EN ({englishSize}) kullanır. Diğer diller, metni yalnızca durduktan sonra gösteren Whisper large-v3 turbo ({size}) kullanır.",
   "settings.voice.language.englishOnly":
     "Bark yalnızca İngilizceyi tanır. Bir dil belirlemek için Whisper, Cohere veya ElevenLabs kullanın.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified yalnızca İngilizceyi tanır. Bir dil belirlemek için Whisper, Cohere veya ElevenLabs kullanın.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified yalnızca İngilizceyi tanır. Otomatik seçenek Parakeet TDT ({automaticSize}) kullanır. Diğer diller, metni yalnızca durduktan sonra gösteren Whisper large-v3 turbo ({size}) kullanır.",
   "settings.voice.language.automatic": "Otomatik",
   "settings.voice.pause.title": "Göndermeden önce duraklama",
   "settings.voice.pause.description":

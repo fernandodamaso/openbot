@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { googleAppsTierChanged } from "@openbot/contracts/google-apps-usage";
+import { isRawP256PublicKey } from "@openbot/contracts/host-grant";
 import type { DiscordDelivery } from "@openbot/contracts/signal-protocol/discord-api";
 import { DISCORD_ROUTE_GUILDS_LIMIT, type DiscordRouteGuild } from "@openbot/contracts/signal-protocol/discord-route";
 import {
@@ -14,7 +15,6 @@ import {
 import {
   INGRESS_QUEUE_CAPABILITY,
   type IngressRoute,
-  isIngressQueueKey,
   type QueuedSignalMessage,
 } from "@openbot/contracts/signal-protocol/ingress-queue";
 import {
@@ -521,14 +521,7 @@ const MAXIMUM_WATCH_HOST_WAKES = 100_000;
 
 class WatchProofError extends Schema.TaggedError<WatchProofError>()("WatchProofError", {}) {}
 
-export interface IngressDeliveryLimits {
-  timeoutMilliseconds: number;
-  maximumPendingPerHost: number;
-  maximumPendingBytesPerHost: number;
-  maximumPending: number;
-}
-
-const DEFAULT_INGRESS_DELIVERY_LIMITS: IngressDeliveryLimits = {
+const INGRESS_DELIVERY_LIMITS = {
   timeoutMilliseconds: 2_500,
   maximumPendingPerHost: 16,
   maximumPendingBytesPerHost: 768 * 1024,
@@ -624,7 +617,6 @@ export class SignalService {
   readonly #queue: IngressQueue;
   readonly #fork: (work: Effect.Effect<unknown>) => void;
   readonly #isEntry: () => boolean;
-  readonly #deliveryLimits: IngressDeliveryLimits;
   readonly #connections = new Map<string, ActiveConnection>();
   readonly #connectionsByHost = new Map<string, Set<string>>();
   readonly #connectionsBySession = new Map<string, Set<string>>();
@@ -695,7 +687,6 @@ export class SignalService {
     maximumConnectionsPerUser: number,
     maximumConnectionsPerIp = 32,
     maximumMessagesPerMinute = 600,
-    deliveryLimits: IngressDeliveryLimits = DEFAULT_INGRESS_DELIVERY_LIMITS,
     options: SignalServiceOptions = {},
   ) {
     this.#tokens = tokens;
@@ -703,7 +694,6 @@ export class SignalService {
     this.#maximumConnectionsPerUser = maximumConnectionsPerUser;
     this.#maximumConnectionsPerIp = maximumConnectionsPerIp;
     this.#maximumMessagesPerMinute = maximumMessagesPerMinute;
-    this.#deliveryLimits = deliveryLimits;
     this.#discordEnabled = options.discord === true;
     this.#telegram = options.telegram ?? null;
     this.#fork = options.fork ?? ((work) => void Effect.runFork(work));
@@ -726,20 +716,8 @@ export class SignalService {
     this.#routesIssuedBeforeStartUntil = cutoffs.route;
   }
 
-  safeCutoffs(): void {
-    const now = Math.floor(Date.now() / 1_000) + TICKET_CLOCK_SKEW_SECONDS;
-    this.setCutoffs({
-      ticket: Math.max(now, this.#ticketsIssuedBeforeStartUntil),
-      route: Math.max(now, this.#routesIssuedBeforeStartUntil),
-    });
-  }
-
   setSibling(sibling: SignalSibling | null): void {
     this.#sibling = sibling;
-  }
-
-  get draining(): boolean {
-    return this.#draining;
   }
 
   claimTicket(jti: string, expiresAt: number): boolean {
@@ -847,6 +825,10 @@ export class SignalService {
     this.closeForHandoff([...this.#sockets.keys()]);
   }
 
+  get sealsQueuedDelivery(): boolean {
+    return this.#queue.sealing;
+  }
+
   handOverQueue(): HandedOverQueue {
     return this.#queue.handOver();
   }
@@ -871,9 +853,8 @@ export class SignalService {
     return [...(hosts?.values() ?? [])].some((socketId) => this.#peers.has(socketId));
   }
 
-  holdsDiscordGuild(guildId: string): boolean {
-    const socketId = this.#discordGuilds.get(guildId);
-    return socketId !== undefined && this.#peers.has(socketId);
+  connectedHosts(hostIds: readonly string[]): string[] {
+    return hostIds.filter((hostId) => this.#currentHost(hostId) !== null);
   }
 
   settledHosts(signalId: string, settledBefore: number): SignalHostSocket[] {
@@ -1581,7 +1562,7 @@ export class SignalService {
     for (const pending of this.#pendingMcpRequests.values()) if (pending.hostId === hostId) hostPending += 1;
     if (
       hostPending >= MCP_RELAY_PENDING_PER_HOST ||
-      this.#pendingMcpRequests.size >= this.#deliveryLimits.maximumPending ||
+      this.#pendingMcpRequests.size >= INGRESS_DELIVERY_LIMITS.maximumPending ||
       !this.#hasRoom(ingress.socket, bytes)
     )
       return MCP_RATE_LIMITED;
@@ -1715,7 +1696,7 @@ export class SignalService {
     for (const pending of this.#pendingWatchRequests.values()) if (pending.hostId === claims.hostId) hostPending += 1;
     if (
       hostPending >= WATCH_RELAY_PENDING_PER_HOST ||
-      this.#pendingWatchRequests.size >= this.#deliveryLimits.maximumPending
+      this.#pendingWatchRequests.size >= INGRESS_DELIVERY_LIMITS.maximumPending
     )
       return WATCH_RATE_LIMITED;
     const requestId = randomIdentifier();
@@ -1806,9 +1787,9 @@ export class SignalService {
         }
         const bytes = Math.ceil(body.byteLength / 3) * 4;
         if (
-          this.#pendingDeliveries.size >= this.#deliveryLimits.maximumPending ||
-          hostPending >= this.#deliveryLimits.maximumPendingPerHost ||
-          hostBytes + bytes > this.#deliveryLimits.maximumPendingBytesPerHost ||
+          this.#pendingDeliveries.size >= INGRESS_DELIVERY_LIMITS.maximumPending ||
+          hostPending >= INGRESS_DELIVERY_LIMITS.maximumPendingPerHost ||
+          hostBytes + bytes > INGRESS_DELIVERY_LIMITS.maximumPendingBytesPerHost ||
           !this.#hasRoom(ingress.socket, bytes)
         ) {
           return this.#undelivered(kind);
@@ -1820,7 +1801,7 @@ export class SignalService {
             resume(Effect.succeed(result ?? SENT_WITHOUT_ANSWER));
           const timer = setTimeout(
             () => this.#settleDelivery(requestId, null),
-            this.#deliveryLimits.timeoutMilliseconds,
+            INGRESS_DELIVERY_LIMITS.timeoutMilliseconds,
           );
           timer.unref?.();
           this.#pendingDeliveries.set(requestId, { kind, socketId: ingress.socket.id, hostId, bytes, timer, resolve });
@@ -2177,7 +2158,7 @@ export class SignalService {
       INGRESS_ROUTES_CAPABILITY,
       ...(this.#ingressResumeAvailable() ? [INGRESS_RESUME_CAPABILITY] : []),
     ];
-    return capabilities.length > 0 ? { capabilities } : {};
+    return { capabilities };
   }
 
   #settleDelivery(requestId: string, result: IngressDeliveryResult | null): void {
@@ -2575,7 +2556,7 @@ export class SignalService {
             this.#discordSessions.set(peer.discordSession, socket.id);
             this.#send(socket, { type: "discord-session", version: 1, token, guilds: [...peer.discordGuilds.keys()] });
           }
-          const queueKey = message.queueKey && isIngressQueueKey(message.queueKey) ? message.queueKey : null;
+          const queueKey = message.queueKey && isRawP256PublicKey(message.queueKey) ? message.queueKey : null;
           this.#queue.rememberKey(claims.hostId, queueKey);
           if (queueKey) this.#flushQueue(peer);
           yield* this.#sendIngressResume(peer);
@@ -3276,7 +3257,7 @@ export class SignalService {
   }
 
   #hasRoom(socket: SignalSocket, bytes: number): boolean {
-    return socket.bufferedBytes() + bytes <= this.#deliveryLimits.maximumPendingBytesPerHost;
+    return socket.bufferedBytes() + bytes <= INGRESS_DELIVERY_LIMITS.maximumPendingBytesPerHost;
   }
 
   #send(socket: SignalSocket, message: SignalServerMessage): void {

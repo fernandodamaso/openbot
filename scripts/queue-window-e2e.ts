@@ -46,7 +46,7 @@ import {
   type TeamSyncSources,
   type TeamSyncViewer,
   teamSyncCollections,
-  teamSyncViewerKey,
+  teamSyncViewer,
 } from "../src/main/team-api/sync-collections";
 import { SyncHub } from "../src/main/team-api/sync-hub";
 
@@ -336,7 +336,7 @@ async function syncRead(mailbox: MailboxStore, name: string, agentId: string): P
   const upserts: SyncUpsert[] = [];
   const outcome = new Promise<"synced" | "unavailable">((done) => {
     hub.open(name, {
-      viewer: () => ({ key: teamSyncViewerKey(viewer), value: viewer }),
+      viewer: () => teamSyncViewer(viewer),
       send: (message: SyncServerMessage) => {
         if (message.type === "sync-unavailable" && message.collection === collection) done("unavailable");
         if (message.type !== "sync-changes" || message.collection !== collection) return;

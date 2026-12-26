@@ -294,9 +294,18 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Maanden zonder dag {day} worden overgeslagen.",
   "mobile.agent.record.cronHint":
     "Vijf velden: minuut, uur, dag van de maand, maand en weekdag. Zo draait 0 9 * * 1-5 om 9:00 op werkdagen.",
-  "mobile.agent.record.intervalMinutes": "Elke {amount} minuten",
-  "mobile.agent.record.intervalHours": "Elke {amount} uur",
-  "mobile.agent.record.intervalDays": "Elke {amount} dagen",
+  "mobile.agent.record.intervalMinutes": {
+    one: "Elke minuut",
+    other: "Elke {count} minuten",
+  },
+  "mobile.agent.record.intervalHours": {
+    one: "Elk uur",
+    other: "Elke {count} uur",
+  },
+  "mobile.agent.record.intervalDays": {
+    one: "Elke dag",
+    other: "Elke {count} dagen",
+  },
   "mobile.agent.record.intervalFirstRun": "Eerste run: {start}",
   "mobile.agent.record.intervalStarted": "Gestart: {start}",
   "mobile.agent.record.problem.invalidDate": "Deze maand heeft deze dag niet.",
@@ -606,7 +615,10 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} tokens",
   "mobile.agent.usage.noDailyCost": "Geen dagelijkse kostenschattingen beschikbaar in deze periode.",
   "mobile.agent.usage.noDailyTokens": "Geen dagelijks tokengebruik vastgelegd in deze periode.",
-  "mobile.agent.usage.selectedDay": "{date} · {tokens} tokens · {cost} · {sessions} sessies",
+  "mobile.agent.usage.selectedDay": {
+    one: "{date} · {tokens} tokens · {cost} · {sessions} sessie",
+    other: "{date} · {tokens} tokens · {cost} · {sessions} sessies",
+  },
   "mobile.agent.usage.selectDay": "Kies een dag om de totalen te zien.",
   "mobile.agent.usage.tryOtherRange": "Probeer een andere periode om eerdere activiteit te zien.",
   "mobile.agent.usage.activity": "Activiteit",

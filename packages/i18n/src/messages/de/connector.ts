@@ -90,6 +90,10 @@ export const messages = {
   "connector.dangerZone": "Gefahrenbereich",
   "connector.statusUnknown": "Unbekannt",
   "connector.readFailed": "OpenBot konnte den Status dieser Verbindung nicht lesen.",
+  "connector.statusReconnecting": "Verbindet neu",
+  "connector.summaryReconnecting": "OpenBot verbindet sich neu mit {app}",
+  "connector.helpReconnecting":
+    "OpenBot verbindet sich selbst neu mit {app}. Bis dahin beantwortet es dort keine Nachrichten.",
   "connector.slack.title": "Slack",
   "connector.slack.description":
     "Personen erwähnen @OpenBot in Slack oder senden ihm eine Direktnachricht. Der Slack Orchestrator fragt den passenden Agenten und antwortet.",
@@ -383,7 +387,6 @@ export const messages = {
     "Verknüpfe eine WhatsApp-Nummer mit diesem Server. Der WhatsApp-Orchestrator fragt den passenden Agenten und antwortet.",
   "connector.whatsapp.statusConnected": "Verbunden",
   "connector.whatsapp.statusAttention": "Handlungsbedarf",
-  "connector.whatsapp.statusReconnecting": "Verbindet neu",
   "connector.whatsapp.summaryConnected": {
     one: "{count} Nummer · WhatsApp-Orchestrator antwortet",
     other: "{count} Nummern · WhatsApp-Orchestrator antwortet",
@@ -392,7 +395,6 @@ export const messages = {
     one: "{count} Nummer · Noch kein Agent antwortet",
     other: "{count} Nummern · Noch kein Agent antwortet",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot verbindet sich neu mit WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} Nummer erfordert Aufmerksamkeit",
     other: "{count} Nummern erfordern Aufmerksamkeit",
@@ -440,7 +442,7 @@ export const messages = {
     "Nur dein Chat „Nachricht an dich selbst“ und die Personen, die du zulässt, können schreiben. Andere bekommen keine Antwort. Wenn es aus ist, antwortet OpenBot unbekannten Personen mit einem Code.",
   "connector.whatsapp.workingMessage": "Nachricht „Wird bearbeitet…“",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot sendet sie, während der Agent arbeitet, und ersetzt sie dann durch die Antwort. Eine Anfrage, die auf eine frühere wartet, bekommt auch eine Wartemeldung. Nur dein Chat „Nachricht an dich selbst“ bekommt diese Meldungen, andere Chats und Gruppen nicht. Schalte sie aus, um nur die Antwort zu senden.",
+    "OpenBot sendet sie, während der Agent arbeitet, und ersetzt sie dann durch die Antwort. Eine Anfrage, die auf eine frühere wartet, bekommt auch eine Wartemeldung. Nur dein Chat „Nachricht an dich selbst“ bekommt diese Meldungen, andere Chats und Gruppen nicht. Wenn „Private Nummer“ aus ist, bekommt ein Direktchat weiterhin deinen eigenen Text für „An ein Teammitglied übergeben“ und eine kurze Meldung, wenn eine Anfrage gestoppt wird oder ohne Antwort endet. Schalte sie aus, um nur die Antwort zu senden.",
   "connector.whatsapp.statusReactions": "Status-Reaktionen",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot reagiert mit 👀, wenn eine Nachricht ankommt, und mit ✅, wenn die Antwort fertig ist. Schalte sie aus, um keine Reaktionen zu senden.",

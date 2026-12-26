@@ -5,7 +5,6 @@ import {
   WIDGET_BAR_HEIGHT,
   WIDGET_CONTENT_MARGIN,
   WIDGET_CORNER_RADIUS,
-  WIDGET_DESIGN_FAMILIES,
   WIDGET_FAMILY_SIZES,
   WIDGET_ICONS,
   WIDGET_LABEL_GAP,
@@ -367,7 +366,6 @@ export function customWidgetPreviewHtml(
   const rows = FAMILY_ROWS.map(
     (row) =>
       `<div style="display:flex;gap:${PAGE_GAP}px;align-items:flex-start">${row
-        .filter((family) => WIDGET_DESIGN_FAMILIES.includes(family))
         .map((family) => familyHtml(design, family, context))
         .join("")}</div>`,
   ).join("");

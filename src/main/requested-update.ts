@@ -372,17 +372,14 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#log(`Restarting to install the update that ${describe(schedule)} asked for.`);
     this.#announceState("restarting");
     this.#installing = true;
-    yield* this.#updater
-      .installUpdate()
-      .pipe(Effect.mapError(({ cause }) => new RemoteWorkflowError({ cause })))
-      .pipe(
-        Effect.catch((failure) => Effect.sync(() => this.#installFailed(schedule, failure.cause))),
-        Effect.ensuring(
-          Effect.sync(() => {
-            this.#installing = false;
-          }),
-        ),
-      );
+    yield* this.#updater.installUpdate().pipe(
+      Effect.catch((failure) => Effect.sync(() => this.#installFailed(schedule, failure.cause))),
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#installing = false;
+        }),
+      ),
+    );
   });
 
   #readyIgnoring(schedule: Schedule): string[] | null {

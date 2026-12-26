@@ -13,10 +13,13 @@ import {
   type WorkflowFoldersSnapshot,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
 import { writeFileAtomically } from "./atomic-json-file";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 import { readVersionedJsonFile, type VersionedJsonFormat } from "./versioned-json-store";
+
+const logger = createOpenBotLogger("workflow-folders-store");
 
 export const WORKFLOW_FOLDERS_FILE = "openbot-workflow-folders-v1.json";
 
@@ -125,7 +128,9 @@ export class WorkflowFoldersStore {
     for (const listener of this.#listeners) {
       try {
         listener();
-      } catch {}
+      } catch (error) {
+        logger.warn("A workflow folder change listener failed.", { error: toLogValue(error) });
+      }
     }
   });
 }

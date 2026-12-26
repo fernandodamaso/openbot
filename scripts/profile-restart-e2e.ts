@@ -96,10 +96,19 @@ try {
   });
   await checkProfile("Return to the original profile", true);
   const guided = join(root, "setup-guide");
+  const account = "a0123456789abcdef";
   const guide = await boot(guided, "missing", async (store) => {
     const data = { name: "OpenBot", avatarSeed: "setup", description: "Research", avatarHue: null };
     const created = await runCauseEffect(store.createAgent({ ...data, setupGuide: true }));
     store.ensureThreadIdNow(created.id);
+    await runCauseEffect(
+      store.updateAgent({
+        agentId: created.id,
+        fastMode: true,
+        quickAcknowledgement: false,
+        providerAccountId: account,
+      }),
+    );
     const saved = store.get(created.id);
     assert.ok(saved);
     return saved;
@@ -113,6 +122,9 @@ try {
     const copy = await runCauseEffect(store.duplicateAgent(guide.id, operationId));
     await runCauseEffect(store.commitAgentDuplication(copy.id, operationId, guide.id, sidebar.getSnapshot()));
     assert.equal(copy.setupGuide, undefined);
+    assert.equal(copy.fastMode, true);
+    assert.equal(copy.quickAcknowledgement, false);
+    assert.equal(copy.providerAccountId, account);
     await runCauseEffect(
       store.updateAgent({ agentId: guide.id, name: "Pilot", avatarSeed: "new-picture", title: "My assistant" }),
     );

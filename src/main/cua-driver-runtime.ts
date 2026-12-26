@@ -168,7 +168,6 @@ export interface CuaDriverRuntimeOptions {
   spawnProcess?: SpawnDriverProcess;
   onDiagnostic?: (message: string) => void;
   readPermissions?: (config: McpServerConfig, platform: NodeJS.Platform) => Promise<readonly ComputerUsePermission[]>;
-  waitForSocket?: (path: string) => Promise<void>;
   actionTap?: CuaDriverActionTap;
   quitting?: () => boolean;
   now?: () => number;
@@ -226,6 +225,7 @@ export class CuaDriverRuntime {
   #socketWatch: ReturnType<typeof setInterval> | null = null;
   readonly #socketRepair = new RepairPace();
   readonly #captureRepair = new RepairPace();
+  readonly #stuckInputRepair = new RepairPace();
   readonly #blockedCaptures = new Set<CuaCaptureOutcome["target"]>();
   #busyRepairTimer: ReturnType<typeof setTimeout> | null = null;
   #lastToolCallAt: number | null = null;
@@ -599,9 +599,7 @@ export class CuaDriverRuntime {
       this.#scheduleRecheck();
     });
 
-    const ready = yield* Effect.result(
-      Effect.raceFirst(waitForDriverSocket(this.#options.waitForSocket, socketPath), Deferred.await(spawnFailure)),
-    );
+    const ready = yield* Effect.result(Effect.raceFirst(waitForSocketEffect(socketPath), Deferred.await(spawnFailure)));
     if (Result.isFailure(ready)) {
       yield* this.#stop();
       return yield* ready.failure;
@@ -720,6 +718,10 @@ export class CuaDriverRuntime {
       this.#inputWorked = true;
       return;
     }
+    if (outcome === "stuck") {
+      this.#restartStuckInput();
+      return;
+    }
     if (!cuaDriverDrivesWayland(this.#options.platform)) return;
     if (outcome === "lost" && this.#inputWorked) {
       this.#inputWorked = false;
@@ -727,6 +729,28 @@ export class CuaDriverRuntime {
     } else if (outcome === "dead") {
       this.#scheduleInputRestart("dead");
     }
+  }
+
+  #restartStuckInput(): void {
+    const child = this.#child;
+    if (!child || this.#options.platform !== "win32") return;
+    Effect.runFork(
+      this.#checks
+        .withPermit(
+          Effect.gen({ self: this }, function* () {
+            if (this.#child !== child || this.#options.quitting?.()) return;
+            if (this.#stuckInputRepair.waits(this.#now(), null)) {
+              this.#options.onDiagnostic?.(
+                "OpenBot: an input action did not finish, but the Computer Use driver restarted recently, so it waits.\n",
+              );
+              return;
+            }
+            yield* this.#tap.giveUpWaitingCalls();
+            yield* this.#restartAndCheck("an input action did not finish, which blocks all later ones");
+          }),
+        )
+        .pipe(Effect.catch(() => Effect.void)),
+    );
   }
 
   #now(): number {
@@ -1127,11 +1151,4 @@ function grantedIn(source: DynamicRecord, id: MacPermissionId): boolean {
     if (isDynamicRecord(value) && typeof value.granted === "boolean") return value.granted;
   }
   return false;
-}
-
-function waitForDriverSocket(
-  injected: CuaDriverRuntimeOptions["waitForSocket"],
-  path: string,
-): Effect.Effect<void, CuaDriverFailure> {
-  return injected ? cuaIO(() => injected(path)) : waitForSocketEffect(path);
 }

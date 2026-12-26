@@ -67,7 +67,6 @@ export function createTranslate<Source extends MessageCatalog>(input: {
   source: Source;
   translation?: PartialTranslation<Source> | undefined;
   locale: string;
-  sourceLocale: string;
 }): Translate<Source> {
   return function translate<Key extends keyof Source & string>(key: Key, ...args: ParamsArgument<Source[Key]>): string {
     const params = args[0];
@@ -75,7 +74,7 @@ export function createTranslate<Source extends MessageCatalog>(input: {
     const translated = input.translation?.[key];
     const message = translated ?? input.source[key];
     if (message === undefined) return key;
-    const locale = translated === undefined ? input.sourceLocale : input.locale;
+    const locale = translated === undefined ? "en" : input.locale;
     const text = typeof message === "string" ? message : selectForm(message, countOf(values), locale);
     return values ? interpolate(text, values) : text;
   };

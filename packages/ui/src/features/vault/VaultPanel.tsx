@@ -235,7 +235,6 @@ function draftOf(kind: VaultItemKind, item: VaultItemSummary | null): Draft {
           expiry: vaultExpiryText(item.expMonth, item.expYear),
           securityCode: "",
           billingContactId: item.billingContactId ?? "",
-          // The item can come from a store, and IPC cannot clone a store proxy, so the list is copied.
           fillSites: [...item.fillSites],
           autoPay: item.limit !== undefined,
           limit: vaultCardLimitDraft(item.limit),
@@ -746,7 +745,6 @@ export function VaultPanel(props: VaultPanelProps) {
                     <ItemGroup class="settings-modal-card" surface="subtle" aria-label={t("vault.near.tab")}>
                       <VaultNearWalletRow
                         status={near().status}
-                        agents={near().agents}
                         actions={near().actions}
                         onOpen={() => setNearPage(true)}
                       />
@@ -771,7 +769,7 @@ export function VaultPanel(props: VaultPanelProps) {
             agents={agentChoices()}
             cardLimits={props.state.cardLimits}
             savedCode={editingCode()}
-            onCopyCode={copyCode}
+            onCopyCode={props.onCopyText}
             onSave={(input) => props.onSave(input)}
             onReveal={props.onReveal}
             onClose={closeDialogs}
@@ -1183,7 +1181,7 @@ function ItemDialog(props: {
   agents?: readonly VaultAgentChoice[] | undefined;
   cardLimits?: boolean | undefined;
   savedCode?: LiveTwoStepCode | undefined;
-  onCopyCode?: ((code: string) => void) | undefined;
+  onCopyCode?: ((code: string) => Promise<void>) | undefined;
   onSave: (input: VaultSaveInput) => Promise<void>;
   onReveal: (request: VaultSecretRequest) => Promise<string>;
   onClose: () => void;
@@ -1261,6 +1259,15 @@ function ItemDialog(props: {
     onRevealFailed: (error: unknown) => setFailure(errorDetails(error, t("vault.revealFailed"))),
   });
 
+  async function copyCode(code: string): Promise<void> {
+    setFailure(null);
+    try {
+      await props.onCopyCode?.(code);
+    } catch (error) {
+      setFailure(errorDetails(error, t("vault.copyFailed")));
+    }
+  }
+
   async function submit(): Promise<void> {
     if (step() === "key") {
       if (typedKey.valid()) setStep("check");
@@ -1324,14 +1331,14 @@ function ItemDialog(props: {
                 onChange={(password) => set(login(), { password })}
               />
             </Field>
-            <Show when={props.twoStep && !props.fromChat}>
+            <Show when={props.twoStep}>
               <TwoStepRow
                 on={twoStepOn(login())}
                 code={twoStepCode()}
                 now={typedKey.now()}
                 onSetUp={startSetup}
                 onRemove={removeTwoStep}
-                onCopy={(code) => props.onCopyCode?.(code)}
+                onCopy={(code) => void copyCode(code)}
               />
             </Show>
             <Show when={!props.fromChat}>
@@ -1413,7 +1420,7 @@ function ItemDialog(props: {
                 </NativeSelect>
               </Field>
             </Show>
-            <Show when={props.cardLimits && !props.fromChat}>
+            <Show when={props.cardLimits}>
               <div class="vault-wide">
                 <SwitchField
                   checked={card().autoPay}

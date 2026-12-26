@@ -67,18 +67,28 @@ function requireStatus(status: number): void {
   if (status >= 400) throw new Error(currentText().t("mobile.server.remoteDesktop.failed"));
 }
 
-export async function readRemoteDesktopHost(connection: RemoteDesktopConnection): Promise<RemoteDesktopHost> {
+async function readRemoteDesktopHost(connection: RemoteDesktopConnection): Promise<RemoteDesktopHost> {
   const answer = await connection.fetchRaw("GET", TEAM_API_ROUTES.remoteScreen.capabilities);
   requireStatus(answer.status);
   return decodeHost(answer.body);
 }
 
-export async function startRemoteDesktopSession(
-  connection: RemoteDesktopConnection,
-): Promise<RemoteDesktopViewerSession> {
+async function startRemoteDesktopSession(connection: RemoteDesktopConnection): Promise<RemoteDesktopViewerSession> {
   const answer = await connection.fetchRaw("POST", TEAM_API_ROUTES.remoteScreen.sessions, {});
   requireStatus(answer.status);
   return decodeSession(answer.body);
+}
+
+export async function openRemoteDesktopSession(
+  connection: RemoteDesktopConnection,
+): Promise<{ host: RemoteDesktopHost; session: RemoteDesktopViewerSession | null }> {
+  const starting = startRemoteDesktopSession(connection);
+  const [host, session] = await Promise.allSettled([readRemoteDesktopHost(connection), starting]);
+  if (host.status === "fulfilled" && host.value.ready) return { host: host.value, session: await starting };
+  if (session.status === "fulfilled")
+    await endRemoteDesktopSession(connection, session.value.id).catch(() => undefined);
+  if (host.status === "rejected") throw host.reason;
+  return { host: host.value, session: null };
 }
 
 export async function endRemoteDesktopSession(connection: RemoteDesktopConnection, sessionId: string): Promise<void> {

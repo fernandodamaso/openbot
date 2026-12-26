@@ -121,10 +121,6 @@ export const messages = defineMessages("mcp", {
     one: "Finish the sign-in in your browser. OpenBot stops waiting after {count} minute.",
     other: "Finish the sign-in in your browser. OpenBot stops waiting after {count} minutes.",
   },
-  "mcp.panel.signInWaitingOn": {
-    one: "Opening the sign-in page on {host}. OpenBot stops waiting after {count} minute.",
-    other: "Opening the sign-in page on {host}. OpenBot stops waiting after {count} minutes.",
-  },
   "mcp.panel.addSignInApp": "Add a sign-in app",
   "mcp.panel.appTitle": "Sign-in app",
   "mcp.panel.appDescription":

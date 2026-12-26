@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
-import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { isAgentTemplateSnapshot } from "@openbot/contracts/ipc";
 import { createOpenBotLogger } from "@openbot/logging";
 import { chromium } from "playwright-core";
 import { readAppsD1Truth, requireAppsD1TruthOnMain } from "./apps-d1-truth";
+import { freePort } from "./free-port";
 import { applyLocalD1Migrations } from "./local-worker-storage";
 import { resolvePackageBin } from "./package-bin";
+import { argument } from "./script-arguments";
+import { waitForSite } from "./wait-for-site";
 
 const logger = createOpenBotLogger("agent-template-page-e2e");
 const run = promisify(execFile);
@@ -17,8 +19,7 @@ const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "..");
 const SITE = resolve(ROOT, "apps/auth-api");
 const OUT = resolve(ROOT, ".openbot-build/agent-template-page-e2e");
-const option = (name: string) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
-const browserExecutable = option("browser-executable");
+const browserExecutable = argument("browser-executable");
 
 const USER_ID = "agent-template-page-e2e-user";
 const TEMPLATE_ID = "e2eMarkdownPage0000001";
@@ -51,30 +52,6 @@ const wrangler = resolvePackageBin(ROOT, "wrangler");
 const d1 = (...args: string[]) =>
   run(wrangler, ["d1", ...args, "openbot-auth", "--local"], { cwd: SITE, env: { ...process.env, CI: "1" } });
 const removeRows = `DELETE FROM agent_templates WHERE id = ${sql(TEMPLATE_ID)}; DELETE FROM users WHERE id = ${sql(USER_ID)};`;
-
-const freePort = () =>
-  new Promise<number>((done, fail) => {
-    const server = createServer();
-    server.once("error", fail);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      assert.ok(address && typeof address === "object");
-      server.close(() => done(address.port));
-    });
-  });
-
-function waitForSite(child: ChildProcess, address: string): Promise<void> {
-  return new Promise((done, fail) => {
-    let output = "";
-    const read = (chunk: Buffer) => {
-      output += chunk.toString();
-      if (output.includes(address)) done();
-    };
-    child.stdout?.on("data", read);
-    child.stderr?.on("data", read);
-    child.once("exit", () => fail(new Error("The site's development server stopped before it listened.")));
-  });
-}
 
 await applyLocalD1Migrations({
   config: join(SITE, "wrangler.jsonc"),

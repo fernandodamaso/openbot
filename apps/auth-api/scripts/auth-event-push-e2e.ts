@@ -1,12 +1,11 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 import {
   AUTH_EVENT_STORE_HEADER,
@@ -25,6 +24,7 @@ import {
   RemoteControlPlane,
   remoteSessionEndPush,
 } from "../src/server/remote-control-plane";
+import { migratedDatabase } from "../test/sqlite-d1";
 import type {
   PushedEventRow,
   PushObject,
@@ -32,7 +32,10 @@ import type {
   PushProbeRequest,
   RegisterQueries,
 } from "./auth-event-push-object-worker";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { freePort } from "./local-ports";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys, tokenHash } from "./test-keys";
 
 const execFileAsync = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
@@ -54,31 +57,10 @@ const STATE_DIR = mkdtempSync(join(tmpdir(), "openbot-auth-event-push-"));
 const SNAPSHOT_FILE = join(STATE_DIR, "signal-state.json");
 const JOURNAL_DIR = join(STATE_DIR, "auth-events");
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-  console.log(`${passed ? "PASS" : "FAIL"} ${name}`);
-}
+const { checks, check } = createChecks();
 
 function hmac(secret: string, text: string) {
   return createHmac("sha256", secret).update(text).digest("base64url");
-}
-
-function tokenHash(token: string) {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createNetServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address ? resolvePort(address.port) : reject(new Error("No port.")),
-      );
-    });
-  });
 }
 
 function readBody(request: IncomingMessage): Promise<string> {
@@ -108,10 +90,8 @@ async function waitFor(done: () => boolean | Promise<boolean>, label: string) {
   }
 }
 
-async function migratedDatabase() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readFile(join(MIGRATIONS, name), "utf8"));
+function countedDatabase() {
+  const database = migratedDatabase();
   database.exec(`
     CREATE TEMP TABLE auth_event_writes(kind TEXT NOT NULL);
     CREATE TEMP TRIGGER count_auth_event_inserts AFTER INSERT ON main.remote_auth_events
@@ -199,20 +179,6 @@ function endedSessions(database: DatabaseSync, sessionIds: readonly string[]) {
     const row = database.prepare("SELECT ended_at FROM remote_sessions WHERE session_id = ?").get(sessionId);
     return row !== undefined && row.ended_at !== null;
   }).length;
-}
-
-async function ticketKeys() {
-  const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-    "sign",
-    "verify",
-  ]);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...(await crypto.subtle.exportKey("jwk", privateKey)), kid: "t-1" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-      keys: [{ ...(await crypto.subtle.exportKey("jwk", publicKey)), kid: "t-1" }],
-    }),
-    REMOTE_TICKET_KEY_ID: "t-1",
-  };
 }
 
 interface FakeTarget {
@@ -339,7 +305,9 @@ interface SignalProcess {
 const processes: SignalProcess[] = [];
 
 async function startSignal(controlPlanePort: number, stateDirectory: string | null): Promise<SignalProcess> {
-  const [port, healthPort, peerPort] = await Promise.all([freePort(), freePort(), freePort()]);
+  const port = await freePort();
+  const healthPort = await freePort([port]);
+  const peerPort = await freePort([port, healthPort]);
   const output: string[] = [];
   const child = spawn("bun", [resolve(ROOT, "remote/api/src/index.ts")], {
     cwd: resolve(ROOT, "remote/api"),
@@ -437,7 +405,7 @@ function resealWithout(sessionId: string) {
 }
 
 async function harness(mode: "on" | "off", webhookUrls: readonly string[]) {
-  const database = await migratedDatabase();
+  const database = countedDatabase();
   const d1Down = { batch: false };
   const source = sqliteD1(database);
   const d1: D1Database = {
@@ -455,7 +423,7 @@ async function harness(mode: "on" | "off", webhookUrls: readonly string[]) {
     .run(HOST_ID, OWNER_ID, HOST_ID);
   const bindings = {
     DB: d1,
-    ...(await ticketKeys()),
+    ...(await ticketKeys("t-1")),
     REMOTE_AUTH_WEBHOOK_URLS: webhookUrls.join(","),
     REMOTE_AUTH_WEBHOOK_SECRET: AUTH_WEBHOOK_SECRET,
     AUTH_EVENT_PUSH: mode,
@@ -787,7 +755,7 @@ async function pushBeforeCommitFailsClosed(signal: SignalProcess) {
 async function missedSessionsGetAGuardRow(signal: SignalProcess) {
   const watcher = await fakeTarget("guard Signal", true, true);
   const { database, bindings, plane, repository, settle } = await harness("on", [signalUrl(signal), watcher.url]);
-  setReplicaRoute(bindings.DB, sqliteD1(await migratedDatabase()));
+  setReplicaRoute(bindings.DB, sqliteD1(countedDatabase()));
   const userToken = randomUUID();
   const revokeToken = randomUUID();
   addUser(database, "user-guard", userToken);
@@ -884,7 +852,7 @@ async function startObjectProbe(webhookUrls: readonly string[], authSessionHash:
         },
       ],
       vars: {
-        ...(await ticketKeys()),
+        ...(await ticketKeys("t-1")),
         AUTH_EVENT_PUSH: "on",
         REMOTE_AUTH_WEBHOOK_URLS: webhookUrls.join(","),
         REMOTE_AUTH_WEBHOOK_SECRET: AUTH_WEBHOOK_SECRET,
@@ -1174,7 +1142,6 @@ try {
   report.modeOff = await modeOffWritesRowsAsToday(restarted);
 } catch (error) {
   fatal = error instanceof Error ? (error.stack ?? error.message) : String(error);
-  console.error(fatal);
 } finally {
   for (const host of objectHosts) if (host.exitCode === null) host.kill("SIGTERM");
   for (const started of processes) if (started.child.exitCode === null) started.child.kill("SIGKILL");
@@ -1183,11 +1150,8 @@ try {
   rmSync(STATE_DIR, { recursive: true, force: true });
 }
 
-const passed = fatal === null && checks.length > 0 && checks.every((entry) => entry.passed);
-await mkdir(OUT, { recursive: true });
-await writeFile(
-  join(OUT, "report.json"),
-  `${JSON.stringify({ passed, fatal, generatedAt: new Date().toISOString(), report, checks }, null, 2)}\n`,
-);
-console.log(`Report: ${join(OUT, "report.json")}`);
+const passed = await reportChecks(OUT, checks, {
+  failure: fatal,
+  fields: { generatedAt: new Date().toISOString(), report },
+});
 if (!passed) process.exit(1);

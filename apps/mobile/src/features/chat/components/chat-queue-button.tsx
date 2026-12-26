@@ -230,7 +230,6 @@ function ChatQueueCard({
               accessibilityLabel={t("mobile.chat.queue.runNextInNewThread")}
               disabled={locked || editedElsewhere || Boolean(locks?.heldForEdit)}
               onPress={() => {
-                if (!next) return;
                 void haptics.selection();
                 void queue.runAsThread(next).then((task) => {
                   void haptics.notification(task ? "success" : "error");

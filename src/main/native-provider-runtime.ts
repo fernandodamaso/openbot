@@ -12,7 +12,6 @@ export function nativeProviderRuntime(
   runtime: "pi" | "muse" | "devin" | "copilot" | "mistral" | "antigravity",
 ): ProviderRuntimeDescriptor {
   return {
-    runtime,
     spec: (target, lock) => {
       const provider = lock[runtime];
       const artifact = provider.artifacts[target];

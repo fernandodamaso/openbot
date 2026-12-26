@@ -1,5 +1,38 @@
 [
   {
+    "version": "0.96.6",
+    "date": "2026-12-26",
+    "notices": [
+      "Yeni sunucu özelliklerini ve düzeltmelerini kullanmak için katıldığınız sunucuyu 0.96.6 sürümüne güncelleyin."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Yerel betikler her ajanın ne yaptığını görebilir. Komut satırında “openbot-cli list --json” bir ajanın durumunu gösterir: hazır, çalışıyor, sırada veya bir kişiyi bekliyor."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Her sunucu artık ayda 50.000 ücretsiz Gmail, Google Calendar ve Google Drive çağrısı alır. Önceden bu sayı 5.000 idi.",
+          "Katıldığınız sunucudaki Bilgisayar görünümü daha hızlı açılır. Bu, yavaş bağlantıda en çok fark yaratır."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Bir Claude ajanı, işini bitirdikten sonra “Çalışıyor” durumunda kalmaz. Sonraki mesajlarınızı alır.",
+          "Gönderilmemiş metin, çökme veya zorla kapatmadan sonra geri gelir. Yalnızca son bir ya da iki saniye kaybolabilir.",
+          "Seçimlerinizin bulunduğu dosya bozulduğunda kapattığınız modeller kapalı kalır. OpenBot, son normal açılıştaki seçimleri kullanır.",
+          "“Save to Vault” açıkken yazdığınız parola, OpenBot formu tamamlayamasa da kaydedilir.",
+          "Masaüstü uygulaması, katıldığınız sunucu yanıt vermeyi bıraktığında ona kendiliğinden yeniden bağlanır.",
+          "OpenRouter, DeepSeek ve Inception ajanları, OpenBot Pi’yi güncelledikten sonra da çalışmaya devam eder."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.5",
     "date": "2026-12-25",
     "notices": [

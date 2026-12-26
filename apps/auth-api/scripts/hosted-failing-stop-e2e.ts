@@ -1,26 +1,17 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { HostedServerService } from "../src/server/hosted-server-service";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { HOSTED_TEST_OWNER, insertHostedTestOwner } from "./hosted-test-owner";
+import { signedWebhook, WEBHOOK_SECRET } from "./hosted-test-service";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "hosted-failing-stop-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const SERVER_ID = "server-1";
 const SANDBOX_ID = "bx_1";
-const WEBHOOK_SECRET = "webhook-secret";
-const OWNER = {
-  id: "owner",
-  email: "owner@example.test",
-  name: null,
-  avatarUrl: null,
-  analyticsEnabled: null,
-  chatColor: null,
-};
 const FLAG = "/run/openbot-pre-stop";
 const MINUTE = 60_000;
 const NOW = Date.UTC(2026, 10, 5, 21);
@@ -29,10 +20,7 @@ const WARNING = "Hosted server stop is failing.";
 type StopAnswer = "failing" | "pending" | "unknown";
 type Caller = "client" | "route" | "cron" | "webhook";
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 function sandboxAnswer(stop: StopAnswer) {
   if (stop === "unknown") return { id: SANDBOX_ID, state: "idle", stop: { id: "stop_1" } };
@@ -52,21 +40,6 @@ function sandboxAnswer(stop: StopAnswer) {
   };
 }
 
-async function signedWebhook(body: string) {
-  const deliveryId = "delivery-1";
-  const timestamp = String(Math.floor(NOW / 1000));
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(WEBHOOK_SECRET),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${deliveryId}.${timestamp}.${body}`));
-  const signature = `v1=${Buffer.from(digest).toString("hex")}`;
-  return { deliveryId, timestamp, signature, body };
-}
-
 async function runWith(options: {
   desired: "running" | "idle";
   observed: "running" | "stopping";
@@ -74,12 +47,8 @@ async function runWith(options: {
   stop: StopAnswer;
   caller: Caller;
 }) {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
-  database
-    .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
-    .run(OWNER.id, `email:${OWNER.email}`, OWNER.email);
+  const database = migratedDatabase();
+  insertHostedTestOwner(database);
   database
     .prepare(
       `INSERT INTO hosted_servers(
@@ -89,7 +58,7 @@ async function runWith(options: {
     )
     .run(
       SERVER_ID,
-      OWNER.id,
+      HOSTED_TEST_OWNER.id,
       SANDBOX_ID,
       options.desired,
       options.observed,
@@ -137,8 +106,8 @@ async function runWith(options: {
         createdAt: new Date(NOW).toISOString(),
         data: { state: "idle", sandbox: { id: SANDBOX_ID } },
       });
-      await Effect.runPromise(service.handleWebhook(await signedWebhook(body)));
-    } else await Effect.runPromise(service.wake(OWNER, SERVER_ID));
+      await Effect.runPromise(service.handleWebhook(await signedWebhook("delivery-1", NOW, body)));
+    } else await Effect.runPromise(service.wake(HOSTED_TEST_OWNER, SERVER_ID));
   } catch (error) {
     failure = error instanceof Error ? error.message : String(error);
   } finally {
@@ -185,6 +154,7 @@ function heldWithStart(result: Awaited<ReturnType<typeof runWith>>) {
   );
 }
 
+let completed = false;
 let passed = false;
 try {
   const inUse = await runWith({ desired: "running", observed: "running", stop: "failing", caller: "client" });
@@ -265,11 +235,8 @@ try {
     finishing,
   );
 
-  passed = checks.every((item) => item.passed);
+  completed = true;
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  passed = await reportChecks(OUT, checks, { completed });
 }
-for (const item of checks) console.log(`${item.passed ? "ok  " : "FAIL"} ${item.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
 if (!passed) process.exit(1);

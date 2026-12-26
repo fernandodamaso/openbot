@@ -1,9 +1,10 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { ANALYTICS_GENERATIONS } from "@openbot/telemetry";
 import type { CreditMediaReport } from "../src/backend/agent/credit-media-tools";
 import { HostAnalytics, type HostOpenPanelClient } from "../src/main/analytics";
+import { type E2eCheck, finishChecks, makeRecord } from "./e2e-report";
+import { writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/credit-media-analytics-e2e");
 const PROMPT = "a secret prompt about the launch";
@@ -49,10 +50,8 @@ const client: HostOpenPanelClient = {
   },
 };
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 function report(overrides: Partial<CreditMediaReport>): CreditMediaReport {
   return {
@@ -224,9 +223,6 @@ try {
   await run();
   passed = checks.every((item) => item.passed);
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks, sent }, null, 2)}\n`);
+  await writeProviderReport(OUT, { passed, checks, sent });
 }
-for (const item of checks) process.stdout.write(`${item.passed ? "ok  " : "FAIL"} ${item.name}\n`);
-process.stdout.write(`Report: ${join(OUT, "report.json")}\n`);
-if (!passed) process.exit(1);
+finishChecks(OUT, checks, passed);

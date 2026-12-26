@@ -107,7 +107,6 @@ function BillingDialogStory(props: { calls: BillingCalls }) {
 const meta = {
   title: "Account/Billing",
   component: BillingStory,
-  args: { calls: createMockBilling() },
   parameters: { layout: "fullscreen", a11y: { test: "error" } },
 } satisfies Meta<typeof BillingStory>;
 

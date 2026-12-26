@@ -5,12 +5,11 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite";
 
 type DemoProps = Omit<ConfirmDialogProps, "open" | "onCancel"> & {
   triggerLabel: string;
-  initiallyOpen?: boolean;
   onCancel?: () => void;
 };
 
 function ConfirmDialogDemo(props: DemoProps) {
-  const [open, setOpen] = createSignal(props.initiallyOpen ?? false);
+  const [open, setOpen] = createSignal(true);
   return (
     <main class="foundation-story foundation-interaction-stage">
       <Heading as="h1" size="lg">
@@ -41,7 +40,6 @@ const meta = {
   parameters: { layout: "fullscreen", a11y: { test: "error" } },
   args: {
     triggerLabel: "Delete folder",
-    initiallyOpen: true,
     title: "Delete Research?",
     description: "The agents in this folder move to the top of the sidebar. Their conversations are kept.",
     confirmLabel: "Delete",
@@ -101,8 +99,4 @@ export const WithDetails: Story = {
       </ul>
     ),
   },
-};
-
-export const KeyboardFlow: Story = {
-  args: { initiallyOpen: false },
 };

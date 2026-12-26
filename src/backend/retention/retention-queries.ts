@@ -148,7 +148,10 @@ export class RetentionQueries {
   }
 
   channelThreads(): RetentionThread[] {
-    return this.#threads("SELECT agent_id, thread_id FROM projection_channel_contexts ORDER BY thread_id");
+    return this.#rows("SELECT agent_id, thread_id FROM projection_channel_contexts ORDER BY thread_id").map((row) => ({
+      agentId: requiredStringColumn(row, "agent_id"),
+      threadId: requiredStringColumn(row, "thread_id"),
+    }));
   }
 
   runThreads(before: string): AgedThread[] {
@@ -172,13 +175,6 @@ export class RetentionQueries {
       agentId: requiredStringColumn(row, "agent_id"),
       threadId: requiredStringColumn(row, "thread_id"),
       before: requiredStringColumn(row, "before"),
-    }));
-  }
-
-  #threads(sql: string): RetentionThread[] {
-    return this.#rows(sql).map((row) => ({
-      agentId: requiredStringColumn(row, "agent_id"),
-      threadId: requiredStringColumn(row, "thread_id"),
     }));
   }
 

@@ -58,8 +58,7 @@ export function CodeDocument({
   };
   const androidRuns = isIOS ? null : codeRuns(tokens ?? [{ text, offset: 0 }], colors, foreground);
   const runs = androidRuns
-    ? // Android: plain native spans in one run for each colour, inside the code style of
-      androidRuns.map((run) =>
+    ? androidRuns.map((run) =>
         run.color === undefined ? (
           run.text
         ) : (

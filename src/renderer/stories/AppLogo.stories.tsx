@@ -4,7 +4,6 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite";
 const ANIMATIONS: Array<{ animation: AppLogoAnimation; label: string }> = [
   { animation: "blink", label: "Blink" },
   { animation: "look-around", label: "Look around" },
-  { animation: "surprised", label: "Surprised" },
 ];
 
 const meta = {
@@ -22,7 +21,7 @@ const meta = {
     },
     animation: {
       control: "select",
-      options: ["none", "blink", "look-around", "surprised"],
+      options: ["none", "blink", "look-around"],
     },
     interactive: {
       control: "boolean",
@@ -75,8 +74,4 @@ export const Blink: Story = {};
 
 export const LookAround: Story = {
   args: { animation: "look-around" },
-};
-
-export const Surprised: Story = {
-  args: { animation: "surprised" },
 };

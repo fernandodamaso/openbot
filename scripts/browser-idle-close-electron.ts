@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { redactText } from "@openbot/logging";
 import { app, type BrowserWindow } from "electron";
 import { z } from "zod";
 import { BrowserHost } from "../src/backend/browser-host";
@@ -9,12 +8,14 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
 import {
   argument,
-  destroyFixture,
+  browserToolParams,
+  closeFixture,
   fixturePaths,
   fixtureProgress,
   hiddenFixtureWindow,
   launchFixture,
   listenOnLoopback,
+  toolText,
   writeFixtureReport,
 } from "./browser-electron-fixture";
 import { parseBrowserToolText } from "./browser-snapshot-text";
@@ -39,7 +40,7 @@ const LAUNCH_PAGE = `<!doctype html><meta charset="utf-8"><title>launcher</title
 
 const openedSchema = z.object({ tabId: z.string().min(1) });
 
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const measurements: Record<string, number> = {};
 const server = createServer((request, response) => {
   response.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -48,7 +49,7 @@ const server = createServer((request, response) => {
 
 let browser: BrowserHost | undefined;
 let window: BrowserWindow | undefined;
-let sequence = 0;
+const toolParams = browserToolParams("idle-close");
 
 void launchFixture(fixtureRoot, main);
 
@@ -85,7 +86,7 @@ async function main(): Promise<void> {
       target: { kind: "css", selector: "#draft" },
       text: "Unsent note",
     });
-    assert(typed.success, `The fixture could not type into the draft tab: ${text(typed)}`);
+    assert(typed.success, `The fixture could not type into the draft tab: ${toolText(typed)}`);
     const idleSince = Date.now();
     running.delete(THREAD_ID);
     await waitForClosed(host, idleTab, "An idle tab of an idle chat stayed open.");
@@ -93,7 +94,11 @@ async function main(): Promise<void> {
     recordCases("idle-agent-tab-closes");
     const closedAnswer = await call(host, THREAD_ID, "snapshot", { tabId: idleTab, image: "never" });
     assert(!closedAnswer.success, "A tool call on a closed tab succeeded.");
-    assert.match(text(closedAnswer), /no one used it for some time/u, "The agent got no reason for the closed tab.");
+    assert.match(
+      toolText(closedAnswer),
+      /no one used it for some time/u,
+      "The agent got no reason for the closed tab.",
+    );
     recordCases("agent-learns-why-tab-closed");
     await stayOpen(host, personTab.id, "A tab that the person opened closed.");
     recordCases("person-opened-tab-stays");
@@ -132,14 +137,14 @@ async function main(): Promise<void> {
       tabId: launcherTab,
       target: { kind: "css", selector: "#popup" },
     });
-    assert(clicked.success, `The fixture could not open the popup: ${text(clicked)}`);
+    assert(clicked.success, `The fixture could not open the popup: ${toolText(clicked)}`);
     const popupTab = await waitForPopup(host, launcherTab);
     const popupTyped = await call(host, THREAD_ID, "type", {
       tabId: popupTab,
       target: { kind: "css", selector: "#draft" },
       text: "Unsent popup note",
     });
-    assert(popupTyped.success, `The fixture could not type into the popup: ${text(popupTyped)}`);
+    assert(popupTyped.success, `The fixture could not type into the popup: ${toolText(popupTyped)}`);
     await runCauseEffect(host.setVisible({ visible: false }));
     running.delete(THREAD_ID);
     await stayOpen(host, launcherTab, "A tab closed while its popup held typed text.");
@@ -178,7 +183,7 @@ async function main(): Promise<void> {
     assert(isOpen(limited, second) && isOpen(limited, third), "A recently used tab closed at the tab limit.");
     recordCases("tab-limit-closes-least-recent-tab", "tab-limit-opens-new-tab");
     const roomAnswer = await call(limited, ROOM_THREAD_ID, "snapshot", { tabId: first, image: "never" });
-    assert.match(text(roomAnswer), /make room for a new tab/u, "The agent got no reason for the tab-limit close.");
+    assert.match(toolText(roomAnswer), /make room for a new tab/u, "The agent got no reason for the tab-limit close.");
     recordCases("agent-learns-tab-limit-close");
     const badOpen = await call(limited, ROOM_THREAD_ID, "open", { url: "ftp://example.invalid/file" });
     assert(!badOpen.success, "The fixture opened a tab with a URL that the browser refuses.");
@@ -196,57 +201,28 @@ async function main(): Promise<void> {
         target: { kind: "css", selector: "#draft" },
         text: "Keep me",
       });
-      assert(draft.success, `The fixture could not type into a tab: ${text(draft)}`);
+      assert(draft.success, `The fixture could not type into a tab: ${toolText(draft)}`);
     }
     const refused = await call(limited, ROOM_THREAD_ID, "open", { url: `${origin}/fourth` });
     assert(!refused.success, "The tab limit closed a tab with typed text.");
     assert(isOpen(limited, second) && isOpen(limited, third), "A tab with typed text closed at the tab limit.");
     recordCases("tab-limit-keeps-tabs-with-typed-text");
 
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      platform: process.platform,
-      cases,
-      measurements,
-      scope:
-        "Owned hidden native process, temporary profile, and a loopback page. BrowserHost idle tab close with a short delay, the running chat check, tabs that the person opened, tabs that the agent kept, typed text, the shown tab, restore, and the tab limit. No provider calls.",
-    };
-    await writeFixtureReport(reportPath, report);
+    await writeFixtureReport(
+      reportPath,
+      passedReport({
+        platform: process.platform,
+        measurements,
+        scope:
+          "Owned hidden native process, temporary profile, and a loopback page. BrowserHost idle tab close with a short delay, the running chat check, tabs that the person opened, tabs that the agent kept, typed text, the shown tab, restore, and the tab limit. No provider calls.",
+      }),
+    );
   } catch (error) {
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      measurements,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error, { measurements });
   } finally {
     phase("native-cleanup");
-    await destroyFixture(browser, window);
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    app.exit(Number(process.exitCode ?? 0));
+    await closeFixture(browser, window, server);
   }
-}
-
-function params(threadId: string, tool: string, args: DynamicToolCallParams["arguments"]): DynamicToolCallParams {
-  return {
-    namespace: "openbot_browser",
-    tool,
-    arguments: args,
-    ownerAgentId: AGENT_ID,
-    threadId,
-    turnId: "fixture-turn",
-    callId: `idle-close-${++sequence}`,
-  };
 }
 
 function call(
@@ -255,13 +231,13 @@ function call(
   tool: string,
   args: DynamicToolCallParams["arguments"],
 ): Promise<DynamicToolResult> {
-  return runCauseEffect(host.handleDynamicTool(params(threadId, tool, args)));
+  return runCauseEffect(host.handleDynamicTool({ ...toolParams(tool, args), threadId }));
 }
 
 async function agentOpen(host: BrowserHost, threadId: string, url: string, keep = false): Promise<string> {
   const result = await call(host, threadId, "open", keep ? { url, keep } : { url });
-  assert(result.success, `The agent could not open ${url}: ${text(result)}`);
-  return openedSchema.parse(parseBrowserToolText(text(result))).tabId;
+  assert(result.success, `The agent could not open ${url}: ${toolText(result)}`);
+  return openedSchema.parse(parseBrowserToolText(toolText(result))).tabId;
 }
 
 function isOpen(host: BrowserHost, tabId: string): boolean {
@@ -305,10 +281,4 @@ async function stayOpen(host: BrowserHost, tabId: string, message: string): Prom
     await tabsChanged(host, Math.min(until, Date.now() + 250));
   }
   assert(isOpen(host, tabId), message);
-}
-
-function text(result: DynamicToolResult): string {
-  const item = result.contentItems.find((content) => content.type === "inputText");
-  assert(item?.type === "inputText", "Missing fixture tool text.");
-  return item.text;
 }

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
 import {
   decodePluginCatalog,
   PLUGIN_CATALOG_PATH,
@@ -23,6 +22,7 @@ import { catalogPluginSlug, loadCatalogPluginServers } from "../src/main/analyti
 import { prepareToolRuntimeForTest } from "../src/main/ipc/mcp-server-handlers";
 import { PluginCatalogService } from "../src/main/plugin-catalog-service";
 import { buildPluginCatalog, defaultPluginCatalogPaths } from "./build-plugin-catalog";
+import { mcpServerConfig } from "./mcp-e2e-support";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "plugin-catalog-e2e");
@@ -46,24 +46,7 @@ type PluginSourceServer =
   | { name: string; transport: "http"; url: string }
   | { name: string; transport: "stdio"; command: string; args: string[] };
 
-interface PluginSourceFile {
-  slug: string;
-  name: string;
-  tagline: string;
-  description: string;
-  category: string;
-  creatorName: string;
-  iconUrl: null;
-  version: string;
-  prompts: { id: string; text: string }[];
-  apps: { id: string; name: string; description: string; iconUrl: null; server: PluginSourceServer }[];
-  skills: [];
-  websiteUrl: string;
-  privacyPolicyUrl: null;
-  termsUrl: null;
-}
-
-function pluginSource(slug: string, server: PluginSourceServer): PluginSourceFile {
+function pluginSource(slug: string, server: PluginSourceServer) {
   return {
     slug,
     name: `E2E ${slug}`,
@@ -114,20 +97,8 @@ async function catalogWithNewPlugins(work: string) {
   return { worker: await import(paths.workerPath), panel: await import(paths.panelPath) };
 }
 
-function stdioConfig(): McpServerConfig {
-  return {
-    id: "mcp-e2e",
-    name: "e2e_remote_stdio",
-    transport: "stdio",
-    enabled: true,
-    ...STDIO_COMMAND,
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url: "",
-    headers: [],
-  };
-}
+const stdioConfig = () =>
+  mcpServerConfig({ id: "mcp-e2e", name: "e2e_remote_stdio", transport: "stdio", ...STDIO_COMMAND });
 
 function slugs(catalog: PluginCatalog): string[] {
   return catalog.plugins.map((plugin) => plugin.slug);
@@ -216,7 +187,7 @@ async function main(): Promise<void> {
       return { plugins: catalog.plugins.length, etag: response.headers.get("ETag") };
     });
 
-    await check("the site header panel lists six apps, featured first, and counts all", async () => {
+    await check("the site header panel lists six apps, featured first", async () => {
       const spec: { order: string[]; featured: string[] } = JSON.parse(
         await readFile(join(work, "source", "catalog.json"), "utf8"),
       );
@@ -224,7 +195,6 @@ async function main(): Promise<void> {
         ...spec.order.filter((slug) => spec.featured.includes(slug)),
         ...spec.order.filter((slug) => !spec.featured.includes(slug)),
       ].slice(0, 6);
-      assert.equal(panel.SITE_PLUGIN_COUNT, spec.order.length);
       assert.deepEqual(
         panel.SITE_PANEL_PLUGINS,
         expected.map((slug) => {
@@ -232,7 +202,7 @@ async function main(): Promise<void> {
           return { slug, name, tagline };
         }),
       );
-      return { panel: expected, count: panel.SITE_PLUGIN_COUNT };
+      return { panel: expected };
     });
 
     let etag = "";
@@ -351,7 +321,6 @@ async function main(): Promise<void> {
       let prepared = 0;
       await Effect.runPromise(
         prepareToolRuntimeForTest(stdioConfig(), {
-          startToolRuntimes: () => undefined,
           ensureToolRuntimesReady: () =>
             Effect.sync(() => {
               prepared += 1;

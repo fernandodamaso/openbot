@@ -17,6 +17,7 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider} heeft een bericht geweigerd, dus OpenBot heeft het proces beëindigd. Stuur je bericht opnieuw.",
   "error.provider.acpServerLost": "{provider} heeft de verbinding verloren. Stuur je bericht opnieuw.",
+  "error.provider.accountCheckFailed": "Kan {provider} niet controleren. De bestaande verbinding blijft behouden.",
   "error.provider.acpServerLostEnded":
     "{provider} heeft de verbinding verloren, dus OpenBot heeft het proces beëindigd.",
   "error.provider.acpModelLimited":
@@ -117,6 +118,8 @@ export const messages = {
     "De runtime kon niet worden geïnstalleerd, omdat een ander programma de bestanden open heeft. Sluit het en probeer het opnieuw.",
   "error.provider.runtimeInstallFailed":
     "De download is voltooid, maar OpenBot kon de bestanden niet installeren. Antivirussoftware of een ander programma kan ze blokkeren. Probeer het opnieuw.",
+  "error.provider.runtimeStartTimedOut":
+    "De download is voltooid, maar het programma startte niet op tijd. De computer is misschien bezet. Probeer het opnieuw. Gebeurt dit weer, start dan de computer waarop OpenBot draait opnieuw op.",
   "error.provider.runtimeFilesNotInstalled":
     "De download is voltooid, maar OpenBot kon de bestanden niet op deze computer installeren. Probeer het opnieuw. Als de fout blijft, meld het probleem dan aan OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot kon het instellen niet voltooien. Probeer het opnieuw.",
@@ -265,6 +268,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot kon de beheerde CLI niet activeren.",
   "error.provider.noMainlandChinaSignIn": "{provider} heeft geen aanmelding voor het Chinese vasteland.",
   "error.provider.cliNewVersionNotStarted": "De nieuwe versie is niet gestart.",
+  "error.provider.cliVersionNotStarted":
+    "Versie {version} start niet op deze computer. OpenBot houdt de versie die werkt.",
   "error.provider.cliBusyReconnect":
     "De {provider} CLI werkt aan een beurt. Wacht tot die klaar is en verbind dan opnieuw.",
   "error.provider.signOutBusyAgents":
@@ -909,7 +914,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code gaf een onverwachte modelaanbieder terug.",
   "error.provider.museNoActiveTurn": "Muse Code heeft geen actieve beurt om bij te sturen.",
   "error.provider.museInvalidProtocol": "Muse Code gaf een ongeldig protocolantwoord terug.",
-  "error.provider.museNotStarted": "Muse Code is niet gestart.",
   "error.provider.museNativeWindows": "Muse Code vereist een native uitvoerbaar bestand op Windows.",
   "error.provider.museStartTimeout": "Het initialiseren van Muse Code duurde te lang.",
   "error.provider.museStartStopped": "Muse Code is gestopt tijdens het initialiseren.",

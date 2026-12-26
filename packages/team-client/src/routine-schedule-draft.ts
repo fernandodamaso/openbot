@@ -158,17 +158,13 @@ function clockCron(time: RoutineClock): string {
 
 function cronDayList(days: number[]): string {
   const sorted = sortedDays(days);
-  return sameDays(sorted, ROUTINE_EVERY_DAY) ? "*" : sorted.join(",");
+  return sameRoutineDays(sorted, ROUTINE_EVERY_DAY) ? "*" : sorted.join(",");
 }
 
 export function toggleRoutineDay(days: number[], day: number): number[] {
   if (!days.includes(day)) return [...days, day].sort((left, right) => left - right);
   if (days.length === 1) return days;
   return days.filter((value) => value !== day);
-}
-
-export function sameRoutineDays(days: number[], expected: number[]): boolean {
-  return sameDays(days, expected);
 }
 
 export function routineRunsPerDay(window: RoutineHoursWindow, everyHours: number): number {
@@ -242,8 +238,8 @@ export function routineScheduleFromDraft(draft: RoutineScheduleDraft): RoutineSc
       return hourlySchedule(draft);
     case "daily": {
       const days = sortedDays(draft.days);
-      if (sameDays(days, ROUTINE_EVERY_DAY)) return { kind: "daily", time: draft.time };
-      if (sameDays(days, ROUTINE_WORKDAYS)) return { kind: "weekdays", time: draft.time };
+      if (sameRoutineDays(days, ROUTINE_EVERY_DAY)) return { kind: "daily", time: draft.time };
+      if (sameRoutineDays(days, ROUTINE_WORKDAYS)) return { kind: "weekdays", time: draft.time };
       return {
         kind: "advanced",
         months: ALL_MONTHS,
@@ -271,7 +267,7 @@ export function routineScheduleFromDraft(draft: RoutineScheduleDraft): RoutineSc
 
 function hourlySchedule(draft: Extract<RoutineScheduleDraft, { kind: "hourly" }>): RoutineSchedule {
   const days = sortedDays(draft.days);
-  const everyDay = sameDays(days, ROUTINE_EVERY_DAY);
+  const everyDay = sameRoutineDays(days, ROUTINE_EVERY_DAY);
   const minute = routineHourlyMinute(draft);
   if (!draft.window && draft.everyHours === 1 && everyDay) return { kind: "hourly", minute };
   if (!draft.window && minute === 0) {
@@ -312,7 +308,7 @@ export function routineScheduleToDraft(schedule: RoutineSchedule): RoutineSchedu
 
 function advancedDraft(schedule: Extract<RoutineSchedule, { kind: "advanced" }>): RoutineScheduleDraft {
   const months = sortedDays(schedule.months);
-  const allMonths = sameDays(months, ALL_MONTHS);
+  const allMonths = sameRoutineDays(months, ALL_MONTHS);
   const weekDays = schedule.days.kind === "every-day" ? ROUTINE_EVERY_DAY : null;
   const days = schedule.days.kind === "days-of-week" ? sortedDays(schedule.days.days) : weekDays;
   const monthDays = schedule.days.kind === "days-of-month" ? sortedDays(schedule.days.days) : null;
@@ -343,7 +339,7 @@ function advancedCron(schedule: Extract<RoutineSchedule, { kind: "advanced" }>):
     clock = `0 */${time.amount}`;
   }
   const monthDays = schedule.days.kind === "days-of-month" ? cronList(schedule.days.days) : "*";
-  const months = sameDays(sortedDays(schedule.months), ALL_MONTHS) ? "*" : cronList(schedule.months);
+  const months = sameRoutineDays(sortedDays(schedule.months), ALL_MONTHS) ? "*" : cronList(schedule.months);
   const weekDays = schedule.days.kind === "days-of-week" ? cronList(schedule.days.days) : "*";
   return `${clock} ${monthDays} ${months} ${weekDays}`;
 }
@@ -413,6 +409,6 @@ function sortedDays(days: number[]): number[] {
   return [...new Set(days)].sort((left, right) => left - right);
 }
 
-function sameDays(days: number[], expected: number[]): boolean {
+export function sameRoutineDays(days: number[], expected: number[]): boolean {
   return days.length === expected.length && expected.every((day) => days.includes(day));
 }

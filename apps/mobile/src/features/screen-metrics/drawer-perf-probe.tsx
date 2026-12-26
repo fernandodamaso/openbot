@@ -98,13 +98,11 @@ function createDrawerPerfProbe() {
     return { open, close };
   };
 
-  const idle = async (windowMs: number) => measure(() => {}, windowMs);
-
   const number = (value: unknown, fallback: number) => (typeof value === "number" ? value : fallback);
   const calls: Record<string, ControlHandler> = {
     "drawer.cycle": async (args) =>
       JSON.stringify(await cycle(number(args[0], 1500), number(args[1], 800), args[2] === true)),
-    "frames.idle": async (args) => JSON.stringify(await idle(number(args[0], 5000))),
+    "frames.idle": async (args) => JSON.stringify(await measure(() => {}, number(args[0], 5000))),
   };
   workloadProbe?.registerCalls(calls);
 

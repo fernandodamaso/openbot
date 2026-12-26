@@ -150,7 +150,7 @@
 .agent-steps-panel {
   display: grid;
   width: 100%;
-  grid-template-rows: 1fr;
+  grid-template-rows: auto 1fr;
   opacity: 1;
   transition:
     grid-template-rows var(--openbot-duration-overlay) var(--openbot-ease-out),
@@ -159,9 +159,25 @@
 
 @starting-style {
   .agent-steps-panel {
-    grid-template-rows: 0fr;
+    grid-template-rows: auto 0fr;
     opacity: 0;
   }
+}
+
+.agent-steps-total {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  margin-inline-start: var(--openbot-space-3);
+  padding-bottom: var(--openbot-space-1);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.agent-steps-total .agent-steps-summary {
+  font-weight: var(--openbot-weight-regular);
 }
 
 .agent-steps-viewport {
@@ -176,6 +192,7 @@
 }
 
 .agent-steps-panel > .agent-steps-viewport {
+  grid-row: 2;
   min-height: 0;
   margin-inline-start: var(--openbot-space-3);
 }

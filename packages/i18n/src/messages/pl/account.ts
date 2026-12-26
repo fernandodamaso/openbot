@@ -13,6 +13,7 @@ export const messages = {
   "account.usage.refreshTitle": "Odśwież użycie",
   "account.usage.poolOn": "Pula włączona",
   "account.usage.poolOff": "Pula wyłączona",
+  "account.usage.sameAccount": "To samo konto co {name}",
   "account.usage.session": "Sesja",
   "account.usage.windowLeft": "Pozostało · {window}",
   "account.usage.resetsIn": "Reset za",

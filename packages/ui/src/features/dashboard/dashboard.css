@@ -1609,11 +1609,6 @@
   background: var(--openbot-bg-control-hover);
 }
 
-.dashboard-doc-panel .dashboard-doc-chart[data-selected] {
-  border-color: var(--openbot-accent);
-  background: var(--openbot-accent-soft);
-}
-
 .dashboard-doc-chart-header {
   display: flex;
   align-items: center;

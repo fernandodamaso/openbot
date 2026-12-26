@@ -34,24 +34,6 @@ import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import { sourceText } from "@openbot/i18n/source";
 import { avatarImageDataUrl } from "@openbot/ui/avatar-image";
 
-function storedPicture(channel: Channel | undefined): Pick<Channel, "icon" | "imageUrl"> {
-  return {
-    ...(channel?.icon === undefined ? {} : { icon: channel.icon }),
-    ...(channel?.imageUrl === undefined ? {} : { imageUrl: channel.imageUrl }),
-  };
-}
-
-function storedBrowser(channel: Channel | undefined): Pick<Channel, "browser"> {
-  return channel?.browser === undefined ? {} : { browser: channel.browser };
-}
-
-function storedLimits(channel: Channel | undefined): Pick<Channel, "parallelLimit" | "assignmentLimit"> {
-  return {
-    ...(channel?.parallelLimit === undefined ? {} : { parallelLimit: channel.parallelLimit }),
-    ...(channel?.assignmentLimit === undefined ? {} : { assignmentLimit: channel.assignmentLimit }),
-  };
-}
-
 function isListed(channel: Channel): boolean {
   return channel.parentChannelId === undefined;
 }
@@ -170,16 +152,13 @@ export function createMockChannels(
       let channel: Channel =
         input.type === "save"
           ? {
-              retryRule: channels.get(input.channelId)?.retryRule ?? "wait",
-              ...storedLimits(channels.get(input.channelId)),
-              ...storedPicture(channels.get(input.channelId)),
-              ...(channels.get(input.channelId)?.isolated ? { isolated: true } : {}),
-              ...storedBrowser(channels.get(input.channelId)),
+              retryRule: "wait",
+              revision: 0,
+              archived: false,
+              createdAt: new Date().toISOString(),
+              ...channels.get(input.channelId),
               ...input.draft,
               id: input.channelId,
-              revision: channels.get(input.channelId)?.revision ?? 0,
-              archived: channels.get(input.channelId)?.archived ?? false,
-              createdAt: channels.get(input.channelId)?.createdAt ?? new Date().toISOString(),
             }
           : requireChannel(input.channelId);
       if (input.type === "archive" && (tasks.get(input.channelId) ?? []).some((task) => task.state === "running"))

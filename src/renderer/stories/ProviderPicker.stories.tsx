@@ -5,6 +5,7 @@ import { ProviderPicker } from "@openbot/ui/components/ProviderPicker";
 import { createSignal } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { STORY_CUSTOM_PROVIDERS } from "./fixtures";
 import { createFakeConnection } from "./provider-connection-fixture";
 
 const options: ProviderPickerOption[] = [
@@ -168,22 +169,7 @@ export const CustomProviderEndpoints: Story = {
   args: {
     value: "opencode",
     options: withOpenCode("available"),
-    customProviders: [
-      {
-        id: "studio-local",
-        name: "Studio Local",
-        baseUrl: "http://127.0.0.1:11434/v1",
-        hasApiKey: false,
-        models: [{ id: "qwen3-coder:30b", name: "Qwen3 Coder 30B" }],
-      },
-      {
-        id: "house-router",
-        name: "House Router",
-        baseUrl: "https://models.example.com/v1",
-        hasApiKey: true,
-        models: [{ id: "gpt-oss-120b", name: "GPT OSS 120B" }],
-      },
-    ],
+    customProviders: STORY_CUSTOM_PROVIDERS,
     customSelected: false,
     onAddCustomProvider: fn(),
     onSelectCustomProvider: fn(),
@@ -195,15 +181,7 @@ export const CustomProviderSelected: Story = {
   args: {
     value: "opencode",
     options: withOpenCode("available"),
-    customProviders: [
-      {
-        id: "studio-local",
-        name: "Studio Local",
-        baseUrl: "http://127.0.0.1:11434/v1",
-        hasApiKey: false,
-        models: [{ id: "qwen3-coder:30b", name: "Qwen3 Coder 30B" }],
-      },
-    ],
+    customProviders: STORY_CUSTOM_PROVIDERS.slice(0, 1),
     customSelected: true,
     onAddCustomProvider: fn(),
     onSelectCustomProvider: fn(),
@@ -268,53 +246,4 @@ export const ProviderSwitchError: Story = {
       save={() => Promise.reject(new Error("OpenBot could not change the provider setting."))}
     />
   ),
-};
-
-export const ProviderAccounts: Story = {
-  args: {
-    embedded: true,
-    label: undefined,
-    hint: undefined,
-    options: [
-      {
-        id: "codex",
-        name: "Codex",
-        state: "available",
-        accounts: [
-          {
-            id: "default",
-            label: "Work",
-            email: "person@example.com",
-            state: "available",
-            message: null,
-            usedBy: ["Ada"],
-          },
-          {
-            id: "a0123456789abcdef",
-            label: null,
-            email: "person@home.example",
-            state: "available",
-            message: null,
-            usedBy: ["Rex", "Mila"],
-          },
-        ],
-      },
-      {
-        id: "claude",
-        name: "Claude",
-        state: "available",
-        email: "person@example.com",
-        accounts: [
-          { id: "default", label: null, email: "person@example.com", state: "available", message: null },
-          { id: "a00000000000000002", label: null, email: null, state: "connecting", message: null },
-        ],
-      },
-    ],
-    accountActions: {
-      connect: fn(async () => undefined),
-      cancel: fn(async () => undefined),
-      rename: fn(async () => undefined),
-      remove: fn(async () => undefined),
-    },
-  },
 };

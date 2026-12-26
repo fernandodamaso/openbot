@@ -1,8 +1,4 @@
-import {
-  attachmentReferenceIds,
-  expandAttachmentReferences,
-  removeAttachmentReferences,
-} from "@openbot/contracts/attachment-references";
+import { expandAttachmentReferences, removeAttachmentReferences } from "@openbot/contracts/attachment-references";
 import { withChatPageTitles } from "@openbot/contracts/chat-page-links";
 import {
   chatTagReferences,
@@ -64,7 +60,7 @@ interface PendingReaction {
 }
 
 function reactionState(message: AgentMessage | undefined): string {
-  return JSON.stringify([message?.reaction ?? null, message?.reactions ?? [], message?.reactionSummary?.emojis ?? []]);
+  return JSON.stringify([message?.reaction ?? null, message?.reactions ?? []]);
 }
 
 function withUserReaction(message: AgentMessage, emoji: MessageReaction | null): AgentMessage {
@@ -227,10 +223,6 @@ export function createMessageActions(deps: MessageActionsDeps) {
     void copiedFileRead(id).then(() => discardDraft(runtime.agent, id, serverId));
   }
 
-  function draftAttachmentIds(): Set<string> {
-    return attachmentReferenceIds(deps.currentDraft().text);
-  }
-
   return {
     replyToMessage,
     addPageText,
@@ -240,6 +232,5 @@ export function createMessageActions(deps: MessageActionsDeps) {
     copyMessage,
     messageText,
     removeAttachment,
-    draftAttachmentIds,
   };
 }

@@ -219,5 +219,5 @@ export function createWebHostLifecycle(options: {
       options.recover();
     }
   }
-  return { hostUnavailable, retry, endSleep, cancelPending, resume, retryAfterRestart: options.recover, dispose };
+  return { hostUnavailable, retry, endSleep, cancelPending, resume, dispose };
 }

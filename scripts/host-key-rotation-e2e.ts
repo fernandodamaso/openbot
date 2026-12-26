@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -175,10 +175,6 @@ async function changedAt(input: {
   return desktop;
 }
 
-function hostFingerprint(publicKey: string): string {
-  return createHash("sha256").update(publicKey).digest("base64url");
-}
-
 async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   const root = await mkdtemp(join(tmpdir(), "openbot-host-key-rotation-"));
@@ -213,7 +209,7 @@ async function main(): Promise<void> {
     assert.equal(rotated.serverId, begun.serverId);
     checks.secondRotationKeepsHostId = true;
     const hostId = begun.serverId;
-    assert.equal(remoteHostFingerprint(begun.publicKey), hostFingerprint(begun.publicKey));
+    assert.equal(remoteHostFingerprint(begun.publicKey), begun.fingerprint);
     checks.fingerprintsMatchBetweenHostAndClient = true;
 
     assert.ok(

@@ -21,7 +21,7 @@ export const messages = {
   "mobile.link.plugin.view": "Bekijk plug-in",
   "mobile.link.email.title": "Open deze e-mail op een computer",
   "mobile.link.email.description":
-    "De e-mailpagina staat in OpenBot op je computer. Je kunt de e-mail ook in een browser openen.",
+    "OpenBot kan deze e-mail nu niet op deze telefoon openen. Je kunt de e-mail wel in een browser openen.",
   "mobile.link.email.browser": "Openen in browser",
   "mobile.link.email.openFailed": "De e-mail kan niet in de browser worden geopend.",
   "mobile.link.unavailable.title": "Link niet beschikbaar",

@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "יש להתחבר עם האימייל של OpenBot שיצר את המארח הזה.",
   "error.team.hostNotConfigured": "מארח הצוות אינו מוגדר.",
   "error.team.alreadyConfigured": "שרת הצוות כבר מוגדר.",
-  "error.team.identityCreateFailed": "לא ניתן ליצור את זהות הצוות.",
   "error.team.accountChangedDuringCreate": "החשבון המחובר השתנה בזמן יצירת השרת הזה.",
-  "error.team.notConfigured": "OpenBot הזה לא הוגדר.",
   "error.team.keyRotationMissing": "אין שינוי מפתח שרת בהמתנה.",
   "error.team.serverNotActive": "השרת הזה כבר אינו השרת הפעיל של החשבון המחובר.",
   "error.team.newServerHasWallet":

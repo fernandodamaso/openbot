@@ -125,6 +125,9 @@ its user can view.
   applies to the files that an answer names and to files for chat apps, so each person in that chat gets
   the file, also a member who cannot open the link. A Workspace only agent gets a
   refusal that names the Folders setting. A file that is itself a link is always refused.
+- A stored chat file opens when its saved path is in `Shared/Transfers`, also when a folder on that path is a link
+  to a different drive (`resolveManagedAttachmentEffect` in `attachment-files.ts`). Its size and SHA-256 must
+  match the saved values, so a link cannot show other contents. A delete in the Library does not follow such a link.
 - When a click finds no file, the client asks the host to search the subfolders of the workspace
   (`findWorkspacePath`) and opens the path that the host answers. The tab keeps that path. A refresh, a
   reopened tab and a cell edit do not search. The host answers a path only when one file matches. It

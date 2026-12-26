@@ -2,12 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { scaleBand } from "d3-scale";
 import { area, type CurveFactory, curveLinear, curveMonotoneX, curveStepAfter, line } from "d3-shape";
 import { createMemo, createUniqueId, For, Show } from "solid-js";
-import {
-  axisValueFormat,
-  formatValue as defaultFormatValue,
-  formatX as defaultFormatX,
-  numericCell,
-} from "./chart-format";
+import { type ChartFormat, numericCell, useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
 import { createIntro, createMorph, createSpring, lerp } from "./chart-motion";
 import {
@@ -32,18 +27,10 @@ import {
   xCell,
   xPosition,
 } from "./chart-scales";
-import { createSeriesState, type ShownSeries } from "./chart-series";
+import { createSeriesState } from "./chart-series";
 import { createElementSize } from "./chart-size";
-import { createChartSync, xKey } from "./chart-sync";
-import type {
-  ChartCurve,
-  ChartFrameProps,
-  ChartReferenceArea,
-  ChartReferenceLine,
-  ChartSeries,
-  ChartTrendLine,
-} from "./chart-types";
-import { type BarShape, barPath, groupSegments, mixBars, stackSegments, stackTotals } from "./trend-bars";
+import type { ChartCurve, ChartFrameProps, ChartReferenceArea, ChartReferenceLine, ChartSeries } from "./chart-types";
+import { type BarShape, barPath, groupSegments, mixBars } from "./trend-bars";
 import {
   hasStandingLabels,
   OverlayList,
@@ -51,10 +38,6 @@ import {
   ReferenceMarks,
   type ReferenceShapes,
   referenceShapes,
-  TrendMarks,
-  type TrendSegment,
-  trendKeys,
-  trendSegment,
 } from "./trend-overlays";
 
 const MARGIN_TOP = 12;
@@ -68,7 +51,6 @@ const PADDING_OUTER = 0.16;
 const GROUP_GAP = 4;
 const GROUPED_BAR_MAX = 28;
 const STACKED_BAR_MAX = 40;
-const STACK_GAP = 2;
 const GROW_STAGGER = 35;
 const GROW_STAGGER_MAX = 400;
 const INTRO_MS = 1200;
@@ -88,11 +70,9 @@ export type ComposedSeries = ChartSeries & Readonly<{ kind: ComposedKind }>;
 export type ComposedChartProps = Omit<ChartFrameProps, "series"> &
   Readonly<{
     series: readonly ComposedSeries[];
-    stacked?: boolean;
     curve?: ChartCurve | undefined;
     referenceLines?: readonly ChartReferenceLine[];
     referenceAreas?: readonly ChartReferenceArea[];
-    trendLine?: ChartTrendLine | undefined;
   }>;
 
 type Point = Readonly<{ x: number; y: number | null }>;
@@ -113,16 +93,16 @@ export function ComposedChart(props: ComposedChartProps) {
   const series = createSeriesState(() => props.series);
   const hover = createChartHover(() => ({ start: 0, end: props.data.length - 1 }));
   const showValueAxis = () => props.valueAxis !== false;
+  const { axisValueFormat, formatValue: defaultFormatValue, formatX: defaultFormatX } = useChartFormat();
   const formatValue = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
   const formatRowX = createRowTitle(props);
   const kinds = createMemo(() => new Map(props.series.map((entry) => [entry.key, entry.kind])));
   const kindOf = (key: string): ComposedKind => kinds().get(key) ?? "line";
   const barSeries = createMemo(() => series.visible().filter((entry) => kindOf(entry.key) === "bar"));
   const pathSeries = createMemo(() => series.visible().filter((entry) => kindOf(entry.key) !== "bar"));
-  const stacked = () => props.stacked === true;
 
   const values = createMemo(() => [
-    ...(stacked() ? stackTotals(props.data, barSeries()) : seriesValues(props.data, barSeries())),
+    ...seriesValues(props.data, barSeries()),
     ...seriesValues(props.data, pathSeries()),
     ...referenceValues(props.referenceLines, props.referenceAreas),
   ]);
@@ -133,7 +113,7 @@ export function ComposedChart(props: ComposedChartProps) {
     const top =
       MARGIN_TOP + (hasStandingLabels(props.referenceLines, props.referenceAreas, false) ? STANDING_LABEL_ROOM : 0);
     const bottom = Math.max(top, height - MARGIN_BOTTOM);
-    const left = showValueAxis() ? valueLabelRoom(values(), [bottom, top]) : BARE_MARGIN;
+    const left = showValueAxis() ? valueLabelRoom(axisValueFormat, values(), [bottom, top]) : BARE_MARGIN;
     const right = Math.max(left, width - MARGIN_RIGHT);
     const valueAxis = buildValueAxis(values(), [bottom, top], true);
     const tickLabel = axisValueFormat(valueAxis.ticks);
@@ -168,20 +148,17 @@ export function ComposedChart(props: ComposedChartProps) {
     const visible = barSeries();
     const count = visible.length;
     const thickness =
-      stacked() || count <= 1
+      count <= 1
         ? Math.min(frame.bandwidth, STACKED_BAR_MAX)
         : Math.min(Math.max(0, (frame.bandwidth - GROUP_GAP * (count - 1)) / count), GROUPED_BAR_MAX);
-    const groupWidth = stacked() ? thickness : thickness * count + GROUP_GAP * (count - 1);
-    const segments = stacked() ? stackSegments(props.data, visible) : groupSegments(props.data, visible);
+    const groupWidth = thickness * count + GROUP_GAP * (count - 1);
+    const segments = groupSegments(props.data, visible);
     return {
       baseline: frame.baseline,
       bars: {
         bars: segments.map((segment) => {
           const center = frame.centers[segment.band] ?? 0;
-          const offset = stacked() ? 0 : segment.slot * (thickness + GROUP_GAP);
-          let from = frame.value(segment.from);
-          const to = frame.value(segment.to);
-          if (segment.inner) from += Math.sign(to - from) * STACK_GAP;
+          const offset = segment.slot * (thickness + GROUP_GAP);
           return {
             id: `${segment.band}:${segment.series.key}`,
             band: segment.band,
@@ -189,8 +166,8 @@ export function ComposedChart(props: ComposedChartProps) {
             color: segment.series.color,
             crossStart: center - groupWidth / 2 + offset,
             thickness,
-            from,
-            to,
+            from: frame.value(segment.from),
+            to: frame.value(segment.to),
             outer: segment.outer,
           };
         }),
@@ -209,7 +186,7 @@ export function ComposedChart(props: ComposedChartProps) {
 
   const shape = createMorph({
     target: targetShape,
-    trigger: () => [props.data, series.visible(), stacked(), props.series],
+    trigger: () => [props.data, series.visible(), props.series],
     mix: mixShape,
     enabled: () => props.animate !== false,
   });
@@ -278,23 +255,6 @@ export function ComposedChart(props: ComposedChartProps) {
   const referenceAreas = createMemo((): ReferenceShapes => ({ lines: [], areas: references().areas }));
   const referenceLines = createMemo((): ReferenceShapes => ({ lines: references().lines, areas: [] }));
 
-  const trends = createMemo((): TrendSegment[] => {
-    const keys = trendKeys(
-      props.trendLine,
-      series.visible().map((entry) => entry.key),
-    );
-    if (keys.length === 0) return [];
-    const current = shape();
-    return series.visible().flatMap((entry) => {
-      if (!keys.includes(entry.key)) return [];
-      const points = trendPoints(current, entry, stacked());
-      if (points.length < 2) return [];
-      const crosses = points.map((point) => point.x);
-      const segment = trendSegment(entry.key, entry.color, points, Math.min(...crosses), Math.max(...crosses));
-      return segment === null ? [] : [segment];
-    });
-  });
-
   const valueLabels = createMemo((): Label[] => {
     const frame = layout();
     return frame.valueTicks.map((tick) => ({
@@ -306,17 +266,8 @@ export function ComposedChart(props: ComposedChartProps) {
 
   const categoryLabels = createMemo(() => barCategoryLabels(layout()));
 
-  const rowKeys = createMemo(() => props.data.map((row) => xKey(xCell(row, props.x))));
-  const followed = createChartSync(
-    () => props.syncId,
-    rowKeys,
-    () => hover.hover.index,
-  );
-  const activeIndex = () => hover.hover.index ?? followed();
-  const ownHover = () => hover.hover.index !== null;
-
   const active = createMemo(() => {
-    const band = activeIndex();
+    const band = hover.hover.index;
     const row = band === null ? undefined : props.data[band];
     if (band === null || !row) return undefined;
     const frame = layout();
@@ -357,7 +308,7 @@ export function ComposedChart(props: ComposedChartProps) {
     const state = shown();
     const row = state === undefined ? undefined : props.data[state.band];
     return {
-      visible: ownHover() && isActive(),
+      visible: isActive(),
       x: tooltipX(),
       y: tooltipY(),
       width: layout().width,
@@ -476,7 +427,6 @@ export function ComposedChart(props: ComposedChartProps) {
                 </For>
               </g>
               <ReferenceMarks shapes={referenceLines()} />
-              <TrendMarks segments={trends()} isDimmed={series.isDimmed} intro={grows()} contrast />
               <g class={["openbot-chart-hover", { "is-visible": isActive() }]}>
                 <For each={activePoints()} keyed={false}>
                   {(point) => {
@@ -541,18 +491,13 @@ export function ComposedChart(props: ComposedChartProps) {
   );
 }
 
-function valueLabelRoom(values: readonly number[], range: readonly [number, number]): number {
+function valueLabelRoom(
+  axisValueFormat: ChartFormat["axisValueFormat"],
+  values: readonly number[],
+  range: readonly [number, number],
+): number {
   const ticks = buildValueAxis(values, range, true).ticks;
   return Math.ceil(estimateLabelWidth(ticks.map(axisValueFormat(ticks)))) + LABEL_GAP;
-}
-
-function trendPoints(shape: ComposedShape, entry: ShownSeries, stacked: boolean): { x: number; y: number }[] {
-  const path = shape.lines.find((item) => item.key === entry.key);
-  if (path) return path.points.flatMap((point) => (point.y === null ? [] : [{ x: point.x, y: point.y }]));
-  if (stacked) return [];
-  return shape.bars.bars.flatMap((bar) =>
-    bar.key === entry.key ? [{ x: bar.crossStart + bar.thickness / 2, y: bar.to }] : [],
-  );
 }
 
 function mixShape(from: ComposedShape, to: ComposedShape, progress: number): ComposedShape {

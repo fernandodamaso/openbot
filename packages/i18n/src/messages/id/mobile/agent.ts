@@ -290,9 +290,15 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Bulan yang tidak memiliki tanggal {day} dilewati.",
   "mobile.agent.record.cronHint":
     "Lima kolom: menit, jam, tanggal dalam bulan, bulan, dan hari dalam minggu. Misalnya, 0 9 * * 1-5 berjalan pukul 09.00 pada hari kerja.",
-  "mobile.agent.record.intervalMinutes": "Setiap {amount} menit",
-  "mobile.agent.record.intervalHours": "Setiap {amount} jam",
-  "mobile.agent.record.intervalDays": "Setiap {amount} hari",
+  "mobile.agent.record.intervalMinutes": {
+    other: "Setiap {count} menit",
+  },
+  "mobile.agent.record.intervalHours": {
+    other: "Setiap {count} jam",
+  },
+  "mobile.agent.record.intervalDays": {
+    other: "Setiap {count} hari",
+  },
   "mobile.agent.record.intervalFirstRun": "Jadwal pertama: {start}",
   "mobile.agent.record.intervalStarted": "Dimulai: {start}",
   "mobile.agent.record.problem.invalidDate": "Tanggal ini tidak ada di bulan ini.",
@@ -602,7 +608,9 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} token",
   "mobile.agent.usage.noDailyCost": "Tidak ada perkiraan biaya harian untuk rentang ini.",
   "mobile.agent.usage.noDailyTokens": "Tidak ada penggunaan token harian yang tercatat dalam rentang ini.",
-  "mobile.agent.usage.selectedDay": "{date} · {tokens} token · {cost} · {sessions} sesi",
+  "mobile.agent.usage.selectedDay": {
+    other: "{date} · {tokens} token · {cost} · {sessions} sesi",
+  },
   "mobile.agent.usage.selectDay": "Pilih hari untuk melihat totalnya.",
   "mobile.agent.usage.tryOtherRange": "Coba rentang tanggal lain untuk melihat aktivitas sebelumnya.",
   "mobile.agent.usage.activity": "Aktivitas",

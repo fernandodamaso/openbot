@@ -107,10 +107,6 @@ export const ManyServers: Story = {
   args: { servers: MANY_SERVERS },
 };
 
-export const SortableServers: Story = {
-  args: { servers: MANY_SERVERS.slice(0, 4) },
-};
-
 export const RemoteSelected: Story = {
   args: {
     servers: STORY_SERVERS.map((server) => ({ ...server, active: server.kind === "remote" })),

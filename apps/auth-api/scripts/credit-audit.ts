@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { normalizeEmailAddress } from "@openbot/contracts/validation";
-import { creditDatabase, type OperatorTarget, query } from "./operator-d1";
+import { creditDatabase, type OperatorTarget, query, sql } from "./operator-d1";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const ID_PATTERN = /^[A-Za-z0-9_.:-]{1,200}$/;
@@ -88,11 +88,6 @@ function readOptions(args: string[]): Options {
 }
 
 type CreditQuery = (statement: string) => Promise<DynamicRecord[]>;
-
-function sql(value: string | number): string {
-  if (isNumber(value)) return String(value);
-  return `'${value.replaceAll("'", "''")}'`;
-}
 
 async function resolveUser(options: Options): Promise<string | null> {
   if (!options.user?.includes("@")) return options.user;

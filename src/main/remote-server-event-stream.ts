@@ -22,6 +22,7 @@ import type { HostAppearanceEvent } from "@openbot/contracts/team-protocol/host-
 import type { HostRestartEvent } from "@openbot/contracts/team-protocol/host-update-v1";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import type { MachineAlertEvent } from "@openbot/contracts/team-protocol/machine-resources-v1";
+import { addNearPayments, TEAM_NEAR_PAYMENT_CAPABILITY } from "@openbot/contracts/team-protocol/near-payment-v1";
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
 import {
   addPromptAnsweringAgents,
@@ -758,6 +759,7 @@ export class RemoteEventStream {
             if (this.#advertises(serverId, TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY))
               addUiBlockArchiveThreads(event, value);
             if (this.#advertises(serverId, TEAM_REPLY_STEPS_CAPABILITY)) addReplySteps(event, value);
+            if (this.#advertises(serverId, TEAM_NEAR_PAYMENT_CAPABILITY)) addNearPayments(event, value);
             addVoiceRecordings(event, value);
             addAttachmentDimensions(event, value);
             if (event.type === "team-identity") {

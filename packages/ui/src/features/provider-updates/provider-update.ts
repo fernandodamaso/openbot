@@ -72,6 +72,7 @@ export function providerVersionLabel(
 }
 
 function versionTransition(version: string | null, availableVersion: string | null, text: UpdateText): string {
+  if (availableVersion === null) return formatVersion(version, text);
   return `${formatVersion(version, text)} → ${formatVersion(availableVersion, text)}`;
 }
 

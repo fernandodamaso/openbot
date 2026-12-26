@@ -46,6 +46,7 @@ import {
 import {
   type ModelRecognition,
   modelCaptureAvailable,
+  modelDictationRunning,
   showNotice,
   speechCaptureAvailable,
   trackTurn,
@@ -92,7 +93,7 @@ function transcriptionOf(options: StartOptions | null): "cloud" | "local" | unde
 let owner: symbol | null = null;
 
 export function voiceDictationRunning(): boolean {
-  return owner !== null;
+  return owner !== null || modelDictationRunning();
 }
 
 const STOP_TIMEOUT_MS = 3000;
@@ -135,7 +136,7 @@ function supportedLocales(module: Recognizer): Promise<SupportedLocales> {
 }
 
 function keyboardLanguage(): Promise<string | null> {
-  return speechNative?.keyboardLanguage?.().catch(() => null) ?? Promise.resolve(null);
+  return speechNative?.keyboardLanguage().catch(() => null) ?? Promise.resolve(null);
 }
 
 async function automaticLocale(supported: readonly string[], keyboard: Promise<string | null>): Promise<string> {

@@ -4,11 +4,7 @@ import {
   type FollowUpTopic,
 } from "@openbot/contracts/follow-up-preferences";
 import type { FollowUpControlsChange } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
-import {
-  FOLLOW_UP_LIMITS,
-  type FollowUpChange,
-  type FollowUpInclusion,
-} from "@openbot/contracts/team-protocol/follow-ups-v1";
+import type { FollowUpChange, FollowUpInclusion } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import type { AssistanceChange } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import type { AppTextKey } from "@openbot/i18n";
 import {
@@ -22,6 +18,7 @@ import {
   followUpDateFormat,
   followUpDescription,
   followUpEventRows,
+  followUpListFull,
   followUpMove,
   followUpOverview,
   followUpScope,
@@ -84,9 +81,16 @@ function TopicIcon(props: { topic: FollowUpTopic }) {
   return <img class="follow-up-topic-icon" src={topicImages[props.topic]} alt="" draggable="false" />;
 }
 
+export interface PrimaryAgentProposal {
+  serverId: string;
+  agentId: string;
+}
+
 export interface FollowUpSettingsAction extends PersonalFollowUpControls {
   error: string | null;
   target: { serverId: string; anchor?: AppTextKey | undefined };
+  proposedPrimary: PrimaryAgentProposal | null;
+  clearProposedPrimary: () => void;
   assistance: (serverId: string, command: AssistanceChange) => Promise<boolean>;
   controls: (serverId: string, change: FollowUpControlsChange) => Promise<boolean>;
   retry: () => void;
@@ -583,11 +587,7 @@ function Reminders(props: FollowUpSettingsAction & { initialServerId: string; se
                             <span>{t("followUps.off")}</span>
                           </div>
                         </Show>
-                        <Show
-                          when={
-                            snapshot().items.filter((item) => item.state === "open").length >= FOLLOW_UP_LIMITS.items
-                          }
-                        >
+                        <Show when={followUpListFull(server())}>
                           <p class="follow-up-disclosure" role="status">
                             <bdi>{server().name}</bdi> · {t("followUps.full")}
                           </p>

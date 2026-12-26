@@ -268,7 +268,6 @@ export function EmailTemplatePreview(props: {
   text: string;
   pictureUrl: (id: string) => string | null;
   card?: EmailSignatureCard | null;
-  class?: string;
   onReaderInput?: (() => void) | undefined;
 }): JSX.Element {
   const card = () => {
@@ -285,7 +284,7 @@ export function EmailTemplatePreview(props: {
       picture: designPicture(props.style.picture, props.pictureUrl),
       card: card(),
     }).html;
-  return <EmailHtmlPreview html={html()} class={props.class} onReaderInput={props.onReaderInput} />;
+  return <EmailHtmlPreview html={html()} onReaderInput={props.onReaderInput} />;
 }
 
 export function EmailCardPreview(props: {
@@ -303,11 +302,7 @@ export function EmailCardPreview(props: {
   return <EmailHtmlPreview html={html()} />;
 }
 
-export function EmailHtmlPreview(props: {
-  html: string;
-  class?: string | undefined;
-  onReaderInput?: (() => void) | undefined;
-}): JSX.Element {
+export function EmailHtmlPreview(props: { html: string; onReaderInput?: (() => void) | undefined }): JSX.Element {
   const { t } = useText();
   const [height, setHeight] = createSignal<number | null>(null);
   let frame: HTMLIFrameElement | undefined;
@@ -334,7 +329,7 @@ export function EmailHtmlPreview(props: {
       ref={(element) => {
         frame = element;
       }}
-      class={["email-template-preview", props.class]}
+      class="email-template-preview"
       title={t("email.template.preview")}
       sandbox="allow-same-origin"
       referrerpolicy="no-referrer"

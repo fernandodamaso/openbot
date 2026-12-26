@@ -8,6 +8,7 @@ import { AgentRoutineStore } from "../src/backend/agent-routine-store";
 import type { AgentStore } from "../src/backend/agent-store";
 import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
 import { ConversationReadStore } from "../src/backend/conversation-read-store";
+import { FIRST_RETENTION_PRUNE_CURSOR, type RetentionPruneCursor } from "../src/backend/database/retention-pruner";
 import { withTransaction } from "../src/backend/database/sqlite-transaction";
 import {
   storagePlacementPage,
@@ -99,9 +100,12 @@ async function providers(database: OpenBotDatabase, agentId: string, threadId: s
   await runCauseEffect(persistence.append(externalSessionId, fragment));
   database.ensureProviderHistoryImport({ sessionId, threadId, provider, externalSessionId });
   database.stageProviderHistoryFragment({ sessionId, fragment });
-  database.stagedProviderHistoryTurns(sessionId);
+  database.stagedProviderHistoryTurnPage(sessionId);
   database.stagedProviderHistoryTurnPage(sessionId, { after: { turnId: "h", startedAt: null } });
-  assert.equal(database.stagedProviderHistoryItems({ sessionId, turnId: "history", pendingOnly: true }).length, 1);
+  assert.equal(
+    database.stagedProviderHistoryItems({ sessionId, turnId: "history" }).filter((row) => !row.imported).length,
+    1,
+  );
   database.importProviderHistoryMessages({
     agentId,
     threadId,
@@ -170,7 +174,7 @@ async function providers(database: OpenBotDatabase, agentId: string, threadId: s
 }
 
 function readChat(database: OpenBotDatabase, agentId: string, threadId: string) {
-  const snapshot = database.readConversation(agentId, threadId);
+  database.readConversation(agentId, threadId);
   database.readTurnConversation(agentId, threadId, turnId);
   database.readTurnAssistantMessages(agentId, turnId);
   database.readActiveTurnId(agentId, threadId);
@@ -201,11 +205,9 @@ function readChat(database: OpenBotDatabase, agentId: string, threadId: string) 
   assert(database.conversationHasAfter(threadId, "m1"));
   const reads = new ConversationReadStore(database);
   reads.listStates("member", database.listAgents());
-  reads.markRead("member", snapshot, "m2");
   reads.markReadForThread("member", threadId, "m1");
   reads.markUnreadForThread("member", threadId, "m1");
   reads.adoptMemberState("member", "other");
-  reads.markUnread("member", snapshot);
   reads.markReadForThread("other", threadId, "m1");
   reads.readStateForThread("other", threadId);
   const selection = { limit: 10 };
@@ -379,14 +381,21 @@ export async function conversations(root: string, database: OpenBotDatabase, sto
   }
   database.connection.prepare("UPDATE projection_thread_activities SET created_at=?").run("2020-01-01");
   database.pruneRetentionBatch({ scope: "thread", afterOwnerId: "" });
-  assert(database.pruneRetention().threadActivitiesRemoved === 0);
-  for (let i = 0; i < 100; i++) {
+  let pruneCursor: RetentionPruneCursor | null = FIRST_RETENTION_PRUNE_CURSOR;
+  while (pruneCursor) {
+    const pruned = database.pruneRetentionBatch(pruneCursor);
+    assert.equal(pruned.threadActivitiesRemoved, 0);
+    pruneCursor = pruned.next;
+  }
+  let compactionDone = false;
+  for (let i = 0; i < 100 && !compactionDone; i++) {
     const result = database.compactThreadEvents();
     assert.equal(result.failedThread, null);
-    if (result.done) break;
-    if (i === 0)
+    compactionDone = result.done;
+    if (i === 0 && !compactionDone)
       database.persistConversationChanges({ ...base, changedMessages: [message(2)], eventType: "turn.updated" });
   }
+  assert(compactionDone);
   const last = message(800);
   const revision = database.appendConversationMessage({
     ...base,

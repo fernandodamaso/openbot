@@ -9,8 +9,8 @@ const logger = createOpenBotLogger("linux-appimage-launcher");
 const LAUNCHER_DIRECTORY_NAME = "openbot";
 const LAUNCHER_FILE_NAME = "OpenBot.AppImage";
 
-export function userDataDirectory(options: { environment: NodeJS.ProcessEnv; homeDirectory?: string }): string {
-  return options.environment.XDG_DATA_HOME?.trim() || join(options.homeDirectory ?? homedir(), ".local", "share");
+export function userDataDirectory(options: { environment: NodeJS.ProcessEnv }): string {
+  return options.environment.XDG_DATA_HOME?.trim() || join(homedir(), ".local", "share");
 }
 
 export function appImageLauncherPath(dataDirectory: string): string {

@@ -68,9 +68,7 @@ export interface RoutineCalendarProps {
   now: Date;
   timeZone: string;
   state?: "ready" | "loading" | "error";
-  errorText?: string;
   initialView?: RoutineCalendarView;
-  weekStartsOn?: number;
   onRangeChange?: (first: CalendarDay, last: CalendarDay) => void;
   onOpenRoutine: (routineId: string) => void;
   onOpenAgent: (agentId: string) => void;
@@ -88,6 +86,7 @@ interface CalendarEntry {
   agents: RoutineCalendarAgent[];
 }
 
+const WEEK_STARTS_ON = 1;
 const DAY_CELL_LIMIT = { week: 4, month: 3 } as const;
 const UPCOMING_LIMIT = 6;
 
@@ -123,11 +122,10 @@ export function RoutineCalendar(props: RoutineCalendarProps) {
 
   const daysFor = (anchor: CalendarDay, view: RoutineCalendarView) => {
     if (view === "day") return [anchor];
-    const weekStartsOn = props.weekStartsOn ?? 1;
-    if (view === "week") return calendarDays(calendarWeekStart(anchor, weekStartsOn), 7);
+    if (view === "week") return calendarDays(calendarWeekStart(anchor, WEEK_STARTS_ON), 7);
     const next = addCalendarMonths(anchor, 1);
     const days: CalendarDay[] = [];
-    for (let week = calendarWeekStart(calendarMonthStart(anchor), weekStartsOn); week < next; ) {
+    for (let week = calendarWeekStart(calendarMonthStart(anchor), WEEK_STARTS_ON); week < next; ) {
       days.push(...calendarDays(week, 7));
       week = addCalendarDays(week, 7);
     }
@@ -401,7 +399,7 @@ export function RoutineCalendar(props: RoutineCalendarProps) {
         <Match when={props.state === "error"}>
           <Alert tone="danger" class="routine-planner-error">
             <AlertContent>
-              <AlertDescription>{props.errorText ?? t("routine.calendar.loadFailed")}</AlertDescription>
+              <AlertDescription>{t("routine.calendar.loadFailed")}</AlertDescription>
             </AlertContent>
             <Show when={props.onRetry}>
               <AlertActions>

@@ -6,20 +6,12 @@ export interface RemoteChatContentPreference {
 
 export const DEFAULT_REMOTE_CHAT_CONTENT_PREFERENCE: RemoteChatContentPreference = { enabled: true };
 
-export interface HostRemoteChatContent {
-  enabled: boolean;
-}
-
 export interface RemoteChatContentChange {
   serverId: string;
   enabled: boolean;
 }
 
-export function hostRemoteChatContent({ enabled }: RemoteChatContentPreference): HostRemoteChatContent {
-  return { enabled };
-}
-
-export function decodeHostRemoteChatContent(value: unknown): HostRemoteChatContent {
+export function decodeHostRemoteChatContent(value: unknown): RemoteChatContentPreference {
   if (!isDynamicRecord(value) || typeof value.enabled !== "boolean")
     throw new Error("Invalid remote chat content setting.");
   return { enabled: value.enabled };

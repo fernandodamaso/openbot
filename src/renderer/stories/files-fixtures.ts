@@ -17,8 +17,6 @@ const KB = 1024;
 const MB = 1024 * KB;
 const GB = 1024 * MB;
 
-export const FILES_AGENTS = STORY_AGENTS;
-
 const gameAgent = requireFixture(STORY_AGENTS[0], "the first story agent");
 
 export const FILES_GAMES: AgentProfile[] = ["Hop Home", "Lantern Fox", "Penguin Slide"].map((name, index) => ({
@@ -356,11 +354,11 @@ export const FILES_BREAKDOWN: StorageBreakdown[] = (
 ).map((entry) => ({ ...entry, bytes: Math.round(entry.bytes) }));
 
 export const FILES_REMOVABLE_RUNTIMES: RemovableRuntimes = {
-  bytes: Math.round(840 * MB),
+  bytes: 840 * MB,
   providers: ["claude", "opencode"],
 };
 
-export const FILES_GAME_ENGINE_BYTES = Math.round(302 * MB);
+export const FILES_GAME_ENGINE_BYTES = 302 * MB;
 
 export const FILES_BREAKDOWN_LARGE: StorageBreakdown[] = (
   [
@@ -378,7 +376,7 @@ export const FILES_BREAKDOWN_LARGE: StorageBreakdown[] = (
 export const FILES_AGENT_USAGE: AgentStorageRow[] = [
   { agentId: "chief", bytes: Math.round(2.9 * GB), fileCount: 21, conversationCount: 3 },
   { agentId: "research", bytes: Math.round(1.2 * GB), fileCount: 13, conversationCount: 2 },
-  { agentId: "sales", bytes: Math.round(354 * MB), fileCount: 8, conversationCount: 2 },
+  { agentId: "sales", bytes: 354 * MB, fileCount: 8, conversationCount: 2 },
 ];
 
 export const FILES_GAME_USAGE: AgentStorageRow[] = [

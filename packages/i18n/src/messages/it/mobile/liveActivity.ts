@@ -36,8 +36,6 @@ export const messages = {
   "mobile.liveActivity.confirm.cancel": "Annulla",
   "mobile.liveActivity.confirm.approve": "Consenti",
   "mobile.liveActivity.requestChanged": "La richiesta è cambiata. Apri la chat per rivederla.",
-  "mobile.liveActivity.error.openChat": "Non è stato possibile aprire la chat",
-  "mobile.liveActivity.error.openChatFallback": "Prova di nuovo.",
   "mobile.liveActivity.error.clearFailure": "Impossibile cancellare l’attività non riuscita",
   "mobile.liveActivity.error.clearFailureFallback": "Apri la chat e prova di nuovo.",
   "mobile.liveActivity.error.answer": "Non è stato possibile inviare la risposta",

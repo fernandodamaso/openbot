@@ -1,13 +1,13 @@
 import solidPlugin from "@solidjs/vite-plugin";
 import { configDefaults, defineConfig } from "vitest/config";
-import { TEST_TIMEOUT_MS } from "./src/backend/test-deadlines";
 import { DOM_TESTS, EXCLUDED_TESTS, FULL_RUN_INPUTS, NODE_TESTS, RENDERER_TESTS } from "./tools/vitest/test-files";
+
+const TEST_TIMEOUT_MS = 20_000;
 
 export default defineConfig({
   plugins: [solidPlugin()],
   test: {
     execArgv: ["--disable-warning=ExperimentalWarning"],
-    globals: true,
     restoreMocks: true,
     vmMemoryLimit: "1GiB",
     globalSetup: ["./tools/vitest/work-slot-global-setup.ts"],

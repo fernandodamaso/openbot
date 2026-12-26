@@ -1,5 +1,4 @@
 import { VOICE_AUDIO_LIMITS } from "@openbot/contracts/ipc";
-import { NO_SPACE_SCRIPT } from "./utils";
 
 const LIVE_SEGMENT_SAMPLES = 20 * VOICE_AUDIO_LIMITS.sampleRate;
 const LIVE_SPLIT_SEARCH_SAMPLES = 5 * VOICE_AUDIO_LIMITS.sampleRate;
@@ -25,12 +24,6 @@ export function liveSegmentEnd(samples: Float32Array, start: number): number | n
     }
   }
   return end;
-}
-
-export function joinTranscriptText(left: string, right: string): string {
-  if (!left || !right) return left || right;
-  const noSpace = NO_SPACE_SCRIPT.test(left.at(-1) ?? "") && NO_SPACE_SCRIPT.test(right[0] ?? "");
-  return noSpace ? `${left}${right}` : `${left} ${right}`;
 }
 
 export function steadyLiveText(shown: string, previous: string, next: string): string {

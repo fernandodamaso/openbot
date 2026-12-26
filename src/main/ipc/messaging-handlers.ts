@@ -117,18 +117,16 @@ import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 interface MessagingIpcDependencies {
   messaging: Pick<
     MessagingService,
-    | "slackOverview"
+    | "overview"
     | "connectSlackWorkspace"
     | "completeSlackWorkspace"
     | "disconnectSlackWorkspace"
-    | "discordOverview"
     | "connectDiscordGuild"
     | "completeDiscordGuild"
     | "disconnectDiscordGuild"
     | "reconnect"
     | "setEnabled"
     | "addOrchestrator"
-    | "telegramOverview"
     | "connectTelegramChat"
     | "disconnectTelegramChat"
     | "addTelegramOrchestrator"
@@ -286,16 +284,10 @@ export function messagingIpcHandlers({
     if (attempt) reportInstallFinished({ platform, serverId: attempt.serverId, accepted });
     return accepted;
   };
-  const overview = (platform: ConnectorMessagingPlatform) =>
-    platform === "slack"
-      ? messaging.slackOverview()
-      : platform === "discord"
-        ? messaging.discordOverview()
-        : messaging.telegramOverview();
 
   return {
     messaging: {
-      getSlackOverview: handler(() => messaging.slackOverview()),
+      getSlackOverview: handler(() => messaging.overview("slack")),
       connectSlackWorkspace: handler(() => connectWorkspace("slack")),
       disconnectSlackWorkspace: payloadHandler(parseMessagingWorkspaceInput, ({ workspaceId }) =>
         runCauseEffect(messaging.disconnectSlackWorkspace(workspaceId)),
@@ -310,7 +302,7 @@ export function messagingIpcHandlers({
         runCauseEffect(messaging.addOrchestrator("slack", input)),
       ),
       finishMessagingInstall: payloadHandler(parseFinishMessagingInstallInput, ({ link }) => finishInstall(link)),
-      getDiscordOverview: handler(() => messaging.discordOverview()),
+      getDiscordOverview: handler(() => messaging.overview("discord")),
       connectDiscordGuild: handler(() => connectWorkspace("discord")),
       disconnectDiscordGuild: payloadHandler(parseMessagingWorkspaceInput, ({ workspaceId }) =>
         runCauseEffect(messaging.disconnectDiscordGuild(workspaceId)),
@@ -333,7 +325,7 @@ export function messagingIpcHandlers({
       setDiscordAccess: payloadHandler(parseSetDiscordAccessInput, (input) =>
         runCauseEffect(messaging.setDiscordAccess(input)),
       ),
-      getTelegramOverview: handler(() => messaging.telegramOverview()),
+      getTelegramOverview: handler(() => messaging.overview("telegram")),
       connectTelegramChat: payloadHandler(parseConnectTelegramChatInput, ({ place }) => connectTelegram(place)),
       disconnectTelegramChat: payloadHandler(parseMessagingWorkspaceInput, ({ workspaceId }) =>
         runCauseEffect(messaging.disconnectTelegramChat(workspaceId)),
@@ -430,7 +422,7 @@ export function messagingIpcHandlers({
         },
       }),
       hostOverview: scopedHandler(parseHostMessagingPlatformInput, {
-        local: ({ platform }) => overview(platform),
+        local: ({ platform }) => messaging.overview(platform),
         remote: ({ platform }, serverId) =>
           post(serverId, CONNECTORS_ROUTES.messagingOverview, decodeHostMessagingOverview, { platform }),
       }),

@@ -5,7 +5,12 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
 } from "@openbot/contracts/ipc";
 import { usageWithoutMoney } from "@openbot/contracts/team-protocol/usage-money-v1";
-import { type PlanLimitListedWindow, planLimitRows, planLimitWindowKind } from "@openbot/team-client/plan-limits";
+import {
+  type PlanLimitListedWindow,
+  planLimitRows,
+  planLimitWindowKind,
+  sharedLoginAccountId,
+} from "@openbot/team-client/plan-limits";
 import { z } from "zod";
 import { type AgentAccountChoice, agentAccountUse } from "./agent-account-use";
 
@@ -40,9 +45,11 @@ export function usageToolPayload({ usage, statuses, reader, onlyAccountsOf }: Us
   return {
     accounts: rows.map((row) => {
       const id = row.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
-      const label = statuses
-        .find((status) => status.id === row.provider)
-        ?.accounts?.find((account) => account.id === id)?.label;
+      const accounts = statuses.find((status) => status.id === row.provider)?.accounts;
+      const label = accounts?.find((account) => account.id === id)?.label;
+      const sharesQuota =
+        sharedLoginAccountId(accounts) === id &&
+        rows.some((other) => other.provider === row.provider && other.accountId === null);
       const yours =
         reader.provider === row.provider && (reader.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) === id;
       return {
@@ -50,6 +57,7 @@ export function usageToolPayload({ usage, statuses, reader, onlyAccountsOf }: Us
         providerAccountId: id,
         ...(label && !onlyAccountsOf ? { label } : {}),
         ...(yours ? { yours: true as const } : {}),
+        ...(sharesQuota ? { sharesQuotaWith: DEFAULT_PROVIDER_ACCOUNT_ID } : {}),
         ...(row.unavailable ? { unavailable: row.unavailable } : { windows: row.listedWindows.map(usageWindow) }),
         ...(row.money.length > 0 ? { money: row.money } : {}),
       };

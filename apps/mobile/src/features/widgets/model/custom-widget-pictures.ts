@@ -28,12 +28,8 @@ export function customWidgetPictureName(info: Pick<WidgetPictureInfo, "hash" | "
   return `${PICTURE_FOLDER}/${info.hash}.${info.type === "image/jpeg" ? "jpg" : "png"}`;
 }
 
-function customWidgetPictureInfo(design: CustomWidgetDesign, key: string): WidgetPictureInfo | null {
-  return design.pictures?.find((picture) => picture.key === key) ?? null;
-}
-
 export function savedCustomWidgetPicture(files: ReadonlySet<string>, design: CustomWidgetDesign, key: string): string {
-  const info = customWidgetPictureInfo(design, key);
+  const info = design.pictures?.find((picture) => picture.key === key);
   if (!info) return "";
   const name = customWidgetPictureName(info);
   return files.has(name) ? name : "";

@@ -42,6 +42,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "Kan servervolgorde niet opslaan",
   "mobile.workspace.alert.serverOrderBody": "Je vorige volgorde is behouden. Probeer het opnieuw.",
   "mobile.workspace.error.connectFailed": "De verbinding met de server is mislukt.",
-  "mobile.workspace.error.disconnectFailed": "De server is niet netjes losgekoppeld.",
   "mobile.workspace.error.queueEditRejected": "De host heeft deze wijziging niet geaccepteerd.",
 } as const satisfies PartialTranslation<typeof source>;

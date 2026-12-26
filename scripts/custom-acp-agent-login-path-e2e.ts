@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
@@ -10,7 +10,7 @@ import type { resolveAgentCommand } from "../src/backend/acp-agent-command";
 import { runInLoginShell } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { decodeModelListResponse } from "../src/backend/protocol";
-import { requireProviderDriver } from "../src/backend/provider-drivers";
+import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
 import { createCustomAgentChanges, resolveCustomAgentCommand } from "../src/main/custom-agent-changes";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
 import { ProviderRuntimeManager, runtimeTarget } from "../src/main/provider-runtime-manager";
@@ -52,7 +52,7 @@ async function installAgent() {
   const executable = join(bin, interpreter);
   await symlink(process.execPath, executable);
   const environment = `export PATH=${JSON.stringify(bin)}:"$PATH"\n`;
-  await prepareLoginShell(home, environment, process.env.LOGIN_PATH_CONTROL ? bin : undefined);
+  await prepareLoginShell(home, environment);
 
   const found = await runCauseEffect(runInLoginShell(`command -v ${interpreter}`));
   assert.ok(found.trim().endsWith(`/tools/${interpreter}`), "Precondition: the login shell finds the interpreter.");
@@ -91,18 +91,11 @@ async function startAgent(settings: AgentSettings, resolveCommand?: typeof resol
 
   const driver = requireProviderDriver("acp");
   const cli = await runCauseEffect(driver.resolveCli());
-  const client = driver.createClient(
-    cli,
-    20_000,
-    {
-      customAgents: () => store.configs(),
-      customProviders: () => [],
-      apiKey: () => null,
-      mcpServers: () => [],
-      ...(resolveCommand ? { resolveCustomAgentCommand: resolveCommand } : {}),
-    },
-    undefined,
-  );
+  const client = driver.createClient(cli, 20_000, {
+    ...NO_PROVIDER_CREDENTIALS,
+    customAgents: () => store.configs(),
+    ...(resolveCommand ? { resolveCustomAgentCommand: resolveCommand } : {}),
+  });
   try {
     client.start();
     const models = await runCauseEffect(client.request("model/list", {}, (response) => response));
@@ -167,12 +160,8 @@ async function verifyManagedPath() {
     assert.equal(listed?.resolvedCommand, installed, "The list finds the installed version.");
 
     const find = (command: string) => runCauseEffect(resolveCommand(command));
-    const fromHome = `~/${relative(sandbox, removed)}`;
-    assert.equal(
-      await runCauseEffect(resolveCommand(fromHome, { home: sandbox })),
-      installed,
-      "A path from the home folder also works.",
-    );
+    const fromHome = `~/${relative(homedir(), removed)}`;
+    assert.equal(await find(fromHome), installed, "A path from the home folder also works.");
     for (const name of ["agy_acp_server.par", "agy_acp_server.exe", "other"])
       assert.equal(await find(join(removedVersion, "bin", name)), null, `Another program (${name}) stays missing.`);
     assert.equal(await find(join(sandbox, "0.0.1", "bin", basename(installed))), null, "Another folder stays missing.");

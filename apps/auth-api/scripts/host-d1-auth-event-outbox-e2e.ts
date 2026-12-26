@@ -1,11 +1,11 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import { Effect, Exit, Schema } from "effect";
 import { applyAppsHostChanges } from "../src/server/apps-d1";
 import { pruneDeliveredHostAuthEvents, pruneExpiredAuthData } from "../src/server/auth-data-retention";
-import { encodeBase64Url, sha256 } from "../src/server/crypto";
+import { encodeBase64Url } from "../src/server/crypto";
 import { setD1SplitDefer } from "../src/server/d1-split-mode";
 import { DiscordAppService } from "../src/server/discord-app";
 import { HOST_D1_TABLES } from "../src/server/host-d1-tables";
@@ -19,13 +19,16 @@ import { SIGNAL_ENTRY_CRON } from "../src/server/signal-entry-failover";
 import { SlackAppService } from "../src/server/slack-app";
 import type { AuthUser } from "../src/server/types";
 import { createWorkerHandler } from "../src/server/worker-handler";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { failOn, insertUser, jsonRows, same, testUser } from "./host-d1-fixtures";
+import { copyHostRows, migrate, migrated } from "./migrated-databases";
+import { runOperation } from "./run-operation";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys, tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "host-d1-auth-event-outbox");
 const DATABASES = join(OUT, "databases");
-const MAIN_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const HOST_MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations-hosts");
 const CRON_BASELINE = join(ROOT, "apps", "auth-api", "scripts", "host-d1-write-cron.unset.json");
 const WRITE_BASELINE = process.argv.includes("--write-baseline");
 const SIGNAL_URL = "https://signal.test/internal/auth-events";
@@ -56,59 +59,18 @@ const READ_CUTS = [
 ].join(",");
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gu;
 
-function user(id: string): AuthUser {
-  return { id, email: `${id}@example.test`, name: id, avatarUrl: null, analyticsEnabled: null, chatColor: null };
-}
+const OWNER = testUser("owner");
+const MEMBER = testUser("member");
+const JOINER = testUser("joiner");
+const NEW_OWNER = testUser("new-owner");
 
-const OWNER = user("owner");
-const MEMBER = user("member");
-const JOINER = user("joiner");
-const NEW_OWNER = user("new-owner");
-
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function migrate(database: DatabaseSync, directory: string) {
-  for (const name of readdirSync(directory).sort()) database.exec(readFileSync(join(directory, name), "utf8"));
-}
-
-function rows(database: DatabaseSync, sql: string, ...values: (string | number)[]): unknown[] {
-  return JSON.parse(JSON.stringify(database.prepare(sql).all(...values)));
-}
+const { checks, check } = createChecks();
 
 function count(database: DatabaseSync, sql: string, ...values: (string | number)[]): number {
   return Number(database.prepare(sql).get(...values)?.count);
 }
 
-function same(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
-}
-
-function hash(value: string): Promise<string> {
-  return Effect.runPromise(sha256(value));
-}
-
-function failOn(database: DatabaseSync, table: string, action: "INSERT" | "UPDATE"): () => void {
-  const trigger = `fail_${table}_${action.toLowerCase()}`;
-  database.exec(
-    `CREATE TRIGGER ${trigger} BEFORE ${action} ON ${table} BEGIN SELECT RAISE(ABORT, 'host write failed'); END`,
-  );
-  return () => database.exec(`DROP TRIGGER ${trigger}`);
-}
-
-const ticketKeys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-const TICKET_BINDINGS = {
-  REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({
-    ...(await crypto.subtle.exportKey("jwk", ticketKeys.privateKey)),
-    kid: "ticket-1",
-  }),
-  REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-    keys: [{ ...(await crypto.subtle.exportKey("jwk", ticketKeys.publicKey)), kid: "ticket-1" }],
-  }),
-  REMOTE_TICKET_KEY_ID: "ticket-1",
-};
+const TICKET_BINDINGS = await ticketKeys();
 
 const hostGrantKeys = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
 
@@ -179,16 +141,16 @@ function splitDatabases(): { main: DatabaseSync; host: DatabaseSync } {
   const hostPath = join(DATABASES, `host-${databaseCount}.sqlite`);
   const mainPath = join(DATABASES, `main-${databaseCount}.sqlite`);
   const host = new DatabaseSync(hostPath);
-  migrate(host, HOST_MIGRATIONS);
+  migrate(host, "migrations-hosts");
   const main = new DatabaseSync(mainPath);
-  migrate(main, MAIN_MIGRATIONS);
+  migrate(main, "migrations");
   const hostTables = new Set(
-    decodeNames(rows(host, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).map(
+    decodeNames(jsonRows(host, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).map(
       (row) => row.name,
     ),
   );
   const crossTriggers = decodeTriggers(
-    rows(main, "SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL"),
+    jsonRows(main, "SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL"),
   ).filter(
     (row) =>
       !hostTables.has(row.tbl_name) && [...hostTables].some((table) => new RegExp(`\\b${table}\\b`, "u").test(row.sql)),
@@ -196,7 +158,7 @@ function splitDatabases(): { main: DatabaseSync; host: DatabaseSync } {
   main.exec("PRAGMA foreign_keys = OFF");
   for (const trigger of crossTriggers) main.exec(`DROP TRIGGER ${trigger.name}`);
   const mainTables = decodeNames(
-    rows(main, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"),
+    jsonRows(main, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"),
   ).map((row) => row.name);
   for (const table of mainTables) if (hostTables.has(table)) main.exec(`DROP TABLE ${table}`);
   main.prepare("ATTACH DATABASE ? AS hosts").run(hostPath);
@@ -208,18 +170,13 @@ function splitDatabases(): { main: DatabaseSync; host: DatabaseSync } {
 }
 
 function separateDatabases(): { main: DatabaseSync; host: DatabaseSync } {
-  const host = new DatabaseSync(":memory:");
-  migrate(host, HOST_MIGRATIONS);
-  const main = new DatabaseSync(":memory:");
-  main.exec("PRAGMA foreign_keys = ON");
-  migrate(main, MAIN_MIGRATIONS);
+  const host = migrated("migrations-hosts");
+  const main = migrated("migrations");
   return { main, host };
 }
 
 function oneDatabase(): { main: DatabaseSync; host: null } {
-  const main = new DatabaseSync(":memory:");
-  main.exec("PRAGMA foreign_keys = ON");
-  migrate(main, MAIN_MIGRATIONS);
+  const main = migrated("migrations");
   return { main, host: null };
 }
 
@@ -228,9 +185,7 @@ function pair(layout: Layout): Pair {
     layout === "attached" ? splitDatabases() : layout === "separate" ? separateDatabases() : oneDatabase();
   const { main, host } = databases;
   for (const entry of [OWNER, MEMBER, JOINER, NEW_OWNER]) {
-    main
-      .prepare("INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)")
-      .run(entry.id, `email:${entry.email}`, entry.email, entry.name);
+    insertUser(main, entry);
   }
   const signal = fakeSignal();
   const clock = { now: NOW };
@@ -265,18 +220,19 @@ function pair(layout: Layout): Pair {
   };
 }
 
-async function run<A, E>(operation: Effect.Effect<A, E>): Promise<A> {
-  const exit = await Effect.runPromiseExit(operation);
-  if (Exit.isSuccess(exit)) return exit.value;
-  throw new Error(`Operation failed: ${JSON.stringify(exit.cause)}`);
-}
-
 function mainEvents(target: Pair): number {
   return count(target.main, "SELECT COUNT(*) AS count FROM main.remote_auth_events");
 }
 
 function hostEvents(target: Pair, sql = "SELECT COUNT(*) AS count FROM host_auth_events"): number {
   return target.host ? count(target.host, sql) : 0;
+}
+
+function undeliveredHostEvents(target: Pair): number {
+  return hostEvents(
+    target,
+    `SELECT COUNT(*) AS count FROM host_auth_events WHERE next_attempt_at <> ${REMOTE_AUTH_EVENT_DELIVERED}`,
+  );
 }
 
 function membershipId(target: Pair, hostId: string, userId: string): string {
@@ -309,8 +265,8 @@ async function seedAuthSession(target: Pair, userId: string, token: string) {
       `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
     )
-    .run(`auth-${userId}-${token}`, userId, await hash(token), NOW + 86_400_000, NOW - 1_000, NOW - 1_000);
-  return hash(token);
+    .run(`auth-${userId}-${token}`, userId, tokenHash(token), NOW + 86_400_000, NOW - 1_000, NOW - 1_000);
+  return tokenHash(token);
 }
 
 type Coverage = "events" | "silent" | "uncovered";
@@ -349,24 +305,24 @@ async function scenario(split: boolean) {
   let machineToken = "";
   let secondToken = "";
   await step("registerHost", "events", async () => {
-    const registered = await run(
+    const registered = await runOperation(
       plane.registerHost(OWNER, { hostId: HOST, name: "Studio", ownerMembershipId: "membership-owner" }),
     );
     machineToken = registered.machineToken ?? "";
   });
   await step("registerHost (second host)", "events", async () => {
-    const registered = await run(
+    const registered = await runOperation(
       plane.registerHost(OWNER, { hostId: SECOND_HOST, name: "Spare", ownerMembershipId: "membership-owner-2" }),
     );
     secondToken = registered.machineToken ?? "";
   });
   let inviteToken = "";
   await step("createInvite", "uncovered", async () => {
-    inviteToken = (await run(plane.createInvite(OWNER, { hostId: HOST, role: "member" }))).token;
+    inviteToken = (await runOperation(plane.createInvite(OWNER, { hostId: HOST, role: "member" }))).token;
   });
-  await step("acceptInvite", "events", () => run(plane.acceptInvite(MEMBER, inviteToken)));
+  await step("acceptInvite", "events", () => runOperation(plane.acceptInvite(MEMBER, inviteToken)));
   await step("changeMembership", "events", () =>
-    run(
+    runOperation(
       plane.changeMembership(OWNER.id, {
         hostId: HOST,
         membershipId: membershipId(target, HOST, MEMBER.id),
@@ -375,15 +331,15 @@ async function scenario(split: boolean) {
     ),
   );
   await step("joinByCompanySignIn", "events", () =>
-    run(plane.joinByCompanySignIn(HOST, JOINER.id, { restore: false })),
+    runOperation(plane.joinByCompanySignIn(HOST, JOINER.id, { restore: false })),
   );
   const memberAuth = await seedAuthSession(target, MEMBER.id, "member-desktop");
-  await step("startSession", "uncovered", () => run(plane.startSession(MEMBER.id, HOST, memberAuth)));
+  await step("startSession", "uncovered", () => runOperation(plane.startSession(MEMBER.id, HOST, memberAuth)));
   await step("endSession", "events", () =>
-    run(plane.endSession(MEMBER.id, openSessionId(target, MEMBER.id), memberAuth)),
+    runOperation(plane.endSession(MEMBER.id, openSessionId(target, MEMBER.id), memberAuth)),
   );
-  await step("startSession (again)", "uncovered", () => run(plane.startSession(MEMBER.id, HOST, memberAuth)));
-  await step("endUserSessions", "events", () => run(plane.endUserSessions(MEMBER.id)));
+  await step("startSession (again)", "uncovered", () => runOperation(plane.startSession(MEMBER.id, HOST, memberAuth)));
+  await step("endUserSessions", "events", () => runOperation(plane.endUserSessions(MEMBER.id)));
   const routeTime = target.clock.now - 500;
   target.main.exec(`
     INSERT INTO webhook_routes(route_id, host_id, account_id, connected_at) VALUES ('route-1', '${HOST}', '${OWNER.id}', ${routeTime});
@@ -396,18 +352,20 @@ async function scenario(split: boolean) {
     INSERT INTO discord_guild_routes(guild_id, host_id, account_id, connected_at) VALUES ('100000000000000003', '${HOST}', '${OWNER.id}', ${routeTime});
   `);
   await step("disconnectWebhookRoute", "events", () =>
-    run(plane.disconnectWebhookRoute(HOST, machineToken, "route-1")),
+    runOperation(plane.disconnectWebhookRoute(HOST, machineToken, "route-1")),
   );
-  await step("disconnectSlackWorkspace", "events", () => run(plane.disconnectSlackWorkspace(HOST, machineToken, "T1")));
+  await step("disconnectSlackWorkspace", "events", () =>
+    runOperation(plane.disconnectSlackWorkspace(HOST, machineToken, "T1")),
+  );
   await step("removeSlackWorkspace", "events", () =>
-    run(plane.removeSlackWorkspace({ appId: SLACK_APP, teamId: "T2", removedAt: target.clock.now })),
+    runOperation(plane.removeSlackWorkspace({ appId: SLACK_APP, teamId: "T2", removedAt: target.clock.now })),
   );
   await step("disconnectDiscordGuild", "events", () =>
-    run(plane.disconnectDiscordGuild(HOST, machineToken, "100000000000000001")),
+    runOperation(plane.disconnectDiscordGuild(HOST, machineToken, "100000000000000001")),
   );
-  await step("removeDiscordGuild", "events", () => run(plane.removeDiscordGuild("100000000000000002")));
+  await step("removeDiscordGuild", "events", () => runOperation(plane.removeDiscordGuild("100000000000000002")));
   await step("reconcileDiscordGuilds", "events", () =>
-    run(plane.reconcileDiscordGuilds({ guilds: [], before: target.clock.now })),
+    runOperation(plane.reconcileDiscordGuilds({ guilds: [], before: target.clock.now })),
   );
   const services = {
     SLACK_CLIENT_ID: "slack-client",
@@ -434,48 +392,51 @@ async function scenario(split: boolean) {
   };
   await step("SlackAppService.complete", "events", async () => {
     const slack = new SlackAppService({ ...target.bindings, ...services }, serviceOptions);
-    const state = new URL(await run(slack.authorizeUrl(OWNER, grantRequest))).searchParams.get("state") ?? "";
-    await run(slack.complete({ code: "slack-code", state, redirectUri: grantRequest.redirectUri }));
+    const state = new URL(await runOperation(slack.authorizeUrl(OWNER, grantRequest))).searchParams.get("state") ?? "";
+    await runOperation(slack.complete({ code: "slack-code", state, redirectUri: grantRequest.redirectUri }));
   });
   await step("DiscordAppService.complete", "events", async () => {
     const discord = new DiscordAppService({ ...target.bindings, ...services }, serviceOptions);
-    const state = new URL(await run(discord.authorizeUrl(OWNER, grantRequest))).searchParams.get("state") ?? "";
-    await run(discord.complete({ code: "discord-code", state, redirectUri: grantRequest.redirectUri }));
+    const state =
+      new URL(await runOperation(discord.authorizeUrl(OWNER, grantRequest))).searchParams.get("state") ?? "";
+    await runOperation(discord.complete({ code: "discord-code", state, redirectUri: grantRequest.redirectUri }));
   });
   await step("linkTelegramChat", "events", async () => {
-    const { code } = await run(plane.issueTelegramLinkCode(HOST, machineToken));
-    await run(plane.linkTelegramChat({ botId: BOT_ID, chatId: "880101", code }));
+    const { code } = await runOperation(plane.issueTelegramLinkCode(HOST, machineToken));
+    await runOperation(plane.linkTelegramChat({ botId: BOT_ID, chatId: "880101", code }));
   });
-  await step("disconnectTelegramChat", "events", () => run(plane.disconnectTelegramChat(HOST, machineToken, "880101")));
+  await step("disconnectTelegramChat", "events", () =>
+    runOperation(plane.disconnectTelegramChat(HOST, machineToken, "880101")),
+  );
   await step("createOwnerTransfer", "events", () =>
-    run(plane.createOwnerTransfer(OWNER, { hostId: HOST, email: NEW_OWNER.email })),
+    runOperation(plane.createOwnerTransfer(OWNER, { hostId: HOST, email: NEW_OWNER.email })),
   );
   await step("declineOwnerTransfer", "events", () =>
-    run(plane.declineOwnerTransfer(NEW_OWNER, pendingTransferId(target, HOST))),
+    runOperation(plane.declineOwnerTransfer(NEW_OWNER, pendingTransferId(target, HOST))),
   );
   await step("createOwnerTransfer (again)", "events", () =>
-    run(plane.createOwnerTransfer(OWNER, { hostId: HOST, email: NEW_OWNER.email })),
+    runOperation(plane.createOwnerTransfer(OWNER, { hostId: HOST, email: NEW_OWNER.email })),
   );
-  await step("cancelOwnerTransfer", "events", () => run(plane.cancelOwnerTransfer(OWNER, HOST)));
+  await step("cancelOwnerTransfer", "events", () => runOperation(plane.cancelOwnerTransfer(OWNER, HOST)));
   await step("createOwnerTransfer (email without an account)", "silent", () =>
-    run(plane.createOwnerTransfer(OWNER, { hostId: HOST, email: "nobody@example.test" })),
+    runOperation(plane.createOwnerTransfer(OWNER, { hostId: HOST, email: "nobody@example.test" })),
   );
   await step("cancelOwnerTransfer (email without an account)", "silent", () =>
-    run(plane.cancelOwnerTransfer(OWNER, HOST)),
+    runOperation(plane.cancelOwnerTransfer(OWNER, HOST)),
   );
   await step("createOwnerTransfer (to accept)", "events", () =>
-    run(plane.createOwnerTransfer(OWNER, { hostId: HOST, email: NEW_OWNER.email })),
+    runOperation(plane.createOwnerTransfer(OWNER, { hostId: HOST, email: NEW_OWNER.email })),
   );
   await step("acceptOwnerTransfer", "events", () =>
-    run(plane.acceptOwnerTransfer(NEW_OWNER, pendingTransferId(target, HOST))),
+    runOperation(plane.acceptOwnerTransfer(NEW_OWNER, pendingTransferId(target, HOST))),
   );
   await step("revokeHostCredential", "events", () =>
-    run(plane.revokeHostCredential(OWNER, { hostId: SECOND_HOST, machineToken: secondToken })),
+    runOperation(plane.revokeHostCredential(OWNER, { hostId: SECOND_HOST, machineToken: secondToken })),
   );
-  await step("deleteHost", "events", () => run(plane.deleteHost(NEW_OWNER.id, HOST)));
+  await step("deleteHost", "events", () => runOperation(plane.deleteHost(NEW_OWNER.id, HOST)));
   target.clock.now += 3_600_000;
   const lateBefore = target.signal.state.sent.length;
-  await run(
+  await runOperation(
     deliverPendingRemoteAuthEvents(target.bindings, target.clock.now, target.signal.fetch, target.hostOutbox()),
   );
   const late = normalized(
@@ -484,7 +445,7 @@ async function scenario(split: boolean) {
       .filter((entry) => entry.status < 300)
       .map((entry) => entry.body),
   );
-  const apps = rows(
+  const apps = jsonRows(
     target.main,
     "SELECT kind, host_id, from_user_id, to_user_id FROM apps_host_changes ORDER BY created_at, kind",
   );
@@ -494,11 +455,7 @@ async function scenario(split: boolean) {
       target.main,
       "SELECT COUNT(*) AS count FROM main.remote_auth_events WHERE next_attempt_at <> ?",
       REMOTE_AUTH_EVENT_DELIVERED,
-    ) +
-    hostEvents(
-      target,
-      `SELECT COUNT(*) AS count FROM host_auth_events WHERE next_attempt_at <> ${REMOTE_AUTH_EVENT_DELIVERED}`,
-    );
+    ) + undeliveredHostEvents(target);
   return { steps, late, apps, pendingHostApps, undelivered, all: normalized(delivered(target.signal)) };
 }
 
@@ -567,11 +524,11 @@ async function sameEventsAsBatchPath() {
 async function registeredPair(options: { drop?: boolean } = {}) {
   const target = pair("attached");
   const plane = target.plane(options);
-  const registered = await run(
+  const registered = await runOperation(
     target.plane().registerHost(OWNER, { hostId: HOST, name: "Studio", ownerMembershipId: "membership-owner" }),
   );
-  const invite = await run(plane.createInvite(OWNER, { hostId: HOST, role: "member" }));
-  await run(target.plane().acceptInvite(MEMBER, invite.token));
+  const invite = await runOperation(plane.createInvite(OWNER, { hostId: HOST, role: "member" }));
+  await runOperation(target.plane().acceptInvite(MEMBER, invite.token));
   target.clock.now += 1_000;
   return { target, plane, machineToken: registered.machineToken ?? "" };
 }
@@ -638,27 +595,21 @@ async function failedHostBatch() {
 async function stopBeforeDrain() {
   const { target, plane } = await registeredPair({ drop: true });
   const sentBefore = target.signal.state.sent.length;
-  await run(
+  await runOperation(
     plane.changeMembership(OWNER.id, {
       hostId: HOST,
       membershipId: membershipId(target, HOST, MEMBER.id),
       role: "admin",
     }),
   );
-  const waiting = hostEvents(
-    target,
-    `SELECT COUNT(*) AS count FROM host_auth_events WHERE next_attempt_at <> ${REMOTE_AUTH_EVENT_DELIVERED}`,
-  );
+  const waiting = undeliveredHostEvents(target);
   const sentAtStop = target.signal.state.sent.length - sentBefore;
   target.clock.now += 3 * 60_000;
-  await run(
+  await runOperation(
     deliverPendingRemoteAuthEvents(target.bindings, target.clock.now, target.signal.fetch, target.hostOutbox()),
   );
   const sent = delivered(target.signal).slice(sentBefore);
-  const left = hostEvents(
-    target,
-    `SELECT COUNT(*) AS count FROM host_auth_events WHERE next_attempt_at <> ${REMOTE_AUTH_EVENT_DELIVERED}`,
-  );
+  const left = undeliveredHostEvents(target);
   check(
     "a request that stops before its drain leaves the event in host_auth_events, and the next drain delivers it",
     waiting > 0 && sentAtStop === 0 && sent.length === waiting && left === 0,
@@ -670,7 +621,7 @@ async function oncePerEventAcrossRetries() {
   const { target, plane } = await registeredPair();
   const sentBefore = target.signal.state.sent.length;
   target.signal.state.status = 503;
-  await run(
+  await runOperation(
     plane.changeMembership(OWNER.id, {
       hostId: HOST,
       membershipId: membershipId(target, HOST, MEMBER.id),
@@ -679,17 +630,17 @@ async function oncePerEventAcrossRetries() {
   );
   const failedTries = target.signal.state.sent.length - sentBefore;
   const retry = decodeRetries(
-    rows(
+    jsonRows(
       target.host ?? target.main,
       `SELECT attempts, next_attempt_at FROM host_auth_events WHERE next_attempt_at <> ${REMOTE_AUTH_EVENT_DELIVERED}`,
     ),
   );
   target.signal.state.status = 204;
   const early = target.clock.now + 30_000;
-  await run(deliverPendingRemoteAuthEvents(target.bindings, early, target.signal.fetch, target.hostOutbox()));
+  await runOperation(deliverPendingRemoteAuthEvents(target.bindings, early, target.signal.fetch, target.hostOutbox()));
   const afterEarly = target.signal.state.sent.length - sentBefore;
   for (const offset of [61_000, 120_000, 3_600_000]) {
-    await run(
+    await runOperation(
       deliverPendingRemoteAuthEvents(
         target.bindings,
         target.clock.now + offset,
@@ -698,7 +649,6 @@ async function oncePerEventAcrossRetries() {
       ),
     );
   }
-  const successes = delivered(target.signal).slice(0);
   const counts = new Map<string, number>();
   for (const body of target.signal.state.sent.slice(sentBefore).filter((entry) => entry.status < 300)) {
     counts.set(body.body, (counts.get(body.body) ?? 0) + 1);
@@ -714,7 +664,7 @@ async function oncePerEventAcrossRetries() {
   check(
     "across the retries and later drains, Signal accepts each host event exactly once",
     counts.size === failedTries && [...counts.values()].every((value) => value === 1),
-    { accepted: [...counts], all: successes.length },
+    { accepted: [...counts], all: delivered(target.signal).length },
   );
 }
 
@@ -723,24 +673,21 @@ async function bothDrainsDuringSwitch() {
   const oldPlane = target.plane({ drop: true, batchPath: true });
   const newPlane = target.plane({ drop: true });
   const sentBefore = target.signal.state.sent.length;
-  await run(oldPlane.removeDiscordGuild("100000000000000009"));
+  await runOperation(oldPlane.removeDiscordGuild("100000000000000009"));
   target.main.exec(
     `INSERT INTO discord_guild_routes(guild_id, host_id, account_id, connected_at) VALUES ('100000000000000010', '${HOST}', '${OWNER.id}', 1)`,
   );
   target.main.exec(
     `INSERT INTO discord_guild_routes(guild_id, host_id, account_id, connected_at) VALUES ('100000000000000011', '${HOST}', '${OWNER.id}', 1)`,
   );
-  await run(oldPlane.removeDiscordGuild("100000000000000010"));
-  await run(newPlane.removeDiscordGuild("100000000000000011"));
+  await runOperation(oldPlane.removeDiscordGuild("100000000000000010"));
+  await runOperation(newPlane.removeDiscordGuild("100000000000000011"));
   const waitingMain = count(
     target.main,
     "SELECT COUNT(*) AS count FROM main.remote_auth_events WHERE next_attempt_at <> ?",
     REMOTE_AUTH_EVENT_DELIVERED,
   );
-  const waitingHost = hostEvents(
-    target,
-    `SELECT COUNT(*) AS count FROM host_auth_events WHERE next_attempt_at <> ${REMOTE_AUTH_EVENT_DELIVERED}`,
-  );
+  const waitingHost = undeliveredHostEvents(target);
   target.clock.now += 3 * 60_000;
   await Promise.all([
     Effect.runPromise(deliverPendingRemoteAuthEvents(target.bindings, target.clock.now, target.signal.fetch)),
@@ -761,8 +708,8 @@ async function bothDrainsDuringSwitch() {
     waitingMain === 1 && waitingHost === 1 && same(guilds, ["100000000000000010", "100000000000000011"]),
     { waitingMain, waitingHost, guilds },
   );
-  const merged = await run(newPlane.authEventsAfter({ attemptedAt: 0, eventId: "" }, 100));
-  const mainOnly = await run(oldPlane.authEventsAfter({ attemptedAt: 0, eventId: "" }, 100));
+  const merged = await runOperation(newPlane.authEventsAfter({ attemptedAt: 0, eventId: "" }, 100));
+  const mainOnly = await runOperation(oldPlane.authEventsAfter({ attemptedAt: 0, eventId: "" }, 100));
   const mergedGuilds = merged.events
     .map((event) => JSON.parse(event.payload))
     .filter((payload) => payload.type === "discord-route-revoked")
@@ -792,25 +739,14 @@ function requireHostD1(target: Pair): D1Database {
   return outbox;
 }
 
-function copyHostRows(from: DatabaseSync, to: DatabaseSync) {
-  to.exec("PRAGMA foreign_keys = OFF");
-  for (const { name } of HOST_D1_TABLES) {
-    for (const row of from.prepare(`SELECT * FROM ${name}`).all()) {
-      const columns = Object.keys(row);
-      to.prepare(
-        `INSERT OR REPLACE INTO ${name}(${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
-      ).run(...columns.map((column): SQLInputValue => row[column] ?? null));
-    }
-  }
-  to.exec("PRAGMA foreign_keys = ON");
-}
-
 function copyTruthToMain(target: Pair) {
   copyHostRows(requireHost(target), target.main);
 }
 
 function mainHostRows(target: Pair): string {
-  return JSON.stringify(HOST_D1_TABLES.map(({ name }) => rows(target.main, `SELECT * FROM ${name} ORDER BY rowid`)));
+  return JSON.stringify(
+    HOST_D1_TABLES.map(({ name }) => jsonRows(target.main, `SELECT * FROM ${name} ORDER BY rowid`)),
+  );
 }
 
 function seedSite(target: Pair, ownerId: string) {
@@ -828,26 +764,26 @@ function seedSite(target: Pair, ownerId: string) {
 
 function siteState(target: Pair) {
   return {
-    site: rows(target.main, "SELECT user_id, server_id FROM hosted_sites WHERE id = 'site-1'"),
-    limit: rows(target.main, `SELECT owner_user_id FROM server_site_limits WHERE server_id = '${HOST}'`),
-    moves: rows(target.main, "SELECT from_user_id, to_user_id FROM temp.site_moves ORDER BY rowid"),
+    site: jsonRows(target.main, "SELECT user_id, server_id FROM hosted_sites WHERE id = 'site-1'"),
+    limit: jsonRows(target.main, `SELECT owner_user_id FROM server_site_limits WHERE server_id = '${HOST}'`),
+    moves: jsonRows(target.main, "SELECT from_user_id, to_user_id FROM temp.site_moves ORDER BY rowid"),
   };
 }
 
 function drain(target: Pair) {
-  return run(
+  return runOperation(
     deliverPendingRemoteAuthEvents(target.bindings, target.clock.now, target.signal.fetch, target.hostOutbox()),
   );
 }
 
 function applyApps(target: Pair, withTruth = true) {
-  return run(applyAppsHostChanges({ DB: target.bindings.DB }, withTruth ? requireHostD1(target) : null));
+  return runOperation(applyAppsHostChanges({ DB: target.bindings.DB }, withTruth ? requireHostD1(target) : null));
 }
 
 async function separateRegistered() {
   const target = pair("separate");
   const plane = target.plane();
-  await run(
+  await runOperation(
     target
       .plane({ batchPath: true })
       .registerHost(OWNER, { hostId: HOST, name: "Studio", ownerMembershipId: "membership-owner" }),
@@ -860,10 +796,10 @@ async function separateRegistered() {
 }
 
 async function transferOwner(target: Pair, plane: RemoteControlPlane, from: AuthUser, to: AuthUser) {
-  await run(plane.createOwnerTransfer(from, { hostId: HOST, email: to.email }));
+  await runOperation(plane.createOwnerTransfer(from, { hostId: HOST, email: to.email }));
   copyTruthToMain(target);
   target.clock.now += 1_000;
-  await run(plane.acceptOwnerTransfer(to, pendingTransferId(target, HOST)));
+  await runOperation(plane.acceptOwnerTransfer(to, pendingTransferId(target, HOST)));
   copyTruthToMain(target);
   target.clock.now += 1_000;
 }
@@ -873,7 +809,7 @@ async function separateOwnerChangeAndRemoval() {
   const host = requireHost(target);
   const mainBefore = mainHostRows(target);
   const mainEventsBefore = mainEvents(target);
-  await run(plane.createOwnerTransfer(OWNER, { hostId: HOST, email: NEW_OWNER.email }));
+  await runOperation(plane.createOwnerTransfer(OWNER, { hostId: HOST, email: NEW_OWNER.email }));
   const transferId = String(
     host.prepare("SELECT transfer_id FROM remote_owner_transfers WHERE status = 'pending'").get()?.transfer_id,
   );
@@ -881,17 +817,17 @@ async function separateOwnerChangeAndRemoval() {
   copyTruthToMain(target);
   target.clock.now += 1_000;
   const beforeAccept = mainHostRows(target);
-  await run(plane.acceptOwnerTransfer(NEW_OWNER, transferId));
+  await runOperation(plane.acceptOwnerTransfer(NEW_OWNER, transferId));
   const acceptWroteOnlyHost = mainHostRows(target) === beforeAccept;
   const truthOwner = host.prepare("SELECT owner_user_id FROM remote_hosts WHERE host_id = ?").get(HOST)?.owner_user_id;
   copyTruthToMain(target);
   target.clock.now += 1_000;
   await drain(target);
-  const movedTransfer = rows(target.main, "SELECT kind, from_user_id, to_user_id FROM apps_host_changes");
+  const movedTransfer = jsonRows(target.main, "SELECT kind, from_user_id, to_user_id FROM apps_host_changes");
   const transferApplied = await applyApps(target);
   const afterTransfer = siteState(target);
   const beforeDelete = mainHostRows(target);
-  await run(plane.deleteHost(NEW_OWNER.id, HOST));
+  await runOperation(plane.deleteHost(NEW_OWNER.id, HOST));
   const deleteWroteOnlyHost = mainHostRows(target) === beforeDelete;
   const truthHostLeft = count(host, "SELECT COUNT(*) AS count FROM remote_hosts WHERE host_id = ?", HOST);
   const staleMainRegistered = count(
@@ -902,15 +838,11 @@ async function separateOwnerChangeAndRemoval() {
   );
   target.clock.now += 1_000;
   await drain(target);
-  const movedRemove = rows(target.main, "SELECT kind, from_user_id, to_user_id FROM apps_host_changes");
+  const movedRemove = jsonRows(target.main, "SELECT kind, from_user_id, to_user_id FROM apps_host_changes");
   const removeApplied = await applyApps(target);
   const final = siteState(target);
   const mainEventsAdded = mainEvents(target) - mainEventsBefore;
-  const undelivered = count(
-    host,
-    "SELECT COUNT(*) AS count FROM host_auth_events WHERE next_attempt_at <> ?",
-    REMOTE_AUTH_EVENT_DELIVERED,
-  );
+  const undelivered = undeliveredHostEvents(target);
   const sentTypes = [...new Set(delivered(target.signal).map((body) => String(JSON.parse(body).type)))].sort();
   check(
     "with two separate databases, the owner transfer and deleteHost write the host rows only on HOST_DB and their events only to host_auth_events",
@@ -951,39 +883,27 @@ async function separateOwnerChangeAndRemoval() {
   );
 }
 
-interface StoredAppsChange {
-  readonly change_id: string;
-  readonly kind: string;
-  readonly host_id: string;
-  readonly from_user_id: string | null;
-  readonly to_user_id: string | null;
-  readonly created_at: number;
-}
-
-const decodeStoredChanges = Schema.decodeUnknownSync(
-  Schema.Array(
-    Schema.Struct({
-      change_id: Schema.String,
-      kind: Schema.String,
-      host_id: Schema.String,
-      from_user_id: Schema.NullOr(Schema.String),
-      to_user_id: Schema.NullOr(Schema.String),
-      created_at: Schema.Number,
-    }),
-  ),
-);
+const StoredAppsChange = Schema.Struct({
+  change_id: Schema.String,
+  kind: Schema.String,
+  host_id: Schema.String,
+  from_user_id: Schema.NullOr(Schema.String),
+  to_user_id: Schema.NullOr(Schema.String),
+  created_at: Schema.Number,
+});
+const decodeStoredChanges = Schema.decodeUnknownSync(Schema.Array(StoredAppsChange));
 
 function storedAppsChanges(database: DatabaseSync, table: "host_apps_changes" | "apps_host_changes") {
   return decodeStoredChanges(
-    rows(database, `SELECT change_id, kind, host_id, from_user_id, to_user_id, created_at FROM ${table}`),
+    jsonRows(database, `SELECT change_id, kind, host_id, from_user_id, to_user_id, created_at FROM ${table}`),
   );
 }
 
-function waitingAppsChanges(target: Pair): readonly StoredAppsChange[] {
+function waitingAppsChanges(target: Pair): readonly (typeof StoredAppsChange.Type)[] {
   return storedAppsChanges(requireHost(target), "host_apps_changes");
 }
 
-function leaveAgain(target: Pair, change: StoredAppsChange) {
+function leaveAgain(target: Pair, change: typeof StoredAppsChange.Type) {
   requireHost(target)
     .prepare(
       `INSERT INTO host_apps_changes(change_id, kind, host_id, from_user_id, to_user_id, created_at)
@@ -1085,11 +1005,9 @@ async function hostAuthEventRetention() {
   insert.run("at-cutoff-delivered", cutoff, REMOTE_AUTH_EVENT_DELIVERED, cutoff);
   insert.run("old-pending", cutoff - 1, NOW, cutoff);
   insert.run("new-delivered", NOW - 1_000, REMOTE_AUTH_EVENT_DELIVERED, NOW);
-  const first = await run(pruneDeliveredHostAuthEvents(requireHostD1(target), NOW));
-  const second = await run(pruneDeliveredHostAuthEvents(requireHostD1(target), NOW));
-  const left = rows(host, "SELECT event_id FROM host_auth_events ORDER BY event_id").map((row) =>
-    String(Schema.decodeUnknownSync(Schema.Struct({ event_id: Schema.String }))(row).event_id),
-  );
+  const first = await runOperation(pruneDeliveredHostAuthEvents(requireHostD1(target), NOW));
+  const second = await runOperation(pruneDeliveredHostAuthEvents(requireHostD1(target), NOW));
+  const left = eventIds(host, "host_auth_events");
   check(
     "the host retention deletes delivered host_auth_events rows at the same age as remote_auth_events, and keeps pending and new rows",
     first === 2 && second === 0 && same(left, ["new-delivered", "old-pending"]),
@@ -1126,7 +1044,7 @@ function recordedD1(database: DatabaseSync, label: string, log: string[]): D1Dat
 }
 
 function eventIds(database: DatabaseSync, table: string): string[] {
-  return rows(database, `SELECT event_id FROM ${table} ORDER BY event_id`).map((row) =>
+  return jsonRows(database, `SELECT event_id FROM ${table} ORDER BY event_id`).map((row) =>
     String(Schema.decodeUnknownSync(Schema.Struct({ event_id: Schema.String }))(row).event_id),
   );
 }
@@ -1255,7 +1173,7 @@ async function cronGateOffKeepsStatements() {
     const baseline = expected[name] ?? [];
     const firstDifference = actual.findIndex((statement, index) => statement !== baseline[index]);
     check(
-      `gate off (${name}): the cron sends the same SQL, in the same order, to the same database as the code before this change`,
+      `gate off (${name}): the cron sends the same SQL, in the same order, to the same database as the recorded baseline`,
       baseline.length > 0 && actual.length === baseline.length && firstDifference === -1,
       {
         statements: actual.length,
@@ -1318,11 +1236,11 @@ async function cronAfterRollback() {
   target.main.prepare("UPDATE remote_hosts SET owner_user_id = ? WHERE host_id = ?").run(NEW_OWNER.id, HOST);
   const handler = createWorkerHandler(() => new Response(null, { status: 404 }));
   const bindings = { ...target.bindings, HOST_DB: requireHostD1(target), TRUTH_ADD_BACK_CUTS: "host-d1-read" };
-  const sweep = () => rows(host, "SELECT cursor, swept_at FROM host_account_revoke_sweep");
+  const sweep = () => jsonRows(host, "SELECT cursor, swept_at FROM host_account_revoke_sweep");
   const sweepBefore = sweep();
   const event = () =>
     decodeRetries(
-      rows(host, "SELECT attempts, next_attempt_at FROM host_auth_events WHERE event_id = 'before-rollback'"),
+      jsonRows(host, "SELECT attempts, next_attempt_at FROM host_auth_events WHERE event_id = 'before-rollback'"),
     )[0];
   const tick = async (offset: number) => {
     await handler.scheduled({ scheduledTime: CRON_RUN + offset, cron: SIGNAL_ENTRY_CRON }, bindings);
@@ -1346,7 +1264,7 @@ async function cronAfterRollback() {
     await tick(61_000);
     await tick(121_000);
     const received = delivered(target.signal).filter((body) => body === payload).length;
-    const left = rows(host, "SELECT change_id FROM host_apps_changes");
+    const left = jsonRows(host, "SELECT change_id FROM host_apps_changes");
     const state = siteState(target);
     check(
       "after rollback the cron delivers the host event once and applies the app change to the owner on main",
@@ -1412,10 +1330,4 @@ await cronGateOnUsesHostTruth();
 await cronAfterRollback();
 await rm(DATABASES, { recursive: true, force: true });
 
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks }, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-const failed = checks.filter((entry) => !entry.passed);
-if (failed.length > 0) {
-  console.error(JSON.stringify(failed, null, 2));
-  process.exit(1);
-}
+if (!(await reportChecks(OUT, checks))) process.exit(1);

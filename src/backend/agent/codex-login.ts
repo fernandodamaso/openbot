@@ -185,7 +185,7 @@ export class CodexLoginFlow {
             });
           }
         }),
-      (client) => client.stop().pipe(toCodexLoginFailed).pipe(Effect.ignore),
+      (client) => client.stop().pipe(Effect.ignore),
     );
   }, Effect.uninterruptible).bind(this);
 
@@ -229,11 +229,9 @@ export class CodexLoginFlow {
       }
       if (this.#pending !== pending) return;
       const value = account.account;
-      yield* this.#host
-        .activate(pending.client, pending.cli, value, {
-          isCurrent: () => this.#pending === pending,
-        })
-        .pipe(toCodexLoginFailed);
+      yield* this.#host.activate(pending.client, pending.cli, value, {
+        isCurrent: () => this.#pending === pending,
+      });
       if (this.#pending === pending) {
         this.#pending = null;
         yield* this.#host.signedIn();
@@ -269,9 +267,8 @@ export class CodexLoginFlow {
     end(pending, false);
     yield* pending.client
       .request("account/login/cancel", { loginId: pending.loginId }, decodeRecordResponse)
-      .pipe(toCodexLoginFailed)
       .pipe(Effect.ignore);
-    yield* pending.client.stop().pipe(toCodexLoginFailed).pipe(Effect.ignore);
+    yield* pending.client.stop().pipe(Effect.ignore);
     if (message) this.#host.setFailure(new Error(message), pending.cli.version);
     else this.#host.clearConnectionState();
   }, Effect.uninterruptible).bind(this);
@@ -292,12 +289,14 @@ export class CodexLoginFlow {
     clearTimeout(pending.timer);
     const activated = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
-        const result = yield* pending.client
-          .request("account/read", { refreshToken: false }, decodeCodexAccountReadResult)
-          .pipe(toCodexLoginFailed);
+        const result = yield* pending.client.request(
+          "account/read",
+          { refreshToken: false },
+          decodeCodexAccountReadResult,
+        );
         const account = result.account;
         if (account?.type !== "chatgpt") return false;
-        yield* this.#host.activate(pending.client, pending.cli, account).pipe(toCodexLoginFailed);
+        yield* this.#host.activate(pending.client, pending.cli, account);
         return true;
       }),
     );
@@ -305,9 +304,8 @@ export class CodexLoginFlow {
     if (Result.isSuccess(activated) && activated.success) return;
     yield* pending.client
       .request("account/login/cancel", { loginId: pending.loginId }, decodeRecordResponse)
-      .pipe(toCodexLoginFailed)
       .pipe(Effect.ignore);
-    yield* pending.client.stop().pipe(toCodexLoginFailed).pipe(Effect.ignore);
+    yield* pending.client.stop().pipe(Effect.ignore);
     this.#host.clearConnectionState();
   }, Effect.uninterruptible).bind(this);
 
@@ -345,7 +343,7 @@ export class CodexLoginFlow {
                 );
               const account = existing.account;
               if (account && isCodexLoginType(account.type)) {
-                yield* this.#host.activate(client, resolved, account).pipe(toCodexLoginFailed);
+                yield* this.#host.activate(client, resolved, account);
                 return null;
               }
             }
@@ -353,7 +351,7 @@ export class CodexLoginFlow {
           }),
         (client) =>
           this.#pending?.client !== client && !this.#host.hasActiveClient(client)
-            ? client.stop().pipe(toCodexLoginFailed).pipe(Effect.ignore)
+            ? client.stop().pipe(Effect.ignore)
             : Effect.void,
       );
     }).pipe(
@@ -365,7 +363,7 @@ export class CodexLoginFlow {
     );
   }, Effect.uninterruptible);
 
-  #track(client: AgentClient, cli: CodexCliInfo, loginId: string): PendingCodexLogin {
+  #track(client: AgentClient, cli: CodexCliInfo, loginId: string): void {
     let pending: PendingCodexLogin;
     const timer = setTimeout(() => {
       Effect.runFork(this.cancel("ChatGPT connection timed out. Try again.", pending));
@@ -379,7 +377,6 @@ export class CodexLoginFlow {
         Effect.runFork(this.#fail(this.#pending, "ChatGPT connection stopped. Try again."));
       }
     });
-    return pending;
   }
 
   readonly #fail = Effect.fn("CodexLogin.fail")(function* (
@@ -391,7 +388,7 @@ export class CodexLoginFlow {
     clearTimeout(pending.timer);
     this.#pending = null;
     end(pending, false);
-    yield* pending.client.stop().pipe(toCodexLoginFailed).pipe(Effect.ignore);
+    yield* pending.client.stop().pipe(Effect.ignore);
     this.#host.setFailure(typeof failure === "string" ? new Error(failure) : failure, pending.cli.version);
   }, Effect.uninterruptible);
 }

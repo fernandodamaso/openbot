@@ -7,16 +7,18 @@ import { z } from "zod";
 import { type AgentRuntimeLock, loadAgentRuntimeLock } from "./agent-runtime-lock";
 import { rejectNonRegularFiles, sha256 } from "./remote-desktop-runtime-release";
 import {
+  bundledRuntimeTarget,
   download,
-  escapeRegExp,
   installValidatedTree,
   isCurrentInstallation,
+  plainArchiveEntries,
+  RUNTIME_TARGETS,
+  type RuntimeTarget,
+  runtimePath,
   safeArchivePathParts,
 } from "./runtime-install";
 
 const logger = createOpenBotLogger("install-claude-runtime");
-
-export type ClaudeRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
 
 const packageManifestSchema = z.object({
   name: z.string(),
@@ -27,35 +29,24 @@ const installedManifestSchema = z.object({
   layoutVersion: z.literal(1),
   version: z.string(),
   sdkVersion: z.string(),
-  target: z.enum(["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"]),
+  target: z.enum(RUNTIME_TARGETS),
   executable: z.string(),
 });
 
-export async function installClaudeRuntime(
-  input: {
-    sourceRoot?: string;
-    outputRoot?: string;
-    target?: ClaudeRuntimeTarget;
-    fetchImpl?: typeof fetch;
-    lock?: AgentRuntimeLock;
-  } = {},
-): Promise<"installed" | "current"> {
-  const sourceRoot = input.sourceRoot ?? process.cwd();
-  const outputRoot = input.outputRoot ?? resolve(sourceRoot, "build/claude");
-  const target = input.target ?? claudeRuntimeTarget();
-  const fetchImpl = input.fetchImpl ?? fetch;
-  const lock = input.lock ?? (await loadAgentRuntimeLock(sourceRoot));
+async function installClaudeRuntime(target: RuntimeTarget): Promise<void> {
+  const outputRoot = resolve("build/claude");
+  const lock = await loadAgentRuntimeLock(process.cwd());
   const artifact = lock.claude.artifacts[target];
-  const targetRoot = claudeRuntimePath(outputRoot, target);
+  const targetRoot = runtimePath(outputRoot, target);
 
   if (await isCurrentInstallation(() => verifyClaudeRuntime(targetRoot, target, lock))) {
     await writeMetadata(outputRoot, targetRoot, lock);
     logger.info(`Using verified bundled Claude Code ${lock.claude.version} for ${target}.`);
-    return "current";
+    return;
   }
 
   const url = `${lock.claude.registry}/${artifact.package}/-/${artifact.asset}`;
-  const archiveBytes = await download(fetchImpl, url, "Claude runtime");
+  const archiveBytes = await download(fetch, url, "Claude runtime");
   if (sha256(archiveBytes) !== artifact.assetSha256) {
     throw new Error(`The ${target} Claude runtime archive checksum is invalid.`);
   }
@@ -80,38 +71,9 @@ export async function installClaudeRuntime(
 
   await writeMetadata(outputRoot, targetRoot, lock);
   logger.info(`Installed bundled Claude Code ${lock.claude.version} for ${target}.`);
-  return "installed";
 }
 
-export function claudeRuntimeTarget(
-  platform: string = process.platform,
-  architecture: string = process.arch,
-): ClaudeRuntimeTarget {
-  const target = `${platform}-${architecture}`;
-  if (
-    target === "darwin-arm64" ||
-    target === "darwin-x64" ||
-    target === "linux-x64" ||
-    target === "linux-arm64" ||
-    target === "win32-x64"
-  )
-    return target;
-  throw new Error(`Unsupported bundled Claude target: ${target}`);
-}
-
-export function claudeRuntimePath(root: string, target: ClaudeRuntimeTarget): string {
-  if (target === "darwin-arm64") return join(root, "mac", "arm64");
-  if (target === "darwin-x64") return join(root, "mac", "x64");
-  if (target === "linux-x64") return join(root, "linux", "x64");
-  if (target === "linux-arm64") return join(root, "linux", "arm64");
-  return join(root, "win", "x64");
-}
-
-export async function verifyClaudeRuntime(
-  root: string,
-  target: ClaudeRuntimeTarget,
-  lock: AgentRuntimeLock,
-): Promise<void> {
+export async function verifyClaudeRuntime(root: string, target: RuntimeTarget, lock: AgentRuntimeLock): Promise<void> {
   const artifact = lock.claude.artifacts[target];
   const manifest = installedManifestSchema.parse(JSON.parse(await readFile(join(root, "claude-package.json"), "utf8")));
   if (
@@ -133,28 +95,23 @@ export async function verifyClaudeRuntime(
     encoding: "utf8",
     windowsHide: true,
   }).trim();
-  if (!new RegExp(`^${escapeRegExp(lock.claude.version)}(?:\\s|$)`, "u").test(output)) {
+  if (!new RegExp(`^${RegExp.escape(lock.claude.version)}(?:\\s|$)`, "u").test(output)) {
     throw new Error(`Unexpected bundled Claude version: ${output}`);
   }
 }
 
-export function validateClaudeArchive(archive: string, executable: string): string[] {
-  const names = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
-  const details = execFileSync("tar", ["-tvzf", archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
-  if (details.some((line) => !["-", "d"].includes(line.trimStart().charAt(0)))) {
-    throw new Error("The Claude runtime archive contains a link or a special file.");
-  }
+function validateClaudeArchive(archive: string, executable: string): void {
+  const names = plainArchiveEntries(archive, "Claude");
   for (const name of names) validateArchivePath(name);
   for (const required of [`package/${executable}`, "package/package.json", "package/LICENSE.md"]) {
     if (!names.includes(required)) throw new Error(`The Claude runtime archive is missing ${required}.`);
   }
-  return names;
 }
 
 async function stageClaudeRuntime(
   packageRoot: string,
   destination: string,
-  target: ClaudeRuntimeTarget,
+  target: RuntimeTarget,
   lock: AgentRuntimeLock,
 ): Promise<void> {
   const artifact = lock.claude.artifacts[target];
@@ -203,7 +160,7 @@ async function writeMetadata(outputRoot: string, targetRoot: string, lock: Agent
 }
 
 if (import.meta.main) {
-  await installClaudeRuntime({
-    target: claudeRuntimeTarget(process.argv[2] ?? process.platform, process.argv[3] ?? process.arch),
-  });
+  await installClaudeRuntime(
+    bundledRuntimeTarget(process.argv[2] ?? process.platform, process.argv[3] ?? process.arch, "Claude"),
+  );
 }

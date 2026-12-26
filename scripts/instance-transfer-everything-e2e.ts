@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -32,9 +32,12 @@ import {
 import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { copiedTransferUpload } from "@openbot/team-client/team-api-requests";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { strToU8, unzipSync, zipSync } from "fflate";
 import type { GoogleAppsState } from "../src/main/google-apps-allowance";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/instance-transfer-everything-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-transfer-everything-"));
@@ -71,98 +74,22 @@ const SIDE_THREAD_MODEL: ThreadModelChoice = { provider: "codex", model: "gpt-6-
 
 const WAITING_MODEL = "gpt-6.2-sol";
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  cases: `
     case "account/read":
-      if (existsSync(${JSON.stringify(heldAccountFlag)})) return setTimeout(() => answer(message), 25);
-      return write({ id: message.id, result: existsSync(${JSON.stringify(signedOutFlag)}) ? { account: null, requiresOpenaiAuth: true } : { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: ["gpt-6-luna", ...(existsSync(${JSON.stringify(waitingModelFlag)}) ? ["${WAITING_MODEL}"] : [])].map((model) => ({ model, displayName: model, supportedReasoningEfforts: ["low", "medium"].map((reasoningEffort) => ({ reasoningEffort })) })) } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
+      if (require("node:fs").existsSync(${JSON.stringify(heldAccountFlag)})) return setTimeout(() => answer(message), 25);
+      return reply(message, require("node:fs").existsSync(${JSON.stringify(signedOutFlag)}) ? { account: null, requiresOpenaiAuth: true } : { account: { type: "chatgpt", email: "codex@example.com" } });
+    case "model/list": return reply(message, { data: ["gpt-6-luna", ...(require("node:fs").existsSync(${JSON.stringify(waitingModelFlag)}) ? ["${WAITING_MODEL}"] : [])].map((model) => ({ model, displayName: model, supportedReasoningEfforts: ["low", "medium"].map((reasoningEffort) => ({ reasoningEffort })) })) });
     case "thread/start":
-      appendFileSync(LOG, JSON.stringify({ method: "thread/start", params }) + "\\n");
-      return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+      log({ method: "thread/start", params });
+      return reply(message, { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } });
     case "turn/start": {
-      appendFileSync(LOG, JSON.stringify({ method: "turn/start", params }) + "\\n");
-      const turnId = "turn-" + process.pid + "-" + (++turns);
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      return setTimeout(() => {
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-      }, 20);
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+      log({ method: "turn/start", params });
+      const turnId = startTurn(message, "turn-" + process.pid + "-" + (++turns));
+      return setTimeout(() => finish(params.threadId, turnId), 20);
+    }`,
 });
-`;
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 const report: {
   checks: { name: string; passed: boolean; detail?: string }[];
@@ -178,25 +105,7 @@ function pass(name: string, condition: boolean, detail?: string) {
   assert.ok(condition, detail ? `${name}: ${detail}` : name);
 }
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function codexLog(): Array<{ method: string; params: unknown }> {
-  try {
-    return completeLines(readFileSync(fakeLog, "utf8"))
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
-  } catch {
-    return [];
-  }
-}
+const codexLog = () => readJsonLines<{ method: string; params: unknown }>(fakeLog);
 
 function profile(name: string, disk?: { freeBytes: number; dataBytes?: number }) {
   const userData = join(root, name, "user-data");
@@ -208,7 +117,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
   const agents = new AgentService({
     store,
     mailbox,
-    browser,
+    browser: idleAgentBrowser,
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
     timezone: () => "UTC",
@@ -310,6 +219,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
   const transfer = new InstanceTransferService({
     agents,
     userDataPath: userData,
+    uploadDirectory: join(userData, "instance-transfer-uploads"),
     ...(disk
       ? {
           importDisk: (path: string) =>
@@ -572,7 +482,6 @@ async function checkModelOfUnreadyProvider(archive: Record<string, Uint8Array>) 
 }
 
 async function checkIncompleteTransfer(file: string, archive: Record<string, Uint8Array>) {
-  const { zipSync } = await import("fflate");
   const entries = Object.entries(archive);
   const manifest = archive[INSTANCE_TRANSFER_MANIFEST];
   assert.ok(manifest);
@@ -664,7 +573,6 @@ async function checkIncompleteTransfer(file: string, archive: Record<string, Uin
 }
 
 async function checkRoutineThreads() {
-  const { unzipSync, zipSync } = await import("fflate");
   const reader = "local";
   const source = profile("routine-source");
   await runCauseEffect(source.agents.initialize());
@@ -1173,26 +1081,23 @@ try {
     },
   } satisfies typeof source.serverPreferences);
 
-  const fflate = await import("fflate");
   const skillBundle = (name: string, body: string) =>
-    fflate.zipSync({
-      "SKILL.md": fflate.strToU8(`---\nname: ${name}\ndescription: ${name} for the newsroom.\n---\n\n${body}\n`),
+    zipSync({
+      "SKILL.md": strToU8(`---\nname: ${name}\ndescription: ${name} for the newsroom.\n---\n\n${body}\n`),
     });
   await runCauseEffect(source.library.createFromBundle(skillBundle("Style guide", "Use short headlines.")));
   await runCauseEffect(source.library.createFromBundle(skillBundle("Fact check", "Check two sources.")));
   await runCauseEffect(target.library.createFromBundle(skillBundle("Fact check", "Check one source.")));
   const largeSkillFiles = 400;
   const largeSkill: Record<string, Uint8Array> = {
-    "SKILL.md": fflate.strToU8(
-      "---\nname: Photo desk\ndescription: Photo desk for the newsroom.\n---\n\nUse the photos.\n",
-    ),
+    "SKILL.md": strToU8("---\nname: Photo desk\ndescription: Photo desk for the newsroom.\n---\n\nUse the photos.\n"),
   };
   for (let index = 1; index < largeSkillFiles; index += 1)
     largeSkill[`photos/${index}.bin`] = new Uint8Array(randomBytes(50 * 1024));
-  await runCauseEffect(source.library.createFromBundle(fflate.zipSync(largeSkill)));
-  const brokenBundle = fflate.zipSync({
-    ...fflate.unzipSync(skillBundle("Broken kit", "Use the script.")),
-    "scripts/run.txt": fflate.strToU8("run ".repeat(200)),
+  await runCauseEffect(source.library.createFromBundle(zipSync(largeSkill)));
+  const brokenBundle = zipSync({
+    ...unzipSync(skillBundle("Broken kit", "Use the script.")),
+    "scripts/run.txt": strToU8("run ".repeat(200)),
   });
   const brokenKit = await runCauseEffect(source.library.createFromBundle(brokenBundle));
   const scriptName = "scripts/run.txt";
@@ -1237,7 +1142,6 @@ try {
     }),
   );
   {
-    const { unzipSync } = await import("fflate");
     const entries = unzipSync(new Uint8Array(await readFile(chatsOnly)));
     const chatsManifest: {
       agents: { history?: string }[];
@@ -1270,7 +1174,6 @@ try {
     }),
   );
   report.exportWarnings = exported.warnings;
-  const { unzipSync, zipSync } = await import("fflate");
   const archive = unzipSync(new Uint8Array(await readFile(file)));
   report.archiveEntries = Object.keys(archive).length;
   const manifestBytes = archive[INSTANCE_TRANSFER_MANIFEST];
@@ -1464,7 +1367,7 @@ try {
   );
   const photoDesk = targetSkills.find((skill) => skill.slug === "photo-desk");
   const movedPhotos = photoDesk
-    ? fflate.unzipSync(await runCauseEffect(target.library.bundle(photoDesk.id, photoDesk.version)))
+    ? unzipSync(await runCauseEffect(target.library.bundle(photoDesk.id, photoDesk.version)))
     : {};
   pass(
     "a shared skill with 400 files and 20 MB moves with every file",

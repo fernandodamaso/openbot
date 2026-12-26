@@ -180,6 +180,23 @@ void launchFixture(fixtureRoot, async () => {
     const dragged = decode(await run({ steps: [{ action: "drag", x: 60, y: 80, toX: 300, toY: 120, ms: 200 }] }));
     assert.equal(dragged.data.states.at(-1)?.text, "300,120");
     recordCases("A drag holds the pointer across the game and releases it at the requested position.");
+    phase("speed");
+    await writeFile(
+      index,
+      `<!doctype html><canvas width="380" height="400"></canvas><output>0</output><script>
+      const context=document.querySelector("canvas").getContext("2d"), output=document.querySelector("output");
+      let frames=0;
+      (function draw(){
+        context.fillStyle="hsl("+frames+",90%,50%)";context.fillRect(0,0,380,400);
+        output.textContent=String(++frames);
+        requestAnimationFrame(draw);
+      })();
+    </script>`,
+    );
+    const moving = decode(await run({ width: 380, height: 700, steps: [{ action: "wait", ms: 2000 }] }));
+    const [firstFrame = 0, lastFrame = 0] = moving.data.states.map((item) => Number(item.text));
+    assert.ok(lastFrame - firstFrame > 30, `${lastFrame - firstFrame} frames in 2 seconds`);
+    recordCases("A game that draws all the time keeps its speed in the hidden window.");
     phase("isolation");
     registerSecretValue(secret);
     const url = `http://127.0.0.1:${port}/private`;

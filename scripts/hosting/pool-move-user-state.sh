@@ -52,6 +52,7 @@ chmod 0755 .local/bin/pool-move-e2e-boot
 .local/bin/pool-move-e2e-boot
 EOF
   seed_user_units
+  seed_live_data
   for _ in $(seq 30); do
     [ "$(findmnt -n -o FSTYPE -M "$MOUNT" 2>/dev/null)" = fuse.rclone ] && return 0
     sleep 1
@@ -91,6 +92,67 @@ EOF
   user_ctl start pool-move-e2e-tick.timer pool-move-e2e-loop.service
 }
 
+seed_live_data() {
+  runuser -u user -- bash -s <<'EOF'
+set -euo pipefail
+cd "$HOME"
+pkill -u "$(id -u)" -f pool-move-e2e-writer || true
+while pgrep -u "$(id -u)" -f pool-move-e2e-writer >/dev/null; do sleep 0.2; done
+rm -rf pool-move-e2e-live
+mkdir -p pool-move-e2e-live/large pool-move-e2e-live/small pool-move-e2e-live/changing
+for number in $(seq 30); do head -c 50000000 /dev/urandom >"pool-move-e2e-live/large/$number"; done
+head -c 20000000 /dev/urandom | split -b 1000 -a 5 - pool-move-e2e-live/small/
+(cd pool-move-e2e-live && find large small -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-64) \
+  >pool-move-e2e-live/fixed.sha256
+cat >.local/bin/pool-move-e2e-writer <<'WRITER'
+#!/bin/bash
+cd "$HOME/pool-move-e2e-live/changing" || exit 1
+stopped=""
+trap 'stopped=1' TERM
+number=0
+while [ -z "$stopped" ]; do
+  number=$((number + 1))
+  echo "$number" >"file-$number"
+  echo "$number" >replaced.next && mv -f replaced.next replaced
+  mkdir "folder-$number" && echo "$number" >"folder-$number/inner"
+  [ "$number" -le 50 ] || rm -rf "file-$((number - 50))" "folder-$((number - 50))"
+  echo "$number $(date +%s)" >>log
+  sleep 0.2
+done
+echo stopped >>log
+WRITER
+chmod 0755 .local/bin/pool-move-e2e-writer
+setsid .local/bin/pool-move-e2e-writer </dev/null >/dev/null 2>&1 &
+EOF
+}
+
+live_fixed() {
+  local folder=$HOME_DIR/pool-move-e2e-live
+  [ "$(cd "$folder" && find large small -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-64)" = \
+    "$(cat "$folder/fixed.sha256")" ] && echo same || echo different
+}
+
+live_changing() {
+  local folder=$HOME_DIR/pool-move-e2e-live/changing last expected
+  [ "$(tail -n 1 "$folder/log")" = stopped ] || {
+    echo running
+    return
+  }
+  last=$(tail -n 2 "$folder/log" | sed -n '1s/ .*//p')
+  expected=$({
+    echo log
+    echo "replaced:$last"
+    for number in $(seq "$((last > 50 ? last - 49 : 1))" "$last"); do
+      echo "file-$number:$number"
+      echo "folder-$number/inner:$number"
+    done
+  } | sort)
+  [ "$(cd "$folder" && find . -type f | sed 's|^\./||' | while read -r file; do
+    if [ "$file" = log ]; then echo log; else echo "$file:$(cat "$file")"; fi
+  done | sort)" = "$expected" ] && [ "$(find "$folder" -mindepth 1 -type d | wc -l)" -eq "$((last > 50 ? 50 : last))" ] &&
+    echo "same $last" || echo "different $last"
+}
+
 value() {
   local text
   text=$("$@" 2>/dev/null) || text=-
@@ -113,6 +175,9 @@ probe() {
   echo "user-service $(value user_ctl is-active pool-move-e2e-loop.service)"
   echo "user-timer $(value user_ctl is-active pool-move-e2e-tick.timer)"
   echo "unit-starts $(wc -l <"$HOME_DIR/pool-move-e2e-unit.log" 2>/dev/null || echo 0)"
+  echo "live-fixed $(value live_fixed)"
+  echo "live-changing $(value live_changing)"
+  echo "live-last-write $(value sed -n '/^[0-9]/h; ${x; s/.* //p;}' "$HOME_DIR/pool-move-e2e-live/changing/log")"
   local report=/var/lib/openbot-move-report
   [ -f "$report" ] || report=$report.checked
   echo "report $([ -f "$report" ] && tr '\n' ';' <"$report" || echo -)"

@@ -21,10 +21,7 @@ const PROFILE_KEY = "openbot.mobile.voice-profile.v2";
 const OLD_PROFILE_KEY = "openbot.mobile.voice-profile.v1";
 const CAR_PROFILE_KEY = "openbot.mobile.voice-profile.car.v1";
 
-export const speakerModelSupported =
-  typeof speechNative?.loadSpeakerModel === "function" &&
-  typeof speechNative?.speakerEmbedding === "function" &&
-  typeof speechNative?.setVoiceProfile === "function";
+export const speakerModelSupported = speechNative !== null;
 
 let loadedModel: Promise<boolean> | null = null;
 
@@ -33,7 +30,7 @@ export const speakerModel = createModelDownload({
   files: SPEAKER_MODEL_FILES,
   unload: async () => {
     loadedModel = null;
-    await speechNative?.unloadSpeakerModel?.();
+    await speechNative?.unloadSpeakerModel();
   },
 });
 
@@ -41,15 +38,16 @@ export const useSpeakerModel = speakerModel.useModel;
 
 function loadSpeakerModel(): Promise<boolean> {
   const directory = speakerModel.uri();
-  const load = speechNative?.loadSpeakerModel;
-  if (!directory || !load) return Promise.resolve(false);
-  loadedModel ??= load(`${directory.replace(/\/$/u, "")}/${SPEAKER_MODEL_FILE}`, SPEAKER_THREADS).then(
-    () => true,
-    () => {
-      loadedModel = null;
-      return false;
-    },
-  );
+  if (!directory || !speechNative) return Promise.resolve(false);
+  loadedModel ??= speechNative
+    .loadSpeakerModel(`${directory.replace(/\/$/u, "")}/${SPEAKER_MODEL_FILE}`, SPEAKER_THREADS)
+    .then(
+      () => true,
+      () => {
+        loadedModel = null;
+        return false;
+      },
+    );
   return loadedModel;
 }
 
@@ -123,20 +121,18 @@ export async function deleteCarVoiceProfile(): Promise<void> {
 }
 
 export async function voiceEmbedding(pcm: Uint8Array): Promise<number[]> {
-  const embed = speechNative?.speakerEmbedding;
-  if (!embed || !(await loadSpeakerModel())) throw new Error("speaker-model");
-  return embed(pcm);
+  if (!speechNative || !(await loadSpeakerModel())) throw new Error("speaker-model");
+  return speechNative.speakerEmbedding(pcm);
 }
 
 let profileRequest = 0;
 
 export async function applyVoiceProfile(embedding: number[] | null): Promise<void> {
-  const setProfile = speechNative?.setVoiceProfile;
-  if (!setProfile) return;
+  if (!speechNative) return;
   profileRequest += 1;
   const own = profileRequest;
   const ready = embedding !== null && (await loadSpeakerModel());
   if (own !== profileRequest) return;
-  if (embedding && ready) setProfile(embedding, VOICE_MATCH_THRESHOLD);
-  else setProfile(null, 0);
+  if (embedding && ready) speechNative.setVoiceProfile(embedding, VOICE_MATCH_THRESHOLD);
+  else speechNative.setVoiceProfile(null, 0);
 }

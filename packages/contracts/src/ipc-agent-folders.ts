@@ -88,8 +88,9 @@ export function isWholeDrivePath(path: string): boolean {
 
 export function agentFolderParent(path: string): string {
   const end = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  if (end === 0) return path.slice(0, 1);
-  return end > 0 ? path.slice(0, end) : path;
+  if (end < 0) return path;
+  const isRoot = end === 0 || /^[A-Za-z]:$/.test(path.slice(0, end));
+  return path.slice(0, isRoot ? end + 1 : end);
 }
 
 function joinFolder(base: string, rest: string): string {

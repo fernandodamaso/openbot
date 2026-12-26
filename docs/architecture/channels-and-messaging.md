@@ -566,7 +566,7 @@ name, and no task. It starts no task and no member answers it; the members read 
 history. The released channel codecs already accept that author kind, so a joined client and a phone
 decode the note. The step id gives the operation id, so a step that a restart resumes posts no second
 note. A missing or an archived channel fails the step. Only this computer offers the target, and over
-the Team API only an owner or admin can add or change one (`adminNodes` in `route-workflows.ts`).
+the Team API only an owner or admin can add or change one (`workflowChangeNeedsAdmin` in `workflow-access.ts`).
 
 A member can also change its channel when a person asks: `channel_add_member`,
 `channel_remove_member`, `channel_set_instructions`, and `channel_list_routines`,
@@ -841,7 +841,7 @@ refused erases nothing, and no thread can be made while the channel is deleted.
   characters a token). Attachments and images are not in this estimate. When the last usage and that
   text are over 80% of the window, the session compacts first.
 - A channel with no lead summarizes with the model of the member that gets the packet.
-- A change to `supersededAt` only does not reset the summary or the contexts. A text edit resets them
+- A change to `superseded` only does not reset the summary or the contexts. A text edit resets them
   (#3761).
 - When a change or a deletion resets the summary, `ChannelStore.#summaryBefore` takes the newest stored
   summary that ends before the changed message, so one edit does not summarize the whole channel again
@@ -1149,7 +1149,8 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   teammate has the request, for example "Teammate Sales is working on it". It says that the teammate
   starts after its current work when the request waits behind other work: an active delivery in its
   lane, other work first in the queue (also a request from an earlier chat message), or a drain
-  scheduler hold for other work. It goes in the
+  scheduler hold for other work. A WhatsApp contact does not get this status (see **Quiet end**). The
+  orchestrator goes in the
   sidebar's Integrations section, which `MessagingService` creates the first time; the renderer shows
   that section collapsed. A WhatsApp unlink keeps the orchestrator (`disconnectWhatsAppNumber` with
   `keepOrchestrator`), and the next linked number uses it. Every other disconnect deletes the orchestrator
@@ -1222,7 +1223,10 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   "Message yourself" chat does not alert the owner, so the agent says only that it left a note. The
   routine marker `[[no-update]]` works the same way here (`isQuietLine`), because users put it in the
   instructions of an agent, and `messaging_post` refuses a text that is only one of these tokens.
-  `finalPost` then keeps the reaction and posts
+  A provider can add its own warning after the token: Hermes does it for each `NO_REPLY` in an ACP
+  session. An answer that is a token line and then only one line that starts with "⚠" is also quiet
+  (`isProviderWarningAfterQuietLine`). Other text after a first token line is posted.
+  For a quiet answer, `finalPost` keeps the reaction and posts
   nothing, and the adapter's `remove` deletes the status post. An adapter without `remove` edits it
   to the no-answer text. A follow-up turn that ends quiet with no answer, such as a wake after background
   work with nothing to tell (#37414), ends in the same way. A person's own request keeps the no-answer text.
@@ -1238,8 +1242,11 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   OpenBot. A status post that an earlier version made is still deleted at the end. When a later part
   of an answer that replaced such a post fails, the WhatsApp adapter reports
   `WhatsAppAnswerPartlySent`: the post holds the first part, so OpenBot leaves it. The owner's
-  "Message yourself" chat, a number only for OpenBot, Slack, Telegram and Discord still get the
-  status post and the text.
+  "Message yourself" chat, Slack, Telegram and Discord still get the status post and the text. On a
+  number only for OpenBot, another person's direct chat gets no status post, but it gets the stopped
+  and no-answer texts. A request that goes to a teammate gets only its ✅ there, because the default
+  text names an agent (#41006). When the owner wrote an own "Assigned to a teammate" text, the chat
+  gets that text (`MessagingService.#handoffText`).
 - **Order.** The external conversations of an agent run one turn at a time in `MESSAGING_LANE`, beside
   its own chat. On a provider that runs one turn at a time (`concurrentTurns: false`) they keep the own
   chat's lane, so Slack requests wait behind the agent's own work, in queue order, and behind its

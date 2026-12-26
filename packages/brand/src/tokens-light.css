@@ -14,7 +14,6 @@
   --openbot-bg-grouped: #ffffff;
   --openbot-text-grouped-secondary: #6b6b70;
   --openbot-border-grouped: #e3e3e6;
-  --openbot-marketplace-detail-bg: #ececee;
   --openbot-bg-surface: #ffffff;
   --openbot-bg-surface-raised: #fcfcfc;
   --openbot-bg-control: #ffffff;
@@ -113,7 +112,6 @@
   --openbot-message-badge-text: #0a5fb8;
   --openbot-message-badge-soft: rgba(0, 124, 247, 0.12);
   --openbot-badge-new: #e0004a;
-  --openbot-badge-new-soft: rgba(224, 0, 74, 0.12);
 
   --openbot-file-blue: #1a66c4;
   --openbot-file-blue-soft: rgba(31, 111, 209, 0.12);

@@ -9,12 +9,11 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { Effect, Scope } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
+import { MessagingService } from "../src/backend/messaging/messaging-service";
 import type { MessagingLink } from "../src/backend/messaging/messaging-store";
 import type {
   MessagingAdapter,
@@ -31,6 +30,9 @@ import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows } from "../src/backend/workflows/workflows";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { memoryCredentials } from "./messaging-e2e-support";
+import { idleAgentBrowser, unusedInCheck, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/messaging-slack-ping-reply-e2e");
 const REPORT = join(OUT, "report.json");
@@ -46,14 +48,7 @@ const PINGED = "UANNA";
 const OTHER = "UTOM";
 const MENTIONER = "UMIA";
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
+const report: { steps: E2eStep[]; passed: boolean; unverified: string[] } = {
   steps: [],
   passed: false,
   unverified: [
@@ -62,58 +57,18 @@ const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
   ],
 };
 
-async function step(name: string, run: () => Promise<unknown>): Promise<void> {
-  const entry: Step = { name, passed: false };
-  report.steps.push(entry);
-  try {
-    entry.detail = await run();
-    entry.passed = true;
-  } catch (error) {
-    entry.error = error instanceof Error ? error.message : String(error);
-    throw error;
-  }
-}
+const step = makeStep(report.steps, { log: false });
 
-async function waitFor<T>(what: string, read: () => T | null | undefined, timeoutMs = 10_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value !== null && value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}.`);
-    await new Promise((done) => setTimeout(done, 20));
-  }
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
+const waitFor = <T>(label: string, read: () => T | null | undefined) => waitForProvider(label, read, 10_000, 20);
 
 const ingress: MessagingIngress = {
   acquire: () => () => {},
   state: () => "online",
   onState: () => () => {},
   handle: () => {},
-  telegram: { available: () => false, call: unused, download: unused, upload: unused },
+  telegram: { available: () => false, call: unusedInCheck, download: unusedInCheck, upload: unusedInCheck },
   reconnect: () => {},
-  discord: unused,
+  discord: unusedInCheck,
   onDiscordRoutes: () => () => {},
   onLinkedRoutes: () => () => {},
 };
@@ -156,17 +111,17 @@ const adapter: MessagingAdapter = {
       return id;
     }),
   remove: () => Effect.sync(() => void calls.push({ method: "remove" })),
-  postPrivate: unused,
+  postPrivate: unusedInCheck,
   react: (_target, messageId, reaction, on) =>
     Effect.sync(() => void calls.push({ method: "react", text: `${messageId}:${reaction}:${on}` })),
   postAnswer: (_target, markdown) => Effect.sync(() => posted("postAnswer", markdown)),
-  upload: unused,
+  upload: unusedInCheck,
   history: () => Effect.succeed([]),
-  recent: unused,
-  download: unused,
+  recent: unusedInCheck,
+  download: unusedInCheck,
   authorName: (userId) => Effect.succeed(userId === PINGED ? "Anna" : "Tom"),
   placeName: () => Effect.succeed("#design"),
-  places: unused,
+  places: unusedInCheck,
   mention: (userId) => `<@${userId}>`,
 };
 
@@ -183,21 +138,6 @@ const driver: MessagingDriver = {
     stop: () => Effect.void,
   }),
 };
-
-function memoryCredentials(): MessagingCredentials {
-  const values = new Map<string, Record<string, string>>();
-  return {
-    keys: () => [...values.keys()],
-    status: (connectionId) => (values.has(connectionId) ? "saved" : "missing"),
-    get: (connectionId) => values.get(connectionId) ?? null,
-    set: (connectionId, value) => Effect.sync(() => void values.set(connectionId, value)),
-    clear: (connectionId) => Effect.sync(() => void values.delete(connectionId)),
-    retain: (connectionIds) =>
-      Effect.sync(() => {
-        for (const key of values.keys()) if (!connectionIds.has(key)) values.delete(key);
-      }),
-  };
-}
 
 function event(type: "message" | "app_mention", user: string, threadTs: string | undefined, text: string) {
   return slackInboundMessage(
@@ -227,7 +167,7 @@ const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
 await runCauseEffect(sidebar.initialize());
 await runCauseEffect(store.initialize());
 await runCauseEffect(mailbox.initialize());
-const agents = new AgentService({ store, mailbox, browser, sidebarLayout: sidebar });
+const agents = new AgentService({ store, mailbox, browser: idleAgentBrowser, sidebarLayout: sidebar });
 const record = agents.messaging.store.ensureConnection("slack", WORKSPACE, "Acme");
 agents.messaging.store.updateConnection(record.connectionId, { enabled: true });
 await runCauseEffect(credentials.set(record.connectionId, { botToken: "fake-bot-token-for-ping-e2e" }));
@@ -424,7 +364,7 @@ try {
         return send({ ok: false, error: "ratelimited" });
       }
       const oldest = Number(params.get("oldest") ?? "0");
-      const latest = Number(params.get("latest"));
+      const latest = Number(params.get("latest") ?? "Infinity");
       const range = thread.filter(
         (message) => message.ts !== root && Number(message.ts) > oldest && Number(message.ts) < latest,
       );
@@ -456,7 +396,13 @@ try {
       limitedAfterFirstPage = true;
       const limited = await read(null);
       assert.deepEqual([limited[0], limited.at(-1)], ["message 0", "message 200"]);
-      return { requests, first: all[0], newest: all.at(-1), withRateLimit: limited.at(-1) };
+      const cut = await runCauseEffect(slack.recent(CHANNEL, root, 30));
+      assert.match(cut.note ?? "", /newer messages are missing/u);
+      limitedAfterFirstPage = false;
+      const whole = await runCauseEffect(slack.recent(CHANNEL, root, 30));
+      assert.equal(whole.note, undefined);
+      assert.equal(whole.messages.at(-1)?.text, "message 450");
+      return { requests, first: all[0], newest: all.at(-1), withRateLimit: limited.at(-1), cutNote: cut.note };
     } finally {
       server.close();
     }
@@ -604,12 +550,12 @@ try {
         githubApp: () => null,
         delivery: () => null,
         turnAnswer: () => null,
-        sendHandoff: unused,
-        stopDelivery: unused,
+        sendHandoff: unusedInCheck,
+        stopDelivery: unusedInCheck,
         generateText: () => Effect.never,
         notify: () => {},
         connectionOn: (id) => id === record.connectionId,
-        post: unused,
+        post: unusedInCheck,
         changed: () => {},
         rearm: () => {},
         timezone: () => "UTC",

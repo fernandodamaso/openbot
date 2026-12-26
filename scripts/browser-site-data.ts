@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
 import { BrowserWindow, type WebContents, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { writeJsonReport } from "./electron-fixture";
 
 const PATH = "/site-data";
 const WAIT_MS = 5_000;
@@ -147,8 +147,7 @@ export async function runSiteDataScenario(browser: BrowserHost, localOrigin: str
     await reloadedTitle(otherSite, HOST_ONLY);
     cases.push("another site keeps its data");
 
-    await mkdir(".openbot-build", { recursive: true });
-    await writeFile(".openbot-build/browser-site-data.json", JSON.stringify({ status: "passed", cases }, null, 2));
+    await writeJsonReport(".openbot-build/browser-site-data.json", { status: "passed", cases });
   } finally {
     for (const tabId of tabIds) await runCauseEffect(browser.close(tabId));
   }

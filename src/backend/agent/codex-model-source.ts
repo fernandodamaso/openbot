@@ -152,6 +152,24 @@ export const readCodexModelRoute = Effect.fn("Agent.readCodexModelRoute")(functi
   return { routesToOpenai: codexRoutesToOpenai(config), keepsHostedWebSearch: codexKeepsHostedWebSearch(config) };
 });
 
+export const codexThreadUsesCurrentProvider = Effect.fn("Agent.codexThreadUsesCurrentProvider")(function* (
+  client: AgentClient,
+  threadId: string,
+  timeoutMs: number,
+) {
+  const [settings, saved] = yield* Effect.all(
+    [
+      client.request("config/read", { includeLayers: false }, decodeRecordResponse, timeoutMs),
+      client.request("thread/read", { threadId, includeTurns: false }, decodeRecordResponse, timeoutMs),
+    ],
+    { concurrency: 2 },
+  );
+  const config = getRecord(settings, "config");
+  const threadProvider = getString(getRecord(saved, "thread"), "modelProvider")?.trim();
+  if (!config || !threadProvider) return true;
+  return threadProvider === (getString(config, "model_provider")?.trim() || OPENAI_PROVIDER_ID);
+});
+
 export const readCodexModelSource = Effect.fn("Agent.readCodexModelSource")(function* (
   client: AgentClient,
   timeoutMs: number,

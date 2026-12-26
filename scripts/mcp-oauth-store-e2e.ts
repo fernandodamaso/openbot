@@ -17,6 +17,7 @@ import {
 } from "../src/backend/mcp-oauth-provider";
 import { McpOAuthStore } from "../src/main/mcp-oauth-store";
 import type { SecretCipher } from "../src/main/provider-credential-store";
+import { json } from "./mcp-e2e-support";
 import { writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/mcp-oauth-store-e2e");
@@ -138,11 +139,6 @@ function readBody(request: IncomingMessage): Promise<string> {
     });
     request.on("end", () => done(text));
   });
-}
-
-function json(response: ServerResponse, status: number, value: unknown) {
-  response.writeHead(status, { "content-type": "application/json" });
-  response.end(JSON.stringify(value));
 }
 
 async function connect(

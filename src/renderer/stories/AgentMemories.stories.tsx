@@ -4,7 +4,7 @@ import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { AgentMemoriesSettings } from "../src/features/conversation/AgentMemoriesSettings";
 import { agentMemoriesPort } from "../src/features/conversation/memories-port";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockOpenBot } from "../src/preview/mock-openbot";
 
 function memory(id: string, text: string, origin: AgentMemory["origin"], updatedAt: string): AgentMemory {
   return {

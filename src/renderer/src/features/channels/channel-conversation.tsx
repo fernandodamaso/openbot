@@ -354,6 +354,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     unreadCount,
     firstUnreadMessageId: () => firstUnreadChannelMessageId(entries(), unreadCount(), env.isOwnSender),
     hasOlder: () => Boolean(page()?.olderCursor),
+    olderLoading: () => channels.state.olderLoadingId === channelId,
     unloadedHistory: () => unloadedHistory(page()),
     mentionAgents: () => {
       const members = memberAgentIds();

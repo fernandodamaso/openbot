@@ -1,14 +1,11 @@
-// @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { migration as concurrencyMigration } from "./migrations/0080-workflow-concurrency";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
   for (const db of databases.splice(0)) db.close();
-  vi.doUnmock("./migrations/registry");
-  vi.resetModules();
 });
 
 const SOURCES = [46, 68, 75, 79];

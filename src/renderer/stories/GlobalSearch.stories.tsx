@@ -153,7 +153,6 @@ function slowly<T>(value: T): Promise<T> {
 }
 
 const args: Parameters<typeof GlobalSearch>[0] = {
-  open: true,
   agents,
   channels,
   routines,

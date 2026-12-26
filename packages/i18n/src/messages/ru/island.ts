@@ -56,8 +56,6 @@ export const messages = {
   "island.takeover.title": "В браузере нужно ваше действие",
   "island.takeover.detail": "Выполните вход, проверку или подтверждение согласия в браузере.",
   "island.approval.fallback": "Просмотрите запрошенное действие до его выполнения.",
-  "island.approval.openOnDesktop":
-    "Откройте этот запрос в приложении для компьютера, чтобы увидеть все подробности перед одобрением.",
   "island.approval.command": "Команда",
   "island.approval.files": "Файлы",
   "island.approval.workspace": "Рабочее пространство агента",

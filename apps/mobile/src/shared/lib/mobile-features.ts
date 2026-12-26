@@ -12,7 +12,7 @@ import { AppState } from "react-native";
 import { create } from "zustand";
 import { devFeatureOverride, devLatestAppVersion } from "@/shared/lib/dev-feature-overrides";
 import { nativeApplicationVersion } from "@/shared/lib/native-application";
-import { isAndroid, isIOS } from "@/shared/lib/platform";
+import { isIOS } from "@/shared/lib/platform";
 
 const FLAGS_TTL_MS = 10 * 60_000;
 const FLAGS_TIMEOUT_MS = 10_000;
@@ -58,8 +58,7 @@ export async function refreshMobileFeatures(apiUrl: string, force = false): Prom
 }
 
 async function requestMobileFeatures(apiUrl: string): Promise<MobileFeatureFlags> {
-  const platform = isIOS ? "ios" : isAndroid ? "android" : null;
-  if (!platform) return mobileFeaturesOff();
+  const platform = isIOS ? "ios" : "android";
 
   const url = new URL(MOBILE_FEATURES_PATH, apiUrl);
   url.searchParams.set("platform", platform);

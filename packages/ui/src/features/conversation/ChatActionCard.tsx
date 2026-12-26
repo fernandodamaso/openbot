@@ -19,28 +19,24 @@ export interface ChatActionCardProps {
   icon: JSX.Element;
   eyebrow: string;
   title: string;
-  removed?: boolean;
   onOpen?: (() => void) | undefined;
   openLabel?: string;
   status?: ChatActionCardStatus | undefined;
   class?: string;
   children?: JSX.Element;
-  elementRef?: (element: HTMLElement) => void;
 }
 
 export function ChatActionCard(props: ChatActionCardProps) {
-  const openable = () => (props.onOpen && !props.removed ? () => props.onOpen?.() : undefined);
   return (
     <UiBlockCard
-      class={cx("chat-action-card", props.class, props.removed && "chat-action-card-removed")}
+      class={cx("chat-action-card", props.class)}
       status="pending"
       report
       icon={props.icon}
       title={props.title}
       subtitle={props.eyebrow}
-      onOpen={openable()}
+      onOpen={props.onOpen}
       openLabel={props.openLabel}
-      elementRef={props.elementRef}
     >
       {props.children}
       <ChatActionCardFooter status={props.status} />

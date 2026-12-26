@@ -14,6 +14,7 @@ import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/pr
 import type { VaultCardSecret } from "../src/backend/vault-items";
 import {
   argument,
+  browserToolParams,
   destroyFixture,
   fixturePaths,
   fixtureProgress,
@@ -65,9 +66,10 @@ async function savedVideoData(contents: WebContents): Promise<void> {
   throw new Error("The recording has no video data.");
 }
 
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const formats: Record<string, string> = {};
 let sequence = 0;
+const params = browserToolParams("card", { ownerAgentId: "card-agent", threadId: "card-thread", turnId: "card-turn" });
 
 function checkoutForm(kind: "selects" | "expiry", method = "post"): string {
   const months = Array.from(
@@ -145,15 +147,6 @@ async function main(): Promise<void> {
     });
     await runCauseEffect(host.close(seed.id));
 
-    const params = (tool: string, args: DynamicToolCallParams["arguments"]): DynamicToolCallParams => ({
-      namespace: "openbot_browser",
-      tool,
-      arguments: args,
-      ownerAgentId: "card-agent",
-      threadId: "card-thread",
-      turnId: "card-turn",
-      callId: `card-${++sequence}`,
-    });
     const approvedSites = new Map<string, Set<string>>();
     const approvals: Array<{ page: string; frames: readonly string[] }> = [];
     const charges: Array<{ amountCents: number | null; item: string }> = [];
@@ -503,30 +496,15 @@ async function main(): Promise<void> {
     recordCases("unknown-card-refused", "http-refused", "get-form-refused", "scripted-origin-refused");
 
     protocol.unhandle("https");
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
+    const report = passedReport({
       paymentFrameOutOfProcess: outOfProcess,
       expiryFormats: formats,
       scope: "Owned hidden native process, temporary profile, synthetic HTTPS pages and a test card number.",
-    };
+    });
     assertHidden(JSON.stringify(report), "the report");
     await writeFixtureReport(reportPath, report);
   } catch (error) {
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
     await destroyFixture(browser, window);

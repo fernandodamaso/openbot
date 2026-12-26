@@ -1,8 +1,7 @@
 import type { ComputerUseState, MacPermissionId } from "@openbot/contracts/ipc";
-import { onCleanup } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { ComputerUseSetup } from "../src/features/computer-use/ComputerUseSetup";
-import { createMockOpenBot } from "./mock-openbot";
+import { useMockOpenBot } from "./use-mock-openbot";
 
 function permissions(granted: readonly MacPermissionId[]): ComputerUseState["permissions"] {
   return (["screen-recording", "accessibility"] as const).map((id) => ({ id, granted: granted.includes(id) }));
@@ -16,8 +15,7 @@ const permissionsRequired: ComputerUseState = {
 };
 
 function MockedSetup(props: { state?: ComputerUseState; error?: Error; loading?: boolean }) {
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot();
+  const mock = useMockOpenBot();
   mock.api.computerUse.getState = props.loading
     ? () => new Promise(() => undefined)
     : props.error
@@ -25,14 +23,9 @@ function MockedSetup(props: { state?: ComputerUseState; error?: Error; loading?:
           throw props.error;
         }
       : async () => props.state ?? permissionsRequired;
-  window.openbot = mock.api;
-  onCleanup(() => {
-    mock.dispose();
-    window.openbot = previousApi;
-  });
   return (
     <main class="foundation-story foundation-interaction-stage">
-      <ComputerUseSetup variant="compact" />
+      <ComputerUseSetup variant="compact" onRestartWhenIdle={async () => undefined} />
     </main>
   );
 }

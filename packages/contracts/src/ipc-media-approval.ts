@@ -197,10 +197,6 @@ export function parseRespondToCreditsHoldInput(value: unknown): RespondToCredits
 }
 
 export function decodeCreditsAskMuted(value: unknown): { muted: boolean } {
-  return parseCreditsAskMutedInput(value);
-}
-
-export function parseCreditsAskMutedInput(value: unknown): { muted: boolean } {
   if (!isDynamicRecord(value) || !isBoolean(value.muted)) throw new Error("Invalid credits ask setting.");
   return { muted: value.muted };
 }

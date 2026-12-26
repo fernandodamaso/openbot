@@ -6,20 +6,12 @@ import { Effect } from "effect";
 import { steerNoteFor } from "../src/backend/agent/queue-controls";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import {
-  type AppServerNotification,
-  type AppServerRequest,
-  getArray,
-  getRecord,
-  getString,
-  isRecord,
-  type ThreadItem,
-} from "../src/backend/protocol";
+import { type AppServerRequest, getArray, getString, type ThreadItem } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
-import { installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
+import { installFakeAgent, readJsonl, startThread, steerRefusal, stopClients } from "./provider-fakes/host";
+import { loggedEvents, startWork, waitForEvents } from "./provider-fakes/running-turn";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-steer-e2e");
-const TURN_TIMEOUT_MS = 20_000;
 
 interface LogEntry {
   event: string;
@@ -75,60 +67,6 @@ async function open(): Promise<{ client: AgentClient; log: string }> {
   clients.push(client);
   client.start();
   return { client, log };
-}
-
-const count = async (log: string, event: string) =>
-  (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === event).length;
-
-async function waitForCount(log: string, event: string, total: number): Promise<void> {
-  const deadline = Date.now() + 10_000;
-  while ((await count(log, event)) < total) {
-    if (Date.now() > deadline) throw new Error(`The fake Pi did not log ${event}.`);
-    await new Promise((settle) => setTimeout(settle, 25));
-  }
-}
-
-interface RunningTurn {
-  id: string;
-  completed: () => boolean;
-  done: Promise<{ reply: string; status: string | null; error: string | null }>;
-}
-
-async function startWork(client: AgentClient, thread: string, log: string, text = "work"): Promise<RunningTurn> {
-  let reply = "";
-  let error: string | null = null;
-  let completed = false;
-  let listener: ((notification: AppServerNotification) => void) | undefined;
-  const done = new Promise<{ reply: string; status: string | null; error: string | null }>((finish, fail) => {
-    const timer = setTimeout(() => fail(new Error("The turn did not complete.")), TURN_TIMEOUT_MS);
-    listener = (notification) => {
-      if (getString(notification.params, "threadId") !== thread) return;
-      if (notification.method === "item/completed" && isRecord(notification.params))
-        reply += getString(notification.params.item, "text") ?? "";
-      if (notification.method === "error")
-        error = getString(getRecord(notification.params, "error"), "message") ?? "unknown";
-      if (notification.method === "turn/completed") {
-        completed = true;
-        clearTimeout(timer);
-        if (listener) client.off("notification", listener);
-        finish({ reply, status: getString(getRecord(notification.params, "turn"), "status"), error });
-      }
-    };
-    client.on("notification", listener);
-  });
-  done.catch(() => undefined);
-  const prompts = await count(log, "prompt");
-  const response = await runCauseEffect(
-    client.request(
-      "turn/start",
-      { threadId: thread, input: [{ type: "text", text, text_elements: [] }] },
-      (value) => value,
-    ),
-  );
-  const id = getString(getRecord(response, "turn"), "id");
-  if (!id) throw new Error("turn/start answers no turn id.");
-  await waitForCount(log, "prompt", prompts + 1);
-  return { id, completed: () => completed, done };
 }
 
 function steer(
@@ -194,15 +132,6 @@ async function stopWithQuestions(
   };
 }
 
-async function refusal(operation: Promise<string | null>): Promise<string> {
-  const outcome = await operation.then(
-    () => null,
-    (error: unknown) => (error instanceof Error ? error.message : String(error)),
-  );
-  assert.ok(outcome !== null, "The steer must be refused.");
-  return outcome;
-}
-
 try {
   const { client, log } = await open();
   const thread = await startThread(client, { cwd: root });
@@ -218,7 +147,7 @@ try {
   assert.equal(finished.status, "completed");
   assert.equal(finished.error, null);
   assert.match(finished.reply, /steered: use the other branch/u);
-  assert.equal(await count(log, "prompt"), 1, "The steer must not send a prompt.");
+  assert.equal(await loggedEvents(log, "prompt"), 1, "The steer must not send a prompt.");
   report.steered = { turnId: turn.id, reply: finished.reply, status: finished.status, steer: sent };
 
   const note = steerNoteFor("deepseek", { kind: "user" }, "keep the tests");
@@ -246,7 +175,7 @@ try {
   report.noted = { sentToPi, savedUserMessages, providersWithOwnNote };
 
   const second = await startWork(client, thread, log);
-  const refused = await refusal(steer(client, thread, second.id, "refuse this"));
+  const refused = await steerRefusal(steer(client, thread, second.id, "refuse this"));
   assert.match(refused, /Pi refused the steer/u);
   const completedBeforeNextSteer = second.completed();
   assert.equal(completedBeforeNextSteer, false, "A refused steer must not end the running turn.");
@@ -263,13 +192,13 @@ try {
   };
 
   const slow = await startWork(client, thread, log);
-  const cleared = await count(log, "clear_queue");
+  const cleared = await loggedEvents(log, "clear_queue");
   assert.equal(cleared, 0, "A refused steer queues nothing, so it must not clear Pi's queue.");
   assert.equal(await steer(client, thread, slow.id, "hold this"), slow.id);
-  const steersBefore = await count(log, "steer");
-  const timedOut = await refusal(steer(client, thread, slow.id, "slow steer"));
-  await waitForCount(log, "clear_queue", cleared + 1);
-  await waitForCount(log, "steer", steersBefore + 2);
+  const steersBefore = await loggedEvents(log, "steer");
+  const timedOut = await steerRefusal(steer(client, thread, slow.id, "slow steer"));
+  await waitForEvents(log, "clear_queue", cleared + 1);
+  await waitForEvents(log, "steer", steersBefore + 2);
   const entries2 = await readJsonl<LogEntry>(log);
   assert.equal(entries2.find((entry) => entry.event === "clear_queue")?.steering, "hold this, slow steer");
   assert.equal(entries2.filter((entry) => entry.event === "steer").at(-1)?.text, "hold this");
@@ -281,31 +210,31 @@ try {
   report.timedOut = { refused: timedOut, queueCleared: true, status: slowFinished.status, reply: slowFinished.reply };
 
   const third = await startWork(client, thread, log);
-  const before = await count(log, "steer");
-  const wrongTurn = await refusal(steer(client, thread, "another-turn", "late"));
-  assert.equal(await count(log, "steer"), before);
-  report.wrongTurn = { refused: wrongTurn, steers: (await count(log, "steer")) - before };
+  const before = await loggedEvents(log, "steer");
+  const wrongTurn = await steerRefusal(steer(client, thread, "another-turn", "late"));
+  assert.equal(await loggedEvents(log, "steer"), before);
+  report.wrongTurn = { refused: wrongTurn, steers: (await loggedEvents(log, "steer")) - before };
   await steer(client, thread, third.id, "end");
   await third.done;
 
-  const steers = await count(log, "steer");
-  const prompts = await count(log, "prompt");
-  const afterTurn = await refusal(steer(client, thread, third.id, "too late"));
-  assert.equal(await count(log, "steer"), steers);
-  assert.equal(await count(log, "prompt"), prompts);
+  const steers = await loggedEvents(log, "steer");
+  const prompts = await loggedEvents(log, "prompt");
+  const afterTurn = await steerRefusal(steer(client, thread, third.id, "too late"));
+  assert.equal(await loggedEvents(log, "steer"), steers);
+  assert.equal(await loggedEvents(log, "prompt"), prompts);
   report.afterTurn = {
     refused: afterTurn,
-    steers: (await count(log, "steer")) - steers,
-    prompts: (await count(log, "prompt")) - prompts,
+    steers: (await loggedEvents(log, "steer")) - steers,
+    prompts: (await loggedEvents(log, "prompt")) - prompts,
   };
 
   const stopped = await startWork(client, thread, log);
   assert.equal(await steer(client, thread, stopped.id, "hold and refuse the clear"), stopped.id);
-  const clearsBeforeStop = await count(log, "clear_queue");
-  const abortsBeforeStop = await count(log, "abort");
+  const clearsBeforeStop = await loggedEvents(log, "clear_queue");
+  const abortsBeforeStop = await loggedEvents(log, "abort");
   const stopError = await stop(client, thread, stopped.id);
-  assert.equal(await count(log, "clear_queue"), clearsBeforeStop + 1);
-  const aborts = (await count(log, "abort")) - abortsBeforeStop;
+  assert.equal(await loggedEvents(log, "clear_queue"), clearsBeforeStop + 1);
+  const aborts = (await loggedEvents(log, "abort")) - abortsBeforeStop;
   assert.equal(aborts, 1, `A refused queue clear must not keep Pi from the abort. Stop answered: ${stopError}`);
   assert.equal(stopError, null);
   const stoppedFinished = await stopped.done;

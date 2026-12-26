@@ -6,9 +6,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { completeLines } from "./complete-lines";
-import { linkedServerSender } from "./provider-fakes/host";
+import { mcpServerConfig } from "./mcp-e2e-support";
+import { refuseGoogleRequests, writeGeminiSignIn } from "./provider-fakes/gemini-sign-in";
+import { idleAgentBrowser, linkedServerSender, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/gemini-hidden-tool-approval-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-hidden-tool-approval-"));
@@ -19,6 +20,7 @@ const fakeAgy = join(install, "bin", "antigravity");
 const logPath = join(root, "agy.jsonl");
 const geminiHome = join(home, ".gemini");
 const DEADLINE_WAIT_MS = 70_000;
+const WAIT_MS = 20_000;
 
 process.env.HOME = home;
 process.env.GEMINI_HOME = geminiHome;
@@ -27,15 +29,7 @@ process.env.FAKE_AGY_LOG = logPath;
 process.env.FAKE_AGY_FLAGS = root;
 mkdirSync(home, { recursive: true });
 
-const sendRequest = globalThis.fetch;
-globalThis.fetch = Object.assign(
-  (input: string | URL | Request, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : input);
-    if (!url.hostname.endsWith("googleapis.com")) return sendRequest(input, init);
-    return Promise.reject(new Error("This check sends nothing to Google."));
-  },
-  { preconnect: sendRequest.preconnect },
-);
+refuseGoogleRequests();
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -164,38 +158,6 @@ const report: {
   error?: string;
 } = { scenarios: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 function answers(plan: string): ToolAnswer[] {
   if (!existsSync(logPath)) return [];
   const entries: (Partial<ToolAnswer> & { failure?: string })[] = completeLines(readFileSync(logPath, "utf8"))
@@ -249,20 +211,7 @@ assert.ok(address && typeof address === "object");
 await mkdir(join(install, "bin"), { recursive: true });
 await writeFile(fakeAgy, FAKE_AGY, { mode: 0o755 });
 await mkdir(join(geminiHome, "antigravity-acp"), { recursive: true });
-await writeFile(
-  join(geminiHome, "antigravity-acp", "antigravity-oauth-token"),
-  JSON.stringify({
-    token: {
-      access_token: "fake-access-token",
-      token_type: "Bearer",
-      refresh_token: "fake-refresh",
-      expiry: new Date(Date.now() + 3_600_000).toISOString(),
-    },
-    auth_method: "consumer",
-    id_token_email: "",
-  }),
-  { mode: 0o600 },
-);
+await writeGeminiSignIn(join(geminiHome, "antigravity-acp"), "fake-access-token");
 
 const automatic = new Set<string>();
 const database = new OpenBotDatabase(userData);
@@ -271,7 +220,7 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   preferredProvider: "antigravity",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
   approvalAutomation: {
@@ -305,7 +254,7 @@ async function createAgent(name: string) {
       initialMessage: "Hello.",
     }),
   );
-  await waitFor(`${name}: the first turn`, () => idle(agent.id));
+  await waitForProvider(`${name}: the first turn`, () => idle(agent.id), WAIT_MS);
   return agent.id;
 }
 
@@ -322,7 +271,7 @@ async function start(agentId: string, plan: Plan) {
 }
 
 const waitingAnswers = (plan: string, count = 1) =>
-  waitFor(
+  waitForProvider(
     `${plan}: the deadline answer`,
     () => {
       const waiting = answers(plan).filter((answer) => answer.text.includes('"status":"waiting"'));
@@ -332,10 +281,14 @@ const waitingAnswers = (plan: string, count = 1) =>
   );
 
 const finalAnswers = (plan: string, count = 1) =>
-  waitFor(`${plan}: the final answer`, () => {
-    const final = answers(plan).filter((answer) => !answer.text.includes('"status":"waiting"'));
-    return final.length >= count && final;
-  });
+  waitForProvider(
+    `${plan}: the final answer`,
+    () => {
+      const final = answers(plan).filter((answer) => !answer.text.includes('"status":"waiting"'));
+      return final.length >= count && final;
+    },
+    WAIT_MS,
+  );
 
 function onlyCard(agentId: string): Card {
   const [card, ...others] = cardsOf(agentId);
@@ -396,8 +349,8 @@ const scenarios: Record<string, (agentId: string, id: string) => Promise<void>> 
   "the end of the turn closes the card": async (agentId, id) => {
     await start(agentId, { id, calls: [[search(id)]], stopAfterWaiting: true });
     await waitingAnswers(id);
-    await waitFor(`${id}: the end of the turn`, () => idle(agentId));
-    await waitFor(`${id}: the card to close`, () => openCardsOf(agentId).length === 0);
+    await waitForProvider(`${id}: the end of the turn`, () => idle(agentId), WAIT_MS);
+    await waitForProvider(`${id}: the card to close`, () => openCardsOf(agentId).length === 0, WAIT_MS);
     assert.equal(cardsOf(agentId).length, 1);
     assert.equal(runsOf(id), 0);
   },
@@ -422,7 +375,7 @@ const scenarios: Record<string, (agentId: string, id: string) => Promise<void>> 
     automatic.add(agentId);
     const sender = await linkedServerSender(store.mcpRoot, agentId);
     const task = await runCauseEffect(agents.startTask({ agentId, text: "Hello." }, sender));
-    await waitFor(`${id}: the turn of the linked server`, () => idle(agentId));
+    await waitForProvider(`${id}: the turn of the linked server`, () => idle(agentId), WAIT_MS);
     const text = `<<PLAN${JSON.stringify({ id, calls: [[search(id)]] })}PLAN>>`;
     await runCauseEffect(agents.sendMessage({ agentId, taskId: task.id, text }));
     const [final] = await finalAnswers(id);
@@ -436,19 +389,7 @@ try {
   await runCauseEffect(agents.initialize());
   await runCauseEffect(
     agents.saveMcpServer({
-      config: {
-        id: "",
-        name: "notes",
-        transport: "http",
-        enabled: true,
-        url: `http://127.0.0.1:${address.port}/mcp`,
-        headers: [],
-        command: "",
-        args: [],
-        env: [],
-        envPassthrough: [],
-        workingDirectory: "",
-      },
+      config: mcpServerConfig({ name: "notes", url: `http://127.0.0.1:${address.port}/mcp` }),
     }),
   );
   const ready: { name: string; id: string; agentId: string; run: (agentId: string, id: string) => Promise<void> }[] =

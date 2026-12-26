@@ -1,7 +1,7 @@
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { ServerSettingsModal } from "../src/features/servers/ServerSettingsModal";
-import { previewGoogleAppsUsage } from "./mock-openbot";
+import { previewGoogleAppsUsage } from "../src/preview/mock-openbot";
 import { ServerSettingsStory, serverSettingsArgs } from "./server-settings-story";
 
 const meta = {

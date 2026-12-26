@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type {
@@ -23,38 +23,18 @@ import {
   type CreditMediaUpload,
   CreditMediaWorkflows,
 } from "../src/backend/workflows/credit-media";
+import { creditMediaModel } from "./credit-media-e2e-support";
+import { type E2eCheck, finishChecks, makeRecord } from "./e2e-report";
+import { writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/credit-media-workflow-e2e");
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function model(fields: Partial<CreditMediaModel> & Pick<CreditMediaModel, "id" | "kind">): CreditMediaModel {
-  return {
-    name: fields.id,
-    maker: "Maker",
-    variant: null,
-    aspects: ["1:1"],
-    defaultAspect: "1:1",
-    resolutions: [],
-    defaultResolution: null,
-    durations: [],
-    defaultDuration: null,
-    frames: 0,
-    references: 0,
-    audio: false,
-    maxCount: 1,
-    promptRequired: true,
-    prices: [{ resolution: null, unit: fields.kind === "video" ? "second" : "item", credits: 1, silentCredits: null }],
-    ...fields,
-  };
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 const MODELS: CreditMediaModel[] = [
-  model({
+  creditMediaModel({
     id: "image-text",
     kind: "image",
     aspects: ["16:9", "auto", "1:1", "3:4"],
@@ -67,8 +47,8 @@ const MODELS: CreditMediaModel[] = [
       { resolution: "4K", unit: "item", credits: 6, silentCredits: null },
     ],
   }),
-  model({ id: "image-edit", kind: "image", references: 8, promptRequired: false }),
-  model({
+  creditMediaModel({ id: "image-edit", kind: "image", references: 8, promptRequired: false }),
+  creditMediaModel({
     id: "video-both",
     kind: "video",
     aspects: ["9:16", "16:9"],
@@ -85,8 +65,8 @@ const MODELS: CreditMediaModel[] = [
       { resolution: "1080p", unit: "second", credits: 15.5, silentCredits: 8 },
     ],
   }),
-  model({ id: "video-refs", kind: "video", durations: [5, 10], defaultDuration: 5, references: 3 }),
-  model({
+  creditMediaModel({ id: "video-refs", kind: "video", durations: [5, 10], defaultDuration: 5, references: 3 }),
+  creditMediaModel({
     id: "video-frames",
     kind: "video",
     durations: [5, 10],
@@ -494,9 +474,6 @@ try {
   passed = checks.every((item) => item.passed);
 } finally {
   await rm(root, { recursive: true, force: true });
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  await writeProviderReport(OUT, { passed, checks });
 }
-for (const item of checks) process.stdout.write(`${item.passed ? "ok  " : "FAIL"} ${item.name}\n`);
-process.stdout.write(`Report: ${join(OUT, "report.json")}\n`);
-if (!passed) process.exit(1);
+finishChecks(OUT, checks, passed);

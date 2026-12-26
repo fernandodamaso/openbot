@@ -21,7 +21,6 @@ import { type Appearance, saveAppearance, useAppearance } from "@/features/setti
 import { useChatBackdrop } from "@/features/settings/model/chat-backdrop";
 import { saveChatBackground, useChatBackground } from "@/features/settings/model/chat-background";
 import {
-  type ChatDetailPreference,
   saveAcpNotesDisplayPreference,
   saveMemoryChangesDisplayPreference,
   saveSubagentsDisplayPreference,
@@ -44,7 +43,9 @@ import {
   saveRoutineCollapsePreference,
   useRoutineCollapsePreference,
 } from "@/features/settings/model/routine-collapse";
-import { saveTextSize, useTextSize } from "@/features/settings/model/text-size";
+import type { SwitchPreference } from "@/features/settings/model/secure-preference";
+import { saveTextSize } from "@/features/settings/model/text-size";
+import { useTextSize } from "@/features/settings/model/text-size-store";
 import { saveFullVisualPreference, useFullVisualPreference } from "@/features/settings/model/visual-preview";
 import { PauseSlider } from "@/features/voice/components/pause-slider";
 import { haptics } from "@/shared/lib/haptics";
@@ -373,7 +374,7 @@ function ChatDetailsSection({ dark }: { dark: boolean }) {
       state: useMemoryChangesDisplayPreference(),
       save: saveMemoryChangesDisplayPreference,
     },
-  ] satisfies { label: string; state: ChatDetailPreference; save: (enabled: boolean) => Promise<void> }[];
+  ] satisfies { label: string; state: SwitchPreference; save: (enabled: boolean) => Promise<void> }[];
   return (
     <SettingsSection
       title={t("mobile.settings.appearance.replyDetails")}

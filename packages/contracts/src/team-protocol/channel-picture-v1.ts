@@ -11,12 +11,8 @@ const ICON_NAME = /^[a-z][a-z0-9-]{0,39}$/u;
 const IMAGE_URL_PREFIX = "openbot-avatar://channel/";
 const IMAGE_URL_LIMIT = 2048;
 
-function pathname(path: string): string {
-  return teamRoutePathname(path);
-}
-
 export function isChannelPictureRoute(path: string): boolean {
-  return pathname(path) === CHANNEL_PICTURE_ROUTES.image;
+  return teamRoutePathname(path) === CHANNEL_PICTURE_ROUTES.image;
 }
 
 function icon(value: unknown): TeamProtocolV2Json {
@@ -59,14 +55,14 @@ export function withChannelDraftPicture(
   projected: TeamProtocolV2Json,
   source: unknown,
 ): TeamProtocolV2Json {
-  if (pathname(path) !== CHANNEL_ROUTES.command || !isDynamicRecord(projected) || projected.type !== "save")
+  if (teamRoutePathname(path) !== CHANNEL_ROUTES.command || !isDynamicRecord(projected) || projected.type !== "save")
     return projected;
   if (!isDynamicRecord(source) || !isDynamicRecord(projected.draft)) return projected;
   return { ...projected, draft: { ...projected.draft, ...picture(source.draft, ["icon"]) } };
 }
 
 export function withChannelPicture(path: string, projected: TeamProtocolV2Json, source: unknown): TeamProtocolV2Json {
-  const route = pathname(path);
+  const route = teamRoutePathname(path);
   if (route === CHANNEL_ROUTES.command || route === CHANNEL_PICTURE_ROUTES.image) return withPicture(projected, source);
   if (route === CHANNEL_ROUTES.read) {
     if (!isDynamicRecord(projected) || !isDynamicRecord(source)) return projected;

@@ -1,10 +1,4 @@
-import {
-  type HostVoiceLanguageInput,
-  type HostVoiceModel,
-  type HostVoiceModelChange,
-  parseHostVoiceLanguageInput,
-  parseHostVoiceModelChange,
-} from "@openbot/contracts/ipc";
+import { type HostVoiceModel, parseHostVoiceLanguageInput, parseHostVoiceModelChange } from "@openbot/contracts/ipc";
 import {
   HOST_VOICE_LANGUAGE_CAPABILITY,
   HOST_VOICE_LANGUAGE_ROUTES,
@@ -46,10 +40,10 @@ export async function routeHostVoiceModel(
     json(200, capabilities.has(HOST_VOICE_LANGUAGE_CAPABILITY) ? snapshot : withoutLanguage(snapshot));
   if (url.pathname === HOST_VOICE_MODEL_ROUTES.settings) return answer(await runCauseEffect(voiceModel.snapshot()));
   if (url.pathname === HOST_VOICE_LANGUAGE_ROUTES.update) {
-    const input = parsed<HostVoiceLanguageInput>(parseHostVoiceLanguageInput, body);
+    const input = parsed(parseHostVoiceLanguageInput, body);
     return answer(await runCauseEffect(voiceModel.setLanguage(input)));
   }
-  const change = parsed<HostVoiceModelChange>(parseHostVoiceModelChange, body);
+  const change = parsed(parseHostVoiceModelChange, body);
   return answer(await runCauseEffect(voiceModel.change(change)));
 }
 

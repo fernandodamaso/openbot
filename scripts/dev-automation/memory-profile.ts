@@ -5,11 +5,13 @@ import { dirname } from "node:path";
 import { promisify } from "node:util";
 import type { Logger } from "@openbot/logging";
 import type { Browser, CDPSession, Page } from "playwright-core";
+import { devBrowserPages } from "./cdp-client";
 import {
   collectDescendants,
   type MemoryReport,
   PROCESS_TABLE_PS_ARGS,
   parseProcessTable,
+  round,
   summarizeMemory,
 } from "./cpu-sampling";
 import { describeTarget } from "./page-url";
@@ -72,10 +74,7 @@ async function measurePages(pages: Page[], logger: Logger): Promise<PageMemory[]
 
 export async function profileMemory(options: MemoryProfileOptions): Promise<MemoryProfile> {
   const { browser, rootPid, label, logger } = options;
-  const pages = await measurePages(
-    browser.contexts().flatMap((context) => context.pages()),
-    logger,
-  );
+  const pages = await measurePages(devBrowserPages(browser), logger);
   if (rootPid === null) {
     logger.warn("no registry record published a pid, so process memory is not reported.");
     return { ...summarizeMemory([], label), pages };
@@ -104,8 +103,4 @@ export async function writeHeapSnapshot(page: Page, outPath: string, logger: Log
     await session.detach().catch(() => undefined);
   }
   logger.info(`heap snapshot of ${describeTarget(page.url())} written`);
-}
-
-function round(value: number): number {
-  return Math.round(value * 10) / 10;
 }

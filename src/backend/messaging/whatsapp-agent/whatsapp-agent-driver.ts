@@ -8,7 +8,6 @@ import type { MessagingAnswerFile } from "../messaging-threads";
 import {
   type ConnectionIdentity,
   type ContextEntry,
-  type HistoryFilter,
   type InboundAction,
   type InboundFile,
   type InboundMessage,
@@ -298,7 +297,7 @@ class WhatsAppAgentAdapter implements MessagingAdapter {
     const skipped: string[] = [];
     let firstId: string | null = null;
     for (const file of files) {
-      const sent = yield* Effect.result(this.#sendFile(target, file, ""));
+      const sent = yield* Effect.result(this.#sendFile(target, file));
       if (Result.isFailure(sent) || sent.success === null) skipped.push(file.name);
       else firstId ??= sent.success;
     }
@@ -329,17 +328,9 @@ class WhatsAppAgentAdapter implements MessagingAdapter {
     _platformChannelId: string,
     _threadKey: string | null,
     limit: number,
-    filter?: HistoryFilter,
   ): Effect.Effect<RecentMessages, MessagingAdapterError> {
     return Effect.sync(() => {
-      const words = (filter?.query ?? "").toLowerCase().split(/\s+/u).filter(Boolean);
-      const messages = this.#state.recent
-        .filter((entry) => !filter?.before || entry.sentAt < filter.before)
-        .filter((entry) => {
-          const text = `${entry.authorName} ${entry.text}`.toLowerCase();
-          return words.every((word) => text.includes(word));
-        })
-        .slice(-limit);
+      const messages = this.#state.recent.slice(-limit);
       return messages.length < limit ? { messages, note: HISTORY_NOTE } : { messages };
     });
   }
@@ -375,7 +366,7 @@ class WhatsAppAgentAdapter implements MessagingAdapter {
 
   readonly #sendText = Effect.fnUntraced(function* (this: WhatsAppAgentAdapter, target: MessageTarget, text: string) {
     const to = yield* this.#recipient(target);
-    const id = yield* this.#api.send(to, { type: "text", text: { body: text || " " } }, null);
+    const id = yield* this.#api.send(to, { type: "text", text: { body: text || " " } });
     this.#rememberOwn(id, text);
     return id;
   });
@@ -384,10 +375,9 @@ class WhatsAppAgentAdapter implements MessagingAdapter {
     this: WhatsAppAgentAdapter,
     target: MessageTarget,
     file: MessagingAnswerFile,
-    caption: string,
   ) {
     const media = yield* this.#uploadFile(target, file);
-    return media ? yield* this.#sendMedia(media, file, caption) : null;
+    return media ? yield* this.#sendMedia(media, file, "") : null;
   });
 
   readonly #uploadFile = Effect.fnUntraced(function* (
@@ -411,7 +401,7 @@ class WhatsAppAgentAdapter implements MessagingAdapter {
     file: MessagingAnswerFile,
     caption: string,
   ) {
-    const id = yield* this.#api.send(media.to, outboundMessage(media.kind, media.mediaId, file.name, caption), null);
+    const id = yield* this.#api.send(media.to, outboundMessage(media.kind, media.mediaId, file.name, caption));
     this.#rememberOwn(id, caption || file.name);
     return id;
   });

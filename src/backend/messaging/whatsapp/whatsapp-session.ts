@@ -229,16 +229,8 @@ export class WhatsAppSession {
     return this.#state;
   }
 
-  get openedAt(): number {
-    return this.#openedAt;
-  }
-
   upsertWindow(): WhatsAppUpsertWindow {
     return { openedAt: this.#openedAt, synced: this.#historySentAtOpen, now: this.#now() };
-  }
-
-  get store(): WhatsAppAuthStore {
-    return this.#store;
   }
 
   socket(): WhatsAppSocket | null {
@@ -311,7 +303,13 @@ export class WhatsAppSession {
     this.#started = false;
     if (socket)
       yield* Effect.tryPromise({ try: () => socket.logout(), catch: (cause) => cause }).pipe(
-        Effect.catch(() => Effect.void),
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            logger.warn("WhatsApp could not log out.", {
+              reason: fixedText(error instanceof Error ? error.message : undefined),
+            }),
+          ),
+        ),
       );
     this.#dropSocket();
     this.#setState("stopped");

@@ -176,8 +176,7 @@ function hasTimezoneInsideSchedule(parsed: RoutineScheduleParse): boolean {
 
 function routineScheduleProblem(parsed: RoutineScheduleParse, timezonePlace: RoutineToolTimezonePlace): string | null {
   const problems = parsed.success
-    ? // The schema checks the format of these values; `isRoutineSchedule` also checks that they exist.
-      parsed.data.kind === "interval"
+    ? parsed.data.kind === "interval"
       ? ["schedule.anchorAt: Invalid date-time"]
       : parsed.data.kind === "once"
         ? ["schedule.date: Not a calendar date"]

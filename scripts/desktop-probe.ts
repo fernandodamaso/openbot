@@ -9,8 +9,10 @@ import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 
 export function electronPath(): string {
   const installation = join(import.meta.dirname, "..", "node_modules", "electron");
-  const executable = readFileSync(join(installation, "path.txt"), "utf8").trim();
-  return join(installation, "dist", executable);
+  const override = process.env.ELECTRON_OVERRIDE_DIST_PATH;
+  const pathFile = join(installation, "path.txt");
+  const executable = override && !existsSync(pathFile) ? "electron" : readFileSync(pathFile, "utf8").trim();
+  return join(override || join(installation, "dist"), executable);
 }
 
 export function buildDesktopProbe(name: string, bundle: string): void {
@@ -86,9 +88,9 @@ export function startDesktopProbe(options: ProbeOptions) {
   return { child, ready, exited };
 }
 
-export async function reportDesktopProbe<T>(
+export async function reportDesktopProbe<T extends { passed: boolean; error: string | undefined }>(
   out: string,
-  report: { passed: boolean; error: string | undefined } & ({ steps: T[] } | { results: T }),
+  report: T,
 ): Promise<void> {
   const path = join(out, "report.json");
   const error = report.error && redactText(report.error);

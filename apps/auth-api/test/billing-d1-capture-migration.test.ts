@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { BILLING_D1_TABLES, billingD1InsertRows, billingD1RowJson } from "../src/server/billing-d1-tables";
+import { BILLING_D1_TABLES } from "../src/server/billing-d1-tables";
+import { d1SplitInsertRows, d1SplitRowJson } from "../src/server/d1-split-tables";
 import { migratedBillingDatabase, migratedDatabase, migration } from "./sqlite-d1";
 
 const databases: DatabaseSync[] = [];
@@ -194,10 +195,10 @@ describe("billing D1 schema 0001", () => {
     const billing = tracked(migratedBillingDatabase());
     for (const entry of BILLING_D1_TABLES) {
       const rows = main
-        .prepare(`SELECT ${billingD1RowJson(entry)} AS row FROM ${entry.name}`)
+        .prepare(`SELECT ${d1SplitRowJson(entry)} AS row FROM ${entry.name}`)
         .all()
         .map((row) => String(row.row));
-      billing.prepare(billingD1InsertRows(entry)).run(`[${rows.join(",")}]`);
+      billing.prepare(d1SplitInsertRows(entry)).run(`[${rows.join(",")}]`);
       const read = (database: DatabaseSync) =>
         database
           .prepare(

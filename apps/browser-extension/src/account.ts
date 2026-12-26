@@ -1,7 +1,12 @@
 import type { CentralAuthIssue, CentralAuthUser } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { currentText } from "@openbot/ui/text";
-import { SIGN_IN_FAILURE_CODES, type SignInFailureCode } from "./analytics";
+import {
+  markAnalyticsChoiceSent,
+  SIGN_IN_FAILURE_CODES,
+  type SignInFailureCode,
+  unsentAnalyticsChoice,
+} from "./analytics";
 import { decodeUser, deviceId, type ExtensionSession } from "./extension-storage";
 
 export const ACCOUNT_API_URL = import.meta.env.VITE_OPENBOT_API_URL;
@@ -109,12 +114,12 @@ export async function startEmailSignIn(email: string, idempotencyKey: string): P
     idempotencyKey,
   });
   if (!response.ok) throw new SignInIssue(issueFrom(response, body));
-  if (!body || !isString(body.challengeId) || typeof body.resendAt !== "number")
+  if (!body || !isString(body.challengeId) || typeof body.resendAt !== "number" || typeof body.expiresAt !== "number")
     throw new Error(currentText().t("extension.signIn.failed"));
   return {
     challengeId: body.challengeId,
     resendAt: body.resendAt,
-    expiresAt: typeof body.expiresAt === "number" ? body.expiresAt : Date.now() + 600_000,
+    expiresAt: body.expiresAt,
     ...(isString(body.developmentCode) ? { developmentCode: body.developmentCode } : {}),
   };
 }
@@ -154,10 +159,15 @@ export async function endSession(token: string): Promise<void> {
   await accountRequest("/v1/mobile-auth/session", { method: "DELETE", token }).catch(() => undefined);
 }
 
-export async function saveAnalyticsAnswer(token: string, enabled: boolean): Promise<void> {
-  await accountRequest("/v1/me/analytics", { method: "PUT", token, body: { enabled, ageMs: 0 } }).catch(
-    () => undefined,
-  );
+export async function sendAnalyticsAnswer(session: ExtensionSession): Promise<void> {
+  const unsent = await unsentAnalyticsChoice(session.user.id);
+  if (!unsent) return;
+  const answer = await accountRequest("/v1/me/analytics", {
+    method: "PUT",
+    token: session.token,
+    body: { enabled: unsent.enabled, ageMs: Math.max(0, Date.now() - unsent.at) },
+  }).catch(() => null);
+  if (answer?.response.ok) await markAnalyticsChoiceSent(session.user.id, unsent.at);
 }
 
 export function signInOutcome(error: unknown): { result: "failed" | "cancelled"; failure_code?: SignInFailureCode } {

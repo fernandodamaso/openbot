@@ -1,7 +1,6 @@
 import { type DisplayList, type GridMeta, paintDisplayList, type SheetInfo, type Viewport } from "@betteroffice/xlsx";
 import {
   type CellAddr,
-  type CellRange,
   cellAtPoint,
   cellRect,
   extendTo,
@@ -15,11 +14,12 @@ import {
   selectionKeyReducer,
 } from "@betteroffice/xlsx/headless";
 import type { SpreadsheetCellValue } from "@openbot/contracts/ipc";
-import { Button, Input } from "@openbot/ui";
+import { Button, Input, toast } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, For, flush, onCleanup, Show, untrack } from "solid-js";
+import { readSelectionText, shownSelectionText } from "./spreadsheet-selection-text";
 
-export interface SpreadsheetCanvasHandle {
+interface SpreadsheetCanvasHandle {
   sheetInfo: SheetInfo;
   renderViewport: (
     sheetIndex: number,
@@ -129,19 +129,6 @@ function cellTextFromDisplayList(displayList: DisplayList | null, row: number, c
     }
   }
   return parts.join("");
-}
-
-function selectionTsvFromDisplayList(displayList: DisplayList | null, range: CellRange): string {
-  if (!displayList) return "";
-  const rows: string[] = [];
-  const maxRows = Math.min(range.bottom, range.top + 200);
-  const maxCols = Math.min(range.right, range.left + 100);
-  for (let row = range.top; row <= maxRows; row++) {
-    const cells: string[] = [];
-    for (let col = range.left; col <= maxCols; col++) cells.push(cellTextFromDisplayList(displayList, row, col));
-    rows.push(cells.join("\t"));
-  }
-  return rows.join("\n");
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -875,14 +862,45 @@ export function SpreadsheetCanvasView(props: SpreadsheetCanvasViewProps) {
     openHyperlink(hit.addr);
   };
 
+  const copySelection = async () => {
+    const range = normalizeRange(selection());
+    const shown = shownSelectionText(currentFrame(), range);
+    if (shown === "") return;
+    let blank = false;
+    try {
+      if (shown !== null) {
+        await navigator.clipboard.writeText(shown);
+        return;
+      }
+      const handle = activeHandle;
+      const info = sheetInfo();
+      const sheet = activeSheet();
+      if (!handle || !info) return;
+      const reading = readSelectionText((viewport) => handle.renderViewport(sheet, viewport), info, range).then(
+        (text) => {
+          blank = text === "";
+          if (blank) throw new Error("The selection has no text.");
+          return text;
+        },
+      );
+      if (typeof ClipboardItem === "undefined") await navigator.clipboard.writeText(await reading);
+      else
+        await navigator.clipboard.write([
+          new ClipboardItem({ "text/plain": reading.then((text) => new Blob([text], { type: "text/plain" })) }),
+        ]);
+    } catch {
+      if (blank) return;
+      toast.error(t("app.clipboard.copyFailed"));
+      void requestFrame();
+    }
+  };
+
   const onScrollerKeyDown = (event: KeyboardEvent) => {
     if (draft()) return;
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "c") {
-      const text = selectionTsvFromDisplayList(currentFrame(), normalizeRange(selection()));
-      if (text && navigator.clipboard?.writeText) {
-        event.preventDefault();
-        void navigator.clipboard.writeText(text);
-      }
+      if (!navigator.clipboard) return;
+      event.preventDefault();
+      void copySelection();
       return;
     }
     const rowsPerPage = Math.max(1, Math.floor((stageSize().height - COL_HEADER_HEIGHT) / 20));

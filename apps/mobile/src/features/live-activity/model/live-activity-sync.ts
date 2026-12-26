@@ -2,7 +2,7 @@ export interface LiveActivityInstance<Props> {
   readonly startedAt: number | null;
   isActive(): boolean;
   update(props: Props, staleDate?: Date): Promise<void>;
-  end(dismissalPolicy: "default" | "immediate"): Promise<void>;
+  end(): Promise<void>;
   watchPushToken(receive: (token: string) => void): () => void;
 }
 
@@ -27,13 +27,6 @@ export interface LiveActivitySyncEvents<Props> {
   dismissed(startedAt: number | null): void;
 }
 
-const NO_EVENTS: LiveActivitySyncEvents<unknown> = {
-  pushToken: () => undefined,
-  change: () => undefined,
-  shown: () => undefined,
-  dismissed: () => undefined,
-};
-
 export class LiveActivitySync<Props> {
   readonly #starter: LiveActivityStarter<Props>;
   readonly #events: LiveActivitySyncEvents<Props>;
@@ -42,14 +35,14 @@ export class LiveActivitySync<Props> {
   #shown: string | null;
   #queue: Promise<void> = Promise.resolve();
 
-  constructor(starter: LiveActivityStarter<Props>, events: Partial<LiveActivitySyncEvents<Props>> = {}) {
+  constructor(starter: LiveActivityStarter<Props>, events: LiveActivitySyncEvents<Props>) {
     this.#starter = starter;
-    this.#events = { ...NO_EVENTS, ...events };
+    this.#events = events;
     const [current = null, ...extra] = starter.getInstances();
     if (!current) this.#events.dismissed(null);
     this.#setActivity(current);
     this.#shown = current ? null : stateKey(null, undefined);
-    for (const activity of extra) void activity.end("immediate").catch(() => undefined);
+    for (const activity of extra) void activity.end().catch(() => undefined);
   }
 
   show(props: Props | null, staleDate?: Date): Promise<void> {
@@ -64,7 +57,8 @@ export class LiveActivitySync<Props> {
     return this.#queue;
   }
 
-  forget(now = Date.now()): void {
+  forget(): void {
+    const now = Date.now();
     this.#shown = null;
     const activity = this.#activity;
     if (!activity) return;
@@ -76,7 +70,7 @@ export class LiveActivitySync<Props> {
       return;
     }
     this.#setActivity(null);
-    this.#queue = this.#queue.then(() => activity.end("immediate")).catch(() => undefined);
+    this.#queue = this.#queue.then(() => activity.end()).catch(() => undefined);
   }
 
   async #apply(props: Props | null, staleDate: Date | undefined): Promise<void> {
@@ -84,7 +78,7 @@ export class LiveActivitySync<Props> {
     if (props === null) {
       this.#setActivity(null);
       if (!activity) return;
-      await activity.end("immediate");
+      await activity.end();
       this.#events.change("ended");
       return;
     }

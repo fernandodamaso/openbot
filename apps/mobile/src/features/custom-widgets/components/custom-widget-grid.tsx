@@ -1,9 +1,10 @@
+import { WIDGET_FAMILY_SIZES } from "@openbot/contracts/custom-widget-design";
 import type { CustomWidget } from "@openbot/contracts/custom-widgets";
 import { Typography } from "heroui-native";
 import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 import { haptics } from "@/shared/lib/haptics";
-import { CUSTOM_WIDGET_SIZES, CustomWidgetPreview } from "./custom-widget-preview";
+import { CustomWidgetPreview } from "./custom-widget-preview";
 
 const COLUMN_GAP = 16;
 const ROW_GAP = 24;
@@ -53,7 +54,7 @@ export function CustomWidgetGrid({
   footer,
   tiles,
 }: {
-  title?: string;
+  title: string;
   footer?: ReactNode;
   tiles: readonly CustomWidgetTile[];
 }) {
@@ -61,11 +62,9 @@ export function CustomWidgetGrid({
   const tileWidth = Math.floor((width - COLUMN_GAP * (COLUMNS - 1)) / COLUMNS);
   return (
     <View className="gap-2">
-      {title ? (
-        <Typography type="body-xs" className="px-4 text-grouped-secondary">
-          {title}
-        </Typography>
-      ) : null}
+      <Typography type="body-xs" className="px-4 text-grouped-secondary">
+        {title}
+      </Typography>
       <View style={{ gap: ROW_GAP }} onLayout={(event) => setWidth(Math.floor(event.nativeEvent.layout.width))}>
         {width > 0 ? (
           gridRows(tiles).map((row) => (
@@ -76,7 +75,7 @@ export function CustomWidgetGrid({
             </View>
           ))
         ) : tiles.length > 0 ? (
-          <View style={{ height: CUSTOM_WIDGET_SIZES.small.height }} />
+          <View style={{ height: WIDGET_FAMILY_SIZES.small.height }} />
         ) : null}
       </View>
       {footer ? (

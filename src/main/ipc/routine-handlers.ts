@@ -104,13 +104,12 @@ import type { RemoteServerManager } from "../remote-server-manager";
 import type { RemoteWorkflowError } from "../remote-service-effects";
 import {
   parseAgentId,
-  parseDeleteRoutine,
   parseListRoutineRuns,
   parseLocalCreateRoutine,
   parseLocalUpdateRoutine,
   parseRoutineCalendar,
+  parseRoutineTarget,
   parseStopRoutineRun,
-  parseTestRoutine,
 } from "./agent-inputs";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler } from "./scoped-handler";
@@ -164,7 +163,7 @@ export function routineIpcHandlers({
         local: (parsed) => service.updateRoutine(parsed),
         remote: (input, serverId) => updateRemoteRoutine(remoteServers, serverId, input),
       }),
-      deleteRoutine: scopedHandler(parseDeleteRoutine, {
+      deleteRoutine: scopedHandler(parseRoutineTarget, {
         local: (parsed) => runCauseEffect(service.deleteRoutine(parsed)),
         remote: (parsed, serverId) =>
           runCauseEffect(
@@ -191,7 +190,7 @@ export function routineIpcHandlers({
           );
         },
       }),
-      testRoutine: scopedHandler(parseTestRoutine, {
+      testRoutine: scopedHandler(parseRoutineTarget, {
         local: (parsed) => runCauseEffect(service.testRoutine(parsed)),
         remote: (parsed, serverId) =>
           runCauseEffect(
@@ -214,7 +213,7 @@ export function routineIpcHandlers({
             ),
           ),
       }),
-      automationRunCommand: scopedHandler(parseTestRoutine, {
+      automationRunCommand: scopedHandler(parseRoutineTarget, {
         local: (parsed) => service.automationRunCommand(parsed),
         remote: (parsed, serverId) => {
           if (!remoteServers.supportsCapability(serverId, ROUTINE_RUN_COMMAND_CAPABILITY))
@@ -495,14 +494,19 @@ function remoteCalendarSource(
   const once = remoteServers.supportsCapability(serverId, ROUTINES_ONCE_CAPABILITY);
   const withOnce = <R extends { id: string }>(
     released: Effect.Effect<R[], RemoteWorkflowError>,
-    path: string,
     decode: (value: unknown) => R[],
     owner: { kind: "agent" | "channel"; id: string },
   ): Effect.Effect<R[], RemoteWorkflowError> =>
     once
-      ? Effect.all([released, remoteServers.request(serverId, path, decode, { method: "POST", body: { owner } })], {
-          concurrency: "unbounded",
-        }).pipe(Effect.map(([list, extra]) => [...list, ...extra]))
+      ? Effect.all(
+          [
+            released,
+            remoteServers.request(serverId, ROUTINES_ONCE_ROUTES.list, decode, { method: "POST", body: { owner } }),
+          ],
+          {
+            concurrency: "unbounded",
+          },
+        ).pipe(Effect.map(([list, extra]) => [...list, ...extra]))
       : released;
   return {
     owners: () =>
@@ -527,7 +531,6 @@ function remoteCalendarSource(
       owner.kind === "agent"
         ? withOnce(
             remoteServers.request(serverId, TEAM_API_ROUTES.agent.routines(owner.agentId), decodeRoutines),
-            ROUTINES_ONCE_ROUTES.list,
             (value) => decodeOnceAgentRoutines(value, owner.agentId),
             { kind: "agent", id: owner.agentId },
           )
@@ -536,7 +539,6 @@ function remoteCalendarSource(
               method: "POST",
               body: { channelId: owner.channelId },
             }),
-            ROUTINES_ONCE_ROUTES.list,
             (value) => decodeOnceChannelRoutines(value, owner.channelId),
             { kind: "channel", id: owner.channelId },
           ),

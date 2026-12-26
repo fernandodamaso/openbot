@@ -1,5 +1,5 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, statSync, watch } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, watch } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,8 +16,10 @@ type Event = { at: number; kind: "tool" | "text"; detail: string };
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/steer-framing-bench");
 const RUNTIMES = join(homedir(), "Library/Application Support/OpenBot/provider-runtimes");
-const CLAUDE_BIN = process.env.STEER_BENCH_CLAUDE ?? join(RUNTIMES, "claude/darwin-arm64/2.1.330/bin/claude");
-const CODEX_BIN = process.env.STEER_BENCH_CODEX ?? join(RUNTIMES, "codex/darwin-arm64/0.171.0/bin/codex");
+const CLI_OVERRIDES: Record<Provider, string | undefined> = {
+  claude: process.env.STEER_BENCH_CLAUDE,
+  codex: process.env.STEER_BENCH_CODEX,
+};
 const STEPS = 8;
 const STEER_AFTER_STEP = 2;
 const TURN_LIMIT_MS = 8 * 60_000;
@@ -31,7 +33,7 @@ const TASKS: Record<string, string> = {
   subagent: `Give this job to one subagent with your subagent tool, and wait for it to finish. The job: ${DIRECT_TASK}`,
   script: `Write a shell script run.sh that makes ${STEPS} files named step-1.txt to step-${STEPS}.txt, in order, with \`sleep 5\` before each file. Then run it in the foreground with one command and wait for it. When all files exist, reply with one line that lists them.`,
 };
-const TASK = TASKS[process.env.STEER_BENCH_TASK ?? "direct"] ?? DIRECT_TASK;
+const TASK = taskNamed(process.env.STEER_BENCH_TASK ?? "direct");
 const STEER =
   "Change of plan: give the files that you have not made yet the .md extension, not .txt. Which step are you on?";
 
@@ -44,6 +46,24 @@ const models: Record<Provider, string> = {
   claude: process.env.STEER_BENCH_CLAUDE_MODEL ?? "claude-sonnet-5-5",
   codex: process.env.STEER_BENCH_CODEX_MODEL ?? "gpt-6-luna",
 };
+
+function taskNamed(name: string): string {
+  const task = TASKS[name];
+  if (!task) throw new Error(`STEER_BENCH_TASK must be one of ${Object.keys(TASKS).join(", ")}.`);
+  return task;
+}
+
+function cliPath(provider: Provider): string {
+  const override = CLI_OVERRIDES[provider];
+  if (override) return override;
+  const root = join(RUNTIMES, provider, "darwin-arm64");
+  const newest = readdirSync(root)
+    .filter((name) => /^\d/u.test(name))
+    .sort((left, right) => left.localeCompare(right, "en", { numeric: true }))
+    .at(-1);
+  if (!newest) throw new Error(`OpenBot has no ${provider} runtime in ${root}.`);
+  return join(root, newest, "bin", provider);
+}
 
 function steerInput(provider: Provider): string {
   const note = steerNoteFor(provider, { kind: "user" }, STEER);
@@ -84,7 +104,9 @@ async function runClaude(dir: string, events: Event[], steered: { at: number }):
       });
     }
   });
-  const cli = await runCauseEffect(resolveClaudeCli({ systemCandidates: [CLAUDE_BIN], bundledExecutable: null }));
+  const cli = await runCauseEffect(
+    resolveClaudeCli({ systemCandidates: [cliPath("claude")], bundledExecutable: null }),
+  );
   const agent = startClaudeAgent(cli, createQuery, { userSetup: false, requestTimeoutMs: TURN_LIMIT_MS });
   let threadId = "";
   try {
@@ -176,7 +198,7 @@ function codexClient(child: ChildProcessWithoutNullStreams) {
 }
 
 async function runCodex(dir: string, events: Event[], steered: { at: number }): Promise<string[]> {
-  const child = spawn(CODEX_BIN, ["app-server"], { cwd: dir, stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(cliPath("codex"), ["app-server"], { cwd: dir, stdio: ["pipe", "pipe", "pipe"] });
   child.stderr.resume();
   const client = codexClient(child);
   try {
@@ -205,7 +227,7 @@ async function runCodex(dir: string, events: Event[], steered: { at: number }): 
         events.push({ at: Date.now(), kind: "tool", detail: (getString(item, "command") ?? "").slice(0, 200) });
       if (method === "item/completed" && type === "agentMessage" && text)
         events.push({ at: Date.now(), kind: "text", detail: text });
-      if (method === "turn/completed") finish();
+      if (method === "turn/completed" && getString(params, "threadId") === threadId) finish();
     });
     const started = await client.request("turn/start", { threadId, input: [{ type: "text", text: TASK }] });
     const turnId = getString(getRecord(started, "turn"), "id") ?? "";

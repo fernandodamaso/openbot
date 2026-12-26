@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { join } from "node:path";
 import type { BrowserTab } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { redactText } from "@openbot/logging";
 import { app, type BrowserWindow } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -20,6 +17,7 @@ import {
   listenOnLoopback,
   writeFixtureReport,
 } from "./browser-electron-fixture";
+import { selfSignedCertificate } from "./self-signed-certificate";
 
 const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
@@ -29,7 +27,7 @@ app.commandLine.appendSwitch("ignore-certificate-errors");
 const USERNAME = "fixture-user";
 const PASSWORD = "fixture-password";
 const WRONG_PASSWORD = "fixture-wrong";
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const requests: { path: string; authorization: "none" | "right" | "wrong" }[] = [];
 
 function authorization(request: IncomingMessage): "none" | "right" | "wrong" {
@@ -81,28 +79,7 @@ void launchFixture(fixtureRoot, main);
 async function main(): Promise<void> {
   phase("entry-start");
   try {
-    const keyPath = join(fixtureRoot, "key.pem");
-    const certificatePath = join(fixtureRoot, "certificate.pem");
-    execFileSync(
-      "openssl",
-      [
-        "req",
-        "-x509",
-        "-newkey",
-        "rsa:2048",
-        "-nodes",
-        "-days",
-        "1",
-        "-subj",
-        "/CN=127.0.0.1",
-        "-keyout",
-        keyPath,
-        "-out",
-        certificatePath,
-      ],
-      { stdio: "ignore" },
-    );
-    secureServer = createHttpsServer({ key: await readFile(keyPath), cert: await readFile(certificatePath) }, site);
+    secureServer = createHttpsServer(selfSignedCertificate(fixtureRoot, "127.0.0.1"), site);
     const secureOrigin = `https://127.0.0.1:${await listenOnLoopback(secureServer)}`;
     const plainOrigin = `http://127.0.0.1:${await listenOnLoopback(plain)}`;
     await app.whenReady();
@@ -196,28 +173,15 @@ async function main(): Promise<void> {
     assert.equal(tabOf(frameTab.id)?.httpSignIn, undefined);
     recordCases("frame-prompt-not-shown");
 
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
-      scope:
-        "Owned hidden native process, temporary profile, and loopback HTTP and HTTPS fixture sites with HTTP Basic sign-in. BrowserHost only: no Team API transport, no renderer, no real site.",
-    };
-    await writeFixtureReport(reportPath, report);
+    await writeFixtureReport(
+      reportPath,
+      passedReport({
+        scope:
+          "Owned hidden native process, temporary profile, and loopback HTTP and HTTPS fixture sites with HTTP Basic sign-in. BrowserHost only: no Team API transport, no renderer, no real site.",
+      }),
+    );
   } catch (error) {
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
     await destroyFixture(browser, window);

@@ -11,7 +11,7 @@ import {
   type OptionalRouteCodec,
   string,
 } from "./admin-wire";
-import { PROVIDER_ACCOUNT_ID } from "./provider-accounts-v1";
+import { providerAccountId } from "./provider-accounts-v1";
 
 export const MEMBER_ACCOUNT_USAGE_CAPABILITY = "member-account-usage-v1";
 
@@ -38,7 +38,7 @@ export const MEMBER_ACCOUNT_USAGE_CODECS: ReadonlyMap<string, OptionalRouteCodec
           fields(
             {
               id: string(PROVIDER_LIMIT),
-              accountId: PROVIDER_ACCOUNT_ID,
+              accountId: providerAccountId,
               primary: nullable(window),
               secondary: nullable(window),
             },

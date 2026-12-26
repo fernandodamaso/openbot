@@ -392,7 +392,7 @@ function toInstance(
     startedAt,
     isActive: () => activeIds()?.has(activity.getId()) ?? true,
     update: (props, staleDate) => activity.update(props, staleDate),
-    end: (dismissalPolicy) => activity.end(dismissalPolicy),
+    end: () => activity.end("immediate"),
     watchPushToken(receive) {
       let stopped = false;
       const subscription = activity.addPushTokenListener((event: PushTokenEvent) => receive(event.pushToken));

@@ -133,7 +133,6 @@ export function LargeTitleBar({
   title,
   subtitleHeight,
   surfaceOnScroll = false,
-  insetLeft = isAndroid ? ANDROID_BAR_TITLE_INSET : BAR_TITLE_INSET,
   insetRight = isAndroid ? ANDROID_BAR_TITLE_INSET : BAR_TITLE_INSET,
   surface = "canvas",
   blurTarget,
@@ -144,7 +143,6 @@ export function LargeTitleBar({
   title?: string;
   subtitleHeight?: number;
   surfaceOnScroll?: boolean;
-  insetLeft?: number;
   insetRight?: number;
   surface?: "canvas" | "sheet";
   blurTarget?: RefObject<ViewInstance | null>;
@@ -160,7 +158,8 @@ export function LargeTitleBar({
   const titleTop = duoNativeBar
     ? Math.max(0, nativeHeaderHeight - DUO_BAR_ITEM_CENTER_FROM_BOTTOM - IOS_BAR_HEIGHT / 2)
     : scroll.barTop;
-  const titleInsetLeft = verticalBar && scroll.nativeBar ? VERTICAL_BAR_TITLE_INSET : insetLeft;
+  const titleInsetLeft =
+    verticalBar && scroll.nativeBar ? VERTICAL_BAR_TITLE_INSET : isAndroid ? ANDROID_BAR_TITLE_INSET : BAR_TITLE_INSET;
   const titleInsetRight = verticalBar && scroll.nativeBar ? VERTICAL_BAR_TITLE_INSET : insetRight;
   const { scrolled, titleHeight } = scroll;
   const androidFadeStyle = useAnimatedStyle(() => ({

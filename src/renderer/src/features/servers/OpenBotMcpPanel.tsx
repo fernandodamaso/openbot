@@ -32,7 +32,6 @@ import { createSignal, createStore, For, onSettled, Show } from "solid-js";
 import { type LinkServer, OpenBotMcpLinks } from "./OpenBotMcpLinks";
 
 export type OpenBotMcpCalls = Pick<OpenBotDesktopApi["agent"], "manageOpenBotMcp" | "listAgents">;
-export type { LinkServer } from "./OpenBotMcpLinks";
 
 const ACTION_LABELS = new Map<string, AppTextKey>([
   ["tasks", "server.mcp.tasks"],

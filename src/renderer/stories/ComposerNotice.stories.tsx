@@ -3,10 +3,11 @@ import {
   ComposerUpdateNotice,
   ComposerUsageLimitNotice,
 } from "@openbot/ui/features/conversation/ComposerNotice";
-import type { JSX } from "@solidjs/web";
 import { createSignal, Show } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { ComposerStack } from "./composer-stack-frame";
+import { USAGE_RESETS_AT } from "./fixtures";
 
 const meta = {
   title: "Conversation/Composer notice",
@@ -16,45 +17,24 @@ const meta = {
     onSignIn: fn(),
   },
   parameters: { layout: "centered", a11y: { test: "error" } },
+  render: (args) => (
+    <ComposerStack>
+      <ComposerSignInNotice {...args} />
+    </ComposerStack>
+  ),
 } satisfies Meta<typeof ComposerSignInNotice>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-function ComposerStack(props: { children: JSX.Element }) {
-  return (
-    <div class="composer-wrap" style={{ width: "640px", padding: "16px" }}>
-      {props.children}
-    </div>
-  );
-}
-
-const USAGE_RESETS_AT = Date.UTC(2026, 8, 21, 9, 0) / 1_000;
-
-export const SignInRequired: Story = {
-  render: (args) => (
-    <ComposerStack>
-      <ComposerSignInNotice {...args} />
-    </ComposerStack>
-  ),
-};
+export const SignInRequired: Story = {};
 
 export const ClaudeSignInRequired: Story = {
   args: { provider: "claude" },
-  render: (args) => (
-    <ComposerStack>
-      <ComposerSignInNotice {...args} />
-    </ComposerStack>
-  ),
 };
 
 export const SigningIn: Story = {
   args: { signingIn: true },
-  render: (args) => (
-    <ComposerStack>
-      <ComposerSignInNotice {...args} />
-    </ComposerStack>
-  ),
 };
 
 export const SigningInWithCodeFallback: Story = {

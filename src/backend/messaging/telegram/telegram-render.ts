@@ -46,10 +46,6 @@ export function telegramChunks(markdown: string): string[] {
   return slackChunks(markdown, TELEGRAM_CHUNK_CHARACTERS);
 }
 
-export function telegramPlainText(markdown: string): string {
-  return inertMentions(markdown);
-}
-
 export function hasTelegramMention(markdown: string): boolean {
   let fence = false;
   return markdown.split("\n").some((line) => {
@@ -139,6 +135,6 @@ function nestedStyleTags(html: string): string {
 
 const TELEGRAM_MENTION = /(?<![\w@])@(?:[0-9]{5,20}\b|[A-Za-z][A-Za-z0-9_]{4,31}\b)/u;
 
-function inertMentions(text: string): string {
+export function inertMentions(text: string): string {
   return text.replace(/@(?=[A-Za-z0-9_])/gu, "@⁠");
 }

@@ -27,8 +27,6 @@ export const messages = {
   "mobile.liveActivity.confirm.cancel": "ยกเลิก",
   "mobile.liveActivity.confirm.approve": "อนุมัติ",
   "mobile.liveActivity.requestChanged": "คำขอเปลี่ยนไปแล้ว เปิดแชทเพื่อตรวจสอบ",
-  "mobile.liveActivity.error.openChat": "เปิดแชทไม่ได้",
-  "mobile.liveActivity.error.openChatFallback": "ลองอีกครั้ง",
   "mobile.liveActivity.error.clearFailure": "ล้างงานที่ล้มเหลวไม่ได้",
   "mobile.liveActivity.error.clearFailureFallback": "เปิดแชทแล้วลองอีกครั้ง",
   "mobile.liveActivity.error.answer": "ส่งคำตอบไม่ได้",

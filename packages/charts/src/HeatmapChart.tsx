@@ -1,15 +1,16 @@
+import type { AppFormat } from "@openbot/i18n";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { quantileSorted } from "d3-array";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { formatValue as defaultFormatValue, numericCell } from "./chart-format";
+import { numericCell, useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
 import { createIntro, createSpring } from "./chart-motion";
-import { ariaFlag, ChartDataTable, ChartTooltip, sidePlacement, type TooltipState } from "./chart-parts";
+import { ChartDataTable, ChartTooltip, sidePlacement, type TooltipState } from "./chart-parts";
 import { estimateLabelWidth } from "./chart-scales";
 import { createElementSize } from "./chart-size";
 import type { ChartCell, ChartRow, ChartValueFormat, ChartX } from "./chart-types";
-import { SWEEP_EASE, seededUnit } from "./matrix-motion";
+import { SWEEP_EASE } from "./matrix-motion";
 import "./matrix-charts.css";
 
 const MARGIN_TOP = 28;
@@ -25,30 +26,20 @@ const DAYS = 7;
 const DAY_MS = 86_400_000;
 const LEVELS = [0, 1, 2, 3, 4];
 const WEEK_ROWS = [0, 1, 2, 3, 4, 5, 6];
-const TOP_LEVEL = 4;
 const SWEEP_MS = 1100;
 const ROW_STAGGER = 12;
 const ENTER_MS = 450;
 const SKELETON_COLUMNS = 53;
-const SKELETON_PEAK = 0.85;
-const SKELETON_FLOOR = 0.35;
-const SKELETON_CYCLE = 1600;
 const QUARTILES = [0.25, 0.5, 0.75];
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})/;
 const SUNDAY = new Date(2026, 0, 4);
 
-const monthName = new Intl.DateTimeFormat(undefined, { month: "short" });
-const weekdayName = new Intl.DateTimeFormat(undefined, { weekday: "short" });
-const longDate = new Intl.DateTimeFormat(undefined, {
+const LONG_DATE = {
   weekday: "long",
   year: "numeric",
   month: "long",
   day: "numeric",
-});
-
-export type HeatmapLegend = "swatches" | "gradient" | "none";
-
-export type HeatmapWeekdays = "alternate" | "all" | "none";
+} as const;
 
 export type HeatmapChartProps = Readonly<{
   data: readonly ChartRow[];
@@ -57,15 +48,7 @@ export type HeatmapChartProps = Readonly<{
   valueLabel: string;
   xLabel?: string;
   title: string;
-  start?: ChartX;
-  end?: ChartX;
-  weekStart?: number;
-  thresholds?: readonly number[];
-  color?: string;
-  legend?: HeatmapLegend;
-  weekdays?: HeatmapWeekdays;
   animate?: boolean;
-  loading?: boolean;
   formatValue?: ChartValueFormat;
 }>;
 
@@ -78,30 +61,26 @@ type HeatmapDay = Readonly<{
   row: number;
 }>;
 
-type HeatmapModel = Readonly<{ days: readonly HeatmapDay[]; columns: number; weekStart: number }>;
+type HeatmapModel = Readonly<{ days: readonly HeatmapDay[]; columns: number }>;
 
 type HeatmapCell = Readonly<{ day: HeatmapDay; x: number; y: number; delay: number }>;
-
-type ShimmerCell = Readonly<{ x: number; y: number; style: JSX.CSSProperties }>;
 
 type Placed = Readonly<{ text: string; style: JSX.CSSProperties }>;
 
 export function HeatmapChart(props: HeatmapChartProps) {
-  const { t } = useText();
+  const { t, format } = useText();
+  const { formatValue: defaultFormatValue } = useChartFormat();
   const [size, measure] = createElementSize();
   const [legendLevel, setLegendLevel] = createSignal<number | null>(null);
   const formatValue = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
-  const weekdayMode = () => props.weekdays ?? "alternate";
-  const legendMode = () => props.legend ?? "swatches";
 
   const model = createMemo((): HeatmapModel => buildModel(props));
 
   const layout = createMemo(() => {
     const width = size().width;
     const columns = model().columns > 0 ? model().columns : SKELETON_COLUMNS;
-    const names = WEEK_ROWS.map((row) => weekdayLabel(model().weekStart, row));
-    const left =
-      weekdayMode() === "none" ? 0 : Math.max(WEEKDAY_ROOM, Math.ceil(estimateLabelWidth(names)) + LABEL_GAP * 2);
+    const names = WEEK_ROWS.map((row) => weekdayLabel(format, row));
+    const left = Math.max(WEEKDAY_ROOM, Math.ceil(estimateLabelWidth(names)) + LABEL_GAP * 2);
     const available = Math.max(0, width - left - MARGIN_RIGHT);
     const step = Math.min(MAX_STEP, available / columns);
     return {
@@ -125,23 +104,6 @@ export function HeatmapChart(props: HeatmapChartProps) {
     }));
   });
 
-  const shimmer = createMemo((): ShimmerCell[] => {
-    const frame = layout();
-    return Array.from({ length: frame.columns * DAYS }, (_, index) => {
-      const column = Math.floor(index / DAYS);
-      const row = index % DAYS;
-      const peak = SKELETON_FLOOR + Math.abs(seededUnit(7, index, 0)) * (SKELETON_PEAK - SKELETON_FLOOR);
-      return {
-        x: frame.left + column * frame.step,
-        y: MARGIN_TOP + row * frame.step,
-        style: {
-          "--chart-heatmap-peak": String(peak),
-          "animation-delay": `${Math.round(Math.abs(seededUnit(11, index, 1)) * SKELETON_CYCLE)}ms`,
-        },
-      };
-    });
-  });
-
   const months = createMemo((): Placed[] => {
     const frame = layout();
     const anchors: { text: string; x: number }[] = [];
@@ -150,7 +112,7 @@ export function HeatmapChart(props: HeatmapChartProps) {
       const month = day.date.getFullYear() * 12 + day.date.getMonth();
       if (month === previous || (previous !== -1 && day.date.getDate() !== 1)) continue;
       previous = month;
-      anchors.push({ text: monthName.format(day.date), x: frame.left + day.column * frame.step });
+      anchors.push({ text: format.date(day.date, { month: "short" }), x: frame.left + day.column * frame.step });
     }
     const kept: { text: string; x: number }[] = [];
     for (const anchor of anchors.reverse()) {
@@ -163,10 +125,8 @@ export function HeatmapChart(props: HeatmapChartProps) {
 
   const weekdays = createMemo((): Placed[] => {
     const frame = layout();
-    const mode = weekdayMode();
-    if (mode === "none") return [];
-    return WEEK_ROWS.filter((row) => mode === "all" || row % 2 === 1).map((row) => ({
-      text: weekdayLabel(model().weekStart, row),
+    return WEEK_ROWS.filter((row) => row % 2 === 1).map((row) => ({
+      text: weekdayLabel(format, row),
       style: {
         left: `${frame.left - LABEL_GAP}px`,
         top: `${MARGIN_TOP + row * frame.step + frame.cell / 2}px`,
@@ -202,7 +162,7 @@ export function HeatmapChart(props: HeatmapChartProps) {
       y: tooltipY(),
       width: layout().width,
       placement: sidePlacement(anchor().x, layout().width),
-      title: day ? longDate.format(day.date) : "",
+      title: day ? format.date(day.date, LONG_DATE) : "",
       rows: day
         ? [
             {
@@ -229,25 +189,16 @@ export function HeatmapChart(props: HeatmapChartProps) {
     return focused !== null && focused !== level;
   };
 
-  const intro = createIntro(
-    () => layout().step > 0 && props.loading !== true,
-    SWEEP_MS + ROW_STAGGER * DAYS + ENTER_MS,
-  );
+  const intro = createIntro(() => layout().step > 0, SWEEP_MS + ROW_STAGGER * DAYS + ENTER_MS);
   const enters = () => props.animate !== false && intro();
-  const rootStyle = (): JSX.CSSProperties =>
-    props.color === undefined ? {} : { "--chart-heatmap-color": props.color };
   const tableSeries = () => [{ key: props.value, label: props.valueLabel }];
   const formatDay = (value: ChartX) => {
     const date = toDay(value);
-    return date ? longDate.format(date) : String(value);
+    return date ? format.date(date, LONG_DATE) : String(value);
   };
 
   return (
-    <figure
-      class="openbot-chart openbot-chart-heatmap"
-      style={rootStyle()}
-      aria-busy={ariaFlag(props.loading === true)}
-    >
+    <figure class="openbot-chart openbot-chart-heatmap">
       <div
         ref={measure}
         class="openbot-chart-plot"
@@ -269,55 +220,34 @@ export function HeatmapChart(props: HeatmapChartProps) {
       >
         <Show when={layout().step > 0}>
           <svg class="openbot-chart-svg" width={layout().width} height={layout().height} aria-hidden="true">
-            <Show
-              when={props.loading !== true}
-              fallback={
-                <For each={shimmer()} keyed={false}>
-                  {(cell) => (
-                    <rect
-                      class="openbot-chart-heatmap-shimmer"
-                      x={cell().x}
-                      y={cell().y}
-                      width={layout().cell}
-                      height={layout().cell}
-                      rx={CELL_RADIUS}
-                      style={cell().style}
-                    />
-                  )}
-                </For>
-              }
-            >
-              <For each={cells()} keyed={false}>
-                {(cell) => (
-                  <rect
-                    class={[
-                      "openbot-chart-heatmap-cell",
-                      { "openbot-chart-heatmap-enter": enters(), "is-dimmed": isCellDimmed(cell().day) },
-                    ]}
-                    x={cell().x}
-                    y={cell().y}
-                    width={layout().cell}
-                    height={layout().cell}
-                    rx={CELL_RADIUS}
-                    style={{
-                      fill: `var(--chart-heatmap-${cell().day.level})`,
-                      "animation-delay": `${Math.round(cell().delay)}ms`,
-                    }}
-                  />
-                )}
-              </For>
-            </Show>
+            <For each={cells()} keyed={false}>
+              {(cell) => (
+                <rect
+                  class={[
+                    "openbot-chart-heatmap-cell",
+                    { "openbot-chart-heatmap-enter": enters(), "is-dimmed": isCellDimmed(cell().day) },
+                  ]}
+                  x={cell().x}
+                  y={cell().y}
+                  width={layout().cell}
+                  height={layout().cell}
+                  rx={CELL_RADIUS}
+                  style={{
+                    fill: `var(--chart-heatmap-${cell().day.level})`,
+                    "animation-delay": `${Math.round(cell().delay)}ms`,
+                  }}
+                />
+              )}
+            </For>
           </svg>
           <div class="openbot-chart-labels" aria-hidden="true">
-            <Show when={props.loading !== true}>
-              <For each={months()} keyed={false}>
-                {(label) => (
-                  <span class="openbot-chart-heatmap-month" style={label().style}>
-                    {label().text}
-                  </span>
-                )}
-              </For>
-            </Show>
+            <For each={months()} keyed={false}>
+              {(label) => (
+                <span class="openbot-chart-heatmap-month" style={label().style}>
+                  {label().text}
+                </span>
+              )}
+            </For>
             <For each={weekdays()} keyed={false}>
               {(label) => (
                 <span class="openbot-chart-heatmap-weekday" style={label().style}>
@@ -329,27 +259,22 @@ export function HeatmapChart(props: HeatmapChartProps) {
           <ChartTooltip state={tooltip()} />
         </Show>
       </div>
-      <Show when={legendMode() !== "none" && props.loading !== true}>
-        <div class="openbot-chart-heatmap-footer" aria-hidden="true">
-          <span>{t("chart.heatmap.less")}</span>
-          <div class={["openbot-chart-heatmap-scale", { "is-gradient": legendMode() === "gradient" }]}>
-            <For each={LEVELS}>
-              {(level) => (
-                <span
-                  class={["openbot-chart-heatmap-step", { "is-dimmed": isStepDimmed(level) }]}
-                  style={{
-                    "--chart-heatmap-step": `var(--chart-heatmap-${level})`,
-                    "--chart-heatmap-offset": `${(level / TOP_LEVEL) * 100}%`,
-                  }}
-                  onPointerEnter={() => setLegendLevel(level)}
-                  onPointerLeave={() => setLegendLevel(null)}
-                />
-              )}
-            </For>
-          </div>
-          <span>{t("chart.heatmap.more")}</span>
+      <div class="openbot-chart-heatmap-footer" aria-hidden="true">
+        <span>{t("chart.heatmap.less")}</span>
+        <div class="openbot-chart-heatmap-scale">
+          <For each={LEVELS}>
+            {(level) => (
+              <span
+                class={["openbot-chart-heatmap-step", { "is-dimmed": isStepDimmed(level) }]}
+                style={{ "--chart-heatmap-step": `var(--chart-heatmap-${level})` }}
+                onPointerEnter={() => setLegendLevel(level)}
+                onPointerLeave={() => setLegendLevel(null)}
+              />
+            )}
+          </For>
         </div>
-      </Show>
+        <span>{t("chart.heatmap.more")}</span>
+      </div>
       <ChartDataTable
         data={props.data}
         x={props.x}
@@ -364,7 +289,6 @@ export function HeatmapChart(props: HeatmapChartProps) {
 }
 
 function buildModel(props: HeatmapChartProps): HeatmapModel {
-  const weekStart = normalizeWeekStart(props.weekStart);
   const totals = new Map<number, number>();
   let first: Date | null = null;
   let last: Date | null = null;
@@ -376,13 +300,12 @@ function buildModel(props: HeatmapChartProps): HeatmapModel {
     if (!first || time < first.getTime()) first = date;
     if (!last || time > last.getTime()) last = date;
   }
-  const start = toDay(props.start) ?? first;
-  const end = toDay(props.end) ?? last;
-  if (!start || !end || end.getTime() < start.getTime()) return { days: [], columns: 0, weekStart };
-  const lead = (start.getDay() - weekStart + DAYS) % DAYS;
-  const span = Math.round((end.getTime() - start.getTime()) / DAY_MS);
+  if (!first || !last) return { days: [], columns: 0 };
+  const start = first;
+  const lead = start.getDay();
+  const span = Math.round((last.getTime() - start.getTime()) / DAY_MS);
   const positive = [...totals.values()].filter((value) => value > 0).sort((left, right) => left - right);
-  const bounds = props.thresholds ?? QUARTILES.map((share) => quantileSorted(positive, share) ?? 0);
+  const bounds = QUARTILES.map((share) => quantileSorted(positive, share) ?? 0);
   const days = Array.from({ length: span + 1 }, (_, index): HeatmapDay => {
     const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index);
     const value = totals.get(date.getTime()) ?? 0;
@@ -396,24 +319,17 @@ function buildModel(props: HeatmapChartProps): HeatmapModel {
       row: offset % DAYS,
     };
   });
-  return { days, columns: Math.floor((lead + span) / DAYS) + 1, weekStart };
+  return { days, columns: Math.floor((lead + span) / DAYS) + 1 };
 }
 
 function levelOf(value: number, bounds: readonly number[]): number {
   if (value <= 0) return 0;
-  const above = bounds.slice(0, TOP_LEVEL - 1).filter((bound) => value > bound).length;
-  return Math.min(TOP_LEVEL, 1 + above);
+  return 1 + bounds.filter((bound) => value > bound).length;
 }
 
-function normalizeWeekStart(value: number | undefined): number {
-  const day = Math.trunc(value ?? 0);
-  return ((day % DAYS) + DAYS) % DAYS;
-}
-
-function weekdayLabel(weekStart: number, row: number): string {
-  return weekdayName.format(
-    new Date(SUNDAY.getFullYear(), SUNDAY.getMonth(), SUNDAY.getDate() + ((weekStart + row) % DAYS)),
-  );
+function weekdayLabel(format: AppFormat, row: number): string {
+  const day = new Date(SUNDAY.getFullYear(), SUNDAY.getMonth(), SUNDAY.getDate() + row);
+  return format.date(day, { weekday: "short" });
 }
 
 function toDay(cell: ChartCell): Date | null {

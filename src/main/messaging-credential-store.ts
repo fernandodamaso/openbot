@@ -7,7 +7,7 @@ import { z } from "zod";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
 import { type MessagingCredentials, MessagingOperationFailed } from "../backend/messaging/messaging-service";
-import type { SecretCipher } from "./provider-credential-store";
+import { CredentialFileUnavailable, type SecretCipher } from "./provider-credential-store";
 
 const { io: messagingIO, sync: messagingSync } = causeHelpers(MessagingOperationFailed);
 
@@ -60,19 +60,14 @@ export class MessagingCredentialStore implements MessagingCredentials {
 
   load(): Effect.Effect<Error | null> {
     return Effect.gen({ self: this }, function* () {
-      this.#values = new Map();
-      this.#loadError = null;
-      this.#undecrypted = null;
       const envelope = yield* Effect.result(this.#readEnvelope());
-      if (Result.isFailure(envelope)) this.#loadError = loadFailure(envelope.failure.cause);
-      else {
-        const read = yield* this.#decrypt(envelope.success);
-        this.#values = read.values;
-        if (read.undecrypted.size > 0) {
-          this.#undecrypted = read.undecrypted;
-          this.#loadError = loadFailure(read.failure);
-        }
-      }
+      const read = yield* this.#decrypt(Result.isSuccess(envelope) ? envelope.success : null);
+      const undecrypted = read.undecrypted.size > 0 ? read.undecrypted : null;
+      this.#values = read.values;
+      this.#undecrypted = undecrypted;
+      this.#loadError = Result.isFailure(envelope)
+        ? loadFailure(envelope.failure.cause)
+        : undecrypted && loadFailure(read.failure);
       this.#loaded = true;
       return this.#loadError;
     });
@@ -82,11 +77,6 @@ export class MessagingCredentialStore implements MessagingCredentials {
     if (!this.#loaded) throw new Error("The messaging credential store is not loaded.");
     const values = this.#values.get(connectionId);
     return values ? { ...values } : null;
-  }
-
-  keys(): string[] {
-    if (!this.#loaded) throw new Error("The messaging credential store is not loaded.");
-    return [...this.#values.keys()];
   }
 
   status(connectionId: string): MessagingCredentialState {
@@ -128,6 +118,7 @@ export class MessagingCredentialStore implements MessagingCredentials {
     this: MessagingCredentialStore,
     change: (next: Map<string, Record<string, string>>, undecrypted: Map<string, string>) => boolean,
   ) {
+    if (this.#loadError instanceof CredentialFileUnavailable) yield* this.load();
     const draft = yield* messagingSync(() => {
       if (!this.#loaded) throw new Error("The messaging credential store is not loaded.");
       const next = new Map(this.#values);
@@ -135,6 +126,8 @@ export class MessagingCredentialStore implements MessagingCredentials {
       return change(next, undecrypted) ? { next, undecrypted } : null;
     });
     if (!draft) return;
+    if (this.#loadError instanceof CredentialFileUnavailable)
+      return yield* new MessagingOperationFailed({ cause: this.#loadError });
     yield* this.#write(draft.next, draft.undecrypted);
     this.#values = draft.next;
     this.#undecrypted = draft.undecrypted.size > 0 ? draft.undecrypted : null;
@@ -146,7 +139,7 @@ export class MessagingCredentialStore implements MessagingCredentials {
       Effect.catch(({ cause }) =>
         cause instanceof Error && "code" in cause && cause.code === "ENOENT"
           ? Effect.succeed(null)
-          : Effect.fail(new MessagingOperationFailed({ cause })),
+          : Effect.fail(new MessagingOperationFailed({ cause: new CredentialFileUnavailable() })),
       ),
     );
     if (source === null) return null;
@@ -189,13 +182,6 @@ export class MessagingCredentialStore implements MessagingCredentials {
         encrypted.set(connectionId, this.#cipher.encrypt(JSON.stringify(value)).toString("base64"));
       return encrypted;
     });
-    yield* this.#writeEnvelope(connections);
-  });
-
-  #writeEnvelope = Effect.fn("MessagingCredentialStore.writeEnvelope")(function* (
-    this: MessagingCredentialStore,
-    connections: Map<string, string>,
-  ) {
     if (connections.size === 0) return yield* messagingIO(() => rm(this.#path, { force: true }));
     const content = `${JSON.stringify({ version: 1, connections: Object.fromEntries(connections) })}\n`;
     yield* writeFileAtomically(this.#path, content, { createDirectory: true }).pipe(

@@ -5,6 +5,7 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { ConnectingScreen } from "../ConnectingScreen";
 import { NoServersScreen } from "../NoServersScreen";
 import { PanelFrame } from "./story-frame";
+import { storyHost } from "./story-server";
 
 const meta = {
   title: "Extension/Connecting",
@@ -16,20 +17,13 @@ type Story = StoryObj<typeof meta>;
 
 const USER: CentralAuthUser = { id: "user-story", email: "ola.nowak@example.com", name: "Ola Nowak", avatarUrl: null };
 
-const CURRENT = host("host-openbot", "OpenBot");
+const CURRENT = storyHost("host-openbot", "OpenBot");
 
-const HOSTS: RemoteTeamHost[] = [CURRENT, host("host-studio", "Studio VPS"), host("host-kasia", "Kasia's MacBook Pro")];
-
-function host(hostId: string, name: string): RemoteTeamHost {
-  return {
-    hostId,
-    name,
-    logoKey: null,
-    devicePublicKey: "story-key",
-    membershipId: `membership-${hostId}`,
-    role: "owner",
-  };
-}
+const HOSTS: RemoteTeamHost[] = [
+  CURRENT,
+  storyHost("host-studio", "Studio VPS"),
+  storyHost("host-kasia", "Kasia's MacBook Pro"),
+];
 
 function Connecting(props: { hosts: RemoteTeamHost[]; failure?: string }) {
   return (

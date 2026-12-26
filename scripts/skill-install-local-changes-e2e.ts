@@ -1,136 +1,43 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { AgentEvent, AgentSummary } from "@openbot/contracts/ipc";
+import type { AgentEvent } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { skillEditsApproval, skillEditsFileList } from "@openbot/team-client/skill-edits-approval";
-import { Effect, Result } from "effect";
+import { Effect } from "effect";
 import { zipSync } from "fflate";
 import { AttentionRegistry, type ToolApprovalDecision } from "../src/backend/agent/attention-registry";
 import { runLocalSkillTool, type SkillEditsQuestion } from "../src/backend/agent/skill-tools";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { CentralAuthManager } from "../src/main/central-auth-manager";
-import { LocalSkillLibrary } from "../src/main/local-skill-library";
-import { localSkillTools } from "../src/main/local-skill-tools";
-import { createNewAgentSkillsStore } from "../src/main/new-agent-skills-store";
 import { SkillMarketplaceService } from "../src/main/skill-marketplace-service";
+import { failure, type SkillContext, skillScenarios } from "./local-skill-fixture";
+import { idleAttentionOptions } from "./provider-fakes/host";
 
 const AGENT_ID = "agent-7072";
 const REFUSED = sourceText("error.skill.replaceModified");
-
-interface Context {
-  workspace: string;
-  library: LocalSkillLibrary;
-  service: SkillMarketplaceService;
-  tools: ReturnType<typeof localSkillTools>;
-  skillId: string;
-  slug: string;
-  newAgentSkills: ReturnType<typeof createNewAgentSkillsStore>;
-  addAgent: (id: string) => Promise<void>;
-  agents: () => AgentSummary[];
-}
 
 function skillMarkdown(description: string, body: string): string {
   return `---\nname: Demo Skill\ndescription: ${description}\n---\n\n${body}\n`;
 }
 
-async function failure<A, E extends { cause: unknown }>(effect: Effect.Effect<A, E>): Promise<string | null> {
-  const result = await Effect.runPromise(Effect.result(effect));
-  if (Result.isSuccess(result)) return null;
-  const cause = result.failure.cause;
-  return cause instanceof Error ? cause.message : String(cause);
-}
-
-async function installedState(context: Context): Promise<string> {
+async function installedState(context: SkillContext): Promise<string> {
   const [skill] = await Effect.runPromise(context.service.listInstalled(AGENT_ID));
   assert.ok(skill, "The agent has the skill.");
   return `${skill.state}@${skill.installedVersion}`;
 }
 
-async function writeCopies(context: Context, file: string, text: string): Promise<void> {
+async function writeCopies(context: SkillContext, file: string, text: string): Promise<void> {
   for (const folder of [".agents/skills", ".claude/skills"])
     await writeFile(join(context.workspace, folder, context.slug, file), text);
 }
 
-async function reviseFrom(context: Context, expectedRevision: number, sourcePath: string): Promise<string | null> {
+async function reviseFrom(context: SkillContext, expectedRevision: number, sourcePath: string): Promise<string | null> {
   return failure(context.tools.revise({ agentId: AGENT_ID, skillId: context.skillId, expectedRevision, sourcePath }));
 }
 
-const report: Array<{ name: string; passed: boolean; result?: Record<string, string | null>; error?: string }> = [];
-
-async function scenario(name: string, run: (context: Context) => Promise<Record<string, string | null>>) {
-  const root = await mkdtemp(join(tmpdir(), "openbot-skill-7072-"));
-  try {
-    const workspace = join(root, "workspace");
-    await mkdir(join(workspace, "source"), { recursive: true });
-    const agent: AgentSummary = {
-      id: AGENT_ID,
-      name: "Skill Agent",
-      title: "",
-      description: "",
-      notifications: false,
-      provider: "codex",
-      model: "gpt-5",
-      reasoningEffort: "medium",
-      threadId: null,
-      workspacePath: workspace,
-      preview: "",
-      updatedAt: null,
-      avatarSeed: AGENT_ID,
-      avatarHue: null,
-      avatarUrl: null,
-    };
-    const list = [agent];
-    const agents = () => list;
-    const addAgent = async (id: string) => {
-      const workspacePath = join(root, id);
-      await mkdir(workspacePath);
-      list.push({ ...agent, id, workspacePath });
-    };
-    const newAgentSkills = createNewAgentSkillsStore(join(root, "new-agent-skills.json"));
-    const library = new LocalSkillLibrary(join(root, "library"), agents);
-    const auth = new CentralAuthManager({
-      apiUrl: "https://example.invalid",
-      storagePath: join(root, "auth.json"),
-      canPersist: () => false,
-      encrypt: (value) => Buffer.from(value),
-      decrypt: (value) => value.toString("utf8"),
-    });
-    const service = new SkillMarketplaceService(
-      auth,
-      agents,
-      () => Effect.void,
-      library,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      newAgentSkills,
-    );
-    const tools = localSkillTools(service);
-    await writeFile(join(workspace, "source/SKILL.md"), skillMarkdown("First.", "Revision 1."));
-    const created = await Effect.runPromise(tools.create({ agentId: AGENT_ID, sourcePath: "source" }));
-    const result = await run({
-      workspace,
-      library,
-      service,
-      tools,
-      skillId: created.id,
-      slug: created.slug,
-      newAgentSkills,
-      addAgent,
-      agents,
-    });
-    report.push({ name, passed: true, result });
-  } catch (error) {
-    report.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-}
+const { report, scenario } = skillScenarios(AGENT_ID, "openbot-skill-7072-", skillMarkdown("First.", "Revision 1."));
 
 await scenario("A Finder file in an installed copy is not a local change", async (context) => {
   await writeFile(join(context.workspace, ".agents/skills", context.slug, ".DS_Store"), "finder");
@@ -411,7 +318,7 @@ await scenario("L A file inside a runtime folder still refuses", async (context)
   return { before, revise };
 });
 
-async function replaceWithOwnCopy(context: Context, text: string): Promise<string> {
+async function replaceWithOwnCopy(context: SkillContext, text: string): Promise<string> {
   await Effect.runPromise(context.service.uninstall({ agentId: AGENT_ID, skillId: context.skillId }));
   const ownFile = join(context.workspace, ".claude/skills", context.slug, "SKILL.md");
   await mkdir(dirname(ownFile), { recursive: true });
@@ -440,10 +347,10 @@ await scenario("N An own skill with the same name and other files stays and name
   assert.equal(install, sourceText("error.skill.ownSkillExists", { slug: context.slug }));
   const kept = await readFile(ownFile, "utf8");
   assert.equal(kept, ownText);
-  return { install, kept: kept === ownText ? "unchanged" : "changed" };
+  return { install, kept: "unchanged" };
 });
 
-async function editAndSaveRevision2(context: Context): Promise<void> {
+async function editAndSaveRevision2(context: SkillContext): Promise<void> {
   await writeCopies(context, "SKILL.md", skillMarkdown("First.", "An edit that is not saved."));
   await writeFile(join(context.workspace, ".agents/skills", context.slug, "notes.md"), "My notes.\n");
   await writeFile(join(context.workspace, "source/SKILL.md"), skillMarkdown("First.", "Revision 2."));
@@ -451,7 +358,7 @@ async function editAndSaveRevision2(context: Context): Promise<void> {
 }
 
 async function callTool(
-  context: Context,
+  context: SkillContext,
   tool: "install_local_skill" | "uninstall_skill",
   answer: ((question: SkillEditsQuestion) => Promise<ToolApprovalDecision>) | null,
 ) {
@@ -475,7 +382,7 @@ async function callTool(
   return { questions, error };
 }
 
-const editedText = (context: Context) =>
+const editedText = (context: SkillContext) =>
   readFile(join(context.workspace, ".agents/skills", context.slug, "SKILL.md"), "utf8");
 
 await scenario("O The owner's yes on the card replaces the edited skill", async (context) => {
@@ -581,9 +488,10 @@ async function waitForCard(shown: () => boolean): Promise<"card"> {
   return "card";
 }
 
-function ownerCards(context: Context) {
+function ownerCards(context: SkillContext) {
   const cards: AgentEvent[] = [];
   const registry = new AttentionRegistry({
+    ...idleAttentionOptions,
     conversation: {
       agentForThread: () => AGENT_ID,
       publicThreadId: (_agentId, threadId) => threadId,
@@ -596,17 +504,7 @@ function ownerCards(context: Context) {
       }),
       emitConversation: () => {},
     },
-    browser: {
-      listTabs: () => [],
-      toolCanUseTab: () => false,
-      beginTakeover: () => Effect.succeed(false),
-      endTakeover: () => {},
-    },
-    hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
-    routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => false },
     emit: (event) => cards.push(event),
-    emitError: () => {},
-    emitRuntimeSnapshot: () => {},
   });
   const client = new CodexAppServerClient("/nonexistent/codex");
   const args = { skillId: context.skillId, revision: 2 };

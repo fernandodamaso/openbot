@@ -1,17 +1,14 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
-import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { ProviderRuntimeSnapshot } from "@openbot/contracts/ipc";
 import { Effect, Result } from "effect";
-import lockValue from "../native-runtime.lock.json";
 import { type CodexCliInfo, chooseInstalledFirst, noteManagedStartFailure, resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { ProviderRuntimeManager } from "../src/main/provider-runtime-manager";
-import { parseAgentRuntimeLock } from "./agent-runtime-lock";
+import { fakeCodexRelease, sha256 } from "./provider-fakes/managed-runtime";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-runtime-damaged-e2e");
 const WAIT_MS = 20_000;
@@ -29,42 +26,10 @@ interface Outcome {
 }
 
 const report: { passed: boolean; outcomes: Outcome[]; error?: string } = { passed: false, outcomes: [] };
-const sha256 = (value: Buffer) => createHash("sha256").update(value).digest("hex");
 
-const packageRoot = join(root, "package");
-mkdirSync(join(packageRoot, "bin"), { recursive: true });
-mkdirSync(join(packageRoot, "codex-path"), { recursive: true });
-const good = Buffer.from(`#!/bin/sh\necho "codex-cli ${VERSION}"\n`);
+const { program: good, archive, license, pinned: lock, lock: pinnedLock } = fakeCodexRelease(root, VERSION);
 const crashing = Buffer.from("#!/bin/sh\nkill -SEGV $$\n".padEnd(good.length, "#"));
 assert.equal(crashing.length, good.length, "the damaged program keeps its size");
-writeFileSync(join(packageRoot, "bin", "codex"), good);
-await chmod(join(packageRoot, "bin", "codex"), 0o755);
-writeFileSync(join(packageRoot, "bin", HOST), "host");
-writeFileSync(join(packageRoot, "codex-path", "rg"), "rg");
-writeFileSync(join(packageRoot, "codex-package.json"), JSON.stringify({ version: VERSION }));
-const archivePath = join(root, "codex.tar.gz");
-execFileSync("tar", ["-czf", archivePath, "-C", packageRoot, "bin", "codex-path", "codex-package.json"]);
-const archive = readFileSync(archivePath);
-const lock = parseAgentRuntimeLock(lockValue);
-const license = Buffer.from("Apache License 2.0 (test copy)\n");
-const pinnedLock = {
-  ...lock,
-  codex: {
-    ...lock.codex,
-    version: VERSION,
-    tag: `rust-v${VERSION}`,
-    licenseSha256: sha256(license),
-    artifacts: {
-      ...lock.codex.artifacts,
-      "linux-x64": {
-        ...lock.codex.artifacts["linux-x64"],
-        assetSha256: sha256(archive),
-        downloadBytes: archive.length,
-        installedBytes: 1_000_000,
-      },
-    },
-  },
-};
 
 function installedCodex(version: string): string {
   const executable = join(root, `system-${version}`, "codex");
@@ -162,10 +127,7 @@ class Store {
         this.program(),
         true,
         this.prefersInstalled,
-      ).pipe(
-        Effect.mapError((cause) => ({ cause })),
-        Effect.result,
-      ),
+      ).pipe(Effect.result),
     );
     const cli = Result.isSuccess(found) ? found.success.cli : null;
     this.manager.setSystemVersion("codex", cli?.source === "system" ? cli.version : null);

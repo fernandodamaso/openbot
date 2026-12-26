@@ -10,7 +10,6 @@
   --referral-violet: #a46cf5;
   --referral-sky: #5ac8fa;
   --referral-line: color-mix(in srgb, var(--openbot-text-primary) 9%, transparent);
-  --referral-dash: color-mix(in srgb, var(--openbot-text-primary) 18%, transparent);
   overflow-x: clip;
   color: var(--openbot-text-primary);
 }

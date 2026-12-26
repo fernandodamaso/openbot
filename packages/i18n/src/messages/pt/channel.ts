@@ -54,7 +54,7 @@ export const messages = {
   "channel.conversation.askSomeoneElse": "Perguntar a outro",
   "channel.conversation.waitWork": "Aguardando - {name} começa quando o trabalho atual terminar",
   "channel.conversation.waitStart": "Aguardando - {name} ainda não começou",
-  "channel.conversation.waitRestart": "Aguardando - {name} começa depois de reiniciar",
+  "channel.conversation.waitRestart": "Aguardando - {name} reinicia quando as tarefas em execução terminarem",
   "channel.conversation.waitServerBusy":
     "Aguardando - {name} começa quando este computador puder executar outro tópico",
   "channel.conversation.waitOneTurn": "Aguardando - o provedor de {name} executa um turno por vez",
@@ -67,7 +67,7 @@ export const messages = {
   "channel.conversation.waitReasonBrowser": "{holder} usa o navegador primeiro",
   "channel.conversation.waitReasonWork": "Começa quando o trabalho atual terminar",
   "channel.conversation.waitReasonStart": "Ainda não começou",
-  "channel.conversation.waitReasonRestart": "Começa depois de reiniciar",
+  "channel.conversation.waitReasonRestart": "Reinicia quando as tarefas em execução terminarem",
   "channel.conversation.waitReasonServerBusy": "Começa quando este computador puder executar outro tópico",
   "channel.conversation.waitReasonOneTurn": "O provedor executa um turno por vez",
   "channel.conversation.waitReasonLimit": "Atingiu o limite de uso",

@@ -30,7 +30,7 @@ export class TurnRelays {
   }
 
   get localProbe(): Effect.Effect<void, TurnProbeError> {
-    return this.#probe(this.#hosts[0] ?? "");
+    return this.#probes.get(this.#hosts[0] ?? "") ?? Effect.void;
   }
 
   watch(): Layer.Layer<never> {
@@ -58,9 +58,5 @@ export class TurnRelays {
       }
     }
     return picked;
-  }
-
-  #probe(host: string): Effect.Effect<void, TurnProbeError> {
-    return this.#probes.get(host) ?? Effect.void;
   }
 }

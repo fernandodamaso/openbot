@@ -127,11 +127,6 @@ export const messages = {
     many: "Completa l’accesso nel browser. OpenBot smette di aspettare dopo {count} di minuti.",
     other: "Completa l’accesso nel browser. OpenBot smette di aspettare dopo {count} minuti.",
   },
-  "mcp.panel.signInWaitingOn": {
-    one: "Sto aprendo la pagina di accesso su {host}. OpenBot smette di attendere dopo {count} minuto.",
-    many: "Sto aprendo la pagina di accesso su {host}. OpenBot smette di attendere dopo {count} di minuti.",
-    other: "Sto aprendo la pagina di accesso su {host}. OpenBot smette di attendere dopo {count} minuti.",
-  },
   "mcp.panel.addSignInApp": "Aggiungi un'app di accesso",
   "mcp.panel.appTitle": "App per l’accesso",
   "mcp.panel.appDescription":

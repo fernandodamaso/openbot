@@ -164,9 +164,7 @@ function suggestPrompt(context: SuggestContext): string {
     '"text" is the full reply as plain text, with line breaks as \\n.',
     "",
     threadBlock(context.messages),
-  ]
-    .filter((line, index, all) => line.length > 0 || all[index - 1] !== "")
-    .join("\n");
+  ].join("\n");
 }
 
 function jsonPart(reply: string): string {

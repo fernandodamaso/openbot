@@ -1042,14 +1042,14 @@ async function main(): Promise<void> {
       const visit = await visited;
       details.set("wrongNonce", visit.returns);
       assert.equal(visit.returns[0]?.status, 404, "the listener does not take a wrong nonce");
-      assert.equal(signing.busy(), true, "the signature still waits");
+      assert.notEqual(signing.page("app"), null, "the signature still waits");
       assert.equal(signing.receive("not-the-nonce", "e30"), false);
       const forged = wrongNoncePage.forgedRegister();
       assert.equal(signing.receive(visit.fragment.nonce, forged), true);
       const registerOutcome = await outcome;
       details.set("forgedRegister", registerOutcome);
       assert.equal(registerOutcome, sourceText("error.connector.nearSigningInvalid"));
-      assert.equal(signing.busy(), false);
+      assert.equal(signing.page("app"), null);
       assert.equal(signing.receive(visit.fragment.nonce, forged), false, "a used nonce is not taken again");
       await signing.dispose();
 

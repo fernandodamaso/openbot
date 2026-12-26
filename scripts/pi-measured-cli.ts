@@ -32,7 +32,7 @@ export interface MeasureRecord {
   usage?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number } | null;
 }
 
-const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
+export const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
 export function takeInceptionKey(): string {
   const key = process.env.INCEPTION_API_KEY?.trim();

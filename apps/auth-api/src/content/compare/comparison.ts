@@ -132,7 +132,6 @@ export interface BenchmarkRow {
   score: number;
   costUsd: number;
   minutes: number;
-  note?: string;
 }
 
 export interface Benchmark {

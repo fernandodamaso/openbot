@@ -9,6 +9,7 @@ import {
   type RemoteSignalHomes,
   type RemoteTeamPeerActions,
 } from "../packages/team-client/src/remote-peer";
+import { type E2eCheck, makeRecord } from "./e2e-report";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "remote-peer-signal-home-e2e");
@@ -16,18 +17,8 @@ const SIGNAL_CONNECT_DELAY_MS = 300;
 const STEP_LIMIT_MS = 10_000;
 const HOST_ID = "host-e2e";
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function settled<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve: (value: T) => void = () => {};
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 async function within<T>(promise: Promise<T>): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -67,7 +58,7 @@ function record(event: SignalEvent) {
 function nextEvent(test: (event: SignalEvent) => boolean, after: number): Promise<SignalEvent> {
   const seen = events.slice(after).find(test);
   if (seen) return Promise.resolve(seen);
-  const waiter = settled<SignalEvent>();
+  const waiter = Promise.withResolvers<SignalEvent>();
   eventWaiters.add({ test, resolve: waiter.resolve });
   return waiter.promise;
 }
@@ -135,7 +126,7 @@ interface CaseResult {
 async function connectCase(name: string, savedHome: string | null, ticketHome: string): Promise<CaseResult> {
   const start = events.length;
   const saved: { hostId: string; signalUrl: string }[] = [];
-  const savedOnce = settled<void>();
+  const savedOnce = Promise.withResolvers<void>();
   const signalHomes: RemoteSignalHomes = {
     get: (hostId) => (hostId === HOST_ID && savedHome ? homeUrl(savedHome) : undefined),
     set: (hostId, signalUrl) => {
@@ -184,7 +175,7 @@ async function connectCase(name: string, savedHome: string | null, ticketHome: s
 async function cancelBeforeTicket(action: "background" | "disconnect" | "reject") {
   const start = events.length;
   const home = `pending-${action}`;
-  const ticket = settled<void>();
+  const ticket = Promise.withResolvers<void>();
   let ended = 0;
   const actions: RemoteTeamPeerActions = {
     async getBootstrap() {
@@ -258,7 +249,7 @@ async function mobileFailures() {
     ["refused/private_code", "signal", "unknown"],
     ["closed", "signal", "network"],
   ] as const) {
-    const limited = settled<void>();
+    const limited = Promise.withResolvers<void>();
     const actions: RemoteTeamPeerActions = {
       async getBootstrap() {
         if (home.startsWith("ticket/"))

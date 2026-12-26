@@ -1,5 +1,3 @@
-// @vitest-environment node
-
 import {
   AGENT_FOLDER_LIMIT,
   decodeAgentExclusionChangeFromMain,

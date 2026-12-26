@@ -34,8 +34,6 @@ export const messages = {
   "mobile.liveActivity.confirm.cancel": "Vazgeç",
   "mobile.liveActivity.confirm.approve": "Onay ver",
   "mobile.liveActivity.requestChanged": "İstek değişmiş. Gözden geçirmek için sohbete girin.",
-  "mobile.liveActivity.error.openChat": "Sohbet açılırken bir sorun çıktı",
-  "mobile.liveActivity.error.openChatFallback": "Yeniden deneyin.",
   "mobile.liveActivity.error.clearFailure": "Tamamlanamayan görev kaldırılamadı",
   "mobile.liveActivity.error.clearFailureFallback": "Sohbeti açıp tekrar deneyin.",
   "mobile.liveActivity.error.answer": "Cevap iletilemedi",

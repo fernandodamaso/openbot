@@ -103,18 +103,17 @@ export function NameStep({
         {NAME_IDEAS.map((key, index) => {
           const idea = t(key);
           return (
-            <View key={key}>
-              <OnboardingPillButton
-                appearDelay={glassAfter(0) + index * NAME_IDEA_STAGGER_MS}
-                label={idea}
-                selected={trimmed === idea}
-                color={color}
-                onPress={() => {
-                  void haptics.selection();
-                  onNameChange(idea);
-                }}
-              />
-            </View>
+            <OnboardingPillButton
+              key={key}
+              appearDelay={glassAfter(0) + index * NAME_IDEA_STAGGER_MS}
+              label={idea}
+              selected={trimmed === idea}
+              color={color}
+              onPress={() => {
+                void haptics.selection();
+                onNameChange(idea);
+              }}
+            />
           );
         })}
       </View>

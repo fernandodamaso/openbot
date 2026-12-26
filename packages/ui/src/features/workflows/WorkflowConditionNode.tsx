@@ -27,14 +27,10 @@ import { StepSettingsAction } from "./workflow-step-settings";
 
 const BRANCHES = ["yes", "no"] as const;
 
-export function ConditionNode(props: { id: string; rule?: string }) {
+export function ConditionNode(props: { id: string }) {
   const board = useBoard();
   const { t } = useText();
-  const [rule, setRule] = useTextField(
-    () => props.id,
-    "rule",
-    untrack(() => props.rule ?? ""),
-  );
+  const [rule, setRule] = useTextField(() => props.id, "rule", "");
   const models = () => board.catalogs().models;
   const [model] = useField<AgentModelId>(() => props.id, "model", "", asString);
   const [provider] = useField<WfProvider | "">(() => props.id, "provider", "", asProvider);

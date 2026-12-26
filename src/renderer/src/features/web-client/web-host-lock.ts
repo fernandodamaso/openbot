@@ -69,13 +69,14 @@ export function openWebHostChannel(accountId: string): BroadcastChannel | null {
   return typeof BroadcastChannel === "function" ? new BroadcastChannel(`openbot.web.hosts:${accountId}`) : null;
 }
 
+const TAB_RELEASE_TIMEOUT_MS = 15_000;
+
 export async function acquireOpenedWebHostLock(
   accountId: string,
   hostId: string,
   channel: BroadcastChannel | null,
-  acquire: typeof acquireWebHostLock = acquireWebHostLock,
-  timeoutMs = 15_000,
-  takeOver = false,
+  acquire: typeof acquireWebHostLock,
+  takeOver: boolean,
 ): Promise<() => void> {
   try {
     return await acquire(accountId, hostId);
@@ -84,7 +85,7 @@ export async function acquireOpenedWebHostLock(
   }
   const requestId = crypto.randomUUID();
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), timeoutMs);
+  const timer = setTimeout(() => stop.abort(), TAB_RELEASE_TIMEOUT_MS);
   const listen = (event: MessageEvent) => {
     const message = decodeWebHostTabMessage(event.data);
     if (message?.type === "busy" && message.requestId === requestId) stop.abort();

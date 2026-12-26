@@ -1,5 +1,5 @@
-import { execFileSync, fork } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { fork } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -9,21 +9,11 @@ import {
   VOICE_MODELS,
   type VoiceLanguage,
 } from "@openbot/contracts/ipc";
+import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { VoiceApiKeyStore } from "../src/main/voice-api-key-store";
 import { openScribeSocket } from "../src/main/voice-cloud-stream";
-import {
-  BARK_PLUS_MODEL_DIRECTORY,
-  COHERE_TRANSCRIBE_MODEL_DIRECTORY,
-  LOMASUB_OPEN_MODEL_DIRECTORY,
-  PARAKEET_ULTRA_MODEL_DIRECTORY,
-  PARAKEET_UNIFIED_MODEL_DIRECTORY,
-  QWEN3_ASR_MODEL_DIRECTORY,
-  SENSE_VOICE_MODEL_DIRECTORY,
-  WHISPER_TURBO_MODEL_DIRECTORY,
-  ZIPFORMER_THAI_MODEL_DIRECTORY,
-} from "../src/main/voice-model-service";
 import { VoicePreferenceStore } from "../src/main/voice-preference-store";
 import type {
   VoiceTranscriptionFailure,
@@ -31,29 +21,16 @@ import type {
   VoiceTranscriptionResponse,
 } from "../src/main/voice-transcription-protocol";
 import { VoiceTranscriptionService } from "../src/main/voice-transcription-service";
+import { PCM_FROM_JSON, spokenPcm, VOICE_MODEL_DIRECTORIES, VOICE_RESOURCES_ROOT } from "./voice-model-support";
 
-const RESOURCES_ROOT = resolve(".openbot-build/voice");
 const OUTPUT = resolve(".openbot-build/voice-transcription-smoke");
 const HOST = resolve("src/main/voice-transcription-host.ts");
 const ELECTRON = resolve("node_modules/electron/dist/Electron.app/Contents/MacOS/Electron");
-const MODEL_DIRECTORIES: Record<LocalVoiceModelId, string> = {
-  "parakeet-tdt-0.6b-v3": join(RESOURCES_ROOT, "model"),
-  "parakeet-unified-en-0.6b": join(RESOURCES_ROOT, PARAKEET_UNIFIED_MODEL_DIRECTORY),
-  "bark-3.0-plus": join(RESOURCES_ROOT, BARK_PLUS_MODEL_DIRECTORY),
-  "whisper-turbo": join(RESOURCES_ROOT, WHISPER_TURBO_MODEL_DIRECTORY),
-  "cohere-transcribe-03-2026": join(RESOURCES_ROOT, COHERE_TRANSCRIBE_MODEL_DIRECTORY),
-  "parakeet-ultra": join(RESOURCES_ROOT, PARAKEET_ULTRA_MODEL_DIRECTORY),
-  "qwen3-asr-0.6b": join(RESOURCES_ROOT, QWEN3_ASR_MODEL_DIRECTORY),
-  "sense-voice-small": join(RESOURCES_ROOT, SENSE_VOICE_MODEL_DIRECTORY),
-  "zipformer-thai": join(RESOURCES_ROOT, ZIPFORMER_THAI_MODEL_DIRECTORY),
-  "lomasub-open": join(RESOURCES_ROOT, LOMASUB_OPEN_MODEL_DIRECTORY),
-};
 const NO_SPEECH_MODELS: readonly LocalVoiceModelId[] = ["whisper-turbo", "qwen3-asr-0.6b", "lomasub-open"];
 const THAI_ONLY_MODELS: readonly LocalVoiceModelId[] = ["zipformer-thai", "lomasub-open"];
 const CHARACTER_LANGUAGES: readonly VoiceLanguage[] = ["th"];
 const FIRST_WORD_CHARACTERS = 4;
 const MAXIMUM_WORD_ERROR_RATE = 0.15;
-const PCM_FROM_JSON = `data:text/javascript,process.prependListener("message",(m)=>{if(m&&typeof m==="object"&&Array.isArray(m.pcm))m.pcm=Uint8Array.from(m.pcm)});`;
 const FAILURES: readonly VoiceTranscriptionFailure[] = ["runtime-unavailable", "model-load-failed", "inference-failed"];
 
 const logger = createOpenBotLogger("voice-transcription-smoke");
@@ -180,51 +157,12 @@ function responseFromJson(message: unknown): VoiceTranscriptionResponse {
   return { id: message.id, text: message.text };
 }
 
-async function spokenWav(text: string, voice: string, directory: string): Promise<Uint8Array> {
-  const path = join(directory, "sample.wav");
-  execFileSync("say", ["-v", voice, "-o", path, "--data-format=LEI16@16000", "--channels=1", text]);
-  const file = await readFile(path);
-  const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
-  let offset = 12;
-  while (offset + 8 <= file.byteLength) {
-    const id = file.toString("ascii", offset, offset + 4);
-    const size = view.getUint32(offset + 4, true);
-    if (id === "data") return wav(file.subarray(offset + 8, offset + 8 + size));
-    offset += 8 + size + (size % 2);
-  }
-  throw new Error("`say` wrote a WAV file with no data chunk.");
-}
-
-function wav(pcm: Uint8Array): Uint8Array {
-  const header = new DataView(new ArrayBuffer(44));
-  const ascii = (offset: number, text: string) => {
-    for (let index = 0; index < text.length; index += 1) header.setUint8(offset + index, text.charCodeAt(index));
-  };
-  ascii(0, "RIFF");
-  header.setUint32(4, 36 + pcm.byteLength, true);
-  ascii(8, "WAVE");
-  ascii(12, "fmt ");
-  header.setUint32(16, 16, true);
-  header.setUint16(20, 1, true);
-  header.setUint16(22, 1, true);
-  header.setUint32(24, 16_000, true);
-  header.setUint32(28, 32_000, true);
-  header.setUint16(32, 2, true);
-  header.setUint16(34, 16, true);
-  ascii(36, "data");
-  header.setUint32(40, pcm.byteLength, true);
-  const file = new Uint8Array(44 + pcm.byteLength);
-  file.set(new Uint8Array(header.buffer), 0);
-  file.set(pcm, 44);
-  return file;
-}
-
 function noSpeechWav(sample: (index: number) => number): Uint8Array {
   const pcm = new Uint8Array(NO_SPEECH_SECONDS * WAV_BYTES_PER_SECOND);
   const view = new DataView(pcm.buffer);
   for (let index = 0; index < pcm.byteLength / 2; index += 1)
     view.setInt16(index * 2, Math.round(Math.max(-1, Math.min(1, sample(index))) * 32_767), true);
-  return wav(pcm);
+  return encodeVoiceServerWav(pcm, 16_000);
 }
 
 function words(text: string): string[] {
@@ -276,8 +214,8 @@ async function main(): Promise<void> {
   await mkdir(OUTPUT, { recursive: true });
   const temporary = await mkdtemp(join(tmpdir(), "openbot-transcription-smoke-"));
   const voice = new VoiceTranscriptionService({
-    resourcesRoot: RESOURCES_ROOT,
-    modelDirectories: MODEL_DIRECTORIES,
+    resourcesRoot: VOICE_RESOURCES_ROOT,
+    modelDirectories: VOICE_MODEL_DIRECTORIES,
     preferences: new VoicePreferenceStore(join(temporary, "voice-preference.json")),
     apiKeys: {
       elevenlabs: new VoiceApiKeyStore({
@@ -304,7 +242,8 @@ async function main(): Promise<void> {
       const downloadMs = Date.now() - downloadStartedAt;
       for (const sample of samples) {
         const wavBytes =
-          audio.get(sample.name) ?? (await spokenWav(sample.spoken ?? sample.text, sample.voice, temporary));
+          audio.get(sample.name) ??
+          encodeVoiceServerWav(await spokenPcm(sample.spoken ?? sample.text, sample.voice, temporary), 16_000);
         audio.set(sample.name, wavBytes);
         await Effect.runPromise(voice.setSettings({ modelId, language: sample.language, preferredLanguages: null }));
         const startedAt = Date.now();

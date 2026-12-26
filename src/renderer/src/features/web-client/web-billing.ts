@@ -15,6 +15,7 @@ import {
   parseLicenseReminderClaim,
   parseLicenseState,
   parsePricingOrder,
+  pricingOrderSearch,
 } from "@openbot/contracts/license";
 import { readPromotionCode } from "@openbot/contracts/promotion-code";
 import { parseReferralState } from "@openbot/contracts/referral";
@@ -28,10 +29,7 @@ import { currentText } from "@openbot/ui/text";
 const REQUEST_TIMEOUT_MS = 15_000;
 const DETAILS_SAVE_TIMEOUT_MS = 30_000;
 
-export function createWebBillingCalls(
-  accountFetch: typeof fetch,
-  navigate: (url: string) => void = (url) => window.location.assign(url),
-): BillingCalls & BillingDetailsCalls {
+export function createWebBillingCalls(accountFetch: typeof fetch): BillingCalls & BillingDetailsCalls {
   const request = browserRequest(accountFetch);
 
   async function details(body?: string) {
@@ -49,7 +47,7 @@ export function createWebBillingCalls(
   async function openStripe(path: string, body: string): Promise<void> {
     const url = await request(path, parseBillingSessionUrl, body);
     if (!url) throw new Error(currentText().sourceText("error.billing.notStripePage"));
-    navigate(url);
+    window.location.assign(url);
   }
 
   return {
@@ -88,10 +86,7 @@ export function createWebBillingCalls(
   };
 }
 
-export function createWebLicenseCalls(
-  accountFetch: typeof fetch,
-  navigate: (url: string) => void = (url) => window.location.assign(url),
-): LicenseDesktopApi {
+export function createWebLicenseCalls(accountFetch: typeof fetch): LicenseDesktopApi {
   const request = browserRequest(accountFetch);
 
   async function state(path: string, body?: string) {
@@ -111,7 +106,7 @@ export function createWebLicenseCalls(
       const body = JSON.stringify({ ...checkout, ...savedPromotionCode() });
       const url = await request("v1/me/license/checkout", parseLicenseCheckoutUrl, body);
       if (!url) throw new Error(currentText().sourceText("error.billing.notStripePage"));
-      navigate(url);
+      window.location.assign(url);
     },
     setUsers: (users) => state("v1/me/license/users", JSON.stringify(users)),
     changePlan: (plan) => state("v1/me/license/plan", JSON.stringify(plan)),
@@ -119,10 +114,7 @@ export function createWebLicenseCalls(
   };
 }
 
-export function createWebCreditsCalls(
-  accountFetch: typeof fetch,
-  navigate: (url: string) => void = (url) => window.location.assign(url),
-): CreditsCalls {
+export function createWebCreditsCalls(accountFetch: typeof fetch): CreditsCalls {
   const request = browserRequest(accountFetch);
 
   async function state(path: string, body?: string) {
@@ -141,7 +133,7 @@ export function createWebCreditsCalls(
     async openCheckout(checkout) {
       const url = await request("v1/me/credits/checkout", parseCreditCheckoutUrl, JSON.stringify(checkout));
       if (!url) throw new Error(currentText().sourceText("error.billing.notStripePage"));
-      navigate(url);
+      window.location.assign(url);
     },
     transfer: (transfer) => state("v1/me/credits/transfer", JSON.stringify(transfer)),
     async redeem(redeem) {
@@ -216,6 +208,13 @@ const WEB_APP_START_PARAM = "start";
 export interface WebAppStart {
   kind: "server" | "license";
   order: PricingOrder | null;
+}
+
+export function createWebAppStartPath(start: WebAppStart): string {
+  const params = new URLSearchParams({ [WEB_APP_START_PARAM]: start.kind });
+  if (start.order)
+    for (const [name, value] of Object.entries(pricingOrderSearch(start.order))) params.set(name, String(value));
+  return `/app?${params}`;
 }
 
 export function takeWebAppStart(url: URL): WebAppStart | null {

@@ -8,6 +8,8 @@ import { typeScale } from "@/shared/lib/type-scale";
 import { Pin, Sparkles } from "@/shared/ui/icons";
 
 export const CHAT_ROW_AVATAR_SIZE = 60;
+export const CHAT_ROW_LEFT_INSET = 15;
+export const CHAT_ROW_RIGHT_INSET = 24;
 export const PINNED_AVATAR_SIZE = 70;
 const TITLE_MIN_WIDTH = 64;
 const NAME_TITLE_GAP = 6;

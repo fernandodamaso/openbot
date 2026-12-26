@@ -4,11 +4,9 @@ import { createSignal, onCleanup } from "solid-js";
 
 const STORAGE_KEY = "openbot.web.language";
 
-type LanguageStorage = Pick<Storage, "getItem" | "setItem">;
-
-function read(storage: LanguageStorage | undefined): AppLanguage {
+function read(): AppLanguage {
   try {
-    const value = (storage ?? window.localStorage).getItem(STORAGE_KEY);
+    const value = window.localStorage.getItem(STORAGE_KEY);
     return isAppLanguage(value) ? value : DEFAULT_APP_LANGUAGE;
   } catch {
     return DEFAULT_APP_LANGUAGE;
@@ -16,13 +14,13 @@ function read(storage: LanguageStorage | undefined): AppLanguage {
 }
 
 export function loadSavedLanguage(): Promise<void> {
-  return loadLocale(resolveLocale(read(undefined), navigator.language));
+  return loadLocale(resolveLocale(read(), navigator.language));
 }
 
-export function createWebLanguagePreference(storage?: LanguageStorage) {
-  const [language, setStoredLanguage] = createSignal<AppLanguage>(read(storage));
+export function createWebLanguagePreference() {
+  const [language, setStoredLanguage] = createSignal<AppLanguage>(read());
   function listen(event: StorageEvent): void {
-    if (event.key === STORAGE_KEY) setStoredLanguage(read(storage));
+    if (event.key === STORAGE_KEY) setStoredLanguage(read());
   }
   window.addEventListener("storage", listen);
   onCleanup(() => window.removeEventListener("storage", listen));
@@ -32,7 +30,7 @@ export function createWebLanguagePreference(storage?: LanguageStorage) {
     setLanguage(value: AppLanguage): void {
       setStoredLanguage(value);
       try {
-        (storage ?? window.localStorage).setItem(STORAGE_KEY, value);
+        window.localStorage.setItem(STORAGE_KEY, value);
       } catch {}
     },
   };

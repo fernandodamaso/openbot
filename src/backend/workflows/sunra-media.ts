@@ -42,8 +42,6 @@ const SUNRA_CATALOG_DEADLINE = Duration.seconds(30);
 const SUNRA_PRICE_DEADLINE = Duration.seconds(20);
 const SUNRA_PRICE_PROMPT = "A picture.";
 
-export type SunraSignIn = McpMediaSignIn;
-
 export interface SunraMediaRequest {
   kind: WorkflowMediaKind;
   model: string;
@@ -67,17 +65,15 @@ const timedOut = () => mediaFail(sourceText("error.workflow.sunraTimeout"));
 const SUNRA_TOOLS = { timeoutMs: SUNRA_CALL_TIMEOUT_MS, refusal: sunraFailure };
 const callTool = (client: Client, name: string, args: McpToolArguments) =>
   callMediaTool(client, SUNRA_TOOLS, name, args);
-const text = mediaText;
-
 const selectedTeam = Effect.fnUntraced(function* (client: Client) {
   const answer = yield* callTool(client, "list_workspaces", {});
-  return text(answer.selectedWorkspaceId);
+  return mediaText(answer.selectedWorkspaceId);
 });
 
 const openBotProject = Effect.fnUntraced(function* (client: Client, team: string | null) {
   const listed = yield* callTool(client, "list_projects", { limit: 100 });
   const projects = Array.isArray(listed.projects) ? listed.projects.filter(isDynamicRecord) : [];
-  const found = text(projects.find((project) => project.name === SUNRA_PROJECT_NAME)?.project_id);
+  const found = mediaText(projects.find((project) => project.name === SUNRA_PROJECT_NAME)?.project_id);
   if (found) return found;
   const made = yield* callTool(client, "create_project", {
     name: SUNRA_PROJECT_NAME,
@@ -85,7 +81,7 @@ const openBotProject = Effect.fnUntraced(function* (client: Client, team: string
       ? { workspace_id: team, request_id: `openbot-project-${team.replace(/[^A-Za-z0-9_-]/gu, "")}`.slice(0, 128) }
       : {}),
   });
-  const id = text(made.project_id) ?? (isDynamicRecord(made.project) ? text(made.project.project_id) : null);
+  const id = mediaText(made.project_id) ?? (isDynamicRecord(made.project) ? mediaText(made.project.project_id) : null);
   return id ?? (yield* mediaFailed());
 });
 
@@ -99,8 +95,8 @@ const uploadPicture = Effect.fnUntraced(function* (
     content_type: file.mimeType,
     filename: `openbot-input-${index + 1}.${pictureExtension(file.mimeType)}`,
   });
-  const uploadUrl = text(target.upload_url);
-  const assetUrl = text(target.asset_url);
+  const uploadUrl = mediaText(target.upload_url);
+  const assetUrl = mediaText(target.asset_url);
   if (!uploadUrl || !assetUrl || !isHttps(uploadUrl) || !isHttps(assetUrl)) return yield* mediaFailed();
   const headers = isDynamicRecord(target.headers)
     ? Object.fromEntries(
@@ -108,7 +104,7 @@ const uploadPicture = Effect.fnUntraced(function* (
       )
     : { "Content-Type": file.mimeType };
   yield* uploadToService(
-    { url: uploadUrl, method: text(target.method) ?? "PUT", headers, body: bytes },
+    { url: uploadUrl, method: mediaText(target.method) ?? "PUT", headers, body: bytes },
     SUNRA_TRANSFER_DEADLINE.upload,
     timedOut,
   );
@@ -120,10 +116,10 @@ function isSunraMedia(value: string): boolean {
 }
 
 function taskId(answer: DynamicRecord): string | null {
-  const one = text(answer.task_id);
+  const one = mediaText(answer.task_id);
   if (one) return one;
   const many = Array.isArray(answer.task_ids) ? answer.task_ids : [];
-  return text(many[0]);
+  return mediaText(many[0]);
 }
 
 const waitForFile = Effect.fnUntraced(function* (client: Client, task: string, kind: WorkflowMediaKind) {
@@ -138,10 +134,10 @@ const waitForFile = Effect.fnUntraced(function* (client: Client, task: string, k
     }
     failures = 0;
     const job = answer.success;
-    const status = (text(job.task_status) ?? text(job.status) ?? "").toUpperCase();
+    const status = (mediaText(job.task_status) ?? mediaText(job.status) ?? "").toUpperCase();
     if (status === "COMPLETED" || status === "SUCCEEDED" || status === "SUCCESS") {
       const urls = Array.isArray(job.urls) ? job.urls : [];
-      const file = [text(kind === "video" ? job.out_video : job.out_image), ...urls.map(text)].find(
+      const file = [mediaText(kind === "video" ? job.out_video : job.out_image), ...urls.map(mediaText)].find(
         (url): url is string => url !== null && isSunraMedia(url),
       );
       return file ?? (yield* mediaFailed());
@@ -245,7 +241,7 @@ function sunraCredits(answer: DynamicRecord): WorkflowMediaCreditBalance | null 
   return available === null ? null : { available, quota: null };
 }
 
-export const readSunraCredits = Effect.fn("readSunraCredits")(function* (signIn: SunraSignIn) {
+export const readSunraCredits = Effect.fn("readSunraCredits")(function* (signIn: McpMediaSignIn) {
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const client = yield* connectSignedIn(signIn, notSignedIn);
@@ -259,7 +255,7 @@ export const readSunraCredits = Effect.fn("readSunraCredits")(function* (signIn:
   );
 });
 
-export const readSunraCatalog = Effect.fn("readSunraCatalog")(function* (signIn: SunraSignIn) {
+export const readSunraCatalog = Effect.fn("readSunraCatalog")(function* (signIn: McpMediaSignIn) {
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const client = yield* connectSignedIn(signIn, notSignedIn);
@@ -298,7 +294,10 @@ export interface SunraPriceRequest {
   plan: SunraPlan;
 }
 
-export const readSunraPrice = Effect.fn("readSunraPrice")(function* (signIn: SunraSignIn, request: SunraPriceRequest) {
+export const readSunraPrice = Effect.fn("readSunraPrice")(function* (
+  signIn: McpMediaSignIn,
+  request: SunraPriceRequest,
+) {
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const client = yield* connectSignedIn(signIn, notSignedIn);

@@ -157,7 +157,6 @@
   --text-secondary: var(--openbot-text-secondary);
   --text-muted: var(--openbot-text-muted);
   --accent: var(--openbot-accent);
-  --danger: var(--openbot-danger);
   --digit-dur: 500ms;
   --digit-distance: 8px;
   --digit-stagger: 70ms;

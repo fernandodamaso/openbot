@@ -27,32 +27,10 @@ interface RunningProfile {
   readonly onDestroyed: () => void;
 }
 
-export interface RendererProfilerOptions {
-  now?: () => number;
-  startIntervalMs?: number;
-  sendIntervalMs?: number;
-  maxProfileMs?: number;
-}
-
 export class RendererProfiler {
-  readonly #now: () => number;
-  readonly #startIntervalMs: number;
-  readonly #sendIntervalMs: number;
-  readonly #maxProfileMs: number;
   #running: RunningProfile | null = null;
   #startedAt: number | null = null;
   #sentAt: number | null = null;
-
-  constructor(options: RendererProfilerOptions = {}) {
-    this.#now = options.now ?? Date.now;
-    this.#startIntervalMs = options.startIntervalMs ?? RENDERER_PROFILE_START_INTERVAL_MS;
-    this.#sendIntervalMs = options.sendIntervalMs ?? RENDERER_PROFILE_SEND_INTERVAL_MS;
-    this.#maxProfileMs = options.maxProfileMs ?? RENDERER_PROFILE_MAX_MS;
-  }
-
-  get running(): boolean {
-    return this.#running !== null;
-  }
 
   readonly observe = Effect.fn("RendererProfiler.observe")(function* (
     this: RendererProfiler,
@@ -65,11 +43,11 @@ export class RendererProfiler {
       if (running.contents !== contents) return null;
       const profile = yield* this.#stop();
       if (!profile || longTasks < RENDERER_PROFILE_KEEP_LONG_TASKS) return null;
-      this.#sentAt = this.#now();
+      this.#sentAt = Date.now();
       return { ...summarizeRendererProfile(profile), longTasks, mainWindow: running.mainWindow };
     }
     if (!this.#mayStart(contents, longTasks)) return null;
-    this.#startedAt = this.#now();
+    this.#startedAt = Date.now();
     yield* this.#start(contents, mainWindow);
     return null;
   });
@@ -89,9 +67,9 @@ export class RendererProfiler {
 
   #mayStart(contents: WebContents, longTasks: number): boolean {
     if (longTasks < RENDERER_PROFILE_START_LONG_TASKS) return false;
-    const now = this.#now();
-    if (this.#startedAt !== null && now - this.#startedAt < this.#startIntervalMs) return false;
-    if (this.#sentAt !== null && now - this.#sentAt < this.#sendIntervalMs) return false;
+    const now = Date.now();
+    if (this.#startedAt !== null && now - this.#startedAt < RENDERER_PROFILE_START_INTERVAL_MS) return false;
+    if (this.#sentAt !== null && now - this.#sentAt < RENDERER_PROFILE_SEND_INTERVAL_MS) return false;
     return !contents.isDestroyed() && !contents.isCrashed() && !contents.debugger.isAttached();
   }
 
@@ -102,7 +80,7 @@ export class RendererProfiler {
     });
     const onDestroyed = () => this.discard();
     contents.once("destroyed", onDestroyed);
-    const timer = setTimeout(() => this.discard(), this.#maxProfileMs);
+    const timer = setTimeout(() => this.discard(), RENDERER_PROFILE_MAX_MS);
     timer.unref();
     this.#running = { contents, mainWindow, timer, onDestroyed };
     yield* Effect.gen(function* () {

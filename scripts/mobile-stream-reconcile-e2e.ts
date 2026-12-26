@@ -9,6 +9,7 @@ import { createStreamRevealPool } from "../apps/mobile/src/features/chat/model/s
 import { runningTurnProof } from "../apps/mobile/src/features/chat/model/turn-thinking";
 import { decodeConversationPage } from "../apps/mobile/src/features/workspace/model/conversation";
 import { MobileConversationStore } from "../apps/mobile/src/features/workspace/model/conversation-store";
+import { type E2eCheck, makeRecord } from "./e2e-report";
 
 type Delta = Extract<AgentEvent, { type: "conversation-delta" }>;
 
@@ -24,18 +25,8 @@ const REVEAL_STEP_MS = 32;
 const REVEAL_BURST_LIMIT_MS = 900;
 const CATCH_UP_LIMIT_MS = 450;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function deferred<T>() {
-  let resolve: (value: T) => void = () => {};
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 function createFrames() {
   let pending: (() => void) | null = null;
@@ -136,7 +127,7 @@ async function streamWithInvalidation() {
     store.enqueue(delta(word.revision, word.text));
     frames.run();
   }
-  const fetched = deferred<ConversationPage>();
+  const fetched = Promise.withResolvers<ConversationPage>();
   let fetches = 0;
   let load: Promise<ConversationPage> | undefined;
   invalidationLoads(store, 16, () => {
@@ -203,7 +194,7 @@ async function newerPageDropsOldDeltas() {
   const store = new MobileConversationStore(frames.schedule);
   store.applyPage(page(10, [userMessage]));
   const unsubscribe = store.subscribe(AGENT, () => {});
-  const fetched = deferred<ConversationPage>();
+  const fetched = Promise.withResolvers<ConversationPage>();
   const load = store.loadLatest(
     AGENT,
     () => fetched.promise,
@@ -233,7 +224,7 @@ async function threadSwitchDuringLoad() {
   const store = new MobileConversationStore(frames.schedule);
   store.applyPage(page(10, [userMessage]));
   const unsubscribe = store.subscribe(AGENT, () => {});
-  const fetched = deferred<ConversationPage>();
+  const fetched = Promise.withResolvers<ConversationPage>();
   const load = store.loadLatest(
     AGENT,
     () => fetched.promise,
@@ -290,7 +281,7 @@ async function revealBurst() {
   const pool = createStreamRevealPool();
   const started: number[] = [];
   let skipped = 0;
-  const done = deferred<void>();
+  const done = Promise.withResolvers<void>();
   const total = 40;
   const begin = performance.now();
   for (let index = 0; index < total; index += 1) {
@@ -318,7 +309,7 @@ async function revealBurst() {
   });
   const slow = createStreamRevealPool();
   const slowStarts: number[] = [];
-  const slowDone = deferred<void>();
+  const slowDone = Promise.withResolvers<void>();
   const slowBegin = performance.now();
   for (let index = 0; index < 3; index += 1) {
     slow.add({
@@ -365,7 +356,7 @@ async function commentaryDeltaDuringLoad() {
   const store = new MobileConversationStore(frames.schedule);
   store.applyPage(page(1, [userMessage]));
   const unsubscribe = store.subscribe(AGENT, () => {});
-  const fetchPage = deferred<ConversationPage>();
+  const fetchPage = Promise.withResolvers<ConversationPage>();
   const load = store.loadLatest(
     AGENT,
     () => fetchPage.promise,
@@ -523,7 +514,7 @@ async function failedLoads() {
       const store = new MobileConversationStore(createFrames().schedule);
       if (saved) store.restore(page(10, [row("old")]));
       const unsubscribe = store.subscribe(AGENT, () => {});
-      const http = deferred<ConversationPage>();
+      const http = Promise.withResolvers<ConversationPage>();
       let livePage: ConversationPage | null = null;
       let reads = 0;
       const readLive = async () => livePage;
@@ -575,7 +566,7 @@ async function failedLoadReadsLiveAfterAJoin() {
   const store = new MobileConversationStore(createFrames().schedule);
   store.restore(page(10, [userMessage]));
   const unsubscribe = store.subscribe(AGENT, () => {});
-  const firstLive = deferred<ConversationPage>();
+  const firstLive = Promise.withResolvers<ConversationPage>();
   let httpReads = 0;
   let liveReads = 0;
   const load = store.loadLatest(
@@ -614,7 +605,7 @@ async function failedLoadKeepsDeltas() {
   const frames = createFrames();
   const store = new MobileConversationStore(frames.schedule);
   const unsubscribe = store.subscribe(AGENT, () => {});
-  const http = deferred<ConversationPage>();
+  const http = Promise.withResolvers<ConversationPage>();
   const load = store.loadLatest(
     AGENT,
     async () => {
@@ -672,27 +663,12 @@ async function failedLoadOfAnEndedConnection() {
 
 function notificationCopies() {
   const reply: ConversationMessage = {
-    id: REPLY,
-    turnId: TURN,
-    author: "assistant",
-    source: "assistant",
-    text: "Once upon a time there was a fox.",
-    createdAt: CREATED_AT,
+    ...replyMessage("Once upon a time there was a fox."),
     status: "completed",
   };
   const saved = (activeTurnId: string | null, messages: ConversationMessage[]) => {
     const store = new MobileConversationStore(createFrames().schedule);
-    store.restore(
-      decodeConversationPage({
-        agentId: AGENT,
-        threadId: THREAD,
-        revision: 1,
-        activeTurnId,
-        messages,
-        references: {},
-        pageInfo: { hasOlder: false, olderCursor: null },
-      }),
-    );
+    store.restore(decodeConversationPage({ ...page(1, messages), activeTurnId }));
     return store;
   };
   const notify = (store: MobileConversationStore, truncated: boolean) =>
@@ -726,15 +702,7 @@ function notificationCopies() {
       `notification copy: the saved page of ${name} does not keep the copy`,
       store.cachedPage(AGENT)?.messages.length === 1,
     );
-    store.applyPage({
-      agentId: AGENT,
-      threadId: THREAD,
-      revision: 2,
-      activeTurnId: null,
-      messages: [userMessage, reply],
-      references: {},
-      pageInfo: { hasOlder: false, olderCursor: null },
-    });
+    store.applyPage({ ...page(2, [userMessage, reply]), activeTurnId: null });
     const loaded = shown(store);
     check(
       `notification copy: the full reply replaces the copy in ${name}`,
@@ -768,7 +736,7 @@ async function oldCopyIsNotLive() {
   });
   check("old copy: not live while the phone is offline", proof(false, TURN) === "offline");
   check("old copy: not live before the first load", proof(true) === "unconfirmed");
-  const failing = deferred<void>();
+  const failing = Promise.withResolvers<void>();
   const failed = store.loadLatest(
     AGENT,
     async () => {
@@ -790,7 +758,7 @@ async function oldCopyIsNotLive() {
     () => true,
   );
   check("old copy: the panel hears that an unchanged page is current", shown === "confirmed", shown);
-  const refresh = deferred<ConversationPage>();
+  const refresh = Promise.withResolvers<ConversationPage>();
   const refreshed = store.loadLatest(
     AGENT,
     () => refresh.promise,

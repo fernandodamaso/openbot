@@ -598,7 +598,6 @@ export function createSettingsMobileConnectStore(props: MobileConnectStoreProps,
     expiryLabel,
     revokeDevice,
     revokeLink,
-    secondsRemaining,
     setRoute,
     setLinkConfirm: (confirm: MobileConnectLinkPanel["confirm"]) =>
       setPanels((state) => {

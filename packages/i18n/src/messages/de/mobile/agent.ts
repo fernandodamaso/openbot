@@ -299,9 +299,18 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Monate ohne Tag {day} werden übersprungen.",
   "mobile.agent.record.cronHint":
     "Fünf Felder: Minute, Stunde, Tag des Monats, Monat und Wochentag. Zum Beispiel läuft 0 9 * * 1-5 an Wochentagen um 9:00.",
-  "mobile.agent.record.intervalMinutes": "Alle {amount} Minuten",
-  "mobile.agent.record.intervalHours": "Alle {amount} Stunden",
-  "mobile.agent.record.intervalDays": "Alle {amount} Tage",
+  "mobile.agent.record.intervalMinutes": {
+    one: "Jede Minute",
+    other: "Alle {count} Minuten",
+  },
+  "mobile.agent.record.intervalHours": {
+    one: "Jede Stunde",
+    other: "Alle {count} Stunden",
+  },
+  "mobile.agent.record.intervalDays": {
+    one: "Jeden Tag",
+    other: "Alle {count} Tage",
+  },
   "mobile.agent.record.intervalFirstRun": "Erste Ausführung: {start}",
   "mobile.agent.record.intervalStarted": "Gestartet: {start}",
   "mobile.agent.record.problem.invalidDate": "Dieser Monat hat diesen Tag nicht.",
@@ -614,7 +623,10 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} Tokens",
   "mobile.agent.usage.noDailyCost": "In diesem Zeitraum sind keine täglichen Kostenschätzungen verfügbar.",
   "mobile.agent.usage.noDailyTokens": "In diesem Zeitraum wurde keine tägliche Token-Nutzung erfasst.",
-  "mobile.agent.usage.selectedDay": "{date} · {tokens} Tokens · {cost} · {sessions} Sitzungen",
+  "mobile.agent.usage.selectedDay": {
+    one: "{date} · {tokens} Tokens · {cost} · {sessions} Sitzung",
+    other: "{date} · {tokens} Tokens · {cost} · {sessions} Sitzungen",
+  },
   "mobile.agent.usage.selectDay": "Wähle einen Tag, um seine Summen zu sehen.",
   "mobile.agent.usage.tryOtherRange": "Wähle einen anderen Zeitraum, um frühere Aktivität zu sehen.",
   "mobile.agent.usage.activity": "Aktivität",

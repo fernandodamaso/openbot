@@ -353,6 +353,10 @@ export function isImageUnreadableDiagnostic(message: string): boolean {
   return /\bUnable to process input image\b/iu.test(message);
 }
 
+export function isRefusedPromptPicture(message: string): boolean {
+  return /\bInvalid prompt: prompt\[\d+\]: image: /u.test(message);
+}
+
 export function isMediaUnreadableDiagnostic(message: string): boolean {
   return /\bUnable to process input: the file or media data is empty, corrupted, or malformed\b/iu.test(message);
 }

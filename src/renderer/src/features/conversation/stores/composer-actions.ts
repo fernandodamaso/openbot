@@ -63,7 +63,9 @@ export interface PastePreview {
   id: string;
   draftKey: string;
   name: string;
-  preview: Promise<string | null>;
+  size: number;
+  lastModified: number;
+  preview: Promise<string | null> | undefined;
 }
 
 type SetPastePreviews = (update: (current: readonly PastePreview[]) => readonly PastePreview[]) => void;
@@ -72,12 +74,11 @@ export function pastePreviewTracker(draftKey: string, setPastePreviews: SetPaste
   const ids = new Set<string>();
   return {
     onAccepted(files: readonly File[]): void {
-      const previews = files.flatMap((file) => {
-        const preview = composerFilePreview(file);
-        if (!preview) return [];
+      const previews = files.map((file) => {
         const id = crypto.randomUUID();
         ids.add(id);
-        return [{ id, draftKey, name: file.name, preview }];
+        const { name, size, lastModified } = file;
+        return { id, draftKey, name, size, lastModified, preview: composerFilePreview(file) };
       });
       if (previews.length) setPastePreviews((current) => [...current, ...previews]);
     },
@@ -85,6 +86,20 @@ export function pastePreviewTracker(draftKey: string, setPastePreviews: SetPaste
       if (ids.size) setPastePreviews((current) => current.filter((preview) => !ids.has(preview.id)));
     },
   };
+}
+
+export function withoutUploadingFiles(
+  files: readonly (File | Promise<File>)[],
+  uploading: readonly PastePreview[],
+): readonly (File | Promise<File>)[] {
+  return files.filter(
+    (file) =>
+      !(file instanceof File) ||
+      !uploading.some(
+        ({ name, size, lastModified }) =>
+          name === file.name && size === file.size && lastModified === file.lastModified,
+      ),
+  );
 }
 
 export class AttachmentLimitError extends Error {
@@ -103,6 +118,7 @@ export interface ComposerActionsDeps {
   uploadFailed: () => boolean;
   refuseUpload: AttachmentUploadStore["refuse"];
   syncAttachmentImports: () => void;
+  currentPastePreviews: () => readonly PastePreview[];
   setPastePreviews: SetPastePreviews;
   attachmentImports: Pick<Map<string, ConversationTarget>, "set" | "delete">;
   drafts: () => Record<string, ComposerDraft>;
@@ -232,17 +248,13 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     const agentId = deps.props.agent?.id;
     if (deps.typing.idleTimer) clearTimeout(deps.typing.idleTimer);
     if (!agentId || !text.trim()) {
-      stopTeamTyping();
+      deps.stopComposerTyping();
       return;
     }
     if (deps.typing.agentId && deps.typing.agentId !== agentId) deps.props.onTypingChange(deps.typing.agentId, false);
     deps.typing.agentId = agentId;
     deps.props.onTypingChange(agentId, true);
-    deps.typing.idleTimer = setTimeout(stopTeamTyping, 3_000);
-  }
-
-  function stopTeamTyping(): void {
-    deps.stopComposerTyping();
+    deps.typing.idleTimer = setTimeout(deps.stopComposerTyping, 3_000);
   }
 
   async function addAttachments(
@@ -323,6 +335,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
   ): Promise<ComposerPasteResult | undefined> {
     const target = deps.currentTarget();
     if (deps.submitting() || !target) return;
+    const added = withoutUploadingFiles(files, deps.currentPastePreviews());
+    if (!added.length) return;
     const at = { before: deps.currentDraft().text, selection };
     const key = composerDraftKey(target);
     const draft = () => deps.drafts()[key] ?? EMPTY_DRAFT;
@@ -345,7 +359,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     try {
       deps.clearConversationError(target);
       const imported = await importPastedFiles(
-        files,
+        added,
         () => draft().attachments.length,
         (data) => agent.importAttachmentData(data, target.serverId),
         previews.onAccepted,
@@ -652,7 +666,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       if (!text.trim() && keepAttachmentIds.length === 0 && attachmentDraftIds.length === 0) return false;
     }
 
-    stopTeamTyping();
+    deps.stopComposerTyping();
     deps.setSubmitting(true);
     deps.setComposerError(null, { agentId, serverId });
     if (editId && !hasPending) {
@@ -833,7 +847,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       if (claimDictatedSend(target)) forgetDictatedMessage(target);
       if (voice?.recordingDraftId)
         discardDraft(conversationRuntime(deps.props).agent, voice.recordingDraftId, target.serverId);
-      stopTeamTyping();
+      deps.stopComposerTyping();
       deps.setComposerError(null, target);
       deps.clearConversationError(target);
       deps.clearSubmittedDraft(target, submittedSnapshot ?? draft);
@@ -866,7 +880,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.holdForUnsavedKey(() => void submitMessage(undefined, undefined, undefined, undefined, steer, true))
     )
       return false;
-    stopTeamTyping();
+    deps.stopComposerTyping();
     deps.setComposerError(null, target);
     deps.clearConversationError(target);
     queueSend(target, draft, text, voice, steer);
@@ -1122,7 +1136,6 @@ export function createComposerActions(deps: ComposerActionsDeps) {
 
   return {
     updateTeamTyping,
-    stopTeamTyping,
     addAttachments,
     pasteFiles,
     releaseCutAttachments,

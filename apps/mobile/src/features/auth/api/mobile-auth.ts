@@ -128,11 +128,6 @@ async function redeemMobileConnectSession(value: string): Promise<MobileSession>
   return session;
 }
 
-function mobileAccountApiUrl(): string {
-  const override = process.env.EXPO_PUBLIC_OPENBOT_API_URL;
-  return (override && __DEV__ && normalizeAccountApiUrl(override)) || OPENBOT_CONTROL_PLANE_ORIGIN;
-}
-
 export interface MobileEmailChallenge {
   challengeId: string;
   email: string;
@@ -191,7 +186,6 @@ export function verifyMobileEmailCode(
     const current = await serializeMobileSessionStorage(() => readStoredSessionAndRevokeInvalid(true));
     if (current) throw new Error(currentText().t("mobile.auth.error.alreadySignedIn"));
     const device = await mobileDeviceIdentity();
-    const apiUrl = mobileAccountApiUrl();
     const { response, body } = await mobileEmailRequest("/v1/mobile-auth/email/verify", {
       challengeId,
       code: normalized,
@@ -201,7 +195,7 @@ export function verifyMobileEmailCode(
       ...(referralCode ? { referralCode } : {}),
     });
     if (!response.ok) throw mobileEmailError(response, body, "mobile.auth.email.error.verifyFailed");
-    const session = decodeMobileSession(body, apiUrl, "email");
+    const session = decodeMobileSession(body, OPENBOT_CONTROL_PLANE_ORIGIN, "email");
     await saveMobileSession(session);
     return session;
   });
@@ -242,7 +236,6 @@ export function signInMobileWithCompany(email: string): Promise<MobileSession | 
     const code = params?.get("code");
     if (!code) throw companySignInError("company_sign_in_failed");
     const device = await mobileDeviceIdentity();
-    const apiUrl = mobileAccountApiUrl();
     const { response, body } = await mobileEmailRequest("/v1/mobile-auth/company/exchange", {
       code,
       codeVerifier: verifier,
@@ -251,7 +244,7 @@ export function signInMobileWithCompany(email: string): Promise<MobileSession | 
       platform: device.platform,
     });
     if (!response.ok) throw companySignInError(errorCode(body), response);
-    const session = decodeMobileSession(body, apiUrl, "company");
+    const session = decodeMobileSession(body, OPENBOT_CONTROL_PLANE_ORIGIN, "company");
     await saveMobileSession(session);
     return session;
   });
@@ -282,7 +275,7 @@ async function mobileEmailRequest(
   try {
     return await withMobileAuthRequestTimeout(
       async (signal) => {
-        const request = await fetch(new URL(path, mobileAccountApiUrl()).toString(), {
+        const request = await fetch(new URL(path, OPENBOT_CONTROL_PLANE_ORIGIN).toString(), {
           method: "POST",
           headers: { "Content-Type": "application/json", ...headers },
           body: JSON.stringify(payload),
@@ -343,7 +336,7 @@ const HUMAN_CHECK_TOKEN = /^[A-Za-z0-9_.-]{1,200}$/;
 function humanCheckUrl(body: DynamicRecord | null): string | undefined {
   const token = isDynamicRecord(body?.error) ? body.error.humanCheckToken : undefined;
   if (!isString(token) || !HUMAN_CHECK_TOKEN.test(token)) return undefined;
-  return `${new URL("/human-check", mobileAccountApiUrl()).toString()}#t=${token}`;
+  return `${new URL("/human-check", OPENBOT_CONTROL_PLANE_ORIGIN).toString()}#t=${token}`;
 }
 
 const NEW_ADDRESS_LIMIT_TEXT = englishSourceText("error.team.newAddressSignInLimit");
@@ -589,13 +582,11 @@ async function writeMobileProfile(session: MobileSession, change: MobileProfileF
   const { response, body } = await withMobileAuthRequestTimeout(async (signal) => {
     const request = await fetchMobileAccount(session, isName ? "/v1/me/profile" : "/v1/me/avatar", {
       method: isName ? "PATCH" : change.avatar ? "PUT" : "DELETE",
-      headers: {
-        ...(isName
-          ? { "Content-Type": "application/json" }
-          : change.avatar
-            ? { "Content-Type": change.avatar.mimeType }
-            : {}),
-      },
+      headers: isName
+        ? { "Content-Type": "application/json" }
+        : change.avatar
+          ? { "Content-Type": change.avatar.mimeType }
+          : {},
       body: isName
         ? JSON.stringify({ name: validateProfileName(change.name).name })
         : change.avatar
@@ -728,7 +719,7 @@ function serialQueue() {
 export async function requestMobileAccount<T>(
   session: MobileSession,
   path: string,
-  init: { method?: "GET" | "POST" | "DELETE"; body?: string; headers?: Record<string, string> },
+  init: { method?: "GET" | "POST" | "DELETE"; body?: string },
   decode: (value: unknown) => T | null,
   failure: string,
   timeoutMs?: number,
@@ -739,10 +730,7 @@ export async function requestMobileAccount<T>(
       try {
         response = await fetchMobileAccount(session, path, {
           method: init.method ?? "GET",
-          headers: {
-            ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
-            ...init.headers,
-          },
+          headers: init.body === undefined ? {} : { "Content-Type": "application/json" },
           ...(init.body === undefined ? {} : { body: init.body }),
           signal,
         });

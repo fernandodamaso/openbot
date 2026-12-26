@@ -6,6 +6,7 @@ import { networkInterfaces } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
+import { freePort } from "./free-port";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build/mobile-sign-in-return-e2e");
@@ -86,16 +87,6 @@ async function buildKotlin(compiler: string): Promise<string[]> {
   writeFileSync(main, KOTLIN_HARNESS);
   await build(compiler, [KOTLIN, main, "-include-runtime", "-d", jar]);
   return ["java", "-cp", jar, "run.openbot.signinreturn.HarnessKt"];
-}
-
-async function freePort(): Promise<number> {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  server.close();
-  await once(server, "close");
-  if (!address || typeof address === "string") throw new Error("No free port");
-  return address.port;
 }
 
 async function open(port: number, host = "127.0.0.1"): Promise<Socket | null> {

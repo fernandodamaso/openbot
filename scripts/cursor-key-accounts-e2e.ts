@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ProviderAccountStatus } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Cause, Effect, Exit } from "effect";
+import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { ProviderAccountStore } from "../src/backend/agent/provider-account-store";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
@@ -14,7 +14,8 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { ProviderCredentialStore } from "../src/main/provider-credential-store";
-import { installFakeAgent, readJsonl } from "./provider-fakes/host";
+import { installFakeAgent, readJsonl, xorCipher } from "./provider-fakes/host";
+import { accountInState, accountRows, failureOf } from "./provider-fakes/key-accounts";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/cursor-key-accounts-e2e");
 const GOOD_KEY = "key_e2e_good_5d1c0a97";
@@ -55,11 +56,6 @@ await new Promise<void>((listening) => cursor.listen(0, "127.0.0.1", listening))
 const address = cursor.address();
 assert.ok(address && typeof address === "object", "the fake of Cursor did not get a port");
 process.env.CURSOR_API_ENDPOINT = `http://127.0.0.1:${address.port}`;
-
-const cipher = {
-  encrypt: (value: string) => Buffer.from([...Buffer.from(value, "utf8")].map((byte) => byte ^ 0x5a)),
-  decrypt: (value: Buffer) => Buffer.from([...value].map((byte) => byte ^ 0x5a)).toString("utf8"),
-};
 
 const database = new OpenBotDatabase(join(root, "profile"));
 const agents = new AgentStore(join(root, "profile"), join(root, "home"), database);
@@ -106,29 +102,8 @@ function createRuntime(accounts: ProviderAccountStore, credentials: ProviderCred
   });
 }
 
-const rows = (runtime: ProviderRuntime): ProviderAccountStatus[] | undefined =>
-  runtime.status().providers?.find((row) => row.id === "cursor")?.accounts;
-
 async function stop(runtime: ProviderRuntime): Promise<void> {
   for (const client of await runCauseEffect(runtime.dispose())) await runCauseEffect(client.stop());
-}
-
-async function failureOf(effect: Effect.Effect<unknown, { readonly cause: unknown }>): Promise<string | null> {
-  const exit = await Effect.runPromiseExit(effect);
-  if (Exit.isSuccess(exit)) return null;
-  const error = Cause.squash(exit.cause);
-  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
-  return cause instanceof Error ? cause.message : String(cause);
-}
-
-async function rowState(runtime: ProviderRuntime, accountId: string, state: string): Promise<ProviderAccountStatus> {
-  const deadline = Date.now() + 15_000;
-  for (;;) {
-    const row = rows(runtime)?.find((candidate) => candidate.id === accountId);
-    if (row?.state === state) return row;
-    assert.ok(Date.now() < deadline, `the account did not get the state ${state}: ${JSON.stringify(row)}`);
-    await new Promise((later) => setImmediate(later));
-  }
 }
 
 const starts = () => readJsonl<Start>(log);
@@ -148,7 +123,8 @@ interface Report {
   revoked?: { state: string; message: string | null };
   newKey?: { state: string };
   removed?: { accounts: number; key: string | null; rows: string[] | undefined };
-  unreadableFile?: { error: string | null; fileKept: boolean };
+  undecryptedEntry?: { statuses: Record<string, string>; names: string[]; fileKept: boolean };
+  refusedFile?: { errors: (string | null)[]; keys: boolean[] };
   oldCli?: { accounts: boolean; error: string | null; keyProcesses: number };
   exchanges?: string[];
   errors?: string[];
@@ -161,14 +137,14 @@ try {
   await installFakeAgent(executable, "cursor-key-accounts", { FAKE_LOG: log, FAKE_GOOD_KEY: GOOD_KEY });
   const store = new ProviderAccountStore(join(root, "profile", "accounts.json"), join(root, "profile", "accounts"));
   await runCauseEffect(store.load());
-  const credentials = new ProviderCredentialStore(credentialPath, cipher);
+  const credentials = new ProviderCredentialStore(credentialPath, xorCipher);
   assert.equal(await Effect.runPromise(credentials.load()), null);
   runtime = createRuntime(store, credentials);
   await runCauseEffect(runtime.ensureProvider("cursor"));
   assert.ok((await starts()).length > 0, "the fake Cursor CLI did not run: stop before a real CLI gets a key");
   assert.equal(runtime.status().providers?.find((row) => row.id === "cursor")?.state, "available");
   assert.deepEqual(
-    rows(runtime)?.map((row) => row.id),
+    accountRows(runtime, "cursor")?.map((row) => row.id),
     ["default"],
     "the own sign-in is the first account",
   );
@@ -183,7 +159,7 @@ try {
   assert.equal(refused, sourceText("error.provider.accountKeyRefused", { provider: "Cursor" }));
   assert.equal(store.list("cursor").length, 0, "a refused key leaves no account");
   assert.equal((await acpStarts(seen)).length, 0, "a refused key starts no Cursor process");
-  assert.equal(rows(runtime)?.length, 1);
+  assert.equal(accountRows(runtime, "cursor")?.length, 1);
 
   serverError = true;
   const unreachable = await failureOf(runtime.connectProviderAccountKey("cursor", null, GOOD_KEY));
@@ -197,7 +173,7 @@ try {
   await runCauseEffect(runtime.connectProviderAccountKey("cursor", null, GOOD_KEY));
   const [account] = store.list("cursor");
   assert.ok(account, "the account is saved");
-  const added = await rowState(runtime, account.id, "connected");
+  const added = await accountInState(runtime, "cursor", account.id, "connected");
   const accountStarts = await acpStarts(seen);
   report.accepted = { row: added, starts: accountStarts };
   assert.ok(accountStarts.length > 0, "the account check started a Cursor process");
@@ -221,8 +197,6 @@ try {
     keyInAccountList: accountFile.includes(GOOD_KEY),
     entry: Object.keys(JSON.parse(credentialFile).credentials),
   };
-  assert.ok(!credentialFile.includes(GOOD_KEY), "the credential file holds the key encrypted");
-  assert.ok(!accountFile.includes(GOOD_KEY), "the account list holds no key");
   assert.deepEqual(report.storage, {
     keyInCredentialFile: false,
     keyInAccountList: false,
@@ -251,7 +225,7 @@ try {
   assert.equal(store.list("cursor").length, 1);
 
   const replaceRefused = await failureOf(runtime.connectProviderAccountKey("cursor", account.id, BAD_KEY));
-  const kept = await rowState(runtime, account.id, "connected");
+  const kept = await accountInState(runtime, "cursor", account.id, "connected");
   report.replaceRefused = {
     error: replaceRefused,
     state: kept.state,
@@ -270,25 +244,25 @@ try {
     join(root, "profile", "accounts"),
   );
   await runCauseEffect(restartedStore.load());
-  const restartedCredentials = new ProviderCredentialStore(credentialPath, cipher);
+  const restartedCredentials = new ProviderCredentialStore(credentialPath, xorCipher);
   assert.equal(await Effect.runPromise(restartedCredentials.load()), null);
   runtime = createRuntime(restartedStore, restartedCredentials);
   await runCauseEffect(runtime.ensureProvider("cursor"));
-  report.restart = { state: (await rowState(runtime, account.id, "connected")).state };
+  report.restart = { state: (await accountInState(runtime, "cursor", account.id, "connected")).state };
   await stop(runtime);
   runtime = undefined;
 
   accepted.delete(GOOD_KEY);
   runtime = createRuntime(restartedStore, restartedCredentials);
   await runCauseEffect(runtime.ensureProvider("cursor"));
-  const signedOut = await rowState(runtime, account.id, "signed-out");
+  const signedOut = await accountInState(runtime, "cursor", account.id, "signed-out");
   report.revoked = { state: signedOut.state, message: signedOut.message };
   assert.equal(signedOut.message, sourceText("error.provider.accountKeySignedOut", { provider: "Cursor" }));
 
   seen = (await starts()).length;
   await installFakeAgent(executable, "cursor-key-accounts", { FAKE_LOG: log, FAKE_GOOD_KEY: SECOND_GOOD_KEY });
   await runCauseEffect(runtime.connectProviderAccountKey("cursor", account.id, SECOND_GOOD_KEY));
-  report.newKey = { state: (await rowState(runtime, account.id, "connected")).state };
+  report.newKey = { state: (await accountInState(runtime, "cursor", account.id, "connected")).state };
   assert.equal(restartedCredentials.accountKey("cursor", account.id), SECOND_GOOD_KEY);
   assert.ok((await acpStarts(seen)).every((entry) => entry.key === "good" && entry.store === "memory"));
 
@@ -296,7 +270,7 @@ try {
   report.removed = {
     accounts: restartedStore.list("cursor").length,
     key: restartedCredentials.accountKey("cursor", account.id),
-    rows: rows(runtime)?.map((row) => row.id),
+    rows: accountRows(runtime, "cursor")?.map((row) => row.id),
   };
   assert.deepEqual(report.removed, { accounts: 0, key: null, rows: ["default"] });
 
@@ -304,19 +278,47 @@ try {
   const lockedFile = `${JSON.stringify({ version: 1, credentials: { opencode: "bm90LWZvci10aGlzLWNpcGhlcg==" } })}\n`;
   await writeFile(lockedPath, lockedFile);
   const locked = new ProviderCredentialStore(lockedPath, {
-    encrypt: cipher.encrypt,
+    encrypt: xorCipher.encrypt,
     decrypt: () => {
       throw new Error("the keychain refused");
     },
   });
   assert.ok(await Effect.runPromise(locked.load()), "the file must be unreadable for this case");
-  const lockedSave = await failureOf(locked.setAccountKey("cursor", account.id, GOOD_KEY));
+  await Effect.runPromise(locked.setAccountKey("cursor", account.id, GOOD_KEY));
+  await Effect.runPromise(locked.set("claude", GOOD_KEY));
+  const statuses = {
+    opencode: locked.status("opencode"),
+    claude: locked.status("claude"),
+    grok: locked.status("grok"),
+  };
+  const names = Object.keys(JSON.parse(await readFile(lockedPath, "utf8")).credentials).sort();
   await Effect.runPromise(locked.setAccountKey("cursor", account.id, null));
-  report.unreadableFile = { error: lockedSave, fileKept: (await readFile(lockedPath, "utf8")) === lockedFile };
-  assert.deepEqual(report.unreadableFile, {
-    error: sourceText("error.provider.credentialFileUnreadable"),
+  await Effect.runPromise(locked.clear("claude"));
+  report.undecryptedEntry = { statuses, names, fileKept: (await readFile(lockedPath, "utf8")) === lockedFile };
+  assert.deepEqual(report.undecryptedEntry, {
+    statuses: { opencode: "unreadable", claude: "saved", grok: "missing" },
+    names: ["claude", `cursor:${account.id}`, "opencode"],
     fileKept: true,
   });
+
+  await rm(lockedPath);
+  await mkdir(lockedPath);
+  const refusedStore = new ProviderCredentialStore(lockedPath, xorCipher);
+  assert.ok(await Effect.runPromise(refusedStore.load()), "the disk must refuse the file for this case");
+  const refusedErrors = [
+    await failureOf(refusedStore.set("claude", GOOD_KEY)),
+    await failureOf(refusedStore.setAccountKey("cursor", account.id, GOOD_KEY)),
+  ];
+  const keptFile = `${JSON.stringify({ version: 1, credentials: { opencode: xorCipher.encrypt(GOOD_KEY).toString("base64") } })}\n`;
+  await rm(lockedPath, { recursive: true });
+  await writeFile(lockedPath, keptFile);
+  await Effect.runPromise(refusedStore.set("claude", SECOND_GOOD_KEY));
+  report.refusedFile = {
+    errors: refusedErrors,
+    keys: [refusedStore.get("opencode") === GOOD_KEY, refusedStore.get("claude") === SECOND_GOOD_KEY],
+  };
+  const unreadable = sourceText("error.provider.credentialFileUnreadable");
+  assert.deepEqual(report.refusedFile, { errors: [unreadable, unreadable], keys: [true, true] });
 
   await stop(runtime);
   await installFakeAgent(executable, "cursor-key-accounts", {
@@ -328,7 +330,7 @@ try {
   await runCauseEffect(runtime.ensureProvider("cursor"));
   seen = (await starts()).length;
   report.oldCli = {
-    accounts: rows(runtime) !== undefined,
+    accounts: accountRows(runtime, "cursor") !== undefined,
     error: await failureOf(runtime.connectProviderAccountKey("cursor", null, GOOD_KEY)),
     keyProcesses: (await acpStarts(seen)).filter((entry) => entry.key !== "absent").length,
   };

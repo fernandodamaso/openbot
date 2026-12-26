@@ -374,10 +374,6 @@ function closeSmtpSocket(socket: SmtpSocket): Effect.Effect<void> {
 function normalizeSmtpError(error: unknown): SmtpFailure {
   if (error instanceof SmtpReplyError || error instanceof SmtpError) return error;
   if (error instanceof Error && /^smtp_[a-z_]+$/u.test(error.message)) return new SmtpError(error.message);
-  return wrapTransportError();
-}
-
-function wrapTransportError(): SmtpError {
   return new SmtpError("smtp_transport_failed");
 }
 

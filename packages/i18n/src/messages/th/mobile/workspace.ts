@@ -40,6 +40,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "บันทึกลำดับเซิร์ฟเวอร์ไม่สำเร็จ",
   "mobile.workspace.alert.serverOrderBody": "ยังคงใช้ลำดับเดิมไว้ โปรดลองอีกครั้ง",
   "mobile.workspace.error.connectFailed": "เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ",
-  "mobile.workspace.error.disconnectFailed": "เซิร์ฟเวอร์ยกเลิกการเชื่อมต่อไม่สมบูรณ์",
   "mobile.workspace.error.queueEditRejected": "โฮสต์ไม่ยอมรับการแก้ไขนี้",
 } as const satisfies PartialTranslation<typeof source>;

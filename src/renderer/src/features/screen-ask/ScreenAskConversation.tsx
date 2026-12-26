@@ -113,13 +113,7 @@ export function ScreenAskConversation(props: {
                       </Button>
                     </Show>
                     <Show when={!own() && !streaming() && message().body}>
-                      <CopyButton
-                        iconOnly
-                        size="icon-sm"
-                        variant="ghost"
-                        label={t("common.copy")}
-                        value={message().body}
-                      />
+                      <CopyButton iconOnly size="icon-sm" variant="ghost" value={message().body} />
                     </Show>
                   </BubbleContent>
                 </Bubble>

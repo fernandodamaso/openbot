@@ -196,7 +196,7 @@ export function ServerBrowserProfileScreen() {
     );
   }
 
-  const shownHue = profile?.hue ?? draftHue ?? nextBrowserProfileHue((profiles.profiles ?? []).map((item) => item.hue));
+  const shownHue = profile?.hue ?? draftHue ?? nextBrowserProfileHue(profiles.profiles.map((item) => item.hue));
   const users = profile ? agents.filter((agent) => profile.agentIds.includes(agent.id)) : [];
   return (
     <SettingsContent>

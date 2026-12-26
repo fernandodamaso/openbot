@@ -6,7 +6,12 @@ import { formatArticleDate } from "../../lib/content-collection";
 import { EXTERNAL_LINK_REL } from "../../lib/landing-links";
 import { createLandingReveal } from "../landing/createLandingReveal";
 import { LandingIcon } from "../landing/LandingIcon";
-import { RivalMark, type RivalMarkName } from "./RivalMark";
+import { RivalMark } from "./RivalMark";
+import type { RivalMarkName } from "./rival-mark-shapes";
+
+export function appMark(app: Pick<RoundupApp, "mark">) {
+  return app.mark === "openbot" ? undefined : app.mark;
+}
 
 export function RevealSection(props: {
   class: string;
@@ -67,7 +72,7 @@ export function CompareMarkRow(props: { apps: readonly Pick<RoundupApp, "mark">[
       <For each={props.apps}>
         {(app) => (
           <span class="compare-mark">
-            <SideMark mark={app.mark === "openbot" ? undefined : app.mark} class="compare-mark-logo" />
+            <SideMark mark={appMark(app)} class="compare-mark-logo" />
           </span>
         )}
       </For>
@@ -113,7 +118,7 @@ export function ValueCell(props: { side: string; better: string | undefined; tex
       <Show when={isBetter()}>
         <span class="compare-better-mark">
           <LandingIcon name="check" class="compare-better-icon" />
-          <span class="landing-visually-hidden">Better: </span>
+          <span class="sr-only">Better: </span>
         </span>
       </Show>
       {props.text}
@@ -130,7 +135,7 @@ function BetterBadge(props: { label: string }) {
   );
 }
 
-export function SideLabel(props: SideProps & { class?: string }) {
+export function SideLabel(props: Omit<SideProps, "side"> & { class?: string }) {
   return (
     <span class="compare-side-label">
       <SideMark mark={props.mark} class={props.class ?? "compare-side-logo"} />

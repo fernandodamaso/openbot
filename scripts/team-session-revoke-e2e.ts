@@ -6,17 +6,12 @@ import { join, resolve } from "node:path";
 import { createInviteUrl, parseInviteUrl } from "@openbot/contracts/invite-links";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
-  TEAM_APP_VERSION_HEADER,
-  TEAM_CAPABILITIES_HEADER,
   TEAM_PROTOCOL_V1_WEBSOCKET,
   TEAM_PROTOCOL_V7,
   TEAM_PROTOCOL_V7_CAPABILITIES,
-  TEAM_PROTOCOL_VERSION_HEADER,
 } from "@openbot/contracts/team-protocol";
 import { sourceText } from "@openbot/i18n/source";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -24,6 +19,10 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { TeamApiBrowser, TeamApiOptions } from "../src/main/team-api/dependencies";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
+import { createTeamApiCall, login, record, text } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/team-session-revoke-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -38,90 +37,15 @@ type HostMessage =
 const HOST_LINE = "team-revoke-host ";
 
 async function runHost(root: string, configure: boolean): Promise<void> {
-  plugin({
-    name: "team-revoke-electron-boundary",
-    setup(build) {
-      class Inert {}
-      build.module("electron", () => ({
-        loader: "object",
-        exports: {
-          app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-          BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-          MessageChannelMain: class extends Inert {},
-          Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-          clipboard: {},
-          dialog: {},
-          ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-          nativeImage: {},
-          net: {},
-          powerMonitor: { on: () => undefined },
-          safeStorage: { isEncryptionAvailable: () => false },
-          screen: {},
-          session: {},
-          shell: { openExternal: async () => undefined },
-          systemPreferences: {},
-          webContents: { getAllWebContents: () => [] },
-        },
-      }));
-    },
-  });
+  stubElectron("team-revoke-electron-boundary", HOST_VERSION);
   const { TeamApiServer } = await import("../src/main/team-api-server");
   const { TeamStore } = await import("../src/main/team-store");
 
-  const unused = () => Effect.die(new Error("Not used by this check."));
-  const agentBrowser: AgentBrowserHost = {
-    listTabs: () => [],
-    toolCanUseTab: () => false,
-    beginTakeover: unused,
-    endTakeover: () => {},
-    userControlTabFor: () => null,
-    awaitUserControlRelease: unused,
-    resolveUploadTarget: unused,
-    handleDynamicTool: unused,
-    onChanged: () => () => {},
-    onControlChanged: () => () => {},
-    onDocumentChanged: () => () => {},
-    clearControls: () => {},
-    endControl: () => {},
-    close: () => Effect.void,
-    clearAgentSession: () => Effect.void,
-    shareTab: () => undefined,
-    unshareThread: () => undefined,
-    agentTab: () => null,
-  };
   const teamBrowser: TeamApiBrowser = {
-    listTabs: () => [],
-    getControlState: () => ({ sessions: [] }),
-    open: unused,
-    activate: unused,
-    navigate: unused,
-    reload: unused,
-    stop: unused,
-    clearSiteData: unused,
-    answerPermission: unused,
-    takeUserControl: unused,
-    startTeach: unused,
-    stopTeach: () => [],
-    releaseUserControl: () => {},
+    ...idleTeamBrowser,
     releaseUserControlHeldBy: (holder) => {
       if (holder.kind === "session") send({ type: "released", sessionId: holder.sessionId });
     },
-    releaseUserControlRefused: () => {},
-    close: unused,
-    capturePreview: unused,
-    setVisible: unused,
-    getDisplayState: () => ({ tabs: [], activeTabId: null }),
-    loadUrl: unused,
-    isPrivate: () => false,
-    startView: unused,
-    dispatchViewInput: unused,
-    copyViewSelection: unused,
-    answerViewDialog: unused,
-    answerViewFileChooser: unused,
-    importSignIn: unused,
-    answerHttpSignIn: unused,
-    changeElementNotes: unused,
-    takeElementNotes: unused,
   };
   const send = (message: HostMessage) => process.stdout.write(`${HOST_LINE}${JSON.stringify(message)}\n`);
 
@@ -136,7 +60,7 @@ async function runHost(root: string, configure: boolean): Promise<void> {
   await runCauseEffect(mailbox.initialize());
   await runCauseEffect(team.initialize());
   if (configure) await runCauseEffect(team.configure("E2E Host", OWNER.username, OWNER.password));
-  const agents = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+  const agents = new AgentService({ store: agentStore, mailbox, browser: idleAgentBrowser, sidebarLayout: sidebar });
   let port = 0;
   const createInvite: TeamApiOptions["createInvite"] = (input) =>
     Effect.gen(function* () {
@@ -191,34 +115,8 @@ if (process.argv[2] === "--host") {
   process.exit(0);
 }
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
-
-async function step<T>(name: string, run: () => Promise<T>, summarize: (value: T) => unknown = (value) => value) {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 function decodeHostLine(line: string): HostMessage | null {
   if (!line.startsWith(HOST_LINE)) return null;
@@ -227,23 +125,6 @@ function decodeHostLine(line: string): HostMessage | null {
   if (value.type === "revoked") return { type: "revoked", sessionId: text(value.sessionId, "session id") };
   if (value.type === "released") return { type: "released", sessionId: text(value.sessionId, "session id") };
   throw new Error(`Unknown host line: ${line}`);
-}
-
-type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
-type JsonObject = { [key: string]: Json };
-
-function isRecord(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function record(value: unknown, label: string): JsonObject {
-  assert.ok(isRecord(value), `${label} is not an object.`);
-  return value;
-}
-
-function text(value: unknown, label: string): string {
-  assert.equal(typeof value, "string", `${label} is not text.`);
-  return String(value);
 }
 
 function assertRefused(response: Awaited<ReturnType<typeof call>>, reason: string, label: string): void {
@@ -311,33 +192,12 @@ function nextReleasedSession(): Promise<string> {
   return new Promise((resolveReleased) => releasedWaiters.push(resolveReleased));
 }
 
-async function call(
-  method: string,
-  path: string,
-  input: { token?: string; body?: unknown } = {},
-): Promise<{ status: number; body: unknown }> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V7),
-    [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-    [TEAM_CAPABILITIES_HEADER]: TEAM_PROTOCOL_V7_CAPABILITIES.join(","),
-  };
-  if (input.body !== undefined) headers["Content-Type"] = "application/json";
-  if (input.token) headers.Authorization = `Bearer ${input.token}`;
-  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
-    method,
-    headers,
-    body: input.body === undefined ? null : JSON.stringify(input.body),
-  });
-  const body = await response.text();
-  return { status: response.status, body: body ? JSON.parse(body) : null };
-}
-
-async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
-  assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  return text(record(response.body, "login").sessionToken, "session token");
-}
+const call = createTeamApiCall({
+  port: () => port,
+  version: HOST_VERSION,
+  protocol: TEAM_PROTOCOL_V7,
+  capabilities: TEAM_PROTOCOL_V7_CAPABILITIES,
+});
 
 async function meStatus(token: string): Promise<number> {
   return (await call("GET", TEAM_API_ROUTES.me, { token })).status;
@@ -352,7 +212,7 @@ async function sessionIds(ownerToken: string): Promise<string[]> {
 
 async function loginDevice(ownerToken: string): Promise<{ token: string; sessionId: string }> {
   const before = new Set(await sessionIds(ownerToken));
-  const token = await login(MEMBER);
+  const token = await login(call, MEMBER);
   const added = (await sessionIds(ownerToken)).filter((id) => !before.has(id));
   assert.equal(added.length, 1, "Sign-in did not add exactly one session.");
   return { token, sessionId: added[0] ?? "" };
@@ -385,7 +245,7 @@ async function inviteMember(ownerToken: string): Promise<{ id: string; token: st
 
 try {
   await startHost(true);
-  let ownerToken = await login(OWNER);
+  let ownerToken = await login(call, OWNER);
 
   const member = await step(
     "setup: a member joins by link and signs in on two devices",
@@ -513,7 +373,7 @@ try {
     const previousPort = port;
     await stopHost();
     await startHost(false);
-    ownerToken = await login(OWNER);
+    ownerToken = await login(call, OWNER);
     assert.equal(await meStatus(member.laptop.token), 401, "A revoked session came back after restart.");
     assert.equal(await meStatus(member.phone.token), 401, "A session of a disabled member came back after restart.");
     const attempt = await call("POST", TEAM_API_ROUTES.auth.login, { body: MEMBER });
@@ -538,7 +398,7 @@ try {
       });
       assert.equal(enabled.status, 200);
       assert.equal(record(enabled.body, "member").disabled, false);
-      const token = await login(MEMBER);
+      const token = await login(call, MEMBER);
       const me = await call("GET", TEAM_API_ROUTES.me, { token });
       assert.equal(me.status, 200);
       assert.equal(record(me.body, "me").id, memberId, "Enabling made a new member.");
@@ -560,7 +420,7 @@ try {
     const joined = await call("POST", TEAM_API_ROUTES.join.server, { body: { inviteToken: invite.token, ...MEMBER } });
     assert.equal(joined.status, 201, "A removed member cannot join again with a new invitation.");
     const newId = text(record(record(joined.body, "join").member, "member").id, "member id");
-    assert.equal(await meStatus(await login(MEMBER)), 200);
+    assert.equal(await meStatus(await login(call, MEMBER)), 200);
     return { removedId: memberId, rejoinedId: newId, signInStatusWhileRemoved: attempt.status };
   });
 

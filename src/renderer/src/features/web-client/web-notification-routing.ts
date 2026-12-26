@@ -84,25 +84,32 @@ export function createWebNotificationRouting(options: {
   const savedRules = new Map<string, NotificationRules>();
   const rulesApplied = new Map<string, number>();
   const rulesReadAt = new Map<string, number>();
+  const rulesReads = new Map<string, Promise<void>>();
 
   function applyRules(hostId: string, rules: NotificationRules | null): void {
     rulesApplied.set(hostId, (rulesApplied.get(hostId) ?? 0) + 1);
     if (rules?.saved) savedRules.set(hostId, rules);
     else savedRules.delete(hostId);
   }
+  async function readRules(hostId: string, read: NonNullable<typeof options.readRules>): Promise<void> {
+    rulesReadAt.set(hostId, Date.now());
+    const before = rulesApplied.get(hostId) ?? 0;
+    try {
+      const rules = await read(hostId);
+      if ((rulesApplied.get(hostId) ?? 0) === before) applyRules(hostId, rules);
+    } catch {
+      rulesReadAt.delete(hostId);
+    }
+  }
   async function rulesOf(hostId: string, fresh = false): Promise<NotificationRules | undefined> {
     const read = options.readRules;
     const readAt = rulesReadAt.get(hostId);
     if (read && (fresh || readAt === undefined || Date.now() - readAt > RULES_CACHE_MS)) {
-      rulesReadAt.set(hostId, Date.now());
-      const before = rulesApplied.get(hostId) ?? 0;
-      try {
-        const rules = await read(hostId);
-        if ((rulesApplied.get(hostId) ?? 0) === before) applyRules(hostId, rules);
-      } catch {
-        rulesReadAt.delete(hostId);
-      }
-    }
+      const current = readRules(hostId, read);
+      rulesReads.set(hostId, current);
+      await current;
+      if (rulesReads.get(hostId) === current) rulesReads.delete(hostId);
+    } else await rulesReads.get(hostId);
     return savedRules.get(hostId);
   }
   function rulesDecision(

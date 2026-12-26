@@ -32,13 +32,7 @@ import {
 import { type DynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Context, Effect, Layer } from "effect";
-import {
-  type AccountAnalytics,
-  type BillingAction,
-  NO_ACCOUNT_ANALYTICS,
-  type PlanChangeDirection,
-  type PlanEndReason,
-} from "./account-analytics";
+import type { AccountAnalytics, BillingAction, PlanChangeDirection, PlanEndReason } from "./account-analytics";
 import { accountHasServerPlan, licenseEntitled } from "./billing-entitlement";
 import {
   BillingError,
@@ -154,18 +148,18 @@ interface LicenseUserRow {
 
 export interface LicenseServiceOptions {
   database: D1Database;
-  hosts?: D1Database;
-  serverWallets?: ServerWalletCache | null;
+  hosts: D1Database;
+  serverWallets: ServerWalletCache | null;
   stripe: StripeClient;
   secretKey: string;
-  trialEnd?: number | null;
+  trialEnd: number | null;
   checkoutTax: (customerId: string) => Effect.Effect<CheckoutTax | null, BillingError | BillingOperationError>;
   now: () => number;
   ensureCustomer: (user: { id: string; email: string }) => Effect.Effect<string, BillingError | BillingOperationError>;
-  referralCoupon?: (userId: string) => Effect.Effect<string | null, BillingError | BillingOperationError>;
-  keptReferralCoupon?: (subscriptionId: string) => Effect.Effect<string | null, BillingError | BillingOperationError>;
-  analytics?: AccountAnalytics;
-  sales?: BillingSales | null;
+  referralCoupon: (userId: string) => Effect.Effect<string | null, BillingError | BillingOperationError>;
+  keptReferralCoupon: (subscriptionId: string) => Effect.Effect<string | null, BillingError | BillingOperationError>;
+  analytics: AccountAnalytics;
+  sales: BillingSales | null;
   onLicenseChanged?: (userId: string) => Effect.Effect<void, RemoteFailure>;
   onLicenseEmail?: (message: SmtpLicenseMessage) => void;
   onPurchase?: (purchase: BillingPurchase) => void;
@@ -180,8 +174,8 @@ export class LicenseService {
   readonly #layer: Layer.Layer<LicenseDependencies>;
   readonly #secretKey: string;
   readonly #ensureCustomer: LicenseServiceOptions["ensureCustomer"];
-  readonly #referralCoupon: NonNullable<LicenseServiceOptions["referralCoupon"]> | null;
-  readonly #keptReferralCoupon: NonNullable<LicenseServiceOptions["keptReferralCoupon"]> | null;
+  readonly #referralCoupon: LicenseServiceOptions["referralCoupon"];
+  readonly #keptReferralCoupon: LicenseServiceOptions["keptReferralCoupon"];
   readonly #analytics: AccountAnalytics;
   readonly #sales: BillingSales | null;
   readonly #trialEnd: number | null;
@@ -194,21 +188,21 @@ export class LicenseService {
 
   constructor(options: LicenseServiceOptions) {
     this.#secretKey = options.secretKey;
-    this.#trialEnd = options.trialEnd ?? null;
+    this.#trialEnd = options.trialEnd;
     this.#checkoutTax = options.checkoutTax;
     this.#now = options.now;
     this.#ensureCustomer = options.ensureCustomer;
-    this.#referralCoupon = options.referralCoupon ?? null;
-    this.#keptReferralCoupon = options.keptReferralCoupon ?? null;
-    this.#analytics = options.analytics ?? NO_ACCOUNT_ANALYTICS;
-    this.#sales = options.sales ?? null;
+    this.#referralCoupon = options.referralCoupon;
+    this.#keptReferralCoupon = options.keptReferralCoupon;
+    this.#analytics = options.analytics;
+    this.#sales = options.sales;
     this.#onLicenseChanged = options.onLicenseChanged ?? null;
     this.#onLicenseEmail = options.onLicenseEmail ?? null;
     this.#onPurchase = options.onPurchase ?? null;
-    this.#serverWallets = options.serverWallets ?? null;
+    this.#serverWallets = options.serverWallets;
     this.#layer = Layer.succeed(LicenseDependencies, {
       database: options.database,
-      hosts: options.hosts ?? options.database,
+      hosts: options.hosts,
       stripe: options.stripe,
       now: options.now,
     });
@@ -311,7 +305,7 @@ export class LicenseService {
         return yield* new BillingError(409, "license_currency", sourceText("error.billing.licenseCurrency"));
       const customerId = yield* this.#ensureCustomer(user);
       const tax = yield* this.#checkoutTax(customerId);
-      const referralCouponId = this.#referralCoupon ? yield* this.#referralCoupon(user.id) : null;
+      const referralCouponId = yield* this.#referralCoupon(user.id);
       const returnUrl = licenseReturnUrl(origin, target);
       const trialEnd = this.trialEnd();
       const session = yield* this.#stripeCall(() =>
@@ -327,7 +321,7 @@ export class LicenseService {
           ...(promotionCode ? { promotionCode } : {}),
           ...(referralCouponId ? { referralCouponId } : {}),
           successUrl: returnUrl,
-          cancelUrl: `${returnUrl}${returnUrl.includes("?") ? "&" : "?"}cancelled=1`,
+          cancelUrl: `${returnUrl}&cancelled=1`,
           nowSeconds: Math.floor(dependencies.now() / 1_000),
         }),
       );
@@ -464,7 +458,7 @@ export class LicenseService {
       if (!item) return yield* noLicense();
       const from = licensePlanFromPrice(item.price);
       const to: LicensePlan = { tier: "team", interval: request.interval, bundle: yield* this.#bundle(userId) };
-      if (!isUpgrade(from, to)) return yield* licensePlanChange();
+      if (!isUpgrade(from, to.interval)) return yield* licensePlanChange();
       const price = yield* this.#price(to);
       if (!price) return yield* licenseUnavailable();
       const readAt = dependencies.now();
@@ -577,9 +571,7 @@ export class LicenseService {
         (candidate) => candidate.metadata[LICENSE_METADATA.orderSubscription] === subscription.id,
       );
       const keptCouponId =
-        made || (subscription.discounts ?? []).length === 0 || !this.#keptReferralCoupon
-          ? null
-          : yield* this.#keptReferralCoupon(subscription.id);
+        made || (subscription.discounts ?? []).length === 0 ? null : yield* this.#keptReferralCoupon(subscription.id);
       const license =
         made ??
         (yield* this.#stripeCall(() =>
@@ -1284,10 +1276,9 @@ function licenseMetadata(plan: LicensePlan): Record<string, string> {
   };
 }
 
-function isUpgrade(from: LicensePlan, to: LicensePlan): boolean {
-  if (to.tier !== "team") return false;
-  if (from.tier !== "team") return from.interval === "month" || to.interval === "year";
-  return from.interval === "month" && to.interval === "year";
+function isUpgrade(from: LicensePlan, interval: LicensePlan["interval"]): boolean {
+  if (from.tier !== "team") return from.interval === "month" || interval === "year";
+  return from.interval === "month" && interval === "year";
 }
 
 function licenseFromRow(row: LicenseRow): License | null {

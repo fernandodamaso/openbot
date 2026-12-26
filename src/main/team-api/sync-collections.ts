@@ -87,10 +87,6 @@ export function teamSyncSharedKey(viewer: TeamSyncViewer): string {
   ].join("\n");
 }
 
-export function teamSyncViewerKey(viewer: TeamSyncViewer): string {
-  return `${viewer.member.id}\n${teamSyncSharedKey(viewer)}`;
-}
-
 export function teamSyncViewer(viewer: TeamSyncViewer): SyncHubViewer<TeamSyncViewer> {
   const sharedKey = teamSyncSharedKey(viewer);
   return { key: `${viewer.member.id}\n${sharedKey}`, sharedKey, value: viewer };

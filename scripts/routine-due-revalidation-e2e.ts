@@ -890,7 +890,6 @@ async function blockedDelivery(recovery: boolean): Promise<void> {
         }
       },
       emitError: (code) => errors.push(code),
-      excludedChannels: () => new Set(),
       usageLimited: () => false,
       forkRun: (run) => {
         webhookIssues.push(run);

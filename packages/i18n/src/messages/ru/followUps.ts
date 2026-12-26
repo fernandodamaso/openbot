@@ -160,6 +160,7 @@ export const messages = {
   "followUps.reservePause": "Проверки приостановлены для сохранения резерва тарифа.",
   "followUps.reserveUnknown": "Провайдер не сообщает остаток лимита. Установите резерв 0 %, чтобы разрешить проверки.",
   "followUps.modelPause": "Чтобы возобновить проверки, снова выберите агента и модель.",
+  "followUps.selectAgain": "Выберите снова",
   "followUps.reviewFailed": "Модель не смогла завершить проверку.",
   "followUps.conflict": "Пересечение в расписании",
   "followUps.conflictTiming": "Встреча начинается в {meeting}. Вы прибудете в {arrival}.",

@@ -15,23 +15,6 @@ const OPENBOT_ORGANIZATION_ID = `${OPENBOT_SITE_URL}#organization`;
 const OPENBOT_WEBSITE_ID = `${OPENBOT_SITE_URL}#website`;
 const OPENBOT_APPLICATION_ID = `${OPENBOT_SITE_URL}#app`;
 export const OPENBOT_LOGO_URL = `${OPENBOT_SITE_URL}icon-512x512.png`;
-const OPENBOT_SOCIAL_IMAGE_ALT = "Meet OpenBot on a dark grid background";
-
-const OPENBOT_SOCIAL_IMAGE_META = [
-  { property: "og:image", content: OPENBOT_SOCIAL_IMAGE_URL },
-  { property: "og:image:type", content: "image/png" },
-  { property: "og:image:width", content: "1600" },
-  { property: "og:image:height", content: "900" },
-  { property: "og:image:alt", content: OPENBOT_SOCIAL_IMAGE_ALT },
-] as const;
-
-export const OPENBOT_SOCIAL_IMAGE_TAGS = {
-  openGraph: OPENBOT_SOCIAL_IMAGE_META,
-  twitter: [
-    { name: "twitter:image", content: OPENBOT_SOCIAL_IMAGE_URL },
-    { name: "twitter:image:alt", content: OPENBOT_SOCIAL_IMAGE_ALT },
-  ],
-} as const;
 
 export interface PageSocialImage {
   path: string;
@@ -203,7 +186,6 @@ export interface HomePageHead {
 export function openBotHomeHead(application: OpenBotSoftwareApplication, siteUrl: string, page: HomePageHead) {
   const image = pageSocialImageMeta(OPENBOT_HOME_SOCIAL_IMAGE, siteUrl);
   const url = new URL(page.path, OPENBOT_SITE_URL).toString();
-  const [fallback] = page.alternates;
   return {
     meta: [
       { title: page.title },
@@ -232,9 +214,7 @@ export function openBotHomeHead(application: OpenBotSoftwareApplication, siteUrl
         hreflang: alternate.hreflang,
         href: new URL(alternate.path, OPENBOT_SITE_URL).toString(),
       })),
-      ...(fallback
-        ? [{ rel: "alternate", hreflang: "x-default", href: new URL(fallback.path, OPENBOT_SITE_URL).toString() }]
-        : []),
+      { rel: "alternate", hreflang: "x-default", href: OPENBOT_SITE_URL },
     ],
   };
 }

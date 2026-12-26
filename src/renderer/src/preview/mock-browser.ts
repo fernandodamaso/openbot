@@ -30,6 +30,12 @@ export function createMockBrowser(
 ) {
   let browserTabs = clone(options.browserTabs ?? STORY_BROWSER_TABS);
   let activeBrowserTabId = browserTabs.at(-1)?.id ?? null;
+  let lastTabNumber = browserTabs.length;
+  const nextTabId = () => {
+    do lastTabNumber += 1;
+    while (browserTabs.some((tab) => tab.id === `browser-tab-${lastTabNumber}`));
+    return `browser-tab-${lastTabNumber}`;
+  };
   const browserControlState = clone(options.browserControlState ?? STORY_BROWSER_CONTROL);
   const browserPreview =
     options.browserPreview === undefined
@@ -55,7 +61,7 @@ export function createMockBrowser(
   const browser: OpenBotDesktopApi["browser"] = {
     open: async (input: BrowserOpenInput) => {
       const tab: BrowserTab = {
-        id: `browser-tab-${browserTabs.length + 1}`,
+        id: nextTabId(),
         title: input.url,
         url: input.url,
         loading: false,

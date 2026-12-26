@@ -27,8 +27,6 @@ export const messages = {
   "mobile.liveActivity.confirm.cancel": "キャンセル",
   "mobile.liveActivity.confirm.approve": "承認",
   "mobile.liveActivity.requestChanged": "リクエストが変更されました。チャットを開いて確認してください。",
-  "mobile.liveActivity.error.openChat": "チャットを開けませんでした",
-  "mobile.liveActivity.error.openChatFallback": "もう一度お試しください。",
   "mobile.liveActivity.error.clearFailure": "失敗したタスクをクリアできませんでした",
   "mobile.liveActivity.error.clearFailureFallback": "チャットを開いて、もう一度お試しください。",
   "mobile.liveActivity.error.answer": "回答を送信できませんでした",

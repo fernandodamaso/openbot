@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { withDevPortAllocation } from "./dev-automation/port-allocation";
@@ -14,7 +14,7 @@ import {
 } from "./dev-automation/stack-registry";
 import { stopGroupWhenSupervisorExits } from "./dev-automation/supervisor-guard";
 import { type DevServerCommand, devServerCommand, devServerEnvironment } from "./dev-server-command";
-import { findAvailablePort, stopOwnedProcesses } from "./dev-services";
+import { findAvailablePort, projectRoot, readPort, stopOwnedProcesses } from "./dev-services";
 import {
   keepStaticStorybook,
   STATIC_STORYBOOK_FOLDER,
@@ -26,9 +26,6 @@ import {
 import { takeWorkSlot } from "./work-slots";
 
 const logger = createOpenBotLogger("dev-storybook");
-
-const scriptsRoot = dirname(fileURLToPath(import.meta.url));
-const projectRoot = dirname(scriptsRoot);
 
 export const DEFAULT_STORYBOOK_PORT = 6_006;
 
@@ -68,15 +65,6 @@ export function createStorybookStackRecord(port: number, supervisorPid: number, 
   };
 }
 
-function readPreferredPort(value: string | undefined): number {
-  if (value === undefined || value.trim() === "") return DEFAULT_STORYBOOK_PORT;
-  const port = Number(value);
-  if (!Number.isInteger(port) || port < 1_024 || port > 65_535) {
-    throw new Error("OPENBOT_STORYBOOK_PORT must be an integer from 1024 to 65535.");
-  }
-  return port;
-}
-
 async function main(): Promise<void> {
   const { force, staticBuild, passthrough } = parseStorybookInvocation(process.argv.slice(2));
 
@@ -92,7 +80,9 @@ async function main(): Promise<void> {
       }
       logger.warn(`This worktree already runs Storybook:\n${detail}`);
     }
-    const preferred = readPreferredPort(process.env.OPENBOT_STORYBOOK_PORT);
+    const preferred =
+      readPort(process.env.OPENBOT_STORYBOOK_PORT, "OPENBOT_STORYBOOK_PORT must be an integer from 1024 to 65535.") ??
+      DEFAULT_STORYBOOK_PORT;
     const allocated = await findAvailablePort(preferred, new Set(), heldDevStackPorts(records));
     if (allocated !== preferred) logger.info(`Storybook port ${preferred} is busy. Using ${allocated}.`);
     const record = createStorybookStackRecord(allocated, process.pid, Date.now());

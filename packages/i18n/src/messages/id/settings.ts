@@ -479,9 +479,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "Nonaktifkan",
   "settings.tab.general.title": "Umum",
   "settings.tab.general.description": "Pilih cara kerja obrolan dan data yang dibagikan OpenBot.",
-  "settings.tab.agents.title": "Agen",
-  "settings.tab.agents.description":
-    "Pilih tindakan yang boleh dilakukan agen di komputer ini jika Anda tidak menetapkan izin khusus untuk agen tersebut.",
   "settings.tab.notifications.title": "Notifikasi",
   "settings.tab.notifications.description": "Pilih cara OpenBot memberi tahu Anda.",
   "settings.tab.voice.title": "Suara",
@@ -519,8 +516,6 @@ export const messages = {
   "settings.preferences.loadFailed": "Gagal memuat pengaturan Anda.",
   "settings.preferences.saveFailed": "Gagal menyimpan pengaturan ini. Coba lagi.",
   "settings.agentSelect.placeholder": "Pilih agen",
-  "settings.agentSelect.empty": "Tidak ada agen lokal",
-  "settings.agentSelect.label": "Instal di",
   "settings.disconnect.action": "Putuskan koneksi",
   "settings.disconnect.pending": "Memutuskan koneksi…",
   "settings.mobileConnect.phones.title": "Ponsel Anda",
@@ -803,9 +798,6 @@ export const messages = {
   "settings.hostedSites.deleting": "Menghapus…",
   "settings.hostedSites.loadFailed": "Gagal memuat situs yang dihosting.",
   "settings.hostedSites.deleteFailed": "Gagal menghapus situs.",
-  "settings.hostedSites.reloadFailed": "Gagal memuat ulang situs yang dihosting.",
-  "settings.hostedServers.title": "Server Anda",
-  "settings.hostedServers.description": "Tiap server memiliki agen, file, dan rutinitas sendiri.",
   "settings.hostedServers.add": "Tambah server",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, memori {memory} GB, penyimpanan {disk} GB",
   "settings.hostedServers.creating": "Membuat…",
@@ -893,11 +885,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Bahasa yang Anda gunakan saat berbicara. Model ini hanya mengenali bahasa berikut dan tidak mendeteksinya secara otomatis.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet mendeteksi bahasa lisan secara otomatis. Jika bahasa yang ditulis salah, pilih bahasa Anda di sini. Dikte lalu menggunakan Whisper large-v3 turbo ({size}) dan teks baru muncul setelah Anda berhenti.",
+    "Parakeet mendeteksi bahasa lisan secara otomatis. Jika bahasa yang ditulis salah, pilih bahasa Anda di sini. Bahasa Inggris menggunakan Parakeet Unified EN ({englishSize}). Bahasa lain menggunakan Whisper large-v3 turbo ({size}), yang baru menampilkan teks setelah Anda berhenti.",
   "settings.voice.language.englishOnly":
     "Bark hanya mengenali bahasa Inggris. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified hanya mengenali bahasa Inggris. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified hanya mengenali bahasa Inggris. Pilihan otomatis menggunakan Parakeet TDT ({automaticSize}). Bahasa lain menggunakan Whisper large-v3 turbo ({size}), yang baru menampilkan teks setelah Anda berhenti.",
   "settings.voice.language.automatic": "Otomatis",
   "settings.voice.pause.title": "Jeda sebelum mengirim",
   "settings.voice.pause.description":

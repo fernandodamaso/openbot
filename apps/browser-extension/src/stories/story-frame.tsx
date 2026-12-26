@@ -1,7 +1,9 @@
 import "../extension.css";
 import "./stories.css";
+import type { RemoteTeamHost } from "@openbot/team-client/remote-directory";
 import type { JSX } from "@solidjs/web";
 import { createSignal, onSettled, Show } from "solid-js";
+import { HomeScreen } from "../HomeScreen";
 import type { Workspace } from "../workspace";
 import { installStoryChrome, type StoryServerOptions, storyWorkspace } from "./story-server";
 
@@ -42,4 +44,31 @@ export function LoadWorkspace(props: {
     });
   });
   return <Show when={workspace()}>{(loaded) => props.children(loaded())}</Show>;
+}
+
+export function StoryHomeScreen(props: {
+  workspace: Workspace;
+  host: RemoteTeamHost;
+  hosts?: RemoteTeamHost[];
+  offline?: boolean;
+  sharing?: boolean;
+}) {
+  return (
+    <HomeScreen
+      workspace={props.workspace}
+      serverName={props.host.name}
+      hosts={props.hosts ?? [props.host]}
+      hostId={props.host.hostId}
+      offline={props.offline ?? false}
+      onOpenAgent={() => undefined}
+      onOpenChannel={() => undefined}
+      onCreate={() => undefined}
+      onStartThread={() => undefined}
+      onSelectHost={() => undefined}
+      onSignOut={() => undefined}
+      onOpenSettings={() => undefined}
+      sharing={props.sharing ?? false}
+      canShare
+    />
+  );
 }

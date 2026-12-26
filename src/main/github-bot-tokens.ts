@@ -90,7 +90,6 @@ export class GitHubBotTokens {
   readonly renew = Effect.fn("GitHubBotTokens.renew")(function* (
     this: GitHubBotTokens,
     userToken: string,
-    signal?: AbortSignal,
   ): Effect.fn.Return<boolean, GitHubOperationError> {
     const epoch = this.#epoch;
     const invalidations = this.#invalidations;
@@ -100,9 +99,7 @@ export class GitHubBotTokens {
         this.#fetch(new URL("/v1/github/installation-tokens", this.#apiUrl).toString(), {
           method: "POST",
           headers: { Authorization: `Bearer ${userToken}`, Accept: "application/json" },
-          signal: signal
-            ? AbortSignal.any([signal, fiberSignal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])
-            : AbortSignal.any([fiberSignal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+          signal: AbortSignal.any([fiberSignal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
         }),
       );
       if (epoch !== this.#epoch) return;
@@ -136,7 +133,7 @@ export class GitHubBotTokens {
     }).pipe(
       Effect.catch(({ cause: error }) =>
         Effect.sync(() => {
-          if (signal?.aborted || epoch !== this.#epoch) return;
+          if (epoch !== this.#epoch) return;
           const now = this.#now();
           const expiries = [...this.#byRepository.values()].map((entry) => entry.expiresAt).filter((at) => at > now);
           this.#nextAt = Math.min(now + RETRY_MS, ...expiries);

@@ -71,6 +71,7 @@ export const messages = {
   "chat.subagents.progress": "{finished} / {total}",
   "chat.subagents.progressLabel": "完了したサブエージェント",
   "chat.subagents.done": { other: "{count} 件完了" },
+  "chat.subagents.stopped": { other: "{count} 件停止" },
   "chat.subagents.failed": { other: "{count} 件失敗" },
   "chat.subagents.state.running": "作業中",
   "chat.subagents.state.completed": "完了",
@@ -184,6 +185,10 @@ export const messages = {
   "chat.googleAppsStop.limitMember": "オーナーか管理者に上限を上げてもらうか、来月までお待ちください。",
   "chat.googleAppsStop.credits":
     "Gmail、Google Calendar、Google Drive は毎月 {free} 回の無料呼び出しの後にクレジットが必要です。",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail、Google Calendar、Google Drive は毎月の無料呼び出しの後にクレジットが必要です。",
+  "chat.googleAppsStop.search": "検索は {search} 回として数えます。",
+  "chat.googleAppsStop.resets": "新しい無料呼び出しは {date} に始まります。",
   "chat.googleAppsStop.balance": "このサーバーには {amount} あります。",
   "chat.googleAppsStop.creditsMember": "オーナーか管理者にクレジットを購入してもらってください。",
   "chat.googleAppsStop.thanks": "ありがとうございます！",
@@ -539,7 +544,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "マーケットプレイスで {name} を開く",
   "chat.suggestion.dismissed": "{name} の提案を閉じました。",
   "chat.suggestion.undo": "元に戻す",
-  "chat.suggestion.localOnly": "{name} は自分のコンピューターの OpenBot で接続してください。",
   "chat.suggestion.unavailable": "このサーバーでは {name} を接続できません。",
   "chat.suggestion.notAllowed": "{name} を接続できるのはサーバーの所有者または管理者だけです。",
   "chat.mcpSignIn.notNeeded": "{name} はサインインなしで使えるようになりました。",

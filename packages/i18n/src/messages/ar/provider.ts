@@ -302,7 +302,6 @@ export const messages = {
   "provider.account.moreActions": "إجراءات إضافية لـ {name}",
   "provider.account.renameLabel": "اسم {name}",
   "provider.account.signInAgain": "تسجيل الدخول مرة أخرى",
-  "provider.account.cancelSignIn": "إلغاء تسجيل الدخول",
   "provider.account.finishSignIn": "أكمل تسجيل الدخول في المتصفح.",
   "provider.account.remove": "إزالة الحساب",
   "provider.account.disconnect": "قطع الاتصال",

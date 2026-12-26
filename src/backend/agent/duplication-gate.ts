@@ -119,10 +119,9 @@ export class DuplicationGate {
           if (!duplicate) return yield* failure;
           const abandoned = duplicate;
           const rollback = yield* Effect.result(
-            this.#hooks.deleteAgentData(abandoned).pipe(
-              toAgentDuplicationFailed,
-              Effect.catchDefect((cause) => Effect.fail(new AgentDuplicationFailed({ cause }))),
-            ),
+            this.#hooks
+              .deleteAgentData(abandoned)
+              .pipe(Effect.catchDefect((cause) => Effect.fail(new AgentDuplicationFailed({ cause })))),
           );
           if (Result.isSuccess(rollback)) {
             this.#pendingAgents.delete(abandoned.id);

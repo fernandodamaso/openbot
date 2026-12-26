@@ -57,6 +57,10 @@ export const messages = {
     "OpenAI がライブ音声を開始できませんでした。OpenAI 側の問題です。しばらくしてからもう一度お試しください。",
   "error.voice.live.refused":
     "OpenAI がライブ音声の開始を拒否しました。しばらくしてからもう一度お試しいただくか、設定 でライブ音声をオフにして音声で話してください。",
+  "error.voice.live.signInRefused":
+    "ライブ音声で Codex のサインインが受け付けられませんでした。Codex にもう一度サインインし、ChatGPT のプランに音声が含まれているか確認するか、設定 でライブ音声をオフにして音声で話してください。",
+  "error.voice.live.limited":
+    "ライブ音声が上限に達しました。しばらくしてからもう一度お試しいただくか、設定 でライブ音声をオフにして音声で話してください。",
   "error.voice.live.off": "Codex ライブ音声はオフです。設定 → 音声 でオンにしてください。",
   "error.voice.geminiLive.off": "Gemini ライブ音声はオフです。設定 → 音声 でオンにしてください。",
   "error.voice.geminiLive.serverKeyRequired":

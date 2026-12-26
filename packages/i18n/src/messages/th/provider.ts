@@ -269,7 +269,6 @@ export const messages = {
   "provider.account.moreActions": "การดำเนินการเพิ่มเติมสำหรับ {name}",
   "provider.account.renameLabel": "ชื่อของ {name}",
   "provider.account.signInAgain": "ลงชื่อเข้าใช้อีกครั้ง",
-  "provider.account.cancelSignIn": "ยกเลิกการลงชื่อเข้าใช้",
   "provider.account.finishSignIn": "ลงชื่อเข้าใช้ในเบราว์เซอร์ให้เสร็จ",
   "provider.account.remove": "ลบบัญชี",
   "provider.account.disconnect": "ยกเลิกการเชื่อมต่อ",

@@ -1,12 +1,13 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-exit-session-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-provider-exit-"));
@@ -14,16 +15,12 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const logPath = join(root, "protocol.jsonl");
 const fakeCodex = join(root, "codex");
-const fakeOpenCode = join(root, "opencode");
 const fakeDriver = join(root, "cua-driver");
 const driverRoot = await mkdtemp("/tmp/openbot-cua-");
-const PROVIDER = process.env.PROBE_PROVIDER === "opencode" ? "opencode" : "codex";
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
-process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
-process.env.OPENBOT_OPENCODE_PATH = fakeOpenCode;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
@@ -33,107 +30,19 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify({ pid: process.pid, ...entry }) + "\\n");
-log({ start: true });
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid, turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+const FAKE_CODEX = fakeCodexProgram({
+  models: [{ model: "gpt-5.5", displayName: "GPT-5.5" }],
+  logPath,
+  setup: "log({ pid: process.pid, start: true });",
+  onMessage:
+    "log({ pid: process.pid, method: message.method ?? null, threadId: (message.params || {}).threadId ?? null });",
+  cases: `
+    case "thread/start": return reply(message, { thread: { id: "thread-" + process.pid, turns: [] } });
     case "turn/start": {
-      const turnId = "turn-" + process.pid + "-" + (++turns);
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      setTimeout(() => {
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-      }, 50);
-      return;
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      log({ method: message.method ?? null, threadId: (message.params || {}).threadId ?? null });
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+      const turnId = startTurn(message, "turn-" + process.pid + "-" + (++turns));
+      return setTimeout(() => finish(params.threadId, turnId), 50);
+    }`,
 });
-`;
-
-const FAKE_OPENCODE = `#!/usr/bin/env node
-const fs = require("node:fs");
-const NL = String.fromCharCode(10);
-if (process.argv.includes("--version")) { process.stdout.write("1.19.3" + NL); process.exit(0); }
-const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify({ pid: process.pid, ...entry }) + NL);
-log({ start: true, argv: process.argv.slice(2) });
-const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-const MODEL = "opencode/big-pickle";
-const setup = (sessionId) => ({ sessionId, models: { availableModels: [{ modelId: MODEL, name: "Big Pickle" }], currentModelId: MODEL } });
-function handle(message) {
-  const params = message.params ?? {};
-  log({ method: message.method ?? null, threadId: params.sessionId ?? null });
-  if (message.id === undefined) return;
-  if (message.method === "initialize")
-    return write({ id: message.id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: { loadSession: true, sessionCapabilities: { list: {}, resume: {} } } } });
-  if (message.method === "session/new") return write({ id: message.id, result: setup("ses-" + process.pid) });
-  if (message.method === "session/resume" || message.method === "session/load") return write({ id: message.id, result: setup(params.sessionId) });
-  if (message.method === "session/list") return write({ id: message.id, result: { sessions: [] } });
-  if (message.method === "session/prompt") {
-    write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } } } });
-    return write({ id: message.id, result: { stopReason: "end_turn" } });
-  }
-  write({ id: message.id, result: {} });
-}
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let index;
-  while ((index = buffer.indexOf(NL)) >= 0) {
-    const line = buffer.slice(0, index);
-    buffer = buffer.slice(index + 1);
-    if (line.trim()) handle(JSON.parse(line));
-  }
-});
-setInterval(() => {}, 1000);
-`;
 
 const FAKE_DRIVER = `#!/usr/bin/env node
 const net = require("node:net");
@@ -163,54 +72,13 @@ interface Report {
 }
 
 const report: Report = { passed: false };
-const TURN_METHOD = PROVIDER === "codex" ? "turn/start" : "session/prompt";
-const START_METHOD = PROVIDER === "codex" ? "thread/start" : "session/new";
-const RESUME_METHODS = PROVIDER === "codex" ? ["thread/resume"] : ["session/resume", "session/load"];
+const TURN_METHOD = "turn/start";
+const START_METHOD = "thread/start";
+const RESUME_METHOD = "thread/resume";
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-function protocol(): ProtocolLine[] {
-  try {
-    return completeLines(readFileSync(logPath, "utf8"))
-      .filter(Boolean)
-      .map((line): ProtocolLine => JSON.parse(line));
-  } catch {
-    return [];
-  }
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
+const protocol = () => readJsonLines<ProtocolLine>(logPath);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-await writeFile(fakeOpenCode, FAKE_OPENCODE, { mode: 0o755 });
 await writeFile(fakeDriver, FAKE_DRIVER, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
@@ -219,8 +87,8 @@ const agents = new AgentService({
   store,
   mailbox,
   browser,
-  preferredProvider: PROVIDER,
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== PROVIDER),
+  preferredProvider: "codex",
+  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
 });
 
 function driverRuntime(name: string) {
@@ -261,8 +129,7 @@ async function killDaemon({ runtime, daemon }: ReturnType<typeof driverRuntime>)
   await waitFor("the runtime to see the daemon stop", () => stopped);
 }
 
-const idle = (agentId: string) =>
-  !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
+const idle = (agentId: string) => isIdle(agents, agentId);
 
 const atQuit = driverRuntime("driver-at-quit");
 const whileRunning = driverRuntime("driver-while-running");
@@ -314,7 +181,7 @@ try {
   const lines = protocol().filter((line) => line.pid === restarted.pid);
   report.secondTurn = {
     pid: restarted.pid,
-    resumed: lines.find((line) => RESUME_METHODS.includes(line.method ?? ""))?.threadId ?? null,
+    resumed: lines.find((line) => line.method === RESUME_METHOD)?.threadId ?? null,
     started: lines.some((line) => line.method === START_METHOD),
     turnThread: turn.threadId ?? null,
   };
@@ -354,7 +221,7 @@ try {
   report.passed =
     report.sessionAfterExit?.state === "active" &&
     report.secondTurn.resumed === firstThread &&
-    (PROVIDER !== "codex" || !report.secondTurn.started) &&
+    !report.secondTurn.started &&
     report.secondTurn.turnThread === firstThread &&
     report.driverExitAtQuit.announcements === 0 &&
     report.driverExitAtQuit.sessionState === "active" &&

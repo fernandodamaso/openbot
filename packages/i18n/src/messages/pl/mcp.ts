@@ -132,12 +132,6 @@ export const messages = {
     many: "Dokończ logowanie w przeglądarce. OpenBot przestanie czekać po {count} minutach.",
     other: "Dokończ logowanie w przeglądarce. OpenBot przestanie czekać po {count} minuty.",
   },
-  "mcp.panel.signInWaitingOn": {
-    one: "Otwieranie strony logowania na: {host}. OpenBot przestanie czekać po {count} minucie.",
-    few: "Otwieranie strony logowania na: {host}. OpenBot przestanie czekać po {count} minutach.",
-    many: "Otwieranie strony logowania na: {host}. OpenBot przestanie czekać po {count} minutach.",
-    other: "Otwieranie strony logowania na: {host}. OpenBot przestanie czekać po {count} minuty.",
-  },
   "mcp.panel.addSignInApp": "Dodaj aplikację logowania",
   "mcp.panel.appTitle": "Aplikacja logowania",
   "mcp.panel.appDescription":

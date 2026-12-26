@@ -26,7 +26,7 @@ export interface ContentCollection<Id extends CollectionId = CollectionId> {
   name: string;
   indexTitle: string;
   indexDescription: string;
-  indexSocialImage?: PageSocialImage;
+  indexSocialImage: PageSocialImage;
   feedTitle: string;
   backLabel: string;
   moreTitle: string;
@@ -64,12 +64,8 @@ export function collectionIndexUrl(collection: ContentCollection, siteUrl = OPEN
   return new URL(collection.indexRoute, siteUrl).toString();
 }
 
-function collectionFeedPath(collection: ContentCollection): string {
-  return `${collection.indexRoute}/rss.xml`;
-}
-
 export function collectionFeedUrl(collection: ContentCollection, siteUrl = OPENBOT_SITE_URL): string {
-  return new URL(collectionFeedPath(collection), siteUrl).toString();
+  return new URL(`${collection.indexRoute}/rss.xml`, siteUrl).toString();
 }
 
 export function articleOgImageUrl(collection: ContentCollection, slug: string, siteUrl = OPENBOT_SITE_URL): string {

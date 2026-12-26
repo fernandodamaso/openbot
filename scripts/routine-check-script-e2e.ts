@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentAccess, Routine, RoutineRun } from "@openbot/contracts/ipc";
-import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import {
@@ -20,7 +19,7 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { canConfineProcesses } from "../src/backend/process-confinement";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
-import { startTestScheduler } from "./routine-scheduler-fixture";
+import { fixtureText, startTestScheduler } from "./routine-scheduler-fixture";
 import { routineTestThreads } from "./routine-test-threads";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -139,6 +138,28 @@ async function writeScript(folder: string, name: string, body: string): Promise<
   await chmod(path, 0o755);
   return path;
 }
+
+const callTool = (
+  fixture: Fixture,
+  tool: string,
+  args: DynamicToolCallParams["arguments"],
+  agentId = fixture.agentId,
+) =>
+  runCauseEffect(
+    fixture.scheduler.handleTool(
+      {
+        threadId: "check-script-thread",
+        turnId: "check-script-turn",
+        callId: "check-script-call",
+        namespace: null,
+        tool,
+        arguments: args,
+      },
+      agentId,
+      () => false,
+      () => "not_person",
+    ),
+  );
 
 function scriptsFolder(fixture: Fixture): string {
   return join(fixture.workspacePath, ROUTINE_CHECK_SCRIPT_FOLDER);
@@ -323,21 +344,7 @@ async function refusePathNames(): Promise<CaseDetails> {
       );
     }
     const routine = everyFiveMinutes(fixture);
-    const result = await runCauseEffect(
-      fixture.scheduler.handleTool(
-        {
-          threadId: "check-script-thread",
-          turnId: "check-script-turn",
-          callId: "check-script-call",
-          namespace: null,
-          tool: "update_routine",
-          arguments: { routineId: routine.id, checkScript: "../skip.sh" },
-        },
-        fixture.agentId,
-        () => false,
-        () => "not_person",
-      ),
-    );
+    const result = await callTool(fixture, "update_routine", { routineId: routine.id, checkScript: "../skip.sh" });
     assert.ok(result && JSON.stringify(result).includes("scripts"), "The agent tool refuses a path.");
     assert.equal(fixture.scheduler.getRecord(fixture.agentId, routine.id)?.checkScript, undefined);
     return { outcome: "woke", runStatus: "none", scriptRuns: fixture.scriptRuns };
@@ -350,21 +357,7 @@ async function refuseMisplacedScheduleKeys(): Promise<CaseDetails> {
   const fixture = await openFixture();
   try {
     const call = async (tool: string, args: DynamicToolCallParams["arguments"]) => {
-      const result = await runCauseEffect(
-        fixture.scheduler.handleTool(
-          {
-            threadId: "check-script-thread",
-            turnId: "check-script-turn",
-            callId: "check-script-call",
-            namespace: null,
-            tool,
-            arguments: args,
-          },
-          fixture.agentId,
-          () => false,
-          () => "not_person",
-        ),
-      );
+      const result = await callTool(fixture, tool, args);
       return { success: result?.success === true, text: JSON.stringify(result) };
     };
     const reminder = { name: "Reminder", instruction: "Remind the user to send the report." };
@@ -420,21 +413,7 @@ async function agentToolSetsAndRemoves(): Promise<CaseDetails> {
     await writeScript(scriptsFolder(fixture), "feed-check.sh", `echo '${SKIP_LINE}'`);
     const routine = everyFiveMinutes(fixture);
     const update = (checkScript: string | null) =>
-      runCauseEffect(
-        fixture.scheduler.handleTool(
-          {
-            threadId: "check-script-thread",
-            turnId: "check-script-turn",
-            callId: "check-script-call",
-            namespace: null,
-            tool: "update_routine",
-            arguments: { routineId: routine.id, checkScript },
-          },
-          fixture.agentId,
-          () => false,
-          () => "not_person",
-        ),
-      );
+      callTool(fixture, "update_routine", { routineId: routine.id, checkScript });
     await update("feed-check.sh");
     assert.equal(fixture.scheduler.getRecord(fixture.agentId, routine.id)?.checkScript, "feed-check.sh");
     const skipped = await scheduledRun(fixture, routine);
@@ -467,22 +446,7 @@ async function otherAgentCannotSetScript(): Promise<CaseDetails> {
       }),
     );
     const routine = everyFiveMinutes(fixture);
-    const call = (tool: string, args: DynamicToolCallParams["arguments"]) =>
-      runCauseEffect(
-        fixture.scheduler.handleTool(
-          {
-            threadId: "check-script-thread",
-            turnId: "check-script-turn",
-            callId: "check-script-call",
-            namespace: null,
-            tool,
-            arguments: args,
-          },
-          other.id,
-          () => false,
-          () => "not_person",
-        ),
-      );
+    const call = (tool: string, args: DynamicToolCallParams["arguments"]) => callTool(fixture, tool, args, other.id);
     const updated = await call("update_routine", {
       agentId: fixture.agentId,
       routineId: routine.id,
@@ -676,12 +640,6 @@ async function workspaceOnlyAgent(): Promise<CaseDetails> {
   }
 }
 
-function safe(value: string): string {
-  let result = redactText(value);
-  for (const root of [...ownedRoots, ROOT, homedir()]) result = result.replaceAll(root, "[private-root]");
-  return result;
-}
-
 async function runCase(name: string, work: () => Promise<CaseDetails>): Promise<void> {
   const row: CaseResult = { name, passed: false };
   cases.push(row);
@@ -689,7 +647,10 @@ async function runCase(name: string, work: () => Promise<CaseDetails>): Promise<
     row.details = await work();
     row.passed = true;
   } catch (error) {
-    row.error = safe(error instanceof Error ? (error.stack ?? error.message) : String(error)).slice(0, 8192);
+    row.error = fixtureText(error instanceof Error ? (error.stack ?? error.message) : String(error), ownedRoots).slice(
+      0,
+      8192,
+    );
   }
   process.stdout.write(`${row.passed ? "PASS" : "FAIL"} ${name}${row.error ? `: ${row.error}` : ""}\n`);
 }
@@ -723,7 +684,7 @@ try {
   await mkdir(OUT, { recursive: true });
   await writeFile(
     join(OUT, "report.json"),
-    `${safe(JSON.stringify({ passed, platform: process.platform, cases }, null, 2))}\n`,
+    `${fixtureText(JSON.stringify({ passed, platform: process.platform, cases }, null, 2), ownedRoots)}\n`,
   );
   process.stdout.write(`${passed ? "PASS" : "FAIL"}: report in ${join(OUT, "report.json")}\n`);
   if (!passed) process.exitCode = 1;

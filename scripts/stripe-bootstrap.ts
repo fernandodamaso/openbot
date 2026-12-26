@@ -41,9 +41,9 @@ import {
 } from "@openbot/contracts/license";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { z } from "zod";
+import { STRIPE_API_VERSION } from "../apps/auth-api/src/server/stripe-client";
 
 const logger = createOpenBotLogger("stripe-bootstrap");
-const STRIPE_API_VERSION = "2025-03-31.basil";
 
 const PLAN_NAME: Record<BillingPlanId, string> = { starter: "Starter", standard: "Standard", pro: "Pro" };
 
@@ -210,24 +210,6 @@ function storageProductId(plan: BillingPlanId): string {
   return `openbot_storage_${plan}`;
 }
 
-async function ensureStorageProduct(stripe: StripeAdmin, plan: BillingPlanId): Promise<void> {
-  const id = storageProductId(plan);
-  const body = new URLSearchParams({
-    name: `OpenBot ${PLAN_NAME[plan]} storage`,
-    active: "true",
-    "metadata[openbot_kind]": "storage",
-    "metadata[openbot_plan]": plan,
-  });
-  if (await stripe.findProduct(id)) {
-    await stripe.request("POST", `/v1/products/${id}`, body, productSchema);
-    logger.info(`Product ${id} is up to date.`);
-    return;
-  }
-  body.set("id", id);
-  await stripe.request("POST", "/v1/products", body, productSchema);
-  logger.info(`Created product ${id}.`);
-}
-
 async function ensureStoragePrice(
   stripe: StripeAdmin,
   existing: readonly Price[],
@@ -275,15 +257,15 @@ async function ensureStoragePrice(
   return created.id;
 }
 
-async function ensureProduct(stripe: StripeAdmin, plan: BillingPlanId): Promise<void> {
-  const id = productId(plan);
-  const body = new URLSearchParams({
-    name: `OpenBot ${PLAN_NAME[plan]}`,
-    active: "true",
-    "metadata[openbot_plan]": plan,
-  });
-  const existing = await stripe.findProduct(id);
-  if (existing) {
+async function ensureProduct(
+  stripe: StripeAdmin,
+  id: string,
+  name: string,
+  metadata: Readonly<Record<string, string>>,
+): Promise<void> {
+  const body = new URLSearchParams({ name, active: "true" });
+  for (const [key, value] of Object.entries(metadata)) body.set(`metadata[${key}]`, value);
+  if (await stripe.findProduct(id)) {
     await stripe.request("POST", `/v1/products/${id}`, body, productSchema);
     logger.info(`Product ${id} is up to date.`);
     return;
@@ -310,6 +292,7 @@ function priceMatches(
   optional: readonly BillingOptionalCurrency[],
 ): boolean {
   return (
+    price.active !== false &&
     !includesTax(price) &&
     price.product === productId(plan) &&
     price.currency === "eur" &&
@@ -353,22 +336,6 @@ async function ensurePrice(
   const created = await stripe.request("POST", "/v1/prices", withExclusiveTax(body), priceSchema);
   logger.info(`${current ? "Replaced" : "Created"} price ${lookupKey}.`);
   return created.id;
-}
-
-async function ensureCreditProduct(stripe: StripeAdmin): Promise<void> {
-  const body = new URLSearchParams({
-    name: "OpenBot credits",
-    active: "true",
-    [`metadata[${CREDIT_METADATA.kind}]`]: CREDIT_METADATA_KIND,
-  });
-  if (await stripe.findProduct(CREDIT_PRODUCT_ID)) {
-    await stripe.request("POST", `/v1/products/${CREDIT_PRODUCT_ID}`, body, productSchema);
-    logger.info(`Product ${CREDIT_PRODUCT_ID} is up to date.`);
-    return;
-  }
-  body.set("id", CREDIT_PRODUCT_ID);
-  await stripe.request("POST", "/v1/products", body, productSchema);
-  logger.info(`Created product ${CREDIT_PRODUCT_ID}.`);
 }
 
 async function ensureCreditPrice(
@@ -418,22 +385,6 @@ function licensePriceSignature(prices: Readonly<Record<string, LicensePrice>>, i
     .map(([currency, price]) => `${currency}:${price.base}+${price.extraUser}`)
     .join(",");
   return `${amounts};${included}`;
-}
-
-async function ensureLicenseProduct(stripe: StripeAdmin): Promise<void> {
-  const body = new URLSearchParams({
-    name: "OpenBot commercial license",
-    active: "true",
-    [`metadata[${LICENSE_METADATA.kind}]`]: LICENSE_METADATA_KIND,
-  });
-  if (await stripe.findProduct(LICENSE_PRODUCT_ID)) {
-    await stripe.request("POST", `/v1/products/${LICENSE_PRODUCT_ID}`, body, productSchema);
-    logger.info(`Product ${LICENSE_PRODUCT_ID} is up to date.`);
-    return;
-  }
-  body.set("id", LICENSE_PRODUCT_ID);
-  await stripe.request("POST", "/v1/products", body, productSchema);
-  logger.info(`Created product ${LICENSE_PRODUCT_ID}.`);
 }
 
 async function ensureLicensePrice(
@@ -568,7 +519,7 @@ async function defaultPortalConfiguration(stripe: StripeAdmin): Promise<string> 
 }
 
 async function updatePortalConfiguration(stripe: StripeAdmin): Promise<void> {
-  const configuration = { id: await defaultPortalConfiguration(stripe) };
+  const configurationId = await defaultPortalConfiguration(stripe);
   const body = new URLSearchParams({
     "features[invoice_history][enabled]": "true",
     "features[payment_method_update][enabled]": "true",
@@ -581,7 +532,7 @@ async function updatePortalConfiguration(stripe: StripeAdmin): Promise<void> {
     body.append("features[subscription_cancel][cancellation_reason][options][]", reason);
   await stripe.request(
     "POST",
-    `/v1/billing_portal/configurations/${configuration.id}`,
+    `/v1/billing_portal/configurations/${configurationId}`,
     body,
     z.object({ id: z.string() }),
   );
@@ -665,7 +616,7 @@ export async function bootstrapStripe(options: StripeBootstrapOptions): Promise<
 
   const prices: Record<BillingPlanId, string[]> = { starter: [], standard: [], pro: [] };
   for (const plan of BILLING_PLAN_IDS) {
-    await ensureProduct(stripe, plan);
+    await ensureProduct(stripe, productId(plan), `OpenBot ${PLAN_NAME[plan]}`, { openbot_plan: plan });
     for (const interval of BILLING_INTERVALS)
       prices[plan].push(await ensurePrice(stripe, existing, plan, interval, optional));
   }
@@ -673,7 +624,10 @@ export async function bootstrapStripe(options: StripeBootstrapOptions): Promise<
   for (const plan of BILLING_PLAN_IDS) logger.info(`Prices ${productId(plan)}: ${prices[plan].join(", ")}`);
 
   for (const plan of BILLING_PLAN_IDS) {
-    await ensureStorageProduct(stripe, plan);
+    await ensureProduct(stripe, storageProductId(plan), `OpenBot ${PLAN_NAME[plan]} storage`, {
+      openbot_kind: "storage",
+      openbot_plan: plan,
+    });
     const storagePrices: string[] = [];
     for (const tier of BILLING_STORAGE_UPGRADE_TIERS) {
       for (const interval of BILLING_INTERVALS)
@@ -682,11 +636,13 @@ export async function bootstrapStripe(options: StripeBootstrapOptions): Promise<
     logger.info(`Prices ${storageProductId(plan)}: ${storagePrices.join(", ")}`);
   }
 
-  await ensureLicenseProduct(stripe);
+  await ensureProduct(stripe, LICENSE_PRODUCT_ID, "OpenBot commercial license", {
+    [LICENSE_METADATA.kind]: LICENSE_METADATA_KIND,
+  });
   for (const plan of LICENSE_PLANS)
     logger.info(`Price ${licenseLookupKey(plan)}: ${await ensureLicensePrice(stripe, existing, plan, optional)}`);
 
-  await ensureCreditProduct(stripe);
+  await ensureProduct(stripe, CREDIT_PRODUCT_ID, "OpenBot credits", { [CREDIT_METADATA.kind]: CREDIT_METADATA_KIND });
   for (const stop of creditStops("eur"))
     logger.info(`Price ${creditLookupKey(stop)}: ${await ensureCreditPrice(stripe, existing, stop, optional)}`);
 

@@ -51,20 +51,19 @@ use the key-inventory diff there instead. Derive the set rather than reading it 
 
 | Key | Owner |
 | --- | --- |
-| `openbot:sidebar-pins:v1` | `src/renderer/src/features/sidebar/sidebar-pins.ts` |
-| `openbot:sidebar-collapsed:v1` | `src/renderer/src/features/sidebar/sidebar-sections.ts` |
+| `openbot:sidebar-pins:v1` | `src/renderer/src/features/sidebar/sidebar-pins-storage.ts` |
+| `openbot:sidebar-collapsed:v1` | `src/renderer/src/features/sidebar/sidebar-sections-storage.ts` |
 | `openbot:sidebar-people-order:v1` | `src/renderer/src/features/sidebar/sidebar-people-order.ts` |
 | `openbot:left-panel-collapsed`, `openbot:left-panel-width` | `src/renderer/src/layout.tsx`, `layout-constants.ts` |
 | `openbot:side-panel-width`; it falls back to the older `openbot:settings-panel-width`. The older `openbot:browser-panel-width` and `openbot:browser-preview-panel-width` are not read | `src/renderer/src/components/side-panel-width.ts` |
-| `openbot:browser-pip-native-bounds` | `src/renderer/src/features/conversation/conversation-controller.ts` |
+| `openbot:browser-pip-native-bounds` | `src/renderer/src/features/conversation/browser-bounds-storage.ts` |
 | `openbot:completion-sound-enabled`, `openbot:task-sound` | `src/renderer/src/completion-sound.ts`. The app writes both keys; `"false"` in the old key reads as Off, so an older version keeps the choice |
-| `openbot:analytics-app-version` | `src/renderer/src/App.tsx` |
-| `openbot:landing-preview-ready`, `openbot:landing-preview-start` | `packages/contracts/src/landing-preview-messages.ts` |
+| `openbot:analytics-app-version` | `src/renderer/src/features/settings/settings-context.tsx` |
 
 The three `:v1` suffixes are the renderer's own version handling: bumping one to `:v2` abandons the
 old entry rather than migrating it, so it resets that state for every installed user.
 
-`sidebar-pins.ts` also carries `reownSidebarPinnedItems`, which rewrites a stored `bot-<uuid>` pin to
+`packages/ui/src/features/sidebar/sidebar-pins.ts` carries `reownSidebarPinnedItems`, which rewrites a stored `bot-<uuid>` pin to
 the matching `agent-<uuid>`. It is the reason gate B reads owners and not only keys: that migration
 changed the value under an unchanged key, so a key-only diff reports it as clean.
 

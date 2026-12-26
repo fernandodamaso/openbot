@@ -31,12 +31,4 @@ export interface GitHubRouteRepository {
   installationId: number;
 }
 
-export interface GitHubRouteClaims {
-  aud: typeof GITHUB_ROUTE_AUDIENCE;
-  hid: string;
-  repositories: GitHubRouteRepository[];
-  iat: number;
-  exp: number;
-}
-
 export type GitHubDeliveryStatus = 202 | 400 | 404 | 503;

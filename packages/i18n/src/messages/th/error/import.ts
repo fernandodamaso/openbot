@@ -13,7 +13,9 @@ export const messages = {
   "error.import.leadNotMember": "{name}: หัวหน้าไม่ใช่สมาชิก ช่องนี้จึงไม่มีหัวหน้า",
   "error.import.routineLimit": "{name}: นำเข้าเฉพาะงานประจำ {limit} รายการแรกเท่านั้น",
   "error.import.routineInvalid": "{name}: ข้ามงานประจำ “{routine}” เนื่องจากชื่อ ข้อความ หรือกำหนดเวลาไม่ถูกต้อง",
-  "error.import.memoriesSkipped": "{name}: ข้ามความจำ {skipped} รายการ เนื่องจากว่างเปล่าหรือยาวเกิน {limit} อักขระ",
+  "error.import.memoriesSkipped": {
+    other: "{name}: ข้ามความจำ {count} รายการ เนื่องจากว่างเปล่าหรือยาวเกิน {limit} อักขระ",
+  },
   "error.import.memoryLimit": "{name}: นำเข้าเฉพาะความจำ {limit} รายการแรกเท่านั้น",
   "error.import.memoryInclusionReset": "{name}: OpenBot กู้คืนความจำที่ใช้ในทุกแชทไม่ได้ จึงเลือกใหม่",
   "error.import.manifestMissing": "ไฟล์ส่งออกต้องมี {manifest}",
@@ -36,7 +38,9 @@ export const messages = {
   "error.import.remoteExpandedTooLarge": "ไฟล์ส่งออกเมื่อแตกไฟล์ต้องมีขนาดไม่ถึง 500 MB และไม่เกิน {limit} ไฟล์",
   "error.import.zipInvalid": "ไฟล์ที่เลือกไม่ใช่ .zip ที่ถูกต้อง หาก Grok Bot ยังบันทึกไฟล์อยู่ ให้รอแล้วเลือกอีกครั้ง",
   "error.import.entryDamaged": "ไฟล์ในไฟล์ส่งออกเสียหาย",
-  "error.import.foldersSkipped": "ไม่รวมไฟล์ {number} ไฟล์ในโฟลเดอร์ .git และ node_modules เครื่องมือสามารถสร้างไฟล์เหล่านี้ใหม่ได้",
+  "error.import.foldersSkipped": {
+    other: "ไม่รวมไฟล์ {count} ไฟล์ในโฟลเดอร์ .git และ node_modules เครื่องมือสามารถสร้างไฟล์เหล่านี้ใหม่ได้",
+  },
   "error.import.fullPathsSkipped": {
     other: "ไม่รวมไฟล์ {count} ไฟล์ เพราะชื่อไฟล์เป็นพาธแบบเต็มของคอมพิวเตอร์",
   },
@@ -104,7 +108,9 @@ export const messages = {
   "error.import.transferOlderSkillLimit": "OpenBot เวอร์ชันเก่านำเข้าเฉพาะ {limit} สกิลแรกของแต่ละเอเจนต์",
   "error.import.transferSkillLimit":
     "{name}: ไฟล์มีเฉพาะ {limit} สกิลแรกจากทั้งหมด {total} สกิล เนื่องจากเอเจนต์มีสกิลได้ {limit} รายการ",
-  "error.import.transferFilesGone": "ไฟล์ {number} ไฟล์ถูกลบระหว่างการส่งออก จึงไม่มีอยู่ในไฟล์",
+  "error.import.transferFilesGone": {
+    other: "ไฟล์ {count} ไฟล์ถูกลบระหว่างการส่งออก จึงไม่มีอยู่ในไฟล์",
+  },
   "error.import.transferFileBusy": "โปรแกรมอื่นกำลังใช้ “{item}” การส่งออกจึงอ่านไม่ได้ ปิดโปรแกรมนั้นแล้วลองอีกครั้ง",
   "error.import.transferFileNoAccess": "OpenBot ไม่มีสิทธิ์อ่าน “{item}” เปลี่ยนสิทธิ์แล้วลองอีกครั้ง",
   "error.import.transferFilePathLong":
@@ -116,7 +122,9 @@ export const messages = {
     "{name}: เพิ่มเซิร์ฟเวอร์ MCP ในสถานะปิด ตรวจสอบคำสั่ง ป้อนค่าและที่อยู่เต็มอีกครั้ง แล้วเปิดใช้ใน มาร์เก็ตเพลส, แอป",
   "error.import.transferMcpSignIn": "{name}: เพิ่มแอปในสถานะปิด เชื่อมต่ออีกครั้งแล้วเปิดใช้ใน มาร์เก็ตเพลส, แอป",
   "error.import.transferValuesCleared": "{name}: ลบค่าที่อาจมีข้อมูลลับออกจากอาร์กิวเมนต์หรือที่อยู่แล้ว ป้อนค่าเหล่านั้นอีกครั้งในการตั้งค่า",
-  "error.import.transferSharedKept": "ไฟล์ {number} ไฟล์ในโฟลเดอร์ Shared มีอยู่ที่นี่แล้ว จึงเก็บไว้ตามเดิม",
+  "error.import.transferSharedKept": {
+    other: "ไฟล์ {count} ไฟล์ในโฟลเดอร์ Shared มีอยู่ที่นี่แล้ว จึงเก็บไว้ตามเดิม",
+  },
   "error.import.transferPartSkipped": "นำเข้าบางส่วนของไฟล์ไม่สำเร็จ ส่วนอื่นอยู่บนเซิร์ฟเวอร์นี้แล้ว อย่านำเข้าไฟล์ซ้ำ",
   "error.import.transferChannelInvalid": "ช่องที่ {number} ในไฟล์ไม่ถูกต้อง จึงถูกข้าม",
   "error.import.transferChannelLimit": "ไฟล์มีเฉพาะ {limit} ช่องแรกเท่านั้น",
@@ -139,8 +147,9 @@ export const messages = {
     "{name}: เอเจนต์นี้เปิด “เอเจนต์เริ่มแชทใหม่” ไว้ เปิดอีกครั้งในการตั้งค่าของเอเจนต์หากคุณเชื่อถือไฟล์นี้",
   "error.import.transferAlwaysAllow":
     "{name}: คุณอนุญาตเอเจนต์นี้เสมอบนคอมพิวเตอร์อีกเครื่อง ที่นี่เอเจนต์จะถามก่อนจนกว่าคุณจะอนุญาตอีกครั้ง",
-  "error.import.transferFolders":
-    "{name}: เอเจนต์ใช้โฟลเดอร์ {number} โฟลเดอร์นอกเวิร์กสเปซ เพิ่มอีกครั้งในการตั้งค่าของเอเจนต์ ที่หัวข้อโฟลเดอร์",
+  "error.import.transferFolders": {
+    other: "{name}: เอเจนต์ใช้โฟลเดอร์ {count} โฟลเดอร์นอกเวิร์กสเปซ เพิ่มอีกครั้งในการตั้งค่าของเอเจนต์ ที่หัวข้อโฟลเดอร์",
+  },
   "error.import.transferPartsClosed": "การย้ายข้อมูลกับเซิร์ฟเวอร์หยุดลง ลองอีกครั้ง",
   "error.import.transferPartInvalid": "บางส่วนของไฟล์ย้ายข้อมูลมาถึงไม่ถูกต้อง ลองอีกครั้ง",
   "error.import.transferStalled": "การอัปโหลดหยุดลงเพราะเซิร์ฟเวอร์ไม่ตอบกลับ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",

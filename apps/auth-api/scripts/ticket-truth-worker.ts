@@ -12,6 +12,7 @@ import { flushTruthCounts } from "../src/server/truth-counters";
 import type { AuthUser } from "../src/server/types";
 import { countedDatabase, type D1Call, type D1Count, MeasuredHostState } from "./host-state-object-worker";
 import { MeasuredAccountLive } from "./measured-account-live";
+import { outcome } from "./probe-outcome";
 
 export { MeasuredAccountLive, MeasuredHostState };
 
@@ -26,7 +27,7 @@ interface ProbeEnv {
 
 export type ProbeRequest =
   | { op: "start"; userId: string; hostId: string; authSessionHash: string }
-  | { op: "ticket"; sessionId: string; authSessionHash: string; bound?: boolean }
+  | { op: "ticket"; sessionId: string; authSessionHash: string }
   | { op: "ticket-access"; sessionId: string; authSessionId: string; userId: string }
   | { op: "revoke-sign-in"; token: string }
   | { op: "remove-member"; hostId: string; actorUserId: string; membershipId: string }
@@ -44,13 +45,6 @@ export interface ProbeOptions {
   readWaitMs?: string;
   dropBackground?: boolean;
   bookmark?: string;
-}
-
-async function outcome<A>(operation: Effect.Effect<A, RemoteFailure | object>) {
-  const result = await Effect.runPromise(Effect.result(operation));
-  if (result._tag === "Success") return { ok: true as const, value: result.success };
-  const failure = result.failure;
-  return { ok: false as const, code: "code" in failure ? String(failure.code) : failure.constructor.name };
 }
 
 function ticketClaims(ticket: string) {
@@ -83,7 +77,7 @@ async function run(plane: RemoteControlPlane, request: ProbeRequest, env: ProbeE
       return signedTicket(plane, {
         authSessionHash: request.authSessionHash,
         sessionId: request.sessionId,
-        boundToAuthSession: request.bound ?? false,
+        boundToAuthSession: false,
       });
     case "ticket-access":
       return signedTicket(plane, {

@@ -391,7 +391,8 @@ It starts a D-Bus session with an unlocked keyring, as on a hosted server, and r
 Xvfb with `OPENBOT_SERVER=1`. Main (`src/main/server-mode.ts`) then opens the control socket
 `/run/openbot/control.sock` and publishes the host after each sign-in. The
 [watchdog](hosted-servers.md#watchdog) also runs: when main stops updating its heartbeat file for 10
-minutes, the watchdog stops OpenBot and systemd starts it again.
+minutes, or its main thread is blocked for 10 minutes during a start, the watchdog stops OpenBot and
+systemd starts it again.
 
 The server has two Xvfb displays, one in each of two nested `xvfb-run` commands that share one
 authority file. The outer one starts the agent display, at the [display size](#display-size), and
@@ -418,6 +419,10 @@ off by default), the server also installs it when it is idle. A hosted server al
 also waits until no connected client uses it. `sudo openbot update` stages, stops the service, applies
 and starts the service again. When a step fails or a signal stops it, the command completes an
 interrupted copy, starts the service, and exits with an error.
+
+Only the server with `XDG_RUNTIME_DIR=/run/openbot`, which `openbot.service` sets, uses this update
+path. Another OpenBot on the same computer, such as a second server of another user, does not: an
+AppImage updates itself, and another build says that it cannot replace itself (#41444).
 
 ## Control socket
 

@@ -13,6 +13,7 @@ import { showsOnline } from "@/features/workspace/model/server-status";
 export interface EmailAccess {
   available: boolean;
   disabled: boolean;
+  unreadable: boolean;
   multipleAccounts: boolean;
   online: boolean;
   canManage: boolean;
@@ -24,6 +25,7 @@ export interface EmailAccess {
   sync: boolean;
   bcc: boolean;
   cards: boolean;
+  links: boolean;
 }
 
 export function canConnectAccount(access: EmailAccess, count: number) {
@@ -56,7 +58,7 @@ function useEmailSettings(serverId: string) {
       return result;
     },
   });
-  return { row, enabled: settings.isError ? undefined : settings.data?.enabled };
+  return { row, enabled: settings.isError ? undefined : settings.data?.enabled, unreadable: settings.isError };
 }
 
 export function useEmailEntry(serverId: string) {
@@ -68,7 +70,7 @@ export function useEmailAccess(serverId: string): EmailAccess {
   const online = useMobileWorkspaceSelector((workspace) =>
     showsOnline(workspace.servers.find((server) => server.id === serverId)),
   );
-  const { row, enabled } = useEmailSettings(serverId);
+  const { row, enabled, unreadable } = useEmailSettings(serverId);
   const multipleAccounts = useMobileWorkspaceSelector((workspace) => workspace.canAddEmailAccounts(serverId));
   const canManage = useMobileWorkspaceSelector((workspace) => workspace.canManageEmail(serverId));
   const suggest = useMobileWorkspaceSelector((workspace) => workspace.canSuggestEmailReplies(serverId));
@@ -79,9 +81,11 @@ export function useEmailAccess(serverId: string): EmailAccess {
   const sync = useMobileWorkspaceSelector((workspace) => workspace.canFollowEmailSync(serverId));
   const bcc = useMobileWorkspaceSelector((workspace) => workspace.canSendEmailBcc(serverId));
   const cards = useMobileWorkspaceSelector((workspace) => workspace.canUseEmailSignatureCards(serverId));
+  const links = useMobileWorkspaceSelector((workspace) => workspace.canOpenEmailLinks(serverId));
   return {
     available: row === "enabled" && enabled === true,
     disabled: enabled === false,
+    unreadable,
     multipleAccounts,
     online,
     canManage,
@@ -93,5 +97,6 @@ export function useEmailAccess(serverId: string): EmailAccess {
     sync,
     bcc,
     cards,
+    links,
   };
 }

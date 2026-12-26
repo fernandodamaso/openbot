@@ -4,26 +4,14 @@ import { lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "n
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
 import type { AgentEvent, ConversationSnapshot } from "@openbot/contracts/ipc";
-import { type UiBlockSpec, uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
+import { UI_API_KEY_SCOPE_FIELD_ID, type UiBlockSpec, uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
 import { redactPostText, redactText } from "@openbot/logging";
 import { Effect } from "effect";
 
-function runTool(command: string, args: readonly string[]): Promise<string> {
-  return new Promise((done, fail) =>
-    execFile(command, args, (error, stdout, stderr) =>
-      error ? fail(new Error(`${error.message} ${stderr}`)) : done(stdout),
-    ),
-  );
-}
-
 import { AttentionRegistry, type PromptResponder } from "../src/backend/agent/attention-registry";
-import {
-  API_KEY_FIELD_ID,
-  API_KEY_SCOPE_AGENT,
-  API_KEY_SCOPE_FIELD_ID,
-  apiKeyFormSpec,
-} from "../src/backend/agent/prompts";
+import { API_KEY_FIELD_ID, API_KEY_SCOPE_AGENT, apiKeyFormSpec } from "../src/backend/agent/prompts";
 import { AgentApiKeys } from "../src/backend/agent-api-keys";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -33,7 +21,10 @@ import type { RequestId } from "../src/backend/protocol";
 import { decodeVaultSaveInput } from "../src/main/vault-inputs";
 import { VaultService } from "../src/main/vault-service";
 import { VaultStore } from "../src/main/vault-store";
+import { makeResultStep, type ResultStep } from "./e2e-report";
+import { idleAttentionOptions } from "./provider-fakes/host";
 
+const runTool = promisify(execFile);
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-api-keys-e2e");
 const AGENT = "agent-1";
 const THREAD = "thread-1";
@@ -112,6 +103,7 @@ const snapshot: ConversationSnapshot = {
 };
 const events: AgentEvent[] = [];
 const registryHost = {
+  ...idleAttentionOptions,
   conversation: {
     agentForThread: (threadId: string) => (threadId === THREAD ? AGENT : undefined),
     publicThreadId: (_agentId: string, threadId: string) => threadId,
@@ -120,26 +112,21 @@ const registryHost = {
       snapshot.revision += 1;
     },
   },
-  browser: {
-    listTabs: () => [],
-    toolCanUseTab: () => false,
-    beginTakeover: () => Effect.succeed(false),
-    endTakeover: () => {},
-  },
-  hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
-  routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => false },
   emit: (event: AgentEvent) => events.push(event),
-  emitError: () => {},
-  emitRuntimeSnapshot: () => {},
 };
 const registry = new AttentionRegistry({ ...registryHost, apiKeys });
 
-async function vaultRegistry(name: string) {
+async function openVault(name: string) {
   const vault = new VaultService({
     store: new VaultStore(join(root, `openbot-vault-${name}.json`), REVERSING_CIPHER),
     canPersist: () => true,
   });
   await Effect.runPromise(vault.load());
+  return vault;
+}
+
+async function vaultRegistry(name: string) {
+  const vault = await openVault(name);
   const keys = new AgentApiKeys(join(root, `${name}-api-keys`), vault.items);
   const registry = new AttentionRegistry({
     ...registryHost,
@@ -165,6 +152,26 @@ function requestKey(args: unknown, turnId: string) {
   return { id, spec };
 }
 
+function surfaceKeyForm(
+  forms: AttentionRegistry,
+  agent: RecordingClient,
+  name: string,
+  title: string,
+  turnId: string,
+  answerBeforeMs?: number,
+) {
+  const spec = apiKeyFormSpec({ name, title, vault: true });
+  assert.ok(spec?.type === "form", "the router would refuse this form");
+  const id = nextRequest++;
+  const params = { threadId: THREAD, turnId };
+  forms.surfaceUiBlock(
+    agent,
+    { id, method: "item/tool/call", params, ...(answerBeforeMs === undefined ? {} : { answerBeforeMs }) },
+    { blockId: `block-${id}`, spec, apiKey: { name, vault: true } },
+  );
+  return { id, spec };
+}
+
 const submitted = (spec: UiBlockSpec, value: string) =>
   uiBlockAnswersFromResponse(spec, { actionId: "submit", values: { [API_KEY_FIELD_ID]: value } });
 
@@ -172,19 +179,12 @@ function answer(requestId: number, answers: Record<string, string[]>, responder?
   return runCauseEffect(registry.respondToPrompt({ requestId, answers }, responder));
 }
 
-const steps: Array<{ step: string; result: unknown }> = [];
 function vaultRefusal(text: RegExp): (error: unknown) => boolean {
   return (error) => error instanceof Error && error.cause instanceof Error && text.test(error.cause.message);
 }
 
-async function step(name: string, run: () => unknown): Promise<void> {
-  try {
-    steps.push({ step: name, result: (await run()) ?? "ok" });
-  } catch (error) {
-    steps.push({ step: name, result: { failed: error instanceof Error ? error.message : String(error) } });
-    throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
+const steps: ResultStep[] = [];
+const step = makeResultStep(steps);
 
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
@@ -308,11 +308,7 @@ try {
       await mkdir(vaultFolder, { recursive: true, mode: 0o700 });
       const handPlacedKey = join(vaultFolder, "GOOGLE_SA_E2E_JSON");
       await writeFile(handPlacedKey, "e2e-hand-placed-service-account");
-      const vault = new VaultService({
-        store: new VaultStore(join(root, "openbot-vault-v1.json"), REVERSING_CIPHER),
-        canPersist: () => true,
-      });
-      await Effect.runPromise(vault.load());
+      const vault = await openVault("v1");
       const keys = new AgentApiKeys(keyRoot, vault.items);
       let synced: Promise<void> = Promise.resolve();
       vault.onChanged(() => {
@@ -369,16 +365,7 @@ try {
       await Effect.runPromise(new AgentApiKeys(freshRoot, vault.items).syncVault());
       await assert.rejects(stat(join(freshRoot, ".vault")));
       if (links) {
-        const ownId =
-          vault
-            .state()
-            .items.find(
-              (item) =>
-                item.kind === "apiKey" &&
-                item.name === "OPENAI_API_KEY" &&
-                JSON.stringify(item.agents) === JSON.stringify(["agent-3"]),
-            )?.id ?? null;
-        await saveKey(ownId, "OPENAI_API_KEY", NEW_KEY, ["agent-3"]);
+        await saveKey(moved?.id ?? null, "OPENAI_API_KEY", NEW_KEY, ["agent-3"]);
         assert.equal(await readFile(ownPath, "utf8"), NEW_KEY);
         await rm(ownPath);
         await rm(join(vaultFolder, "agent-3"), { recursive: true });
@@ -410,7 +397,7 @@ try {
         await assert.rejects(lstat(join(keyRoot, "agent-3", "LINEAR_API_KEY")));
         await Effect.runPromise(vault.delete(sharedId));
         await synced;
-        await saveKey(ownId, "OPENAI_API_KEY", KEY, ["agent-3"]);
+        await saveKey(moved?.id ?? null, "OPENAI_API_KEY", KEY, ["agent-3"]);
       }
       if (process.platform !== "win32") {
         assert.equal((await stat(join(vaultFolder, "GITHUB_TOKEN"))).mode & 0o777, 0o600);
@@ -506,11 +493,7 @@ try {
     const oldPath = join(folder, "OPENAI_API_KEY");
     await mkdir(folder, { recursive: true, mode: 0o700 });
     await writeFile(oldPath, `${KEY}\n`, { mode: 0o600 });
-    const vault = new VaultService({
-      store: new VaultStore(join(root, "openbot-vault-copied.json"), REVERSING_CIPHER),
-      canPersist: () => true,
-    });
-    await Effect.runPromise(vault.load());
+    const vault = await openVault("copied");
     const refuseLink = () =>
       Promise.reject(Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" }));
     const keys = new AgentApiKeys(keyRoot, vault.items, refuseLink);
@@ -588,13 +571,7 @@ try {
   });
 
   await step("logins, cards and contacts for chosen agents reach only those agents", async () => {
-    const path = join(root, "openbot-vault-scope.json");
-    const open = async () => {
-      const vault = new VaultService({ store: new VaultStore(path, REVERSING_CIPHER), canPersist: () => true });
-      await Effect.runPromise(vault.load());
-      return vault;
-    };
-    const vault = await open();
+    const vault = await openVault("scope");
     const site = "https://example.com";
     const save = (input: Parameters<VaultService["save"]>[0]) => Effect.runPromise(vault.save(input));
     await save({
@@ -697,11 +674,7 @@ try {
       return content.text;
     };
     assert.doesNotMatch(await vaultList(vault.items, AGENT), /"next"/u);
-    const limited = new VaultService({
-      store: new VaultStore(join(root, "openbot-vault-limited.json"), REVERSING_CIPHER),
-      canPersist: () => true,
-    });
-    await Effect.runPromise(limited.load());
+    const limited = await openVault("limited");
     await Effect.runPromise(
       limited.save({
         kind: "login",
@@ -758,7 +731,7 @@ try {
       notes: "n",
     });
     assert.deepEqual(vault.state().items.find((item) => item.id === chosen.id)?.agents, ["agent-3"]);
-    const restarted = await open();
+    const restarted = await openVault("scope");
     assert.deepEqual(restarted.state().items.find((item) => item.id === chosen.id)?.agents, ["agent-3"]);
     await Effect.runPromise(
       restarted.save({
@@ -779,11 +752,7 @@ try {
   });
 
   await step("a new password for another subdomain adds a login and keeps the saved one", async () => {
-    const vault = new VaultService({
-      store: new VaultStore(join(root, "openbot-vault-subdomains.json"), REVERSING_CIPHER),
-      canPersist: () => true,
-    });
-    await Effect.runPromise(vault.load());
+    const vault = await openVault("subdomains");
     const coder = { id: AGENT, name: "Coder" };
     const userLogin = async (website: string, username: string, password: string) => {
       const state = await Effect.runPromise(
@@ -844,23 +813,14 @@ try {
     async () => {
       const { vault, keys, registry: formRegistry } = await vaultRegistry("form");
       const formClient = new RecordingClient("/nonexistent/codex");
-      const ask = (name: string, turnId: string) => {
-        const spec = apiKeyFormSpec({ name, title: `${name} for the deploy`, vault: true });
-        assert.ok(spec?.type === "form", "the router would refuse this form");
-        const id = nextRequest++;
-        formRegistry.surfaceUiBlock(
-          formClient,
-          { id, method: "item/tool/call", params: { threadId: THREAD, turnId } },
-          { blockId: `block-${id}`, spec, apiKey: { name, vault: true } },
-        );
-        return { id, spec };
-      };
+      const ask = (name: string, turnId: string) =>
+        surfaceKeyForm(formRegistry, formClient, name, `${name} for the deploy`, turnId);
       const respond = (requestId: number, answers: Record<string, string[]>, responder?: PromptResponder) =>
         runCauseEffect(formRegistry.respondToPrompt({ requestId, answers }, responder));
 
       const scope = ask("DEPLOY_TOKEN", "turn-vault-0").spec;
       assert.ok(scope.type === "form");
-      const scopeField = scope.fields?.find((field) => field.id === API_KEY_SCOPE_FIELD_ID);
+      const scopeField = scope.fields?.find((field) => field.id === UI_API_KEY_SCOPE_FIELD_ID);
       assert.ok(scopeField && scopeField.kind === "segmented");
       assert.deepEqual(scopeField.options, ["All agents (Vault)", API_KEY_SCOPE_AGENT]);
       assert.equal(scopeField.value, "All agents (Vault)");
@@ -869,7 +829,7 @@ try {
       await Effect.runPromise(keys.save({ id: AGENT, name: "Coder" }, "DEPLOY_TOKEN", KEY));
       assert.deepEqual(vault.items.apiKeys(AGENT), [{ name: "DEPLOY_TOKEN", value: KEY, own: true }]);
       const { id, spec } = ask("DEPLOY_TOKEN", "turn-vault-1");
-      const values = { [API_KEY_FIELD_ID]: ` ${VAULT_KEY}\n`, [API_KEY_SCOPE_FIELD_ID]: "All agents (Vault)" };
+      const values = { [API_KEY_FIELD_ID]: ` ${VAULT_KEY}\n`, [UI_API_KEY_SCOPE_FIELD_ID]: "All agents (Vault)" };
       const answers = uiBlockAnswersFromResponse(spec, { actionId: "submit", values });
       await respond(id, answers, MEMBER);
       const vaultPath = join(root, "form-api-keys", ".vault", AGENT, "DEPLOY_TOKEN");
@@ -903,15 +863,8 @@ try {
 
   await step("with a Vault, Only this agent saves the key in the Vault for this agent only", async () => {
     const { vault, keys, registry: privateRegistry } = await vaultRegistry("private");
-    const spec = apiKeyFormSpec({ name: "PRIVATE_TOKEN", title: "Private token", vault: true });
-    assert.ok(spec);
-    const id = nextRequest++;
-    privateRegistry.surfaceUiBlock(
-      client,
-      { id, method: "item/tool/call", params: { threadId: THREAD, turnId: "turn-private" } },
-      { blockId: `block-${id}`, spec, apiKey: { name: "PRIVATE_TOKEN", vault: true } },
-    );
-    const values = { [API_KEY_FIELD_ID]: KEY, [API_KEY_SCOPE_FIELD_ID]: API_KEY_SCOPE_AGENT };
+    const { id, spec } = surfaceKeyForm(privateRegistry, client, "PRIVATE_TOKEN", "Private token", "turn-private");
+    const values = { [API_KEY_FIELD_ID]: KEY, [UI_API_KEY_SCOPE_FIELD_ID]: API_KEY_SCOPE_AGENT };
     await runCauseEffect(
       privateRegistry.respondToPrompt({
         requestId: id,
@@ -947,7 +900,7 @@ try {
     const checkFile = async (path: string) => {
       assert.ok((await readFile(path)).equals(Buffer.from(pasted, "utf8")), "the key file differs from the key");
       assert.equal((await stat(path)).mode & 0o777, 0o600);
-      const derived = (await runTool("ssh-keygen", ["-y", "-f", path])).trim().split(" ").slice(0, 2).join(" ");
+      const derived = (await runTool("ssh-keygen", ["-y", "-f", path])).stdout.trim().split(" ").slice(0, 2).join(" ");
       assert.equal(derived, publicKey);
     };
     await Effect.runPromise(
@@ -970,21 +923,14 @@ try {
     await Effect.runPromise(keys.list(AGENT));
     await checkFile(panelPath);
 
-    const spec = apiKeyFormSpec({ name: "CHAT_SSH_KEY", title: "Deploy key", vault: true });
-    assert.ok(spec);
-    const id = nextRequest++;
-    sshRegistry.surfaceUiBlock(
-      client,
-      { id, method: "item/tool/call", params: { threadId: THREAD, turnId: "turn-ssh" } },
-      { blockId: `block-${id}`, spec, apiKey: { name: "CHAT_SSH_KEY", vault: true } },
-    );
+    const { id, spec } = surfaceKeyForm(sshRegistry, client, "CHAT_SSH_KEY", "Deploy key", "turn-ssh");
     await runCauseEffect(
       sshRegistry.respondToPrompt(
         {
           requestId: id,
           answers: uiBlockAnswersFromResponse(spec, {
             actionId: "submit",
-            values: { [API_KEY_FIELD_ID]: pasted, [API_KEY_SCOPE_FIELD_ID]: "All agents (Vault)" },
+            values: { [API_KEY_FIELD_ID]: pasted, [UI_API_KEY_SCOPE_FIELD_ID]: "All agents (Vault)" },
           }),
         },
         ADMIN,
@@ -1071,34 +1017,27 @@ try {
 
   await step("a typed key that the form cannot read keeps the form open, and saves nothing", async () => {
     const { keys, registry: unreadRegistry } = await vaultRegistry("unread");
-    const spec = apiKeyFormSpec({ name: "UNREAD_TOKEN", title: "Unread token", vault: true });
-    assert.ok(spec);
-    const id = nextRequest++;
-    unreadRegistry.surfaceUiBlock(
-      client,
-      { id, method: "item/tool/call", params: { threadId: THREAD, turnId: "turn-unread" } },
-      { blockId: `block-${id}`, spec, apiKey: { name: "UNREAD_TOKEN", vault: true } },
-    );
+    const { id } = surfaceKeyForm(unreadRegistry, client, "UNREAD_TOKEN", "Unread token", "turn-unread");
     const respond = (answers: Record<string, string[]>, responder?: PromptResponder) =>
       runCauseEffect(unreadRegistry.respondToPrompt({ requestId: id, answers }, responder));
     const unreadable = /OpenBot could not read the API key/;
     await assert.rejects(
-      respond({ [API_KEY_FIELD_ID]: [KEY], [API_KEY_SCOPE_FIELD_ID]: ["Todos os agentes"] }, MEMBER),
+      respond({ [API_KEY_FIELD_ID]: [KEY], [UI_API_KEY_SCOPE_FIELD_ID]: ["Todos os agentes"] }, MEMBER),
       unreadable,
     );
     await assert.rejects(
-      respond({ [API_KEY_FIELD_ID]: [KEY], [API_KEY_SCOPE_FIELD_ID]: ["Todos os agentes"] }),
+      respond({ [API_KEY_FIELD_ID]: [KEY], [UI_API_KEY_SCOPE_FIELD_ID]: ["Todos os agentes"] }),
       unreadable,
     );
     await assert.rejects(
-      respond({ [API_KEY_FIELD_ID]: ["k".repeat(8_001)], [API_KEY_SCOPE_FIELD_ID]: ["All agents (Vault)"] }),
+      respond({ [API_KEY_FIELD_ID]: ["k".repeat(8_001)], [UI_API_KEY_SCOPE_FIELD_ID]: ["All agents (Vault)"] }),
       unreadable,
     );
     assert.equal(client.answers.has(id), false, "the agent got an answer for a refused form");
     assert.deepEqual(await Effect.runPromise(keys.list(AGENT)), []);
     const message = snapshot.messages.find((candidate) => candidate.uiBlock?.blockId === `block-${id}`);
     assert.equal(message?.uiBlock?.state.status, "pending");
-    await respond({ [API_KEY_FIELD_ID]: [KEY], [API_KEY_SCOPE_FIELD_ID]: ["All agents (Vault)"] });
+    await respond({ [API_KEY_FIELD_ID]: [KEY], [UI_API_KEY_SCOPE_FIELD_ID]: ["All agents (Vault)"] });
     assert.equal(agentAnswer(client.answers.get(id)).status, "saved");
     assert.deepEqual(
       (await Effect.runPromise(keys.list(AGENT))).map((key) => key.name),
@@ -1107,11 +1046,7 @@ try {
   });
 
   await step("with a provider time limit, the form stays open and a late key goes to the agent", async () => {
-    const vault = new VaultService({
-      store: new VaultStore(join(root, "openbot-vault-late.json"), REVERSING_CIPHER),
-      canPersist: () => true,
-    });
-    await Effect.runPromise(vault.load());
+    const vault = await openVault("late");
     const keys = new AgentApiKeys(join(root, "late-api-keys"), vault.items);
     const lateAnswers: Array<{ target: unknown; text: string }> = [];
     const lateRegistry = new AttentionRegistry({
@@ -1123,17 +1058,8 @@ try {
       sendLateAnswer: (_agentId, target, text) => lateAnswers.push({ target, text }),
     });
     const lateClient = new AnsweredClient("/nonexistent/codex");
-    const ask = (name: string, turnId: string, answerBeforeMs: number) => {
-      const spec = apiKeyFormSpec({ name, title: `${name} for the deploy`, vault: true });
-      assert.ok(spec?.type === "form", "the router would refuse this form");
-      const id = nextRequest++;
-      lateRegistry.surfaceUiBlock(
-        lateClient,
-        { id, method: "item/tool/call", params: { threadId: THREAD, turnId }, answerBeforeMs },
-        { blockId: `block-${id}`, spec, apiKey: { name, vault: true } },
-      );
-      return { id, spec };
-    };
+    const ask = (name: string, turnId: string, answerBeforeMs: number) =>
+      surfaceKeyForm(lateRegistry, lateClient, name, `${name} for the deploy`, turnId, answerBeforeMs);
     const submit = (id: number, spec: UiBlockSpec, value: string) =>
       runCauseEffect(
         lateRegistry.respondToPrompt(
@@ -1141,7 +1067,7 @@ try {
             requestId: id,
             answers: uiBlockAnswersFromResponse(spec, {
               actionId: "submit",
-              values: { [API_KEY_FIELD_ID]: value, [API_KEY_SCOPE_FIELD_ID]: "All agents (Vault)" },
+              values: { [API_KEY_FIELD_ID]: value, [UI_API_KEY_SCOPE_FIELD_ID]: "All agents (Vault)" },
             }),
           },
           MEMBER,
@@ -1177,14 +1103,7 @@ try {
     assert.equal(lateAnswers.length, 2);
     assert.ok(lateAnswers[1]?.text.endsWith(`\`${stoppedPath}\``));
 
-    const plain = apiKeyFormSpec({ name: "PLAIN_TOKEN", title: "Plain token", vault: true });
-    assert.ok(plain);
-    const plainId = nextRequest++;
-    lateRegistry.surfaceUiBlock(
-      lateClient,
-      { id: plainId, method: "item/tool/call", params: { threadId: THREAD, turnId: "turn-plain" } },
-      { blockId: `block-${plainId}`, spec: plain, apiKey: { name: "PLAIN_TOKEN", vault: true } },
-    );
+    const { id: plainId } = surfaceKeyForm(lateRegistry, lateClient, "PLAIN_TOKEN", "Plain token", "turn-plain");
     lateRegistry.cancelRequest(lateClient, plainId);
     assert.equal(agentAnswer(lateClient.answers.get(plainId)).status, "expired");
 
@@ -1197,11 +1116,7 @@ try {
   });
 
   await step("a new message keeps a login form open, and a later save goes to the agent (#33999)", async () => {
-    const vault = new VaultService({
-      store: new VaultStore(join(root, "openbot-vault-message.json"), REVERSING_CIPHER),
-      canPersist: () => true,
-    });
-    await Effect.runPromise(vault.load());
+    const vault = await openVault("message");
     const lateAnswers: string[] = [];
     const messageRegistry = new AttentionRegistry({
       ...registryHost,
@@ -1336,15 +1251,9 @@ try {
       await writeFile(file, value, { mode: 0o600 });
     };
     const answerForm = async (value: string, scope: string) => {
-      const spec = apiKeyFormSpec({ name, title: "Replaced token", vault: true });
-      assert.ok(spec);
-      const id = nextRequest++;
-      replaceRegistry.surfaceUiBlock(
-        client,
-        { id, method: "item/tool/call", params: { threadId: THREAD, turnId: `turn-replace-${id}` } },
-        { blockId: `block-${id}`, spec, apiKey: { name, vault: true } },
-      );
-      const values = { [API_KEY_FIELD_ID]: value, [API_KEY_SCOPE_FIELD_ID]: scope };
+      const turnId = `turn-replace-${nextRequest}`;
+      const { id, spec } = surfaceKeyForm(replaceRegistry, client, name, "Replaced token", turnId);
+      const values = { [API_KEY_FIELD_ID]: value, [UI_API_KEY_SCOPE_FIELD_ID]: scope };
       await runCauseEffect(
         replaceRegistry.respondToPrompt({
           requestId: id,

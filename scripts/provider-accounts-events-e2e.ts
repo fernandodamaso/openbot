@@ -47,9 +47,7 @@ import {
   providerAccountPartLoaders,
 } from "@openbot/team-client/team-admin-requests";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -57,8 +55,10 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { ProviderAccountsHost } from "../src/main/provider-accounts-host";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { createAccountReloads } from "../src/renderer/src/features/agents/host-account-reloads";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser, unusedInCheck } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-accounts-events-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -66,48 +66,16 @@ const OWNER = { username: "owner-user", password: "owner-password-123" };
 const MEMBER = { username: "member-user", password: "member-password-123" };
 const STEP_DEADLINE_MS = 60_000;
 const WAIT_DEADLINE_MS = 10_000;
+const ACCOUNT_CHECK_WAIT_MS = 1_000;
 const SECOND_ACCOUNT = "a0000000000000002";
 const THIRD_ACCOUNT = "a0000000000000003";
 
-plugin({
-  name: "provider-accounts-events-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("provider-accounts-events-electron-boundary", HOST_VERSION);
 
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "The provider rows come from a test status over the real AgentService. A real provider CLI does not run, so this check does not show which provider operations change those rows.",
@@ -118,83 +86,11 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
-const unused = () => Effect.die(new Error("Not used by this check."));
 const notUsed = (): never => {
   throw new Error("Not used by this check.");
 };
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
-
 function waitFor(ready: () => boolean, label: string, subscribe: (wake: () => void) => () => void): Promise<void> {
   return new Promise((resolveReady, reject) => {
     if (ready()) return resolveReady();
@@ -260,32 +156,32 @@ await runCauseEffect(agentStore.initialize());
 await runCauseEffect(mailbox.initialize());
 await runCauseEffect(team.initialize());
 await runCauseEffect(team.configure("E2E Host", OWNER.username, OWNER.password));
-const agents = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+const agents = new AgentService({ store: agentStore, mailbox, browser: idleAgentBrowser, sidebarLayout: sidebar });
 const accountsHost = new ProviderAccountsHost({
   service: {
     getStatus: (): AgentStatus => withTestProviders(agents.getStatus()),
     listAgents: () => agents.listAgents(),
     liveVoiceAccount: () => liveVoice,
-    getProviderAccountUsage: unused,
-    updateAgent: unused,
-    signInProviderAccountOnHost: unused,
-    connectProviderAccountKey: unused,
-    startProviderAccountCodeLogin: unused,
+    getProviderAccountUsage: unusedInCheck,
+    updateAgent: unusedInCheck,
+    signInProviderAccountOnHost: unusedInCheck,
+    connectProviderAccountKey: unusedInCheck,
+    startProviderAccountCodeLogin: unusedInCheck,
     submitProviderAccountCodeLogin: notUsed,
     providerAccountCodeLoginStatus: notUsed,
-    cancelProviderAccountSignIn: unused,
-    renameProviderAccount: unused,
-    removeProviderAccount: unused,
-    setProviderAccountPool: unused,
-    setLiveVoiceAccount: unused,
+    cancelProviderAccountSignIn: unusedInCheck,
+    renameProviderAccount: unusedInCheck,
+    removeProviderAccount: unusedInCheck,
+    setProviderAccountPool: unusedInCheck,
+    setLiveVoiceAccount: unusedInCheck,
   },
-  browser: { openPrivate: unused, privateTab: notUsed, close: unused },
+  browser: { openPrivate: unusedInCheck, privateTab: notUsed, close: unusedInCheck },
 });
 const server = new TeamApiServer({
   store: team,
   agents,
   mailbox,
-  browser: teamBrowser,
+  browser: idleTeamBrowser,
   sidebarLayout: sidebar,
   appVersion: HOST_VERSION,
   providerAccounts: accountsHost,
@@ -585,7 +481,13 @@ try {
     const answers = listeningAnswers.slice(answersBefore);
     assert.ok(answers.length > 0, "The watcher did not ask whether a client listens.");
     assert.equal(answers.includes(true), false, "The host found a listener without an admin client that declares it.");
-    return { answers, checks: accountChecks - checksBefore };
+    await new Promise((done) => setTimeout(done, ACCOUNT_CHECK_WAIT_MS));
+    assert.equal(
+      accountChecks,
+      checksBefore,
+      "The host checked the accounts without an admin client that declares it.",
+    );
+    return { answers };
   });
 
   const current = await openEvents("admin-current", ownerToken, [PROVIDER_ACCOUNTS_EVENTS_CAPABILITY]);

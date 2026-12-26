@@ -282,11 +282,6 @@ export function firstSavedChatModel(
   return first ? savedCustomModelId(first.endpoint.id, first.endpoint.harness, first.id) : null;
 }
 
-export function isCustomProviderModelId(modelId: string, providerIds: ReadonlySet<string>): boolean {
-  const separator = modelId.indexOf("/");
-  return separator > 0 && providerIds.has(modelId.slice(0, separator));
-}
-
 export function customProviderOfModel<T extends { readonly id: string }>(
   modelId: string | null | undefined,
   providers: readonly T[],

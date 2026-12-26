@@ -50,7 +50,15 @@ function OpenWaitList(props: OpenWaitsProps) {
   const total = () => props.items.length;
   const woken = () => props.items.filter((item) => item.state === "woken").length;
   const wokenCount = () => (woken() > 0 ? t("chat.waits.woken", { count: woken() }) : "");
-  const lead = () => props.items.find((item) => item.state === "resuming") ?? props.items[0];
+  const active = () => {
+    const lead = props.items.find((item) => item.state === "resuming") ?? props.items[0];
+    return (
+      lead && {
+        id: lead.id,
+        label: t("chat.waits.active", { state: t(STATE_LABEL[lead.state]), note: lead.note }),
+      }
+    );
+  };
   const openedAt = (value: string) => {
     const date = new Date(value);
     return date.toDateString() === now().toDateString()
@@ -72,15 +80,7 @@ function OpenWaitList(props: OpenWaitsProps) {
           done={0}
           total={total()}
           title={t("chat.waits.title", { count: total() })}
-          active={
-            lead() && {
-              id: lead()?.id ?? "",
-              label: t("chat.waits.active", {
-                state: t(STATE_LABEL[lead()?.state ?? "waiting"]),
-                note: lead()?.note ?? "",
-              }),
-            }
-          }
+          active={active()}
           summary={wokenCount()}
           count={wokenCount()}
         />

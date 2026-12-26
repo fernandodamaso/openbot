@@ -150,49 +150,23 @@ The other cuts change these rows:
 
 ## Method
 
-The measurement script is only in the Git history (`truth-add-backs-e2e`). It starts the local stack of the
-[scale step load test](scale-step-load-test.md) (`apps/auth-api/scripts/scale-step-stack.ts`) once
-for each profile. The probe Worker counts each D1 query by route, database, origin, access and
-statement text. Queries from Durable Objects, alarms and outbox flushes have the origin `objects`.
+The measurement script (`truth-add-backs-e2e`) and its probe controls are only in the Git history.
 
-- Each profile has the production vars, with the switch vars of that profile.
-  `SESSION_TRUTH_COMPARE_SAMPLE`, `HOST_TRUTH_SAMPLE` and `TICKET_TRUTH_SAMPLE` are `1000000` in
-  each profile, so random sampled compares do not add noise. Their production cost is in the gap
-  baseline. The profiles `hostObjectCuts` and `allSwitchesCuts` also set `TRUTH_ADD_BACK_CUTS` to
-  `ticket,flush`. The profile `allSwitchesAllCuts` sets all eight cuts.
-- Each event runs for 20 users. A cold host ticket and a cold member list run first, so that the
-  later events find warm HostState objects. The cold costs are in the report, with no rate.
-- Event cadence (`--cadence=event`): after each event batch, the probe forces
-  `HostState.flushTruth()` for each host and the AccountLive activity copy for each user
-  (`/__scale/copy`). Thus each HostState event pays one copy. The AccountLive copy runs only once
-  per user in a profile, because the object waits `ACTIVITY_COPY_GAP_MS` after its last copy. Thus
-  only the first session check of a user pays the B4 copy, and the later check events and logout
-  pay none. Production also copies the activity once per user per day, so the B4 row uses the rate
-  of the first check of the day only.
-- Alarm cadence (`--cadence=alarm`): the session events get no copy of their own. After the
-  `sessionEnd` batch, and before a member change forces a copy, the probe forces one copy for each
-  host. That copy carries all the queued changes of the host (`alarmFlush`). The host list rate goes
-  to `hostListExpired`: a warm object whose list copy is older than its 10 min check
-  (`/__scale/age`).
+- Event cadence: after each event batch, each HostState event pays one copy. The AccountLive activity
+  copy runs once per user per day, so the B4 row uses the rate of the first check of the day only.
+- Alarm cadence: one copy carries all the queued changes of the host (`alarmFlush`). The host list
+  rate goes to `hostListExpired`: a warm object whose list copy is older than its 10 min check.
 - The copy rate is `H × (1 − e^(−5c/H)) / 5` copies per minute, with `H` = 3,650 active hosts (from
   [host state durable object](host-state-durable-object.md), not confirmed) and `c` = 881 session
   starts and ends per minute. It assumes Poisson changes and at most one copy for each host in 5 min:
   512 copies/min. With more hosts, the rate goes up to `c`.
-- A write is grouped by its verb, table and first `SET` column. A read is grouped by its full text.
-  The events phase and the copies phase are compared on their own, so a write that moves from the
-  request to a copy is an add-back.
-- An add-back is a class whose count per event in the profile is more than in the reference by
-  at least 0.25. A second baseline run (`baselineAgain`) measures the noise: 0.05 or less.
+- An add-back is a class of statements whose count per event is more than in the reference by at least
+  0.25. The noise is 0.05 or less.
 - The rate of each event is the production tail rate, scaled to 13,200 requests per minute. The
-  session check rate is the G1 + G11 primary rate (1,184 q/min) divided by the G1 reads of one
-  check in the baseline (1).
-- Locally the Signal webhook host is `scale-step.invalid`, so each outbox delivery fails. The retry
-  `UPDATE` replaces the delivery `UPDATE` at the same count. The scale stack answers a notice that
-  asks to be stored (`OpenBot-Auth-Event-Store`) with `OpenBot-Auth-Event-Stored: 1`, as a new
-  Signal does. Thus the `notices` cut writes no row.
-- With `batch` or `activity`, the copies go through `HostCopySink`. The local run measures the
-  statements of one window. The rate is `4 × 60r / (1 + 2r)` statements a minute, with `r` the copies
-  a second on one of the 4 shards. This assumes that the shard key spreads the copies evenly.
+  session check rate is 1,184 q/min (G1 + G11).
+- With `batch` or `activity`, the copies go through `HostCopySink`. The rate is
+  `4 × 60r / (1 + 2r)` statements a minute, with `r` the copies a second on one of the 4 shards. This
+  assumes that the shard key spreads the copies evenly.
 
 `apps/auth-api/scripts/truth-add-back-cuts-e2e.ts` (`bun run test:truth-add-back-cuts`) checks that the
 cuts keep the data correct. See [Add-back cuts](host-truth-shadow.md#add-back-cuts).

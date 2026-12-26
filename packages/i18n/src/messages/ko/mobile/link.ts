@@ -17,7 +17,8 @@ export const messages = {
   "mobile.link.plugin.openFailed": "플러그인 페이지를 열지 못했어요.",
   "mobile.link.plugin.view": "플러그인 보기",
   "mobile.link.email.title": "컴퓨터에서 이 메일 열기",
-  "mobile.link.email.description": "메일 페이지는 컴퓨터의 OpenBot에 있습니다. 브라우저에서 메일을 열 수도 있습니다.",
+  "mobile.link.email.description":
+    "지금은 이 휴대전화의 OpenBot에서 이 메일을 열 수 없습니다. 대신 브라우저에서 열 수 있습니다.",
   "mobile.link.email.browser": "브라우저에서 열기",
   "mobile.link.email.openFailed": "브라우저에서 메일을 열 수 없습니다.",
   "mobile.link.unavailable.title": "사용할 수 없는 링크",

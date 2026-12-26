@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 
 const HAPTIC_THROTTLE_MS = 300;
 const HAPTIC_SCRIPT = `
@@ -30,43 +30,18 @@ while (true) {
 }
 `;
 
-export interface HapticProcess {
-  write: (command: string) => boolean;
-  end: () => void;
-  canWrite: () => boolean;
-  isRunning: () => boolean;
-  kill: () => void;
-  onError: (listener: () => void) => void;
-  onExit: (listener: () => void) => void;
-}
-
-export interface MacHapticFeedbackOptions {
-  platform?: NodeJS.Platform;
-  now?: () => number;
-  spawnProcess?: () => HapticProcess;
-}
-
 export class MacHapticFeedback {
-  readonly #platform: NodeJS.Platform;
-  readonly #now: () => number;
-  readonly #spawnProcess: () => HapticProcess;
-  #process: HapticProcess | null = null;
+  #process: ReturnType<typeof spawnHapticProcess> | null = null;
   #lastHapticAt = Number.NEGATIVE_INFINITY;
 
-  constructor(options: MacHapticFeedbackOptions = {}) {
-    this.#platform = options.platform ?? process.platform;
-    this.#now = options.now ?? performance.now.bind(performance);
-    this.#spawnProcess = options.spawnProcess ?? spawnHapticProcess;
-  }
-
   performAlignment(): void {
-    if (this.#platform !== "darwin") return;
-    const now = this.#now();
+    if (process.platform !== "darwin") return;
+    const now = performance.now();
     if (now - this.#lastHapticAt < HAPTIC_THROTTLE_MS) return;
     const child = this.#process ?? this.#start();
-    if (!child?.canWrite()) return;
+    if (!child?.stdin.writable || child.stdin.destroyed) return;
     try {
-      if (child.write("alignment\n")) this.#lastHapticAt = now;
+      if (child.stdin.write("alignment\n")) this.#lastHapticAt = now;
     } catch {
       this.#clear(child);
     }
@@ -76,43 +51,29 @@ export class MacHapticFeedback {
     const child = this.#process;
     this.#process = null;
     if (!child) return;
-    child.end();
-    if (child.isRunning()) child.kill();
+    child.stdin.end();
+    if (child.exitCode === null) child.kill("SIGTERM");
   }
 
-  #start(): HapticProcess | null {
+  #start() {
     try {
-      const child = this.#spawnProcess();
+      const child = spawnHapticProcess();
       this.#process = child;
-      child.onError(() => this.#clear(child));
-      child.onExit(() => this.#clear(child));
+      child.once("error", () => this.#clear(child));
+      child.once("exit", () => this.#clear(child));
       return child;
     } catch {
       return null;
     }
   }
 
-  #clear(child: HapticProcess): void {
+  #clear(child: ChildProcess): void {
     if (this.#process === child) this.#process = null;
   }
 }
 
-function spawnHapticProcess(): HapticProcess {
-  const child = spawn("/usr/bin/osascript", ["-l", "JavaScript", "-e", HAPTIC_SCRIPT], {
+function spawnHapticProcess() {
+  return spawn("/usr/bin/osascript", ["-l", "JavaScript", "-e", HAPTIC_SCRIPT], {
     stdio: ["pipe", "ignore", "ignore"],
   });
-  return {
-    write: (command) => {
-      if (!child.stdin.writable || child.stdin.destroyed) return false;
-      return child.stdin.write(command);
-    },
-    end: () => child.stdin.end(),
-    canWrite: () => child.stdin.writable && !child.stdin.destroyed,
-    isRunning: () => child.exitCode === null,
-    kill: () => {
-      child.kill("SIGTERM");
-    },
-    onError: (listener) => child.once("error", listener),
-    onExit: (listener) => child.once("exit", listener),
-  };
 }

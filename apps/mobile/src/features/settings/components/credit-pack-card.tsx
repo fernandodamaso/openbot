@@ -144,7 +144,7 @@ function TileArt({
       pointerEvents="none"
       style={{ position: "absolute", left: -GLOW, top: -GLOW, width: width + GLOW * 2, height: height + GLOW * 2 }}
     >
-      <RoundedRect x={GLOW} y={GLOW} width={width} height={height} r={RADIUS} color={palette.glow} opacity={glow}>
+      <RoundedRect x={GLOW} y={GLOW} width={width} height={height} r={RADIUS} color={palette.tier} opacity={glow}>
         <BlurMask blur={GLOW_BLUR} style="outer" />
       </RoundedRect>
       <RoundedRect x={GLOW} y={GLOW} width={width} height={height} r={RADIUS}>

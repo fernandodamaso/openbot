@@ -349,11 +349,11 @@ export function snapshotIsland(shell: HTMLElement): IslandSnapshot | undefined {
   };
 }
 
-const boxOf = (rect: DOMRect, radius: number, drop = 0): IslandBox => ({
+const boxOf = (rect: DOMRect, radius: number): IslandBox => ({
   width: rect.width,
   height: rect.height,
   radius,
-  drop,
+  drop: 0,
 });
 
 function budBox(rect: DOMRect, drop: number): IslandBox {

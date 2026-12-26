@@ -1,11 +1,9 @@
 import type { ClientAgentSummary } from "@openbot/contracts/ipc";
-import type { RemoteTeamHost } from "@openbot/team-client/remote-directory";
 import { BrowserAsks } from "../BrowserSharing";
 import { ChannelScreen } from "../ChannelScreen";
 import { ChatScreen } from "../ChatScreen";
 import { ASKS_KEY } from "../client-browser-messages";
-import { HomeScreen } from "../HomeScreen";
-import { LoadWorkspace } from "./story-frame";
+import { LoadWorkspace, StoryHomeScreen } from "./story-frame";
 import {
   agent,
   channelMessage,
@@ -15,6 +13,7 @@ import {
   STORY_CHANNEL,
   STORY_FILES,
   type StoryServerOptions,
+  storyHost,
 } from "./story-server";
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -118,14 +117,7 @@ const LAUNCH_ROOM = {
   lastMessage: { authorName: "Builder", author: { kind: "agent" as const, id: "builder" }, text: "Done.", at: ago(6) },
 };
 
-const HOST: RemoteTeamHost = {
-  hostId: "host-home",
-  name: "My Mac",
-  logoKey: null,
-  devicePublicKey: "story-key",
-  membershipId: "membership-host-home",
-  role: "owner",
-};
+const HOST = storyHost("host-home", "My Mac");
 
 const SERVER: StoryServerOptions = {
   agents: AGENTS,
@@ -143,24 +135,7 @@ export function StoreHomePanel() {
   installStoryChrome();
   return (
     <LoadWorkspace options={SERVER}>
-      {(workspace) => (
-        <HomeScreen
-          workspace={workspace}
-          serverName={HOST.name}
-          hosts={[HOST]}
-          hostId={HOST.hostId}
-          offline={false}
-          onOpenAgent={() => undefined}
-          onOpenChannel={() => undefined}
-          onCreate={() => undefined}
-          onStartThread={() => undefined}
-          onSelectHost={() => undefined}
-          onSignOut={() => undefined}
-          onOpenSettings={() => undefined}
-          sharing={false}
-          canShare
-        />
-      )}
+      {(workspace) => <StoryHomeScreen workspace={workspace} host={HOST} />}
     </LoadWorkspace>
   );
 }

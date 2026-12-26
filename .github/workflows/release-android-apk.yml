@@ -2,7 +2,7 @@ name: Stage the Android APK
 
 # The Android app as an APK, for a phone with no Google Play. The file is the universal APK that
 # Google Play makes from a store bundle, so it has the signature of the app on Google Play.
-# `release-android.yml` calls this workflow after each upload. A manual run stages the APK of a
+# `release-mobile.yml` calls this workflow after each upload. A manual run stages the APK of a
 # bundle that Google Play already has.
 #
 # This workflow makes nothing public. It saves the APK on a draft GitHub release, which only people

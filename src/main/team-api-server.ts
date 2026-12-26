@@ -39,7 +39,6 @@ import { isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { ACP_REGISTRY_CAPABILITY } from "@openbot/contracts/team-protocol/acp-registry-v1";
 import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
-import { AGENT_ACTIVE_QUEUES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
 import { AGENT_ARCHIVED_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-archived-threads-v1";
 import { AGENT_BACKGROUND_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import {
@@ -49,11 +48,9 @@ import {
 } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
 import { AGENT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-colors-v1";
-import { AGENT_CREATE_OPERATION_CAPABILITY } from "@openbot/contracts/team-protocol/agent-create-operation-v1";
 import { AGENT_DEFAULTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_EMAIL_SEND_CAPABILITY } from "@openbot/contracts/team-protocol/agent-email-send-v1";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
-import { AGENT_FIRST_REQUEST_CAPABILITY } from "@openbot/contracts/team-protocol/agent-first-request-v1";
 import { AGENT_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-folders-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@openbot/contracts/team-protocol/agent-hidden-v1";
 import { AGENT_INSTRUCTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-instructions-v1";
@@ -101,7 +98,6 @@ import {
   TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY,
   withAttachmentDimensions,
 } from "@openbot/contracts/team-protocol/attachment-dimensions-v1";
-import { ATTACHMENT_RANGES_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
 import {
   ATTACHMENT_THUMBHASH_CAPABILITY,
   type AttachmentThumbhashLookup,
@@ -365,7 +361,10 @@ import {
 import { FOCUS_USE_INTERVAL_MS } from "@openbot/contracts/team-protocol/focus-use-v1";
 import { FOLLOW_UP_CONTROLS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import { FOLLOW_UPS_CAPABILITY, type FollowUpsEvent } from "@openbot/contracts/team-protocol/follow-ups-v1";
-import { GEMINI_LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
+import {
+  GEMINI_LIVE_VOICE_CAPABILITY,
+  GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY,
+} from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "@openbot/contracts/team-protocol/github-skills-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { HERMES_IMPORT_CAPABILITY } from "@openbot/contracts/team-protocol/hermes-import-v1";
@@ -494,7 +493,6 @@ import {
   ROUTINE_THREAD_TURN_CAPABILITY,
   routineThreadTurnForPeer,
 } from "@openbot/contracts/team-protocol/routine-thread-turn-v1";
-import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@openbot/contracts/team-protocol/server-audit-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/server-safe-mode-v1";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@openbot/contracts/team-protocol/setting-link-markers-v1";
@@ -950,6 +948,9 @@ interface EventClientState {
   snapshotRequestQueued: boolean;
   nextSnapshotRequestAt: number;
   chatColorsSent: string | null;
+  runningTurnStepsSent: boolean;
+  runningTurnStepsTimer: ReturnType<typeof setTimeout> | null;
+  nextRunningTurnStepsAt: number;
   heldStates: Map<AgentEvent["type"], string>;
   drainPending: boolean;
   threadConversations: ThreadConversationChanges;
@@ -1205,11 +1206,6 @@ export class TeamApiServer {
             client.protocol === TEAM_PROTOCOL_V1_WEBSOCKET,
           );
         });
-        return;
-      }
-      if (url.pathname === TEAM_API_ROUTES.remoteDesktopUpgrade) {
-        socket.write("HTTP/1.1 426 Upgrade Required\r\nConnection: close\r\n\r\n");
-        socket.destroy();
         return;
       }
       socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
@@ -2862,8 +2858,7 @@ export class TeamApiServer {
                 ...(event.origin === undefined ? {} : { origin: event.origin }),
               }
             : event.type === "sidebar-layout-changed" && connection.capabilities.has(SIDEBAR_FOLDERS_CAPABILITY)
-              ? // The layout with the parents. `sidebar-layout-changed` goes through the frozen adapter, which drops them.
-                sidebarFoldersEvent({
+              ? sidebarFoldersEvent({
                   type: "sidebar-folders-changed",
                   layout: this.#peerView(
                     event.layout,
@@ -2964,28 +2959,20 @@ export class TeamApiServer {
                     this.#hiddenAgentIdsOf(agents(), protocol, connection.capabilities, member),
                   ),
                 }
-              : optional.type === "chat-colors-changed"
+              : optional.type === "agent-voices-changed"
                 ? {
                     type: optional.type,
-                    ...visibleChatColors(
+                    ...visibleAgentVoices(
                       optional,
                       this.#hiddenAgentIdsOf(agents(), protocol, connection.capabilities, member),
                     ),
                   }
-                : optional.type === "agent-voices-changed"
+                : optional.type === "dashboard-changed"
                   ? {
                       type: optional.type,
-                      ...visibleAgentVoices(
-                        optional,
-                        this.#hiddenAgentIdsOf(agents(), protocol, connection.capabilities, member),
-                      ),
+                      cards: this.#memberDashboardCards(agents(), protocol, connection.capabilities, member),
                     }
-                  : optional.type === "dashboard-changed"
-                    ? {
-                        type: optional.type,
-                        cards: this.#memberDashboardCards(agents(), protocol, connection.capabilities, member),
-                      }
-                    : noticeTurnsForPeer(optional, connection.capabilities),
+                  : noticeTurnsForPeer(optional, connection.capabilities),
         );
         if (event.type === "agent-task-conversation")
           outgoing = this.#withMessageExtensions(
@@ -3351,6 +3338,9 @@ export class TeamApiServer {
       snapshotRequestQueued: false,
       nextSnapshotRequestAt: 0,
       chatColorsSent: null,
+      runningTurnStepsSent: false,
+      runningTurnStepsTimer: null,
+      nextRunningTurnStepsAt: 0,
       heldStates: new Map(),
       drainPending: false,
       threadConversations: new ThreadConversationChanges(),
@@ -3408,6 +3398,7 @@ export class TeamApiServer {
         const event = decodeTeamProtocolV1CurrentClientEvent(parsed);
         if (event.type === "runtime-snapshot-request" && connection.capabilities.has("agent-runtime-snapshots")) {
           this.#sendRuntimeSnapshot(client, connection, true);
+          this.#answerRunningTurnSteps(client, connection);
           return;
         }
         if (event.type === "agent-event-scope" && supportsSnapshotTransport) {
@@ -3469,6 +3460,7 @@ export class TeamApiServer {
           }
           connection.includeConversationEvents = event.includeConversations;
           connection.threadConversations.clear();
+          if (!connection.runningTurnStepsSent) this.#sendRunningTurnSteps(client, connection);
           return;
         }
         if (event.type === "team-direct-typing") {
@@ -3500,6 +3492,7 @@ export class TeamApiServer {
       this.#sync.close(client);
       if (connection.typingTimer) clearTimeout(connection.typingTimer);
       if (connection.directTypingTimer) clearTimeout(connection.directTypingTimer);
+      if (connection.runningTurnStepsTimer) clearTimeout(connection.runningTurnStepsTimer);
       const directTypingRecipientId = connection.directTypingRecipientId;
       connection.directTypingRecipientId = null;
       this.#eventClients.delete(client);
@@ -3579,6 +3572,44 @@ export class TeamApiServer {
     } catch {
       connection.snapshotResponsePending = false;
       client.close(1011, "Runtime snapshot could not be created");
+    }
+  }
+
+  #answerRunningTurnSteps(client: Ws.WebSocket, connection: EventClientState): void {
+    if (connection.runningTurnStepsTimer) return;
+    const answer = () => {
+      connection.runningTurnStepsTimer = null;
+      connection.nextRunningTurnStepsAt = this.#now() + RUNTIME_SNAPSHOT_REQUEST_INTERVAL_MS;
+      this.#sendRunningTurnSteps(client, connection);
+    };
+    const wait = connection.nextRunningTurnStepsAt - this.#now();
+    if (wait > 0) connection.runningTurnStepsTimer = setTimeout(answer, wait);
+    else answer();
+  }
+
+  #sendRunningTurnSteps(client: Ws.WebSocket, connection: EventClientState): void {
+    const { capabilities } = connection;
+    if (
+      !capabilities.has(AGENT_TASK_STEPS_CAPABILITY) ||
+      !connection.includeConversationEvents ||
+      client.readyState !== webSockets.WebSocket.OPEN ||
+      client.bufferedAmount > EVENT_PAYLOAD_LIMIT
+    )
+      return;
+    connection.runningTurnStepsSent = true;
+    const { agents } = this.#options;
+    const listed = agents.listAgents();
+    const member = this.#connectionMember(connection);
+    const hidden = this.#hiddenAgentIdsOf(listed, eventProtocol(capabilities), capabilities, member);
+    const visible = new Set(listed.flatMap(({ id }) => (hidden.has(id) ? [] : [id])));
+    for (const turn of agents.runningTurnSteps?.() ?? []) {
+      if (!visible.has(turn.agentId)) continue;
+      let payload = JSON.stringify(turn);
+      for (let { steps } = turn; Buffer.byteLength(payload) > EVENT_PAYLOAD_LIMIT; ) {
+        steps = steps.slice(Math.ceil(steps.length / 2));
+        payload = JSON.stringify({ ...turn, steps });
+      }
+      client.send(payload);
     }
   }
 
@@ -4013,8 +4044,7 @@ export class TeamApiServer {
       const limits = new Map<string, string[]>();
       for (const [mcpServerId, memberId] of mcpServerOwners.entries()) {
         const member = store.getMember(memberId);
-        if (!saved.has(mcpServerId) || !member || canAdministerServer(member.role) || member.role !== "member")
-          continue;
+        if (!saved.has(mcpServerId) || !member || member.role !== "member") continue;
         if (mcpAccess.get(mcpServerId).agents === null) limits.set(mcpServerId, this.#managedAgentIds(memberId));
       }
       return mcpAccess.limitMemberServers(limits);
@@ -4267,7 +4297,8 @@ export class TeamApiServer {
           capability === VOICE_AGENT_PREPARE_CAPABILITY
         )
           return this.#options.liveVoice !== undefined;
-        if (capability === GEMINI_LIVE_VOICE_CAPABILITY) return this.#options.geminiLive !== undefined;
+        if (capability === GEMINI_LIVE_VOICE_CAPABILITY || capability === GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY)
+          return this.#options.geminiLive !== undefined;
         if (capability === LIVE_VOICE_THREADS_CAPABILITY)
           return this.#options.liveVoice !== undefined || this.#options.geminiLive !== undefined;
         if (capability === VOICE_TRANSCRIPTION_CAPABILITY) return this.#options.voiceTranscription !== undefined;
@@ -4366,7 +4397,6 @@ export class TeamApiServer {
         if (capability === MACHINE_RESOURCES_CAPABILITY) return this.#options.machine !== undefined;
         if (capability === SERVER_SAFE_MODE_CAPABILITY) return false;
         if (capability === BACKGROUND_PROCESSES_CAPABILITY) return this.#options.backgroundProcesses !== undefined;
-        if (capability === ROUTINES_ONCE_CAPABILITY) return true;
         if (capability === HOSTED_SITES_CAPABILITY) return this.#options.hostedSites !== undefined;
         if (capability === AGENT_ADMIN_CAPABILITY) return this.#options.admin?.agents !== undefined;
         if (capability === ACP_REGISTRY_CAPABILITY) return this.#options.admin?.acpRegistry !== undefined;
@@ -4378,10 +4408,6 @@ export class TeamApiServer {
         if (capability === AGENT_INSTRUCTIONS_CAPABILITY) return this.#options.admin?.instructions !== undefined;
         if (capability === AGENT_HIDDEN_CAPABILITY) return this.#options.hiddenAgents !== undefined;
         if (capability === AGENT_HIDDEN_WORK_CAPABILITY) return this.#options.hiddenAgents !== undefined;
-        if (capability === AGENT_COLORS_CAPABILITY) return true;
-        if (capability === AGENT_VOICES_CAPABILITY) return true;
-        if (capability === ATTACHMENT_RANGES_CAPABILITY) return true;
-        if (capability === CHAT_COLORS_CAPABILITY) return true;
         if (capability === AGENT_TASKS_CAPABILITY || capability === ROUTINE_CARDS_CAPABILITY)
           return this.#options.agentTasks !== undefined;
         if (capability === AGENT_QUEUE_TASK_CAPABILITY) return this.#options.agentTasks !== undefined;
@@ -4390,13 +4416,10 @@ export class TeamApiServer {
         if (capability === AGENT_TASK_STEPS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_TASK_CONVERSATION_CHANGES_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY) return this.#options.agentTasks !== undefined;
-        if (capability === AGENT_ACTIVE_QUEUES_CAPABILITY) return true;
         if (capability === STUDIO_HISTORY_CAPABILITY)
           return !!this.#options.agents.studioHistory && this.#options.admin?.appStudio?.get().enabled !== false;
         if (capability === STUDIO_SHARE_CAPABILITY)
           return !!this.#options.agents.studioShare && this.#options.admin?.appStudio?.get().enabled !== false;
-        if (capability === AGENT_CREATE_OPERATION_CAPABILITY || capability === AGENT_FIRST_REQUEST_CAPABILITY)
-          return true;
         if (capability === AGENT_THREADS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_TASK_UI_BLOCKS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_READS_CAPABILITY) return this.#options.agentTasks !== undefined;
@@ -4678,15 +4701,12 @@ export class TeamApiServer {
         body: { error: "Invalid Team API protocol headers.", code: "protocol_error", host: host() },
       };
     }
-    if (protocol >= TEAM_PROTOCOL_V1 && protocol <= TEAM_PROTOCOL_V10) return null;
-    const clientIsOlder = protocol < TEAM_PROTOCOL_V1;
+    if (protocol <= TEAM_PROTOCOL_V10) return null;
     return {
       status: 426,
       body: {
-        error: clientIsOlder
-          ? sourceText("error.team.clientUpdateRequired")
-          : sourceText("error.team.hostUpdateRequired"),
-        code: clientIsOlder ? "client_update_required" : "host_update_required",
+        error: sourceText("error.team.hostUpdateRequired"),
+        code: "host_update_required",
         host: host(),
         client: { appVersion: clientAppVersion, protocol },
       },
@@ -5011,7 +5031,6 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   if (event.type === "hidden-agents-changed") return AGENT_HIDDEN_CAPABILITY;
   if (event.type === "agent-colors-changed") return AGENT_COLORS_CAPABILITY;
   if (event.type === "agent-voices-changed") return AGENT_VOICES_CAPABILITY;
-  if (event.type === "chat-colors-changed") return CHAT_COLORS_CAPABILITY;
   if (event.type === "agent-access-changed") return AGENT_ACCESS_CAPABILITY;
   if (event.type === "browser-user-control-changed") return BROWSER_USER_CONTROL_CAPABILITY;
   if (event.type === "browser-page-state-changed") return BROWSER_PAGE_STATE_CAPABILITY;
@@ -5024,7 +5043,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
     event.type === "agent-task-conversation-delta"
   )
     return AGENT_TASKS_CAPABILITY;
-  if (event.type === "agent-task-step") return AGENT_TASK_STEPS_CAPABILITY;
+  if (event.type === "agent-task-step" || event.type === "running-turn-steps") return AGENT_TASK_STEPS_CAPABILITY;
   if (event.type === "skills-changed") return SKILLS_EVENTS_CAPABILITY;
   if (event.type === "agent-thread-reads-changed") return AGENT_THREAD_READS_EVENTS_CAPABILITY;
   if (event.type === "agent-thread-requests-changed") return AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY;

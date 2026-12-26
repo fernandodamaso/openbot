@@ -36,8 +36,7 @@ export function parseMcpInstallUrl(value: string): McpInstallRequest | null {
   } catch {
     return null;
   }
-  const canonical =
-    url.protocol === "https:" && url.origin === OPENBOT_MCP_INSTALL_ORIGIN && url.pathname === OPENBOT_MCP_INSTALL_PATH;
+  const canonical = url.origin === OPENBOT_MCP_INSTALL_ORIGIN && url.pathname === OPENBOT_MCP_INSTALL_PATH;
   const customScheme =
     url.protocol === "openbot:" &&
     url.hostname === OPENBOT_MCP_INSTALL_HOST &&
@@ -52,10 +51,6 @@ export function mcpInstallFromWebAppSearch(search: string): McpInstallRequest | 
   const params = new URLSearchParams(search);
   if (!params.has(WEB_APP_MCP_INSTALL_CONFIG_PARAM) && !params.has(WEB_APP_MCP_INSTALL_NAME_PARAM)) return null;
   return readMcpInstallParams(params, WEB_APP_MCP_INSTALL_NAME_PARAM, WEB_APP_MCP_INSTALL_CONFIG_PARAM);
-}
-
-export function createMcpInstallShareUrl(server: McpInstallServer): string {
-  return `${OPENBOT_MCP_INSTALL_ORIGIN}${OPENBOT_MCP_INSTALL_PATH}?${installQuery(server, MCP_INSTALL_NAME_PARAM, MCP_INSTALL_CONFIG_PARAM)}`;
 }
 
 export function createOpenBotMcpInstallUrl(server: McpInstallServer): string {

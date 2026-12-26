@@ -31,7 +31,7 @@ export function OnePasswordConnectorPage({
   server: MobileServer;
   query: UseQueryResult<OnePasswordConnectorStatus>;
 }) {
-  const { t, errorMessage } = useText();
+  const { t, errorMessage, sourceText } = useText();
   const { connectOnePassword, disconnectOnePassword } = useMobileWorkspaceActions();
   const action = useConnectorAction(query.refetch);
   const [token, setToken] = useState("");
@@ -68,7 +68,11 @@ export function OnePasswordConnectorPage({
         action.error,
         t("mobile.server.connectors.actionFailed", { name: t("mobile.server.connectors.onePassword.title") }),
       )
-    : (status.error ?? (query.isError ? errorMessage(query.error, t("mobile.server.connectors.readFailed")) : null));
+    : status.error
+      ? sourceText(status.error)
+      : query.isError
+        ? errorMessage(query.error, t("mobile.server.connectors.readFailed"))
+        : null;
 
   return (
     <SettingsContent>

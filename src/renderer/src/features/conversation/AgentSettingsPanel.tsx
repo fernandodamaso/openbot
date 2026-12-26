@@ -148,8 +148,6 @@ interface AgentSettingsPanelProps
   onOpenNotificationSettings?: ((trigger: HTMLElement) => void) | undefined;
 }
 
-export type { AgentSkillsMode };
-
 function profilesWithProxies(
   state: {
     profiles: readonly BrowserProfileSummary[] | undefined;
@@ -429,11 +427,15 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     },
   );
 
+  let memoriesLoad = 0;
   function loadMemoriesCount(port: MemoriesPort): void {
+    const load = ++memoriesLoad;
+    const agentId = currentAgentId();
     void port
       .list()
       .catch(() => [])
       .then((items) => {
+        if (load !== memoriesLoad || agentId !== currentAgentId()) return;
         setDraft((state) => {
           state.memories.count = items.length;
         });
@@ -486,7 +488,10 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     },
   );
 
+  let skillsLoad = 0;
   async function loadSkillsCount(agentId: string): Promise<void> {
+    const load = ++skillsLoad;
+    const outdated = () => load !== skillsLoad || agentId !== currentAgentId();
     if (skillsMode() === "hidden") {
       setDraft((state) => {
         state.skills.count = 0;
@@ -498,10 +503,12 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         skillsMode() === "readonly"
           ? await skillsPort().agent.listInstalledSkills(agentId)
           : await skillCalls().listInstalled(agentId);
+      if (outdated()) return;
       setDraft((state) => {
         state.skills.count = userAssignedSkills(items).length;
       });
     } catch {
+      if (outdated()) return;
       setDraft((state) => {
         state.skills.count = 0;
       });

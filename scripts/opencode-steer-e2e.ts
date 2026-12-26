@@ -7,9 +7,17 @@ import { Effect } from "effect";
 import { ModelCatalog } from "../src/backend/agent/model-catalog";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
+import { type AppServerNotification, getRecord, getString } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
-import { installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
+import {
+  installFakeAgent,
+  readJsonl,
+  startThread,
+  steerRefusal,
+  stopClients,
+  waitForEntry,
+} from "./provider-fakes/host";
+import { type RunningTurn, startWork } from "./provider-fakes/running-turn";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-steer-e2e");
 const TURN_TIMEOUT_MS = 20_000;
@@ -75,50 +83,6 @@ async function open(
   return { client, log };
 }
 
-async function waitForEntry(log: string, match: (entry: LogEntry) => boolean, timeoutMs = 10_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!(await readJsonl<LogEntry>(log)).some(match)) {
-    if (Date.now() > deadline) throw new Error("The fake agent did not log the expected request.");
-    await new Promise((settle) => setTimeout(settle, 25));
-  }
-}
-
-interface RunningTurn {
-  id: string;
-  done: Promise<{ reply: string; status: string | null }>;
-}
-
-async function startWork(client: AgentClient, thread: string, log: string): Promise<RunningTurn> {
-  let reply = "";
-  let listener: ((notification: AppServerNotification) => void) | undefined;
-  const done = new Promise<{ reply: string; status: string | null }>((finish, fail) => {
-    const timer = setTimeout(() => fail(new Error("The turn did not complete.")), TURN_TIMEOUT_MS);
-    listener = (notification) => {
-      if (getString(notification.params, "threadId") !== thread) return;
-      if (notification.method === "item/completed" && isRecord(notification.params))
-        reply += getString(notification.params.item, "text") ?? "";
-      if (notification.method === "turn/completed") {
-        clearTimeout(timer);
-        if (listener) client.off("notification", listener);
-        finish({ reply, status: getString(getRecord(notification.params, "turn"), "status") });
-      }
-    };
-    client.on("notification", listener);
-  });
-  done.catch(() => undefined);
-  const response = await runCauseEffect(
-    client.request(
-      "turn/start",
-      { threadId: thread, input: [{ type: "text", text: "work", text_elements: [] }] },
-      (value) => value,
-    ),
-  );
-  const id = getString(getRecord(response, "turn"), "id");
-  if (!id) throw new Error("turn/start answers no turn id.");
-  await waitForEntry(log, (entry) => entry.event === "prompt" && entry.text === "work");
-  return { id, done };
-}
-
 function steer(
   client: AgentClient,
   thread: string,
@@ -132,15 +96,6 @@ function steer(
       (value) => getString(value, "turnId"),
     ),
   );
-}
-
-async function refusal(operation: Promise<string | null>): Promise<string> {
-  const outcome = await operation.then(
-    () => null,
-    (error: unknown) => (error instanceof Error ? error.message : String(error)),
-  );
-  assert.ok(outcome !== null, "The steer must be refused.");
-  return outcome;
 }
 
 async function catalogSteering(client: AgentClient): Promise<CatalogSteering> {
@@ -276,14 +231,14 @@ try {
 
   const second = await startWork(client, thread, log);
   const before = await requests(log);
-  const wrongTurn = await refusal(steer(client, thread, "another-turn", [{ type: "text", text: "late" }]));
+  const wrongTurn = await steerRefusal(steer(client, thread, "another-turn", [{ type: "text", text: "late" }]));
   assert.equal(await requests(log), before);
   report.wrongTurn = { refused: wrongTurn, requests: (await requests(log)) - before };
   await steer(client, thread, second.id, [{ type: "text", text: "end" }]);
   await second.done;
 
   const ended = await requests(log);
-  const afterTurn = await refusal(steer(client, thread, second.id, [{ type: "text", text: "too late" }]));
+  const afterTurn = await steerRefusal(steer(client, thread, second.id, [{ type: "text", text: "too late" }]));
   assert.equal(await requests(log), ended);
   report.afterTurn = { refused: afterTurn, requests: (await requests(log)) - ended };
 
@@ -357,7 +312,9 @@ try {
   const idle = await open("prompt-required", { FAKE_NEVER_RUNNING: "1" });
   const idleThread = await startThread(idle.client, { cwd: root });
   const idleTurn = await startWork(idle.client, idleThread, idle.log);
-  const promptRequired = await refusal(steer(idle.client, idleThread, idleTurn.id, [{ type: "text", text: "steer" }]));
+  const promptRequired = await steerRefusal(
+    steer(idle.client, idleThread, idleTurn.id, [{ type: "text", text: "steer" }]),
+  );
   const idleFinished = await idleTurn.done;
   const idleCancel = (await readJsonl<LogEntry>(idle.log)).some((entry) => entry.event === "cancel");
   assert.equal(idleFinished.status, "completed");
@@ -377,7 +334,7 @@ try {
   report.catalog = { withMethod, withoutMethod };
   const oldThread = await startThread(old.client, { cwd: root });
   const oldTurn = await startWork(old.client, oldThread, old.log);
-  const oldRefusal = await refusal(steer(old.client, oldThread, oldTurn.id, [{ type: "text", text: "steer" }]));
+  const oldRefusal = await steerRefusal(steer(old.client, oldThread, oldTurn.id, [{ type: "text", text: "steer" }]));
   const oldEntries = await readJsonl<LogEntry>(old.log);
   const cancelSent = oldEntries.some((entry) => entry.event === "cancel");
   assert.equal(await requests(old.log), 0, "An OpenCode without the request must not get it.");

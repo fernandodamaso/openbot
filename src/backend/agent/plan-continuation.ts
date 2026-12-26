@@ -16,9 +16,7 @@ import {
   routineRunContinuationPrompt,
 } from "./delivery-content";
 
-export interface PlanContinuationOptions {
-  limit: number;
-}
+const CONTINUATION_LIMIT = 30;
 
 type ContinuationKind = "plan" | "nextStep" | "finishCheck" | "compaction" | "providerExit" | "acknowledged";
 
@@ -515,17 +513,8 @@ export function earlierPlanOf(
 }
 
 export class PlanContinuation {
-  readonly #limit: number;
   readonly #chains = new Map<string, Chain>();
   readonly #originCounts = new Map<string, number>();
-
-  constructor(options: PlanContinuationOptions) {
-    this.#limit = options.limit;
-  }
-
-  get limit(): number {
-    return this.#limit;
-  }
 
   consider(input: {
     agentId: string;
@@ -534,22 +523,20 @@ export class PlanContinuation {
     plan: ConversationPlan | null;
     earlierPlan: ConversationPlan | null;
     answer: string | undefined;
-    finishCheck?: FinishCheckMode;
-    nextStep?: boolean;
-    checkFirst?: boolean;
-    checkPlan?: boolean;
+    finishCheck: FinishCheckMode;
+    nextStep: boolean;
+    checkFirst: boolean;
+    checkPlan: boolean;
     origin?: string | undefined;
     worked: boolean;
-    evidence?: readonly (string | null)[];
-    briefedThread?: boolean;
+    evidence: readonly (string | null)[];
+    briefedThread: boolean;
   }): ({ kind: ContinuationKind } & ContinuationCount) | typeof STOPPED | FinishCheckPending | null {
     const key = laneKey(input.agentId, input.taskId);
     const previous = this.#chains.get(key);
     this.#chains.delete(key);
     const chained =
-      previous !== undefined &&
-      input.deliveryIds.length > 0 &&
-      input.deliveryIds.some((deliveryId) => previous.deliveryIds.has(deliveryId));
+      previous !== undefined && input.deliveryIds.some((deliveryId) => previous.deliveryIds.has(deliveryId));
     const plan = input.plan ?? (chained ? previous.plan : null);
     const earlierSteps = chained
       ? previous.earlierSteps
@@ -561,7 +548,7 @@ export class PlanContinuation {
     const openSignature = JSON.stringify(open.map(stepKey));
     const answer = input.answer?.trim() ?? "";
     const earlierEvidence = chained ? previous.evidence : new Set<string>();
-    const turnEvidence = input.evidence ?? [];
+    const turnEvidence = input.evidence;
     const repeatsEvidence =
       chained &&
       previous.kind === "finishCheck" &&
@@ -574,7 +561,7 @@ export class PlanContinuation {
     const idleTurns = progressed ? 0 : (chained ? previous.idleTurns : 0) + 1;
     const mayRepeat = idleTurns <= IDLE_TURN_LIMIT;
     const earlierGaps = chained ? previous.earlierGaps : [];
-    const mode = input.finishCheck ?? "no";
+    const mode = input.finishCheck;
     const briefed = input.briefedThread === true ? { briefedThread: true as const } : {};
     const checkAtLimit = (): FinishCheckPending | null => {
       if (!chained || mode === "no") return null;
@@ -627,7 +614,7 @@ export class PlanContinuation {
         ...(openStep === undefined ? {} : { openStep }),
       };
     };
-    const stopUnlessUserMustAct = () => (input.checkPlan === true ? checkBefore("plan", true) : STOPPED);
+    const stopUnlessUserMustAct = () => (input.checkPlan ? checkBefore("plan", true) : STOPPED);
     const timing = nextStepTiming(input.answer);
     if (
       chained &&
@@ -638,7 +625,7 @@ export class PlanContinuation {
       timing === null
     )
       return checkAtLimit();
-    if (count >= this.#limit) return chained && open.length > 0 ? stopUnlessUserMustAct() : checkAtLimit();
+    if (count >= CONTINUATION_LIMIT) return chained && open.length > 0 ? stopUnlessUserMustAct() : checkAtLimit();
     let kind: StepContinuationKind;
     if (open.length > 0 && mode !== "only") {
       const afterPlanStep =
@@ -647,7 +634,7 @@ export class PlanContinuation {
       kind = "plan";
     } else if (
       mode !== "only" &&
-      input.nextStep !== false &&
+      input.nextStep &&
       mayRepeat &&
       (timing === "now" || (timing === "unclear" && mode === "no"))
     )
@@ -672,7 +659,7 @@ export class PlanContinuation {
       });
       return { kind: "check", continuations: count, earlierGaps };
     } else return checkAtLimit();
-    if (input.checkFirst === true || (kind === "plan" && input.checkPlan === true)) return checkBefore(kind);
+    if (input.checkFirst || (kind === "plan" && input.checkPlan)) return checkBefore(kind);
     const shown = this.#shown(count, kind === "plan" ? 0 : idleTurns);
     this.#keep(key, {
       deliveryIds: new Set(input.deliveryIds),
@@ -824,8 +811,7 @@ export class PlanContinuation {
     taskId: string | null,
     deliveryId: string,
     request: AcknowledgedRequest,
-  ): ({ kind: ContinuationKind } & ContinuationCount) | null {
-    if (this.#limit <= 0) return null;
+  ): { kind: ContinuationKind } & ContinuationCount {
     const shown = { current: 1, limit: 1, last: true };
     this.#chains.set(laneKey(agentId, taskId), {
       deliveryIds: new Set([deliveryId]),
@@ -863,7 +849,7 @@ export class PlanContinuation {
     const chained =
       previous !== undefined && input.deliveryIds.some((deliveryId) => previous.deliveryIds.has(deliveryId));
     const count = chained ? previous.count : 0;
-    if (count >= this.#limit || (chained && previous.failureContinued)) return null;
+    if (count >= CONTINUATION_LIMIT || (chained && previous.failureContinued)) return null;
     const plan = input.plan ?? (chained ? previous.plan : null);
     const earlierSteps = chained
       ? previous.earlierSteps
@@ -921,7 +907,7 @@ export class PlanContinuation {
     return kind === "plan" || kind === "nextStep";
   }
 
-  #shown(count: number, idleTurns: number, limit = this.#limit): ContinuationCount {
+  #shown(count: number, idleTurns: number, limit = CONTINUATION_LIMIT): ContinuationCount {
     const current = count + 1;
     return { current, limit, last: current >= limit || idleTurns >= IDLE_TURN_LIMIT };
   }

@@ -346,7 +346,6 @@ export const messages = {
   "crm.source.skippedLimit": "CRM の上限を超過: {rows}",
   "crm.source.syncNow": "今すぐ同期",
   "crm.connectors.title": "コネクタ",
-  "crm.connectors.search": "コネクタを検索",
   "crm.connectors.synced": "{time}に同期",
   "crm.source.disconnect": "接続を解除",
   "crm.source.disconnectTitle": "{source} の接続を解除しますか？",

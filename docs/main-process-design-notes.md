@@ -80,6 +80,11 @@ There is no configuration for a developer or for a packaged build:
   `undefined` when the stored `redirect_uris` do not hold this run's address, which makes the SDK
   register again. Two attempts never replace the registration: a silent refresh, and the exchange
   of a grant already in hand, which must use the `client_id` that grant was issued to.
+- A sign-in that opens the browser registers again, also when the stored registration is good (#40767).
+  A sign-in server can forget a registration, and it then shows `unknown client_id` on its own page,
+  where OpenBot cannot see it. The new registration asks for the address that the stored one would
+  use, because that address worked before. When the new registration fails, or the server has no
+  registration endpoint, the stored one is used. This occurs one time for each attempt.
 - A sign-in that the user asked for does not refresh. `tokens()` gives the SDK the stored tokens
   without the refresh token until the grant is in hand, so a token that the server refuses opens
   the browser. Before, the SDK refreshed it, and a server that had ended the sign-in also refused

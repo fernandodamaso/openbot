@@ -1,8 +1,5 @@
-import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { ACCOUNT_BOOKMARK_HEADER } from "@openbot/contracts/account-bookmark";
 import { DASHBOARD_ARTIFACT_DESCRIPTION } from "@openbot/contracts/artifact-links";
 import { ACCOUNT_ACCESS_TOKEN_PATH } from "@openbot/team-client/account-access-token";
@@ -17,35 +14,23 @@ import { HOSTED_SITE_PAGE_SQL, type HostedSitePageRow, hostedSitePage } from "..
 import { observedD1 } from "../src/server/observed-d1";
 import type { SessionReads } from "../src/server/types";
 import { createWorkerHandler } from "../src/server/worker-handler";
-import { sqliteD1 } from "./sqlite-d1";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { bookmarkAt, RequestReplicatedD1 } from "./replicated-d1";
+import { tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "d1-request-session-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const API = "https://account.openbot.test";
 const OTHER_API = "https://other.openbot.test";
 const NOW = Date.now();
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TOKEN = "session-token";
-const WRITE_SQL = /^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/iu;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
-type Instance = "primary" | "replica";
-
-interface Route {
-  request: string;
-  sql: string;
-  instance: Instance;
-}
-
-function migratedDatabase(): DatabaseSync {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+function seededDatabase(): DatabaseSync {
+  const database = migratedDatabase();
   database
     .prepare("INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)")
     .run("user", "email:user", "user@example.test", "Old name");
@@ -53,21 +38,8 @@ function migratedDatabase(): DatabaseSync {
     .prepare(
       "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?)",
     )
-    .run("session", "user", createHash("sha256").update(TOKEN).digest("base64url"), NOW + DAY_MS, NOW, NOW);
+    .run("session", "user", tokenHash(TOKEN), NOW + DAY_MS, NOW, NOW);
   return database;
-}
-
-function bookmarkAt(version: number): string {
-  return `${version.toString(16).padStart(8, "0")}-00000000-00000000-${"0".repeat(32)}`;
-}
-
-function versionOf(bookmark: string): number {
-  return Number.parseInt(bookmark.slice(0, 8), 16);
-}
-
-function sqlValue(value: unknown): SQLInputValue {
-  if (value === null || typeof value === "string" || typeof value === "number") return value;
-  throw new Error("Invalid binding");
 }
 
 const NamesBody = Schema.Struct({ names: Schema.Array(Schema.NullOr(Schema.String)) });
@@ -76,98 +48,7 @@ async function namesOf(response: Response): Promise<readonly (string | null)[]> 
   return Schema.decodeUnknownSync(Schema.fromJsonString(NamesBody))(await response.text()).names;
 }
 
-class ReplicatedD1 {
-  readonly routes: Route[] = [];
-  readonly sessions: string[] = [];
-  readonly #pending: { sql: string; values: SQLInputValue[] }[] = [];
-  readonly #primary = migratedDatabase();
-  readonly #replica = migratedDatabase();
-  #primaryVersion = 1;
-  #replicaVersion = 1;
-  #currentRequest = "outside";
-
-  get primaryBookmark(): string {
-    return bookmarkAt(this.#primaryVersion);
-  }
-
-  forRequest(name: string): void {
-    this.#currentRequest = name;
-  }
-
-  syncReplica(): void {
-    for (const write of this.#pending.splice(0)) this.#replica.prepare(write.sql).run(...write.values);
-    this.#replicaVersion = this.#primaryVersion;
-  }
-
-  database(): D1Database {
-    return {
-      prepare: (sql) => this.#statement(sql, [], () => "primary", "raw"),
-      batch: <T>(statements: D1PreparedStatement[]) => Promise.all(statements.map((statement) => statement.all<T>())),
-      exec: () => Promise.reject(new Error("Unused")),
-      withSession: (constraint) => this.#session(constraint ?? "first-unconstrained"),
-      dump: () => Promise.reject(new Error("Unused")),
-    };
-  }
-
-  #session(constraint: string): D1DatabaseSession {
-    this.sessions.push(constraint);
-    let bookmark: string | null = constraint.startsWith("first-") ? null : constraint;
-    let first = true;
-    const pick = (write: boolean): Instance => {
-      const firstQuery = first;
-      first = false;
-      if (write) return "primary";
-      if (firstQuery && constraint === "first-primary") return "primary";
-      if (bookmark === null) return "replica";
-      return this.#replicaVersion >= versionOf(bookmark) ? "replica" : "primary";
-    };
-    const advance = (instance: Instance) => {
-      const reached = bookmarkAt(instance === "primary" ? this.#primaryVersion : this.#replicaVersion);
-      if (bookmark === null || reached > bookmark) bookmark = reached;
-    };
-    return {
-      prepare: (sql) => this.#statement(sql, [], pick, "session", advance),
-      batch: <T>(statements: D1PreparedStatement[]) => Promise.all(statements.map((statement) => statement.all<T>())),
-      getBookmark: () => bookmark,
-    };
-  }
-
-  #statement(
-    sql: string,
-    values: SQLInputValue[],
-    pick: (write: boolean) => Instance,
-    kind: string,
-    advance: (instance: Instance) => void = () => undefined,
-  ): D1PreparedStatement {
-    const execute = async <T>(call: (statement: D1PreparedStatement) => Promise<T>): Promise<T> => {
-      const write = WRITE_SQL.test(sql);
-      const instance = pick(write);
-      this.routes.push({ request: this.#currentRequest, sql: `${kind}: ${sql.trim().slice(0, 40)}`, instance });
-      const target = sqliteD1(instance === "primary" ? this.#primary : this.#replica);
-      const result = await call(target.prepare(sql).bind(...values));
-      if (write) {
-        this.#primaryVersion += 1;
-        this.#pending.push({ sql, values });
-      }
-      advance(instance);
-      return result;
-    };
-    const prepared: D1PreparedStatement = {
-      bind: (...input: unknown[]) => this.#statement(sql, input.map(sqlValue), pick, kind, advance),
-      first<T>(column?: string): Promise<T | null> {
-        return execute((statement) => (column === undefined ? statement.first<T>() : statement.first<T>(column)));
-      },
-      all: <T>() => execute((statement) => statement.all<T>()),
-      run: <T>() => execute((statement) => statement.run<T>()),
-      raw: () => {
-        throw new Error("Unused raw");
-      },
-    };
-    return prepared;
-  }
-}
-
-const replicated = new ReplicatedD1();
+const replicated = new RequestReplicatedD1(seededDatabase);
 const DB = replicated.database();
 const repository = new D1AuthRepository(observedD1(DB));
 
@@ -211,15 +92,9 @@ async function send(name: string, path: string, init: RequestInit = {}): Promise
   return handler.fetch(new Request(new URL(path, API), init), bindings);
 }
 
-function routesOf(name: string): Route[] {
-  return replicated.routes.filter((route) => route.request === name);
-}
-
-function onPrimary(name: string, write = false): Route[] {
-  return routesOf(name).filter(
-    (route) => route.instance === "primary" && WRITE_SQL.test(route.sql.split(": ")[1] ?? "") === write,
-  );
-}
+const routesOf = (name: string) => replicated.routesOf(name);
+const onPrimary = (name: string, write = false) =>
+  routesOf(name).filter((route) => route.instance === "primary" && route.write === write);
 
 const auth = { Authorization: `Bearer ${TOKEN}` };
 
@@ -230,7 +105,7 @@ async function main() {
     "a GET without a bookmark reads the replica and gets a bookmark back",
     oldClient.status === 200 &&
       oldBookmark !== null &&
-      replicated.sessions.includes("first-unconstrained") &&
+      replicated.sessions.some((session) => session.start === "first-unconstrained") &&
       routesOf("old-client-get").every((route) => route.instance === "replica"),
     { bookmark: oldBookmark, routes: routesOf("old-client-get") },
   );
@@ -239,12 +114,7 @@ async function main() {
   const writeBookmark = write.headers.get(ACCOUNT_BOOKMARK_HEADER);
   check(
     "a POST sends every write to the primary and returns the bookmark of its write",
-    write.status === 200 &&
-      onPrimary("write", true).length >= 1 &&
-      routesOf("write")
-        .filter((route) => WRITE_SQL.test(route.sql.split(": ")[1] ?? ""))
-        .every((route) => route.instance === "primary") &&
-      writeBookmark === replicated.primaryBookmark,
+    write.status === 200 && onPrimary("write", true).length >= 1 && writeBookmark === replicated.primaryBookmark,
     { bookmark: writeBookmark, routes: routesOf("write") },
   );
 
@@ -310,14 +180,7 @@ async function main() {
   await DB.prepare(
     "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?)",
   )
-    .bind(
-      "other-device",
-      "user",
-      createHash("sha256").update("other-device-token").digest("base64url"),
-      NOW + DAY_MS,
-      NOW,
-      NOW,
-    )
+    .bind("other-device", "user", tokenHash("other-device-token"), NOW + DAY_MS, NOW, NOW)
     .run();
   const otherDevice = await send("other-device-get", "/v1/me", {
     headers: { Authorization: "Bearer other-device-token", [ACCOUNT_BOOKMARK_HEADER]: replicaReadyBookmark },
@@ -332,14 +195,7 @@ async function main() {
   await DB.prepare(
     "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?)",
   )
-    .bind(
-      "transferred",
-      "user",
-      createHash("sha256").update("transferred-token").digest("base64url"),
-      NOW + DAY_MS,
-      NOW,
-      NOW,
-    )
+    .bind("transferred", "user", tokenHash("transferred-token"), NOW + DAY_MS, NOW, NOW)
     .run();
   const transferred = await send("transferred-get", "/v1/me?primary-session", {
     headers: { Authorization: "Bearer transferred-token", [ACCOUNT_BOOKMARK_HEADER]: replicaReadyBookmark },
@@ -452,14 +308,7 @@ async function main() {
     routesOf("report-ready"),
   );
 
-  const passed = checks.every((entry) => entry.passed);
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
-  for (const entry of checks) console.log(`${entry.passed ? "ok" : "FAIL"} ${entry.name}`);
-  if (!passed) {
-    for (const entry of checks.filter((item) => !item.passed)) console.log(JSON.stringify(entry.detail, null, 2));
-    process.exit(1);
-  }
+  if (!(await reportChecks(OUT, checks))) process.exit(1);
 }
 
 await main();

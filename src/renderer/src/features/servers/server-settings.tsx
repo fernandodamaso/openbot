@@ -208,11 +208,10 @@ const ServerSettings = createSimpleContext({
       }
     }
 
-    async function saveServerAppearance(appearance: ServerAppearance | null): Promise<void> {
-      const server = serverSettingsTarget();
+    async function saveServerAppearance(appearance: ServerAppearance | null, serverId: string): Promise<void> {
+      const server = servers().find((item) => item.id === serverId);
       if (!serverCanAdminister(server, "host-appearance-v1"))
         throw new Error(currentText().t("error.team.hostIdentityUnsupported"));
-      const serverId = server.id;
       const previous = server.appearance;
       const patch = (value: ServerAppearance | null | undefined) =>
         setServers((current) =>
@@ -234,10 +233,6 @@ const ServerSettings = createSimpleContext({
         throw error;
       }
       setServers(await serversPort().servers.list());
-    }
-
-    async function recheckScreenRecording(): Promise<void> {
-      setHostStatus(await serversPort().host.recheckScreenRecording());
     }
 
     async function rotateHostKey(): Promise<void> {
@@ -304,7 +299,6 @@ const ServerSettings = createSimpleContext({
       const server = serverSettingsTarget();
       if (!server) throw new Error(currentText().t("server.settings.unavailable"));
       const analytics = desktopAnalytics.scope();
-      let operationSucceeded = false;
       try {
         const invite = await serverAdminPort(server).createInvite(input);
         analytics.track("team_action", {
@@ -314,20 +308,17 @@ const ServerSettings = createSimpleContext({
           role: input.role,
           email_bound: Boolean(input.email),
         });
-        operationSucceeded = true;
         await refreshServerSettings(server.id);
         return invite;
       } catch (error) {
-        if (!operationSucceeded) {
-          analytics.track("team_action", {
-            action: "invite_created",
-            result: "failed",
-            server_kind: server.kind,
-            role: input.role,
-            email_bound: Boolean(input.email),
-            failure_code: "invite_create_failed",
-          });
-        }
+        analytics.track("team_action", {
+          action: "invite_created",
+          result: "failed",
+          server_kind: server.kind,
+          role: input.role,
+          email_bound: Boolean(input.email),
+          failure_code: "invite_create_failed",
+        });
         throw error;
       }
     }
@@ -462,7 +453,6 @@ const ServerSettings = createSimpleContext({
       refreshServerSettings,
       saveServerIdentity,
       saveServerAppearance,
-      recheckScreenRecording,
       rotateHostKey,
       startNewServer,
       setServerPublished,
@@ -482,7 +472,6 @@ const ServerSettings = createSimpleContext({
       requestRestartServer: (serverId: string, trigger: HTMLElement | null) => setRestartRequest({ serverId, trigger }),
       cancelRestartServer: () => setRestartRequest(null),
       restartConfirmedServer,
-      serverSettingsTargetId,
     };
   },
 });

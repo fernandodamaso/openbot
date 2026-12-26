@@ -1,42 +1,31 @@
 import { env, waitUntil, withEnv } from "cloudflare:workers";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { Effect } from "effect";
 import "../src/routes/v1/auth/access-token";
-import "../src/routes/v1/auth/logout";
-import "../src/routes/v1/extension-sign-in/requests/index";
 import "../src/routes/v1/me";
 import "../src/routes/v1/me/credits/index";
 import "../src/routes/v1/me/credits/activity";
 import "../src/routes/v2/remote/hosts/index";
-import "../src/routes/v2/remote/hosts/$hostId/members/$membershipId";
-import "../src/routes/v2/remote/hosts/$hostId/members/index";
 import "../src/routes/v2/remote/hosts/$hostId/ticket";
-import "../src/routes/v2/remote/hosts/register";
-import "../src/routes/v2/remote/sessions/$sessionId/end";
 import "../src/routes/v2/remote/sessions/$sessionId/ticket";
-import "../src/routes/v2/remote/sessions/index";
 import {
   AUTH_EVENT_STORE_HEADER,
   AUTH_EVENT_STORE_VERSION,
   AUTH_EVENT_STORED_HEADER,
 } from "@openbot/contracts/signal-protocol/auth-events";
 import { AccountLive } from "../src/server/account-live-object";
-import { ACTIVITY_COPY_GAP_MS } from "../src/server/activity-truth";
 import { ApnsProviderToken } from "../src/server/apns-provider-token-object";
 import { installBillingCopyNotice } from "../src/server/billing-copy";
-import { setBillingD1Defer } from "../src/server/billing-d1";
+import { setD1SplitDefer } from "../src/server/d1-split-mode";
 import { HostCopySink } from "../src/server/host-copy-sink-object";
 import { HostState } from "../src/server/host-state-object";
-import { SessionCache } from "../src/server/session-cache";
-import { forgetIsolateSessionTokenOwners } from "../src/server/session-directory";
 import { TruthCounterSink } from "../src/server/truth-counter-sink-object";
 import { requireWorkerBindings, type WorkerBindings } from "../src/server/types";
 import { createWorkerHandler } from "../src/server/worker-handler";
+import { CountedStatement, countedNamespace } from "./counted-bindings";
 import { shimRouteHandler } from "./file-route-shim";
 
 const SCALE_ROUTE_HEADER = "X-Scale-Step-Route";
 const OBJECTS_BUCKET = "objects";
-const COPIES_BUCKET = "copies";
 const STATEMENT_KEY_LENGTH = 160;
 
 export type D1Name = "main" | "billing" | "hosts";
@@ -99,18 +88,10 @@ interface FileRoute {
 
 const FILE_ROUTES: readonly FileRoute[] = [
   { method: "POST", path: "/v1/auth/access-token", pattern: /^\/v1\/auth\/access-token$/u, params: [] },
-  { method: "POST", path: "/v1/auth/logout", pattern: /^\/v1\/auth\/logout$/u, params: [] },
-  {
-    method: "GET",
-    path: "/v1/extension-sign-in/requests/",
-    pattern: /^\/v1\/extension-sign-in\/requests\/?$/u,
-    params: [],
-  },
   { method: "GET", path: "/v1/me", pattern: /^\/v1\/me$/u, params: [] },
   { method: "GET", path: "/v1/me/credits/", pattern: /^\/v1\/me\/credits\/?$/u, params: [] },
   { method: "GET", path: "/v1/me/credits/activity", pattern: /^\/v1\/me\/credits\/activity$/u, params: [] },
   { method: "GET", path: "/v2/remote/hosts/", pattern: /^\/v2\/remote\/hosts\/?$/u, params: [] },
-  { method: "POST", path: "/v2/remote/hosts/register", pattern: /^\/v2\/remote\/hosts\/register$/u, params: [] },
   {
     method: "POST",
     path: "/v2/remote/hosts/$hostId/ticket",
@@ -118,28 +99,9 @@ const FILE_ROUTES: readonly FileRoute[] = [
     params: ["hostId"],
   },
   {
-    method: "GET",
-    path: "/v2/remote/hosts/$hostId/members/",
-    pattern: /^\/v2\/remote\/hosts\/([^/]+)\/members\/?$/u,
-    params: ["hostId"],
-  },
-  {
-    method: "PATCH",
-    path: "/v2/remote/hosts/$hostId/members/$membershipId",
-    pattern: /^\/v2\/remote\/hosts\/([^/]+)\/members\/([^/]+)$/u,
-    params: ["hostId", "membershipId"],
-  },
-  { method: "POST", path: "/v2/remote/sessions/", pattern: /^\/v2\/remote\/sessions\/?$/u, params: [] },
-  {
     method: "POST",
     path: "/v2/remote/sessions/$sessionId/ticket",
     pattern: /^\/v2\/remote\/sessions\/([^/]+)\/ticket$/u,
-    params: ["sessionId"],
-  },
-  {
-    method: "POST",
-    path: "/v2/remote/sessions/$sessionId/end",
-    pattern: /^\/v2\/remote\/sessions\/([^/]+)\/end$/u,
     params: ["sessionId"],
   },
 ];
@@ -195,12 +157,14 @@ function statementKey(sql: string): string {
   return sql.replace(/\s+/gu, " ").trim().slice(0, STATEMENT_KEY_LENGTH);
 }
 
-function noteObjectCall(binding: string, method: string): void {
-  const route = currentRoute();
-  if (route === CONTROL_BUCKET) return;
-  const call = `${binding}.${method}`;
-  const key = `${route}|${call}`;
-  objectCounts.set(key, { route, call, count: (objectCounts.get(key)?.count ?? 0) + 1 });
+function objectNote(binding: string) {
+  return (method: string): void => {
+    const route = currentRoute();
+    if (route === CONTROL_BUCKET) return;
+    const call = `${binding}.${method}`;
+    const key = `${route}|${call}`;
+    objectCounts.set(key, { route, call, count: (objectCounts.get(key)?.count ?? 0) + 1 });
+  };
 }
 
 const SIGNAL_AUTH_EVENTS_PATH = "/internal/auth-events";
@@ -246,40 +210,6 @@ function sessionLabel(
   return "bookmark";
 }
 
-class CountedStatement implements D1PreparedStatement {
-  constructor(
-    readonly source: D1PreparedStatement,
-    readonly sql: string,
-    readonly note: () => void,
-  ) {}
-
-  bind(...values: unknown[]): D1PreparedStatement {
-    return new CountedStatement(this.source.bind(...values), this.sql, this.note);
-  }
-
-  first<T>(column?: string): Promise<T | null> {
-    this.note();
-    return column === undefined ? this.source.first<T>() : this.source.first<T>(column);
-  }
-
-  run<T>(): Promise<D1Result<T>> {
-    this.note();
-    return this.source.run<T>();
-  }
-
-  all<T>(): Promise<D1Result<T>> {
-    this.note();
-    return this.source.all<T>();
-  }
-
-  raw<T = unknown[]>(options: { columnNames: true }): Promise<[string[], ...T[]]>;
-  raw<T = unknown[]>(options?: { columnNames?: false }): Promise<T[]>;
-  raw<T = unknown[]>(options?: { columnNames?: boolean }): Promise<[string[], ...T[]] | T[]> {
-    this.note();
-    return options?.columnNames ? this.source.raw<T>({ columnNames: true }) : this.source.raw<T>();
-  }
-}
-
 function sourceStatement(statement: D1PreparedStatement): D1PreparedStatement {
   return statement instanceof CountedStatement ? statement.source : statement;
 }
@@ -322,38 +252,6 @@ function countedDatabase(db: QueryTarget, source: D1Database): D1Database {
   };
 }
 
-interface StubMethods {
-  readonly [method: string]: unknown;
-}
-
-function countedStub<T extends StubMethods>(binding: string, stub: T): T {
-  return new Proxy(stub, {
-    get(target, property) {
-      if (typeof property !== "string") return undefined;
-      const value = target[property];
-      if (property === "then" || typeof value !== "function") return value;
-      return (...args: unknown[]) => {
-        noteObjectCall(binding, property);
-        return Function.prototype.apply.call(value, target, args);
-      };
-    },
-  });
-}
-
-function countedNamespace<T extends Rpc.DurableObjectBranded | undefined>(
-  binding: string,
-  namespace: DurableObjectNamespace<T>,
-): DurableObjectNamespace<T> {
-  return {
-    newUniqueId: (options) => namespace.newUniqueId(options),
-    idFromName: (name) => namespace.idFromName(name),
-    idFromString: (id) => namespace.idFromString(id),
-    get: (id, options) => countedStub(binding, namespace.get(id, options)),
-    getByName: (name, options) => countedStub(binding, namespace.getByName(name, options)),
-    jurisdiction: (jurisdiction) => countedNamespace(binding, namespace.jurisdiction(jurisdiction)),
-  };
-}
-
 function countedEnv(source: WorkerBindings, origin: QueryOrigin): WorkerBindings {
   const known = countedEnvs[origin].get(source);
   if (known) return known;
@@ -362,13 +260,17 @@ function countedEnv(source: WorkerBindings, origin: QueryOrigin): WorkerBindings
     DB: countedDatabase({ db: "main", origin }, source.DB),
     ...(source.BILLING_DB && { BILLING_DB: countedDatabase({ db: "billing", origin }, source.BILLING_DB) }),
     ...(source.HOST_DB && { HOST_DB: countedDatabase({ db: "hosts", origin }, source.HOST_DB) }),
-    ...(source.HOST_STATE && { HOST_STATE: countedNamespace("HostState", source.HOST_STATE) }),
-    ...(source.ACCOUNT_LIVE && { ACCOUNT_LIVE: countedNamespace("AccountLive", source.ACCOUNT_LIVE) }),
+    ...(source.HOST_STATE && { HOST_STATE: countedNamespace(source.HOST_STATE, objectNote("HostState")) }),
+    ...(source.ACCOUNT_LIVE && { ACCOUNT_LIVE: countedNamespace(source.ACCOUNT_LIVE, objectNote("AccountLive")) }),
     ...(source.APNS_PROVIDER_TOKEN && {
-      APNS_PROVIDER_TOKEN: countedNamespace("ApnsProviderToken", source.APNS_PROVIDER_TOKEN),
+      APNS_PROVIDER_TOKEN: countedNamespace(source.APNS_PROVIDER_TOKEN, objectNote("ApnsProviderToken")),
     }),
-    ...(source.TRUTH_COUNTERS && { TRUTH_COUNTERS: countedNamespace("TruthCounterSink", source.TRUTH_COUNTERS) }),
-    ...(source.HOST_COPY_SINK && { HOST_COPY_SINK: countedNamespace("HostCopySink", source.HOST_COPY_SINK) }),
+    ...(source.TRUTH_COUNTERS && {
+      TRUTH_COUNTERS: countedNamespace(source.TRUTH_COUNTERS, objectNote("TruthCounterSink")),
+    }),
+    ...(source.HOST_COPY_SINK && {
+      HOST_COPY_SINK: countedNamespace(source.HOST_COPY_SINK, objectNote("HostCopySink")),
+    }),
   };
   countedEnvs[origin].set(source, counted);
   return counted;
@@ -383,33 +285,9 @@ function offlineHost(ctx: DurableObjectState): DurableObjectState {
 }
 
 export class ScaleHostState extends HostState {
-  #alarmCopy = false;
-
   constructor(ctx: DurableObjectState, source: WorkerBindings) {
     super(offlineHost(ctx), countedEnv(source, "object"));
     objectInstances.count += 1;
-  }
-
-  protected override outboxGapMs(): number {
-    return this.#alarmCopy ? 0 : super.outboxGapMs();
-  }
-
-  async scaleAlarmCopy(): Promise<void> {
-    if (this.pendingTruth().oldest_queued_at === null) return;
-    this.#alarmCopy = true;
-    try {
-      await this.alarm();
-    } finally {
-      this.#alarmCopy = false;
-    }
-  }
-
-  scaleAgeCopies(ms: number): void {
-    const copies = this.ctx.storage.sql
-      .exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'host_copy'")
-      .toArray();
-    if (copies.length === 0) return;
-    this.ctx.storage.sql.exec("UPDATE host_copy SET checked_at = checked_at - ?", ms);
   }
 }
 
@@ -417,15 +295,6 @@ export class ScaleAccountLive extends AccountLive {
   constructor(ctx: DurableObjectState, source: WorkerBindings) {
     super(ctx, countedEnv(source, "object"));
     objectInstances.count += 1;
-  }
-
-  async scaleCopyActivity(): Promise<void> {
-    const queued = this.ctx.storage.sql
-      .exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'truth_activity'")
-      .toArray();
-    if (queued.length === 0) return;
-    this.ctx.storage.sql.exec("UPDATE truth_activity SET queued_at = queued_at - ?", ACTIVITY_COPY_GAP_MS + 60_000);
-    await this.alarm();
   }
 }
 
@@ -467,7 +336,7 @@ function routeResponse(request: Request): Response | Promise<Response> {
 
 const app = createWorkerHandler(routeResponse);
 
-setBillingD1Defer(waitUntil);
+setD1SplitDefer(waitUntil);
 installBillingCopyNotice(() => requireWorkerBindings(env), waitUntil);
 
 function snapshot(): ScaleCounts {
@@ -496,82 +365,6 @@ function control(path: string): Response {
   return new Response(null, { status: 404 });
 }
 
-async function forgetOwners(request: Request, source: ScaleBindings): Promise<Response> {
-  const body: { tokenHashes: string[] } = await request.json();
-  forgetIsolateSessionTokenOwners();
-  await Effect.runPromise(
-    new SessionCache(source.DB).forget(
-      { keys: body.tokenHashes.map((hash) => `token:${hash}` as const), subjects: [] },
-      Date.now(),
-    ),
-  );
-  return Response.json(snapshot());
-}
-
-interface CopyRequest {
-  readonly hosts: readonly string[];
-  readonly users: readonly string[];
-  readonly alarm?: boolean;
-}
-
-function isCopyRequest(value: unknown): value is CopyRequest {
-  if (typeof value !== "object" || value === null || !("hosts" in value) || !("users" in value)) return false;
-  const { hosts, users } = value;
-  const alarm = "alarm" in value ? value.alarm : undefined;
-  return (
-    Array.isArray(hosts) &&
-    Array.isArray(users) &&
-    hosts.every((host) => typeof host === "string") &&
-    users.every((user) => typeof user === "string") &&
-    (alarm === undefined || typeof alarm === "boolean")
-  );
-}
-
-interface ScaleBindings extends WorkerBindings {
-  readonly ACCOUNT_LIVE?: DurableObjectNamespace<ScaleAccountLive>;
-  readonly HOST_STATE?: DurableObjectNamespace<ScaleHostState>;
-}
-
-interface AgeRequest {
-  readonly hosts: readonly string[];
-  readonly ms: number;
-}
-
-function isAgeRequest(value: unknown): value is AgeRequest {
-  if (typeof value !== "object" || value === null || !("hosts" in value) || !("ms" in value)) return false;
-  const { hosts, ms } = value;
-  return Array.isArray(hosts) && hosts.every((host) => typeof host === "string") && typeof ms === "number";
-}
-
-async function ageCopies(request: Request, source: ScaleBindings): Promise<Response> {
-  const body = await request.json();
-  if (!isAgeRequest(body)) return new Response(null, { status: 400 });
-  const hostState = source.HOST_STATE;
-  if (hostState) {
-    await Promise.all(body.hosts.map((hostId) => hostState.get(hostState.idFromName(hostId)).scaleAgeCopies(body.ms)));
-  }
-  return Response.json({ hosts: body.hosts.length });
-}
-
-async function runCopies(request: Request, source: ScaleBindings): Promise<Response> {
-  const body = await request.json();
-  if (!isCopyRequest(body)) return new Response(null, { status: 400 });
-  const hostState = source.HOST_STATE;
-  const accountLive = source.ACCOUNT_LIVE;
-  await Promise.all([
-    ...(hostState
-      ? body.hosts.map((hostId) => {
-          const host = hostState.get(hostState.idFromName(hostId));
-          return body.alarm ? host.scaleAlarmCopy() : host.flushTruth();
-        })
-      : []),
-    ...(accountLive
-      ? body.users.map((userId) => accountLive.get(accountLive.idFromName(userId)).scaleCopyActivity())
-      : []),
-  ]);
-  return Response.json({ hosts: body.hosts.length, users: body.users.length });
-}
-
 async function countedFetch(request: Request, counted: WorkerBindings, context: ExecutionContext): Promise<Response> {
   const response = await withEnv(counted, () => app.fetch(request, counted, context));
   if (response instanceof Response) return response;
@@ -579,11 +372,8 @@ async function countedFetch(request: Request, counted: WorkerBindings, context: 
 }
 
 export default {
-  async fetch(request: Request, source: ScaleBindings, context: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, source: WorkerBindings, context: ExecutionContext): Promise<Response> {
     const path = new URL(request.url).pathname;
-    if (path === "/__scale/copy") return routes.run(COPIES_BUCKET, () => runCopies(request, source));
-    if (path === "/__scale/age") return routes.run(COPIES_BUCKET, () => ageCopies(request, source));
-    if (path === "/__scale/forget-owners") return routes.run(CONTROL_BUCKET, () => forgetOwners(request, source));
     if (path.startsWith("/__scale/")) return routes.run(CONTROL_BUCKET, () => control(path));
     const route = request.headers.get(SCALE_ROUTE_HEADER) ?? "other";
     requestCounts.set(route, (requestCounts.get(route) ?? 0) + 1);

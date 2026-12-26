@@ -67,7 +67,6 @@ export interface HermesImportAgents
 
 interface Staged {
   token: string;
-  root: string;
   profiles: HermesProfileData[];
 }
 
@@ -96,7 +95,7 @@ export class HermesImportService {
     private readonly agents: HermesImportAgents,
     private readonly skills: HermesImportSkills,
     private readonly linksPath: string,
-    private readonly timezone: () => string = () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    private readonly timezone: () => string,
   ) {}
 
   readonly stage = Effect.fn("HermesImportService.stage")(function* (
@@ -110,7 +109,7 @@ export class HermesImportService {
     const profiles: HermesProfileData[] = [];
     for (const profile of read)
       profiles.push({ ...profile, directory: yield* archiveCall(() => realpath(profile.directory)) });
-    const staged: Staged = { token: randomUUID(), root: real, profiles };
+    const staged: Staged = { token: randomUUID(), profiles };
     this.#staged = staged;
     const { links } = yield* this.#readLinks();
     const agents = new Map(this.agents.listAgents().map((agent) => [agent.id, agent]));
@@ -380,7 +379,7 @@ export class HermesImportService {
       warnings.push(
         sourceText("error.import.memoriesSkipped", {
           name: profile.name,
-          skipped: fresh.length - fitting.length,
+          count: fresh.length - fitting.length,
           limit: INPUT_LIMITS.agentMemoryText,
         }),
       );

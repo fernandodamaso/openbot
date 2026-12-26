@@ -34,8 +34,6 @@ export const messages = {
   "mobile.liveActivity.confirm.cancel": "返回",
   "mobile.liveActivity.confirm.approve": "確認批准",
   "mobile.liveActivity.requestChanged": "請求已更改。請開啟聊天檢視。",
-  "mobile.liveActivity.error.openChat": "無法開啟聊天",
-  "mobile.liveActivity.error.openChatFallback": "請再試一次。",
   "mobile.liveActivity.error.clearFailure": "清除失敗任務時出錯",
   "mobile.liveActivity.error.clearFailureFallback": "請開啟聊天后重試。",
   "mobile.liveActivity.error.answer": "回答沒有發出去",

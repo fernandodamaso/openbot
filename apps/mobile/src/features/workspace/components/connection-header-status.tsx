@@ -4,7 +4,6 @@ import { useWindowDimensions, View } from "react-native";
 
 import { ConnectionCountdown } from "@/features/workspace/components/connection-countdown";
 import { AnimatedCounter } from "@/features/workspace/components/connection-counter";
-import { ConnectionStatusReveal } from "@/features/workspace/components/connection-status-reveal";
 import { useLiveServerRecovery } from "@/features/workspace/context/server-recovery-countdown";
 import { useMobileWorkspaceActions, useMobileWorkspaceSelector } from "@/features/workspace/context/workspace-store";
 import {
@@ -15,6 +14,7 @@ import {
   showsOnline,
 } from "@/features/workspace/model/server-status";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
+import { BlurReveal } from "@/shared/components/blur-reveal";
 import { ErrorReference } from "@/shared/components/error-reference";
 import { InlineAction } from "@/shared/components/states/state-views";
 import { isIOS } from "@/shared/lib/platform";
@@ -117,11 +117,9 @@ export function ConnectionHeaderStatus({ server, fill = false }: { server: Mobil
       className="justify-center"
       style={fill ? { flex: 1, minWidth: 0, height: 44 } : { width: headerStatusWidth(windowWidth), height: 44 }}
     >
-      <ConnectionStatusReveal
-        value={server && !server.initialConnectionPending && !showsOnline(server) ? server : null}
-      >
+      <BlurReveal value={server && !server.initialConnectionPending && !showsOnline(server) ? server : null}>
         {(displayed) => <StatusText server={displayed} />}
-      </ConnectionStatusReveal>
+      </BlurReveal>
     </View>
   );
 }

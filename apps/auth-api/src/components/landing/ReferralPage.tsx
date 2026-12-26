@@ -317,7 +317,7 @@ function IntervalToggle(props: {
   const label = (value: BillingInterval) => (value === "month" ? props.text.monthly : props.text.yearly);
   return (
     <fieldset class="referral-interval">
-      <legend class="landing-visually-hidden">{props.text.billing}</legend>
+      <legend class="sr-only">{props.text.billing}</legend>
       <For each={INTERVALS}>
         {(value) => (
           <button

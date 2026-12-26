@@ -34,7 +34,7 @@ export interface ComposeFieldsProps {
   editable: boolean;
   toInput: RefObject<TextInputInstance | null>;
   onFrom: (account: EmailAccount, address: string) => void;
-  onOther: (text: string | null) => void;
+  onOther: (text: string) => void;
   onTo: (text: string) => void;
   onCc: (text: string) => void;
   onBcc: (text: string) => void;

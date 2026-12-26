@@ -33,7 +33,6 @@ export interface RoutineFlowRun extends Pick<RoutineRun, "kind" | "source"> {
 
 export interface RoutineFlowStoreOptions {
   database: OpenBotDatabase;
-  createId?: () => string;
 }
 
 const PROBLEM_TEXT = {
@@ -55,11 +54,9 @@ const RUN_STATUSES = [
 
 export class RoutineFlowStore {
   readonly #database: OpenBotDatabase;
-  readonly #createId: () => string;
 
   constructor(options: RoutineFlowStoreOptions) {
     this.#database = options.database;
-    this.#createId = options.createId ?? (() => crypto.randomUUID());
   }
 
   linksForRoutines(routineIds: readonly string[]): RoutineFlowLink[] {
@@ -123,7 +120,7 @@ export class RoutineFlowStore {
       const problem = routineFlowConnectProblem(ownerAgentId, links, input.fromAgentId, input.toAgentId);
       if (problem) throw new RoutineFlowError(sourceText(PROBLEM_TEXT[problem]));
       const link: RoutineFlowLink = {
-        id: this.#createId(),
+        id: crypto.randomUUID(),
         routineId: input.routineId,
         fromAgentId: input.fromAgentId,
         toAgentId: input.toAgentId,
@@ -140,14 +137,14 @@ export class RoutineFlowStore {
     });
   }
 
-  deleteLink(linkId: string, ownerAgentId: (routineId: string) => string | null): RoutineFlowLink[] {
+  deleteLink(linkId: string): RoutineFlowLink[] {
     return this.#transaction(() => {
       const row = databaseRow(
         this.#database.connection.prepare("SELECT * FROM routine_flow_links WHERE link_id = ?").get(linkId),
       );
       if (!row) throw new RoutineFlowError(sourceText("error.backend.routineFlowLinkGone"));
       const link = toLink(row);
-      const owner = ownerAgentId(link.routineId);
+      const owner = this.routineOwner(link.routineId);
       let remaining = this.linksForRoutines([link.routineId]).filter((candidate) => candidate.id !== link.id);
       const removed = [link];
       for (
@@ -172,14 +169,14 @@ export class RoutineFlowStore {
     ).map((row) => ({ nodeKey: String(row.node_key), x: Number(row.x), y: Number(row.y) }));
   }
 
-  savePosition(canvasAgentId: string, nodeKey: string, x: number, y: number, now = new Date().toISOString()): void {
+  savePosition(canvasAgentId: string, nodeKey: string, x: number, y: number): void {
     this.#database.connection
       .prepare(
         `INSERT INTO routine_flow_positions (canvas_agent_id, node_key, x, y, updated_at) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(canvas_agent_id, node_key) DO UPDATE SET x = excluded.x, y = excluded.y,
            updated_at = excluded.updated_at`,
       )
-      .run(canvasAgentId, nodeKey, x, y, now);
+      .run(canvasAgentId, nodeKey, x, y, new Date().toISOString());
   }
 
   removePosition(canvasAgentId: string, nodeKey: string): void {
@@ -196,13 +193,6 @@ export class RoutineFlowStore {
     ).map(toStep);
   }
 
-  stepForDelivery(deliveryId: string): RoutineFlowStep | null {
-    const row = databaseRow(
-      this.#database.connection.prepare("SELECT * FROM routine_flow_steps WHERE delivery_id = ?").get(deliveryId),
-    );
-    return row ? toStep(row) : null;
-  }
-
   runningSteps(): RoutineFlowStep[] {
     return databaseRows(
       this.#database.connection
@@ -211,18 +201,16 @@ export class RoutineFlowStore {
     ).map(toStep);
   }
 
-  addStep(
-    input: {
-      runId: string;
-      agentId: string;
-      input: string;
-      status: RoutineFlowStepStatus;
-      output?: string | null;
-      error?: string | null;
-    },
-    now = new Date().toISOString(),
-  ): RoutineFlowStep | null {
-    const id = this.#createId();
+  addStep(input: {
+    runId: string;
+    agentId: string;
+    input: string;
+    status: RoutineFlowStepStatus;
+    output?: string | null;
+    error?: string | null;
+  }): RoutineFlowStep | null {
+    const now = new Date().toISOString();
+    const id = crypto.randomUUID();
     const result = this.#database.connection
       .prepare(
         `INSERT OR IGNORE INTO routine_flow_steps
@@ -244,10 +232,10 @@ export class RoutineFlowStore {
     return this.steps(input.runId).find((step) => step.id === id) ?? null;
   }
 
-  attachDelivery(stepId: string, deliveryId: string, now = new Date().toISOString()): void {
+  attachDelivery(stepId: string, deliveryId: string): void {
     this.#database.connection
       .prepare("UPDATE routine_flow_steps SET delivery_id = ?, updated_at = ? WHERE step_id = ?")
-      .run(deliveryId, now, stepId);
+      .run(deliveryId, new Date().toISOString(), stepId);
   }
 
   settleStep(
@@ -255,14 +243,13 @@ export class RoutineFlowStore {
     status: Exclude<RoutineFlowStepStatus, "running">,
     output: string | null,
     error: string | null,
-    now = new Date().toISOString(),
   ): boolean {
     const result = this.#database.connection
       .prepare(
         `UPDATE routine_flow_steps SET status = ?, output = ?, error = ?, updated_at = ?
          WHERE step_id = ? AND status = 'running'`,
       )
-      .run(status, output, error, now, stepId);
+      .run(status, output, error, new Date().toISOString(), stepId);
     return Number(result.changes) > 0;
   }
 

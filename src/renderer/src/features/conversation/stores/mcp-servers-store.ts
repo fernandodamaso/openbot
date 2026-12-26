@@ -25,19 +25,15 @@ export function createMcpServersStore(deps: McpServersStoreDeps) {
       deps.teammateConversation(),
     ].flatMap((conversation) => conversation?.messages ?? []);
   });
-  const signInCardList = createMemo(() => [
-    ...deps.props.messages.flatMap((message) =>
-      message.actionMarker?.kind === "mcp-sign-in"
-        ? [{ messageId: message.id, mcpServerId: message.actionMarker.mcpServerId }]
-        : [],
-    ),
-    ...threadMessages().flatMap((message) => {
-      const signIn = mcpSignInEvent(message);
-      return signIn ? [{ messageId: message.id, mcpServerId: signIn.mcpServerId }] : [];
-    }),
-  ]);
   const signInCardMessages = createMemo(() =>
-    [...new Set(signInCardList().map((card) => card.messageId))].sort().join(","),
+    [
+      ...new Set([
+        ...deps.props.messages.flatMap((message) => (message.actionMarker?.kind === "mcp-sign-in" ? [message.id] : [])),
+        ...threadMessages().flatMap((message) => (mcpSignInEvent(message) ? [message.id] : [])),
+      ]),
+    ]
+      .sort()
+      .join(","),
   );
   const suggestionCardMessages = createMemo(() =>
     [
@@ -66,7 +62,7 @@ export function createMcpServersStore(deps: McpServersStoreDeps) {
   const source = createMemo(() => {
     const server = deps.props.server;
     const supported = server?.kind !== "remote" || serverCanManageMcp(server);
-    return `${server?.id ?? ""}\0${server?.connectionSequence ?? 0}\0${supported ? "supported" : "unsupported"}\0${deps.props.mcpSettingsOpen === true}\0${signInCardMessages()}\0${suggestionCardMessages()}`;
+    return `${server?.id ?? ""}\0${server?.connectionSequence ?? 0}\0${supported ? "supported" : "unsupported"}\0${deps.props.skillsMarketplaceOpen === true}\0${signInCardMessages()}\0${suggestionCardMessages()}`;
   });
   createEffect(source, (key) => {
     const current = ++request;

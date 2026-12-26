@@ -18,7 +18,6 @@ interface Variant {
   name: string;
   settings: Settings;
   remove?: ReadonlyArray<keyof Settings>;
-  disallowedTools?: string[];
   env?: Record<string, string>;
 }
 
@@ -83,7 +82,6 @@ interface RunReport {
   userSetup: boolean;
   settings: Settings;
   remove: ReadonlyArray<keyof Settings>;
-  disallowedTools: string[];
   env: Record<string, string>;
   turns: TurnReport[];
   error?: string;
@@ -120,7 +118,6 @@ function withVariantSettings(options: Options, variant: Variant): Options {
   return {
     ...options,
     settings,
-    disallowedTools: [...(options.disallowedTools ?? []), ...(variant.disallowedTools ?? [])],
     env: { ...options.env, ...variant.env },
   };
 }
@@ -164,7 +161,6 @@ for (const userSetup of setups) {
       userSetup,
       settings: variant.settings,
       remove: variant.remove ?? [],
-      disallowedTools: variant.disallowedTools ?? [],
       env: variant.env ?? {},
       turns: [],
     };

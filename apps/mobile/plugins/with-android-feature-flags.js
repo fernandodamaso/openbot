@@ -12,6 +12,7 @@ const featureFlagOverrides = `    val releaseLevelFlags = when (com.facebook.rea
     ${FLAGS}.ReactNativeFeatureFlags.dangerouslyForceOverride(
       object : ${FLAGS}.ReactNativeFeatureFlagsProvider by releaseLevelFlags {
         override fun disableViewPreallocationAndroid(): Boolean = true
+        override fun enablePreparedTextLayout(): Boolean = true
         override fun skipActivityIdentityAssertionOnHostPause(): Boolean = true
       }
     )`;

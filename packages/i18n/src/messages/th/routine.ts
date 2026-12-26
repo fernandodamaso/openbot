@@ -26,9 +26,15 @@ export const messages = {
   "routine.summary.weeklySentence": "ทุก{weekday} เวลา {time}",
   "routine.summary.monthly": "วันที่ {day} ของทุกเดือน เวลา {time}",
   "routine.summary.monthlySentence": "ในวันที่ {day} ของทุกเดือน เวลา {time}",
-  "routine.summary.intervalMinutes": "ทุก {amount} นาที",
-  "routine.summary.intervalHours": "ทุก {amount} ชั่วโมง",
-  "routine.summary.intervalDays": "ทุก {amount} วัน",
+  "routine.summary.intervalMinutes": {
+    other: "ทุก {count} นาที",
+  },
+  "routine.summary.intervalHours": {
+    other: "ทุก {count} ชั่วโมง",
+  },
+  "routine.summary.intervalDays": {
+    other: "ทุก {count} วัน",
+  },
   "routine.summary.advanced": "กำหนดการขั้นสูง",
   "routine.summary.cron": "Cron {expression}",
   "routine.draftSummary.once": "ครั้งเดียวในวันที่ {date} เวลา {time}",
@@ -147,7 +153,6 @@ export const messages = {
   "routine.card.timeZone": "เวลา {city}",
   "routine.card.saved": "บันทึกแล้ว",
   "routine.card.saveFailed": "บันทึกกำหนดการไม่สำเร็จ",
-  "routine.card.deleted": "งานประจำนี้ถูกลบแล้ว",
   "routine.card.created": "สร้างงานประจำแล้ว",
   "routine.card.updated": "อัปเดตงานประจำแล้ว",
   "routine.card.open": "เปิดงานประจำ {name}",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter, on, once } from "node:events";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
@@ -8,6 +8,7 @@ import type { AgentPromptQuestion, AgentSummary, VoiceLiveEvent } from "@openbot
 import { liveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets } from "@openbot/logging";
+import { userErrorMessage } from "@openbot/user-errors";
 import { Deferred, Effect, Schema } from "effect";
 import { LiveVoice, type LiveVoiceRelayed, type LiveVoiceReply } from "../src/backend/agent/live-voice";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
@@ -22,8 +23,13 @@ import {
   type ResponseDecoder,
 } from "../src/backend/protocol";
 import { ProviderClientOperationError } from "../src/backend/provider-client-effects";
+import { startProviderLog } from "../src/main/provider-log";
+import { appendRemoteDiagnosticLog } from "../src/main/remote-diagnostics";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/live-voice-context-request-e2e");
+const LOGS = join(OUT, "logs");
+const SPEECH_REFUSED = "The voice refused private-value.";
+const SUMMARY_FAILED = "The summary failed for private-value.";
 const THREAD = "voice";
 const decodeQuotedAnswer = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.String));
 
@@ -126,7 +132,7 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
           this.speechGate = null;
           this.emit("speechWaiting");
           if ((yield* Deferred.await(gate)) === "refuse")
-            return yield* new ProviderClientOperationError({ cause: new Error("The voice refused the speech.") });
+            return yield* new ProviderClientOperationError({ cause: new Error(SPEECH_REFUSED) });
         }
         const label = ["Final answer", "OpenBot note"].find((name) => speech.startsWith(`${name}: `));
         const text = label ? decodeQuotedAnswer(speech.slice(`${label}: `.length)) : speech;
@@ -190,11 +196,12 @@ const delivered: LiveVoiceRelayed[] = [];
 const events: VoiceLiveEvent[] = [];
 const summaries: string[] = [];
 let summaryText = "Summary with private-value.";
+let summaryFails = false;
 const prepared: string[] = [];
 const routes: { provider: unknown; baseUrl: unknown; model: string | null }[] = [];
 let voiceModel: { model: unknown; voice: unknown } | null = null;
 const startErrors: { message: string; text: string }[] = [];
-const refusals: { signedOut: boolean; text: string | null }[] = [];
+const refusals: { signedOut: boolean; message: string; text: string | null }[] = [];
 const owner = { memberId: "member", sender: { id: "member", name: "Ana" }, privileged: false };
 let answer: LiveVoiceReply | null = { success: true, text: "**Done**." };
 let busy = false;
@@ -262,9 +269,11 @@ const voice = new LiveVoice({
     return answer?.turnId === turnId ? answer.text : "Already spoken.";
   },
   summarize: (_agentId, prompt) =>
-    Effect.sync(() => {
+    Effect.suspend(() => {
       summaries.push(prompt);
-      return summaryText;
+      return summaryFails
+        ? Effect.fail({ cause: new ProviderClientOperationError({ cause: new Error(SUMMARY_FAILED) }) })
+        : Effect.succeed(summaryText);
     }),
   emit: (event, memberId) => {
     assert.equal(memberId, owner.memberId);
@@ -281,6 +290,11 @@ const GATEWAY_CONFIG: CodexVoiceConfig = {
   model_providers: { gateway: { base_url: "https://gateway.example/v1", requires_openai_auth: true } },
 };
 const REFUSED = "unexpected status 401 Unauthorized: realtime websocket handshake failed";
+const LIMITED = "exceeded retry limit, last status: 429 Too Many Requests";
+const SIGN_IN_REFUSED = sourceText("error.voice.live.signInRefused");
+const VOICE_LIMITED = sourceText("error.voice.live.limited");
+const KEY_FORMAT = `sk-${"a1b2c3d4".repeat(4)}`;
+const SECRET_REASON = `model stopped for private-value with ${KEY_FORMAT}`;
 const CALL_URL = "url: https://gateway.example/v1/live";
 const START_REFUSED = sourceText("error.voice.live.refused");
 const startFailed = (reason: string) => sourceText("error.voice.live.startFailed", { reason });
@@ -299,6 +313,9 @@ const START_ERRORS = [
   { message: CLOUDFLARE_REGION, shown: startFailed(CLOUDFLARE_REGION) },
   { message: UNSUPPORTED_REGION, shown: startFailed(UNSUPPORTED_REGION) },
   { message: GATEWAY_TIMEOUT, shown: startFailed(GATEWAY_TIMEOUT) },
+  { message: `unexpected status 401 Unauthorized: Unauthorized, ${CALL_URL}`, shown: SIGN_IN_REFUSED },
+  { message: LIMITED, shown: VOICE_LIMITED },
+  { message: `unexpected status 429 Too Many Requests: slow down, ${CALL_URL}`, shown: VOICE_LIMITED },
 ] as const;
 
 async function startAgain() {
@@ -311,9 +328,9 @@ async function startAgain() {
   };
 }
 
-async function refusedText() {
+async function endedText(message: string) {
   await startAgain();
-  server.emit("notification", { method: "thread/realtime/error", params: { threadId: THREAD, message: REFUSED } });
+  server.emit("notification", { method: "thread/realtime/error", params: { threadId: THREAD, message } });
   const ended = events.at(-1);
   if (ended?.type !== "ended") return assert.fail("The refused call did not end.");
   return ended.error;
@@ -404,6 +421,9 @@ function pendingNotice() {
 function queueChanged() {
   voice.observe({ type: "queue-changed", snapshot: { agentId: agent.id, deliveries: [] } });
 }
+
+await rm(LOGS, { recursive: true, force: true });
+const stopProviderLog = startProviderLog(LOGS);
 
 try {
   const session = await Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer" }, null, owner));
@@ -784,6 +804,14 @@ try {
   assert.deepEqual(server.notes.splice(0), [noSummary], "The note about a long answer is not an answer.");
   summaryText = "Summary with private-value.";
 
+  summaryFails = true;
+  answer = { success: true, text: `${atLimit} Report with a failed summary.` };
+  server.userSays("Read the last report.");
+  const failedSummary = await server.speechAfter(() => server.handoff("failed-summary", "Read the last report."));
+  assert.equal(failedSummary, "The agent gave a long answer. It is in the chat.");
+  assert.deepEqual(server.notes.splice(0), [failedSummary]);
+  summaryFails = false;
+
   const noAnswer = "The agent finished and gave no answer.";
   answer = { success: true, text: noAnswer, note: true };
   server.userSays("Read the empty report.");
@@ -944,28 +972,7 @@ try {
   const early = pendingNotice();
   queuedIds.clear();
   assert.equal(
-    await server.speechAfter(() =>
-      voice.observe({
-        type: "conversation",
-        snapshot: {
-          agentId: agent.id,
-          threadId: agent.threadId,
-          revision: 2,
-          activeTurnId: "agent-turn",
-          messages: [
-            {
-              id: "msg_aae2",
-              author: "assistant",
-              turnId: "agent-turn",
-              status: "completed",
-              itemType: "commentary",
-              createdAt: new Date().toISOString(),
-              text: "Checking the platform.",
-            },
-          ],
-        },
-      }),
-    ),
+    await server.speechAfter(() => update("agent-turn", "Checking the platform.")),
     "Checking the platform.",
   );
   assert.ok(cancelledDelays.has(early));
@@ -1105,13 +1112,7 @@ try {
   const spokenBeforeThread = server.spoken.length;
   const threadSpeech = once(server, "speech", { signal: AbortSignal.timeout(5_000) });
   voice.sayReport(agent.id, "report-1", "Report for the main chat.");
-  voice.observe({
-    type: "turn-completed",
-    agentId: agent.id,
-    threadId: agent.threadId,
-    turnId: "main-turn",
-    status: "completed",
-  });
+  completed("main-turn");
   voice.observe({
     type: "turn-completed",
     agentId: agent.id,
@@ -1325,15 +1326,42 @@ try {
     startErrors.push({ message, text });
   }
 
-  const signedInText = await refusedText();
-  assert.equal(signedInText, sourceText("error.voice.live.failed", { reason: REFUSED }));
+  for (const [message, shown] of [
+    [REFUSED, SIGN_IN_REFUSED],
+    [LIMITED, VOICE_LIMITED],
+  ] as const) {
+    const text = await endedText(message);
+    assert.equal(text, shown);
+    assert.equal(userErrorMessage(new Error(shown), "fallback"), shown);
+    refusals.push({ signedOut, message, text });
+  }
+  await endedText(SECRET_REASON);
   signedOut = true;
-  const signedOutText = await refusedText();
+  const signedOutText = await endedText(REFUSED);
   assert.equal(signedOutText, sourceText("error.voice.live.signIn"));
-  refusals.push({ signedOut: false, text: signedInText }, { signedOut: true, text: signedOutText });
+  refusals.push({ signedOut, message: REFUSED, text: signedOutText });
 } finally {
   await Effect.runPromise(voice.dispose());
 }
+
+await Effect.runPromise(appendRemoteDiagnosticLog(join(LOGS, "providers"), "providers", "end\n"));
+stopProviderLog();
+const voiceLog = (await readFile(join(LOGS, "providers", "providers.log"), "utf8"))
+  .split("\n")
+  .filter((line) => line.includes("[live-voice]"));
+for (const logged of [
+  REFUSED,
+  LIMITED,
+  GATEWAY_TIMEOUT,
+  "model stopped for redacted with [redacted]",
+  SPEECH_REFUSED.replace("private-value", "redacted"),
+  SUMMARY_FAILED.replace("private-value", "redacted"),
+])
+  assert.ok(
+    voiceLog.some((line) => line.includes(logged)),
+    logged,
+  );
+for (const secret of ["private-value", KEY_FORMAT]) assert.ok(!voiceLog.join("\n").includes(secret), secret);
 
 assert.equal(server.running, false);
 await mkdir(OUT, { recursive: true });
@@ -1353,6 +1381,7 @@ const report = {
   threadCall: { sentTo: sentTo.at(-1), spoken: threadCall },
   startErrors,
   refusals,
+  voiceLog: voiceLog.map((line) => line.slice(line.indexOf(" ") + 1)),
 };
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
 process.stdout.write(`Live voice context request e2e passed: ${join(OUT, "report.json")}\n`);

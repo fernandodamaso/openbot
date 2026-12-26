@@ -27,7 +27,6 @@ import { useText } from "../../text";
 
 interface JoinServerDialogProps {
   inviteUrl: string;
-  accountEmail: string;
   onClose: () => void;
   onPreview: (input: JoinServerInput) => Promise<InvitePreview>;
   onJoin: (input: JoinServerInput) => Promise<void>;
@@ -100,10 +99,6 @@ export function JoinServerDialog(props: JoinServerDialogProps) {
   async function join(): Promise<void> {
     const normalizedInviteUrl = inviteUrl().trim();
     if (busy() || !normalizedInviteUrl) return;
-    if (!preview()) {
-      await reviewInvite();
-      return;
-    }
     clearJoinErrorMotion();
     setPhase("joining");
     setError(null);

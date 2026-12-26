@@ -158,6 +158,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "De aanbieder meldt niet hoeveel tegoed er nog is. Stel de reserve in op 0% om controles toe te staan.",
   "followUps.modelPause": "Kies opnieuw de agent en het model om de controles te hervatten.",
+  "followUps.selectAgain": "Kies opnieuw",
   "followUps.reviewFailed": "Het model kon deze controle niet afronden.",
   "followUps.conflict": "Overlappende afspraken",
   "followUps.conflictTiming": "Je afspraak begint om {meeting}. Je komt om {arrival} aan.",

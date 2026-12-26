@@ -71,10 +71,8 @@ import { workflowChangeNeedsAdmin } from "../../backend/workflows/workflow-acces
 import {
   parseCreateWorkflow,
   parseDecideWorkflowStep,
-  parseRemoveWorkflowQueued,
   parseRenameWorkflow,
   parseRetryWorkflowStep,
-  parseRunWorkflowQueued,
   parseRunWorkflowStep,
   parseSaveWorkflowGraph,
   parseSetWorkflowConcurrency,
@@ -84,6 +82,7 @@ import {
   parseWorkflowGitHubRepository,
   parseWorkflowMediaPrice,
   parseWorkflowQueue,
+  parseWorkflowQueued,
   parseWorkflowRuns,
   parseWorkflowTrigger,
   parseWorkflowVersion,
@@ -429,12 +428,12 @@ export async function routeWorkflows(
     return json(200, fitted(await run(workflows.queue(input))));
   }
   if (path === WORKFLOWS_CONCURRENCY_ROUTES.runQueued) {
-    const input = parse(parseRunWorkflowQueued, body);
+    const input = parse(parseWorkflowQueued, body);
     await usableDetail(input.workflowId, "chat");
     return json(200, fittedRun(await run(workflows.runQueued(input))));
   }
   if (path === WORKFLOWS_CONCURRENCY_ROUTES.removeQueued) {
-    const input = parse(parseRemoveWorkflowQueued, body);
+    const input = parse(parseWorkflowQueued, body);
     await usableDetail(input.workflowId, "chat");
     return json(200, { removed: await run(workflows.removeQueued(input)) });
   }

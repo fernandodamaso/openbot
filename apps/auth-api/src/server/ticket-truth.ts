@@ -251,7 +251,6 @@ export interface TicketTruthOptions {
   readonly schedule: TicketTruthSchedule;
   readonly repairHost: (hostId: string) => void;
   readonly repairUser: (userId: string) => void;
-  readonly random?: () => number;
   readonly localAccount?: LocalTicketAccount | undefined;
   readonly hostSessions?: TicketHostSessions | undefined;
   readonly accountAnswers?: TruthLocalCache | undefined;
@@ -276,7 +275,6 @@ export function ticketTruth(bindings: TicketTruthBindings, options: TicketTruthO
   const database = bindings.DB;
   const changes = new SessionCache(database, bindings.SESSION_FEED_SHARED);
   const sample = positive(bindings.TICKET_TRUTH_SAMPLE, DEFAULT_SAMPLE, Number.MAX_SAFE_INTEGER);
-  const random = options.random ?? Math.random;
   const count = (kind: string, now: number) => options.schedule(countLater(bindings, database, now, kind));
   const hostStub = (hostId: string) => hosts.get(hosts.idFromName(hostId));
   const accountStub = (userId: string) => accounts.get(accounts.idFromName(userId));
@@ -429,7 +427,7 @@ export function ticketTruth(bindings: TicketTruthBindings, options: TicketTruthO
   return {
     mode,
     waitMs: positive(bindings.TICKET_TRUTH_READ_WAIT_MS, DEFAULT_READ_WAIT_MS, MAX_READ_WAIT_MS),
-    sampled: () => random() * sample < 1,
+    sampled: () => Math.random() * sample < 1,
     count,
     remember: (sessionId, entry) => {
       const known = directory.get(sessionId);

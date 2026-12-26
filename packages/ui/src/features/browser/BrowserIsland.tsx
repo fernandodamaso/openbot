@@ -12,9 +12,7 @@ import { useText } from "@openbot/ui/text";
 import { Match, Show, Switch } from "solid-js";
 import type { MediaApprovalControls } from "../conversation/MediaApprovalCard";
 
-export type BrowserIslandContent = BrowserDockIsland;
-
-export function browserIslandKey(content: BrowserIslandContent | null): string {
+export function browserIslandKey(content: BrowserDockIsland | null): string {
   if (!content) return "";
   switch (content.kind) {
     case "activity":
@@ -31,7 +29,7 @@ export function browserIslandKey(content: BrowserIslandContent | null): string {
 }
 
 export interface BrowserIslandFaceProps {
-  content: BrowserIslandContent;
+  content: BrowserDockIsland;
   agent: ComposerAgent;
   agents: ComposerAgent[];
   handoffPending?: boolean | undefined;

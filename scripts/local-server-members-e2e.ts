@@ -2,18 +2,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createWebAppInvitePath, parseInviteUrl } from "@openbot/contracts/invite-links";
-import type { OpenBotDesktopApi, ServerSummary } from "@openbot/contracts/ipc";
+import type { ServerSummary } from "@openbot/contracts/ipc";
 import { en } from "@openbot/i18n";
 import { createOpenBotLogger } from "@openbot/logging";
 import { chromium, type Page } from "playwright-core";
-import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
-import { readDevInstanceRecords } from "./dev-automation/instance-registry";
-
-declare global {
-  interface Window {
-    openbot: OpenBotDesktopApi;
-  }
-}
+import { connectChannelE2e } from "./channel-e2e-support";
+import { type E2eStep, makeStep } from "./e2e-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/local-server-members-e2e");
 const NAME = "E2E members";
@@ -22,14 +16,7 @@ const REGISTER_DEADLINE_MS = 60_000;
 const CONNECT_DEADLINE_MS = 120_000;
 const LINK_OPTIONS = { allowLocalDevelopmentApiUrl: true };
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; steps: Step[]; unverified: string[] } = {
+const report: { passed: boolean; steps: E2eStep[]; unverified: string[] } = {
   passed: false,
   steps: [],
   unverified: [
@@ -38,17 +25,7 @@ const report: { passed: boolean; steps: Step[]; unverified: string[] } = {
   ],
 };
 
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  try {
-    const value = await run();
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
-}
+const step = makeStep(report.steps);
 
 async function servers(page: Page): Promise<ServerSummary[]> {
   return page.evaluate(() => window.openbot.servers.list());
@@ -68,24 +45,8 @@ async function waitForServer(page: Page, serverId: string, state: ServerSummary[
   );
 }
 
-const instances = readDevInstanceRecords().filter(
-  (record) => record.service === "app" && resolve(record.projectRoot) === resolve(process.cwd()),
-);
-assert.equal(instances.length, 1, "Start one dev app for this worktree first.");
-const instance = instances[0];
-assert.ok(instance);
-assertMutationAllowed({
-  command: "local-server-members-e2e",
-  allowMutations: process.argv.includes("--allow-mutations"),
-  instanceNamed: true,
-  target: instance.instanceId,
-});
 const logger = createOpenBotLogger("local-server-members-e2e");
-const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
-  expectedRendererPort: instance.rendererPort,
-  ownerPid: instance.pid,
-});
-const page = session.page;
+const { page, close } = await connectChannelE2e("local-server-members-e2e");
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const memberEmail = `e2e-member-${Date.now()}@example.com`;
@@ -216,6 +177,6 @@ try {
     await page.evaluate((id) => window.openbot.localServers.delete(id), server.id).catch(() => undefined);
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await browser.close();
-  await session.close();
+  await close();
 }
 logger.info(`Checked the members and invitations of a server on this computer. Wrote ${resolve(OUT, "report.json")}.`);

@@ -13,7 +13,6 @@ import {
 import {
   CUSTOM_WIDGET_ACCENTS,
   CUSTOM_WIDGET_HEALTH_DAYS,
-  CUSTOM_WIDGET_HEALTH_TYPES,
   CUSTOM_WIDGET_LAYOUTS,
   CUSTOM_WIDGET_LIMITS,
   CUSTOM_WIDGET_REFRESH_MINUTES,
@@ -24,6 +23,7 @@ import {
   decodeCustomWidgetHealthSource,
   decodeCustomWidgetName,
 } from "@openbot/contracts/custom-widgets";
+import { HEALTH_TOTAL_TYPES } from "@openbot/contracts/health";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect, Result, Schema } from "effect";
@@ -279,7 +279,7 @@ function nextAfterRefresh(refresh: CustomWidgetRefreshInput | null | undefined) 
   return null;
 }
 
-const REFRESH_FORM = `refresh is {command, everyMinutes: ${CUSTOM_WIDGET_REFRESH_MINUTES.join("|")}, on?} or {health: {type: ${CUSTOM_WIDGET_HEALTH_TYPES.join("|")}, days: 1-${CUSTOM_WIDGET_HEALTH_DAYS}, keys: {total?, amount?, daily?, labels?}}, on?}. The command runs in your workspace with no model; its last output line is {"values": {...}}. The iPhone fills the health keys: total (text), amount (number, today), daily (numbers, oldest first), labels (weekday letters).`;
+const REFRESH_FORM = `refresh is {command, everyMinutes: ${CUSTOM_WIDGET_REFRESH_MINUTES.join("|")}, on?} or {health: {type: ${HEALTH_TOTAL_TYPES.join("|")}, days: 1-${CUSTOM_WIDGET_HEALTH_DAYS}, keys: {total?, amount?, daily?, labels?}}, on?}. The command runs in your workspace with no model; its last output line is {"values": {...}}. The iPhone fills the health keys: total (text), amount (number, today), daily (numbers, oldest first), labels (weekday letters).`;
 
 function refreshInput(
   args: CustomWidgetToolArguments,

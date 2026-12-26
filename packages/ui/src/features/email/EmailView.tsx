@@ -35,7 +35,6 @@ function OpenWindowButton(props: { onOpen: OpenWindow }) {
           class="email-open-window"
           variant="ghost"
           label={t("email.page.openWindow")}
-          tooltip={t("email.page.openWindow")}
           onClick={() => open()()}
         >
           <AppWindow aria-hidden="true" />

@@ -1,9 +1,6 @@
 import { MESSAGING_LIMITS, type MessagingConnection } from "@openbot/contracts/ipc";
-import {
-  SlackConnectDialog,
-  type SlackIntegrationAgent,
-  SlackIntegrationPanel,
-} from "@openbot/ui/features/settings/SlackIntegrationPanel";
+import type { ChannelAgent } from "@openbot/ui/features/settings/ChannelParts";
+import { SlackConnectDialog, SlackIntegrationPanel } from "@openbot/ui/features/settings/SlackIntegrationPanel";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { createMockMessaging } from "../src/preview/mock-messaging";
@@ -20,16 +17,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const AGENTS: SlackIntegrationAgent[] = STORY_AGENT_SUMMARIES.map((agent) => ({
-  id: agent.id,
-  name: agent.name,
-  title: agent.title,
-  avatarSeed: agent.avatarSeed,
-  avatarHue: agent.avatarHue,
-  avatarUrl: null,
-}));
-
-const ORCHESTRATOR: SlackIntegrationAgent = {
+const ORCHESTRATOR: ChannelAgent = {
   id: "agent-slack-orchestrator",
   name: "Slack Orchestrator",
   title: "Answers in Slack and asks the team",
@@ -54,7 +42,7 @@ function workspace(update: Partial<MessagingConnection> = {}): MessagingConnecti
   };
 }
 
-const SECOND_ORCHESTRATOR: SlackIntegrationAgent = {
+const SECOND_ORCHESTRATOR: ChannelAgent = {
   ...ORCHESTRATOR,
   id: "agent-slack-orchestrator-2",
   name: "Slack Orchestrator 2",
@@ -66,10 +54,10 @@ const SECOND_WORKSPACE: Partial<MessagingConnection> = {
   workspaceName: "Acme Labs",
 };
 
-const args = (connections: MessagingConnection[], busy = false) => ({
-  agents: [ORCHESTRATOR, SECOND_ORCHESTRATOR, ...AGENTS],
+const args = (connections: MessagingConnection[]) => ({
+  agents: [ORCHESTRATOR, SECOND_ORCHESTRATOR, ...STORY_AGENT_SUMMARIES],
   connections,
-  busy,
+  busy: false,
   statusMessages: createMockMessaging(() => ORCHESTRATOR.id).statusMessages,
   onConnectWorkspace: fn(async () => "connected" as const),
   onDisconnectWorkspace: fn(),
@@ -86,6 +74,8 @@ export const Connected: Story = { args: args([workspace()]) };
 export const NoOrchestrator: Story = { args: args([workspace({ orchestratorAgentId: null })]) };
 
 export const Paused: Story = { args: args([workspace({ enabled: false, state: "paused" })]) };
+
+export const Reconnecting: Story = { args: args([workspace({ state: "reconnecting" })]) };
 
 export const Uninstalled: Story = { args: args([workspace({ state: "invalid_token" })]) };
 
@@ -118,7 +108,7 @@ type DialogStory = StoryObj<typeof SlackConnectDialog>;
 const dialogArgs = (connection: MessagingConnection | null) => ({
   open: true,
   connection,
-  agents: [ORCHESTRATOR, ...AGENTS],
+  agents: [ORCHESTRATOR, ...STORY_AGENT_SUMMARIES],
   busy: false,
   onConnectWorkspace: fn(async () => "connected" as const),
   onAddOrchestrator: fn(),

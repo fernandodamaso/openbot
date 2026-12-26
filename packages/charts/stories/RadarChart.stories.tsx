@@ -18,6 +18,7 @@ const meta = {
     x: "metric",
     xLabel: "Metric",
     series: scoreSeries,
+    max: 100,
   },
 } satisfies Meta<typeof RadarChart>;
 
@@ -28,12 +29,13 @@ export const Default: Story = {};
 
 export const SingleSeries: Story = { args: { series: [{ key: "coder", label: "Coder" }] } };
 
-export const NoPointsOrValueAxis: Story = { args: { points: false, valueAxis: false } };
+export const NoValueAxis: Story = { args: { valueAxis: false } };
 
 export const CustomScale: Story = {
   args: {
     title: "Tokens per weekday",
     data: weeklyTokens,
+    max: 300,
     xLabel: "Day",
     series: [{ key: "tokens", label: "Tokens (thousands)" }],
     levels: 4,

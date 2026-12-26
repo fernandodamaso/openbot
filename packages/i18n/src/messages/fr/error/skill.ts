@@ -21,7 +21,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "L’en-tête de SKILL.md n’est pas du YAML valide.",
   "error.skill.descriptionLength": "SKILL.md doit avoir une description de 1 à {limit} caractères.",
   "error.skill.nameMismatch": "SKILL.md doit contenir « name: {slug} », comme le nom de son dossier.",
-  "error.skill.draftExpired": "Le paquet de compétence choisi a expiré. Choisissez-le de nouveau.",
   "error.skill.localHasNoVersion": "Une compétence locale n’a pas de version publiée.",
   "error.skill.publishLocalFirst": "Publiez les compétences locales séparément avant de publier cet agent.",
   "error.skill.bundleMismatch": "La compétence téléchargée ne correspond pas à son entrée signée du catalogue.",
@@ -66,6 +65,8 @@ export const messages = {
     "Cette compétence locale n’existe pas. Vérifiez son ID dans la liste des compétences locales.",
   "error.skill.localRevisionNotFound":
     "Cette compétence locale n’a pas de révision {revision}. Sa dernière révision est {latest}.",
+  "error.skill.localRevisionDamaged":
+    "La révision {revision} de cette compétence est endommagée. Enregistrez à nouveau la compétence depuis son dossier. En cas d’échec, copiez son dossier, désinstallez la compétence, puis recréez-la depuis la copie.",
   "error.skill.localRevisionAhead":
     "La révision {revision} de cette compétence n’existe pas encore. Sa dernière révision est {latest}. Mettez expectedRevision à {latest}.",
   "error.skill.localRevisionChanged":

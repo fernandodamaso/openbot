@@ -35,6 +35,7 @@ const OUTCOME_TOOLS: ReadonlyMap<string, OutcomeTool> = new Map([
   ["email_update", saved],
   ["email_organize", saved],
   ["save_gmail_attachments", saved],
+  ["download_file", saved],
   ["write_health", saved],
 ]);
 

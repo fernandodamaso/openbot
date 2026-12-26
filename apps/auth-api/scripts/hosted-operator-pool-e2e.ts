@@ -1,39 +1,32 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { Effect } from "effect";
 import { ACCOUNT_ANALYTICS_SCHEMA_VERSION, createAccountAnalytics } from "../src/server/account-analytics";
 import { BillingService } from "../src/server/billing-service";
 import { type HostedPoolGroup, readHostedPool } from "../src/server/hosted-pool-snapshot";
-import { HostedServerService, OPERATOR_HOST_DATA_KEPT_MS } from "../src/server/hosted-server-service";
+import { OPERATOR_HOST_DATA_KEPT_MS } from "../src/server/hosted-server-service";
 import { SIGNAL_ENTRY_CRON } from "../src/server/signal-entry-failover";
 import { createWorkerHandler } from "../src/server/worker-handler";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { HOSTED_TEST_OWNER, insertHostedTestOwner } from "./hosted-test-owner";
+import { hostedServiceUnderTest } from "./hosted-test-service";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "hosted-operator-pool-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const OWNER = { id: "owner", email: "owner@example.test" };
 const MINUTE = 60_000;
 const FIVE_MINUTE_CRON = "*/5 * * * *";
 const DAY = 24 * 60 * MINUTE;
 const FAR = 400 * DAY;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 async function run() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+  const database = migratedDatabase();
   const t0 = Date.UTC(2026, 10, 12, 12);
   const clock = { now: t0 };
-  database
-    .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
-    .run(OWNER.id, `email:${OWNER.email}`, OWNER.email);
+  insertHostedTestOwner(database);
 
   const machine = database.prepare(
     "INSERT INTO operator_hosts(host_id, location, product, added_at, removed_at) VALUES (?, ?, ?, 1, ?)",
@@ -83,7 +76,7 @@ async function run() {
     const desired = state.desired ?? "running";
     insert.run(
       id,
-      OWNER.id,
+      HOSTED_TEST_OWNER.id,
       `Server ${id}`,
       state.sandboxId ?? null,
       state.machine ?? null,
@@ -98,7 +91,7 @@ async function run() {
     );
     subscribe.run(
       `sub_${id}`,
-      OWNER.id,
+      HOSTED_TEST_OWNER.id,
       id,
       state.status,
       state.periodEnd ?? t0 + FAR,
@@ -173,7 +166,7 @@ async function run() {
         status: stored.status,
         currency: "eur",
         cancel_at_period_end: false,
-        metadata: { openbot_user_id: OWNER.id, openbot_server_id: String(stored.server_id) },
+        metadata: { openbot_user_id: HOSTED_TEST_OWNER.id, openbot_server_id: String(stored.server_id) },
         items: {
           data: [
             {
@@ -193,34 +186,7 @@ async function run() {
     },
     now: () => clock.now,
   });
-  const removed: string[] = [];
-  const work: Promise<void>[] = [];
-  const service = new HostedServerService(
-    {
-      DB: sqliteD1(database),
-      HOSTED_SERVERS_ENABLED: "true",
-      BOAT_API_KEY: "boat-key",
-      BOAT_WEBHOOK_SECRET: "webhook-secret",
-      HOSTED_SERVER_TEMPLATE: "tpl_1",
-      REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ kty: "EC", crv: "P-256", d: "private-value-of-the-test-key" }),
-    },
-    {
-      fetch: boatFetch,
-      now: () => clock.now,
-      billing,
-      removeHost: (_ownerUserId, hostId) =>
-        Effect.sync(() => {
-          removed.push(hostId);
-        }),
-      schedule: (effect) => work.push(Effect.runPromise(effect)),
-    },
-  );
-  const tick = async (at: number) => {
-    clock.now = at;
-    const result = await Effect.runPromise(service.tick(at));
-    await Promise.all(work.splice(0));
-    return result;
-  };
+  const { removed, tick } = hostedServiceUnderTest({ database, fetch: boatFetch, clock, billing });
   const row = (serverId: string) =>
     database
       .prepare(
@@ -250,8 +216,7 @@ async function run() {
   const same = (group: HostedPoolGroup | undefined, expected: ReturnType<typeof counts>) =>
     JSON.stringify(counts(group)) === JSON.stringify(expected);
 
-  const empty = new DatabaseSync(":memory:");
-  for (const name of readdirSync(MIGRATIONS).sort()) empty.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+  const empty = migratedDatabase();
   const emptyGroups = await Effect.runPromise(
     readHostedPool({ database: sqliteD1(empty), hosts: sqliteD1(empty) }, t0),
   );
@@ -513,11 +478,4 @@ async function scheduledSnapshots(database: DatabaseSync, at: number, cron: stri
 await run().catch((error: unknown) => {
   check("the E2E ran to its end", false, error instanceof Error ? error.stack : String(error));
 });
-await mkdir(OUT, { recursive: true });
-const failed = checks.filter((entry) => !entry.passed);
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed: failed.length === 0, checks }, null, 2)}\n`);
-for (const entry of checks) console.info(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-if (failed.length > 0) {
-  for (const entry of failed) console.error(entry.name, JSON.stringify(entry.detail, null, 2));
-  process.exit(1);
-}
+if (!(await reportChecks(OUT, checks))) process.exit(1);

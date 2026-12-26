@@ -1,8 +1,8 @@
 import { MESSAGING_LIMITS, type MessagingConnection, type MessagingRole } from "@openbot/contracts/ipc";
+import type { ChannelAgent } from "@openbot/ui/features/settings/ChannelParts";
 import {
   type DiscordAccessControl,
   SlackConnectDialog,
-  type SlackIntegrationAgent,
   SlackIntegrationPanel,
 } from "@openbot/ui/features/settings/SlackIntegrationPanel";
 import { fn } from "storybook/test";
@@ -20,16 +20,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const AGENTS: SlackIntegrationAgent[] = STORY_AGENT_SUMMARIES.map((agent) => ({
-  id: agent.id,
-  name: agent.name,
-  title: agent.title,
-  avatarSeed: agent.avatarSeed,
-  avatarHue: agent.avatarHue,
-  avatarUrl: null,
-}));
-
-const ORCHESTRATOR: SlackIntegrationAgent = {
+const ORCHESTRATOR: ChannelAgent = {
   id: "agent-discord-orchestrator",
   name: "Discord Orchestrator",
   title: "Answers in Discord and asks the team",
@@ -54,7 +45,7 @@ function guild(update: Partial<MessagingConnection> = {}): MessagingConnection {
   };
 }
 
-const SECOND_ORCHESTRATOR: SlackIntegrationAgent = {
+const SECOND_ORCHESTRATOR: ChannelAgent = {
   ...ORCHESTRATOR,
   id: "agent-discord-orchestrator-2",
   name: "Discord Orchestrator 2",
@@ -72,11 +63,11 @@ const SECOND_GUILD: Partial<MessagingConnection> = {
   workspaceName: "Acme Support",
 };
 
-const args = (connections: MessagingConnection[], busy = false) => ({
+const args = (connections: MessagingConnection[]) => ({
   platform: "discord" as const,
-  agents: [ORCHESTRATOR, SECOND_ORCHESTRATOR, ...AGENTS],
+  agents: [ORCHESTRATOR, SECOND_ORCHESTRATOR, ...STORY_AGENT_SUMMARIES],
   connections,
-  busy,
+  busy: false,
   onConnectWorkspace: fn(async () => "connected" as const),
   onDisconnectWorkspace: fn(),
   onDisconnectAll: fn(),
@@ -142,7 +133,7 @@ const dialogArgs = (connection: MessagingConnection | null) => ({
   platform: "discord" as const,
   open: true,
   connection,
-  agents: [ORCHESTRATOR, ...AGENTS],
+  agents: [ORCHESTRATOR, ...STORY_AGENT_SUMMARIES],
   busy: false,
   onConnectWorkspace: fn(async () => "connected" as const),
   onAddOrchestrator: fn(),

@@ -6,6 +6,7 @@ import { Effect } from "effect";
 import { AttentionRegistry } from "../src/backend/agent/attention-registry";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import type { RequestId } from "../src/backend/protocol";
+import { idleAttentionOptions } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/file-change-approval-target-e2e");
 const AGENT = "agent-1";
@@ -36,6 +37,7 @@ const events: AgentEvent[] = [];
 
 function fileChangeApprovalRegistry(): AttentionRegistry {
   return new AttentionRegistry({
+    ...idleAttentionOptions,
     conversation: {
       agentForThread: (threadId) => (threadId === THREAD ? AGENT : undefined),
       publicThreadId: (_agentId, threadId) => threadId,
@@ -44,17 +46,7 @@ function fileChangeApprovalRegistry(): AttentionRegistry {
         snapshot.revision += 1;
       },
     },
-    browser: {
-      listTabs: () => [],
-      toolCanUseTab: () => false,
-      beginTakeover: () => Effect.succeed(false),
-      endTakeover: () => {},
-    },
-    hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
-    routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => false },
     emit: (event) => events.push(event),
-    emitError: () => {},
-    emitRuntimeSnapshot: () => {},
     lateAnswerTarget: () => ({}),
   });
 }
@@ -195,29 +187,19 @@ async function main(): Promise<void> {
 
   const otherClient = new RecordingClient("/nonexistent/codex");
   registry.noteProviderNotification(client, started("item-other-client", [{ path: one }]));
-  registry.surfaceApproval(
-    otherClient,
-    {
-      id: "other-client",
-      method: "item/fileChange/requestApproval",
-      params: { threadId: THREAD, turnId: TURN, itemId: "item-other-client", startedAtMs: 0 },
-    },
-    "file-change",
+  expect(
+    "another provider process does not see the paths",
+    surfaceFileChangeApproval(registry, otherClient, { requestId: "other-client" }),
+    null,
   );
-  expect("another provider process does not see the paths", registry.pendingApproval("other-client"), null);
 
   registry.noteProviderNotification(client, started("item-done", [{ path: one }]));
   registry.noteProviderNotification(client, completed("item-done"));
-  registry.surfaceApproval(
-    client,
-    {
-      id: "done",
-      method: "item/fileChange/requestApproval",
-      params: { threadId: THREAD, turnId: TURN, itemId: "item-done", startedAtMs: 0 },
-    },
-    "file-change",
+  expect(
+    "a completed item forgets its paths",
+    surfaceFileChangeApproval(registry, client, { requestId: "done" }),
+    null,
   );
-  expect("a completed item forgets its paths", registry.pendingApproval("done"), null);
 
   registry.noteProviderNotification(client, started("item-turn", [{ path: one }]));
   registry.noteProviderNotification(client, {
@@ -238,16 +220,11 @@ async function main(): Promise<void> {
     method: "turn/completed",
     params: { threadId: THREAD, turn: { id: TURN } },
   });
-  registry.surfaceApproval(
-    client,
-    {
-      id: "turn",
-      method: "item/fileChange/requestApproval",
-      params: { threadId: THREAD, turnId: TURN, itemId: "item-turn", startedAtMs: 0 },
-    },
-    "file-change",
+  expect(
+    "the end of the turn forgets its paths",
+    surfaceFileChangeApproval(registry, client, { requestId: "turn" }),
+    null,
   );
-  expect("the end of the turn forgets its paths", registry.pendingApproval("turn"), null);
 
   registry.surfaceLegacyApproval(client, {
     id: "legacy",

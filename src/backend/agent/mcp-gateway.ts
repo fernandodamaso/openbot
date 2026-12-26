@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import type { GoogleAppsStopEvent } from "@openbot/contracts/google-apps-stop-events";
 import type {
   McpServerConfig,
@@ -84,7 +85,6 @@ import {
 } from "../mcp-redaction";
 import { McpServerError, type McpServerStore } from "../mcp-server-store";
 import type { ProviderClientContext } from "../provider-drivers";
-import { providerLabel } from "./thread-items";
 import type { RuntimeRefreshTiming } from "./thread-lifecycle";
 
 const SIGN_IN_FAILURE_CHECK_MS = 5_000;
@@ -988,7 +988,7 @@ export class McpGateway {
 
   #builtInStartAlert(provider: AgentProvider, drop: McpServerDrop): { code: string; text: string } | null {
     if (drop.reason !== "failed_to_start" || refusedTool(drop) !== undefined) return null;
-    const label = { provider: providerLabel(provider) };
+    const label = { provider: agentProviderName(provider) };
     if (drop.name === COMPUTER_USE_MCP_SERVER_NAME)
       return {
         code: `${provider}_computer_use_not_started`,
@@ -1021,7 +1021,10 @@ export class McpGateway {
       emit(signInText);
       return;
     }
-    const keyText = sourceText("error.backend.mcpServerKeyForProvider", { provider: providerLabel(provider), name });
+    const keyText = sourceText("error.backend.mcpServerKeyForProvider", {
+      provider: agentProviderName(provider),
+      name,
+    });
     Effect.runFork(
       this.#checkUnsigned(config).pipe(
         Effect.flatMap(Fiber.join),
@@ -1078,24 +1081,24 @@ function dropText(provider: AgentProvider, drop: McpServerDrop): string {
   if (drop.reason === "failed_in_provider") return drop.detail;
   if (drop.reason === "unsupported_tool_name")
     return sourceText("error.backend.mcpServerToolNameUnsupported", {
-      provider: providerLabel(provider),
+      provider: agentProviderName(provider),
       name: drop.name,
       tool: drop.detail,
     });
   if (drop.reason === "unsupported_schema")
     return sourceText("error.backend.mcpServerToolSchemaUnsupported", {
-      provider: providerLabel(provider),
+      provider: agentProviderName(provider),
       name: drop.name,
       tool: drop.detail,
     });
   if (drop.reason === "schema_check_pending")
     return sourceText("error.backend.mcpServerToolCheckPending", {
-      provider: providerLabel(provider),
+      provider: agentProviderName(provider),
       name: drop.name,
     });
   if (drop.reason === "command_not_found" && isProgramPath(drop.detail))
     return sourceText("error.backend.mcpServerProgramMissing", { name: drop.name });
-  const names = { provider: providerLabel(provider), name: drop.name };
+  const names = { provider: agentProviderName(provider), name: drop.name };
   if (drop.reason === "failed_to_start") {
     const tool = refusedTool(drop);
     if (tool !== undefined) return sourceText("error.backend.mcpServerToolSchemaUnsupported", { ...names, tool });

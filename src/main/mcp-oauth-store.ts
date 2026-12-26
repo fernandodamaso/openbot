@@ -123,7 +123,7 @@ export class McpOAuthStore implements McpOAuthStorage {
     });
     const ciphertext = retained.length ? Object.fromEntries(retained) : null;
     if (ciphertext || next.size) {
-      yield* this.#write({ records: next, preserved: ciphertext });
+      yield* this.#write(next, ciphertext);
     } else {
       yield* mcpIO(() => rm(this.#path, { force: true }));
     }
@@ -147,7 +147,7 @@ export class McpOAuthStore implements McpOAuthStorage {
     }
     return yield* mcpSync(() => {
       if (source.length > MAX_ENVELOPE_BYTES) throw new Error(sourceText("error.mcp.signInFileTooLarge"));
-      let envelope: { version: 1; servers: Record<string, string> };
+      let envelope: z.infer<typeof envelopeSchema>;
       try {
         envelope = envelopeSchema.parse(JSON.parse(source));
       } catch {
@@ -163,12 +163,9 @@ export class McpOAuthStore implements McpOAuthStorage {
 
   #write = Effect.fn("McpOAuthStore.write")(function* (
     this: McpOAuthStore,
-    data: {
-      records: Map<string, McpOAuthRecord>;
-      preserved: Record<string, string> | null;
-    },
+    records: Map<string, McpOAuthRecord>,
+    preserved: Record<string, string> | null,
   ) {
-    const { records, preserved } = data;
     const content = yield* mcpSync(() => {
       const servers: Record<string, string> = {};
       for (const [resource, record] of records)

@@ -1,15 +1,21 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { createWriteStream, existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Schema } from "effect";
 import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
-import { freePort } from "./local-ports";
+import { SPLIT_PROBE_SOURCE } from "./probe-sources";
+import { tokenHash } from "./test-keys";
+import {
+  buildWorker,
+  type DevWorker,
+  offlineWorkerVars,
+  parsedBody,
+  probePost,
+  startDevWorker,
+  stopDevWorker,
+} from "./wrangler-dev-harness";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "signin-d1");
-const KEY_ID = "signin-d1-1";
 const HOST_ID = "signin-d1-host";
 const COMPANY_DOMAIN = "corp.signin-d1.example.test";
 const SCIM_TOKEN = `obscim_${"s".repeat(43)}`;
@@ -37,25 +43,7 @@ const emptyDatabase = () => ({ statements: 0, challenge: 0, rate: 0, writes: 0, 
 const empty = () => ({ main: emptyDatabase(), signin: emptyDatabase() });
 let counts = empty();
 let failure = "none";
-let quiet = false;
-const pending = new Set();
-const statements = new WeakMap();
-const tags = new WeakMap();
-const patchedPrototypes = new Set();
-const directFetch = globalThis.fetch;
-globalThis.fetch = (input, init) => {
-  const url = new URL(input instanceof Request ? input.url : String(input));
-  if (url.hostname === "127.0.0.1" || url.hostname === "localhost") return directFetch(input, init);
-  return Promise.resolve(Response.json({ error: { code: "blocked", message: "blocked" } }, { status: 503 }));
-};
-
-function track(value) {
-  const settled = Promise.resolve(value).then(() => undefined, () => undefined);
-  pending.add(settled);
-  settled.then(() => pending.delete(settled));
-  return value;
-}
-
+${SPLIT_PROBE_SOURCE}
 function count(tag, sqls) {
   const bucket = counts[tag];
   for (const sql of sqls) {
@@ -94,43 +82,17 @@ function statementInfo(statement) {
   return { tag: info ? info.tag : "main", sqls: [info ? info.sql : ""] };
 }
 
-function patchPrototypes(database) {
-  if (!database) return;
-  const databaseProto = Object.getPrototypeOf(database);
-  if (patchedPrototypes.has(databaseProto)) return;
-  patchedPrototypes.add(databaseProto);
-  const sessionProto = Object.getPrototypeOf(database.withSession("first-unconstrained"));
-  const statementProto = Object.getPrototypeOf(database.prepare("SELECT 1"));
-  const withSession = databaseProto.withSession;
-  databaseProto.withSession = function (...args) {
-    const session = withSession.apply(this, args);
-    tags.set(session, tags.get(this) ?? "main");
-    return session;
-  };
-  for (const proto of [databaseProto, sessionProto]) {
-    const prepare = proto.prepare;
-    proto.prepare = function (sql) {
-      const statement = prepare.call(this, sql);
-      statements.set(statement, { sql, tag: tags.get(this) ?? "main" });
-      return statement;
-    };
-    const batch = proto.batch;
-    proto.batch = measured(
-      (self, args) => batch.apply(self, args),
-      (self, [list]) => ({
-        tag: tags.get(self) ?? "main",
-        sqls: list.map((statement) => statements.get(statement)?.sql ?? ""),
-      }),
-    );
-  }
-  if (patchedPrototypes.has(statementProto)) return;
-  patchedPrototypes.add(statementProto);
-  const bind = statementProto.bind;
-  statementProto.bind = function (...values) {
-    const bound = bind.apply(this, values);
-    statements.set(bound, statements.get(this));
-    return bound;
-  };
+function measuredBatch(batch) {
+  return measured(
+    (self, args) => batch.apply(self, args),
+    (self, [list]) => ({
+      tag: tags.get(self) ?? "main",
+      sqls: list.map((statement) => statements.get(statement)?.sql ?? ""),
+    }),
+  );
+}
+
+function measureStatements(statementProto) {
   for (const method of ["all", "run", "raw", "first"]) {
     const original = statementProto[method];
     statementProto[method] = measured((self, args) => original.apply(self, args), statementInfo);
@@ -150,16 +112,6 @@ function prepareEnv(env) {
 async function settle() {
   await new Promise((done) => setTimeout(done, 0));
   while (pending.size > 0) await Promise.all([...pending]);
-}
-
-async function quietly(operation) {
-  await settle();
-  quiet = true;
-  try {
-    return await operation();
-  } finally {
-    quiet = false;
-  }
 }
 
 export default {
@@ -189,26 +141,12 @@ export default {
     if (path === "${SQL_PATH}") {
       const body = await request.json();
       const database = body.database === "signin" ? env.SIGNIN_DB : env.DB;
-      try {
-        const results = await quietly(() =>
-          database.batch(body.statements.map((entry) => database.prepare(entry.sql).bind(...entry.params))),
-        );
-        return Response.json(results.map((result) => result.results ?? []));
-      } catch (error) {
-        return Response.json({ error: String(error && error.message) }, { status: 409 });
-      }
+      return await runSql(() =>
+        database.batch(body.statements.map((entry) => database.prepare(entry.sql).bind(...entry.params))),
+      );
     }
     if (path === "${SCHEDULED_PATH}") {
-      const cron = url.searchParams.get("cron") ?? "";
-      const waits = [];
-      await worker.scheduled(
-        { cron, scheduledTime: Date.now(), noRetry() {} },
-        bindings,
-        { waitUntil: (promise) => waits.push(track(promise)), passThroughOnException() {}, props: ctx.props },
-      );
-      await Promise.allSettled(waits);
-      await settle();
-      return new Response(null, { status: 204 });
+      return await runScheduled(url.searchParams.get("cron") ?? "", bindings, ctx);
     }
     const headers = new Headers(request.headers);
     const testIp = headers.get("${TEST_IP_HEADER}");
@@ -239,9 +177,7 @@ type Database = "main" | "signin";
 type Json = Schema.Json;
 type SqlValue = string | number | null;
 
-interface Worker {
-  process: ChildProcess;
-  origin: string;
+interface Worker extends DevWorker {
   config: WorkerConfig;
 }
 
@@ -268,7 +204,6 @@ const decodeModes = Schema.decodeUnknownSync(
 const decodeSqlResults = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Array(Schema.Array(Schema.Record(Schema.String, Schema.Json)))),
 );
-const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json));
 const decodeStarted = Schema.decodeUnknownSync(
   Schema.Struct({ challengeId: Schema.NonEmptyString, developmentCode: Schema.NonEmptyString }),
 );
@@ -276,53 +211,15 @@ const decodeVerified = Schema.decodeUnknownSync(Schema.Struct({ sessionToken: Sc
 const decodeError = Schema.decodeUnknownSync(
   Schema.Struct({ error: Schema.Struct({ code: Schema.String, message: Schema.String }) }),
 );
-const decodeMe = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.NonEmptyString }));
-const decodeScimUser = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.NonEmptyString }));
+const decodeId = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.NonEmptyString }));
 const decodeCount = Schema.decodeUnknownSync(Schema.Struct({ count: Schema.Number }));
-const decodeTotal = Schema.decodeUnknownSync(Schema.Struct({ total: Schema.Number }));
 const decodeConsumed = Schema.decodeUnknownSync(
   Schema.Struct({ total: Schema.Number, open: Schema.NullOr(Schema.Number) }),
 );
 
-async function run(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = process.env) {
-  const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
-  let output = "";
-  child.stdout.on("data", (chunk) => {
-    output += chunk;
-  });
-  child.stderr.on("data", (chunk) => {
-    output += chunk;
-  });
-  const code = await new Promise<number | null>((done) => child.once("exit", done));
-  if (code !== 0) throw new Error(`${command} ${args.join(" ")} failed:\n${output.slice(-4_000)}`);
-  return output;
-}
-
 async function testVars(): Promise<Record<string, string>> {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
   return {
-    AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
-    CF_ACCESS_TEAM_DOMAIN: "",
-    CF_ACCESS_ADMIN_AUD: "",
-    EMAIL_SMTP_HOST: "",
-    EMAIL_SMTP_PORT: "",
-    EMAIL_SMTP_USERNAME: "",
-    EMAIL_SMTP_PASSWORD: "",
-    EMAIL_FROM: "",
-    OPENPANEL_CLIENT_ID: "",
-    OPENPANEL_CLIENT_SECRET: "",
-    STRIPE_SECRET_KEY: "sk_test_signin_d1_offline",
-    STRIPE_WEBHOOK_SECRET: "whsec_signin_d1_offline",
-    SKILLS_ADMIN_TOKEN: crypto.randomUUID(),
-    SITE_REPORT_HASH_SECRET: crypto.randomUUID(),
-    REMOTE_TICKET_KEY_ID: KEY_ID,
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: KEY_ID, alg: "ES256" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: KEY_ID, alg: "ES256", use: "sig" }] }),
-    REMOTE_AUTH_WEBHOOK_SECRET: crypto.randomUUID(),
-    REMOTE_AUTH_WEBHOOK_URL: "",
-    REMOTE_AUTH_WEBHOOK_URLS: "",
+    ...(await offlineWorkerVars("signin-d1-1", "signin_d1")),
     BILLING_D1_MODE: "off",
     SIGNIN_D1_COMPARE_SAMPLE: "1",
   };
@@ -395,79 +292,10 @@ async function startWorker(
   gatewayConfig: string,
   state: string,
 ): Promise<Worker> {
-  const port = await freePort();
-  const inspectorPort = await freePort([port]);
-  const child = spawn(
-    "bunx",
-    [
-      "wrangler",
-      "dev",
-      "--config",
-      configPath,
-      "--config",
-      gatewayConfig,
-      "--local",
-      "--persist-to",
-      state,
-      "--ip",
-      "127.0.0.1",
-      "--port",
-      String(port),
-      "--inspector-port",
-      String(inspectorPort),
-      "--local-upstream",
-      `127.0.0.1:${port}`,
-      "--show-interactive-dev-session=false",
-      "--log-level",
-      "log",
-    ],
-    { cwd: app, env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  let output = "";
-  const log = createWriteStream(join(OUT, "wrangler.log"), { flags: "a" });
-  child.stdout?.on("data", (chunk) => {
-    output += chunk;
-    log.write(chunk);
-  });
-  child.stderr?.on("data", (chunk) => {
-    output += chunk;
-    log.write(chunk);
-  });
-  child.once("close", () => log.end());
-  const origin = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 90_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`wrangler dev stopped:\n${output.slice(-4_000)}`);
-    const ready = await fetch(`${origin}/v1/me`).then(
-      (response) => response.status === 401,
-      () => false,
-    );
-    if (ready) {
-      const worker = { process: child, origin, config };
-      await expectMode(worker);
-      return worker;
-    }
-    await new Promise((done) => setTimeout(done, 250));
-  }
-  child.kill("SIGTERM");
-  throw new Error(`wrangler dev did not answer:\n${output.slice(-4_000)}`);
-}
-
-async function stopWorker(worker: Worker): Promise<void> {
-  if (worker.process.exitCode !== null) return;
-  const exited = new Promise((done) => worker.process.once("exit", done));
-  worker.process.kill("SIGTERM");
-  await exited;
-}
-
-async function probePost(worker: Worker, path: string, body: Json): Promise<Response> {
-  const response = await fetch(`${worker.origin}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) throw new Error(`${path} answered ${response.status}: ${(await response.text()).slice(0, 400)}`);
-  return response;
+  const started = await startDevWorker(app, [configPath, gatewayConfig], state, join(OUT, "wrangler.log"));
+  const worker = { ...started, config };
+  await expectMode(worker);
+  return worker;
 }
 
 async function expectMode(worker: Worker): Promise<void> {
@@ -501,14 +329,6 @@ async function sql(worker: Worker, database: Database, statement: string, params
 async function scheduled(worker: Worker, cron: string): Promise<void> {
   const response = await fetch(`${worker.origin}${SCHEDULED_PATH}?cron=${encodeURIComponent(cron)}`);
   if (response.status !== 204) throw new Error(`The scheduled run answered ${response.status}.`);
-}
-
-function parsedBody(text: string): Json {
-  try {
-    return decodeJson(text);
-  } catch {
-    return text.slice(0, 200);
-  }
 }
 
 let ipCounter = 0;
@@ -556,17 +376,13 @@ interface Code {
   idHash: string;
 }
 
-function idHashOf(challengeId: string): string {
-  return createHash("sha256").update(challengeId).digest("base64url");
-}
-
 async function startCode(worker: Worker, email: string, ip = nextIp()): Promise<Code> {
   const answer = await request(worker, "/v1/auth/email/start", { method: "POST", json: { email }, ip });
   if (answer.status !== 200) {
     throw new Error(`Email start on ${worker.config} answered ${answer.status} ${errorCode(answer.body)}.`);
   }
   const started = decodeStarted(answer.body);
-  return { challengeId: started.challengeId, code: started.developmentCode, idHash: idHashOf(started.challengeId) };
+  return { challengeId: started.challengeId, code: started.developmentCode, idHash: tokenHash(started.challengeId) };
 }
 
 async function ageCode(worker: Worker, code: Code, milliseconds: number): Promise<void> {
@@ -605,7 +421,7 @@ async function startStatus(worker: Worker, email: string): Promise<string> {
 
 async function userIdOf(worker: Worker, token: string): Promise<string> {
   const answer = await request(worker, "/v1/me", { token });
-  return decodeMe(answer.body).id;
+  return decodeId(answer.body).id;
 }
 
 async function rowCount(worker: Worker, database: Database, statement: string, params: readonly SqlValue[] = []) {
@@ -626,15 +442,12 @@ async function openCodes(worker: Worker, database: Database, email: string) {
 }
 
 async function activeMemberships(worker: Worker, userId: string): Promise<number> {
-  const row = (
-    await sql(
-      worker,
-      "main",
-      "SELECT count(*) AS total FROM remote_memberships WHERE user_id = ? AND status = 'active'",
-      [userId],
-    )
-  )[0];
-  return decodeTotal(row ?? { total: 0 }).total;
+  return await rowCount(
+    worker,
+    "main",
+    "SELECT count(*) AS count FROM remote_memberships WHERE user_id = ? AND status = 'active'",
+    [userId],
+  );
 }
 
 async function scimRequest(worker: Worker, path: string, method: string, json?: Json) {
@@ -658,7 +471,7 @@ async function scimCreate(worker: Worker, email: string): Promise<string> {
     active: true,
   });
   if (answer.status !== 201) throw new Error(`SCIM create answered ${answer.status}.`);
-  return decodeScimUser(answer.body).id;
+  return decodeId(answer.body).id;
 }
 
 function windowOf(time: number): number {
@@ -697,7 +510,7 @@ async function scenario(app: string) {
     return worker;
   };
   const stop = async (worker: Worker) => {
-    await stopWorker(worker);
+    await stopDevWorker(worker);
     running.delete(worker);
   };
   const restart = async (worker: Worker) => {
@@ -912,7 +725,7 @@ async function scenario(app: string) {
         `INSERT INTO company_sign_in_connections(host_id, issuer, client_id, client_secret_ciphertext, enabled,
            updated_by_user_id, tested_at, scim_token_hash, scim_token_created_at, created_at, updated_at)
          VALUES (?, 'https://idp.example.test', 'client', 'cipher', 0, ?, ?, ?, ?, ?, ?)`,
-        [HOST_ID, ownerId, now, createHash("sha256").update(SCIM_TOKEN).digest("base64url"), now, now, now],
+        [HOST_ID, ownerId, now, tokenHash(SCIM_TOKEN), now, now, now],
       );
       await sql(worker, "main", "INSERT INTO company_sign_in_domains(domain, host_id) VALUES (?, ?)", [
         COMPANY_DOMAIN,
@@ -1106,7 +919,7 @@ async function scenario(app: string) {
     worker = await slowCreate(worker, false);
     worker = await slowCreate(worker, true);
     await scimOutage(worker);
-    const expiredId = createHash("sha256").update(`expired-${Date.now()}`).digest("base64url");
+    const expiredId = tokenHash(`expired-${Date.now()}`);
     await sql(
       worker,
       "signin",
@@ -1168,12 +981,22 @@ async function scenario(app: string) {
     for (let count = 0; count < START_EMAIL_LIMIT + 1 - 3; count += 1) {
       rollbackStatuses.push(await startStatus(worker, rollbackRate));
     }
-    const rollbackSameWindow = windowOf(rollbackStartedAt) === windowOf(Date.now());
-    check(
-      "rollback to compare: rate limit holds across the switch",
-      !rollbackSameWindow || rollbackStatuses[START_EMAIL_LIMIT] === "rate_limited",
-      { statuses: rollbackStatuses, sameWindow: rollbackSameWindow },
-    );
+    let rollbackLimit = {
+      limited: rollbackStatuses[START_EMAIL_LIMIT] === "rate_limited",
+      detail: { statuses: rollbackStatuses, attempt: 0 },
+    };
+    if (windowOf(rollbackStartedAt) !== windowOf(Date.now())) {
+      await stop(worker);
+      worker = await start("write");
+      rollbackLimit = await rateCheck(
+        () => worker,
+        async () => {
+          await stop(worker);
+          worker = await start("compare");
+        },
+      );
+    }
+    check("rollback to compare: rate limit holds across the switch", rollbackLimit.limited, rollbackLimit.detail);
     const truthAfter = await rowCount(
       worker,
       "signin",
@@ -1256,20 +1079,16 @@ async function scenario(app: string) {
     measurements.pairs = pairResults;
     return { checks, measurements };
   } finally {
-    for (const worker of [...running]) await stopWorker(worker);
+    for (const worker of [...running]) await stopDevWorker(worker);
     await configs.cleanup();
   }
 }
 
 async function main() {
-  const build = !process.argv.includes("--no-build");
   await mkdir(OUT, { recursive: true });
   await rm(join(OUT, "wrangler.log"), { force: true });
   const app = join(ROOT, "apps", "auth-api");
-  if (build) await run("bun", ["run", "build"], app);
-  if (!existsSync(join(app, "dist", "server", "wrangler.json"))) {
-    throw new Error("Build the Worker first: bun run api:build, or leave out --no-build.");
-  }
+  await buildWorker(app);
   const result = await scenario(app);
   const passed = result.checks.length > 0 && result.checks.every((entry) => entry.passed);
   const report = { generatedAt: new Date().toISOString(), passed, ...result };

@@ -6,7 +6,8 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { testMcpServer } from "../src/backend/mcp-probe";
+import { inspectMcpServer } from "../src/backend/mcp-probe";
+import { mcpServerConfig } from "./mcp-e2e-support";
 
 const SECRET = "wp-secret-7f3a9c1e5b";
 
@@ -67,22 +68,17 @@ process.stdin.on("data", (chunk) => {
 `;
 
 function stdioConfig(path: string, mode: string): McpServerConfig {
-  return {
+  return mcpServerConfig({
     id: `exit-${mode}`,
     name: `exit_${mode}`,
     transport: "stdio",
-    enabled: true,
     command: process.execPath,
     args: [path],
     env: [
       { key: "MODE", value: mode },
       { key: "WP_TOKEN", value: SECRET },
     ],
-    envPassthrough: [],
-    workingDirectory: "",
-    url: "",
-    headers: [],
-  };
+  });
 }
 
 interface FakeDocker {
@@ -114,9 +110,9 @@ exec "${process.execPath}" "${server}"
   );
   await chmod(launcher, 0o755);
   const result = await runCauseEffect(
-    testMcpServer({ ...stdioConfig(server, "banner"), command: launcher, args }, 30_000),
+    inspectMcpServer({ ...stdioConfig(server, "banner"), command: launcher, args }, 30_000),
   );
-  assert.deepEqual(result, { toolCount: 1, error: null });
+  assert.deepEqual([result.toolCount, result.error], [1, null]);
   return (await readFile(written, "utf8")).trimEnd().split("\n");
 }
 
@@ -125,7 +121,7 @@ try {
   const server = join(directory, "server.mjs");
   await writeFile(server, SERVER);
   const test = (mode: string, timeoutMs = 30_000) =>
-    runCauseEffect(testMcpServer(stdioConfig(server, mode), timeoutMs));
+    runCauseEffect(inspectMcpServer(stdioConfig(server, mode), timeoutMs));
 
   const reason = await test("reason");
   assert.equal(reason.toolCount, 0);
@@ -156,7 +152,7 @@ try {
   assert.equal(late.error, sourceText("error.backend.mcpServerExitedSilentlyWithCode", { code: "5" }));
 
   const banner = await test("banner");
-  assert.deepEqual(banner, { toolCount: 1, error: null });
+  assert.deepEqual([banner.toolCount, banner.error], [1, null]);
 
   const long = await test("long");
   assert.ok(long.error);
@@ -189,7 +185,7 @@ try {
   const startedAt = Date.now();
   const slow = await test("slow");
   const slowMs = Date.now() - startedAt;
-  assert.deepEqual(slow, { toolCount: 1, error: null });
+  assert.deepEqual([slow.toolCount, slow.error], [1, null]);
 
   const containers: Record<string, string[]> = {};
   if (process.platform !== "win32") {

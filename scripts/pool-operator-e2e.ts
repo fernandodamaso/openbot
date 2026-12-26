@@ -14,16 +14,17 @@ import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { BACKEND_TEAM_ROLE_ID } from "../apps/auth-api/src/server/hosted-pool-alert";
+import { type E2eCheck, makeRecord } from "./e2e-report";
+import { freePort } from "./free-port";
+import { LEASEWEB_ACCOUNTS } from "./hosting/leaseweb-pool";
 import { operatorEnvironment } from "./pool-operator/environment";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "pool-operator-e2e");
-const RUNNER = join(ROOT, "scripts", "pool-operator", "run-moves.sh");
+const RUNNERS = join(ROOT, "scripts", "pool-operator");
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.test", ...args], {
@@ -31,15 +32,6 @@ function git(cwd: string, ...args: string[]) {
     encoding: "utf8",
     env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
   }).trim();
-}
-
-async function freePort() {
-  const server = createServer();
-  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
-  const address = server.address();
-  await new Promise((closed) => server.close(closed));
-  if (address === null || typeof address === "string") throw new Error("There is no free port.");
-  return address.port;
 }
 
 async function checkKeyList() {
@@ -89,7 +81,7 @@ async function checkKeyList() {
   const planted = join(state, "checkout", "scripts", "pool-operator");
   const units = join(work, "units");
   for (const folder of [join(source, "scripts/pool-operator"), planted, units]) mkdirSync(folder, { recursive: true });
-  const names = ["openbot-pool-moves.service", "openbot-pool-moves.timer"];
+  const names = ["openbot-pool-moves", "openbot-fleet-watch"].flatMap((unit) => [`${unit}.service`, `${unit}.timer`]);
   for (const name of names) {
     writeFileSync(join(source, "scripts/pool-operator", name), `main ${name}\n`);
     writeFileSync(join(planted, name), "[Service]\nUser=root\n");
@@ -211,14 +203,14 @@ if [ "$1" = install ]; then [ ! -e '${failInstall}' ]; elif [ -e '${crashMoves}'
     const first = commit("lock 1", "first");
     git(work, "clone", "--quiet", `file://${origin}`, join(state, "checkout"));
 
-    const start = () => {
+    const start = (runner = "run-moves.sh", folder = state) => {
       rmSync(calls, { force: true });
       return new Promise<{ code: number | null; calls: string[]; output: string }>((done, fail) => {
-        const child = spawn("/bin/bash", [RUNNER], {
+        const child = spawn("/bin/bash", [join(RUNNERS, runner)], {
           env: {
             PATH: [bin, process.env.PATH].join(delimiter),
             HOME: work,
-            STATE_DIRECTORY: state,
+            STATE_DIRECTORY: folder,
             HOSTED_POOL_ALERT_WEBHOOK_URL: `http://127.0.0.1:${address.port}/hook-secret`,
           },
         });
@@ -299,6 +291,25 @@ if [ "$1" = install ]; then [ ! -e '${failInstall}' ]; elif [ -e '${crashMoves}'
         ),
       [alerts, mentions],
     );
+
+    const watchState = join(work, "watch-state");
+    mkdirSync(watchState);
+    git(work, "clone", "--quiet", `file://${origin}`, join(watchState, "checkout"));
+    rmSync(crashMoves);
+    const watch = await start("run-watch.sh", watchState);
+    check(
+      "the server watch uses its own checkout",
+      watch.code === 0 && same(watch.calls, [install(second), `${second} scripts/hosting/fleet-watch.ts`]),
+      watch,
+    );
+    writeFileSync(failMoves, "");
+    for (let run = 0; run < 3; run += 1) await start("run-watch.sh", watchState);
+    check(
+      "the third failed server watch sends one alert with its name",
+      alerts.length === 4 &&
+        alerts[3]?.includes("**Server watch** · The check of the servers failed · 3 runs") === true,
+      alerts,
+    );
   } finally {
     webhook.close();
     rmSync(work, { recursive: true, force: true });
@@ -308,14 +319,13 @@ if [ "$1" = install ]; then [ ! -e '${failInstall}' ]; elif [ -e '${crashMoves}'
 
   const names = [
     "CLOUDFLARE_ACCOUNT_ID",
-    "LEASEWEB_API_KEY_NL",
-    "LEASEWEB_API_KEY_DE",
-    "LEASEWEB_API_KEY_US",
+    ...LEASEWEB_ACCOUNTS.map((account) => `LEASEWEB_API_KEY_${account}`),
     "CONTABO_CLIENT_ID",
     "CONTABO_CLIENT_SECRET",
     "CONTABO_API_USER",
     "CONTABO_API_PASSWORD",
     "HOSTED_POOL_ALERT_WEBHOOK_URL",
+    "REMOTE_FLEET_TOKEN",
   ];
   const source: NodeJS.ProcessEnv = {
     ...Object.fromEntries(names.map((name) => [name, `value-of-${name}`])),

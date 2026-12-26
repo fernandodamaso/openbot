@@ -34,7 +34,6 @@ import type { ForkRoutineRun, RoutineDueSource } from "./routine-timer";
 export interface ChannelRoutineHooks {
   changed(channelId: string): void;
   emitError(code: string, error: unknown): void;
-  excludedChannels(): ReadonlySet<string>;
   usageLimited(channelId: string): boolean;
   forkRun: ForkRoutineRun;
 }
@@ -91,7 +90,7 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
     return routine;
   }
 
-  update(input: UpdateChannelRoutineInput): ChannelRoutine {
+  update(input: UpdateChannelRoutineInput & { timezone?: string }): ChannelRoutine {
     const routine = this.#routines.update({ ...input, channelId: this.#requireChannel(input.channelId) });
     this.#changed(routine.channelId);
     return routine;
@@ -196,10 +195,7 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
   }
 
   settleMissedOnRestore(channelId: string): void {
-    this.#routines.skipMissed(new Date(), undefined, undefined, {
-      only: channelId,
-      excluded: this.#hooks.excludedChannels(),
-    });
+    this.#routines.skipMissed(new Date(), undefined, undefined, { only: channelId });
   }
 
   clockMovedBack(now: Date): void {
@@ -467,7 +463,7 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
   }
 
   #excluded(): ReadonlySet<string> {
-    return new Set([...this.#channels.store.archivedIds(), ...this.#hooks.excludedChannels()]);
+    return this.#channels.store.archivedIds();
   }
 
   #requireChannel(channelId: string): string {

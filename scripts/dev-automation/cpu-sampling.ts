@@ -124,15 +124,9 @@ export function snapshotProcesses(rows: ProcessTableRow[]): ProcessSnapshot[] {
   return rows.map((row) => ({ pid: row.pid, type: classifyChromiumProcess(row.command), cpuSeconds: row.cpuSeconds }));
 }
 
-interface ProcessCpuSeconds {
-  pid: number;
-  type: ChromiumProcessType;
-  cpuSeconds: number;
-}
-
-function cpuSecondsBetween(before: ProcessSnapshot[], after: ProcessSnapshot[]): ProcessCpuSeconds[] {
+function cpuSecondsBetween(before: ProcessSnapshot[], after: ProcessSnapshot[]): ProcessSnapshot[] {
   const start = new Map(before.map((process) => [process.pid, process]));
-  const used: ProcessCpuSeconds[] = [];
+  const used: ProcessSnapshot[] = [];
   for (const process of after) {
     const previous = start.get(process.pid);
     if (!previous) continue;
@@ -187,11 +181,9 @@ export function summarize(samples: CpuSample[], label: string): CpuReport {
   };
 }
 
-function round(value: number): number {
+export function round(value: number): number {
   return Math.round(value * 10) / 10;
 }
-
-const PROCESS_TYPES: readonly ChromiumProcessType[] = REPORTED_TYPES;
 
 export function parseCpuReport(value: unknown): CpuReport | null {
   if (!isDynamicRecord(value)) return null;
@@ -201,7 +193,7 @@ export function parseCpuReport(value: unknown): CpuReport | null {
   const parsed: ProcessTypeUsage[] = [];
   for (const process of processes) {
     if (!isDynamicRecord(process)) return null;
-    if (!isOneOf(PROCESS_TYPES, process.type)) return null;
+    if (!isOneOf(REPORTED_TYPES, process.type)) return null;
     if (!isNumber(process.cpuPercent) || !isNumber(process.processes)) return null;
     parsed.push({ type: process.type, cpuPercent: process.cpuPercent, processes: process.processes });
   }

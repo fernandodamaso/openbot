@@ -24,8 +24,7 @@ export interface BillingServerLifecycleProps {
   name: string;
   planDescription: string;
   price: string;
-  running: boolean;
-  statusLabel?: string;
+  statusLabel: string;
   onAddStorage?: (() => void) | undefined;
   onChangePlan?: (() => void) | undefined;
   onMoveNow?: (() => void) | undefined;
@@ -91,8 +90,7 @@ export function BillingServerLifecycle(props: BillingServerLifecycleProps) {
           <div class="billing-lifecycle-price">
             <Text variant="label">{props.price}</Text>
             <Text variant="caption" tone="muted">
-              {props.statusLabel ??
-                t(props.running ? "settings.hostedServers.state.running" : "settings.hostedServers.state.stopped")}
+              {props.statusLabel}
             </Text>
           </div>
           <DropdownMenu.Root placement="bottom-end">

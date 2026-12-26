@@ -8,7 +8,7 @@ import { causeHelpers } from "../effect-boundary";
 import type { ModelAccountUsage } from "./account-usage";
 import { ModelRecovery, type ReturnCheck, refusedWindowReset, spentWindowReset } from "./model-recovery";
 import { codexWorkspaceCreditsText } from "./provider-diagnostics";
-import { agentProviderAccount as accountOf, providerForAgent } from "./thread-items";
+import { agentProviderAccount as accountOf } from "./thread-items";
 
 export const USAGE_LIMIT_METHOD = "openbot/usageLimit";
 
@@ -49,6 +49,8 @@ const TURN_FAILURE_CAUSES: ReadonlySet<CauseCode> = new Set([
   "stalled",
 ]);
 
+const BRIEF_FAILURE_CAUSES: ReadonlySet<CauseCode> = new Set([...TURN_FAILURE_CAUSES, "rate_limit"]);
+
 const MAX_TIMER_MS = 2_147_483_647;
 
 const RETURN_READ_TIMEOUT_MS = 10_000;
@@ -84,7 +86,7 @@ export interface UsageLimitKey {
 export type RunAccount = Pick<UsageLimitKey, "provider" | "accountId">;
 
 export function runAccountOf(agent: { provider: AgentProvider; providerAccountId?: string | undefined }): RunAccount {
-  return { provider: providerForAgent(agent), accountId: accountOf(agent) };
+  return { provider: agent.provider, accountId: accountOf(agent) };
 }
 
 interface ProviderFailure extends UsageLimitKey {
@@ -100,6 +102,7 @@ interface ProviderFailure extends UsageLimitKey {
   reason: { agentId: string; text: string } | null;
   usageLimit: boolean;
   fixedHold: boolean;
+  brief: boolean;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -173,7 +176,7 @@ export class UsageLimitGate {
 
   mayDrain(agentId: string): boolean {
     const agent = this.#agent(agentId);
-    return !agent || !this.#limits.has(limitKey(providerForAgent(agent), accountOf(agent), agent.model));
+    return !agent || !this.#limits.has(limitKey(agent.provider, accountOf(agent), agent.model));
   }
 
   atLimit(limit: UsageLimitKey): boolean {
@@ -184,14 +187,14 @@ export class UsageLimitGate {
     const agent = this.#agent(agentId);
     return (
       agent !== undefined &&
-      this.#limits.get(limitKey(providerForAgent(agent), accountOf(agent), agent.model))?.backupWait === true
+      this.#limits.get(limitKey(agent.provider, accountOf(agent), agent.model))?.backupWait === true
     );
   }
 
   retry(agentId: string): void {
     const agent = this.#agent(agentId);
     if (!agent) return;
-    const key = limitKey(providerForAgent(agent), accountOf(agent), agent.model);
+    const key = limitKey(agent.provider, accountOf(agent), agent.model);
     if (this.#limits.has(key)) this.#tries.set(agentId, key);
   }
 
@@ -205,7 +208,7 @@ export class UsageLimitGate {
   passesOver(agentId: string): boolean {
     const agent = this.#agent(agentId);
     if (!agent) return false;
-    const limit = { provider: providerForAgent(agent), accountId: accountOf(agent), model: agent.model };
+    const limit = { provider: agent.provider, accountId: accountOf(agent), model: agent.model };
     const key = limitKey(limit.provider, limit.accountId, limit.model);
     const move = this.#movesUp.get(agentId);
     const failedMoveUp = move?.key === key && move.failed;
@@ -227,17 +230,27 @@ export class UsageLimitGate {
     );
   }
 
+  isHeldBriefly(limit: UsageLimitKey, agentId: string): boolean {
+    if (
+      this.isLimited(limit) ||
+      this.isRemoved(limit, agentId) ||
+      this.isAccountDisabled(limit) ||
+      this.#refusedAccount(limit) !== undefined
+    )
+      return false;
+    const shared = this.#failures.get(limitKey(limit.provider, limit.accountId, limit.model));
+    const failures = [shared, this.#ownFailure(limit, agentId)].filter((failure) => failure !== undefined);
+    return failures.length > 0 && failures.every((failure) => failure.brief);
+  }
+
   mayTry(agentId: string): boolean {
     const agent = this.#agent(agentId);
-    return (
-      agent !== undefined &&
-      this.#tries.get(agentId) === limitKey(providerForAgent(agent), accountOf(agent), agent.model)
-    );
+    return agent !== undefined && this.#tries.get(agentId) === limitKey(agent.provider, accountOf(agent), agent.model);
   }
 
   tryStarted(agentId: string): void {
     const agent = this.#agent(agentId);
-    if (!agent || this.#tries.get(agentId) === limitKey(providerForAgent(agent), accountOf(agent), agent.model))
+    if (!agent || this.#tries.get(agentId) === limitKey(agent.provider, accountOf(agent), agent.model))
       this.#tries.delete(agentId);
   }
 
@@ -281,6 +294,10 @@ export class UsageLimitGate {
 
   returnCheck(limit: UsageLimitKey): ReturnCheck {
     return this.#recovery.returnCheck(limitKey(limit.provider, limit.accountId, limit.model), limit);
+  }
+
+  limitEndProven(limit: UsageLimitKey): boolean {
+    return this.#recovery.endProven(limitKey(limit.provider, limit.accountId, limit.model));
   }
 
   higherBackupCheck(agentId: string, limit: UsageLimitKey): HigherBackupCheck {
@@ -489,6 +506,16 @@ export class UsageLimitGate {
         !notOffered &&
         !unlicensed &&
         !usageLimit,
+      brief:
+        previous?.brief !== false &&
+        !spent &&
+        !refused &&
+        !notOffered &&
+        !unlicensed &&
+        !usageLimit &&
+        cause !== null &&
+        BRIEF_FAILURE_CAUSES.has(cause) &&
+        endsAt <= Date.now() + PROVIDER_FAILURE_HOLD_MS,
       timer: this.#armFailure(key, endsAt),
     });
     this.#hooks.emitRuntimeSnapshot();
@@ -518,6 +545,7 @@ export class UsageLimitGate {
       reason: reason ? { agentId, text: reason } : null,
       usageLimit: false,
       fixedHold: previous === undefined,
+      brief: true,
       timer: this.#armFailure(holdKey, endsAt),
     });
     this.#hooks.emitRuntimeSnapshot();
@@ -675,7 +703,7 @@ export class UsageLimitGate {
 
   limitedAgents(): NonNullable<AgentRuntimeSnapshot["usageLimits"]> {
     return this.#store.list().flatMap((agent) => {
-      const limit = this.#limits.get(limitKey(providerForAgent(agent), accountOf(agent), agent.model));
+      const limit = this.#limits.get(limitKey(agent.provider, accountOf(agent), agent.model));
       return limit ? [{ agentId: agent.id, resetsAt: limit.resetsAt }] : [];
     });
   }
@@ -921,7 +949,7 @@ export class UsageLimitGate {
   announceHeld(agentId: string): void {
     const agent = this.#agent(agentId);
     if (!agent) return;
-    const limit = this.#limits.get(limitKey(providerForAgent(agent), accountOf(agent), agent.model));
+    const limit = this.#limits.get(limitKey(agent.provider, accountOf(agent), agent.model));
     if (limit?.unannounced) this.#announce(agentId, limit);
   }
 
@@ -1093,9 +1121,7 @@ export class UsageLimitGate {
       .list()
       .filter(
         (agent) =>
-          providerForAgent(agent) === limit.provider &&
-          accountOf(agent) === limit.accountId &&
-          agent.model === limit.model,
+          agent.provider === limit.provider && accountOf(agent) === limit.accountId && agent.model === limit.model,
       );
   }
 }

@@ -106,13 +106,13 @@ function threadItem(sources: AttentionQueueSources, task: AgentTask): AttentionQ
 }
 
 function waitItem(
-  context: AgentContext | undefined,
+  context: AgentContext,
   wait: { id: string; kind: AttentionQueueKind; agentId: string; threadId: string; title: string; summary: string },
 ): AttentionQueueItem {
   const task =
-    wait.threadId === context?.mainThreadId
+    wait.threadId === context.mainThreadId
       ? undefined
-      : context?.tasks.find((entry) => entry.threadId === wait.threadId);
+      : context.tasks.find((entry) => entry.threadId === wait.threadId);
   return {
     id: wait.id,
     kind: wait.kind,
@@ -148,10 +148,11 @@ export function buildAttentionQueue(sources: AttentionQueueSources): AttentionQu
     sources.agents.map((agent) => [agent.id, { mainThreadId: agent.threadId, tasks: sources.tasks(agent.id) }]),
   );
   const waits: AttentionQueueItem[] = [
-    ...sources.pending.prompts.flatMap((prompt) =>
-      contexts.has(prompt.agentId)
+    ...sources.pending.prompts.flatMap((prompt) => {
+      const context = contexts.get(prompt.agentId);
+      return context
         ? [
-            waitItem(contexts.get(prompt.agentId), {
+            waitItem(context, {
               id: `prompt:${prompt.agentId}:${prompt.requestId}`,
               kind: "question",
               agentId: prompt.agentId,
@@ -159,12 +160,13 @@ export function buildAttentionQueue(sources: AttentionQueueSources): AttentionQu
               ...promptText(prompt),
             }),
           ]
-        : [],
-    ),
-    ...sources.pending.approvals.flatMap((approval) =>
-      contexts.has(approval.agentId)
+        : [];
+    }),
+    ...sources.pending.approvals.flatMap((approval) => {
+      const context = contexts.get(approval.agentId);
+      return context
         ? [
-            waitItem(contexts.get(approval.agentId), {
+            waitItem(context, {
               id: `approval:${approval.agentId}:${approval.requestId}`,
               kind: "approval",
               agentId: approval.agentId,
@@ -172,12 +174,13 @@ export function buildAttentionQueue(sources: AttentionQueueSources): AttentionQu
               ...approvalText(approval),
             }),
           ]
-        : [],
-    ),
-    ...sources.pending.takeovers.flatMap((takeover) =>
-      contexts.has(takeover.agentId)
+        : [];
+    }),
+    ...sources.pending.takeovers.flatMap((takeover) => {
+      const context = contexts.get(takeover.agentId);
+      return context
         ? [
-            waitItem(contexts.get(takeover.agentId), {
+            waitItem(context, {
               id: `takeover:${takeover.agentId}:${takeover.requestId}`,
               kind: "takeover",
               agentId: takeover.agentId,
@@ -186,8 +189,8 @@ export function buildAttentionQueue(sources: AttentionQueueSources): AttentionQu
               summary: "",
             }),
           ]
-        : [],
-    ),
+        : [];
+    }),
   ];
   const waitingThreads = new Set(
     [...sources.pending.prompts, ...sources.pending.approvals, ...sources.pending.takeovers].map(

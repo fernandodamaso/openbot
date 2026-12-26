@@ -56,12 +56,14 @@ const LABELS = {
     label: "chat.subagents.label",
     running: "chat.subagents.running",
     ran: "chat.subagents.ran",
+    stopped: "chat.subagents.stopped",
     progress: "chat.subagents.progressLabel",
   },
   routines: {
     label: "routine.settings.routines",
     running: "routine.card.running",
     ran: "routine.card.ran",
+    stopped: "routine.card.stopped",
     progress: "routine.card.progressLabel",
   },
 } as const;
@@ -114,6 +116,11 @@ export function useDuration() {
       seconds: String(total % 60).padStart(2, "0"),
     });
   };
+}
+
+export function useTurnDuration() {
+  const duration = useDuration();
+  return (ms: number) => duration(Math.round(ms / 1_000) * 1_000);
 }
 
 export function StepGlyph(props: { kind: ConversationSubagentStepKind; class: string }): JSX.Element {
@@ -312,7 +319,7 @@ export function RunGroup(props: {
   const rows = () => props.group.rows;
   const labels = () => LABELS[props.group.kind];
   const { total, running, failed, finished, now, elapsed: groupElapsed } = createGroupProgress(rows);
-  const stopped = () => (props.group.kind === "routines" ? rows().filter((row) => row.status === "stopped").length : 0);
+  const stopped = () => rows().filter((row) => row.status === "stopped").length;
   const done = () => finished() - failed() - stopped();
   const [choice, setChoice] = createSignal<boolean>();
   const single = () => props.group.kind === "routines" && total() === 1;
@@ -348,13 +355,13 @@ export function RunGroup(props: {
             when={running() > 0}
             fallback={
               <Badge class="subagents-progress">
-                <Show when={done() > 0 || props.group.kind === "subagents"}>
+                <Show when={done() > 0 || (props.group.kind === "subagents" && stopped() === 0)}>
                   {t("chat.subagents.done", { count: done() })}
                 </Show>
                 <Show when={stopped() > 0}>
                   <span>
                     {done() > 0 ? "· " : ""}
-                    {t("routine.card.stopped", { count: stopped() })}
+                    {t(labels().stopped, { count: stopped() })}
                   </span>
                 </Show>
                 <Show when={failed() > 0}>

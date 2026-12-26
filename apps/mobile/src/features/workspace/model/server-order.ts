@@ -1,14 +1,6 @@
 import { isString } from "@openbot/contracts/runtime-values";
 import { accountScope } from "@/shared/lib/account-scope";
 
-const SERVER_ACCENTS = ["#74b9ff", "#f0a06a", "#6bc7d9", "#d98ac9", "#31cf76"] as const;
-
-export function serverAccent(serverId: string): string {
-  let hash = 0;
-  for (const char of serverId) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
-  return SERVER_ACCENTS[hash % SERVER_ACCENTS.length] ?? SERVER_ACCENTS[0];
-}
-
 export function serverOrderKey(apiUrl: string, userId: string): string {
   return `openbot.server-order.v1.${accountScope(apiUrl, userId)}`;
 }

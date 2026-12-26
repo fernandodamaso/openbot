@@ -103,7 +103,6 @@ export function VaultAgentsButton(props: {
   name: string;
   agents: readonly VaultAgentChoice[];
   scope: VaultAgentScope;
-  disabled?: boolean | undefined;
   onChange: (scope: VaultAgentScope) => void | Promise<void>;
 }) {
   const { t } = useText();
@@ -123,7 +122,6 @@ export function VaultAgentsButton(props: {
         variant="outline"
         class="marketplace-skill-agents-trigger"
         aria-label={t("vault.agents.choose", { name: props.name, agents: summary() })}
-        disabled={props.disabled}
         onClick={() => setOpen(true)}
       >
         <AgentStack agents={chosen()} />

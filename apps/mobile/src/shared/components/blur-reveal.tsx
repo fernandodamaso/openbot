@@ -20,7 +20,6 @@ export function BlurReveal<T>({
   collapseOnHide = false,
   interactive = false,
   enterDuration = 240,
-  exitDuration = 180,
   enterDelay = 0,
 }: {
   value: T | null;
@@ -28,7 +27,6 @@ export function BlurReveal<T>({
   collapseOnHide?: boolean;
   interactive?: boolean;
   enterDuration?: number;
-  exitDuration?: number;
   enterDelay?: number;
 }) {
   const [retained, setRetained] = useState(value);
@@ -52,7 +50,7 @@ export function BlurReveal<T>({
         withTiming(
           visible ? 1 : 0,
           {
-            duration: visible ? enterDuration : exitDuration,
+            duration: visible ? enterDuration : 180,
             easing: EASE_OUT,
             reduceMotion: ReduceMotion.System,
           },
@@ -66,7 +64,7 @@ export function BlurReveal<T>({
     return () => {
       cancelled = true;
     };
-  }, [collapseOnHide, enterDelay, enterDuration, exitDuration, progress, visible]);
+  }, [collapseOnHide, enterDelay, enterDuration, progress, visible]);
 
   const contentStyle = useAnimatedStyle(() => ({
     opacity: progress.get(),

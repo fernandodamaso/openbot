@@ -1,3 +1,4 @@
+import { fileReferenceTone } from "@openbot/brand/file-reference";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Archive,
@@ -11,6 +12,7 @@ import {
   ContextMenu,
   DropdownMenu,
   Ellipsis,
+  ExternalLink,
   FileNameText,
   Folder,
   fileNameHiddenWidth,
@@ -27,7 +29,6 @@ import {
   Plus,
   Rows2,
   Settings,
-  SquareArrowOutUpRight,
   SquareTerminal,
   Tabs,
   Trash2,
@@ -35,10 +36,7 @@ import {
   Workflow,
   X,
 } from "@openbot/ui";
-import {
-  AttachmentReferenceVisual,
-  attachmentReferenceTone,
-} from "@openbot/ui/features/conversation/AttachmentReference";
+import { AttachmentReferenceVisual } from "@openbot/ui/features/conversation/AttachmentReference";
 import { ComputerIcon } from "@openbot/ui/features/conversation/ConversationIcons";
 import { TabShape } from "@openbot/ui/features/conversation/TabShape";
 import { type ThreadItem, threadBusy } from "@openbot/ui/features/conversation/threads/thread-types";
@@ -251,7 +249,7 @@ function FileTabIcon(props: { file: SidePanelFileTab }): JSX.Element {
     <Show
       when={props.file.folder}
       fallback={
-        <span class="side-panel-file-badge" data-file-tone={attachmentReferenceTone(props.file.name)}>
+        <span class="side-panel-file-badge" data-file-tone={fileReferenceTone(props.file.name)}>
           <AttachmentReferenceVisual name={props.file.name} />
         </span>
       }
@@ -584,7 +582,7 @@ export function SidePanelHeader(props: SidePanelHeaderProps) {
                 <Show when={props.windows?.[pane()]}>
                   {(open) => (
                     <ContextMenu.Item class="side-panel-menu-item" onSelect={() => open()()}>
-                      <SquareArrowOutUpRight aria-hidden="true" />
+                      <ExternalLink aria-hidden="true" />
                       {t("conversation.sidePanel.openWindow")}
                     </ContextMenu.Item>
                   )}
@@ -870,7 +868,7 @@ function SidePanelTabRow(
               <DropdownMenu.Separator />
             </Show>
             <DropdownMenu.Item class="side-panel-menu-item" onSelectAfterClose={() => open()()}>
-              <SquareArrowOutUpRight aria-hidden="true" />
+              <ExternalLink aria-hidden="true" />
               {t("conversation.sidePanel.openWindow")}
             </DropdownMenu.Item>
           </>

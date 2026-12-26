@@ -7,6 +7,7 @@ import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { TeamStore } from "../src/main/team-store";
 import { TeamWebRtcBridge } from "../src/main/team-webrtc-bridge";
 import { TeamWebRtcHostGateway } from "../src/main/team-webrtc-host-gateway";
+import { type SignalCheck, signalChecks } from "./signal-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/host-signal-home-follow-e2e");
 const HOST_ID = "host-signal-home-follow-e2e";
@@ -20,12 +21,6 @@ type SignalHome = keyof typeof SIGNAL_URLS;
 
 const logger = createOpenBotLogger("host-signal-home-follow-e2e");
 
-interface Check {
-  name: string;
-  passed: boolean;
-  evidence: string;
-}
-
 interface TicketRequest {
   at: string;
   failedSignalUrl: string | null;
@@ -33,13 +28,8 @@ interface TicketRequest {
   answerReachedHost: boolean;
 }
 
-const checks: Check[] = [];
-
-function record(name: string, passed: boolean, evidence: string): void {
-  checks.push({ name, passed, evidence });
-  if (passed) logger.info(`PASS ${name}`);
-  else logger.error(`FAIL ${name}: ${evidence}`);
-}
+const checks: SignalCheck[] = [];
+const { record } = signalChecks(checks, logger);
 
 async function until(predicate: () => boolean, label: string, limit = MOVE_WAIT_MS): Promise<void> {
   const deadline = Date.now() + limit;
@@ -90,6 +80,7 @@ class ScriptedBridge extends TeamWebRtcBridge {
   signalUrl: string | null = null;
   ticket: string | null = null;
   refusesSavedTicket = false;
+  readies = 0;
   readonly commands: string[] = [];
 
   override readonly start = () => Effect.void;
@@ -113,7 +104,12 @@ class ScriptedBridge extends TeamWebRtcBridge {
       queueMicrotask(() => this.closeSignal(peerId));
       return;
     }
-    queueMicrotask(() => this.emit("signalReady", peerId));
+    queueMicrotask(() => this.#ready(peerId));
+  }
+
+  #ready(peerId: string): void {
+    this.readies += 1;
+    this.emit("signalReady", peerId);
   }
 
   closeSignal(peerId: string): void {
@@ -128,8 +124,33 @@ class ScriptedBridge extends TeamWebRtcBridge {
 
   reconnectWithSavedTicket(peerId: string): void {
     this.commands.push(`ready again ${this.signalUrl ?? "none"}`);
-    this.emit("signalReady", peerId);
+    this.#ready(peerId);
   }
+}
+
+const createGateway = (
+  bridge: ScriptedBridge,
+  account: AccountService,
+  work: string,
+  options: Partial<ConstructorParameters<typeof TeamWebRtcHostGateway>[0]> = {},
+) =>
+  new TeamWebRtcHostGateway({
+    bridge,
+    store: new TeamStore(join(work, "team.json")),
+    appVersion: "0.0.0-e2e",
+    transferDirectory: join(work, "transfers"),
+    renewSignal: account.renewSignal,
+    ...options,
+  });
+
+const startGateway = (gateway: TeamWebRtcHostGateway) =>
+  Effect.runPromise(
+    gateway.start({ hostId: HOST_ID, signalUrl: SIGNAL_URLS.a, ticket: hostTicket("a"), localApiPort: 1 }),
+  );
+
+async function closeGateway(gateway: TeamWebRtcHostGateway, work: string): Promise<void> {
+  await Effect.runPromise(gateway.dispose().pipe(Effect.catch(() => Effect.void)));
+  rmSync(work, { recursive: true, force: true });
 }
 
 interface ScenarioTrace {
@@ -142,17 +163,9 @@ async function followScenario(): Promise<ScenarioTrace> {
   const work = mkdtempSync(join(tmpdir(), "openbot-host-signal-home-"));
   const account = new AccountService();
   const bridge = new ScriptedBridge();
-  const gateway = new TeamWebRtcHostGateway({
-    bridge,
-    store: new TeamStore(join(work, "team.json")),
-    appVersion: "0.0.0-e2e",
-    transferDirectory: join(work, "transfers"),
-    renewSignal: account.renewSignal,
-  });
+  const gateway = createGateway(bridge, account, work);
   try {
-    await Effect.runPromise(
-      gateway.start({ hostId: HOST_ID, signalUrl: SIGNAL_URLS.a, ticket: hostTicket("a"), localApiPort: 1 }),
-    );
+    await startGateway(gateway);
     record(
       "host starts on home a",
       bridge.signalUrl === SIGNAL_URLS.a && gateway.signalHome() === "a",
@@ -210,8 +223,7 @@ async function followScenario(): Promise<ScenarioTrace> {
   } catch (error) {
     record("scenario", false, error instanceof Error ? error.message : String(error));
   } finally {
-    await Effect.runPromise(gateway.dispose().pipe(Effect.catch(() => Effect.void)));
-    rmSync(work, { recursive: true, force: true });
+    await closeGateway(gateway, work);
   }
   return { ticketRequests: account.requests, bridgeCommands: bridge.commands };
 }
@@ -221,24 +233,11 @@ async function sameHomeScenario(): Promise<ScenarioTrace> {
   const account = new AccountService();
   account.keepsHome = true;
   const bridge = new ScriptedBridge();
-  const gateway = new TeamWebRtcHostGateway({
-    bridge,
-    store: new TeamStore(join(work, "team.json")),
-    appVersion: "0.0.0-e2e",
-    transferDirectory: join(work, "transfers"),
-    renewSignal: account.renewSignal,
-  });
-  let readies = 0;
-  const onReady = () => {
-    readies += 1;
-  };
-  bridge.on("signalReady", onReady);
+  const gateway = createGateway(bridge, account, work);
   try {
-    await Effect.runPromise(
-      gateway.start({ hostId: HOST_ID, signalUrl: SIGNAL_URLS.a, ticket: hostTicket("a"), localApiPort: 1 }),
-    );
+    await startGateway(gateway);
     const startTicket = bridge.ticket;
-    const readiesBefore = readies;
+    const readiesBefore = bridge.readies;
     bridge.refusesSavedTicket = true;
     bridge.closeSignal(HOST_ID);
     const closeTimer = setInterval(() => {
@@ -250,7 +249,7 @@ async function sameHomeScenario(): Promise<ScenarioTrace> {
         "The request for a new home after the closes",
         FIRST_MOVE_WAIT_MS,
       );
-      await until(() => readies > readiesBefore, "A ready Signal socket after the request for a new home");
+      await until(() => bridge.readies > readiesBefore, "A ready Signal socket after the request for a new home");
     } finally {
       clearInterval(closeTimer);
     }
@@ -269,9 +268,7 @@ async function sameHomeScenario(): Promise<ScenarioTrace> {
   } catch (error) {
     record("same home scenario", false, error instanceof Error ? error.message : String(error));
   } finally {
-    bridge.off("signalReady", onReady);
-    await Effect.runPromise(gateway.dispose().pipe(Effect.catch(() => Effect.void)));
-    rmSync(work, { recursive: true, force: true });
+    await closeGateway(gateway, work);
   }
   return { ticketRequests: account.requests, bridgeCommands: bridge.commands };
 }
@@ -281,33 +278,20 @@ async function readyDuringRequestScenario(): Promise<ScenarioTrace> {
   const account = new AccountService();
   account.keepsHome = true;
   const bridge = new ScriptedBridge();
-  const gateway = new TeamWebRtcHostGateway({
-    bridge,
-    store: new TeamStore(join(work, "team.json")),
-    appVersion: "0.0.0-e2e",
-    transferDirectory: join(work, "transfers"),
-    renewSignal: account.renewSignal,
-  });
-  let readies = 0;
-  const onReady = () => {
-    readies += 1;
-  };
-  bridge.on("signalReady", onReady);
+  const gateway = createGateway(bridge, account, work);
   account.beforeAnswer = () => {
     bridge.commands.push(`ticket request ${account.requests.length + 1}`);
     if (account.requests.length === 0) bridge.reconnectWithSavedTicket(HOST_ID);
   };
   try {
-    await Effect.runPromise(
-      gateway.start({ hostId: HOST_ID, signalUrl: SIGNAL_URLS.a, ticket: hostTicket("a"), localApiPort: 1 }),
-    );
+    await startGateway(gateway);
     const startTicket = bridge.ticket;
     bridge.closeSignal(HOST_ID);
     await until(() => account.requests.length >= 1, "The first request for a new home", FIRST_MOVE_WAIT_MS);
-    const readiesAfterFirst = readies;
+    const readiesAfterFirst = bridge.readies;
     bridge.closeSignal(HOST_ID);
     await until(() => account.requests.length >= 2, "The second request for a new home", FIRST_MOVE_WAIT_MS);
-    await until(() => readies > readiesAfterFirst, "A ready Signal socket after the second request");
+    await until(() => bridge.readies > readiesAfterFirst, "A ready Signal socket after the second request");
     const firstRequest = bridge.commands.indexOf("ticket request 1");
     const secondRequest = bridge.commands.indexOf("ticket request 2");
     const movesBetween = bridge.commands
@@ -326,9 +310,7 @@ async function readyDuringRequestScenario(): Promise<ScenarioTrace> {
   } catch (error) {
     record("ready during request scenario", false, error instanceof Error ? error.message : String(error));
   } finally {
-    bridge.off("signalReady", onReady);
-    await Effect.runPromise(gateway.dispose().pipe(Effect.catch(() => Effect.void)));
-    rmSync(work, { recursive: true, force: true });
+    await closeGateway(gateway, work);
   }
   return { ticketRequests: account.requests, bridgeCommands: bridge.commands };
 }
@@ -343,12 +325,7 @@ async function healthScenario(): Promise<ScenarioTrace> {
   ]);
   const healthChecks: string[] = [];
   const checksOf = (url: string) => healthChecks.filter((checked) => checked === url).length;
-  const gateway = new TeamWebRtcHostGateway({
-    bridge,
-    store: new TeamStore(join(work, "team.json")),
-    appVersion: "0.0.0-e2e",
-    transferDirectory: join(work, "transfers"),
-    renewSignal: account.renewSignal,
+  const gateway = createGateway(bridge, account, work, {
     signalUrlAnswers: (signalUrl) =>
       Effect.sync(() => {
         healthChecks.push(signalUrl);
@@ -357,9 +334,7 @@ async function healthScenario(): Promise<ScenarioTrace> {
     signalHealthCheckMs: HEALTH_CHECK_MS,
   });
   try {
-    await Effect.runPromise(
-      gateway.start({ hostId: HOST_ID, signalUrl: SIGNAL_URLS.a, ticket: hostTicket("a"), localApiPort: 1 }),
-    );
+    await startGateway(gateway);
     await until(() => checksOf(SIGNAL_URLS.a) >= 3, "Three health checks of home a");
     record(
       "a host whose home answers its health checks keeps its home",
@@ -391,8 +366,7 @@ async function healthScenario(): Promise<ScenarioTrace> {
   } catch (error) {
     record("health scenario", false, error instanceof Error ? error.message : String(error));
   } finally {
-    await Effect.runPromise(gateway.dispose().pipe(Effect.catch(() => Effect.void)));
-    rmSync(work, { recursive: true, force: true });
+    await closeGateway(gateway, work);
   }
   return { ticketRequests: account.requests, bridgeCommands: bridge.commands, healthChecks };
 }

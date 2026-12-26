@@ -9,7 +9,6 @@ const locale = resolveLocale("system", getLanguage());
 export const direction = localeDirection(locale);
 export const t: AppTranslate = createTranslate({
   locale,
-  sourceLocale: "en",
   source: OPENBOT_CATALOGS.en,
   translation: OPENBOT_CATALOGS[locale],
 });

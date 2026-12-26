@@ -40,7 +40,7 @@ function heroSystem(platform: HeroPlatform): DownloadPlatform | MobilePlatform {
 
 interface HeroOffer {
   action: string;
-  href?: string;
+  href: string;
   label: string;
   status: string;
   external: boolean;
@@ -68,10 +68,14 @@ function heroOffer(platform: HeroPlatform, text: LandingPageText): HeroOffer {
     const label = platform === "android" && ANDROID_APK_AVAILABLE ? ANDROID_PLAY_LABEL : MOBILE_APPS[platform].label;
     return { ...MOBILE_APPS[platform], ...phone[platform], label, status: available, external: true };
   }
-  const { href, ...details } = DOWNLOAD_PLATFORMS[platform];
-  if (!details.available || !href) return { ...details, external: false };
-  const label = platform === "macos" ? MAC_SILICON_LABEL : details.label;
-  return { ...details, label, action: desktop[platform], status: available, href, external: false };
+  const { href, label } = DOWNLOAD_PLATFORMS[platform];
+  return {
+    label: platform === "macos" ? MAC_SILICON_LABEL : label,
+    action: desktop[platform],
+    href,
+    status: available,
+    external: false,
+  };
 }
 
 interface HeroMenuItemProps {
@@ -84,40 +88,20 @@ function HeroMenuItem(props: HeroMenuItemProps) {
   const text = useLandingText();
   const offer = () => heroOffer(props.platform, text());
   return (
-    <Show
-      when={offer().href}
-      fallback={
-        <button
-          class="landing-download-menu-item"
-          type="button"
-          role="menuitem"
-          data-state="coming-soon"
-          data-selected={props.selected ? "true" : undefined}
-          onClick={() => props.onSelect()}
-        >
-          <PlatformLogo platform={heroSystem(props.platform)} />
-          <span>{offer().label}</span>
-          <small>{offer().status}</small>
-        </button>
-      }
+    <a
+      class="landing-download-menu-item"
+      href={offer().href}
+      target={offer().external ? "_blank" : undefined}
+      rel={offer().external ? EXTERNAL_LINK_REL : undefined}
+      role="menuitem"
+      data-state="available"
+      data-selected={props.selected ? "true" : undefined}
+      onClick={() => props.onSelect()}
     >
-      {(href) => (
-        <a
-          class="landing-download-menu-item"
-          href={href()}
-          target={offer().external ? "_blank" : undefined}
-          rel={offer().external ? EXTERNAL_LINK_REL : undefined}
-          role="menuitem"
-          data-state="available"
-          data-selected={props.selected ? "true" : undefined}
-          onClick={() => props.onSelect()}
-        >
-          <PlatformLogo platform={heroSystem(props.platform)} />
-          <span>{offer().label}</span>
-          <small>{offer().status}</small>
-        </a>
-      )}
-    </Show>
+      <PlatformLogo platform={heroSystem(props.platform)} />
+      <span>{offer().label}</span>
+      <small>{offer().status}</small>
+    </a>
   );
 }
 
@@ -201,28 +185,16 @@ export function HeroDownloadSelector() {
       data-open={open() ? "true" : "false"}
     >
       <div class="landing-download-split">
-        <Show
-          when={current().href}
-          fallback={
-            <span class="landing-download-primary" data-state="coming-soon" aria-disabled="true">
-              <PlatformLogo platform={heroSystem(platform())} solid />
-              {current().action}
-            </span>
-          }
+        <a
+          class="landing-download-primary"
+          href={current().href}
+          target={current().external ? "_blank" : undefined}
+          rel={current().external ? EXTERNAL_LINK_REL : undefined}
+          data-state="available"
         >
-          {(href) => (
-            <a
-              class="landing-download-primary"
-              href={href()}
-              target={current().external ? "_blank" : undefined}
-              rel={current().external ? EXTERNAL_LINK_REL : undefined}
-              data-state="available"
-            >
-              <PlatformLogo platform={heroSystem(platform())} solid />
-              {current().action}
-            </a>
-          )}
-        </Show>
+          <PlatformLogo platform={heroSystem(platform())} solid />
+          {current().action}
+        </a>
         <button
           ref={trigger}
           class="landing-download-trigger"

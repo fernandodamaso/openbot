@@ -3,19 +3,15 @@ import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import WebSocket from "ws";
+import { round } from "./cpu-sampling";
 
 const BYTES_PER_MB = 1_024 * 1_024;
 
 export interface MainHeap {
-  rssMb: number;
   heapUsedMb: number;
   heapTotalMb: number;
   externalMb: number;
   arrayBuffersMb: number;
-}
-
-function round(value: number): number {
-  return Math.round(value * 10) / 10;
 }
 
 async function inspectorWebSocketUrl(port: number): Promise<string> {
@@ -80,6 +76,7 @@ export class InspectorClient {
   }
 
   send(method: string, params: DynamicRecord = {}): Promise<unknown> {
+    if (this.#socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error("The Node inspector closed."));
     const id = this.#nextId;
     this.#nextId += 1;
     return new Promise((resolve, reject) => {
@@ -109,7 +106,6 @@ export class InspectorClient {
       return isNumber(bytes) ? round(bytes / BYTES_PER_MB) : 0;
     };
     return {
-      rssMb: megabytes("rss"),
       heapUsedMb: megabytes("heapUsed"),
       heapTotalMb: megabytes("heapTotal"),
       externalMb: megabytes("external"),

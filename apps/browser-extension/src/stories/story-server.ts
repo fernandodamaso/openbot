@@ -13,12 +13,24 @@ import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { AGENT_WELCOME_CAPABILITY, TEAM_AGENT_CREATE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { SIDEBAR_PINS_CAPABILITY, SIDEBAR_PINS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
+import type { RemoteTeamHost } from "@openbot/team-client/remote-directory";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import type { HostFile } from "../attachment-media";
 import { createWorkspace, type Workspace } from "../workspace";
 
 const NOW = "2026-11-20T10:30:00.000Z";
 const EARLIER = "2026-11-19T16:05:00.000Z";
+
+export function storyHost(hostId: string, name: string): RemoteTeamHost {
+  return {
+    hostId,
+    name,
+    logoKey: null,
+    devicePublicKey: "story-key",
+    membershipId: `membership-${hostId}`,
+    role: "owner",
+  };
+}
 
 export function agent(
   fields: Partial<ClientAgentSummary> & Pick<ClientAgentSummary, "id" | "name">,

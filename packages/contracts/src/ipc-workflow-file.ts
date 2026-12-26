@@ -445,10 +445,6 @@ export function isWorkflowFileSaveResult(value: unknown): value is WorkflowFileS
   );
 }
 
-export function serializeWorkflowFile(file: WorkflowFile): string {
-  return `${JSON.stringify(file, null, 2)}\n`;
-}
-
 function parseRecord(text: string): DynamicRecord | null {
   try {
     const value = parseJsonValue(text);

@@ -52,8 +52,6 @@ export const messages = {
   "island.takeover.title": "Tarayıcı adımı sizi bekliyor",
   "island.takeover.detail": "Tarayıcıda oturum açma, doğrulama veya onayı tamamlayın.",
   "island.approval.fallback": "İstenen işlemi çalışmadan önce inceleyin.",
-  "island.approval.openOnDesktop":
-    "Onaylamadan önce tüm ayrıntılara bakmak için bu isteği masaüstü uygulamasında açın.",
   "island.approval.command": "Çalıştırılacak komut",
   "island.approval.files": "Dosya listesi",
   "island.approval.workspace": "Ajanın çalışma alanı",

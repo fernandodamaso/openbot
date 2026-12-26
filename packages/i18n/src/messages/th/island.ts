@@ -46,7 +46,6 @@ export const messages = {
   "island.takeover.title": "ขั้นตอนในเบราว์เซอร์ต้องการคุณ",
   "island.takeover.detail": "ทำการลงชื่อเข้าใช้ การยืนยัน หรือการให้ความยินยอมในเบราว์เซอร์ให้เสร็จ",
   "island.approval.fallback": "ตรวจสอบการดำเนินการที่ขอก่อนที่จะทำงาน",
-  "island.approval.openOnDesktop": "เปิดคำขอนี้ในแอปเดสก์ท็อปเพื่อดูรายละเอียดทั้งหมดก่อนอนุมัติ",
   "island.approval.command": "คำสั่ง",
   "island.approval.files": "ไฟล์",
   "island.approval.workspace": "เวิร์กสเปซของเอเจนต์",

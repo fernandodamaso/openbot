@@ -155,6 +155,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "プロバイダーから残りの利用枠が報告されていません。チェックを許可するには、予備枠を 0% に設定してください。",
   "followUps.modelPause": "確認を再開するにはエージェントとモデルを選び直してください。",
+  "followUps.selectAgain": "選び直してください",
   "followUps.reviewFailed": "モデルが確認を完了できませんでした。",
   "followUps.conflict": "予定の重複",
   "followUps.conflictTiming": "待ち合わせは{meeting}です。到着は{arrival}です。",

@@ -136,6 +136,12 @@
   text-align: center;
 }
 
+.chat-search-position[data-failed] {
+  padding-inline-end: var(--openbot-space-2);
+  color: var(--openbot-danger-text);
+  white-space: nowrap;
+}
+
 .chat-search-separator {
   width: 1px;
   height: 20px;
@@ -168,10 +174,6 @@
 ::highlight(openbot-chat-search-current) {
   background: var(--openbot-warning);
   color: var(--openbot-paper-text);
-}
-
-.conversation-title[aria-label="View agent settings"]:hover {
-  color: var(--openbot-text-primary);
 }
 
 .browser-panel {

@@ -1,57 +1,28 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { Effect, Result } from "effect";
 import { BillingService } from "../src/server/billing-service";
 import { sha256 } from "../src/server/crypto";
-import { HostedServerService } from "../src/server/hosted-server-service";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { HOSTED_TEST_OWNER, insertHostedTestOwner } from "./hosted-test-owner";
+import { hostedServiceUnderTest, signedWebhook } from "./hosted-test-service";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "hosted-operator-host-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
-const WEBHOOK_SECRET = "webhook-secret";
-const OWNER = {
-  id: "owner",
-  email: "owner@example.test",
-  name: null,
-  avatarUrl: null,
-  analyticsEnabled: null,
-  chatColor: null,
-};
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const MACHINE = "leaseweb:12728110";
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-async function signedWebhook(deliveryId: string, at: number, body: string) {
-  const timestamp = String(Math.floor(at / 1000));
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(WEBHOOK_SECRET),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${deliveryId}.${timestamp}.${body}`));
-  return { deliveryId, timestamp, signature: `v1=${Buffer.from(digest).toString("hex")}`, body };
-}
+const { checks, check } = createChecks();
 
 async function run() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+  const database = migratedDatabase();
   const t0 = Date.UTC(2026, 10, 11, 12);
   const clock = { now: t0 };
-  database
-    .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
-    .run(OWNER.id, `email:${OWNER.email}`, OWNER.email);
+  insertHostedTestOwner(database);
   const insert = database.prepare(
     `INSERT INTO hosted_servers(
        server_id, owner_user_id, name, provider_sandbox_id, provider_template, operator_host, retired_sandbox_id,
@@ -73,10 +44,10 @@ async function run() {
       .prepare(
         "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES (?, ?, ?, ?, 1, 1)",
       )
-      .run(`session-${id}`, OWNER.id, `hash-${id}`, t0 + 365 * DAY);
+      .run(`session-${id}`, HOSTED_TEST_OWNER.id, `hash-${id}`, t0 + 365 * DAY);
     insert.run(
       id,
-      OWNER.id,
+      HOSTED_TEST_OWNER.id,
       `Server ${id}`,
       state.sandboxId ?? null,
       state.template ?? null,
@@ -89,7 +60,7 @@ async function run() {
       t0,
       t0 - 20 * MINUTE,
     );
-    subscribe.run(`sub_${id}`, OWNER.id, id, t0 + 30 * DAY, t0);
+    subscribe.run(`sub_${id}`, HOSTED_TEST_OWNER.id, id, t0 + 30 * DAY, t0);
   };
   server("control-setup", { observed: "error" });
   server("control-stopped", { sandboxId: "bx_control_stopped", template: "tpl_1", observed: "stopped" });
@@ -146,34 +117,7 @@ async function run() {
     },
     now: () => clock.now,
   });
-  const removed: string[] = [];
-  const work: Promise<void>[] = [];
-  const service = new HostedServerService(
-    {
-      DB: sqliteD1(database),
-      HOSTED_SERVERS_ENABLED: "true",
-      BOAT_API_KEY: "boat-key",
-      BOAT_WEBHOOK_SECRET: WEBHOOK_SECRET,
-      HOSTED_SERVER_TEMPLATE: "tpl_1",
-      REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ kty: "EC", crv: "P-256", d: "private-value-of-the-test-key" }),
-    },
-    {
-      fetch: boatFetch,
-      now: () => clock.now,
-      billing,
-      removeHost: (_ownerUserId, hostId) =>
-        Effect.sync(() => {
-          removed.push(hostId);
-        }),
-      schedule: (effect) => work.push(Effect.runPromise(effect)),
-    },
-  );
-  const tick = async (at: number) => {
-    clock.now = at;
-    const result = await Effect.runPromise(service.tick(at));
-    await Promise.all(work.splice(0));
-    return result;
-  };
+  const { service, removed, work, tick } = hostedServiceUnderTest({ database, fetch: boatFetch, clock, billing });
   const row = (serverId: string) =>
     database
       .prepare(
@@ -207,30 +151,29 @@ async function run() {
      VALUES (?, ?, ?, 'owner', 'active', 1, 1)`,
   );
   for (const id of ["control-stopped", "moved", "own-computer"]) {
-    hostRow.run(id, OWNER.id, `Server ${id}`);
-    membershipRow.run(`membership-${id}`, id, OWNER.id);
+    hostRow.run(id, HOSTED_TEST_OWNER.id, `Server ${id}`);
+    membershipRow.run(`membership-${id}`, id, HOSTED_TEST_OWNER.id);
   }
-  const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", keys.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
   const plane = new RemoteControlPlane(
     {
       DB: sqliteD1(database),
-      REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "ticket-1" }),
-      REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "ticket-1" }] }),
-      REMOTE_TICKET_KEY_ID: "ticket-1",
+      ...(await ticketKeys()),
     },
     { now: () => clock.now },
   );
-  const listed = (await Effect.runPromise(plane.listHosts(OWNER.id))).map((host) => ({
+  const listed = (await Effect.runPromise(plane.listHosts(HOSTED_TEST_OWNER.id))).map((host) => ({
     hostId: host.hostId,
     hosted: host.hosted,
     restartAvailable: "restartAvailable" in host ? host.restartAvailable : undefined,
   }));
   const storage = async (serverId: string) => {
-    const host = (await Effect.runPromise(plane.listHosts(OWNER.id))).find((entry) => entry.hostId === serverId);
-    const hosting = (await Effect.runPromise(service.list(OWNER))).servers.find((entry) => entry.serverId === serverId);
-    const plans = (await Effect.runPromise(billing.getState(OWNER.id))).servers;
+    const host = (await Effect.runPromise(plane.listHosts(HOSTED_TEST_OWNER.id))).find(
+      (entry) => entry.hostId === serverId,
+    );
+    const hosting = (await Effect.runPromise(service.list(HOSTED_TEST_OWNER))).servers.find(
+      (entry) => entry.serverId === serverId,
+    );
+    const plans = (await Effect.runPromise(billing.getState(HOSTED_TEST_OWNER.id))).servers;
     return {
       serverList: host && "storageGb" in host ? host.storageGb : undefined,
       hostingList: hosting?.storageGb,
@@ -292,7 +235,7 @@ async function run() {
 
   let at = t0 + 61 * MINUTE;
   clock.now = at;
-  const woken = await Effect.runPromise(service.wake(OWNER, "moved"));
+  const woken = await Effect.runPromise(service.wake(HOSTED_TEST_OWNER, "moved"));
   check(
     "a start request of the owner changes nothing and sends no boat call",
     woken.state === "running" && foreign().length === 0 && row("moved")?.updated_at === t0 - 20 * MINUTE,
@@ -379,7 +322,7 @@ async function run() {
   database.prepare("DELETE FROM hosted_servers WHERE server_id = 'control-race'").run();
 
   operatorSets("moved", "error", "provider_error", at - 20 * MINUTE);
-  await Effect.runPromise(service.wake(OWNER, "moved"));
+  await Effect.runPromise(service.wake(HOSTED_TEST_OWNER, "moved"));
   await tick(at);
   const failed = row("moved");
   check(
@@ -388,7 +331,7 @@ async function run() {
     { calls: foreign(), row: failed },
   );
   operatorSets("moved", "stopped", null, at - 20 * MINUTE);
-  await Effect.runPromise(service.wake(OWNER, "moved"));
+  await Effect.runPromise(service.wake(HOSTED_TEST_OWNER, "moved"));
   await Effect.runPromise(service.startForRoute("moved"));
   await tick(at);
   const down = row("moved");
@@ -399,7 +342,7 @@ async function run() {
   );
   operatorSets("moved", "running", null, at);
 
-  const restart = await refused(service.restart(OWNER, "moved"));
+  const restart = await refused(service.restart(HOSTED_TEST_OWNER, "moved"));
   check(
     "a restart of a moved server is refused with its own error",
     restart.status === 409 && restart.code === "hosted_server_restart_unavailable" && foreign().length === 0,
@@ -413,7 +356,7 @@ async function run() {
     await Effect.runPromise(
       service.onSubscriptionSynced({
         subscriptionId: `sub_${serverId}`,
-        userId: OWNER.id,
+        userId: HOSTED_TEST_OWNER.id,
         serverId,
         status: "active",
         plan: "pro",
@@ -456,7 +399,7 @@ async function run() {
       foreign().length === 0,
     { result: ending, row: ended, calls: foreign() },
   );
-  const noPlan = await refused(service.wake(OWNER, "moved"));
+  const noPlan = await refused(service.wake(HOSTED_TEST_OWNER, "moved"));
   const routeState = await Effect.runPromise(service.routeState("moved"));
   check(
     "a server whose plan ended refuses a start, and a connector event does not start it",
@@ -496,7 +439,7 @@ async function run() {
 
   for (const serverId of ["moved", "gone", "bare"]) plan(serverId, "canceled", at, "pro");
   clock.now = at;
-  await Effect.runPromise(service.delete(OWNER, "moved", "Server moved"));
+  await Effect.runPromise(service.delete(HOSTED_TEST_OWNER, "moved", "Server moved"));
   await Promise.all(work.splice(0));
   const deleted = row("moved");
   const session = (serverId: string) =>
@@ -516,13 +459,13 @@ async function run() {
     deleted?.operator_host === MACHINE && deleted.retired_sandbox_id === "bx_old",
     deleted,
   );
-  await Effect.runPromise(service.delete(OWNER, "gone", "Server gone"));
+  await Effect.runPromise(service.delete(HOSTED_TEST_OWNER, "gone", "Server gone"));
   check(
     "a sandbox that is gone at boat does not stop the delete",
     foreign().at(-1) === "DELETE /sandboxes/bx_gone" && row("gone")?.observed_state === "deleted",
     { calls: foreign(), row: row("gone") },
   );
-  await Effect.runPromise(service.delete(OWNER, "bare", "Server bare"));
+  await Effect.runPromise(service.delete(HOSTED_TEST_OWNER, "bare", "Server bare"));
   check(
     "a moved server with no boat sandbox is deleted with no boat call",
     foreign().length === 2 && row("bare")?.observed_state === "deleted" && removed.includes("bare"),
@@ -542,14 +485,12 @@ async function run() {
   database.close();
 }
 
+let completed = false;
 let passed = false;
 try {
   await run();
-  passed = checks.every((item) => item.passed);
+  completed = true;
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  passed = await reportChecks(OUT, checks, { completed });
 }
-for (const item of checks) console.log(`${item.passed ? "ok  " : "FAIL"} ${item.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
 if (!passed) process.exit(1);

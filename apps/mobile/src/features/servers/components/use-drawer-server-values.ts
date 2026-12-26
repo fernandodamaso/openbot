@@ -39,7 +39,6 @@ export interface DrawerServerValues {
   nextRoutine: string | null;
   usage: string | null;
   members: string | null;
-  memberCount: number | null;
 }
 
 export function useDrawerMemberCount(serverId: string): number | null {
@@ -172,6 +171,5 @@ export function useDrawerServerValues(server: MobileServer | undefined, open: bo
     usage:
       cost === null ? null : format.currencyUsd(cost, { minimumFractionDigits: digits, maximumFractionDigits: digits }),
     members: memberCount === null ? null : format.number(memberCount),
-    memberCount,
   };
 }

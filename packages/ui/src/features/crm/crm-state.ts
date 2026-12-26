@@ -15,6 +15,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createStore } from "solid-js";
+import { createClock } from "../dashboard/dashboard-time";
 import { type CrmAgent, type CrmLayout, readCrmLayout, statusLabel, todayIso } from "./crm-model";
 
 export interface CrmData {
@@ -42,7 +43,7 @@ export interface CrmSourceActions {
 
 export type CrmForm =
   | { kind: "customer" }
-  | { kind: "source"; source: CrmSourceKind | null }
+  | { kind: "source" }
   | { kind: "payment"; customerId: string | null; paymentId?: string }
   | { kind: "plan"; customerId: string; planId?: string }
   | { kind: "split"; paymentId: string };
@@ -73,6 +74,30 @@ interface ViewState {
   picked: string[];
 }
 
+function createListChanges<Item extends string>(
+  saved: () => readonly Item[],
+  send: (items: Item[]) => Promise<boolean>,
+) {
+  const applied = new Map<Item, boolean>();
+  let last: Promise<unknown> = Promise.resolve();
+  createEffect(
+    () => saved().join("\n"),
+    () => applied.clear(),
+  );
+  return (item: Item, on: boolean): Promise<boolean> => {
+    const change = last.then(async () => {
+      const wanted = new Map(applied).set(item, on);
+      const kept = saved().filter((entry) => !wanted.has(entry));
+      const added = [...wanted].flatMap(([entry, shown]) => (shown ? [entry] : []));
+      const done = await send([...kept, ...added]);
+      if (done) applied.set(item, on);
+      return done;
+    });
+    last = change.catch(() => undefined);
+    return change;
+  };
+}
+
 export function createCrmView(props: CrmViewProps) {
   const { t } = useText();
   const [layout, setLayout] = createStore<CrmLayout>(readCrmLayout(props.initialLayout));
@@ -84,7 +109,9 @@ export function createCrmView(props: CrmViewProps) {
     { defer: true },
   );
 
+  const now = createClock();
   const today = createMemo(() => {
+    void now();
     void props.data.customers;
     return todayIso();
   });
@@ -97,7 +124,9 @@ export function createCrmView(props: CrmViewProps) {
   const privateFields = () => overview()?.privateFields ?? [];
   const access = () => overview()?.agentIds ?? [];
 
-  const apply = (change: CrmChange) => props.apply(change);
+  const ok = async (change: CrmChange): Promise<boolean> => (await props.apply(change))?.ok === true;
+  const setPrivate = createListChanges(privateFields, (fields) => ok({ kind: "private-fields", fields }));
+  const setAccess = createListChanges(access, (agentIds) => ok({ kind: "agent-access", agentIds }));
 
   const crm = {
     layout,
@@ -170,12 +199,9 @@ export function createCrmView(props: CrmViewProps) {
       if (!props.data.paidLoaded) props.onLoadPaid();
     },
 
-    apply,
-    async ok(change: CrmChange): Promise<boolean> {
-      return (await apply(change))?.ok === true;
-    },
+    ok,
     async created(change: CrmChange): Promise<string | null> {
-      const result = await apply(change);
+      const result = await props.apply(change);
       return result?.ok === true ? result.id : null;
     },
     updateCustomer(customer: CrmCustomer, patch: CrmCustomerPatch) {
@@ -193,14 +219,8 @@ export function createCrmView(props: CrmViewProps) {
       const current = crm.customer(customer.id) ?? customer;
       if (id !== null) await crm.updateCustomer(current, { statusId: id });
     },
-    setPrivate(field: CrmPrivateField, on: boolean) {
-      const fields = privateFields().filter((item) => item !== field);
-      return crm.ok({ kind: "private-fields", fields: on ? [...fields, field] : fields });
-    },
-    setAccess(agentId: string, on: boolean) {
-      const kept = access().filter((id) => id !== agentId);
-      return crm.ok({ kind: "agent-access", agentIds: on ? [...kept, agentId] : kept });
-    },
+    setPrivate,
+    setAccess,
     markPaid(paymentIds: readonly string[]) {
       if (paymentIds.length === 0) return Promise.resolve(false);
       return crm.ok({ kind: "payment-paid", paymentIds: [...paymentIds], paidAt: new Date().toISOString() });

@@ -63,7 +63,6 @@ export const messages = {
     "Keahlian ini akan dihapus dari pustaka keahlian dan dari setiap agen yang memilikinya, beserta perubahan lokalnya. Tindakan ini tidak dapat diurungkan.",
   "skill.local.deleteFailed": "Gagal menghapus keahlian. Coba lagi.",
   "skill.preview.label": "Pratinjau {name}",
-  "skill.preview.creator": "Oleh {name}",
   "skill.preview.examplePrompt": "Bantu saya menggunakan keahlian ini.",
   "skill.preview.try": "Coba keahlian",
   "skill.preview.linkFailed": "Gagal membuka tautan.",

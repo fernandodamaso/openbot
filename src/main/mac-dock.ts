@@ -1,6 +1,5 @@
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { app, type BrowserWindow, type NativeImage } from "electron";
-import { ensureMacApplicationPresence } from "./main-window-state";
 
 const logger = createOpenBotLogger("mac-dock");
 
@@ -43,14 +42,11 @@ export function showMacDock(): Promise<void> {
   if (process.platform !== "darwin" || !dock) return Promise.resolve();
   if (pendingShow) return pendingShow;
   if (dock.isVisible()) return Promise.resolve();
-  const shown = ensureMacApplicationPresence(
-    process.platform,
-    (policy) => app.setActivationPolicy(policy),
-    () => dock.show(),
-  )
-    .then(() => {
-      if (dockIcon) dock.setIcon(dockIcon);
-    })
+  const shown = (async () => {
+    app.setActivationPolicy("regular");
+    await dock.show();
+    if (dockIcon) dock.setIcon(dockIcon);
+  })()
     .catch((error: unknown) => logger.warn("Unable to show the Dock icon:", toLogValue(error)))
     .finally(() => {
       pendingShow = null;

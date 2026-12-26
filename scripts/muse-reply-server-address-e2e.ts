@@ -1,50 +1,23 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { EXPECTED_SCHEMA_FINGERPRINT } from "@muse-code/sdk";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
 import type { AgentClient } from "../src/backend/agent-client";
-import { MuseAgentClient } from "../src/backend/muse-client";
 import { getRecord, getString, isRecord } from "../src/backend/protocol";
+import { mcpServerConfig } from "./mcp-e2e-support";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
+import { museServerSource, startMuseClient } from "./provider-fakes/muse-server";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/muse-reply-server-address-e2e");
 const ORIGIN = "https://n8n.example.org";
 const ROOM = "red7blue42";
 const SAID = `Form: ${ORIGIN}/webhook/a1 Room: ${ROOM}`;
 
-const fixture = `#!${process.execPath}
-const readline = require("node:readline");
-const send = (entry) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...entry }) + "\\n");
-const said = ${JSON.stringify(SAID)};
-const chunks = [said.slice(0, 12), said.slice(12, 21), said.slice(21)];
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
-  const message = JSON.parse(line);
-  const p = message.params || {};
-  const result = (value) => send({ id: message.id, result: value });
-  if (message.method === "initialize") {
-    return result({ experimentalApi: false, grantedCapabilities: ["sessionMcp"],
-      museHome: process.env.HOME, platformFamily: "unix", platformOs: process.platform,
-      schema: { version: 1, fingerprint: process.env.FIXTURE_FINGERPRINT },
-      serverInfo: { name: "server-address-fixture", version: "1" },
-      sessionDurability: "durable", userAgent: "local-e2e" });
-  }
-  if (message.method === "initialized") return;
-  if (message.method === "session/start" || message.method === "session/resume") {
-    return result({ session: { sessionId: p.sessionId } });
-  }
-  if (message.method === "session/read") {
-    return result({ session: { sessionId: p.sessionId },
-      history: { mode: "inline", items: [], snapshot: null }, pendingRequests: [], viewCursor: "1" });
-  }
-  if (message.method !== "turn/start") {
-    return send({ id: message.id, error: { code: -32601, message: "unexpected " + message.method } });
-  }
-  const turnId = p.commandId;
-  const sessionId = p.sessionId;
-  result({ commandId: turnId, status: "accepted", turnId });
-  const item = (itemId, kind, status, fields) =>
+const fixture = museServerSource(
+  "server-address-fixture",
+  `const said = ${JSON.stringify(SAID)};
+const chunks = [said.slice(0, 12), said.slice(12, 21), said.slice(21)];`,
+  `  const item = (itemId, kind, status, fields) =>
     ({ itemId, turnId, kind, revision: status === "completed" ? 2 : 1, status, ...fields });
   const streamed = [
     [item(turnId + "-think", "reasoning", "inProgress", { summary: [""] }), "summary.0",
@@ -60,26 +33,17 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       send({ method: "item/delta", params: { sessionId, itemId: started.itemId, field, delta } });
     }
     send({ method: "item/completed", params: { sessionId, item: completed } });
-  }
-  send({ method: "turn/completed", params: { sessionId, turnId, terminal: "completed" } });
-});
-`;
+  }`,
+);
 
-function appServer(env: Record<string, string>): McpServerConfig {
-  return {
+const appServer = (env: Record<string, string>) =>
+  mcpServerConfig({
     id: "fake-n8n",
     name: "fake_n8n",
     transport: "stdio",
-    enabled: true,
     command: "/bin/false",
-    args: [],
     env: Object.entries(env).map(([key, value]) => ({ key, value })),
-    envPassthrough: [],
-    workingDirectory: "",
-    url: "",
-    headers: [],
-  };
-}
+  });
 
 interface Seen {
   replyDeltas: string;
@@ -101,24 +65,10 @@ const root = await mkdtemp(join(tmpdir(), "openbot-muse-server-address-e2e-"));
 const clients: AgentClient[] = [];
 
 async function seenWith(name: string, env: Record<string, string>): Promise<Seen> {
-  const executable = join(root, "fixture.cjs");
-  const workspace = join(root, "workspace");
-  const home = join(root, "home");
-  await mkdir(workspace, { recursive: true });
-  await mkdir(home, { recursive: true });
-  await writeFile(executable, fixture);
-  await chmod(executable, 0o700);
-  const client = new MuseAgentClient(
-    { executable, version: "fixture" },
-    {
-      apiKey: () => null,
-      requestTimeoutMs: 8_000,
-      env: { HOME: home, TMPDIR: root, FIXTURE_FINGERPRINT: EXPECTED_SCHEMA_FINGERPRINT },
-      mcpServers: () => [appServer(env)],
-    },
-  );
-  clients.push(client);
-  client.start();
+  const { client, workspace } = await startMuseClient(root, fixture, clients, {
+    apiKey: null,
+    mcpServers: () => [appServer(env)],
+  });
   const seen: Seen = { replyDeltas: "", thinkingDeltas: "", outputDeltas: "", reply: "", thinking: "", output: "" };
   client.on("notification", (notification) => {
     const delta = getString(notification.params, "delta") ?? "";

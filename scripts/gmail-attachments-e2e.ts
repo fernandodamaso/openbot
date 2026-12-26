@@ -130,7 +130,6 @@ try {
   await step("a thread id saves each attachment once, from the account that has it", async () => {
     const result = await save(THREAD);
     assert.equal(result.kind, "done");
-    if (result.kind !== "done") return;
     assert.deepEqual(result.notSaved, []);
     assert.deepEqual(result.saved.map((path) => basename(path)).sort(), ["_.._photo.png", "invoice.pdf", "totals.csv"]);
     for (const path of result.saved) assert.equal(dirname(path), resolve(WORKSPACE, "email-files"));
@@ -145,7 +144,6 @@ try {
   await step("a message id that is not a thread id saves the files of that message", async () => {
     const result = await save(LATER_MESSAGE);
     assert.equal(result.kind, "done");
-    if (result.kind !== "done") return;
     assert.deepEqual(result.saved.map((path) => basename(path)).sort(), ["_.._photo-2.png", "totals-2.csv"]);
     return result.saved.map((path) => basename(path));
   });
@@ -161,7 +159,6 @@ try {
     );
     const result = await save("t-revisions");
     assert.equal(result.kind, "done");
-    if (result.kind !== "done") return;
     assert.deepEqual(result.notSaved, []);
     assert.deepEqual(
       result.saved.map((path) => basename(path)),
@@ -180,7 +177,6 @@ try {
     threads.set("t-repeated", repeated);
     const result = await save("t-repeated");
     assert.equal(result.kind, "done");
-    if (result.kind !== "done") return;
     assert.equal(result.saved.length, 1);
     assert.deepEqual(result.notSaved, ["signature.png", "signature.png"]);
     assert.equal(requests.filter((line) => line.endsWith("/attachments/signature")).length, 10);
@@ -194,7 +190,6 @@ try {
     ]);
     const limited = await save("t-bytes");
     assert.equal(limited.kind, "done");
-    if (limited.kind !== "done") return;
     assert.equal(limited.saved.length, 1);
     assert.deepEqual(limited.notSaved, ["large.zip"]);
     assert.ok(!requests.some((line) => line.endsWith("/attachments/a-large")));

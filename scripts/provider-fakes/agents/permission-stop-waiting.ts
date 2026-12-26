@@ -1,6 +1,5 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
+import { outcomeOf, waitForFlag } from "../permission-replies";
 
 const MODELS = { availableModels: [{ modelId: "fake", name: "Fake" }], currentModelId: "fake" };
 const OPTIONS = [
@@ -10,27 +9,6 @@ const OPTIONS = [
 ];
 let sessions = 0;
 let checks = 0;
-
-function promptText(request: AcpRequest): string {
-  return (request.params.prompt ?? [])
-    .map((block) => block.text ?? "")
-    .join("")
-    .replace(/^[\s\S]*<\/openbot-developer-instructions>/u, "")
-    .trim();
-}
-
-async function waitForFlag(name: string): Promise<void> {
-  const flag = join(process.env.FAKE_FLAGS ?? "", name);
-  while (!existsSync(flag)) await new Promise((settle) => setTimeout(settle, 20));
-}
-
-function outcomeOf(reply: unknown): string {
-  if (typeof reply !== "object" || reply === null) return "none";
-  if ("error" in reply) return "error";
-  const outcome = "outcome" in reply ? reply.outcome : null;
-  if (typeof outcome !== "object" || outcome === null) return "none";
-  return "optionId" in outcome && typeof outcome.optionId === "string" ? outcome.optionId : "cancelled";
-}
 
 serveFakeAcpAgent({
   initialize: (request, peer) =>

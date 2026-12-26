@@ -83,10 +83,6 @@ export function errorCode(value: unknown): string | null {
   return isDynamicRecord(value) && isString(value.code) ? value.code : null;
 }
 
-export function objectValue(value: unknown): DynamicRecord | null {
-  return isDynamicRecord(value) ? value : null;
-}
-
 export function placeholders(values: readonly unknown[]): string {
   return values.map(() => "?").join(", ");
 }

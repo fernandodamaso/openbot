@@ -1,80 +1,38 @@
-import { createReadStream, existsSync, statSync } from "node:fs";
-import { createServer } from "node:http";
-import { extname, join, resolve, sep } from "node:path";
-import { createInterface } from "node:readline";
+import { join } from "node:path";
 import {
   type AgentDockInputRect,
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   type DynamicIslandAction,
-  IPC_ENDPOINTS,
   isDynamicIslandPresentation,
 } from "@openbot/contracts/ipc";
 import { translateFor } from "@openbot/i18n";
 import { Effect, Schema } from "effect";
-import { app, BrowserWindow, ipcMain, screen } from "electron";
+import { app, BrowserWindow, screen } from "electron";
 import { DynamicIslandFailed, DynamicIslandWindowController } from "../src/main/dynamic-island-window";
 import { registerIpcGroup } from "../src/main/ipc/define-ipc-group";
 import { dynamicIslandIpcHandlers } from "../src/main/ipc/dynamic-island-handlers";
 import { aboveAppsWindowKind, usesX11Windows } from "../src/main/linux-wayland-output";
 import { createDynamicIslandWindow, loadDynamicIslandRenderer } from "../src/main/main-window";
+import {
+  aboveAppsWindows,
+  answer,
+  getMainWindow,
+  rendererErrors,
+  serveCommands,
+  startApp,
+  unhandled,
+  watchRenderer,
+} from "./linux-above-apps-electron";
 import { readShape, SHAPE_BOUNDING, SHAPE_INPUT } from "./linux-x11-shape-reader";
-
-process.stdout.on("error", () => undefined);
-process.stderr.on("error", () => undefined);
-
-const RENDERER_ROOT = resolve(__dirname, "..", "renderer");
-const CONTENT_TYPES: Record<string, string> = {
-  ".html": "text/html",
-  ".js": "text/javascript",
-  ".mjs": "text/javascript",
-  ".css": "text/css",
-  ".json": "application/json",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".woff2": "font/woff2",
-  ".wasm": "application/wasm",
-};
 
 const REFUSED_REQUEST_ID = "refused-request";
 const actions: DynamicIslandAction[] = [];
 const regions: { at: number; rects: AgentDockInputRect[] }[] = [];
 const interactive: { at: number; interactive: boolean; keyboard: boolean }[] = [];
-const rendererErrors: string[] = [];
-const unhandled = new Set<string>();
 
-function serveRenderer(): Promise<string> {
-  const server = createServer((request, response) => {
-    const path = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
-    const file = resolve(RENDERER_ROOT, `.${path}`);
-    if (!file.startsWith(RENDERER_ROOT + sep) || !existsSync(file) || !statSync(file).isFile()) {
-      response.writeHead(404).end();
-      return;
-    }
-    response.writeHead(200, { "content-type": CONTENT_TYPES[extname(file)] ?? "application/octet-stream" });
-    createReadStream(file).pipe(response);
-  });
-  return new Promise((done) =>
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      done(`http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`);
-    }),
-  );
-}
-
-function registerOtherHandlers(): void {
-  ipcMain.handle(IPC_ENDPOINTS.app.getAppLanguagePreference.channel, () => ({ language: "en" }));
-}
-
-let mainWindow: BrowserWindow | null = null;
 let controller: DynamicIslandWindowController;
 
-function islandWindow(): BrowserWindow | undefined {
-  return BrowserWindow.getAllWindows().find((window) => window !== mainWindow && !window.isDestroyed());
-}
-
-function aboveAppsWindows(): number {
-  return BrowserWindow.getAllWindows().filter((window) => window !== mainWindow && !window.isDestroyed()).length;
-}
+const islandWindow = (): BrowserWindow | undefined => aboveAppsWindows()[0];
 
 const CommandSchema = Schema.Union([
   Schema.Struct({ id: Schema.Number, op: Schema.Literal("island") }),
@@ -126,7 +84,7 @@ async function run(command: Command): Promise<void> {
       answer(command.id, null);
       return;
     case "eval": {
-      const window = command.target === "island" ? islandWindow() : mainWindow;
+      const window = command.target === "island" ? islandWindow() : getMainWindow();
       if (!window) throw new Error(`No ${command.target} window.`);
       answer(command.id, await window.webContents.executeJavaScript(command.js, true));
       return;
@@ -139,54 +97,22 @@ async function run(command: Command): Promise<void> {
         rendererErrors,
         unhandled: [...unhandled],
         x11: usesX11Windows(),
-        aboveAppsWindows: aboveAppsWindows(),
+        aboveAppsWindows: aboveAppsWindows().length,
       });
       return;
   }
 }
 
-function answer(id: number, value: unknown): void {
-  process.stdout.write(`@@${JSON.stringify({ id, ok: true, value: value ?? null })}\n`);
-}
-
-void app
-  .whenReady()
-  .then(start)
-  .catch((cause: unknown) => {
-    process.stdout.write(`@@failed ${cause instanceof Error ? (cause.stack ?? cause.message) : String(cause)}\n`);
-    app.exit(1);
-  });
-
-async function start(): Promise<void> {
-  process.env.ELECTRON_RENDERER_URL = await serveRenderer();
-  registerOtherHandlers();
-  const primary = screen.getPrimaryDisplay();
-  mainWindow = new BrowserWindow({ ...primary.bounds, frame: false, show: false, backgroundColor: "#3b4252" });
-  await mainWindow.loadURL(
-    `data:text/html,${encodeURIComponent(
-      "<body style='margin:0;height:100vh;overflow:hidden;background:linear-gradient(135deg,#2e3440,#5e81ac);font:20px sans-serif;color:#eceff4'>" +
-        "<p style='margin:120px 40px'>Window under the Dynamic Island</p>" +
-        "<script>window.clicks=[];addEventListener('mousedown',e=>clicks.push([e.screenX,e.screenY]))</script></body>",
-    )}`,
-  );
-  mainWindow.showInactive();
+startApp("<p style='margin:120px 40px'>Window under the Dynamic Island</p>", async () => {
   controller = new DynamicIslandWindowController({
     windowKind: aboveAppsWindowKind(process.env.OPENBOT_E2E_SERVER === "1"),
     preferencePath: join(app.getPath("userData"), "dynamic-island-preference.json"),
     defaultPreference: DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
-    createWindow: (bounds) => {
-      const window = createDynamicIslandWindow(bounds, translateFor("en"));
-      window.webContents.on("console-message", (details) => {
-        if (details.level === "error") rendererErrors.push(details.message);
-        const missing = /No handler registered for '([^']+)'/u.exec(details.message);
-        if (missing?.[1]) unhandled.add(missing[1]);
-      });
-      return window;
-    },
+    createWindow: (bounds) => watchRenderer(createDynamicIslandWindow(bounds, translateFor("en"))),
     loadWindow: (window, display) => loadDynamicIslandRenderer(window, display, "production"),
     getDisplays: () => screen.getAllDisplays(),
     getPrimaryDisplay: () => screen.getPrimaryDisplay(),
-    getMainWindow: () => mainWindow,
+    getMainWindow,
     getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
     presentMainWindow: () => undefined,
     performHaptic: () => undefined,
@@ -235,16 +161,5 @@ async function start(): Promise<void> {
   registerIpcGroup("dynamicIsland", handlers.dynamicIsland);
   await Effect.runPromise(controller.initialize());
   await Effect.runPromise(controller.reconcileWindow());
-
-  const lines = createInterface({ input: process.stdin });
-  lines.on("line", (line) => {
-    if (!line.trim()) return;
-    const command = decodeCommand(line);
-    run(command).catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      process.stdout.write(`@@${JSON.stringify({ id: command.id, ok: false, error: message })}\n`);
-    });
-  });
-  lines.on("close", () => app.quit());
-  process.stdout.write("@@ready\n");
-}
+  serveCommands(decodeCommand, run);
+});

@@ -27,14 +27,6 @@ export const PERMISSION_ICON: Record<StatePermission, OpenBotIcon> = {
   location: MapPinOff,
 };
 
-const PERMISSION_TITLE = {
-  camera: "mobile.shared.permission.camera.title",
-  microphone: "mobile.shared.permission.microphone.title",
-  photos: "mobile.shared.permission.photos.title",
-  notifications: "mobile.shared.permission.notifications.title",
-  location: "mobile.shared.permission.location.title",
-} as const satisfies Record<StatePermission, string>;
-
 export type UnavailableCause = "permission" | "update" | "offline";
 
 const CAUSE_ICON: Record<UnavailableCause, OpenBotIcon> = {
@@ -202,12 +194,10 @@ export function UnavailableView({
 }
 
 export function PermissionNeededView({
-  permission,
   message,
   canAskAgain,
   onAsk,
 }: {
-  permission: StatePermission;
   message: string;
   canAskAgain: boolean;
   onAsk: () => void;
@@ -215,8 +205,8 @@ export function PermissionNeededView({
   const { t } = useText();
   return (
     <CenteredState
-      icon={PERMISSION_ICON[permission]}
-      title={t(PERMISSION_TITLE[permission])}
+      icon={PERMISSION_ICON.camera}
+      title={t("mobile.shared.permission.camera.title")}
       message={message}
       action={
         <Button size="md" variant="secondary" onPress={onAsk}>

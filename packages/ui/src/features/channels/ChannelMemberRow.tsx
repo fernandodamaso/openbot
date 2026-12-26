@@ -10,13 +10,12 @@ interface ChannelMemberRowProps {
   description?: string;
   leading?: JSX.Element;
   actions?: JSX.Element;
-  class?: string;
 }
 
 export function ChannelMemberRow(props: ChannelMemberRowProps): JSX.Element {
   return (
-    <Item size="compact" class={props.class ? `channel-member ${props.class}` : "channel-member"}>
-      <Show when={props.leading}>{props.leading}</Show>
+    <Item size="compact" class="channel-member">
+      {props.leading}
       <ItemMedia>
         <Show when={props.agent} fallback={<UserRound aria-hidden="true" />}>
           {(agent) => <AgentAvatar agent={agent()} />}
@@ -28,7 +27,7 @@ export function ChannelMemberRow(props: ChannelMemberRowProps): JSX.Element {
           <ItemDescription>{props.description}</ItemDescription>
         </Show>
       </ItemContent>
-      <Show when={props.actions}>{props.actions}</Show>
+      {props.actions}
     </Item>
   );
 }

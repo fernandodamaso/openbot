@@ -48,6 +48,10 @@
   flex: 0 0 auto;
 }
 
+.awaiting-replies-channel {
+  color: var(--openbot-text-muted);
+}
+
 .awaiting-replies-text {
   display: flex;
   min-width: 0;

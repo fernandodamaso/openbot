@@ -98,13 +98,13 @@ if (speechNative) {
   });
 }
 
-export const canChangeReplySpeed = speechNative?.setSpeed !== undefined;
+export const canChangeReplySpeed = speechNative !== null;
 
 let nativeSpeed: SpeechSpeed = 1;
 function applySpeed({ speed }: { speed: SpeechSpeed }): void {
   if (speed === nativeSpeed) return;
   nativeSpeed = speed;
-  speechNative?.setSpeed?.(speed);
+  speechNative?.setSpeed(speed);
 }
 applySpeed(useVoiceSettings.getState());
 useVoiceSettings.subscribe(applySpeed);

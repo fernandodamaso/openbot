@@ -1,4 +1,4 @@
-import { createHostGrantKeyPair, type HostGrantKind, openHostGrant, sealHostGrant } from "./host-grant";
+import { type HostGrantKind, openHostGrant, sealHostGrant } from "./host-grant";
 import { isDynamicRecord, isString } from "./runtime-values";
 
 const KIND: HostGrantKind = { version: 1, info: "openbot-discord-guild-grant-v1" };
@@ -8,8 +8,6 @@ export interface DiscordGuildGrant {
   guildName: string;
   appId: string;
 }
-
-export const createDiscordGuildKeyPair = createHostGrantKeyPair;
 
 export function sealDiscordGuildGrant(hostPublicKey: string, nonce: string, grant: DiscordGuildGrant): Promise<string> {
   return sealHostGrant(KIND, hostPublicKey, nonce, grant);

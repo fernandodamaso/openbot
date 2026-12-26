@@ -6,9 +6,6 @@ const talk = createModePreference<VoiceTalkMode>("openbot:voice-talk-mode", (sto
   stored === "open" ? "open" : "push",
 );
 
-const useVoiceTalkMode = () => talk.mode;
-const setVoiceTalkMode = talk.save;
-
 interface TalkEvents {
   modeChanged(push: boolean): void;
   pressed(): void;
@@ -65,7 +62,7 @@ interface TalkSession {
 }
 
 export function useVoiceControls(session: TalkSession) {
-  const mode = useVoiceTalkMode();
+  const mode = talk.mode;
   createEffect(mode, session.setTalkMode);
   return {
     get talkMode() {
@@ -74,7 +71,7 @@ export function useVoiceControls(session: TalkSession) {
     get talking() {
       return session.talking();
     },
-    onTalkModeChange: setVoiceTalkMode,
+    onTalkModeChange: talk.save,
     onTalkStart: session.startTalking,
     onTalkEnd: session.stopTalking,
     onTalkCancel: session.cancelTalking,

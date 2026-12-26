@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
 import { extname, resolve } from "node:path";
 import { promisify } from "node:util";
 import { createOpenBotLogger } from "@openbot/logging";
 import { chromium } from "playwright-core";
+import { listenOnLoopback } from "./electron-fixture";
 
 const logger = createOpenBotLogger("status-page-smoke");
 const run = promisify(execFile);
@@ -21,15 +22,6 @@ const skipLive = process.argv.includes("--skip-live");
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(WORK, { recursive: true });
-
-const listen = (server: Server) =>
-  new Promise<number>((done) =>
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      assert.ok(address && typeof address === "object");
-      done(address.port);
-    }),
-  );
 
 const failing = new Set<string>();
 const probeServer = createServer((request, response) => {
@@ -51,7 +43,7 @@ const probeServer = createServer((request, response) => {
   }
   response.writeHead(404).end();
 });
-const probePort = await listen(probeServer);
+const probePort = await listenOnLoopback(probeServer);
 
 const MEMBER = { login: "maintainer" };
 const STRANGER = { login: "someone" };
@@ -351,7 +343,7 @@ const receiver = createServer((request, response) => {
     }
   });
 });
-const receiverPort = await listen(receiver);
+const receiverPort = await listenOnLoopback(receiver);
 const hookUrl = (subscription: string) => `http://127.0.0.1:${receiverPort}/hook/${RECEIVER_TOKEN}/${subscription}`;
 const SECRETS = {
   team: randomBytes(32).toString("hex"),
@@ -876,7 +868,7 @@ const pageServer = createServer((request, response) => {
   response.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream" });
   response.end(readFileSync(file));
 });
-const pagePort = await listen(pageServer);
+const pagePort = await listenOnLoopback(pageServer);
 
 const AXE = new URL(import.meta.resolve("axe-core/axe.min.js")).pathname;
 

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
 import { MessagingCredentialStore } from "../src/main/messaging-credential-store";
@@ -33,11 +34,19 @@ const returnedKeyring = {
 interface Step {
   name: string;
   passed: boolean;
+  error?: string;
 }
 const report: { steps: Step[]; passed: boolean } = { steps: [], passed: false };
 const step = async (name: string, check: () => Promise<void>) => {
-  await check();
-  report.steps.push({ name, passed: true });
+  const entry: Step = { name, passed: false };
+  report.steps.push(entry);
+  try {
+    await check();
+    entry.passed = true;
+  } catch (error) {
+    entry.error = error instanceof Error ? error.message : String(error);
+    throw error;
+  }
 };
 const envelopeSchema = z.object({ connections: z.record(z.string(), z.string()) });
 const entries = () => envelopeSchema.parse(JSON.parse(readFileSync(path, "utf8"))).connections;
@@ -135,6 +144,31 @@ try {
     assert.equal(restarted.status("slack-workspace"), "missing");
     const again = new MessagingCredentialStore(path, changedKeyring);
     assert.equal(await Effect.runPromise(again.load()), null);
+  });
+
+  await step("a file that the disk refused at the start keeps its entries when it can be read again", async () => {
+    rmSync(path, { force: true });
+    const first = new MessagingCredentialStore(path, savedKeyring);
+    await Effect.runPromise(first.load());
+    await Effect.runPromise(first.set("slack-workspace", { botToken: "xoxb-e2e-kept-token" }));
+    const file = readFileSync(path, "utf8");
+    rmSync(path);
+    mkdirSync(path);
+    const refused = new MessagingCredentialStore(path, savedKeyring);
+    assert.notEqual(await Effect.runPromise(refused.load()), null);
+    const failed = await Effect.runPromise(
+      Effect.flip(refused.set("telegram-chat", { botId: "7012345678", chatId: "-100123" })),
+    );
+    assert.ok(failed.cause instanceof Error);
+    assert.equal(failed.cause.message, sourceText("error.provider.credentialFileUnreadable"));
+    assert.equal(statSync(path).isDirectory(), true);
+    rmSync(path, { recursive: true });
+    writeFileSync(path, file);
+    await Effect.runPromise(refused.set("telegram-chat", { botId: "7012345678", chatId: "-100123" }));
+    const restarted = new MessagingCredentialStore(path, savedKeyring);
+    assert.equal(await Effect.runPromise(restarted.load()), null);
+    assert.deepEqual(restarted.get("slack-workspace"), { botToken: "xoxb-e2e-kept-token" });
+    assert.equal(restarted.get("telegram-chat")?.chatId, "-100123");
   });
 
   report.passed = true;

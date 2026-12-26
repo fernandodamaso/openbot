@@ -11,39 +11,6 @@ interface WindowSize {
   height: number;
 }
 
-interface MainWindowPresentationTarget {
-  isMinimized(): boolean;
-  restore(): void;
-  hide(): void;
-  show(): void;
-  focus(): void;
-}
-
-export async function ensureMacApplicationPresence(
-  platform: NodeJS.Platform,
-  setActivationPolicy: (policy: "regular") => void,
-  showDock: () => Promise<void>,
-): Promise<void> {
-  if (platform !== "darwin") return;
-  setActivationPolicy("regular");
-  await showDock();
-}
-
-export function presentMainWindow(
-  window: MainWindowPresentationTarget,
-  platform: NodeJS.Platform,
-  showApplication: () => void,
-  waylandWindows: boolean,
-): void {
-  if (platform === "darwin") showApplication();
-  if (window.isMinimized()) {
-    window.restore();
-    if (waylandWindows) window.hide();
-  }
-  window.show();
-  window.focus();
-}
-
 export interface SecondLaunchState {
   sessionEnding: boolean;
   quitting: boolean;

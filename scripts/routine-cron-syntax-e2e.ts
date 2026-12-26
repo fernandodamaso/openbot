@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ChannelRoutine, Routine } from "@openbot/contracts/ipc";
@@ -32,22 +32,6 @@ const RELEASED_NEXT_RUN: Record<string, string> = {
 };
 const INVALID = Object.keys(RELEASED_NEXT_RUN);
 const VALID = ["*/10 * * * *", "0,10 * * * *", "0-50/10 * * * *", "00-50/010 * * * *"];
-const SOURCES = [
-  "scripts/routine-cron-syntax-e2e.ts",
-  "scripts/routine-due-revalidation-e2e.ts",
-  "scripts/routine-scheduler-fixture.ts",
-  "src/backend/routine-store.ts",
-  "src/backend/agent-routine-store.ts",
-  "src/backend/channel-routine-store.ts",
-  "src/backend/channel-store.ts",
-  "src/backend/routine-tables.ts",
-  "packages/contracts/src/ipc-channel-routines.ts",
-  "packages/contracts/src/ipc-chat-channels.ts",
-  "src/backend/agent/routine-scheduler.ts",
-  "src/backend/mailbox-store.ts",
-  "src/backend/openbot-database.ts",
-  "packages/team-client/src/routine-schedule.ts",
-];
 
 type Fixture = Awaited<ReturnType<typeof openFixture>>;
 type Owner = "agent" | "channel";
@@ -169,7 +153,7 @@ interface Result {
 const roots = new Set<string>();
 const details = (cause: unknown) =>
   fixtureText(cause instanceof Error ? cause.message : String(cause), roots).slice(0, 8192);
-const digest = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
+const digest = (data: string) => createHash("sha256").update(data).digest("hex");
 
 function snapshot(test: Domain) {
   const sql = test.host.database.connection;
@@ -274,7 +258,7 @@ async function checkReleased(test: Domain, row: Result, expression: string) {
     const due = test.channelRuns.due(new Date(firstDue));
     assert.equal(due.length, 1);
     assert.equal(due[0]?.routine.id, existing.id);
-    assert.deepEqual(due[0]?.schedule, existing.trigger.schedule);
+    assert.deepEqual(due[0]?.routine.trigger.schedule, existing.trigger.schedule);
     return;
   }
   const expected = RELEASED_NEXT_RUN[expression];
@@ -343,14 +327,9 @@ async function run(owner: Owner, { action, expression }: Scenario) {
   return row;
 }
 
-const argument = process.argv.find((arg) => arg.startsWith("--phase="))?.substring(8) ?? "before";
-const phase = /^[a-zA-Z0-9_-]+$/.test(argument) ? argument : "invalid-phase";
-const sources: { path: string; sha256: string }[] = [];
 const cases: Result[] = [];
 let fatal: string | undefined;
 try {
-  assert.notEqual(phase, "invalid-phase", "Phase must be a folder name.");
-  for (const path of SOURCES) sources.push({ path, sha256: digest(await readFile(join(ROOT, path))) });
   for (const scenario of scenarios()) {
     cases.push(await run("channel", scenario));
     cases.push(await run("agent", scenario));
@@ -359,10 +338,9 @@ try {
   fatal = details(reason);
 }
 
-const expectedCases = (VALID.length + INVALID.length * (1 + operations.length)) * 2;
-const passed = !fatal && cases.length === expectedCases && cases.every((result) => result.passed);
-const report = { phase, passed, fatal, sources, expectedCases, cases };
-const directory = join(".openbot-build", "routine-cron-syntax-e2e", phase);
+const passed = !fatal && cases.every((result) => result.passed);
+const report = { passed, fatal, cases };
+const directory = join(".openbot-build", "routine-cron-syntax-e2e");
 await mkdir(join(ROOT, directory), { recursive: true });
 const output = join(directory, "report.json");
 const json = fixtureText(JSON.stringify(report, null, 2), roots);

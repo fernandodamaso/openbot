@@ -12,7 +12,6 @@ const meta = {
   argTypes: {
     data: { control: false },
     formatValue: { control: false },
-    align: { control: "inline-radio", options: ["center", "justify", "left", "right"] },
   },
   args: {
     title: "Tokens from providers to agents to tools",
@@ -34,10 +33,6 @@ export const Channels: Story = {
     valueLabel: "Messages",
     height: 360,
   },
-};
-
-export const NoValueLabels: Story = {
-  args: { valueLabels: false },
 };
 
 export const Loading: Story = {

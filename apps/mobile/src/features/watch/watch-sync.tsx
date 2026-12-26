@@ -48,7 +48,6 @@ import {
   setWatchCommandHandler,
   useWatchInstalled,
   watchGeneration,
-  watchSnapshotText,
   watchSupported,
 } from "./watch-native";
 
@@ -250,7 +249,7 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
       const done = (): WatchResult => {
         const snapshot = buildRef.current();
         sendWatchSnapshot(snapshot, started);
-        return { ok: true, snapshot: watchSnapshotText(snapshot) };
+        return { ok: true, snapshot: JSON.stringify(snapshot) };
       };
 
       if (command.type === "avatars") return { ok: true, avatars: await watchAvatarData(command.names) };
@@ -275,7 +274,7 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
               grant,
               direct,
             ),
-            snapshot: watchSnapshotText(snapshot),
+            snapshot: JSON.stringify(snapshot),
           };
         } catch {
           return failure("failed", t("mobile.watch.error.failed"));

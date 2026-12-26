@@ -38,12 +38,7 @@ export function createStaticAvatarSvg(
   color: AvatarColor | null = null,
 ): SVGSVGElement {
   const host = document.createElement("span");
-  const dispose = mountStaticAvatar(host, seed, hue, color);
-  const svg = host.querySelector("svg");
-  if (!svg) {
-    dispose();
-    throw new Error("Bloub did not render an SVG avatar.");
-  }
+  const { svg, dispose } = mountStaticAvatar(host, seed, hue, color);
   const result = svg.cloneNode(true);
   if (!(result instanceof SVGSVGElement)) {
     dispose();
@@ -58,7 +53,7 @@ function mountStaticAvatar(
   seed: string,
   hue: AvatarHue | null,
   color: AvatarColor | null,
-): () => void {
+): { svg: SVGSVGElement; dispose: () => void } {
   const profile = bloubAvatarProfile(seed, hue, color);
   const dispose = render(
     () => (
@@ -83,5 +78,5 @@ function mountStaticAvatar(
   svg.removeAttribute("aria-label");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("focusable", "false");
-  return dispose;
+  return { svg, dispose };
 }

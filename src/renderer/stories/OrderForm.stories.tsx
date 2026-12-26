@@ -1,6 +1,7 @@
 import type { BillingCurrency } from "@openbot/contracts/billing";
+import type { PricingOrder } from "@openbot/contracts/license";
 import { Button } from "@openbot/ui";
-import { OrderForm, type OrderFormOrder, type OrderFormProps } from "@openbot/ui/features/billing/OrderForm";
+import { OrderForm, type OrderFormProps } from "@openbot/ui/features/billing/OrderForm";
 import { useText } from "@openbot/ui/text";
 import type { Accessor } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -16,7 +17,7 @@ function OrderFormStory(props: {
   licenseTrialEnd?: number;
   customServer?: boolean;
 }) {
-  const action = (order: Accessor<OrderFormOrder>) => <OrderAction order={order} />;
+  const action = (order: Accessor<PricingOrder>) => <OrderAction order={order} />;
   const contact = () => <ContactAction />;
   return (
     <main class="foundation-story">
@@ -42,7 +43,7 @@ const customServer: NonNullable<OrderFormProps["customServer"]> = {
   measureLatency: (code) => Promise.resolve(code.length * 20),
 };
 
-function OrderAction(props: { order: Accessor<OrderFormOrder> }) {
+function OrderAction(props: { order: Accessor<PricingOrder> }) {
   const { t } = useText();
   return (
     <Button type="button" disabled={props.order().server === null && props.order().license === null}>

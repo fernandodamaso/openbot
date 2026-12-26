@@ -20,11 +20,11 @@ const TICK_EDGE = 82;
 const LABEL_RADIUS = 62;
 const DRAG_RADIUS = 72;
 const VALUE_RADIUS = 104;
-const CUT = 6;
+export const CAMERA_DIAL_CUT = 6;
 const WIDTH = (LABEL_RADIUS + 28) * 2;
-const HEIGHT = VALUE_RADIUS + 14 - CUT;
+const HEIGHT = VALUE_RADIUS + 14 - CAMERA_DIAL_CUT;
 const CENTER_X = WIDTH / 2;
-const CENTER_Y = HEIGHT + CUT;
+const CENTER_Y = HEIGHT + CAMERA_DIAL_CUT;
 const OCTAVE_ANGLE = (34 * Math.PI) / 180;
 const EV_ANGLE = (30 * Math.PI) / 180;
 const VISIBLE_ANGLE = (84 * Math.PI) / 180;
@@ -37,8 +37,6 @@ const PILL_HIT = { width: 88, height: 28 };
 const ACCESSIBILITY_STEP = 1 / 12;
 const SETTLE = { duration: 260, dampingRatio: 1, reduceMotion: ReduceMotion.System };
 const LABEL_SHADOW = { textShadowColor: "rgba(0, 0, 0, 0.7)", textShadowRadius: 3 };
-
-export const CAMERA_DIAL_CUT = CUT;
 
 export interface DialScale {
   span: number;

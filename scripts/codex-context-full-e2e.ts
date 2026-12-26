@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -8,9 +8,8 @@ import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
 import { sourceText } from "@openbot/i18n/source";
 import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { HANDOFF_START } from "../src/backend/agent/delivery-content";
-import { getString, isRecord } from "../src/backend/protocol";
-import { completeLines } from "./complete-lines";
-import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { fakeCodexProgram, readCodexRequests } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-context-full-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-context-full-"));
@@ -31,7 +30,6 @@ const REFUSED_REQUEST_TEXT = REFUSED_COMPACTION_TEXT.replace("Error running remo
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
-process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
 process.env.OPENBOT_FAKE_CODEX_CONTROL = controlPath;
 mkdirSync(home, { recursive: true });
 
@@ -41,47 +39,20 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.174.0\\n");
-  process.exit(0);
-}
-const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify(entry) + "\\n");
+const FAKE_CODEX = fakeCodexProgram({
+  version: "0.174.0",
+  models: [{ model: "gpt-5.5", displayName: "GPT-5.5" }],
+  logPath,
+  setup: `const fs = require("node:fs");
 const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8"));
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
 const full = ${JSON.stringify(CONTEXT_FULL_TEXT)};
 const refusedCompaction = ${JSON.stringify(REFUSED_COMPACTION_TEXT)};
 const refusedRequest = ${JSON.stringify(REFUSED_REQUEST_TEXT)};
 const blockedCompaction = ${JSON.stringify(BLOCKED_COMPACTION_TEXT)};
-const compactionError = (safety) => safety ? { message: blockedCompaction, codexErrorInfo: safety, additionalDetails: null } : { message: refusedCompaction, additionalDetails: null };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/compact/start": {
+const compactionError = (safety) => safety ? { message: blockedCompaction, codexErrorInfo: safety, additionalDetails: null } : { message: refusedCompaction, additionalDetails: null };`,
+  cases: `    case "thread/compact/start": {
       const turnId = "compact-turn-" + (++turns);
-      write({ id: message.id, result: {} });
+      reply(message, {});
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       setTimeout(() => {
         const { compactionRefused = false, safety = null, onlyCompleted = false } = control();
@@ -95,8 +66,7 @@ const answer = (message) => {
       const turnId = "turn-" + (++turns);
       const { fullThreads = [], everyThreadFull = false, otherError = false, refusedThreads = [], everyThreadRefused = false, requestRefused = false, workFirst = false, noteFirst = false, usedTokens = 0, safety = null, onlyCompleted = false } = control();
       const overflow = everyThreadFull || fullThreads.includes(params.threadId);
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      startTurn(message, turnId);
       if (usedTokens > 0) write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage: { total: { totalTokens: usedTokens }, last: { totalTokens: usedTokens }, modelContextWindow: 100000 } } });
       setTimeout(() => {
         const refusal = everyThreadRefused || refusedThreads.includes(params.threadId) ? refusedCompaction : requestRefused ? refusedRequest : null;
@@ -128,41 +98,12 @@ const answer = (message) => {
           write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
           return;
         }
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
+        finish(params.threadId, turnId);
       }, 50);
       return;
-    }
-    case "turn/interrupt":
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      log({ method: message.method ?? null, params: message.params ?? null });
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `log({ method: message.method ?? null, params: message.params ?? null });`,
 });
-`;
-
-interface ProtocolEntry {
-  method: string | null;
-  threadId: string | null;
-  input: string;
-}
 
 interface CaseReport {
   name: string;
@@ -191,35 +132,7 @@ const report: {
   error?: string;
 } = { cases: [], refusedCompactions: [], passed: false };
 
-function protocol(): ProtocolEntry[] {
-  try {
-    return completeLines(readFileSync(logPath, "utf8"))
-      .filter(Boolean)
-      .map((line) => protocolEntry(JSON.parse(line)));
-  } catch {
-    return [];
-  }
-}
-
-function protocolEntry(value: unknown): ProtocolEntry {
-  const entry = isRecord(value) ? value : {};
-  const params = isRecord(entry.params) ? entry.params : {};
-  return {
-    method: getString(entry, "method"),
-    threadId: getString(params, "threadId"),
-    input: JSON.stringify(params.input ?? ""),
-  };
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
+const protocol = () => readCodexRequests(logPath);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 await writeFile(controlPath, JSON.stringify({}));

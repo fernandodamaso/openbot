@@ -434,7 +434,6 @@ interface CoastLayout {
   roadBottom: number;
   lane: number;
   crashX: number;
-  crashAt: number;
   speed: number;
   after: number;
   fade: number;
@@ -445,7 +444,6 @@ function coastLayout(frame: ChatBackdropFrame): CoastLayout {
   const shore = Math.floor(h * 0.58);
   const roadTop = shore + Math.max(1, Math.round(h * 0.03));
   const crashX = Math.round(w * 0.8);
-  const crashAt = CHASE_SECONDS;
   const cycle = CHASE_SECONDS + BURN_SECONDS;
   const local = wrap(t, cycle);
   return {
@@ -455,9 +453,8 @@ function coastLayout(frame: ChatBackdropFrame): CoastLayout {
     roadBottom: roadTop + ROAD_HEIGHT,
     lane: roadTop + ROAD_HEIGHT / 2,
     crashX,
-    crashAt,
     speed: (crashX + 28) / CHASE_SECONDS,
-    after: local - crashAt,
+    after: local - CHASE_SECONDS,
     fade: clamp01((cycle - local) / 1.5),
   };
 }
@@ -751,14 +748,14 @@ function coastBeach(cells: ChatBackdropCells, frame: ChatBackdropFrame, layout: 
 
 function coastChase(cells: ChatBackdropCells, frame: ChatBackdropFrame, layout: CoastLayout): void {
   const { time: t, dark } = frame;
-  const { lane, crashX, crashAt, speed, after, fade } = layout;
-  const local = crashAt + after;
+  const { lane, crashX, speed, after, fade } = layout;
+  const local = CHASE_SECONDS + after;
   const crashed = after > 0;
   const recoil = Math.min(Math.max(after, 0), 0.2) * 10;
   const leadX = -20 + speed * local;
   const policeX = crashed ? crashX - 12 - recoil : -40 + speed * local;
-  const policeY = Math.round(lane - 6 * clamp01((local - crashAt + 0.7) / 0.7));
-  const oncomingX = crashed ? crashX + recoil : crashX + 12 * (crashAt - local);
+  const policeY = Math.round(lane - 6 * clamp01((local - CHASE_SECONDS + 0.7) / 0.7));
+  const oncomingX = crashed ? crashX + recoil : crashX + 12 * (CHASE_SECONDS - local);
   const glass = dark ? "#9fd8ff" : "#e9f6ff";
   const wheels = "#140c18";
   const burnt = dark ? "#5a4048" : "#5a4a50";

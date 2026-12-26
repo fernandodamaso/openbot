@@ -10,7 +10,6 @@ export function AgentDeleteHistoryDialog(props: {
   open: boolean;
   onClose: () => void;
   remove: () => Promise<void>;
-  restoreFocusTarget?: HTMLElement | null | undefined;
 }) {
   const { t, errorMessage } = useText();
   const [failure, setFailure] = createSignal<UserErrorDetails | null>(null);
@@ -42,7 +41,6 @@ export function AgentDeleteHistoryDialog(props: {
           </>
         ) : undefined
       }
-      restoreFocusTarget={props.restoreFocusTarget}
       onCancel={() => {
         setFailure(null);
         props.onClose();

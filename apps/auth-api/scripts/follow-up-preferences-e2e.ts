@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -8,6 +8,7 @@ import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { plugin } from "bun";
 import { createFileRoute, shimRouteHandler } from "./file-route-shim";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys, tokenHash } from "./test-keys";
 
 const app = resolve(import.meta.dirname, "..");
 const out = resolve(app, "../../.openbot-build/follow-up-preferences");
@@ -40,11 +41,10 @@ function addSession(id: string, user: string) {
     .prepare(
       "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?)",
     )
-    .run(id, user, createHash("sha256").update(token).digest("base64url"), now + 86_400_000, now, now);
+    .run(id, user, tokenHash(token), now + 86_400_000, now, now);
   return token;
 }
 
-const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 const bucket = { get: async () => null, put: async () => null, delete: async () => undefined };
 const limiter = { limit: async () => ({ success: true }) };
 const env = {
@@ -60,14 +60,7 @@ const env = {
   AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
   REMOTE_AUTH_WEBHOOK_URL: webhook,
   REMOTE_AUTH_WEBHOOK_SECRET: randomBytes(32).toString("base64url"),
-  REMOTE_TICKET_KEY_ID: "ticket",
-  REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({
-    ...(await crypto.subtle.exportKey("jwk", keys.privateKey)),
-    kid: "ticket",
-  }),
-  REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-    keys: [{ ...(await crypto.subtle.exportKey("jwk", keys.publicKey)), kid: "ticket" }],
-  }),
+  ...(await ticketKeys("ticket")),
 };
 plugin({
   name: "follow-up-preferences-worker",

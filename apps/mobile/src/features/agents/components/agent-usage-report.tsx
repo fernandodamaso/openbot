@@ -176,6 +176,7 @@ export function AgentUsageReport({
                   tokens: number(analyticsTokens(selected)),
                   cost: money(selected.estimatedCostUsd),
                   sessions: number(selected.sessions),
+                  count: selected.sessions,
                 })
               : t(max > 0 ? "mobile.agent.usage.selectDay" : "mobile.agent.usage.tryOtherRange")}
           </Typography>

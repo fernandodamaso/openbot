@@ -643,8 +643,8 @@ export function createWorkflowBuilderSession(options: {
 
   const canSend = () => pendingImages().length === 0 && (state.draft.trim().length > 0 || state.attachments.length > 0);
 
-  const send = async (steps: readonly BuilderStep[]) => {
-    if (!untrack(canSend) || untrack(working)) return;
+  const send = async (steps: readonly BuilderStep[]): Promise<boolean> => {
+    if (!untrack(canSend) || untrack(working)) return false;
     const text = untrack(() => state.draft);
     const files = untrack(() => state.attachments.map((file) => file.id));
     const stepIds = steps.slice(0, WORKFLOW_BUILDER_STEP_LIMIT).map((step) => step.id);
@@ -653,7 +653,7 @@ export function createWorkflowBuilderSession(options: {
       draft.startError = null;
     });
     const before = await readGraph();
-    if (disposed) return;
+    if (disposed) return false;
     startTurn(before, stepIds);
     const started = turn;
     try {
@@ -664,7 +664,7 @@ export function createWorkflowBuilderSession(options: {
         ...(files.length ? { attachmentDraftIds: files } : {}),
         clientMessageId: crypto.randomUUID(),
       });
-      if (disposed) return;
+      if (disposed) return false;
       const known = untrack(() => state.task?.id);
       setState((draft) => {
         draft.task = task;
@@ -673,8 +673,9 @@ export function createWorkflowBuilderSession(options: {
         draft.attachments = draft.attachments.filter((file) => !files.includes(file.id));
       });
       if (known !== task.id) readConversation(task);
+      return true;
     } catch (error) {
-      if (disposed) return;
+      if (disposed) return false;
       setState((draft) => {
         draft.sending = false;
       });
@@ -684,6 +685,7 @@ export function createWorkflowBuilderSession(options: {
         setCursor({ id: started.run, focus: [], edits: [], items: [], state: "stopped" });
       }
       errorToast(error);
+      return false;
     }
   };
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -11,7 +11,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { CLAUDE_API_KEY_ACCOUNT_TYPE } from "../src/backend/protocol";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { ProviderAccountsHost as PeerAccountsHost } from "../src/main/provider-accounts-host";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-api-key-e2e");
 const KEY = "sk-ant-e2e-0f3c9a71";
@@ -51,17 +51,7 @@ interface LogEntry {
   readonly key: "absent" | "saved" | "other";
 }
 
-function readLog(): LogEntry[] {
-  let text = "";
-  try {
-    text = readFileSync(logPath, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
+const readLog = () => readJsonLines<LogEntry>(logPath);
 
 const driver = BUILT_IN_PROVIDER_DRIVERS.find((item) => item.id === "claude");
 assert.ok(driver, "no Claude driver");
@@ -119,16 +109,21 @@ function accountsHost(key: Pick<ProviderAccountsHost, "apiKey" | "defaultUsesApi
     defaultSignedOut: () => false,
     signInTemp: () => undefined,
     signInVariables: () => ({}),
+    providerVariables: () => ({}),
     authenticate: unused("authenticate"),
+    loginClient: unused("loginClient"),
     stopClient: unused("stopClient"),
     agentClients: () => [],
     isAccountBusy: () => false,
     stopAgentClients: unused("stopAgentClients"),
     readUsage: unused("readUsage"),
+    readIdleUsage: () => undefined,
     readModels: unused("readModels"),
     resetCredits: () => undefined,
     consumeUsageReset: unused("consumeUsageReset"),
     changed: () => {},
+    modelsListed: () => Effect.void,
+    signedIn: () => Effect.void,
     usageChanged: () => {},
     redact: (text) => text,
   };

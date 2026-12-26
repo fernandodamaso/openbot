@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, rename, rm } from "node:fs/promises";
+import { copyFile, mkdir, open, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
@@ -50,7 +50,12 @@ export function parseStoredJson<Value>(path: string, contents: string, decode: (
 }
 
 export const setAsideDamagedFile = Effect.fn("AtomicFile.setAsideDamaged")(function* (path: string) {
-  yield* Effect.promise(() => rename(path, `${path}.corrupt-${Date.now()}`).catch(() => undefined));
+  const kept = `${path}.corrupt-${Date.now()}`;
+  yield* Effect.promise(() =>
+    rename(path, kept)
+      .catch(() => copyFile(path, kept))
+      .catch(() => undefined),
+  );
 });
 
 export class AtomicFileWriteError extends Schema.TaggedError<AtomicFileWriteError>()("AtomicFileWriteError", {

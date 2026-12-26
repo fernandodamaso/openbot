@@ -3,9 +3,10 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger, registerSecretValue } from "@openbot/logging";
+import { BoatRequestError, type BoatRequester, boatRequester } from "./boat-api";
+import { shellQuote } from "./shell-quote";
 
 const logger = createOpenBotLogger("hosted-database-durability-e2e");
-const BOAT_API_URL = "https://boat.dev/api/v1";
 const TTL_SECONDS = 7200;
 const REMOTE_DIRECTORY = "/home/user/openbot-durability";
 const REPORT_DIRECTORY = join(process.cwd(), ".openbot-build", "hosted-database-durability");
@@ -127,7 +128,7 @@ async function main(): Promise<void> {
   const apiKey = process.env.BOAT_API_KEY?.trim();
   if (!apiKey) throw new Error("Set BOAT_API_KEY to a boat key with sandbox and command access.");
   registerSecretValue(apiKey);
-  const boat = boatRequester(apiKey);
+  const boat = boatRequester(apiKey, 180_000);
   const cycles: CycleReport[] = [];
   const startedAt = new Date().toISOString();
   let finalCheck: DynamicRecord | null = null;
@@ -146,7 +147,7 @@ async function main(): Promise<void> {
     const check = await checkDatabase(boat, options.sandboxId);
     const restored = stoppedBootId === undefined ? undefined : check?.bootId !== stoppedBootId;
     logger.info("Checked the restored test database.", { cycle, restored, check });
-    if (check?.present === true && !isGood(check, options.mode)) {
+    if (isDamaged(check, options.mode, cycle > 1)) {
       await restoreOpenBotHook(boat, options.sandboxId);
       cycles.push({ cycle, check, restored, stoppedBy: await stop(boat, options.sandboxId) });
       break;
@@ -163,15 +164,16 @@ async function main(): Promise<void> {
     cycles.push({ cycle, check, restored, writer, pathView, writeSeconds, stoppedBy });
     logger.info("Stopped the sandbox during writes.", { cycle, writer, writeSeconds, stoppedBy });
   }
-  if (cycles.length === options.cycles && cycles.at(-1)?.writer !== undefined) {
+  const needsFinalCheck = cycles.length === options.cycles && cycles.at(-1)?.writer !== undefined;
+  if (needsFinalCheck) {
     await ensureRunning(boat, options.sandboxId);
     finalCheck = await checkDatabase(boat, options.sandboxId);
     if (finalCheck?.bootId === stoppedBootId) logger.warn("The sandbox did not start again before the final check.");
     await restoreOpenBotHook(boat, options.sandboxId);
     await stop(boat, options.sandboxId);
   }
-  const checks = [...cycles.map((cycle) => cycle.check), finalCheck];
-  const damaged = checks.filter((check) => check?.present === true && !isGood(check, options.mode)).length;
+  const damagedCycles = cycles.filter(({ cycle, check }) => isDamaged(check, options.mode, cycle > 1)).length;
+  const damaged = damagedCycles + (needsFinalCheck && isDamaged(finalCheck, options.mode, true) ? 1 : 0);
   const report = {
     sandboxId: options.sandboxId,
     mode: options.mode,
@@ -187,6 +189,11 @@ async function main(): Promise<void> {
   await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);
   logger.info("Wrote the durability report.", { reportPath, damaged, cycles: options.cycles });
   if (damaged > 0) process.exitCode = 1;
+}
+
+function isDamaged(check: DynamicRecord | null, mode: Mode, databaseExpected: boolean): boolean {
+  if (check?.present !== true) return databaseExpected;
+  return !isGood(check, mode);
 }
 
 function isGood(check: DynamicRecord, mode: Mode): boolean {
@@ -330,47 +337,8 @@ function parseJson(text: string): DynamicRecord | null {
   }
 }
 
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
-}
-
 function randomSeconds(min: number, max: number): number {
   return min + Math.floor(Math.random() * (max - min + 1));
-}
-
-class BoatRequestError extends Error {
-  readonly status: number;
-
-  constructor(status: number, code: string, label: string) {
-    super(`${label} failed: ${status} ${code}`);
-    this.status = status;
-  }
-}
-
-type BoatRequester = (
-  method: string,
-  path: string,
-  label: string,
-  options?: { body?: unknown },
-) => Promise<DynamicRecord>;
-
-function boatRequester(apiKey: string): BoatRequester {
-  return async (method, path, label, options = {}) => {
-    const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}`, Accept: "application/json" };
-    if (options.body !== undefined) headers["Content-Type"] = "application/json";
-    const response = await fetch(`${BOAT_API_URL}${path}`, {
-      method,
-      headers,
-      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
-      signal: AbortSignal.timeout(180_000),
-    });
-    const payload = parseJson(await response.text());
-    if (!response.ok) {
-      const code = payload && isString(payload.code) ? payload.code : "http_error";
-      throw new BoatRequestError(response.status, code, label);
-    }
-    return payload ?? {};
-  };
 }
 
 function parseOptions(argv: string[]): Options {

@@ -2,13 +2,11 @@ import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { Directory, File, Paths } from "expo-file-system";
 import { router } from "expo-router";
 import { downloadMediaFile, mediaFile } from "@/features/chat/components/use-media-file";
-import { supportLog } from "@/features/support/model/support-log";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 import { type PerfChatKind, setPerfMarkSink } from "./perf-marks";
 import { type ControlHandler, workloadProbe } from "./workload-probe";
 
 type WorkspaceReader = () => MobileWorkspaceContextValue;
-type ChatKind = PerfChatKind;
 
 const WAIT_MS = 20_000;
 const STREAM_STEP_MS = 100;
@@ -70,7 +68,7 @@ const round = (value: number | null) => (value === null ? null : Math.round(valu
 function createChatPerfProbe() {
   let workspace: WorkspaceReader | null = null;
   const shownListeners = new Set<(at: number) => void>();
-  const freshListeners = new Set<(kind: ChatKind, id: string, at: number) => void>();
+  const freshListeners = new Set<(kind: PerfChatKind, id: string, at: number) => void>();
   const replyListeners = new Set<(report: ReplyReport) => void>();
   const bootAt = Date.now();
   let onlineAt: number | null = null;
@@ -98,9 +96,9 @@ function createChatPerfProbe() {
       shownListeners.add(listener);
     });
 
-  const nextFresh = (kind: ChatKind, id: string) =>
+  const nextFresh = (kind: PerfChatKind, id: string) =>
     new Promise<number>((resolve) => {
-      const listener = (doneKind: ChatKind, doneId: string, at: number) => {
+      const listener = (doneKind: PerfChatKind, doneId: string, at: number) => {
         if (doneKind !== kind || doneId !== id) return;
         freshListeners.delete(listener);
         resolve(at);
@@ -118,7 +116,7 @@ function createChatPerfProbe() {
       replyListeners.add(listener);
     });
 
-  const rows = (kind: ChatKind, id: string, serverId: string) => {
+  const rows = (kind: PerfChatKind, id: string, serverId: string) => {
     const current = read();
     if (kind === "agent") return current.conversationStore.get(id)?.messages.length ?? 0;
     return current.channelStore.peek(serverId)?.pages.get(id)?.messages.length ?? 0;
@@ -129,7 +127,7 @@ function createChatPerfProbe() {
     await afterFrames(SETTLE_FRAMES);
   };
 
-  const open = async (kind: ChatKind, id: string, serverId: string) => {
+  const open = async (kind: PerfChatKind, id: string, serverId: string) => {
     await home();
     const cachedRows = rows(kind, id, serverId);
     const startedAt = performance.now();
@@ -317,14 +315,6 @@ function createChatPerfProbe() {
     },
     "chat.download": async (args) => JSON.stringify(await download(text(args[0]), text(args[1]))),
     "chat.urlDownload": async (args) => JSON.stringify(await urlDownload(text(args[0]), text(args[1]))),
-    "chat.log": async (args) =>
-      JSON.stringify({
-        items: supportLog
-          .entries()
-          .filter((entry) => entry.message.includes(text(args[0])))
-          .slice(-12)
-          .map((entry) => `${entry.time} ${entry.message.slice(0, 240)}`),
-      }),
     "chat.stream": async (args) =>
       JSON.stringify(await stream(text(args[0]), text(args[1]), number(args[2], 300), number(args[3], 50))),
   };

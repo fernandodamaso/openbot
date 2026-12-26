@@ -43,12 +43,12 @@ import { createReferralStore } from "@openbot/ui/features/referral/referral-stor
 import type { AccountDeletionCalls } from "@openbot/ui/features/settings/AccountDeletionRow";
 import type { GeneralSettingsValue } from "@openbot/ui/features/settings/app-settings";
 import type { ExtensionSignInSnoozeCalls } from "@openbot/ui/features/settings/ExtensionSignInSnoozeRow";
+import type { MobileInstallRequest } from "@openbot/ui/features/settings/MobileConnectDialogs";
 import {
   SettingsDialogShell,
   SettingsNavGroupLabel,
   type SettingsPagePlacement,
 } from "@openbot/ui/features/settings/SettingsDialogShell";
-import type { MobileInstallRequest } from "@openbot/ui/features/settings/SettingsMobileConnectTab";
 import { SettingsMobileConnectTab } from "@openbot/ui/features/settings/SettingsMobileConnectTab";
 import { SettingsProfileTab } from "@openbot/ui/features/settings/SettingsProfileTab";
 import { SettingsUpdatesTab } from "@openbot/ui/features/settings/SettingsUpdatesTab";
@@ -106,7 +106,7 @@ export interface SettingsModalProps {
   onUpdateAction: () => Promise<void>;
   onOpenWhatsNew?: (() => void) | undefined;
   onCancelScheduledRestart?: () => Promise<void>;
-  onRestartWhenIdle?: () => Promise<void>;
+  onRestartWhenIdle: () => Promise<void>;
   onCancelIdleRestart?: () => Promise<void>;
   onRestartNow?: () => Promise<void>;
   account: CentralAuthUser;
@@ -128,7 +128,6 @@ export interface SettingsModalProps {
   onSignOut?: (() => Promise<void>) | undefined;
   extensionSignIn?: ExtensionSignInSnoozeCalls | undefined;
   extensionSignInReloadKey?: unknown;
-  processAvatarFile?: (file: File) => Promise<AvatarImageInput>;
   billingApi?: BillingDesktopApi;
   referralApi?: ReferralDesktopApi | undefined;
   licenseApi?: LicenseDesktopApi | undefined;
@@ -339,7 +338,6 @@ export function SettingsModal(props: SettingsModalProps) {
             variant={props.appInfo?.variant ?? "production"}
             platform={appPlatform()}
             onUpdateSetting={updateSetting}
-            onUpdateSettings={updateSettings}
             selectMount={modalElement}
             chatColor={props.account.chatColor ?? null}
             onSetChatColor={props.onSetChatColor}
@@ -354,7 +352,6 @@ export function SettingsModal(props: SettingsModalProps) {
             variant={props.appInfo?.variant ?? "production"}
             platform={appPlatform()}
             onUpdateSetting={updateSetting}
-            onUpdateSettings={updateSettings}
             selectMount={modalElement}
             chatColor={props.account.chatColor ?? null}
             onSetChatColor={props.onSetChatColor}
@@ -369,7 +366,6 @@ export function SettingsModal(props: SettingsModalProps) {
             variant={props.appInfo?.variant ?? "production"}
             platform={appPlatform()}
             onUpdateSetting={updateSetting}
-            onUpdateSettings={updateSettings}
             selectMount={modalElement}
             chatColor={props.account.chatColor ?? null}
             onSetChatColor={props.onSetChatColor}

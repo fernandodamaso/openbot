@@ -26,7 +26,7 @@ import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
-import { Check, ChevronLeft, Ellipsis, type OpenBotIcon, Sun } from "@/shared/ui/icons";
+import { Check, ChevronLeft, Ellipsis, Sun } from "@/shared/ui/icons";
 import { saveAutoScan, useCameraPreferences } from "../model/camera-preferences";
 import { cropToPreview } from "../model/crop-to-preview";
 import { liveDocumentScanAvailable, type ScannedPage, straightenPage } from "../model/document-scanner";
@@ -50,35 +50,6 @@ const RESIZE = { duration: 280, dampingRatio: 1, reduceMotion: ReduceMotion.Syst
 function clampHeight(value: number, min: number, max: number) {
   "worklet";
   return Math.min(max, Math.max(min, value));
-}
-
-function CameraControl({
-  disabled,
-  icon: Icon,
-  label,
-  liquidGlassAvailable,
-  onPress,
-}: {
-  disabled?: boolean;
-  icon: OpenBotIcon;
-  label: string;
-  liquidGlassAvailable: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <ChatGlassButton
-      accessibilityLabel={label}
-      colorScheme="dark"
-      disabled={disabled}
-      fallbackBackground={CONTROL_FALLBACK}
-      height={CONTROL}
-      width={CONTROL}
-      liquidGlassAvailable={liquidGlassAvailable}
-      onPress={onPress}
-    >
-      <Icon color="white" size={22} style={Icon === ChevronLeft ? MIRROR_IN_RTL : undefined} />
-    </ChatGlassButton>
-  );
 }
 
 function ResizeHandle({
@@ -551,10 +522,13 @@ export function ChatCameraContent({
           className="absolute inset-x-4 flex-row items-center justify-between"
           style={{ bottom: EDGE }}
         >
-          <CameraControl
-            icon={ChevronLeft}
-            label={scanning ? t("mobile.chat.camera.scanLeave") : t("mobile.chat.camera.close")}
+          <ChatGlassButton
+            accessibilityLabel={scanning ? t("mobile.chat.camera.scanLeave") : t("mobile.chat.camera.close")}
+            colorScheme="dark"
             disabled={busy}
+            fallbackBackground={CONTROL_FALLBACK}
+            height={CONTROL}
+            width={CONTROL}
             liquidGlassAvailable={liquidGlassAvailable}
             onPress={() => {
               if (scanning) {
@@ -564,7 +538,9 @@ export function ChatCameraContent({
               void haptics.impact("soft");
               onCancel();
             }}
-          />
+          >
+            <ChevronLeft color="white" size={22} style={MIRROR_IN_RTL} />
+          </ChatGlassButton>
           <ChatGlassButton
             accessibilityLabel={t("mobile.chat.camera.takePhoto")}
             colorScheme="dark"

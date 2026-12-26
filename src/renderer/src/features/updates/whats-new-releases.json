@@ -1,5 +1,36 @@
 [
   {
+    "version": "0.96.6",
+    "date": "2026-12-26",
+    "notices": ["Update your joined server to 0.96.6 to use the new server features and fixes."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Local scripts can see what each agent does. The command \"openbot-cli list --json\" shows if an agent is ready, working, queued, or waiting for a person."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Each server now gets 50,000 free Gmail, Google Calendar and Google Drive calls each month. Before, it got 5,000.",
+          "The Computer view of a joined server opens faster. This helps most on a slow connection."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "A Claude agent no longer stays at \"working\" after it finishes. It takes your next messages.",
+          "Unsent text comes back after a crash or a forced quit. Only the last second or two can be lost.",
+          "Models that you turned off stay off when the file with your choices is damaged. OpenBot uses the choices from the last normal start.",
+          "A password that you type with \"Save to Vault\" on is saved also when OpenBot cannot finish the form.",
+          "The desktop app connects to a joined server again by itself when the server stops answering.",
+          "OpenRouter, DeepSeek and Inception agents keep working after OpenBot updates Pi."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.5",
     "date": "2026-12-25",
     "notices": ["Update your joined server to 0.96.5 to use the new server features and fixes."],

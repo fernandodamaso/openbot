@@ -66,15 +66,12 @@ function luminance(color: VoiceRgb): number {
   return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
 }
 
-const GLASS_TINT_ALPHA = 0.55;
-
-export function voiceAccent(palette: VoicePalette): { fill: string; glyph: string; tint: string; lightGlyph: boolean } {
+export function voiceAccent(palette: VoicePalette): { fill: string; glyph: string; lightGlyph: boolean } {
   const color = palette[1];
   const [r, g, b] = color.map((channel) => Math.round(channel * 255));
   const light = luminance(color);
   return {
     fill: `rgb(${r}, ${g}, ${b})`,
-    tint: `rgba(${r}, ${g}, ${b}, ${GLASS_TINT_ALPHA})`,
     glyph: (light + 0.05) / 0.05 > 1.05 / (light + 0.05) ? "#000000" : "#ffffff",
     lightGlyph: 1.05 / (light + 0.05) >= 3,
   };

@@ -8,7 +8,7 @@ import { useReducedMotion } from "@/shared/lib/motion";
 const CORNER_SHARE = 50 / 240;
 const EYES_SHARE = 0.66;
 
-export function BloubFace({ size, mood, active = true }: { size: number; mood: BloubMood; active?: boolean }) {
+export function BloubFace({ size, mood }: { size: number; mood: BloubMood }) {
   const colors = useBloubColors();
   const reduced = useReducedMotion();
   const gazeX = useSharedValue(0);
@@ -40,7 +40,7 @@ export function BloubFace({ size, mood, active = true }: { size: number; mood: B
           },
         ]}
       >
-        <BloubEyes mood={mood} active={active} reduced={reduced} gazeX={gazeX} gazeY={gazeY} eyeColor={colors.eye} />
+        <BloubEyes mood={mood} active reduced={reduced} gazeX={gazeX} gazeY={gazeY} eyeColor={colors.eye} />
       </View>
     </View>
   );

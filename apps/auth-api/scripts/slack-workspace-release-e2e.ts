@@ -1,13 +1,14 @@
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { Effect, Schema } from "effect";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "slack-workspace-release-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const APP_ID = "A0RELEASE";
 const OWNER = "user-holder";
@@ -22,17 +23,7 @@ const decodeAuthEvent = Schema.decodeUnknownSync(
   ),
 );
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-async function migratedDatabase() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readFile(join(MIGRATIONS, name), "utf8"));
-  return database;
-}
+const { checks, check } = createChecks();
 
 function addRoute(database: DatabaseSync, teamId: string, hostId: string, connectedAt: number, appId = APP_ID) {
   database
@@ -47,22 +38,17 @@ function addRoute(database: DatabaseSync, teamId: string, hostId: string, connec
 }
 
 async function main() {
-  const database = await migratedDatabase();
+  const database = migratedDatabase();
   database
     .prepare("INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
     .run(OWNER, `email:${OWNER}`, `${OWNER}@example.test`, OWNER, NOW, NOW);
   addRoute(database, "T0STALE", "host-offline", NOW - 60_000);
   addRoute(database, "T0NEWER", "host-reinstalled", NOW + 5_000);
   addRoute(database, "T0OTHERAPP", "host-other-app", NOW - 60_000, "A0OTHER");
-  const ticketKeys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const publicJwk = await crypto.subtle.exportKey("jwk", ticketKeys.publicKey);
-  const privateJwk = await crypto.subtle.exportKey("jwk", ticketKeys.privateKey);
   const plane = new RemoteControlPlane(
     {
       DB: sqliteD1(database),
-      REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "ticket-1" }),
-      REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "ticket-1" }] }),
-      REMOTE_TICKET_KEY_ID: "ticket-1",
+      ...(await ticketKeys()),
     },
     { now: () => NOW, schedule: () => undefined },
   );
@@ -109,11 +95,7 @@ async function main() {
     events: events(),
   });
 
-  await mkdir(OUT, { recursive: true });
-  const passed = checks.every((entry) => entry.passed);
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
-  for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-  if (!passed) process.exit(1);
+  if (!(await reportChecks(OUT, checks))) process.exit(1);
 }
 
 await main();

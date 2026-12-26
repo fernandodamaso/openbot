@@ -159,7 +159,7 @@ function composerFrame(storyArgs: Parameters<typeof ComposerEditor>[0], options:
     >
       <div class="composer" data-compact={options.compact ? "" : undefined}>
         <div class="composer-input-label">
-          <ComposerEditor {...storyArgs} value={value()} onValueChange={setValue} onSubmit={storyArgs.onSubmit} />
+          <ComposerEditor {...storyArgs} value={value()} onValueChange={setValue} />
         </div>
       </div>
     </div>
@@ -215,17 +215,6 @@ export const Disabled: Story = {
   args: { disabled: true, placeholder: "Complete agent setup to start" },
 };
 
-export const MentionPicker: Story = {
-  render: (storyArgs) => composerFrame(storyArgs, { width: "480px" }),
-};
-
-export const SkillPicker: Story = {
-  args: {
-    skills: installedSkills,
-  },
-  render: (storyArgs) => composerFrame(storyArgs, { width: "480px" }),
-};
-
 export const McpServerPicker: Story = {
   args: {
     skills: installedSkills,
@@ -277,7 +266,6 @@ export const CompactComposerPicker: Story = {
 export const FileReferencePicker: Story = {
   args: {
     attachments: referencedFiles,
-    onOpenAttachment: fn(),
   },
   render: (storyArgs) => composerFrame(storyArgs, { width: "480px" }),
 };
@@ -300,7 +288,6 @@ export const LongFileReference: Story = {
   args: {
     attachments: [longReferencedFile],
     value: serializeAttachmentReference(longReferencedFile.name, longReferencedFile.id),
-    onOpenAttachment: fn(),
   },
   render: (storyArgs) => (
     <div class="composer" style={{ width: "320px" }}>

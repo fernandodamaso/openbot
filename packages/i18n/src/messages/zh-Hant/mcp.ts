@@ -113,9 +113,6 @@ export const messages = {
   "mcp.panel.signInWaiting": {
     other: "請在瀏覽器中完成登入。{count} 分鐘後 OpenBot 將停止等待。",
   },
-  "mcp.panel.signInWaitingOn": {
-    other: "正在{host}上開啟登入頁面。{count} 分鐘後 OpenBot 將停止等待。",
-  },
   "mcp.panel.addSignInApp": "新增登入應用",
   "mcp.panel.appTitle": "登入用應用",
   "mcp.panel.appDescription":

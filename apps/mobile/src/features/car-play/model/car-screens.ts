@@ -38,7 +38,6 @@ export type CarFlow =
       workflowId: string;
       name: string;
       stage: "confirm" | "running" | "done" | "failed" | "approval";
-      runId: string | null;
     };
 
 export function questionSheetId(flow: { session: string; question: number }): string {

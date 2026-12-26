@@ -15,29 +15,13 @@ import {
   toMcpShapeFailed,
 } from "../src/backend/mcp-provider-shapes";
 import { decodeRecordResponse, getRecord, getString } from "../src/backend/protocol";
-import { modelStreamServer } from "./provider-fakes/host";
+import { deadline, listenLocally, modelMessage, modelStreamServer } from "./provider-fakes/host";
+import { fakeModelConfig, initializeCodex, PING_MCP_PROGRAM } from "./provider-fakes/real-codex";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-own-servers-off-e2e");
 const NL = String.fromCharCode(10);
 const DEADLINE_MS = 60_000;
 const HTTP_URL = "http://127.0.0.1:9/mcp?key=private-value";
-
-const STDIO_SERVER = `
-const fs = require("node:fs");
-const readline = require("node:readline");
-fs.writeFileSync(process.argv[2], "started");
-const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + String.fromCharCode(10));
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
-  const message = JSON.parse(line);
-  if (message.method === "initialize") {
-    send({ id: message.id, result: { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "stdio", version: "1" } } });
-  } else if (message.method === "tools/list") {
-    send({ id: message.id, result: { tools: [{ name: "ping", description: "ping", inputSchema: { type: "object", properties: {} } }] } });
-  } else if (message.id !== undefined) {
-    send({ id: message.id, result: {} });
-  }
-});
-`;
 
 interface Paths {
   script: string;
@@ -105,28 +89,10 @@ async function run(executable: string, test: Case): Promise<Outcome> {
     ownMark: posix("own-started"),
     openBotMark: posix("openbot-started"),
   };
-  await writeFile(paths.script, STDIO_SERVER);
-  const model = modelStreamServer(() => ({
-    type: "message",
-    role: "assistant",
-    id: "m",
-    content: [{ type: "output_text", text: "done" }],
-  }));
-  await new Promise<void>((done) => model.listen(0, "127.0.0.1", done));
-  const address = model.address();
-  assert(address && typeof address === "object");
-  const base = [
-    'model = "fake-model"',
-    'model_provider = "fake"',
-    "[model_providers.fake]",
-    'name = "fake"',
-    `base_url = "http://127.0.0.1:${address.port}/v1"`,
-    'env_key = "FAKE_KEY"',
-    'wire_api = "responses"',
-    "",
-  ].join(NL);
+  await writeFile(paths.script, PING_MCP_PROGRAM);
+  const model = await listenLocally(modelStreamServer(() => modelMessage("done")));
   const file = join(home, "config.toml");
-  await writeFile(file, base + (test.user?.(paths) ?? ""));
+  await writeFile(file, fakeModelConfig(model.port, { user: test.user?.(paths) }));
   const client = new CodexAppServerClient(
     executable,
     30_000,
@@ -151,19 +117,12 @@ async function run(executable: string, test: Case): Promise<Outcome> {
     );
   client.start();
   try {
-    await runCauseEffect(
-      client.request(
-        "initialize",
-        { clientInfo: { name: "openbot_e2e", title: "OpenBot E2E", version: "0.0.0" }, capabilities: {} },
-        decodeRecordResponse,
-      ),
-    );
-    client.notify("initialized");
+    await initializeCodex(client);
     const own = await runCauseEffect(
       codexDisabledServers(() => readCodexMcpConfig(client, () => ({})).pipe(toMcpShapeFailed)),
     );
     const text = await runCauseEffect(toollessConfig(client));
-    if (test.removedAfterRead) await writeFile(file, base);
+    if (test.removedAfterRead) await writeFile(file, fakeModelConfig(model.port));
     const servers = test.openBotServer ? { [test.openBotServer.key]: test.openBotServer.server(paths) } : {};
     const sent = codexThreadMcpServers(own.disabled, servers, true);
     const textThread = await start(text);
@@ -174,7 +133,7 @@ async function run(executable: string, test: Case): Promise<Outcome> {
       await runCauseEffect(
         client.request("turn/start", { threadId, input: [{ type: "text", text: "hello" }] }, decodeRecordResponse),
       );
-      await Promise.race([turnDone, deadline(test.name)]);
+      await Promise.race([turnDone, deadline(test.name, DEADLINE_MS)]);
     }
     return {
       name: test.name,
@@ -186,15 +145,8 @@ async function run(executable: string, test: Case): Promise<Outcome> {
     };
   } finally {
     await runCauseEffect(client.stop());
-    model.closeAllConnections();
-    model.close();
+    await model.close();
   }
-}
-
-function deadline(what: string): Promise<never> {
-  return new Promise((_, reject) => {
-    setTimeout(() => reject(new Error(`No answer for ${what} in ${DEADLINE_MS} ms.`)), DEADLINE_MS).unref();
-  });
 }
 
 async function exists(path: string): Promise<boolean> {

@@ -135,10 +135,10 @@ function cleanText(value: string): string {
   return result;
 }
 
-function capText(value: string, limit = TEXT_LIMIT_BYTES): string {
+function capText(value: string): string {
   const bytes = Buffer.from(value, "utf8");
-  if (bytes.length <= limit) return value;
-  const half = Math.floor(limit / 2);
+  if (bytes.length <= TEXT_LIMIT_BYTES) return value;
+  const half = Math.floor(TEXT_LIMIT_BYTES / 2);
   const omitted = bytes.length - half * 2;
   return `${bytes.subarray(0, half).toString("utf8")}\n[${omitted} bytes left out]\n${bytes.subarray(bytes.length - half).toString("utf8")}`;
 }
@@ -613,7 +613,6 @@ export class ClientComputerClient {
   #computerUseAgent(serverId: string, event: ClientComputerCommandEvent): RemoteComputerUseAgent {
     return {
       serverId,
-      serverName: this.#servers.serverName(serverId),
       agentId: event.agentId,
       agentName: event.agentName,
       agentColor: event.agentColor,

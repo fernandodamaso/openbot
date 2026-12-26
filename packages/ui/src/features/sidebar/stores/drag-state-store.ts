@@ -81,7 +81,7 @@ export function createSidebarDragStateStore(deps: {
 
   const pinnedDropActive = createMemo(() => {
     const source = drag.source;
-    const pinningFromSidebar = Boolean(source && "origin" in source && source.origin !== "pinned");
+    const pinningFromSidebar = Boolean(source && source.kind !== "pinned" && source.kind !== "section");
     return drag.target?.kind === "pinned" && pinningFromSidebar && canPinDraggedSidebarItem();
   });
 

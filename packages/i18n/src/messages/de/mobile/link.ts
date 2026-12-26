@@ -21,7 +21,7 @@ export const messages = {
   "mobile.link.plugin.view": "Plugin ansehen",
   "mobile.link.email.title": "Diese E-Mail am Computer öffnen",
   "mobile.link.email.description":
-    "Die E-Mail-Seite ist in OpenBot auf deinem Computer. Du kannst die E-Mail auch im Browser öffnen.",
+    "OpenBot kann diese E-Mail gerade nicht auf diesem Telefon öffnen. Du kannst sie stattdessen im Browser öffnen.",
   "mobile.link.email.browser": "Im Browser öffnen",
   "mobile.link.email.openFailed": "Die E-Mail konnte nicht im Browser geöffnet werden.",
   "mobile.link.unavailable.title": "Link nicht verfügbar",

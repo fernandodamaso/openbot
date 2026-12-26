@@ -90,6 +90,8 @@ issue.state = "closed";
 await checkRefusal();
 assert.equal(await check(), null);
 assert.equal(await status(), null);
+stateReason = "not_planned";
+assert.equal(await status(), null);
 stateReason = "duplicate";
 assert.deepEqual(await status(), { kind: "known", original: null });
 duplicateOf = { number: 5, repository: { nameWithOwner: repo } };

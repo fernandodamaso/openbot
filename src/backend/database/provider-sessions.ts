@@ -78,7 +78,7 @@ export class ProviderSessions {
   }
 
   #knownProviderRow(row: DynamicRecord): SessionRow | null {
-    if (isAgentProvider(requiredStringColumn(row, "provider"))) return requiredSessionRow(row);
+    if (isAgentProvider(requiredStringColumn(row, "provider"))) return sessionRow(row);
     const id = requiredStringColumn(row, "id");
     if (!this.#reportedUnknownProviders.has(id)) {
       this.#reportedUnknownProviders.add(id);
@@ -259,7 +259,10 @@ function toProviderSession(row: SessionRow): ProviderSession {
 
 function decodeSessionRow(value: unknown): SessionRow | null {
   const row = databaseRow(value);
-  if (!row) return null;
+  return row ? sessionRow(row) : null;
+}
+
+function sessionRow(row: DynamicRecord): SessionRow {
   const provider = requiredStringColumn(row, "provider");
   const state = requiredStringColumn(row, "state");
   if (!isAgentProvider(provider)) throw new Error("Invalid provider column.");
@@ -278,10 +281,4 @@ function decodeSessionRow(value: unknown): SessionRow | null {
     updated_at: requiredStringColumn(row, "updated_at"),
     resume_cursor: optionalStringColumn(row, "resume_cursor"),
   };
-}
-
-function requiredSessionRow(value: DynamicRecord): SessionRow {
-  const row = decodeSessionRow(value);
-  if (!row) throw new Error("Invalid provider session row.");
-  return row;
 }

@@ -38,7 +38,7 @@ export function validateHostNames(names: string[]): void {
     !names.length ||
     names.length > 100 ||
     new Set(names).size !== names.length ||
-    names.some((name) => !/^[a-z][a-z0-9_-]{0,30}$/.test(name) || name.includes("\n"))
+    names.some((name) => !/^[a-z][a-z0-9_-]{0,30}$/.test(name))
   ) {
     throw new Error(
       "Use distinct lowercase tenant names of 1–31 letters, digits, hyphens or underscores, starting with a letter.",
@@ -164,7 +164,7 @@ export interface HostStatusInput {
   now: number;
 }
 
-export function formatDuration(ms: number): string {
+function formatDuration(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
@@ -292,7 +292,7 @@ function summarize(report: Omit<HostStatusReport, "summary">): string {
   }
 }
 
-export function describeHostStatus(input: HostStatusInput): HostStatusReport {
+function describeHostStatus(input: HostStatusInput): HostStatusReport {
   const { config, state, now } = input;
   const registered = config?.tenants ?? [];
   const stateAgeMs = state ? now - state.updatedAt : null;
@@ -373,7 +373,7 @@ export function formatHostStatus(report: HostStatusReport): string {
   return `${lines.join("\n")}\n`;
 }
 
-export async function collectHostStatus(ops: HostAdminOperations, now?: number): Promise<HostStatusReport> {
+export async function collectHostStatus(ops: HostAdminOperations): Promise<HostStatusReport> {
   const config = await ops.readConfig();
   const [state, daemonRunning, processes, tenants] = await Promise.all([
     ops.readState(),
@@ -393,7 +393,7 @@ export async function collectHostStatus(ops: HostAdminOperations, now?: number):
       })),
     ),
   ]);
-  return describeHostStatus({ config, state, daemonRunning, processes, tenants, now: now ?? Date.now() });
+  return describeHostStatus({ config, state, daemonRunning, processes, tenants, now: Date.now() });
 }
 
 export function parseHostWatch(args: string[]): number {

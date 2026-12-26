@@ -6,7 +6,6 @@ import { join, resolve } from "node:path";
 import type { MessagingPlatform, SidebarLayoutSnapshot } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentLifecycleFailed, AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -15,6 +14,8 @@ import { type MessagingCredentials, MessagingService } from "../src/backend/mess
 import type { MessagingIngress } from "../src/backend/messaging/messaging-types";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
+import { memoryCredentials } from "./messaging-e2e-support";
+import { idleAgentBrowser, unusedInCheck } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/messaging-disconnect-orchestrator-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-messaging-disconnect-"));
@@ -31,63 +32,27 @@ interface Step {
 
 const report: { steps: Step[]; passed: boolean } = { steps: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-};
 const ingress: MessagingIngress = {
   acquire: () => () => {},
   state: () => "unavailable",
   onState: () => () => {},
   handle: () => {},
-  telegram: { available: () => false, call: unused, download: unused, upload: unused },
+  telegram: { available: () => false, call: unusedInCheck, download: unusedInCheck, upload: unusedInCheck },
   reconnect: () => {},
-  discord: unused,
+  discord: unusedInCheck,
   onDiscordRoutes: () => () => {},
   onLinkedRoutes: () => () => {},
 };
 
-function memoryCredentials(): MessagingCredentials {
-  const values = new Map<string, Record<string, string>>();
-  return {
-    keys: () => [...values.keys()],
-    status: (connectionId) => (values.has(connectionId) ? "saved" : "missing"),
-    get: (connectionId) => values.get(connectionId) ?? null,
-    set: (connectionId, value) => Effect.sync(() => void values.set(connectionId, value)),
-    clear: (connectionId) => Effect.sync(() => void values.delete(connectionId)),
-    retain: (connectionIds) =>
-      Effect.sync(() => {
-        for (const key of values.keys()) if (!connectionIds.has(key)) values.delete(key);
-      }),
-  };
+interface Services {
+  agents: AgentService;
+  messaging: MessagingService;
+  sidebar: SidebarLayoutStore;
+  credentials: MessagingCredentials;
+  busy: Set<string>;
 }
 
-async function boot<T>(
-  use: (services: {
-    agents: AgentService;
-    messaging: MessagingService;
-    sidebar: SidebarLayoutStore;
-    credentials: MessagingCredentials;
-    busy: Set<string>;
-  }) => Promise<T>,
-): Promise<T> {
+async function boot<T>(use: (services: Services) => Promise<T>): Promise<T> {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -95,7 +60,7 @@ async function boot<T>(
   await runCauseEffect(sidebar.initialize());
   await runCauseEffect(store.initialize());
   await runCauseEffect(mailbox.initialize());
-  const agents = new AgentService({ store, mailbox, browser, sidebarLayout: sidebar });
+  const agents = new AgentService({ store, mailbox, browser: idleAgentBrowser, sidebarLayout: sidebar });
   const credentials = memoryCredentials();
   const busy = new Set<string>();
   const messaging = new MessagingService({
@@ -123,7 +88,7 @@ async function boot<T>(
     drivers: [],
     downloadsRoot: join(userData, "messaging-downloads"),
     ingress,
-    telegramApp: { createLink: unused, unlink: () => Effect.void, openExternal: async () => {} },
+    telegramApp: { createLink: unusedInCheck, unlink: () => Effect.void, openExternal: async () => {} },
     sidebar,
   });
   try {
@@ -143,41 +108,49 @@ function sectionChats(layout: SidebarLayoutSnapshot, chatIds: ReadonlySet<string
     .sort();
 }
 
+async function connect(services: Services, platform: MessagingPlatform, workspaceId: string): Promise<void> {
+  const { store } = services.agents.messaging;
+  const record = store.ensureConnection(platform, workspaceId, workspaceId);
+  store.updateConnection(record.connectionId, { enabled: true });
+  await runCauseEffect(services.credentials.set(record.connectionId, { workspaceId }));
+}
+
+function check(
+  { agents, sidebar }: Services,
+  name: string,
+  expected: { agents: string[]; sectionChats: string[] | null },
+): void {
+  const step: Step = {
+    name,
+    agents: agents
+      .listAgents()
+      .map((agent) => agent.id)
+      .sort(),
+    sectionChats: sectionChats(sidebar.getSnapshot(), agents.sidebarChatIds()),
+    passed: false,
+  };
+  report.steps.push(step);
+  assert.deepEqual(step.agents, [...expected.agents].sort(), `${name}: agents`);
+  assert.deepEqual(step.sectionChats, expected.sectionChats?.slice().sort() ?? null, `${name}: section`);
+  step.passed = true;
+}
+
 try {
-  const ids = await boot(async ({ agents, messaging, sidebar, credentials, busy }) => {
-    async function connect(platform: MessagingPlatform, workspaceId: string): Promise<void> {
-      const record = agents.messaging.store.ensureConnection(platform, workspaceId, workspaceId);
-      agents.messaging.store.updateConnection(record.connectionId, { enabled: true });
-      await runCauseEffect(credentials.set(record.connectionId, { workspaceId }));
-    }
-    function check(name: string, expected: { agents: string[]; sectionChats: string[] | null }): void {
-      const step: Step = {
-        name,
-        agents: agents
-          .listAgents()
-          .map((agent) => agent.id)
-          .sort(),
-        sectionChats: sectionChats(sidebar.getSnapshot(), agents.sidebarChatIds()),
-        passed: false,
-      };
-      report.steps.push(step);
-      assert.deepEqual(step.agents, [...expected.agents].sort(), `${name}: agents`);
-      assert.deepEqual(step.sectionChats, expected.sectionChats?.slice().sort() ?? null, `${name}: section`);
-      step.passed = true;
-    }
+  const ids = await boot(async (services) => {
+    const { agents, messaging, sidebar, credentials, busy } = services;
 
     const user = await runCauseEffect(
       agents.createAgentProfile({ name: "Own agent", description: "", avatarSeed: "own", avatarHue: null }),
     );
 
-    await connect("discord", "guild-empty");
+    await connect(services, "discord", "guild-empty");
     await runCauseEffect(messaging.disconnectDiscordGuild("guild-empty"));
-    check("disconnect with no orchestrator", { agents: [user.id], sectionChats: null });
+    check(services, "disconnect with no orchestrator", { agents: [user.id], sectionChats: null });
 
-    await connect("slack", "workspace-1");
-    await connect("discord", "guild-1");
-    await connect("telegram", "chat-1");
-    await connect("telegram", "chat-2");
+    await connect(services, "slack", "workspace-1");
+    await connect(services, "discord", "guild-1");
+    await connect(services, "telegram", "chat-1");
+    await connect(services, "telegram", "chat-2");
     const slack = await runCauseEffect(messaging.addOrchestrator("slack", { workspaceId: "workspace-1" }));
     const discord = await runCauseEffect(messaging.addOrchestrator("discord", { workspaceId: "guild-1" }));
     const telegram = await runCauseEffect(messaging.addTelegramOrchestrator({}));
@@ -189,11 +162,11 @@ try {
       ),
     );
     const all = [user.id, slack.agentId, discord.agentId, telegram.agentId];
-    check("set up", { agents: all, sectionChats: all });
+    check(services, "set up", { agents: all, sectionChats: all });
 
     await runCauseEffect(messaging.disconnectSlackWorkspace("workspace-1"));
     const afterSlack = [user.id, discord.agentId, telegram.agentId];
-    check("disconnect Slack deletes only its orchestrator", { agents: afterSlack, sectionChats: afterSlack });
+    check(services, "disconnect Slack deletes only its orchestrator", { agents: afterSlack, sectionChats: afterSlack });
 
     busy.add(discord.agentId);
     const refused = await runCauseEffect(Effect.result(messaging.disconnectDiscordGuild("guild-1")));
@@ -201,19 +174,22 @@ try {
     const guild = agents.messaging.store.connectionForWorkspace("discord", "guild-1");
     assert.ok(guild?.enabled, "A refused disconnect disabled the Discord server.");
     assert.equal(credentials.status(guild.connectionId), "saved", "A refused disconnect removed the token.");
-    check("busy orchestrator refuses the disconnect", { agents: afterSlack, sectionChats: afterSlack });
+    check(services, "busy orchestrator refuses the disconnect", { agents: afterSlack, sectionChats: afterSlack });
     busy.delete(discord.agentId);
 
     await runCauseEffect(messaging.disconnectDiscordGuild("guild-1"));
-    check("disconnect Discord", { agents: [user.id, telegram.agentId], sectionChats: [user.id, telegram.agentId] });
+    check(services, "disconnect Discord", {
+      agents: [user.id, telegram.agentId],
+      sectionChats: [user.id, telegram.agentId],
+    });
 
     await runCauseEffect(messaging.disconnectTelegramChat("chat-1"));
-    check("disconnect one of two Telegram chats", {
+    check(services, "disconnect one of two Telegram chats", {
       agents: [user.id, telegram.agentId],
       sectionChats: [user.id, telegram.agentId],
     });
     await runCauseEffect(messaging.disconnectTelegramChat("chat-2"));
-    check("disconnect the last Telegram chat keeps the section of the user's agent", {
+    check(services, "disconnect the last Telegram chat keeps the section of the user's agent", {
       agents: [user.id],
       sectionChats: [user.id],
     });
@@ -237,57 +213,45 @@ try {
     await runCauseEffect(
       sidebar.mutate({ type: "assign", agentId: group.id, sectionId: section }, agents.sidebarChatIds()),
     );
-    await connect("slack", "workspace-2");
+    await connect(services, "slack", "workspace-2");
     const second = await runCauseEffect(messaging.addOrchestrator("slack", { workspaceId: "workspace-2" }));
-    check("set up an orchestrator next to a group chat", {
+    check(services, "set up an orchestrator next to a group chat", {
       agents: [user.id, second.agentId],
       sectionChats: [group.id, second.agentId],
     });
     await runCauseEffect(messaging.disconnectSlackWorkspace("workspace-2"));
-    check("disconnect keeps the section of a group chat", { agents: [user.id], sectionChats: [group.id] });
+    check(services, "disconnect keeps the section of a group chat", { agents: [user.id], sectionChats: [group.id] });
 
     await runCauseEffect(
       sidebar.mutate({ type: "assign", agentId: group.id, sectionId: null }, agents.sidebarChatIds()),
     );
-    await connect("slack", "workspace-3");
+    await connect(services, "slack", "workspace-3");
     const last = await runCauseEffect(messaging.addOrchestrator("slack", { workspaceId: "workspace-3" }));
-    check("set up the last orchestrator", { agents: [user.id, last.agentId], sectionChats: [last.agentId] });
+    check(services, "set up the last orchestrator", { agents: [user.id, last.agentId], sectionChats: [last.agentId] });
     await runCauseEffect(messaging.disconnectSlackWorkspace("workspace-3"));
-    check("disconnect the last orchestrator deletes the section", { agents: [user.id], sectionChats: null });
+    check(services, "disconnect the last orchestrator deletes the section", { agents: [user.id], sectionChats: null });
     return { user: user.id };
   });
 
-  await boot(async ({ agents, sidebar }) => {
-    const agentIds = new Set(agents.listAgents().map((agent) => agent.id));
-    const step: Step = {
-      name: "after restart",
-      agents: [...agentIds].sort(),
-      sectionChats: sectionChats(sidebar.getSnapshot(), agents.sidebarChatIds()),
-      passed: false,
-    };
-    report.steps.push(step);
-    assert.deepEqual(step.agents, [ids.user], "after restart: agents");
-    assert.equal(step.sectionChats, null, "after restart: section");
-    const orchestrators = agents.messaging.store
+  await boot(async (services) => {
+    const orchestrators = services.agents.messaging.store
       .connections()
       .map((record) => record.orchestratorAgentId)
       .filter((agentId) => agentId !== null);
     assert.deepEqual(orchestrators, [], "after restart: a connection still names a deleted orchestrator");
-    step.passed = true;
+    check(services, "after restart", { agents: [ids.user], sectionChats: null });
   });
 
-  await boot(async ({ agents, messaging, credentials }) => {
+  await boot(async (services) => {
+    const { agents, messaging } = services;
     const before = new Set(agents.listAgents().map((agent) => agent.id));
     for (const [platform, workspaceId] of [
       ["slack", "workspace-race"],
       ["discord", "guild-race"],
       ["telegram", "chat-race"],
       ["whatsapp", "number-race"],
-    ] as const) {
-      const record = agents.messaging.store.ensureConnection(platform, workspaceId, workspaceId);
-      agents.messaging.store.updateConnection(record.connectionId, { enabled: true });
-      await runCauseEffect(credentials.set(record.connectionId, { workspaceId }));
-    }
+    ] as const)
+      await connect(services, platform, workspaceId);
     const pairs = {
       slack: await Promise.all(
         [1, 2].map(() => runCauseEffect(messaging.addOrchestrator("slack", { workspaceId: "workspace-race" }))),
@@ -298,7 +262,7 @@ try {
       telegram: await Promise.all([1, 2].map(() => runCauseEffect(messaging.addTelegramOrchestrator({})))),
       whatsapp: await Promise.all([
         runCauseEffect(messaging.addWhatsAppOrchestrator({})),
-        runCauseEffect(messaging.addOrchestrator("whatsapp", { workspaceId: "number-race" })),
+        runCauseEffect(messaging.addWhatsAppOrchestrator({})),
       ]),
     };
     const added = agents

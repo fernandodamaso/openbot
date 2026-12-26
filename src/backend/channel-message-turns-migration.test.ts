@@ -1,5 +1,3 @@
-// @vitest-environment node
-
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CHANNEL_MESSAGES_OF_TURNS_SQL } from "./channel-store";

@@ -50,10 +50,10 @@ function replyPreview(record: PushInboxRecord, keys: PushNotificationKeys): Push
 export function openPushInboxEntries(
   records: readonly PushInboxRecord[],
   keysForServer: (id: string) => PushNotificationKeys | null,
-  now = Date.now(),
 ): PushNotificationPreview[] {
   const replies = new Map<string, PushNotificationPreview>();
-  const recent = records.filter(({ receivedAt }) => receivedAt >= now - PUSH_INBOX_MAX_AGE_MS);
+  const oldest = Date.now() - PUSH_INBOX_MAX_AGE_MS;
+  const recent = records.filter(({ receivedAt }) => receivedAt >= oldest);
   recent.sort((left, right) => left.receivedAt - right.receivedAt);
   for (const entry of recent) {
     const keys = keysForServer(entry.serverId);

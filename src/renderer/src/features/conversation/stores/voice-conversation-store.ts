@@ -29,6 +29,7 @@ import {
 import { EMPTY_DRAFT } from "../composer-draft";
 import type { ConversationRuntime } from "../conversation-runtime";
 import type { ComposerDraft, ConversationTarget } from "../conversation-types";
+import { createInterruptionCheck, type InterruptionCheck } from "../voice-interruption-check";
 import {
   microphoneName,
   notUnderstoodError,
@@ -119,6 +120,7 @@ interface Turn extends Recording {
   own: number;
   stream: MediaStream;
   context: AudioContext | undefined;
+  interruption: InterruptionCheck | undefined;
   timers: Array<ReturnType<typeof setInterval>>;
   spoke: boolean;
   roomNoise: boolean;
@@ -531,6 +533,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
       recorder: createRecorder(stream),
       chunks: [],
       context: undefined,
+      interruption: createInterruptionCheck(stream, (pcm) => speechPort().voice.hasSpeech({ pcm })),
       timers: [],
       startedAt: performance.now(),
       spoke: false,
@@ -630,24 +633,28 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
         if (
           !current.spoke &&
           !talk.holding() &&
+          !current.interruption?.checking() &&
           silentFor >= RESTART_QUIET_MS &&
           performance.now() - current.startedAt >= SILENT_RECORDING_MS
         )
           restartRecording(current);
         const replying = step === "waiting" && reading() !== null;
+        const interruption = replying && !talk.push() ? current.interruption : undefined;
         if (loudness >= (replying ? REPLY_SPEECH_LOUDNESS : SPEECH_LOUDNESS)) {
           loudFor += LEVEL_INTERVAL_MS;
           quietFor = 0;
           if (loudFor >= (replying ? REPLY_SPEECH_START_MS : SPEECH_START_MS) && !current.spoke) {
-            current.spoke = true;
-            if (step === "waiting" && sending === 0) holdReply();
-            setState((draft) => {
-              draft.error = null;
-            });
+            if (interruption)
+              interruption.check(() => {
+                if (turn === current && !current.spoke && step === "waiting" && reading() !== null)
+                  startSpeech(current);
+              });
+            else startSpeech(current);
           }
         } else {
           loudFor = 0;
           quietFor += LEVEL_INTERVAL_MS;
+          interruption?.keepWarm();
           if (current.spoke && quietFor >= turnEndSilenceMs && !talk.push()) endTurn(current);
         }
         if (
@@ -660,6 +667,14 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
           checkHeldWords(current);
       }, LEVEL_INTERVAL_MS),
     );
+  }
+
+  function startSpeech(current: Turn): void {
+    current.spoke = true;
+    if (step === "waiting" && sending === 0) holdReply();
+    setState((draft) => {
+      draft.error = null;
+    });
   }
 
   function checkHeldWords(current: Turn): void {
@@ -949,6 +964,8 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     current.timers = [];
     void current.context?.close();
     current.context = undefined;
+    current.interruption?.close();
+    current.interruption = undefined;
     for (const track of current.stream.getTracks()) track.stop();
   }
 

@@ -97,10 +97,13 @@ function writeChangelog(headings: Record<string, string>): void {
   const sections = Object.entries(headings).map(([version, text]) => `## [${version}] - ${text}${SECTION}`);
   writeFileSync(join(work, "apps/mobile/CHANGELOG.md"), `# Changelog\n\n## [Unreleased]\n\n${sections.join("\n")}`);
 }
-writeFileSync(
-  join(work, "apps/mobile/release-announcement.json"),
-  JSON.stringify({ version: "1.4.7", highlights: ["One.", "Two.", "Three."] }),
-);
+function writeAnnouncement(version: string): void {
+  writeFileSync(
+    join(work, "apps/mobile/release-announcement.json"),
+    JSON.stringify({ version, highlights: ["One.", "Two.", "Three."] }),
+  );
+}
+writeAnnouncement("1.4.7");
 writeFileSync(join(work, "apps/mobile/app.json"), JSON.stringify({ expo: { version: "1.4.7" } }));
 
 async function cli(script: string, args: readonly string[]): Promise<{ status: number; output: string }> {
@@ -228,10 +231,7 @@ try {
   );
 
   state.tags.clear();
-  writeFileSync(
-    join(work, "apps/mobile/release-announcement.json"),
-    JSON.stringify({ version: "1.4.8", highlights: ["One.", "Two.", "Three."] }),
-  );
+  writeAnnouncement("1.4.8");
   const postsBefore = state.posts.length;
   result = await announce();
   check(
@@ -239,10 +239,7 @@ try {
     result.status === 0 && state.posts.length === postsBefore && /waits: .*1\.4\.8/.test(result.output),
     result.output,
   );
-  writeFileSync(
-    join(work, "apps/mobile/release-announcement.json"),
-    JSON.stringify({ version: "1.4.7", highlights: ["One.", "Two.", "Three."] }),
-  );
+  writeAnnouncement("1.4.7");
   state.tags.add("mobile-announced/v1.4.7/ios");
 
   result = await cli("discord-mobile-release-announcement.ts", [
@@ -274,10 +271,7 @@ try {
 
   writeChangelog({ "1.4.7": "2026-11-06", "1.4.6": "2026-11-04" });
   state.live.ios = ["1.4.7", "1.4.6"];
-  writeFileSync(
-    join(work, "apps/mobile/release-announcement.json"),
-    JSON.stringify({ version: "1.4.6", highlights: ["One.", "Two.", "Three."] }),
-  );
+  writeAnnouncement("1.4.6");
   const beforeOlder = state.posts.length;
   result = await cli("discord-mobile-release-announcement.ts", [
     "announce",
@@ -297,10 +291,7 @@ try {
       lastPost().includes("OpenBot v1.4.6 is out on iOS"),
     result.output,
   );
-  writeFileSync(
-    join(work, "apps/mobile/release-announcement.json"),
-    JSON.stringify({ version: "1.4.7", highlights: ["One.", "Two.", "Three."] }),
-  );
+  writeAnnouncement("1.4.7");
 
   writeChangelog({ "1.4.7": "2026-11-06 (iOS)", "1.4.6": "2026-11-04", "1.4.5": "2026-11-01 (iOS)" });
   result = await cli("publish-mobile-release.ts", ["android", "--skip-older"]);

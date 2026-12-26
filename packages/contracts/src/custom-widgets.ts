@@ -81,7 +81,6 @@ export type CustomWidgetBody =
 export const CUSTOM_WIDGET_REFRESH_MINUTES = [15, 30, 60, 180, 360, 720, 1440] as const;
 export const CUSTOM_WIDGET_REFRESH_FAILURES = ["start", "exit", "timeout", "output"] as const;
 export const CUSTOM_WIDGET_HEALTH_DAYS = 7;
-export const CUSTOM_WIDGET_HEALTH_TYPES = HEALTH_TOTAL_TYPES;
 export const CUSTOM_WIDGET_HEALTH_KEYS = ["total", "amount", "daily", "labels"] as const;
 
 export type CustomWidgetRefreshMinutes = (typeof CUSTOM_WIDGET_REFRESH_MINUTES)[number];
@@ -288,7 +287,7 @@ export function decodeCustomWidgetHealthSource(value: unknown): CustomWidgetHeal
     decodedKeys[name] = key;
   }
   if (Object.keys(decodedKeys).length === 0) invalid("widget health keys");
-  return { type: oneOf(input.type, CUSTOM_WIDGET_HEALTH_TYPES, "widget health type"), days, keys: decodedKeys };
+  return { type: oneOf(input.type, HEALTH_TOTAL_TYPES, "widget health type"), days, keys: decodedKeys };
 }
 
 export function decodeCustomWidgetRefresh(value: unknown): CustomWidgetRefresh {

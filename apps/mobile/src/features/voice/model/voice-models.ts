@@ -2,7 +2,7 @@ import { cloudSpeechModel, SPEECH_LANGUAGES } from "@openbot/contracts/ipc";
 import type { MobileTextKey, MobileTranslate } from "@openbot/i18n/mobile";
 import { phoneLanguages } from "@/shared/lib/phone-languages";
 import type { ModelDownload } from "./model-download";
-import { isLocalRecognition, localModelOf, localRecognitionInBinary } from "./recognition-models";
+import { localModelOf } from "./recognition-models";
 import { supertonicModel } from "./supertonic-model";
 import {
   ELEVENLABS_SPEECH_MODEL_IDS,
@@ -479,12 +479,11 @@ const SPEAK_MODELS: readonly VoiceModel[] = [
 ];
 
 export function voiceModels(kind: VoiceModelKind): readonly VoiceModel[] {
-  if (kind === "speak") return SPEAK_MODELS;
-  return LISTEN_MODELS.filter((model) => !isLocalRecognition(model.id) || localRecognitionInBinary(model.id));
+  return kind === "speak" ? SPEAK_MODELS : LISTEN_MODELS;
 }
 
 export function voiceModel(kind: VoiceModelKind, id: string): VoiceModel | null {
-  return (kind === "speak" ? SPEAK_MODELS : LISTEN_MODELS).find((model) => model.id === id) ?? null;
+  return voiceModels(kind).find((model) => model.id === id) ?? null;
 }
 
 export function chosenModelId(
@@ -526,9 +525,12 @@ export function languageScore(model: VoiceModel, languages: readonly string[]): 
 
 export const PREFERENCE_LANGUAGES: readonly string[] = [...new Set([...WIDE, ...SPEECH_LANGUAGES])];
 
+const NORWEGIAN_ALIASES: readonly string[] = ["nn", "no"];
+
 function phoneDefaultLanguages(): string[] {
   const codes = phoneLanguages()
     .map((tag) => tag.split(/[-_]/)[0]?.toLowerCase() ?? "")
+    .map((code) => (NORWEGIAN_ALIASES.includes(code) ? "nb" : code))
     .filter((code) => PREFERENCE_LANGUAGES.includes(code));
   const unique = [...new Set(codes)].slice(0, 3);
   return unique.length > 0 ? unique : ["en"];

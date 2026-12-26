@@ -14,6 +14,7 @@ export const messages = {
   "error.provider.acpSignInLost": "{provider} สูญเสียการลงชื่อเข้าใช้ OpenBot จึงปิดโปรเซส ส่งข้อความอีกครั้ง",
   "error.provider.acpRefusedUntilRestart": "{provider} ปฏิเสธข้อความ OpenBot จึงปิดโปรเซส ส่งข้อความอีกครั้ง",
   "error.provider.acpServerLost": "{provider} ขาดการเชื่อมต่อ ส่งข้อความอีกครั้ง",
+  "error.provider.accountCheckFailed": "ไม่สามารถตรวจสอบ {provider} ได้ ระบบจะใช้การเชื่อมต่อเดิมต่อไป",
   "error.provider.acpServerLostEnded": "{provider} ขาดการเชื่อมต่อ OpenBot จึงปิดโปรเซส",
   "error.provider.acpModelLimited": "{provider} ใช้โมเดลนี้ไม่ได้ในตอนนี้ ลองอีกครั้งในอีกสักครู่ หรือเลือกโมเดลอื่น",
   "error.provider.acpProviderFailed": "{provider} เกิดข้อผิดพลาดฝั่งของตน คำตอบจึงหยุดลง ส่งข้อความอีกครั้ง หรือเลือกโมเดลอื่น",
@@ -103,6 +104,8 @@ export const messages = {
   "error.provider.runtimeFilesInUse": "ติดตั้งรันไทม์ไม่ได้เพราะโปรแกรมอื่นเปิดไฟล์ของรันไทม์อยู่ ปิดโปรแกรมนั้นแล้วลองอีกครั้ง",
   "error.provider.runtimeInstallFailed":
     "ดาวน์โหลดเสร็จแล้ว แต่ OpenBot ติดตั้งไฟล์ไม่ได้ ซอฟต์แวร์ป้องกันไวรัสหรือโปรแกรมอื่นอาจบล็อกไฟล์ ลองอีกครั้ง",
+  "error.provider.runtimeStartTimedOut":
+    "ดาวน์โหลดเสร็จแล้ว แต่โปรแกรมไม่เริ่มทำงานภายในเวลาที่กำหนด คอมพิวเตอร์อาจทำงานหนักอยู่ ลองอีกครั้ง หากเกิดขึ้นอีก ให้รีสตาร์ทคอมพิวเตอร์ที่ใช้รัน OpenBot",
   "error.provider.runtimeFilesNotInstalled":
     "ดาวน์โหลดเสร็จแล้ว แต่ OpenBot ติดตั้งไฟล์บนคอมพิวเตอร์เครื่องนี้ไม่ได้ ลองอีกครั้ง หากยังเกิดข้อผิดพลาด ให้รายงานปัญหาไปยัง OpenBot",
   "error.provider.runtimeSetupFailed": "OpenBot ตั้งค่าไม่เสร็จ ลองอีกครั้ง",
@@ -230,6 +233,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot ไม่สามารถเปิดใช้งาน CLI ที่จัดการโดย OpenBot ได้",
   "error.provider.noMainlandChinaSignIn": "{provider} ไม่มีการลงชื่อเข้าใช้สำหรับจีนแผ่นดินใหญ่",
   "error.provider.cliNewVersionNotStarted": "เวอร์ชันใหม่เริ่มทำงานไม่ได้",
+  "error.provider.cliVersionNotStarted":
+    "เวอร์ชัน {version} เริ่มทำงานบนคอมพิวเตอร์เครื่องนี้ไม่ได้ OpenBot จะใช้เวอร์ชันที่ทำงานได้ต่อไป",
   "error.provider.cliBusyReconnect": "{provider} CLI กำลังทำงานในรอบหนึ่งอยู่ รอให้เสร็จ แล้วเชื่อมต่ออีกครั้ง",
   "error.provider.signOutBusyAgents":
     "เอเจนต์เหล่านี้ยังใช้ {provider} อยู่: {agents} หยุดงานของเอเจนต์ หรือรอให้งานเสร็จ แล้วยกเลิกการเชื่อมต่อ เอเจนต์ยกเลิกการเชื่อมต่อผู้ให้บริการที่ตัวเองใช้อยู่ไม่ได้",
@@ -809,7 +814,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code ส่งผู้ให้บริการโมเดลที่ไม่คาดคิดกลับมา",
   "error.provider.museNoActiveTurn": "Muse Code ไม่มีรอบที่ทำงานอยู่ให้ปรับทิศทาง",
   "error.provider.museInvalidProtocol": "Muse Code ส่งการตอบกลับโปรโตคอลที่ไม่ถูกต้องกลับมา",
-  "error.provider.museNotStarted": "Muse Code เริ่มทำงานไม่ได้",
   "error.provider.museNativeWindows": "Muse Code ต้องใช้ไฟล์ปฏิบัติการแบบเนทีฟบน Windows",
   "error.provider.museStartTimeout": "การเริ่มต้น Muse Code หมดเวลา",
   "error.provider.museStartStopped": "Muse Code หยุดระหว่างการเริ่มต้น",

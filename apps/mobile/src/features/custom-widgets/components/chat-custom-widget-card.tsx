@@ -1,3 +1,4 @@
+import { WIDGET_FAMILY_SIZES } from "@openbot/contracts/custom-widget-design";
 import type { CustomWidgetEventAction } from "@openbot/contracts/custom-widgets";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
@@ -6,7 +7,7 @@ import { Pressable, View } from "react-native";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { useCustomWidgetServers } from "../model/use-custom-widgets";
-import { CUSTOM_WIDGET_SIZES, CustomWidgetPreview, customWidgetPreviewSize } from "./custom-widget-preview";
+import { CustomWidgetPreview, customWidgetPreviewSize } from "./custom-widget-preview";
 
 export function ChatCustomWidgetCard({
   serverId,
@@ -51,7 +52,7 @@ export function ChatCustomWidgetCard({
             widget={widget}
             serverId={serverId}
             size={size}
-            width={size === "small" ? Math.min(width, CUSTOM_WIDGET_SIZES.small.width) : width}
+            width={size === "small" ? Math.min(width, WIDGET_FAMILY_SIZES.small.width) : width}
           />
         </Pressable>
       ) : null}

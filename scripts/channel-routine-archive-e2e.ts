@@ -51,7 +51,6 @@ async function verify() {
       hooks: {
         changed: () => {},
         emitError: (code) => errors.push(code),
-        excludedChannels: () => new Set(),
         usageLimited: () => false,
         forkRun: () => {},
       },

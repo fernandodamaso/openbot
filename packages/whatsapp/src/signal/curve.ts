@@ -20,10 +20,6 @@ export function generateKeyPair(): CurveKeyPair {
   return { public: x25519.getPublicKey(privateKey), private: privateKey };
 }
 
-export function publicKeyOf(privateKey: Uint8Array): Uint8Array {
-  return x25519.getPublicKey(clamp(checkPrivateKey(privateKey)));
-}
-
 export function sharedKey(privateKey: Uint8Array, publicKey: Uint8Array): Uint8Array {
   return x25519.getSharedSecret(clamp(checkPrivateKey(privateKey)), stripKeyType(publicKey));
 }

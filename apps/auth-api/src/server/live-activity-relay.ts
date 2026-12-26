@@ -15,11 +15,8 @@ import {
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { WATCH_WIDGET_PUSH_TOKEN_PATTERN } from "@openbot/contracts/watch-protocol";
 import { Clock, Effect, Schema, type Scope } from "effect";
-import {
-  APNS_PROVIDER_TOKEN_RENEW_SECONDS,
-  type ApnsProviderTokenSource,
-  type ApnsProviderTokenValue,
-} from "./apns-provider-token";
+import { APNS_PROVIDER_TOKEN_RENEW_SECONDS, type ApnsProviderTokenSource } from "./apns-provider-token";
+import type { ApnsProviderTokenValue } from "./apns-provider-token-object";
 
 export interface ApnsConfig {
   topic: string;

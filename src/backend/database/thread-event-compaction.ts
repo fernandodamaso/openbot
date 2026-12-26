@@ -3,7 +3,7 @@ import type { ConversationMessage, ConversationSnapshot } from "@openbot/contrac
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { CONVERSATION_UPDATED, GENERATED_UPDATE_COMMAND, mergeLiveMessage } from "./conversation-writer";
 import { type DatabaseCore, deleteReceiptsOf } from "./database-core";
-import { databaseRow, objectValue, requiredNumberColumn, requiredStringColumn } from "./database-rows";
+import { databaseRow, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { withTransaction } from "./sqlite-transaction";
 import {
   type ThreadEventBranch,
@@ -216,7 +216,7 @@ export class ThreadEventCompaction {
       const payloadJson = requiredStringColumn(row, "payload_json");
       bytes += payloadJson.length;
       batch.events += 1;
-      const record = objectValue(JSON.parse(payloadJson));
+      const record = databaseRow(JSON.parse(payloadJson));
       const messages = threadEventMessages(record);
       const branch = progress.fold.branchOf(messages);
       const deletable =

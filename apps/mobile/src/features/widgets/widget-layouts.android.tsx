@@ -172,7 +172,7 @@ function openBotWidget(
         );
   const stateColor = (agent: WidgetAgent) =>
     agent.state === "waiting" ? orange : agent.state === "working" ? blue : secondary;
-  const row = (agent: WidgetAgent, options: { label: boolean; lines: number; time: boolean }) => (
+  const row = (agent: WidgetAgent, lines: number) => (
     <Column key={agent.key} modifiers={[fillMaxWidth(), padding(0, 0, 0, 12)]}>
       <Row verticalAlignment="top" modifiers={[fillMaxWidth(), open(agent.url)]}>
         <Column modifiers={[padding(0, 2, 0, 0)]}>{avatar(agent, 28, agent.color)}</Column>
@@ -182,15 +182,11 @@ function openBotWidget(
             {text(agent.name, 14, primary, 1, "500")}
             {agent.server ? text(` · ${agent.server}`, 12, secondary) : null}
           </Row>
-          {options.label || options.time ? (
-            <Row verticalAlignment="center">
-              {options.label ? text(agent.label, 12, stateColor(agent), 1, "bold") : null}
-              {options.time && agent.time ? text(options.label ? ` · ${agent.time}` : agent.time, 12, secondary) : null}
-            </Row>
-          ) : null}
-          {options.lines > 0 && agent.text
-            ? text(agent.text, 13, agent.state === "working" ? blue : secondary, options.lines)
-            : null}
+          <Row verticalAlignment="center">
+            {text(agent.label, 12, stateColor(agent), 1, "bold")}
+            {agent.time ? text(` · ${agent.time}`, 12, secondary) : null}
+          </Row>
+          {lines > 0 && agent.text ? text(agent.text, 13, agent.state === "working" ? blue : secondary, lines) : null}
         </Column>
       </Row>
     </Column>
@@ -246,7 +242,7 @@ function openBotWidget(
     return stacked(
       first.url,
       (shape) => card("first", first.url, first.color, first, heroPicture, content(tall || short ? 2 : 1, 68), shape),
-      agents.slice(1).map((agent) => row(agent, { label: true, lines: tall ? 1 : 0, time: true })),
+      agents.slice(1).map((agent) => row(agent, tall ? 1 : 0)),
     );
   }
 
@@ -308,7 +304,7 @@ function openBotWidget(
           text(props.empty, 13, secondary, 3)
         ) : (
           <LazyColumn modifiers={[fillMaxSize()]}>
-            {agents.map((agent) => row(agent, { label: true, lines: agent.state === "working" ? 1 : 2, time: true }))}
+            {agents.map((agent) => row(agent, agent.state === "working" ? 1 : 2))}
           </LazyColumn>
         )}
       </Column>,

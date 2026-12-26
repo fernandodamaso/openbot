@@ -5,7 +5,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { createInviteUrl, parseInviteUrl } from "@openbot/contracts/invite-links";
 import {
   AGENT_PROVIDERS,
   type AgentEvent,
@@ -17,12 +16,6 @@ import {
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import {
-  TEAM_APP_VERSION_HEADER,
-  TEAM_CAPABILITIES_HEADER,
-  TEAM_PROTOCOL_V1_WEBSOCKET,
-  TEAM_PROTOCOL_VERSION_HEADER,
-} from "@openbot/contracts/team-protocol";
 import { AGENT_HIDDEN_CAPABILITY, AGENT_HIDDEN_ROUTES } from "@openbot/contracts/team-protocol/agent-hidden-v1";
 import {
   AGENT_NOTIFICATION_LEVELS_CAPABILITY,
@@ -30,10 +23,7 @@ import {
 } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CRM_CAPABILITY, CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
-import {
-  encodeTeamCapabilitiesV10,
-  TEAM_CONVERSATION_UNREAD_CAPABILITY,
-} from "@openbot/contracts/team-protocol/current";
+import { TEAM_CONVERSATION_UNREAD_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import {
   SIDEBAR_FOLDERS_CAPABILITY,
   SIDEBAR_FOLDERS_ROUTES,
@@ -56,7 +46,6 @@ import {
 import { SYNC_LOG_META_CAPABILITY } from "@openbot/contracts/team-protocol/sync-log-meta-v1";
 import { AGENT_MESSAGES_SYNC_LOG } from "@openbot/contracts/team-protocol/sync-logs";
 import {
-  decodeSyncServerMessage,
   SYNC_CAPABILITY,
   type SyncClientMessage,
   type SyncKeyVersion,
@@ -64,11 +53,10 @@ import {
   syncName,
 } from "@openbot/contracts/team-protocol/sync-v1";
 import { TEAM_OPEN_PROVIDERS_CAPABILITY } from "@openbot/contracts/team-protocol/v8";
-import { TEAM_ABSENT_CAPABILITIES_HEADER, TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
+import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { WORKFLOWS_CAPABILITY, WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
 import { createSyncClient, type SyncClient, type SyncCollectionOptions } from "@openbot/team-client/sync-client";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { type CrmHandle, createCrm } from "../src/backend/crm/crm";
@@ -81,14 +69,17 @@ import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
-import type { AgentAccessState } from "../src/main/agent-access-store";
 import { AgentNotificationLevelStore } from "../src/main/agent-notification-level-store";
 import { SidebarPinStore } from "../src/main/sidebar-pin-store";
-import type { TeamApiAgentAccess, TeamApiBrowser, TeamApiOptions } from "../src/main/team-api/dependencies";
 import { TeamApiServer } from "../src/main/team-api-server";
 import { TeamStore } from "../src/main/team-store";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
 import { syncConvergenceCase } from "./sync-convergence-case";
+import { createAgentAccess, inviteCreator, joinMember, openSyncSocket, type SyncQueueSocket } from "./sync-e2e-support";
 import { syncHubCases } from "./sync-hub-cases";
+import { createTeamApiCall, login, record, text } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/sync");
 const HOST_VERSION = "0.0.0-e2e";
@@ -112,194 +103,31 @@ const CAPABILITIES = [
 const SYNC_CAPABILITIES = [...CAPABILITIES, SYNC_CAPABILITY];
 const without = (...removed: string[]) => SYNC_CAPABILITIES.filter((capability) => !removed.includes(capability));
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
-
-async function step<T>(name: string, run: () => Promise<T>, summarize: (value: T) => unknown = (value) => value) {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
-
-function record(value: unknown, label: string): DynamicRecord {
-  assert.ok(isDynamicRecord(value), `${label} is not an object.`);
-  return value;
-}
-
-function text(value: unknown, label: string): string {
-  assert.equal(typeof value, "string", `${label} is not text.`);
-  return String(value);
-}
-
-function fakeCodexSource(gate: string, release: string): string {
-  return `#!/usr/bin/env node
-const { existsSync, watch } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
+const heldTurnCodex = (gate: string, release: string) =>
+  fakeCodexProgram({
+    setup: `const { existsSync, watch } = require("node:fs");
 const GATE = ${JSON.stringify(gate)};
 const RELEASE = ${JSON.stringify(release)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const whenReleased = (finish) => {
+const whenReleased = (run) => {
   let done = false;
   const once = () => {
     if (done || !existsSync(RELEASE)) return;
     done = true;
     watcher.close();
-    finish();
+    run();
   };
   const watcher = watch(GATE, once);
   once();
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/name/set": return write({ id: message.id, result: {} });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+};`,
+    cases: `    case "thread/name/set": return reply(message, {});
     case "turn/start": {
-      const turnId = "turn-" + process.pid + "-" + (++turns);
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      return whenReleased(() => {
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-      });
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
-});
-`;
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
-
-let accessLevels: AgentAccessState = { revision: 0, everyone: {}, roles: [] };
-const accessListeners = new Set<(serverId: string, state: AgentAccessState) => void>();
-const agentAccess: TeamApiAgentAccess = {
-  get: () => accessLevels,
-  levels: () => accessLevels,
-  subscribe: (listener) => {
-    accessListeners.add(listener);
-    return () => accessListeners.delete(listener);
-  },
-  set: () => Effect.die(new Error("Not used by this check.")),
-  copyAgent: () => Effect.die(new Error("Not used by this check.")),
-};
+      const turnId = startTurn(message, "turn-" + process.pid + "-" + (++turns));
+      return whenReleased(() => finish(params.threadId, turnId));
+    }`,
+  });
 
 const root = await mkdtemp(join(tmpdir(), "openbot-sync-"));
 const fakeCodex = join(root, "codex");
@@ -310,7 +138,7 @@ mkdirSync(turnGate, { recursive: true });
 process.env.HOME = join(root, "home");
 process.env.CODEX_HOME = join(root, "home", ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
-writeFileSync(fakeCodex, fakeCodexSource(turnGate, turnRelease), { mode: 0o755 });
+writeFileSync(fakeCodex, heldTurnCodex(turnGate, turnRelease), { mode: 0o755 });
 const userData = join(root, "user-data");
 const database = new OpenBotDatabase(userData);
 const agentStore = new AgentStore(userData, join(root, "home"), database);
@@ -319,6 +147,7 @@ const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
 const team = new TeamStore(join(userData, "openbot-team-server-v2.json"));
 const pins = new SidebarPinStore(join(userData, "sidebar-pins.json"));
 const levels = new AgentNotificationLevelStore(join(userData, "agent-notification-levels.json"));
+const { agentAccess, setAccess } = createAgentAccess(team);
 const sockets: WebSocket[] = [];
 let server: TeamApiServer | null = null;
 let agents: AgentService | null = null;
@@ -335,16 +164,11 @@ let port = 0;
 type Received = { type: string; sync: SyncServerMessage | null };
 type Diff = { upserts: Map<string, { version: string; value: unknown }>; deletes: string[]; messages: number };
 
-interface SyncSocket {
-  readonly socket: WebSocket;
+interface SyncSocket extends Pick<SyncQueueSocket, "closed" | "send" | "next" | "close"> {
   readonly received: Received[];
-  readonly closed: Promise<number>;
-  send(value: unknown): void;
-  next<T extends SyncServerMessage>(match: (message: SyncServerMessage) => message is T): Promise<T>;
   until(match: (entry: Received) => boolean, from: number): Promise<number>;
   diff(collection?: string): Promise<Diff>;
   settled(collection: string): Promise<Diff>;
-  close(): Promise<number>;
 }
 
 async function openSync(
@@ -352,62 +176,26 @@ async function openSync(
   capabilities: readonly string[],
   onSync?: (message: SyncServerMessage) => void,
 ): Promise<SyncSocket> {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}${TEAM_API_ROUTES.events}`, [
-    TEAM_PROTOCOL_V1_WEBSOCKET,
-    `openbot-token.${token}`,
-  ]);
-  sockets.push(socket);
-  const received: SyncSocket["received"] = [];
-  const queue: SyncServerMessage[] = [];
-  const waiters = new Set<() => void>();
-  socket.addEventListener("message", (message) => {
-    const value = JSON.parse(String(message.data));
-    const sync = decodeSyncServerMessage(value);
-    received.push({ type: text(record(value, "event").type, "event type"), sync });
-    if (sync && onSync) onSync(sync);
-    else if (sync) queue.push(sync);
-    for (const wake of [...waiters]) wake();
+  const received: Received[] = [];
+  const { queue, closed, send, wait, next, barrier, close } = await openSyncSocket({
+    port,
+    token,
+    capabilities,
+    sockets,
+    onSync,
+    onMessage: (value, sync) => received.push({ type: text(record(value, "event").type, "event type"), sync }),
   });
-  const closed = new Promise<number>((resolveClose) =>
-    socket.addEventListener("close", (event) => resolveClose(event.code), { once: true }),
-  );
-  await new Promise<void>((resolveOpen, reject) => {
-    socket.addEventListener("open", () => resolveOpen(), { once: true });
-    socket.addEventListener("error", () => reject(new Error("The event socket did not open.")), { once: true });
-  });
-  socket.send(JSON.stringify({ type: "agent-event-scope", includeConversations: false, capabilities }));
-  const next = <T extends SyncServerMessage>(match: (message: SyncServerMessage) => message is T): Promise<T> =>
-    new Promise<T>((resolveNext) => {
-      const take = () => {
-        const found = queue.find(match);
-        if (!found) return false;
-        queue.splice(queue.indexOf(found), 1);
-        waiters.delete(wake);
-        resolveNext(found);
-        return true;
-      };
-      const wake = () => void take();
-      if (!take()) waiters.add(wake);
-    });
-  const until = (match: (entry: Received) => boolean, from: number): Promise<number> =>
-    new Promise<number>((resolveUntil) => {
-      const take = () => {
-        const index = received.findIndex((entry, at) => at >= from && match(entry));
-        if (index < 0) return false;
-        waiters.delete(wake);
-        resolveUntil(index);
-        return true;
-      };
-      const wake = () => void take();
-      if (!take()) waiters.add(wake);
-    });
   return {
-    socket,
     received,
     closed,
-    send: (value) => socket.send(JSON.stringify(value)),
+    send,
     next,
-    until,
+    close,
+    until: (match, from) =>
+      wait(() => {
+        const index = received.findIndex((entry, at) => at >= from && match(entry));
+        return index < 0 ? undefined : index;
+      }),
     async diff(collection = COLLECTION) {
       const upserts = new Map<string, { version: string; value: unknown }>();
       const deletes: string[] = [];
@@ -421,9 +209,7 @@ async function openSync(
       }
     },
     async settled(collection) {
-      const id = randomUUID();
-      socket.send(JSON.stringify({ type: "sync-barrier", id }));
-      await next((message): message is Barrier => message.type === "sync-barrier" && message.id === id);
+      await barrier();
       const upserts = new Map<string, { version: string; value: unknown }>();
       const deletes = new Set<string>();
       const pending = queue.filter(changesOf(collection));
@@ -439,10 +225,6 @@ async function openSync(
         }
       }
       return { upserts, deletes: [...deletes].sort(), messages: pending.length };
-    },
-    async close() {
-      socket.close();
-      return closed;
     },
   };
 }
@@ -517,64 +299,27 @@ function upsertKeys(diff: Diff): string[] {
   return [...diff.upserts.keys()].sort();
 }
 
-type HttpBody = DynamicRecord | unknown[] | string | number | boolean | null;
-
-function isHttpBody(value: unknown): value is HttpBody {
-  return (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean" ||
-    Array.isArray(value) ||
-    isDynamicRecord(value)
-  );
-}
-
 async function ok(
   method: string,
   path: string,
   token: string,
   body?: unknown,
   capabilities: readonly string[] = CAPABILITIES,
-): Promise<HttpBody> {
+) {
   const response = await call(method, path, { token, body, capabilities });
   assert.ok(
     response.status >= 200 && response.status < 300,
     `${method} ${path} returned ${response.status}: ${JSON.stringify(response.body)}`,
   );
-  assert.ok(isHttpBody(response.body), `${method} ${path} returned a body that is not JSON.`);
   return response.body;
 }
 
-async function call(
-  method: string,
-  path: string,
-  input: { token?: string; body?: unknown; capabilities?: readonly string[] } = {},
-): Promise<{ status: number; body: unknown }> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
-    [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-  };
-  const lists = encodeTeamCapabilitiesV10(input.capabilities ?? CAPABILITIES);
-  headers[TEAM_CAPABILITIES_HEADER] = lists.capabilities.join(",");
-  if (lists.absent.length) headers[TEAM_ABSENT_CAPABILITIES_HEADER] = lists.absent.join(",");
-  if (input.body !== undefined) headers["Content-Type"] = "application/json";
-  if (input.token) headers.Authorization = `Bearer ${input.token}`;
-  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
-    method,
-    headers,
-    body: input.body === undefined ? null : JSON.stringify(input.body),
-  });
-  const body = await response.text();
-  return { status: response.status, body: body ? JSON.parse(body) : null };
-}
-
-async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
-  assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  return text(record(response.body, "login").sessionToken, "session token");
-}
+const call = createTeamApiCall({
+  port: () => port,
+  version: HOST_VERSION,
+  protocol: TEAM_PROTOCOL_V10,
+  capabilities: CAPABILITIES,
+});
 
 async function saveChannel(
   token: string,
@@ -608,9 +353,15 @@ async function listChannels(token: string): Promise<Map<string, unknown>> {
   return new Map(listed.body.map((row) => [text(record(row, "channel").id, "channel id"), row] as const));
 }
 
-function setAccess(state: AgentAccessState): void {
-  accessLevels = state;
-  for (const listener of accessListeners) listener(team.getIdentity()?.serverId ?? "", accessLevels);
+function synced(collection: { status(): string; subscribe(listener: () => void): () => void }): Promise<void> {
+  return new Promise<void>((resolveSynced) => {
+    if (collection.status() === "synced") return resolveSynced();
+    const stop = collection.subscribe(() => {
+      if (collection.status() !== "synced") return;
+      stop();
+      resolveSynced();
+    });
+  });
 }
 
 function addAgentMessage(agentId: string): void {
@@ -638,9 +389,6 @@ function addAgentMessage(agentId: string): void {
       `message:${messageId}`,
     );
 }
-
-const syncMessagesAfter = (socket: SyncSocket, from: number) =>
-  socket.received.slice(from).filter((entry) => entry.sync);
 
 try {
   for (const hubCase of syncHubCases) await step(hubCase.name, () => hubCase.run());
@@ -671,7 +419,7 @@ try {
   const service = new AgentService({
     store: agentStore,
     mailbox,
-    browser: agentBrowser,
+    browser: idleAgentBrowser,
     sidebarLayout: sidebar,
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
@@ -719,53 +467,19 @@ try {
       changed: (customerIds) => service.notifyCrmChanged(customerIds),
     }),
   );
-  const createInvite: TeamApiOptions["createInvite"] = (input) =>
-    Effect.gen(function* () {
-      const identity = team.getIdentity();
-      assert.ok(identity, "The host has no identity.");
-      const invite = yield* team.createInvite(input.role, input.email, {});
-      return {
-        id: invite.id,
-        role: input.role,
-        expiresAt: invite.expiresAt,
-        usedAt: null,
-        inviteUrl: createInviteUrl(
-          {
-            apiUrl: `http://localhost:${port}`,
-            serverId: identity.serverId,
-            fingerprint: identity.fingerprint,
-            token: invite.token,
-          },
-          { allowLocalDevelopmentApiUrl: true },
-        ),
-        email: invite.email,
-        permanent: invite.permanent,
-        useCount: invite.useCount,
-      };
-    });
   server = new TeamApiServer({
     store: team,
     agents: service,
     mailbox,
-    browser: teamBrowser,
+    browser: idleTeamBrowser,
     sidebarLayout: sidebar,
     appVersion: HOST_VERSION,
-    createInvite,
+    createInvite: inviteCreator(team, () => port),
     agentAccess,
     channels: service.channels,
     hiddenAgents: service,
-    sidebarPins: {
-      snapshot: (memberId, hidden) => pins.snapshot(memberId, hidden),
-      set: (memberId, items, hidden) => pins.set(memberId, items, hidden),
-      seed: (memberId, items, hidden) => pins.seed(memberId, items, hidden),
-      subscribe: (listener) => pins.subscribe(listener),
-    },
-    agentNotificationLevels: {
-      snapshot: (memberId, hidden) => levels.snapshot(memberId, hidden),
-      set: (memberId, input) => levels.set(memberId, input),
-      setServer: (memberId, level) => levels.setServer(memberId, level),
-      subscribe: (listener) => levels.subscribe(listener),
-    },
+    sidebarPins: pins,
+    agentNotificationLevels: levels,
     workflows: {
       ...workflows,
       listWithGraphs: () => {
@@ -794,21 +508,15 @@ try {
     },
   });
   port = await Effect.runPromise(server.start());
-  const ownerToken = await login(OWNER);
+  const ownerToken = await login(call, OWNER);
 
   const memberToken = await step(
     "setup: a member joins, and the owner makes two channels with different agents",
     async () => {
-      const created = await call("POST", TEAM_API_ROUTES.team.invites, { token: ownerToken, body: { role: "member" } });
-      assert.equal(created.status, 201, `Invite creation returned ${created.status}.`);
-      const link = parseInviteUrl(text(record(created.body, "invite").inviteUrl, "invite link"), {
-        allowLocalDevelopmentApiUrl: true,
-      });
-      const joined = await call("POST", TEAM_API_ROUTES.join.server, { body: { inviteToken: link.token, ...MEMBER } });
-      assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
+      await joinMember(call, ownerToken, MEMBER);
       await saveChannel(ownerToken, "channel-visible", false, { name: "visible", members: [visibleAgent.id] });
       await saveChannel(ownerToken, "channel-hidden", false, { name: "hidden", members: [hiddenAgent.id] });
-      return login(MEMBER);
+      return login(call, MEMBER);
     },
     () => ({ channels: 2 }),
   );
@@ -818,14 +526,9 @@ try {
   const ledger = await step(
     "subscribe: an empty client gets every visible channel, the same rows as the HTTP list, in one synced message",
     async () => {
-      live.send({ type: "sync-subscribe", collection: COLLECTION, have: [], more: false });
-      const diff = await live.diff();
+      const diff = await subscribe(live, COLLECTION);
       const listed = await listChannels(memberToken);
-      assert.deepEqual([...diff.upserts.keys()].sort(), [...listed.keys()].sort());
-      for (const [key, entry] of diff.upserts)
-        assert.ok(isDeepStrictEqual(entry.value, listed.get(key)), `The synced row ${key} differs from the HTTP row.`);
-      for (const [key, entry] of diff.upserts)
-        assert.equal(CHANNELS_SYNC_COLLECTION.key(CHANNELS_SYNC_COLLECTION.decode(entry.value)), key);
+      sameRows(CHANNELS_SYNC_COLLECTION, diff, listed);
       assert.deepEqual(diff.deletes, []);
       return new Map([...diff.upserts].map(([key, entry]) => [key, entry.version] as const));
     },
@@ -952,18 +655,9 @@ try {
             resolveChanged();
           });
         });
-      const synced = () =>
-        new Promise<void>((resolveSynced) => {
-          if (channels.status() === "synced") return resolveSynced();
-          const stop = channels.subscribe(() => {
-            if (channels.status() !== "synced") return;
-            stop();
-            resolveSynced();
-          });
-        });
       socket = await openSync(memberToken, SYNC_CAPABILITIES, (message) => client.receive(message));
       client.resubscribe();
-      await synced();
+      await synced(channels);
       const listed = await listChannels(memberToken);
       assert.deepEqual(
         channels
@@ -1010,7 +704,7 @@ try {
       const reloaded = changed();
       client.resubscribe();
       await reloaded;
-      await synced();
+      await synced(channels);
       assert.equal(channels.get("channel-new")?.name, "new-offline", "The store missed a change made while offline.");
       await socket.close();
       client.dispose();
@@ -1021,15 +715,6 @@ try {
   await step(
     "seeded store: a client seeded with saved entries sends them as have, stays idle until synced, gets only the changes, and drops an invalid seed",
     async () => {
-      const synced = (collection: { status(): string; subscribe(listener: () => void): () => void }) =>
-        new Promise<void>((resolveSynced) => {
-          if (collection.status() === "synced") return resolveSynced();
-          const stop = collection.subscribe(() => {
-            if (collection.status() !== "synced") return;
-            stop();
-            resolveSynced();
-          });
-        });
       const seeded = async (
         initial: SyncCollectionOptions<ReturnType<typeof CHANNELS_SYNC_COLLECTION.decode>> | undefined,
       ) => {
@@ -1116,11 +801,7 @@ try {
 
   await step("unknown collection: the host answers sync-unavailable and keeps the socket", async () => {
     const client = await openSync(memberToken, SYNC_CAPABILITIES);
-    client.send({ type: "sync-subscribe", collection: "missing.v1", have: [], more: false });
-    await client.next(
-      (message): message is Extract<SyncServerMessage, { type: "sync-unavailable" }> =>
-        message.type === "sync-unavailable" && message.collection === "missing.v1",
-    );
+    await unavailable(client, "missing.v1");
     client.send({ type: "sync-barrier", id: "after-unavailable" });
     await client.next(
       (message): message is Extract<SyncServerMessage, { type: "sync-barrier" }> =>
@@ -1132,11 +813,7 @@ try {
 
   await step("no channel chats: a sync client without channel-chats-v1 gets sync-unavailable", async () => {
     const client = await openSync(memberToken, [SYNC_CAPABILITY]);
-    client.send({ type: "sync-subscribe", collection: COLLECTION, have: [], more: false });
-    await client.next(
-      (message): message is Extract<SyncServerMessage, { type: "sync-unavailable" }> =>
-        message.type === "sync-unavailable" && message.collection === COLLECTION,
-    );
+    await unavailable(client, COLLECTION);
     await client.close();
     return { unavailable: COLLECTION };
   });
@@ -1770,7 +1447,7 @@ try {
         schedule: { kind: "daily", time: "09:00" },
       });
       await owner.until((entry) => entry.type === "routines-changed", from);
-      assert.deepEqual(syncMessagesAfter(owner, 0), [], "A client without sync-v1 got a sync message.");
+      assert.ok(!owner.received.some((entry) => entry.sync), "A client without sync-v1 got a sync message.");
       const routes = [
         ["GET", TEAM_API_ROUTES.agents.all, undefined],
         ["GET", TEAM_API_ROUTES.agents.conversationReads, undefined],
@@ -1793,6 +1470,10 @@ try {
   );
 
   await step("parity: the key that the host reads from each wire row is the key of the decoded row", async () => {
+    await ok("POST", CRM_ROUTES.apply, ownerToken, {
+      kind: "customer-create",
+      customer: { name: "Parity customer", currency: "EUR", statusId: "customer", notes: "" },
+    });
     const owner = await openSync(ownerToken, SYNC_CAPABILITIES);
     const specs: SyncCollectionSpec<unknown>[] = [
       CHANNELS_SYNC_COLLECTION,
@@ -1817,6 +1498,7 @@ try {
     for (const [key, entry] of routineRows.upserts)
       assert.equal(ROUTINES_SYNC_COLLECTION.key(ROUTINES_SYNC_COLLECTION.decode(entry.value)), key);
     counts[routines] = routineRows.upserts.size;
+    for (const [collection, rows] of Object.entries(counts)) assert.ok(rows > 0, `${collection} has no row to check.`);
     await owner.close();
     return counts;
   });

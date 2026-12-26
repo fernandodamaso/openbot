@@ -68,6 +68,7 @@ import {
   parseVoiceServerConnection,
   parseVoiceServerSave,
   parseVoiceSettings,
+  parseVoiceSpeechCheck,
   parseVoiceStream,
   parseVoiceStreamAudio,
   parseVoiceTranscription,
@@ -208,6 +209,10 @@ export function voiceIpcHandlers({
           runCauseEffect(
             server.dictates() ? server.transcribe(audio, voice.getSettings().language) : voice.transcribe(audio),
           ),
+      ),
+      hasSpeech: payloadHandler(
+        parseVoiceSpeechCheck,
+        ({ pcm }): Promise<boolean> => runCauseEffect(voice.checkSpeech(pcm)),
       ),
       setApiKey: payloadHandler(parseVoiceApiKey, async ({ provider, key }): Promise<VoiceModelStatus> => {
         const status = await runCauseEffect(voice.setApiKey(provider, key));

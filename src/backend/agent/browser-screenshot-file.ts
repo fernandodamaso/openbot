@@ -42,8 +42,7 @@ export const saveBrowserScreenshot = Effect.fn("saveBrowserScreenshot")(function
 
 function savesFile(args: unknown): boolean {
   try {
-    const call = parseBrowserToolCall("screenshot", args);
-    return call.tool === "screenshot" && call.args.save === true;
+    return parseBrowserToolCall("screenshot", args).args.save === true;
   } catch {
     return false;
   }

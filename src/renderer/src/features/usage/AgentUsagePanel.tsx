@@ -55,7 +55,6 @@ import {
 
 interface AgentUsagePanelProps {
   agentId?: string | undefined;
-  agentName?: string;
   serverId: string;
   hostName: string;
   onBack: () => void;
@@ -182,7 +181,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
     if (id === WORKFLOWS_USAGE_ID) return { name: t("usage.panel.workflows"), provider: "" };
     const agent = state.agents.find((candidate) => candidate.id === id);
     return {
-      name: agent?.name ?? (id === props.agentId ? props.agentName : undefined) ?? id,
+      name: agent?.name ?? id,
       provider: agent?.provider ?? "",
     };
   };

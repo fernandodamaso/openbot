@@ -36,6 +36,7 @@ const noWindow = new Set<string>();
 let sessions = 0;
 let compactions = 0;
 
+logEntry({ event: "start", pid: process.pid });
 serveFakeAcpAgent({
   initialize: (request, peer) =>
     peer.reply(request, {

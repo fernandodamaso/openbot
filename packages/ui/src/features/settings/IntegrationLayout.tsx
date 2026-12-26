@@ -92,7 +92,7 @@ export function ReadFailedAlert(props: { message: string; onRetry?: (() => void)
   );
 }
 
-export function ActionFailedAlert(props: { title: string; message: string }) {
+function ActionFailedAlert(props: { title: string; message: string }) {
   const { sourceText } = useText();
   return (
     <Alert tone="danger" role="alert">
@@ -266,7 +266,7 @@ export interface WizardProps {
   onSubmit?: () => void;
 }
 
-export function WizardContent(props: WizardProps & { heading: JSX.Element }) {
+function WizardContent(props: WizardProps & { heading: JSX.Element }) {
   return (
     <>
       <div class="integration-wizard-head">

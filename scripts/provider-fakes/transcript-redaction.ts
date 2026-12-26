@@ -49,7 +49,7 @@ const FIELD_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 
 const OPAQUE_RUN = /\d{6,}|[0-9a-f]{16,}/i;
 
-export interface TranscriptRedactor {
+interface TranscriptRedactor {
   redact(message: unknown): TranscriptJson;
 }
 

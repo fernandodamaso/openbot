@@ -1,6 +1,6 @@
 import { extent } from "d3-array";
 import { type ScaleLinear, type ScaleTime, scaleLinear, scaleTime } from "d3-scale";
-import { formatX as defaultFormatX, isMidnight, numericCell, timeTickFormat } from "./chart-format";
+import { type ChartFormat, isMidnight, numericCell } from "./chart-format";
 import type {
   ChartReferenceArea,
   ChartReferenceLine,
@@ -42,16 +42,18 @@ export function xCell(row: ChartRow | undefined, key: string): ChartX | null {
 }
 
 export function buildXAxis(
+  chartFormat: ChartFormat,
   rows: readonly ChartRow[],
   key: string,
   width: number,
   format?: ChartXFormat,
   window?: RowWindow,
 ): CategoryAxis {
+  const labelFor = format ?? chartFormat.formatX;
   const values = rows.map((row) => xCell(row, key));
   const tickCount = Math.max(2, Math.floor(width / X_TICK_SPACING));
   if (rows.length === 1) {
-    return { positions: [width / 2], ticks: [{ position: width / 2, label: labelFor(values[0] ?? "", format) }] };
+    return { positions: [width / 2], ticks: [{ position: width / 2, label: labelFor(values[0] ?? "") }] };
   }
   const first = Math.max(0, window?.start ?? 0);
   const last = Math.min(rows.length - 1, window?.end ?? rows.length - 1);
@@ -61,7 +63,7 @@ export function buildXAxis(
     const [low, high] = extent(dates.slice(first, last + 1));
     if (low && high && low.getTime() !== high.getTime()) {
       const scale = scaleTime().domain([low, high]).range([0, width]);
-      const tickLabel = format ?? timeTickFormat(high.getTime() - low.getTime());
+      const tickLabel = format ?? chartFormat.timeTickFormat(high.getTime() - low.getTime());
       const daily = dates.every(isMidnight) ? dates.slice(first, last + 1) : null;
       return {
         positions: dates.map((date) => scale(date)),
@@ -76,13 +78,13 @@ export function buildXAxis(
       const scale = scaleLinear().domain([low, high]).range([0, width]);
       return {
         positions: numbers.map((value) => scale(value)),
-        ticks: scale.ticks(tickCount).map((value) => ({ position: scale(value), label: labelFor(value, format) })),
+        ticks: scale.ticks(tickCount).map((value) => ({ position: scale(value), label: labelFor(value) })),
       };
     }
   }
   const span = Math.max(1, last - first);
   const position = (index: number) => ((index - first) / span) * width;
-  const labels = visible.map((value) => labelFor(value ?? "", format));
+  const labels = visible.map((value) => labelFor(value ?? ""));
   const labelRoom = estimateLabelWidth(labels) + X_LABEL_SPACING;
   const categoryTickCount = Math.max(tickCount, Math.floor(width / labelRoom));
   return {
@@ -219,8 +221,7 @@ function xNumber(value: ChartX | null, values: readonly (ChartX | null)[]): numb
 }
 
 function evenIndexes(count: number, wanted: number): number[] {
-  if (count <= wanted || wanted < 2)
-    return Array.from({ length: Math.min(count, Math.max(wanted, 0)) }, (_, index) => index);
+  if (count <= wanted) return Array.from({ length: count }, (_, index) => index);
   const step = Math.ceil((count - 1) / (wanted - 1));
   return Array.from({ length: Math.floor((count - 1) / step) + 1 }, (_, index) => index * step);
 }
@@ -244,8 +245,4 @@ function timeTicks(
 function dayTicks(candidates: readonly Date[], days: readonly Date[]): readonly Date[] {
   const midnights = candidates.filter(isMidnight);
   return midnights.length >= 2 ? midnights : days;
-}
-
-function labelFor(value: ChartX, format: ChartXFormat | undefined): string {
-  return (format ?? defaultFormatX)(value);
 }

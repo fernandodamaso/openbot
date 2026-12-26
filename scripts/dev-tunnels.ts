@@ -18,38 +18,38 @@ export function signalTunnelUrl(origin: string): string {
 }
 
 export async function attachMobileTunnels(specs: TunnelledSpec[]): Promise<() => void> {
+  const { signalUrl, apiUrl, close } = await openSignalAndApiTunnels(specs, "--tunnel");
+  const signal = signalTunnelUrl(signalUrl);
+  const tunnelled = {
+    REMOTE_SIGNAL_URL: signal,
+    OPENBOT_REMOTE_SIGNAL_URL: signal,
+    OPENBOT_MOBILE_AUTH_API_URL: apiUrl,
+  };
+  for (const spec of specs) Object.assign(spec.env, tunnelled);
+  logger.info(`Mobile Connect API: ${apiUrl}. Signal: ${tunnelled.REMOTE_SIGNAL_URL}.`);
+  return close;
+}
+
+export async function openSignalAndApiTunnels(specs: TunnelledSpec[], flag: string) {
   const signalPort = specs.find((spec) => spec.name === "remote")?.env.REMOTE_SIGNAL_PORT;
   const apiPort = specs.find((spec) => spec.name === "api")?.env.OPENBOT_API_PORT;
   if (!signalPort || !apiPort || !specs.some((spec) => spec.name === "app"))
-    throw new Error("--tunnel needs Signal, the account API and the app: use the app or all target.");
-
+    throw new Error(`${flag} needs Signal, the account API and the app: use the app or all target.`);
   const tunnels: ChildProcess[] = [];
-  const close = closeTunnels(tunnels);
+  const close = () => {
+    for (const tunnel of tunnels) if (tunnel.exitCode === null) tunnel.kill("SIGTERM");
+  };
   process.once("exit", close);
   try {
     const [signalUrl, apiUrl] = await Promise.all([openTunnel(signalPort, tunnels), openTunnel(apiPort, tunnels)]);
-    const signal = signalTunnelUrl(signalUrl);
-    const tunnelled = {
-      REMOTE_SIGNAL_URL: signal,
-      OPENBOT_REMOTE_SIGNAL_URL: signal,
-      OPENBOT_MOBILE_AUTH_API_URL: apiUrl,
-    };
-    for (const spec of specs) Object.assign(spec.env, tunnelled);
-    logger.info(`Mobile Connect API: ${apiUrl}. Signal: ${tunnelled.REMOTE_SIGNAL_URL}.`);
-    return close;
+    return { signalUrl, apiUrl, close };
   } catch (error) {
     close();
     throw error;
   }
 }
 
-export function closeTunnels(tunnels: ChildProcess[]): () => void {
-  return () => {
-    for (const tunnel of tunnels) if (tunnel.exitCode === null) tunnel.kill("SIGTERM");
-  };
-}
-
-export function openTunnel(port: string, tunnels: ChildProcess[]): Promise<string> {
+function openTunnel(port: string, tunnels: ChildProcess[]): Promise<string> {
   const tunnel = spawn("cloudflared", ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], {
     stdio: ["ignore", "pipe", "pipe"],
     env: developmentChildEnvironment(process.env, "app"),

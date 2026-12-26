@@ -350,7 +350,6 @@ export function createNotificationRulesModel(options: {
     servers,
     defaults,
     onlyMyAgentsAvailable,
-    keepsNoRules,
     setDefaults,
     setException,
     removeException,

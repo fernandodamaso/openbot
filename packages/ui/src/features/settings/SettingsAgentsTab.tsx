@@ -1,9 +1,10 @@
-import type {
-  AgentDefaultChoice,
-  AgentDefaultKey,
-  AgentDefaultSetting,
-  AgentDefaults,
-  ClientAgentSummary,
+import {
+  AGENT_DEFAULT_SETTING_KEYS,
+  type AgentDefaultChoice,
+  type AgentDefaultKey,
+  type AgentDefaultSetting,
+  type AgentDefaults,
+  type ClientAgentSummary,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
@@ -45,27 +46,24 @@ export type AgentDefaultsAgent = Pick<
   "id" | "name" | "avatarSeed" | "avatarHue" | "avatarUrl" | AgentDefaultKey | "busyMessageMode"
 >;
 
-export const AGENT_DEFAULT_SETTINGS = [
-  {
-    key: "allowAutomation",
+const AGENT_DEFAULT_TEXT: Record<AgentDefaultSetting, { title: AppTextKey; description: AppTextKey }> = {
+  allowAutomation: {
     title: "agentSettings.automation.title",
     description: "agentSettings.automation.description",
   },
-  {
-    key: "allowNewChat",
+  allowNewChat: {
     title: "agentSettings.agentNewChat.title",
     description: "agentSettings.agentNewChat.description",
   },
-  {
-    key: "quickAcknowledgement",
+  quickAcknowledgement: {
     title: "agentSettings.quickAcknowledgement.title",
     description: "agentSettings.quickAcknowledgement.description",
   },
-  { key: "busyMessageMode", title: "settings.busyMessage.title", description: "settings.busyMessage.description" },
-] as const satisfies ReadonlyArray<{ key: AgentDefaultSetting; title: AppTextKey; description: AppTextKey }>;
+  busyMessageMode: { title: "settings.busyMessage.title", description: "settings.busyMessage.description" },
+};
 
 export function agentDefaultSettingTitle(setting: AgentDefaultSetting): AppTextKey {
-  return AGENT_DEFAULT_SETTINGS.find((item) => item.key === setting)?.title ?? "settings.tab.agents.title";
+  return AGENT_DEFAULT_TEXT[setting].title;
 }
 
 export function agentDefaultChoice(agent: AgentDefaultsAgent, setting: AgentDefaultSetting): AgentDefaultChoice {
@@ -165,22 +163,25 @@ export function SettingsAgentsTab(props: SettingsAgentsTabProps) {
   const list = () => (
     <SettingsSection title={t("settings.agentDefaults.title")} description={t("settings.agentDefaults.description")}>
       <ItemGroup class="settings-modal-card">
-        <For each={AGENT_DEFAULT_SETTINGS}>
+        <For each={AGENT_DEFAULT_SETTING_KEYS}>
           {(setting) => {
-            const on = () => props.agents.filter((agent) => isOn(agent, setting.key));
+            const on = () => props.agents.filter((agent) => isOn(agent, setting));
             return (
-              <Item data-settings-row={setting.title} class="settings-modal-row integrations-hub-row">
+              <Item
+                data-settings-row={agentDefaultSettingTitle(setting)}
+                class="settings-modal-row integrations-hub-row"
+              >
                 <Button
                   type="button"
                   variant="ghost"
                   class="integrations-hub-hitarea"
-                  aria-label={t("settings.agentDefaults.open", { name: t(setting.title) })}
-                  onClick={() => props.onOpen(setting.key)}
+                  aria-label={t("settings.agentDefaults.open", { name: t(agentDefaultSettingTitle(setting)) })}
+                  onClick={() => props.onOpen(setting)}
                 />
                 <ItemContent>
-                  <ItemTitle>{t(setting.title)}</ItemTitle>
+                  <ItemTitle>{t(agentDefaultSettingTitle(setting))}</ItemTitle>
                   <ItemDescription>
-                    {t("settings.agentDefaults.value", { value: valueLabel(setting.key, defaultOn(setting.key)) })}
+                    {t("settings.agentDefaults.value", { value: valueLabel(setting, defaultOn(setting)) })}
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions class="integrations-hub-actions">
@@ -218,8 +219,7 @@ export function SettingsAgentsTab(props: SettingsAgentsTabProps) {
 
   const settingPage = (setting: AgentDefaultSetting) => {
     const title = () => t(agentDefaultSettingTitle(setting));
-    const description = () =>
-      t(AGENT_DEFAULT_SETTINGS.find((item) => item.key === setting)?.description ?? "settings.tab.agents.description");
+    const description = () => t(AGENT_DEFAULT_TEXT[setting].description);
     const common = () => {
       const choices = props.agents.map((agent) => agentDefaultChoice(agent, setting));
       const [first] = choices;

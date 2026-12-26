@@ -58,6 +58,10 @@ export const messages = {
     "OpenAI no pudo iniciar la voz en directo. El problema es de OpenAI. Inténtalo de nuevo más tarde.",
   "error.voice.live.refused":
     "OpenAI rechazó iniciar la voz en directo. Inténtalo de nuevo más tarde o desactiva la voz en directo en Ajustes para hablar por voz.",
+  "error.voice.live.signInRefused":
+    "La voz en directo no aceptó el inicio de sesión de Codex. Vuelve a iniciar sesión en Codex y comprueba que el plan de ChatGPT incluya voz, o desactiva la voz en directo en Ajustes para hablar por voz.",
+  "error.voice.live.limited":
+    "La voz en directo alcanzó un límite. Inténtalo de nuevo más tarde o desactiva la voz en directo en Ajustes para hablar por voz.",
   "error.voice.live.off": "La voz en directo de Codex está desactivada. Actívala en Ajustes → Voz.",
   "error.voice.geminiLive.off": "La voz en directo de Gemini está desactivada. Actívala en Ajustes → Voz.",
   "error.voice.geminiLive.serverKeyRequired":

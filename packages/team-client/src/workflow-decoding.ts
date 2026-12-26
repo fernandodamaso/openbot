@@ -52,9 +52,7 @@ import {
 import { guardedDecoder, guardedListDecoder } from "@openbot/contracts/ipc-decoding";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
 
-type Json = DynamicRecord;
-
-function withKnown(record: Json, key: string, choices: readonly string[], fallback: string): Json {
+function withKnown(record: DynamicRecord, key: string, choices: readonly string[], fallback: string): DynamicRecord {
   return isUnknownName(choices, record[key]) ? { ...record, [key]: fallback } : record;
 }
 
@@ -63,16 +61,16 @@ function isUnknownName(choices: readonly string[], value: unknown): boolean {
 }
 
 const onRecord =
-  (map: (record: Json) => Json) =>
+  (map: (record: DynamicRecord) => DynamicRecord) =>
   (value: unknown): unknown =>
     isDynamicRecord(value) ? map(value) : value;
 
-function mapList(record: Json, key: string, map: (item: unknown) => unknown): Json {
+function mapList(record: DynamicRecord, key: string, map: (item: unknown) => unknown): DynamicRecord {
   const items = record[key];
   return Array.isArray(items) ? { ...record, [key]: items.map(map) } : record;
 }
 
-const runStatus = (record: Json) => withKnown(record, "status", WORKFLOW_RUN_STATUSES, "stopped");
+const runStatus = (record: DynamicRecord) => withKnown(record, "status", WORKFLOW_RUN_STATUSES, "stopped");
 
 const summary = onRecord((record) =>
   isDynamicRecord(record.lastRun) ? { ...record, lastRun: runStatus(record.lastRun) } : record,

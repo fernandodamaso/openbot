@@ -63,7 +63,6 @@ export const messages = {
     "Die Fähigkeit wird aus der Fähigkeiten-Bibliothek und von jedem Agenten gelöscht, der sie hat, mit ihren lokalen Änderungen. Das lässt sich nicht rückgängig machen.",
   "skill.local.deleteFailed": "Die Fähigkeit konnte nicht gelöscht werden. Versuche es noch einmal.",
   "skill.preview.label": "Vorschau von {name}",
-  "skill.preview.creator": "Von {name}",
   "skill.preview.examplePrompt": "Hilf mir, diese Fähigkeit zu nutzen.",
   "skill.preview.try": "Fähigkeit ausprobieren",
   "skill.preview.linkFailed": "Der Link konnte nicht geöffnet werden.",

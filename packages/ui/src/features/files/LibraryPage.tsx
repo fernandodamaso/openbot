@@ -1,3 +1,4 @@
+import { fileReferenceBadge, fileReferenceTone } from "@openbot/brand/file-reference";
 import { isStudioProject } from "@openbot/contracts/game-studio";
 import {
   type AttachmentSummary,
@@ -31,7 +32,6 @@ import { type JSX, Portal } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { AgentPicker } from "../agents/AgentPicker";
 import { type AttachmentMediaSource, fileBadge } from "../conversation/AttachmentCards";
-import { attachmentReferenceBadge, attachmentReferenceTone } from "../conversation/AttachmentReference";
 import { ImageLightbox, type ImageLightboxOpening, isLightboxImage } from "../conversation/ImageLightbox";
 import {
   FileDeleteDialog,
@@ -47,7 +47,6 @@ import {
 } from "./FileList";
 import {
   type FileTypeFilter,
-  fileCountLabel,
   fileTypeCounts,
   queryFiles,
   type StoredFileAction,
@@ -737,7 +736,7 @@ export function LibraryPage(props: LibraryPageProps) {
       agentId: owners.size === 1 && organizes(only) ? only : null,
       anyAgent,
       ids: moved.map((candidate) => candidate.id),
-      label: moved.length === 1 ? file.name : fileCountLabel(moved.length, t),
+      label: moved.length === 1 ? file.name : t("files.count", { count: moved.length }),
     };
   }
 
@@ -1167,7 +1166,6 @@ export function LibraryPage(props: LibraryPageProps) {
                   files={scope()}
                   agents={props.agents}
                   query={{ search: search(), type: type(), sort: "newest" }}
-                  showConversation
                   groupByDay
                   groupHeadingLevel={3}
                   now={props.now}
@@ -1216,10 +1214,10 @@ export function LibraryPage(props: LibraryPageProps) {
                                   <span class="library-file-name">
                                     <span
                                       class="files-file-visual"
-                                      data-file-tone={attachmentReferenceTone(file().name)}
+                                      data-file-tone={fileReferenceTone(file().name)}
                                       aria-hidden="true"
                                     >
-                                      {attachmentReferenceBadge(file().name) ?? fileBadge(file())}
+                                      {fileReferenceBadge(file().name) ?? fileBadge(file())}
                                     </span>
                                     <span class="library-truncate">{file().name}</span>
                                   </span>
@@ -1263,10 +1261,10 @@ export function LibraryPage(props: LibraryPageProps) {
                                 fallback={
                                   <span
                                     class="files-file-visual"
-                                    data-file-tone={attachmentReferenceTone(file().name)}
+                                    data-file-tone={fileReferenceTone(file().name)}
                                     aria-hidden="true"
                                   >
-                                    {attachmentReferenceBadge(file().name) ?? fileBadge(file())}
+                                    {fileReferenceBadge(file().name) ?? fileBadge(file())}
                                   </span>
                                 }
                               >

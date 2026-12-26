@@ -99,7 +99,7 @@ export async function routeProviders(
   providerAccounts?: TeamApiProviderAccounts | undefined,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, member, request, json } = context;
-  if (method !== "POST" || !isProvidersRoute(url.pathname)) return "unmatched";
+  if (method !== "POST" || !ROUTES.has(url.pathname)) return "unmatched";
   const providers = admin?.providers;
   const capability = providersCapability(url.pathname);
   if (!providers || !capabilities.has(capability))
@@ -241,9 +241,9 @@ export async function routeProviders(
       case PROVIDERS_ADMIN_ROUTES.runtimesStatus:
         return json(200, wireSnapshot(runtimes.getStatus()));
       case PROVIDERS_ADMIN_ROUTES.runtimesDownload:
-        return json(200, wireSnapshot(await runCauseEffect(runtimes.download(parsed(managedProvider, body)))));
+        return json(200, wireSnapshot(await runCauseEffect(runtimes.download(parsed(provider, body)))));
       case PROVIDERS_ADMIN_ROUTES.runtimesCancel:
-        return json(200, wireSnapshot(await runCauseEffect(runtimes.cancel(parsed(managedProvider, body)))));
+        return json(200, wireSnapshot(await runCauseEffect(runtimes.cancel(parsed(provider, body)))));
       case PROVIDERS_ADMIN_ROUTES.runtimesCheck:
         return json(200, wireSnapshot(await runCauseEffect(runtimes.checkForUpdates())));
       case PROVIDERS_RUNTIMES_V2_ROUTES.runtimesStatus:
@@ -374,10 +374,6 @@ function providersCapability(pathname: string) {
   if (V3_ROUTES.has(pathname)) return PROVIDERS_SIGN_IN_V3_CAPABILITY;
   if (V2_ROUTES.has(pathname)) return PROVIDERS_RUNTIMES_V2_CAPABILITY;
   return PROVIDERS_ADMIN_CAPABILITY;
-}
-
-function isProvidersRoute(pathname: string): boolean {
-  return ROUTES.has(pathname);
 }
 
 function releasedModels({ models }: Pick<CustomProviderSummary, "models">): CustomProviderModel[] {
@@ -548,12 +544,6 @@ function wireApiKeyInput(body: DynamicRecord) {
   const input = parseProviderApiKeyInput(body);
   if (!isOneOf(WIRE_PROVIDERS, input.provider)) throw new Error("Unknown provider.");
   return input;
-}
-
-function managedProvider(body: DynamicRecord): ManagedProviderId {
-  const id = provider(body);
-  if (!isManagedRuntimeProvider(id)) throw new Error(sourceText("error.team.providerNotManaged"));
-  return id;
 }
 
 const WIRE_PROVIDERS_V2 = [...WIRE_PROVIDERS, "antigravity"] as const satisfies readonly ManagedProviderId[];

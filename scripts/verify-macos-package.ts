@@ -1,21 +1,21 @@
-import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { constants, existsSync } from "node:fs";
-import { access, lstat, mkdtemp, readFile, rm } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import { constants } from "node:fs";
+import { access, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
-import { FuseV1Options, getCurrentFuseWire } from "@electron/fuses";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
-import { isMissingFileError } from "../src/backend/file-errors";
+import {
+  assertAbsent,
+  assertNoVoiceModels,
+  exitsWithin,
+  expectEqual,
+  verifyFuses,
+  verifyLaunch,
+} from "./package-launch-check";
 import { verifyPackagedLibraries } from "./packaged-archive";
 
 const logger = createOpenBotLogger("verify-macos-package");
-
-const FUSE_DISABLED = 48;
-const FUSE_ENABLED = 49;
-
-const launchStepLimitMs = 5 * 60_000;
 
 const EXPECTED_MACOS_ICON_FILES = [
   "icon_16x16.png",
@@ -180,26 +180,7 @@ for (const name of voiceRuntimeLibraries) {
     throw new Error(`Expected a ${machOArchitecture} voice runtime library: ${voiceArchitecture}`);
   }
 }
-if (
-  [
-    "voice/model",
-    "voice/parakeet-unified-en-0.6b-int8",
-    "voice/bark-3.0-plus-int8",
-    "voice/whisper-turbo-int8",
-    "voice/cohere-transcribe-14-lang-int8",
-    "voice/parakeet-ultra-int8",
-    "voice/qwen3-asr-0.6b-int8-2026-03-25",
-    "voice/sense-voice-small-int8-2024-07-17",
-    "voice/zipformer-thai-2024-06-20",
-    "voice/lomasub-open-int8",
-    "voice/supertonic-3-int8",
-  ].some((path) => existsSync(resolve(resourcesPath, path))) ||
-  ["encoder.int8.onnx", "turbo-encoder.int8.onnx", "vocoder.int8.onnx"].some((name) =>
-    existsSync(resolve(voiceRuntimePath, name)),
-  )
-) {
-  throw new Error("The on-demand voice models must not be in the application.");
-}
+await assertNoVoiceModels(resourcesPath);
 
 for (const name of ["pty.node", "spawn-helper"]) {
   run("codesign", ["--verify", "--strict", "--verbose=2", resolve(nodePtyPath, name)]);
@@ -208,44 +189,24 @@ for (const name of ["Sunshine.app", "web-server", "streamer"]) {
   run("codesign", ["--verify", "--strict", "--verbose=2", resolve(remoteRuntimePath, name)]);
 }
 
-const fuses = await getCurrentFuseWire(executablePath);
-const expectedFuses: Array<[FuseV1Options, number]> = [
-  [FuseV1Options.RunAsNode, FUSE_DISABLED],
-  [FuseV1Options.EnableCookieEncryption, FUSE_ENABLED],
-  [FuseV1Options.EnableNodeOptionsEnvironmentVariable, FUSE_DISABLED],
-  [FuseV1Options.EnableNodeCliInspectArguments, FUSE_DISABLED],
-  [FuseV1Options.EnableEmbeddedAsarIntegrityValidation, FUSE_ENABLED],
-  [FuseV1Options.OnlyLoadAppFromAsar, FUSE_ENABLED],
-  [FuseV1Options.LoadBrowserProcessSpecificV8Snapshot, FUSE_DISABLED],
-  [FuseV1Options.GrantFileProtocolExtraPrivileges, FUSE_DISABLED],
-];
-for (const [fuse, expected] of expectedFuses) {
-  if (fuses[fuse] !== expected) {
-    throw new Error(`Unexpected Electron fuse ${FuseV1Options[fuse]}: ${String(fuses[fuse])}`);
-  }
-}
+await verifyFuses(executablePath);
 
-await verifyLaunch(executablePath);
+await verifyLaunch({
+  executable: executablePath,
+  lockName: "SingletonLock",
+  args: ["--use-mock-keychain"],
+  stop: async (child) => {
+    child.kill("SIGTERM");
+    if (!(await exitsWithin(child, 2_000))) child.kill("SIGKILL");
+  },
+  kill: (child) => child.kill("SIGKILL"),
+  removeProfile: (userDataPath) => rm(userDataPath, { recursive: true, force: true }),
+});
 
 logger.info(`Verified ${appPath}`);
 logger.info(
   `OpenBot ${String(packageJson.version)} · ${machOArchitecture} · icon · GPL remote runtime · WebRTC remote stack · ASAR integrity · hardened fuses · launch`,
 );
-
-function expectEqual(actual: unknown, expected: unknown, label: string): void {
-  if (actual !== expected) {
-    throw new Error(`Unexpected ${label}: ${String(actual)} (expected ${String(expected)})`);
-  }
-}
-
-async function assertAbsent(path: string): Promise<void> {
-  try {
-    await access(path);
-  } catch {
-    return;
-  }
-  throw new Error(`Provider runtime must not be packaged: ${path}`);
-}
 
 async function verifyPackagedIcon(packagedPath: string, sourcePath: string): Promise<void> {
   const [packagedIcon, sourceIcon] = await Promise.all([readFile(packagedPath), readFile(sourcePath)]);
@@ -292,151 +253,4 @@ function run(command: string, args: string[], includeStderr = false): string {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
   }).trim();
-}
-
-async function verifyLaunch(executable: string): Promise<void> {
-  const userDataPath = await mkdtemp(join(tmpdir(), "openbot-package-smoke-"));
-  const child = spawn(executable, [`--user-data-dir=${userDataPath}`, "--use-mock-keychain"], {
-    env: {
-      ...process.env,
-      CODEX_HOME: join(userDataPath, "codex-home"),
-      CLAUDE_CONFIG_DIR: join(userDataPath, "claude-home"),
-      OPENBOT_CODEX_PATH: join(userDataPath, "missing-codex"),
-      OPENBOT_CLAUDE_PATH: join(userDataPath, "missing-claude"),
-      OPENBOT_GROK_PATH: join(userDataPath, "missing-grok"),
-    },
-    stdio: ["ignore", "ignore", "pipe"],
-  });
-  let stderr = "";
-  child.stderr.setEncoding("utf8");
-  child.stderr.on("data", (chunk: string) => {
-    stderr = `${stderr}${chunk}`.slice(-4_000);
-  });
-
-  const launchExit = new Promise<never>((_, reject) => {
-    child.once("exit", (code, signal) => {
-      reject(
-        new Error(`Packaged OpenBot exited during launch (${signal ?? `code ${String(code)}`}): ${stderr.trim()}`),
-      );
-    });
-  });
-
-  try {
-    await waitForFirstInstance(
-      launchExit,
-      () => pathExists(join(userDataPath, "SingletonLock")),
-      "take its lock",
-      () => stderr,
-    );
-    await waitForFirstInstance(
-      launchExit,
-      () => rendererCalledMain(userDataPath),
-      "load its window",
-      () => stderr,
-    );
-    await verifySecondInstanceExits(executable, userDataPath, launchExit);
-    if (child.exitCode !== null || child.signalCode !== null) {
-      throw new Error(
-        `Packaged OpenBot exited when a second instance started (${child.signalCode ?? `code ${String(child.exitCode)}`}): ${stderr.trim()}`,
-      );
-    }
-  } finally {
-    child.kill("SIGTERM");
-    await Promise.race([
-      new Promise<void>((resolveExit) => child.once("exit", () => resolveExit())),
-      new Promise<void>((resolveDelay) =>
-        setTimeout(() => {
-          child.kill("SIGKILL");
-          resolveDelay();
-        }, 2_000),
-      ),
-    ]);
-    await rm(userDataPath, { recursive: true, force: true });
-  }
-}
-
-async function waitForFirstInstance(
-  launchExit: Promise<never>,
-  reached: () => Promise<boolean>,
-  step: string,
-  stderr: () => string,
-): Promise<void> {
-  const stop = new AbortController();
-  const waitForState = async () => {
-    const limit = Date.now() + launchStepLimitMs;
-    while (!(await reached())) {
-      if (Date.now() > limit) {
-        throw new Error(`Packaged OpenBot did not ${step} in 5 minutes: ${stderr().trim()}`);
-      }
-      await delay(200, undefined, { signal: stop.signal });
-    }
-  };
-  try {
-    await Promise.race([launchExit, waitForState()]);
-  } finally {
-    stop.abort();
-  }
-}
-
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if (isMissingFileError(error)) return false;
-    throw error;
-  }
-}
-
-async function rendererCalledMain(userDataPath: string): Promise<boolean> {
-  try {
-    return (await readFile(join(userDataPath, "logs", "trace.ndjson"), "utf8")).includes('"kind":"ipc"');
-  } catch (error) {
-    if (isMissingFileError(error)) return false;
-    throw error;
-  }
-}
-
-async function verifySecondInstanceExits(
-  executable: string,
-  userDataPath: string,
-  launchExit: Promise<never>,
-): Promise<void> {
-  const second = spawn(executable, [`--user-data-dir=${userDataPath}`, "--use-mock-keychain"], {
-    env: {
-      ...process.env,
-      CODEX_HOME: join(userDataPath, "codex-home"),
-      CLAUDE_CONFIG_DIR: join(userDataPath, "claude-home"),
-      OPENBOT_CODEX_PATH: join(userDataPath, "missing-codex"),
-      OPENBOT_CLAUDE_PATH: join(userDataPath, "missing-claude"),
-      OPENBOT_GROK_PATH: join(userDataPath, "missing-grok"),
-    },
-    stdio: ["ignore", "ignore", "pipe"],
-  });
-  let stderr = "";
-  second.stderr.setEncoding("utf8");
-  second.stderr.on("data", (chunk: string) => {
-    stderr = `${stderr}${chunk}`.slice(-4_000);
-  });
-  const stop = new AbortController();
-  try {
-    const result = await Promise.race([
-      new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolveExit) => {
-        second.once("exit", (code, signal) => resolveExit({ code, signal }));
-      }),
-      launchExit,
-      delay(launchStepLimitMs, null, { signal: stop.signal }),
-    ]);
-    if (!result) {
-      throw new Error(`A second OpenBot instance did not exit in 5 minutes: ${stderr.trim()}`);
-    }
-    if (result.code !== 0 || result.signal) {
-      throw new Error(
-        `A second OpenBot instance exited unexpectedly (${result.signal ?? `code ${String(result.code)}`}): ${stderr.trim()}`,
-      );
-    }
-  } finally {
-    stop.abort();
-    if (second.exitCode === null && second.signalCode === null) second.kill("SIGKILL");
-  }
 }

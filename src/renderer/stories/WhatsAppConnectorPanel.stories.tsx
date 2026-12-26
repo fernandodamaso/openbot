@@ -5,6 +5,7 @@ import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { STORY_AGENT_SUMMARIES } from "./fixtures";
 import { SettledArgs } from "./settled-args";
+import { whatsAppHandlers } from "./whatsapp-handlers";
 
 const meta = {
   title: "Settings/WhatsAppConnectorPanel",
@@ -16,18 +17,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const AGENTS = STORY_AGENT_SUMMARIES.map((agent) => ({
-  id: agent.id,
-  name: agent.name,
-  title: agent.title,
-  avatarSeed: agent.avatarSeed,
-  avatarHue: agent.avatarHue,
-  avatarColor: null,
-  avatarUrl: null,
-}));
-
 function agentChat(index: number, update: Partial<MessagingConnection> = {}): MessagingConnection {
-  const agent = AGENTS[index % AGENTS.length];
+  const agent = STORY_AGENT_SUMMARIES[index % STORY_AGENT_SUMMARIES.length];
   return {
     workspaceId: `wa-preview-${index}`,
     platform: "whatsapp-agent",
@@ -57,30 +48,14 @@ const LEGACY_NUMBER: MessagingConnection = {
 };
 
 const args = (agentChats: MessagingConnection[], legacy: MessagingConnection[] = []) => ({
-  agents: AGENTS,
+  agents: STORY_AGENT_SUMMARIES,
   connections: legacy,
   accounts: [],
   busy: false,
   link: WHATSAPP_LINK_IDLE,
-  onStartLink: fn(),
-  onEndLink: fn(),
-  onDisconnectNumber: fn(),
-  onDisconnectAll: fn(),
-  onReconnect: fn(),
-  onSetEnabled: fn(),
-  onSetOwnNumber: fn(),
-  onSetWorkingMessage: fn(),
-  onSetStatusReactions: fn(),
-  onSetFailureNotices: fn(),
-  onAddOrchestrator: fn(),
-  loadGroups: fn(async () => []),
-  onAddSender: fn(),
-  onRemoveSender: fn(),
-  onSetSenderReadOnly: fn(),
-  onSetGroupEveryMessage: fn(),
-  onAnswerRequest: fn(),
+  ...whatsAppHandlers(),
   agentSetup: {
-    agents: AGENTS,
+    agents: STORY_AGENT_SUMMARIES,
     connections: agentChats,
     busy: false,
     onConnect: fn(),

@@ -662,7 +662,14 @@ export class TeamWebRtcHostGateway {
         Effect.catch(({ cause }) =>
           Effect.sync(() => {
             if (this.#hostId !== hostId) return;
-            if (this.#noteRenewalRefused(cause)) return;
+            if (this.#noteRenewalRefused(cause)) {
+              if (this.#signalEnded)
+                this.#options.onSignalRecoveryFailure?.(
+                  cause instanceof Error ? cause : new Error(sourceText("error.remote.signalRecoveryFailed")),
+                  `move after ${reason} refused`,
+                );
+              return;
+            }
             logger.warn(`Host Signal move after ${reason} failed; the host keeps its Signal.`);
             this.#doubtSignalHome();
             this.#checkSignalHomeLater();

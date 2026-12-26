@@ -88,7 +88,6 @@ export interface CreatedHostedServer {
 
 interface AddServerDialogProps {
   plans: readonly HostedServerPlan[];
-  recommendedPlan: HostedServerPlanId;
   currency?: HostedCurrency | undefined;
   currencyLocked?: boolean | undefined;
   setupStatus: HostedServerSetupStatus | null;
@@ -178,8 +177,7 @@ export function AddServerDialog(props: AddServerDialogProps) {
   const planPeople = () => (props.licenseOffer ? (work() ? people() : 0) : undefined);
   const longestPrice = () =>
     props.licenseOffer ? hostedLongestOrderPrice(props.plans, currency(), format) : undefined;
-  const recommended = () =>
-    (work() && props.plans.find((plan) => plan.memberLimit >= people())?.id) || props.recommendedPlan;
+  const recommended = () => (work() && props.plans.find((plan) => plan.memberLimit >= people())?.id) || "standard";
   const discountPercent = () =>
     work()
       ? hostedWorkYearlyDiscountPercent(props.plans, currency())

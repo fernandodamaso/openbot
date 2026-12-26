@@ -21,11 +21,6 @@ export type TelegramUpdateEvent =
   | { type: "removed"; migratedTo: string | null }
   | { type: "renamed"; title: string };
 
-export interface TelegramLink {
-  title: string;
-  isDirect: boolean;
-}
-
 export function parseTelegramUpdate(body: Uint8Array): DynamicRecord | null {
   try {
     const value = JSON.parse(new TextDecoder().decode(body));
@@ -35,7 +30,7 @@ export function parseTelegramUpdate(body: Uint8Array): DynamicRecord | null {
   }
 }
 
-export function telegramLink(update: DynamicRecord): TelegramLink | null {
+export function telegramLink(update: DynamicRecord): string | null {
   const message = update.message;
   if (!isDynamicRecord(message) || !isString(message.text) || !isDynamicRecord(message.chat)) return null;
   const code = START_COMMAND.exec(message.text.trim())?.[1];
@@ -43,7 +38,7 @@ export function telegramLink(update: DynamicRecord): TelegramLink | null {
   const chat = message.chat;
   const isDirect = chat.type === "private";
   const title = isString(chat.title) && chat.title.trim() ? chat.title.trim() : isDirect ? personName(chat) : "";
-  return { title: title || String(chat.id), isDirect };
+  return title || String(chat.id);
 }
 
 export function telegramUpdateEvent(

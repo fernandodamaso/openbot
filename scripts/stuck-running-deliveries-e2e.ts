@@ -1,14 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/stuck-running-deliveries-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-stuck-deliveries-"));
@@ -23,7 +24,6 @@ const STALLED_START_MS = 7 * 60_000;
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
-process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
 process.env.OPENBOT_FAKE_CODEX_CONTROL = controlPath;
 mkdirSync(home, { recursive: true });
 
@@ -35,69 +35,47 @@ const { channelLane, MailboxStore } = await import("../src/backend/mailbox-store
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { StoredStateFailure } = await import("../src/backend/stored-state-effects");
 
-const FAKE_CODEX = `#!/usr/bin/env node
+const FAKE_CODEX = fakeCodexProgram({
+  version: "0.178.0",
+  models: [{ model: "gpt-5.5", displayName: "GPT-5.5" }],
+  logPath,
+  setup: `
 const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.178.0\\n");
-  process.exit(0);
-}
-const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify(entry) + "\\n");
 const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8"));
 const sessions = process.env.CODEX_HOME + "/sessions";
 const sessionPath = (threadId) => sessions + "/run-" + threadId + ".jsonl";
 const historyPath = (threadId) => process.env.OPENBOT_FAKE_CODEX_CONTROL + "." + threadId;
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
 const prefix = "p" + process.pid + "-";
-let buffer = "";
-let threads = 0;
-let turns = 0;
 const running = new Map();
 const refused = new Set();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const reply = (threadId, turnId) => {
+const sendDone = (threadId, turnId) => {
   const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
   write({ method: "item/completed", params: { threadId, turnId, item } });
 };
-const finish = (turnId, status) => {
+const endTurn = (turnId, status) => {
   const turn = running.get(turnId);
   if (!turn) return;
   running.delete(turnId);
   clearTimeout(turn.timer);
   log({ turnEnded: turnId, threadId: turn.threadId, status });
-  if (status === "completed") reply(turn.threadId, turnId);
+  if (status === "completed") sendDone(turn.threadId, turnId);
   write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turnId, status } } });
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: prefix + "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/backgroundTerminals/list": return write({ id: message.id, result: { data: [{ itemId: "command", processId: "2026" }] } });
+};`,
+  cases: `    case "thread/start": return reply(message, { thread: { id: prefix + "thread-" + (++threads), turns: [] } });
+    case "thread/backgroundTerminals/list": return reply(message, { data: [{ itemId: "command", processId: "2026" }] });
     case "thread/turns/list":
     case "thread/items/list": {
       const path = historyPath(params.threadId);
       const turns = fs.existsSync(path) ? JSON.parse(fs.readFileSync(path, "utf8")) : [];
       const data = message.method === "thread/turns/list" ? turns :
         (turns.find((turn) => turn.id === params.turnId)?.items ?? []).map((item) => ({ turnId: params.turnId, item }));
-      return write({ id: message.id, result: { data, nextCursor: null } });
+      return reply(message, { data, nextCursor: null });
     }
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, path: sessionPath(params.threadId), turns: [] } } });
+    case "thread/read": return reply(message, { thread: { id: params.threadId, path: sessionPath(params.threadId), turns: [] } });
     case "turn/steer": {
       const turn = running.get(params.expectedTurnId);
       if (turn) turn.steer = params.input;
-      return write({ id: message.id, result: { turnId: params.expectedTurnId } });
+      return reply(message, { turnId: params.expectedTurnId });
     }
     case "turn/start": {
       const { holdTurns, turnMs, startedFirst, clientTurnIds, refuseOnce, refuseAfterTool, failTurns, followUp, answered } = control();
@@ -106,7 +84,7 @@ const answer = (message) => {
         return write({ id: message.id, error: { code: -32600, message: "The thread already has an active turn." } });
       const started = { method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } };
       if (startedFirst) write(started);
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
+      reply(message, { turn: { id: turnId, status: "inProgress", items: [] } });
       if (!startedFirst) write(started);
       if (refuseOnce && !refused.has(turnId)) {
         refused.add(turnId);
@@ -118,7 +96,7 @@ const answer = (message) => {
           }
           const error = { message: typeof refuseOnce === "string" ? refuseOnce : "Item with encrypted_content was not issued to this caller." };
           write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: false } });
-          finish(turnId, "failed");
+          endTurn(turnId, "failed");
         };
         running.set(turnId, { threadId: params.threadId, timer: setTimeout(refuse, 200) });
         return;
@@ -127,14 +105,14 @@ const answer = (message) => {
         const fail = () => {
           const error = { message: "You have reached your usage limit." };
           write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: false } });
-          finish(turnId, "failed");
+          endTurn(turnId, "failed");
         };
         running.set(turnId, { threadId: params.threadId, timer: setTimeout(fail, turnMs) });
         return;
       }
-      const timer = holdTurns ? undefined : setTimeout(() => finish(turnId, "completed"), turnMs);
+      const timer = holdTurns ? undefined : setTimeout(() => endTurn(turnId, "completed"), turnMs);
       running.set(turnId, { threadId: params.threadId, timer });
-      if (answered) reply(params.threadId, turnId);
+      if (answered) sendDone(params.threadId, turnId);
       if (followUp && params.rootTurnId) {
         const prompt = { type: "userMessage", id: "prompt-" + turnId, clientId: params.clientUserMessageId, content: params.input };
         const progress = { type: "agentMessage", id: "progress-" + turnId, text: "Checking the command.", phase: "commentary" };
@@ -165,29 +143,11 @@ const answer = (message) => {
         const item = { type: "userMessage", id: "consumed-" + params.turnId, content: steer };
         write({ method: "item/completed", params: { ...params, item } });
       }
-      write({ id: message.id, result: {} });
-      return finish(params.turnId, "interrupted");
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+      reply(message, {});
+      return endTurn(params.turnId, "interrupted");
+    }`,
+  onMessage: `log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });`,
 });
-`;
 
 type Database = InstanceType<typeof OpenBotDatabase>;
 type Mailbox = InstanceType<typeof MailboxStore>;
@@ -220,33 +180,8 @@ const report: {
   error?: string;
 } = { cases: [], codexStarts: 0, errorEvents: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
 function requests(method: string) {
-  if (!existsSync(logPath)) return [];
-  return completeLines(readFileSync(logPath, "utf8"))
-    .filter(Boolean)
-    .map((line): unknown => JSON.parse(line))
+  return readJsonLines<unknown>(logPath)
     .filter((entry) => getString(entry, "method") === method)
     .map((entry) => getRecord(entry, "params"));
 }
@@ -288,7 +223,7 @@ async function start(): Promise<Instance> {
   const agents = new AgentService({
     store,
     mailbox,
-    browser,
+    browser: idleAgentBrowser,
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
     busyMessageMode: () => "queue",
@@ -864,55 +799,6 @@ try {
     return null;
   });
 
-  await runCase("i: a failed request from another agent closes its turn row", async (details) => {
-    await control({ holdTurns: false, turnMs: 100 });
-    const asker = await runCauseEffect(
-      second.agents.createAgent({
-        name: "Asker",
-        description: "Asks a teammate, whose turn fails.",
-        avatarSeed: "asker",
-        avatarHue: null,
-        initialMessage: "First message.",
-      }),
-    );
-    const askerFirst = await need("the first delivery of the asker", () => {
-      const id = second.agents.listQueue(asker.id).deliveries[0]?.id;
-      return id && isTerminal(status(mailbox, id)) ? id : null;
-    });
-    details.askerFirst = status(mailbox, askerFirst);
-    await control({ holdTurns: false, turnMs: 1_500 });
-    const teammate = await agentWithRunningTurn(second, "Failed request");
-    await control({ holdTurns: false, turnMs: 200, failTurns: true });
-    const receipt = await runCauseEffect(
-      mailbox.enqueue({
-        sender: { kind: "agent", agentId: asker.id },
-        recipientAgentIds: [teammate.agentId],
-        text: "Please review this.",
-        expectsReply: true,
-      }),
-    );
-    const requestId = receipt.deliveries.find((delivery) => delivery.recipientAgentId === teammate.agentId)?.id;
-    if (!requestId) return "The request has no delivery.";
-    await waitFor(() => status(mailbox, requestId) === "failed");
-    const turnId = mailbox.getDelivery(requestId)?.delivery.turnId ?? null;
-    const closedRow = (id: string) => {
-      const row = turnRow(second.database, id);
-      return row?.completedAt ? row : null;
-    };
-    const row = turnId ? ((await waitFor(() => closedRow(turnId))) ?? turnRow(second.database, turnId)) : null;
-    details.request = status(mailbox, requestId);
-    details.turnRow = row;
-    if (status(mailbox, requestId) !== "failed") return "The request did not fail.";
-    if (!turnId) return "The failed request has no turn.";
-    if (row?.status !== "failed") return "The stored turn of the failed request is not closed as failed.";
-    return null;
-  });
-
-  const unmatchedToolOutput = "No tool call found for custom tool call output with call_id call_e2e_unmatched.";
-  const turnStartThreads = (deliveryId: string) =>
-    requests("turn/start")
-      .filter((params) => getString(params, "clientUserMessageId") === deliveryId)
-      .map((params) => getString(params, "threadId") ?? "missing");
   const askTeammate = async (name: string) => {
     await control({ holdTurns: false, turnMs: 100 });
     const asker = await runCauseEffect(
@@ -945,6 +831,31 @@ try {
     if (!requestId) throw new Error("The request has no delivery.");
     return requestId;
   };
+
+  await runCase("i: a failed request from another agent closes its turn row", async (details) => {
+    const { askerId, teammateId } = await askTeammate("Failed request");
+    await control({ holdTurns: false, turnMs: 200, failTurns: true });
+    const requestId = await sendRequest(askerId, teammateId);
+    await waitFor(() => status(mailbox, requestId) === "failed");
+    const turnId = mailbox.getDelivery(requestId)?.delivery.turnId ?? null;
+    const closedRow = (id: string) => {
+      const row = turnRow(second.database, id);
+      return row?.completedAt ? row : null;
+    };
+    const row = turnId ? ((await waitFor(() => closedRow(turnId))) ?? turnRow(second.database, turnId)) : null;
+    details.request = status(mailbox, requestId);
+    details.turnRow = row;
+    if (status(mailbox, requestId) !== "failed") return "The request did not fail.";
+    if (!turnId) return "The failed request has no turn.";
+    if (row?.status !== "failed") return "The stored turn of the failed request is not closed as failed.";
+    return null;
+  });
+
+  const unmatchedToolOutput = "No tool call found for custom tool call output with call_id call_e2e_unmatched.";
+  const turnStartThreads = (deliveryId: string) =>
+    requests("turn/start")
+      .filter((params) => getString(params, "clientUserMessageId") === deliveryId)
+      .map((params) => getString(params, "threadId") ?? "missing");
 
   await runCase("k: a teammate request that Codex refuses for an unmatched tool output runs again", async (details) => {
     const { askerId, teammateId } = await askTeammate("Unmatched retry");
@@ -998,7 +909,6 @@ try {
   await control({ holdTurns: false, turnMs: 100 });
 
   await runCase("j: a start that no turn holds after an interrupt frees the queue", async (details) => {
-    const mailbox = second.mailbox;
     await control({ holdTurns: true, turnMs: 0 });
     const target = await agentWithRunningTurn(second, "Unstarted after stop");
     const stuckId = await queueSecond(second, target.agentId);

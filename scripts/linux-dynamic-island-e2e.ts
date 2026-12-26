@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { DynamicIslandAgentIdentity, DynamicIslandPresentation } from "@openbot/contracts/ipc";
 import { Schema } from "effect";
+import { reportDesktopProbe } from "./desktop-probe";
 import {
   buildHarness,
   checkOtherWorkspace,
@@ -425,14 +424,7 @@ try {
     .catch((reason: unknown) => String(reason));
 } finally {
   await closeSession(session);
-  await writeFile(
-    join(session.out, "report.json"),
-    `${JSON.stringify({ passed, steps, cpu, stats, islandPage, error }, null, 2)}\n`,
-  );
-  process.stdout.write(
-    `${passed ? "PASS" : "FAIL"}${error ? `: ${error}` : ""}: report in ${join(session.out, "report.json")}\n`,
-  );
-  if (!passed) process.exitCode = 1;
+  await reportDesktopProbe(session.out, { passed, steps, cpu, stats, islandPage, error });
 }
 
 interface App {

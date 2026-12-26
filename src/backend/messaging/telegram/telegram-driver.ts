@@ -8,7 +8,6 @@ import {
   type TelegramCallResult,
   type TelegramInlineKeyboard,
 } from "@openbot/contracts/signal-protocol/telegram-route";
-import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Result } from "effect";
 import type { MessagingHistoryStore } from "../messaging-history-store";
@@ -36,7 +35,7 @@ import {
 import type { SavedMessagingFiles } from "../saved-files";
 import { type TelegramChatState, TelegramChats } from "./telegram-chats";
 import { TelegramFileCopies } from "./telegram-file-copies";
-import { escapeHtml, hasTelegramMention, telegramChunks, telegramHtml, telegramPlainText } from "./telegram-render";
+import { escapeHtml, hasTelegramMention, inertMentions, telegramChunks, telegramHtml } from "./telegram-render";
 import { TelegramTransport } from "./telegram-transport";
 import {
   TELEGRAM_CALLBACK_PREFIXES,
@@ -398,7 +397,7 @@ class TelegramAdapter implements MessagingAdapter {
     send: (text: { text: string; html: boolean }) => Effect.Effect<A, MessagingAdapterError>,
   ): Effect.Effect<A, MessagingAdapterError> {
     const html = telegramHtml(markdown, (userId) => this.#state.name(userId) ?? userId);
-    const plain = () => send({ text: telegramPlainText(markdown), html: false });
+    const plain = () => send({ text: inertMentions(markdown), html: false });
     if (new TextEncoder().encode(html).byteLength > TELEGRAM_TEXT_LIMIT) return plain();
     return send({ text: html, html: true }).pipe(
       Effect.catch((failure) => (unparsable(failure) ? plain() : Effect.fail(failure))),
@@ -538,12 +537,12 @@ function unparsable(failure: MessagingAdapterError): boolean {
 }
 
 export interface TelegramDriverOptions {
-  ingress?: MessagingIngress;
+  ingress: MessagingIngress;
   history?: MessagingHistoryStore;
   files?: SavedMessagingFiles;
 }
 
-export function telegramDriver(options: TelegramDriverOptions = {}): MessagingDriver {
+export function telegramDriver(options: TelegramDriverOptions): MessagingDriver {
   const chats = new TelegramChats();
   const state = (credentials: Record<string, string>) => {
     const values = telegramCredentials(credentials);
@@ -553,7 +552,6 @@ export function telegramDriver(options: TelegramDriverOptions = {}): MessagingDr
     platform: "telegram",
     requiredCredential: "botId",
     createAdapter(credentials, driverOptions) {
-      if (!options.ingress) throw new Error(sourceText("error.messaging.telegramUnsupported"));
       const chat = state(credentials);
       const archive = options.history && {
         connectionId: driverOptions.connectionId,
@@ -565,7 +563,6 @@ export function telegramDriver(options: TelegramDriverOptions = {}): MessagingDr
       return new TelegramAdapter(options.ingress, chat.values, chat.state, copies, driverOptions);
     },
     createTransport(credentials, identity) {
-      if (!options.ingress) throw new Error(sourceText("error.messaging.telegramUnsupported"));
       const chat = state(credentials);
       return new TelegramTransport({
         identity,

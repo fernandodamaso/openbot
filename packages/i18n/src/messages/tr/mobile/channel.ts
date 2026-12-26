@@ -71,7 +71,7 @@ export const messages = {
   "mobile.channel.chat.waitLimitReset": "Bekliyor - {name}, {reset} saatine kadar kullanım sınırında",
   "mobile.channel.chat.waitWork": "Bekliyor - {name}, mevcut işi bitince başlayacak",
   "mobile.channel.chat.waitStart": "Bekliyor - {name} henüz başlamadı",
-  "mobile.channel.chat.waitRestart": "Bekliyor - {name}, yeniden başladıktan sonra başlayacak",
+  "mobile.channel.chat.waitRestart": "Bekliyor - {name}, çalışan görevler bitince yeniden başlatılır",
   "mobile.channel.chat.waitServerBusy":
     "Bekliyor - {name}, bu bilgisayar bir mesaj dizisi daha çalıştırabildiğinde başlayacak",
   "mobile.channel.chat.waitOneTurn": "Bekliyor - {name} sağlayıcısı aynı anda tek tur çalıştırır",
@@ -84,7 +84,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonBrowser": "Önce {holder} tarayıcıyı kullanıyor",
   "mobile.channel.chat.waitReasonWork": "Mevcut işi bitince başlayacak",
   "mobile.channel.chat.waitReasonStart": "Henüz başlamadı",
-  "mobile.channel.chat.waitReasonRestart": "Yeniden başladıktan sonra başlayacak",
+  "mobile.channel.chat.waitReasonRestart": "Çalışan görevler bitince yeniden başlatılır",
   "mobile.channel.chat.waitReasonServerBusy": "Bu bilgisayar bir mesaj dizisi daha çalıştırabildiğinde başlayacak",
   "mobile.channel.chat.waitReasonOneTurn": "Sağlayıcısı aynı anda tek tur çalıştırır",
   "mobile.channel.chat.waitReasonLimit": "Kullanım sınırına ulaştı",

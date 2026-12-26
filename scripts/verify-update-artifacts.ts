@@ -3,6 +3,7 @@ import { createReadStream, existsSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
+import { assertNoVoiceModels } from "./package-launch-check";
 import { readUpdateManifest } from "./update-rollout";
 
 const logger = createOpenBotLogger("verify-update-artifacts");
@@ -50,23 +51,7 @@ const resourcesRoot =
 if (!existsSync(join(resourcesRoot, "voice", "runtime", "sherpa-onnx.node"))) {
   throw new Error("The packaged application has no voice runtime.");
 }
-if (
-  existsSync(join(resourcesRoot, "voice", "model")) ||
-  existsSync(join(resourcesRoot, "voice", "parakeet-unified-en-0.6b-int8")) ||
-  existsSync(join(resourcesRoot, "voice", "bark-3.0-plus-int8")) ||
-  existsSync(join(resourcesRoot, "voice", "whisper-turbo-int8")) ||
-  existsSync(join(resourcesRoot, "voice", "cohere-transcribe-14-lang-int8")) ||
-  existsSync(join(resourcesRoot, "voice", "parakeet-ultra-int8")) ||
-  existsSync(join(resourcesRoot, "voice", "qwen3-asr-0.6b-int8-2026-03-25")) ||
-  existsSync(join(resourcesRoot, "voice", "sense-voice-small-int8-2024-07-17")) ||
-  existsSync(join(resourcesRoot, "voice", "zipformer-thai-2024-06-20")) ||
-  existsSync(join(resourcesRoot, "voice", "lomasub-open-int8")) ||
-  existsSync(join(resourcesRoot, "voice", "supertonic-3-int8")) ||
-  existsSync(join(resourcesRoot, "voice", "runtime", "encoder.int8.onnx")) ||
-  existsSync(join(resourcesRoot, "voice", "runtime", "turbo-encoder.int8.onnx"))
-) {
-  throw new Error("The packaged application contains an on-demand voice model.");
-}
+await assertNoVoiceModels(resourcesRoot);
 const unpackedRoot = join(resourcesRoot, "app.asar.unpacked", "node_modules", "@anthropic-ai");
 if (existsSync(unpackedRoot)) {
   const entries = await walk(unpackedRoot);

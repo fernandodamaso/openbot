@@ -78,11 +78,11 @@ export function acpToolPlanSteps(rawOutput: unknown): PlanUpdateStep[] | null {
 
 export interface ClaudePlanState {
   steps: Map<string, PlanUpdateStep>;
-  creates: Set<string>;
+  creates: Map<string, PlanUpdateStep>;
 }
 
 export function newClaudePlanState(): ClaudePlanState {
-  return { steps: new Map(), creates: new Set() };
+  return { steps: new Map(), creates: new Map() };
 }
 
 export function startClaudePlanTurn(state: ClaudePlanState): void {
@@ -112,19 +112,19 @@ export function foldClaudePlanCall(
   }
   if (call.name === "TaskCreate") {
     if (!isString(input.subject)) return null;
-    state.steps.set(call.id, {
+    state.creates.set(call.id, {
       step: input.subject,
       status: "pending",
       ...(isString(input.activeForm) ? { activeText: input.activeForm } : {}),
     });
-    state.creates.add(call.id);
-    return [...state.steps.values()];
+    return null;
   }
   if (call.name === "TaskUpdate") {
     if (!isString(input.taskId)) return null;
     const current =
       state.steps.get(input.taskId) ?? (isString(input.subject) ? { step: input.subject, status: "pending" } : null);
-    if (!current) return UNTRACKED_CLAUDE_PLAN;
+    const namesChange = Object.keys(input).some((key) => key !== "taskId");
+    if (!current || !namesChange) return UNTRACKED_CLAUDE_PLAN;
     if (input.status === "deleted") {
       state.steps.delete(input.taskId);
       return [...state.steps.values()];
@@ -143,14 +143,20 @@ export function foldClaudePlanCall(
   return null;
 }
 
-export function foldClaudePlanResult(state: ClaudePlanState, toolUseId: string, result: unknown, text: string): void {
-  if (!state.creates.delete(toolUseId)) return;
+export function foldClaudePlanResult(
+  state: ClaudePlanState,
+  toolUseId: string,
+  result: unknown,
+  text: string,
+  isError: boolean,
+): PlanUpdateStep[] | null {
+  const step = state.creates.get(toolUseId);
+  if (!step) return null;
+  state.creates.delete(toolUseId);
+  if (isError) return null;
   const task = isRecord(result) && isRecord(result.task) ? result.task : null;
   const taskId = task && isString(task.id) ? task.id : /#(\d+)/u.exec(text)?.[1];
-  if (!taskId || taskId === toolUseId || !state.steps.has(toolUseId)) return;
-  const entries = [...state.steps.entries()].map(([id, step]): [string, PlanUpdateStep] => [
-    id === toolUseId ? taskId : id,
-    step,
-  ]);
-  state.steps = new Map(entries);
+  if (!taskId) return null;
+  state.steps.set(taskId, step);
+  return [...state.steps.values()];
 }

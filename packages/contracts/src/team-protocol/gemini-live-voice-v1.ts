@@ -14,6 +14,7 @@ import {
 } from "./admin-wire";
 
 export const GEMINI_LIVE_VOICE_CAPABILITY = "gemini-live-voice-v1";
+export const GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY = "gemini-live-voice-early-answers-v1";
 
 export const GEMINI_LIVE_VOICE_ROUTES = {
   status: "/v1/gemini-live-voice/status",
@@ -169,6 +170,7 @@ export type GeminiLiveVoiceEvent =
       callId: string;
       success: boolean;
       text: string;
+      more?: boolean;
     }
   | { type: typeof GEMINI_LIVE_VOICE_EVENT; kind: "ended"; sessionId: string; error: string | null };
 
@@ -177,10 +179,15 @@ export function geminiLiveVoiceEvent(value: unknown): GeminiLiveVoiceEvent | nul
   const { kind, sessionId } = value;
   if (!isIdentifier(sessionId)) throw new Error("Invalid Gemini live voice event.");
   if (kind === "answer") {
-    const { callId, success, text } = value;
-    if (!isIdentifier(callId) || typeof success !== "boolean" || !isText(text, GEMINI_LIVE_VOICE_LIMITS.answer))
+    const { callId, success, text, more } = value;
+    if (
+      !isIdentifier(callId) ||
+      typeof success !== "boolean" ||
+      !isText(text, GEMINI_LIVE_VOICE_LIMITS.answer) ||
+      (more !== undefined && typeof more !== "boolean")
+    )
       throw new Error("Invalid Gemini live voice event.");
-    return { type: GEMINI_LIVE_VOICE_EVENT, kind, sessionId, callId, success, text };
+    return { type: GEMINI_LIVE_VOICE_EVENT, kind, sessionId, callId, success, text, ...(more ? { more } : {}) };
   }
   if (kind === "ended") {
     const { error } = value;

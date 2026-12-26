@@ -6,6 +6,7 @@ import {
   ARCHIVE_ATTACHMENT_EXTENSIONS,
   assertSupportedAttachmentName,
   attachmentFileExtension,
+  attachmentMimeTypeForName,
   IMAGE_ATTACHMENT_EXTENSIONS,
   isOpenableAttachmentName,
   MEDIA_ATTACHMENT_EXTENSIONS,
@@ -61,7 +62,7 @@ import { decodePath, withoutLocationSuffix } from "../../backend/workspace-paths
 import { downloadsFolderForSave, downloadsSaveDialogPath } from "../downloads-folder";
 import { openWithXdg } from "../external-link-opener";
 import { showOpenDialog, showSaveDialog } from "../file-dialog";
-import { filePreviewFromBytes, localFilePreview, mimeTypeForName } from "../file-preview";
+import { filePreviewFromBytes, localFilePreview } from "../file-preview";
 import { filePreviewPages } from "../file-preview-pages";
 import { AttachmentDownloadStopped } from "../remote-attachment-cache";
 import { decodeVoid } from "../remote-host-decoding";
@@ -686,7 +687,7 @@ const readUploadFiles = Effect.fn("AttachmentIpc.readUploadFiles")(function* (
     opened,
     ({ path, file, size }) =>
       remoteCall(() => readUploadFile(file, size)).pipe(
-        Effect.map((bytes) => ({ name: basename(path), mimeType: mimeTypeForName(path), bytes })),
+        Effect.map((bytes) => ({ name: basename(path), mimeType: attachmentMimeTypeForName(path), bytes })),
       ),
     { concurrency: "unbounded" },
   );

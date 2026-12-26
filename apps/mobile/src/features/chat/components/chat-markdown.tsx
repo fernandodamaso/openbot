@@ -826,10 +826,7 @@ function ListParagraph({ tokens, presentation }: { tokens: Token[]; presentation
                   { maxWidth: "100%" },
                 ]}
               >
-                {inline(run, {
-                  ...presentation,
-                  animateTail: presentation.animateTail,
-                })}
+                {inline(run, presentation)}
               </Text>
             );
           })}
@@ -1465,8 +1462,8 @@ function parseChatBody(body: string, finished: boolean, looseTables: boolean, ag
 export function chatMarkdownHasTable(
   body: string,
   finished: boolean,
-  looseTables = false,
-  agentReply = false,
+  looseTables: boolean,
+  agentReply: boolean,
 ): boolean {
   if (!body.includes("|") && !body.includes("```") && !body.includes("~~~")) return false;
   return parseChatBody(body, finished, looseTables, agentReply).some(

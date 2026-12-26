@@ -147,8 +147,9 @@ export function createWebServerSettings(options: {
     await refresh();
   }
 
-  async function saveAppearance(appearance: ServerAppearance | null): Promise<void> {
+  async function saveAppearance(appearance: ServerAppearance | null, serverId: string): Promise<void> {
     const { server, admin } = requireAdmin();
+    if (server.id !== serverId) throw new Error(currentText().t("webClient.error.connectServerFirst"));
     if (!serverCanAdminister(server, "host-appearance-v1"))
       throw new Error(currentText().t("error.team.hostIdentityUnsupported"));
     const previous = server.appearance ?? null;

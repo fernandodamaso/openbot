@@ -85,8 +85,7 @@ export function useComposeFiles(host: MobileEmailHost | null, initial: readonly 
           const file = await pickedFileUpload(entry.file, entry.size);
           if (!mounted.current) return;
           const added = await current.addFile(file);
-          const live = mounted.current && uploadsRef.current.some((upload) => upload.key === entry.upload.key);
-          if (live) setAttached([...attachedRef.current, added]);
+          if (mounted.current) setAttached([...attachedRef.current, added]);
           else void current.discardFile(added.id).catch(() => undefined);
         } catch (error) {
           failed(error);

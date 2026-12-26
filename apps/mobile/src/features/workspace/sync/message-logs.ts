@@ -27,11 +27,10 @@ const CHANNEL_SYNC_LOG_ROWS = 200;
 
 type LogBinding<Entity, Meta> = SyncBinding<SyncLog<Entity, Meta>>;
 
-interface RetainedLog<Entity, Meta, Page> {
+interface RetainedLog<Entity, Meta> {
   readonly log: LogBinding<Entity, Meta>;
   readonly meta: SyncBinding<SyncCollection<Meta>>;
   count: number;
-  notified: Page | null;
   readonly stopLog: () => void;
   readonly stopMeta: () => void;
 }
@@ -51,7 +50,7 @@ function retainedId(serverId: string, id: string): string {
 class SyncedMessageLogs<Entity, Meta, Page> {
   readonly #sync: MobileServerSync;
   readonly #options: MessageLogOptions<Entity, Meta, Page>;
-  readonly #retained = new Map<string, RetainedLog<Entity, Meta, Page>>();
+  readonly #retained = new Map<string, RetainedLog<Entity, Meta>>();
 
   constructor(sync: MobileServerSync, options: MessageLogOptions<Entity, Meta, Page>) {
     this.#sync = sync;
@@ -69,7 +68,6 @@ class SyncedMessageLogs<Entity, Meta, Page> {
         log,
         meta,
         count: 0,
-        notified: null,
         stopLog: log.subscribe(notify),
         stopMeta: meta.subscribe(notify),
       };
@@ -86,7 +84,6 @@ class SyncedMessageLogs<Entity, Meta, Page> {
       this.#retained.delete(key);
       retained.stopLog();
       retained.stopMeta();
-      retained.notified = null;
       retained.log.release();
       retained.meta.release();
     };
@@ -113,12 +110,8 @@ class SyncedMessageLogs<Entity, Meta, Page> {
   }
 
   #notify(serverId: string, id: string): void {
-    const entry = this.#retained.get(retainedId(serverId, id));
-    if (!entry) return;
     const page = this.page(serverId, id);
-    if (!page || page === entry.notified) return;
-    entry.notified = page;
-    this.#options.changed(serverId, id, page);
+    if (page) this.#options.changed(serverId, id, page);
   }
 }
 
@@ -134,7 +127,7 @@ function mobileConversationPage(page: ConversationPage): ConversationPage {
   };
 }
 
-export type ConversationLogs = SyncedMessageLogs<ConversationMessage, ConversationPageMeta, ConversationPage>;
+type ConversationLogs = SyncedMessageLogs<ConversationMessage, ConversationPageMeta, ConversationPage>;
 
 export function createConversationLogs(
   sync: MobileServerSync,

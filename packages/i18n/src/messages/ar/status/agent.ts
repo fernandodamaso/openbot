@@ -163,6 +163,7 @@ export const messages = {
   "status.agent.browserActing": "جارٍ استخدام صفحة الويب…",
   "status.agent.browserPaying": "جارٍ إرسال الدفعة…",
   "status.agent.browserReviewing": "جارٍ مراجعة صفحة الويب…",
+  "status.agent.sharedComputerWaiting": "في انتظار {computer}. إذا ظهر طلب عليه، فاسمح بالإجراء هناك.",
   "status.agent.memoriesSearching": "جارٍ البحث في ذكرياته…",
   "status.agent.chatsSearching": "جارٍ البحث في دردشاته السابقة…",
   "status.agent.memoriesSearched": {
@@ -238,6 +239,7 @@ export const messages = {
   "status.agent.vaultAdded": "تم الحفظ في الخزنة: {name}",
   "status.agent.vaultUpdated": "تم التغيير في الخزنة: {name}",
   "status.agent.vaultDeleted": "تم الحذف من الخزنة: {name}",
+  "status.agent.vaultPasswordNotSaved": "لم تُحفظ كلمة المرور في الخزنة: {name}",
   "status.agent.vaultSave": "حفظ في الخزنة",
   "status.agent.apiKeyScope.label": "الحفظ لـ",
   "status.agent.apiKeyScope.vault": "كل الوكلاء (الخزنة)",

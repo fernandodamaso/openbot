@@ -17,6 +17,8 @@ on:
       - src/main/process-launcher-host.ts
       - src/main/process-launcher-protocol.ts
       - src/main/provider-runtime-manager.ts
+      - scripts/dev-automation/registry-files.ts
+      - scripts/mcp-e2e-support.ts
       - scripts/process-launcher-e2e.ts
       - scripts/process-launcher-e2e-main.ts
       - scripts/process-launcher-e2e-output.ts

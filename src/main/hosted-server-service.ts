@@ -45,15 +45,13 @@ interface SharedHostedServerList {
   readonly list: Effect.Effect<HostedServerList, AccountServiceFailure>;
 }
 
-export type HostedServerAuthClient = AccountRequestClient;
-
 export function takeHostingDeveloperKey(environment: NodeJS.ProcessEnv, isPackaged: boolean): string | null {
   const key = environment.OPENBOT_HOSTING_DEVELOPER_KEY?.trim() || null;
   delete environment.OPENBOT_HOSTING_DEVELOPER_KEY;
   return isPackaged ? null : key;
 }
 
-export function withHostingDeveloperKey(auth: HostedServerAuthClient, key: string | null): HostedServerAuthClient {
+export function withHostingDeveloperKey(auth: AccountRequestClient, key: string | null): AccountRequestClient {
   if (!key) return auth;
   return {
     requestAuthorized(path, init, decoder, timeoutMs) {
@@ -74,7 +72,7 @@ export class HostedServerDesktopService {
   };
 
   constructor(
-    auth: HostedServerAuthClient,
+    auth: AccountRequestClient,
     openExternal: (url: string) => Promise<void>,
     private readonly now: () => number = Date.now,
     private readonly onRunning: (serverId: string) => void = () => {},

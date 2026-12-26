@@ -2,7 +2,7 @@ import { isIP } from "node:net";
 import type { ConnectionOptions } from "node:tls";
 import type { EmailServer } from "@openbot/contracts/ipc";
 import { type Cause, Effect } from "effect";
-import { ImapFlow, type ImapFlowOptions, type MailboxObject } from "imapflow";
+import type { ImapFlow, ImapFlowOptions, MailboxObject } from "imapflow";
 import type { StoredEmailAccount } from "./email-account-store";
 import { emailError, imapReplyLogger, type MailFailureContext, mailFailure, requestRefused } from "./email-errors";
 import type { EmailError } from "./email-operations";
@@ -59,6 +59,10 @@ export const connectImap = Effect.fn("EmailImap.connect")(function* (
   throttle?: EmailThrottle,
 ) {
   const context = failureContext(access.account, throttle);
+  const { ImapFlow } = yield* Effect.tryPromise({
+    try: () => import("imapflow"),
+    catch: (cause) => mailFailure(cause, context),
+  });
   const client = yield* Effect.try({
     try: () => new ImapFlow(imapOptions(access, watcher, context)),
     catch: (cause) => mailFailure(cause, context),

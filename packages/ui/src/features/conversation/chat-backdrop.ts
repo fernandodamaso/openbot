@@ -53,7 +53,6 @@ export const CHAT_BACKDROP_LABEL = {
 export {
   CHAT_BACKDROP_BASE,
   CHAT_BACKDROP_SCENES,
-  type ChatBackdropFrame,
   type ChatBackdropScene,
   isChatBackdropScene,
 } from "@openbot/brand/chat-backdrop-scenes";

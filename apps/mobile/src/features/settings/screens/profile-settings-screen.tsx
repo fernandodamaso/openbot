@@ -172,7 +172,7 @@ export function ProfileSettingsScreen() {
         disabled={busy}
       />
       <SettingsIdentityHeader
-        picture={<ProfileAvatar neutral name={savedName} imageUrl={avatarUrl} size={IDENTITY_PICTURE_SIZE} />}
+        picture={<ProfileAvatar name={savedName} imageUrl={avatarUrl} size={IDENTITY_PICTURE_SIZE} />}
         pictureLabel={avatarUrl ? t("mobile.settings.profile.editPhoto") : t("mobile.settings.profile.addPhoto")}
         onPicturePress={editPhoto}
         name={name}

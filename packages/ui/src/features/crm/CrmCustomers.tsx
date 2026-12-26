@@ -11,7 +11,7 @@ import {
   FileText,
   Globe2,
   Hash,
-  Link,
+  Link2,
   Mail,
   Repeat,
   Sparkles,
@@ -88,7 +88,6 @@ export function sheetLayout<R>(
       draft[key].order = order;
     });
   return {
-    sheet,
     sort: () => sheet().sort,
     widths: () => sheet().widths,
     onSort: (sort: SheetState["sort"]) =>
@@ -382,7 +381,7 @@ function useCustomerColumns(crm: CrmViewModel): SheetColumn<CustomerRow>[] {
         cell: (row) =>
           column.field === "domain" && row.customer.domain ? (
             <span class="crm-sheet-link">
-              <Link class="crm-sheet-link-icon" aria-hidden="true" />
+              <Link2 class="crm-sheet-link-icon" aria-hidden="true" />
               {row.customer.domain}
             </span>
           ) : (

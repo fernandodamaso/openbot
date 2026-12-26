@@ -17,6 +17,7 @@ import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat
 import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { parseCreateRoutine, parseUpdateRoutine } from "../src/main/ipc/agent-inputs";
+import { type E2eStep, makeStep } from "./e2e-report";
 import { openFixture as openRoutineFixture } from "./routine-scheduler-fixture";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -51,34 +52,8 @@ async function openFixture(root: string, checkScriptSkips = () => Effect.succeed
   return { ...host, events, notices };
 }
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
-
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 const root = await mkdtemp(join(tmpdir(), "openbot-routine-pause-"));
 let fixture: Fixture | undefined;
@@ -86,6 +61,12 @@ let fixture: Fixture | undefined;
 function current(): Fixture {
   assert.ok(fixture, "The fixture is open.");
   return fixture;
+}
+
+async function reopen(folder: string, checkScriptSkips?: Parameters<typeof openFixture>[1]) {
+  current().close();
+  fixture = undefined;
+  fixture = await openFixture(folder, checkScriptSkips);
 }
 
 function routine(id: string): Routine {
@@ -213,9 +194,7 @@ try {
   });
 
   await step("The pause survives a restart", async () => {
-    current().close();
-    fixture = undefined;
-    fixture = await openFixture(root);
+    await reopen(root);
     current().scheduler.skipMissed(new Date());
     await runCauseEffect(current().scheduler.resumePendingRuns());
     await pass(at("11:20"));
@@ -290,12 +269,10 @@ try {
   });
 
   await step("Pause cancels the runs that did not start", async () => {
-    current().close();
-    fixture = undefined;
     const checkStarted = Deferred.makeUnsafe<void>();
     const checkEnds = Deferred.makeUnsafe<void>();
     setSystemTime(at("20:01"));
-    fixture = await openFixture(join(root, "waiting-runs"), () =>
+    await reopen(join(root, "waiting-runs"), () =>
       Deferred.succeed(checkStarted, undefined).pipe(Effect.andThen(Deferred.await(checkEnds)), Effect.as(false)),
     );
     const { agentId, conversation, database, mailbox, runs: store, scheduler } = current();
@@ -414,11 +391,9 @@ try {
   });
 
   await step("Three failed provider turns give one warning in chat and leave the schedule active", async () => {
-    current().close();
-    fixture = undefined;
     const warningRoot = join(root, "failures");
     setSystemTime(at("13:01"));
-    fixture = await openFixture(warningRoot);
+    await reopen(warningRoot);
     const { id } = current().scheduler.create(
       parseCreateRoutine({
         agentId: current().agentId,
@@ -433,9 +408,7 @@ try {
     await settleScheduled(id, "failed");
     await settleScheduled(id, "failed");
     assert.equal(current().notices().length, 0);
-    current().close();
-    fixture = undefined;
-    fixture = await openFixture(warningRoot);
+    await reopen(warningRoot);
     await settleScheduled(id, "failed");
     const warnings = current().notices();
     assert.equal(warnings.length, 1);
@@ -446,9 +419,7 @@ try {
     assert.equal(desktop[0]?.actionMarker?.text, expected);
     const mobile = projectChatMessages(warnings);
     assert.ok(mobile[0]?.kind === "no-answer" && mobile[0].text === expected);
-    current().close();
-    fixture = undefined;
-    fixture = await openFixture(warningRoot);
+    await reopen(warningRoot);
     await settleScheduled(id, "failed");
     assert.equal(current().notices().length, 1);
     for (const reset of ["completed", "reported", "interrupted", "test"] as const) {
@@ -479,10 +450,8 @@ try {
   });
 
   await step("A routine that runs in the main chat keeps its schedule and warns once", async () => {
-    current().close();
-    fixture = undefined;
     const folder = join(root, "main-chat");
-    fixture = await openFixture(folder);
+    await reopen(folder);
     const { id } = current().scheduler.create(
       parseCreateRoutine({
         agentId: current().agentId,
@@ -511,9 +480,7 @@ try {
       }
       assert.equal(current().notices().length, run < 3 ? 0 : 1);
     }
-    current().close();
-    fixture = undefined;
-    fixture = await openFixture(folder);
+    await reopen(folder);
     assert.equal(current().notices().length, 1);
     await settleScheduled(id, "completed");
     for (let run = 1; run <= 3; run++) {
@@ -525,9 +492,7 @@ try {
   });
 
   await step("After source deletion the warning stays in the routine thread", async () => {
-    current().close();
-    fixture = undefined;
-    fixture = await openFixture(join(root, "deleted-source"));
+    await reopen(join(root, "deleted-source"));
     const { agentId, conversation, database, scheduler } = current();
     const threads = new AgentThreadStore(database);
     const source = threads.create({ agentId, origin: "user", title: "Reports", titleSource: "auto" });

@@ -28,6 +28,13 @@ const MCP_INSTALL_REFUSAL_KEYS = {
   url: "mobile.link.mcpInstall.refused.url",
 } as const satisfies Record<McpInstallRefusal, string>;
 
+const IN_APP_PAGES = {
+  invite: "/add-server",
+  template: "/install-agent",
+  mcpInstall: "/install-mcp-server",
+  email: "/server-email/link",
+} as const;
+
 export function IncomingLinkScreen() {
   const { request } = useLocalSearchParams<{ request?: string }>();
   return <IncomingLinkContent key={request ?? "invalid"} request={request} />;
@@ -51,16 +58,13 @@ function IncomingLinkContent({ request }: { request?: string }) {
   const opensInApp =
     link.kind === "template" ||
     link.kind === "invite" ||
+    link.kind === "email" ||
     (link.kind === "mcpInstall" && link.request.status === "ready");
   useEffect(() => {
     if (!opensInApp || !signedIn || opened.current) return;
     opened.current = true;
     router.dismissTo("/connected");
-    router.push({
-      pathname:
-        link.kind === "invite" ? "/add-server" : link.kind === "template" ? "/install-agent" : "/install-mcp-server",
-      params: { request },
-    });
+    router.push({ pathname: IN_APP_PAGES[link.kind], params: { request } });
   }, [opensInApp, link.kind, signedIn, request]);
   const locked = useRef(false);
   const mounted = useRef(true);
@@ -172,6 +176,7 @@ function IncomingLinkContent({ request }: { request?: string }) {
   }
 
   if (link.kind === "email") {
+    if (session) return null;
     const url = link.url;
     return (
       <View className="flex-1 bg-background">

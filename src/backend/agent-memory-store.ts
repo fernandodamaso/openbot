@@ -20,7 +20,6 @@ import {
   type MemoryTables,
   memoryFromRow,
   memorySitesForHost,
-  normalizeMemoryText,
   type SaveMemoryInput,
 } from "./memory-store";
 import type { OpenBotDatabase } from "./openbot-database";
@@ -48,8 +47,6 @@ export interface SaveAutomaticMemoryInput {
   memoryId?: string;
   text: string;
   sourceTurnId: string;
-  expectedUpdatedAt?: string | null;
-  expectedSelectionRevision?: number;
   site?: string;
 }
 
@@ -112,8 +109,15 @@ function agentMemoryTables(limit: () => number): MemoryTables {
 }
 
 export class AgentMemoryStore extends MemoryStore {
-  constructor(database: OpenBotDatabase, limit: () => number = () => DEFAULT_AGENT_MEMORY_LIMIT) {
+  readonly #awaitingChange: (agentId: string) => ReadonlySet<string>;
+
+  constructor(
+    database: OpenBotDatabase,
+    limit: () => number = () => DEFAULT_AGENT_MEMORY_LIMIT,
+    awaitingChange: (agentId: string) => ReadonlySet<string> = () => new Set(),
+  ) {
     super(database, agentMemoryTables(limit));
+    this.#awaitingChange = awaitingChange;
   }
 
   override list(agentId: string): AgentMemory[] {
@@ -175,7 +179,7 @@ export class AgentMemoryStore extends MemoryStore {
 
   createArchived(agentId: string, text: string): MemoryEntry | null {
     return this.withMemoryTransaction(() => {
-      if (this.findByNormalizedText(agentId, normalizeMemoryText(text.trim()))) return null;
+      if (this.findByNormalizedText(agentId, text.trim())) return null;
       const memory = super.save(agentId, { text, origin: "manual", sourceTurnId: null, uncapped: true });
       this.#setArchived(agentId, memory.id, new Date().toISOString());
       return memory;
@@ -240,9 +244,12 @@ export class AgentMemoryStore extends MemoryStore {
   #makeRoom(agentId: string, keep: ReadonlySet<string>): boolean {
     const excess = this.count(agentId) - this.limit() + 1;
     if (excess <= 0) return true;
-    const victims = this.#archiveCandidates(agentId)
-      .filter((memoryId) => !keep.has(memoryId))
-      .slice(0, excess);
+    const awaitingChange = this.#awaitingChange(agentId);
+    const candidates = this.#archiveCandidates(agentId).filter((memoryId) => !keep.has(memoryId));
+    const victims = [
+      ...candidates.filter((memoryId) => !awaitingChange.has(memoryId)),
+      ...candidates.filter((memoryId) => awaitingChange.has(memoryId)),
+    ].slice(0, excess);
     if (victims.length < excess) return false;
     const archivedAt = new Date().toISOString();
     for (const memoryId of victims) this.#setArchived(agentId, memoryId, archivedAt);
@@ -313,18 +320,12 @@ export class AgentMemoryStore extends MemoryStore {
     return { ...super.updateManual(agentId, memoryId, text), agentId };
   }
 
-  saveAutomatic(input: SaveAutomaticMemoryInput): AgentMemory | null {
-    if (
-      input.memoryId &&
-      input.expectedSelectionRevision !== undefined &&
-      this.getSelection(input.agentId, input.memoryId)?.revision !== input.expectedSelectionRevision
-    )
-      return null;
-    const memory = this.saveAutomaticEntry(input.agentId, input);
-    return memory && { ...memory, agentId: input.agentId };
+  saveAutomatic(input: SaveAutomaticMemoryInput): AgentMemory {
+    return { ...this.saveAutomaticEntry(input.agentId, input), agentId: input.agentId };
   }
 
-  listForSites(agentId: string, sites: readonly string[], limit: number): AgentMemory[] {
+  forHost(agentId: string, hostname: string): AgentMemory[] {
+    const sites = memorySitesForHost(hostname);
     if (sites.length === 0) return [];
     const ids = databaseRows(
       this.database.connection
@@ -335,14 +336,10 @@ export class AgentMemoryStore extends MemoryStore {
          AND m.archived_at IS NULL AND COALESCE(s.inclusion, 'searchable') <> 'essential'
        ORDER BY m.updated_at DESC, m.memory_id LIMIT ?`,
         )
-        .all(agentId, ...sites, limit),
+        .all(agentId, ...sites, SITE_MEMORY_LIMIT),
     ).map((row) => requiredStringColumn(row, "memory_id"));
     this.markUsed(agentId, ids);
     return ids.flatMap((id) => this.get(agentId, id) ?? []);
-  }
-
-  forHost(agentId: string, hostname: string, limit = SITE_MEMORY_LIMIT): AgentMemory[] {
-    return this.listForSites(agentId, memorySitesForHost(hostname), limit);
   }
 
   withMemoryTransaction<T>(operation: () => T): T {
@@ -597,9 +594,7 @@ export class AgentMemoryStore extends MemoryStore {
   protected override save(agentId: string, input: SaveMemoryInput): MemoryEntry {
     this.restoreMissingSelections(agentId);
     return this.withMemoryTransaction(() => {
-      const existing = input.memoryId
-        ? this.findByNormalizedText(agentId, normalizeMemoryText(input.text.trim()))
-        : null;
+      const existing = input.memoryId ? this.findByNormalizedText(agentId, input.text.trim()) : null;
       const duplicate = existing && existing.id !== input.memoryId ? existing : null;
       const mergeSelection =
         input.memoryId && duplicate ? this.#mergedSelection(agentId, input.memoryId, duplicate.id) : null;
@@ -637,7 +632,7 @@ export class AgentMemoryStore extends MemoryStore {
   }
 
   #prepareRoom(agentId: string, input: SaveMemoryInput): void {
-    const twin = this.findByNormalizedText(agentId, normalizeMemoryText(input.text.trim()));
+    const twin = this.findByNormalizedText(agentId, input.text.trim());
     if (twin && twin.id !== input.memoryId && this.isArchived(agentId, twin.id)) {
       if (input.memoryId && !this.isArchived(agentId, input.memoryId)) this.#setActive(agentId, twin.id, false);
       else if (this.restore(agentId, twin.id) === "full") throw new Error(this.tables.limitMessage(this.limit()));

@@ -1,3 +1,4 @@
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { ChevronDown, CircleCheck, LoaderCircle } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
@@ -18,11 +19,7 @@ export function XOutboxCard() {
     const read = () =>
       void readOutbox().then(
         (posts) => {
-          if (sending()) {
-            const arrived = waiting().filter((post) => !posts.some((entry) => entry.id === post.id));
-            if (arrived.length) setSent((current) => [...current, ...arrived]);
-          }
-          setWaiting(posts);
+          if (!sending()) setWaiting(posts);
         },
         () => undefined,
       );
@@ -50,17 +47,18 @@ export function XOutboxCard() {
     return t("extension.x.outbox.title", { count: waiting().length });
   };
 
-  function send() {
+  async function send() {
     if (sending()) return;
+    const before = waiting();
     setSending(true);
     setSent([]);
-    void chrome.runtime
-      .sendMessage({ kind: OUTBOX_FLUSH_MESSAGE })
-      .catch(() => undefined)
-      .finally(() => {
-        setSending(false);
-        window.setTimeout(() => setSent([]), SENT_SHOWN_MS);
-      });
+    const answer = await chrome.runtime.sendMessage({ kind: OUTBOX_FLUSH_MESSAGE }).catch(() => undefined);
+    const posts = await readOutbox().catch(() => null);
+    const sentIds = isDynamicRecord(answer) && Array.isArray(answer.sent) ? answer.sent : [];
+    setSent(before.filter((post) => sentIds.includes(post.id)));
+    if (posts) setWaiting(posts);
+    setSending(false);
+    window.setTimeout(() => setSent([]), SENT_SHOWN_MS);
   }
 
   return (
@@ -104,7 +102,7 @@ export function XOutboxCard() {
           </div>
         </div>
         <Show when={waiting().length > 0}>
-          <button type="button" class="ph-outbox-send" disabled={sending()} onClick={send}>
+          <button type="button" class="ph-outbox-send" disabled={sending()} onClick={() => void send()}>
             <Show when={sending()}>
               <LoaderCircle size={14} class="ch-spin" aria-hidden="true" />
             </Show>

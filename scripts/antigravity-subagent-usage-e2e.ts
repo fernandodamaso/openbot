@@ -6,7 +6,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { AGENT_PROVIDERS, decodeUsageTokens, type UsageTokens } from "@openbot/contracts/ipc";
+import { refuseGoogleRequests, writeGeminiSignIn } from "./provider-fakes/gemini-sign-in";
 import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { createUsageReader } from "./usage-reader";
+import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-subagent-usage-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-subagents-"));
@@ -23,15 +26,7 @@ process.env.OPENBOT_ANTIGRAVITY_PATH = fakeAgy;
 process.env.FAKE_AGY_PIDS = join(root, "agy-pids.txt");
 mkdirSync(home, { recursive: true });
 
-const sendRequest = globalThis.fetch;
-globalThis.fetch = Object.assign(
-  (input: string | URL | Request, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : input);
-    if (!url.hostname.endsWith("googleapis.com")) return sendRequest(input, init);
-    return Promise.reject(new Error("This check sends nothing to Google."));
-  },
-  { preconnect: sendRequest.preconnect },
-);
+refuseGoogleRequests();
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -165,16 +160,6 @@ function writeChildren(children: Child[]): void {
 
 const agyTime = (date: Date) => `${date.toISOString().replace("T", " ").replace("Z", "")}123456+00:00`;
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 interface UsageRow {
   model: string;
   tokens: UsageTokens;
@@ -196,20 +181,7 @@ const report: { turns: TurnReport[]; orchestratorCost?: number | null; passed: b
 await mkdir(join(install, "bin"), { recursive: true });
 await writeFile(fakeAgy, FAKE_AGY, { mode: 0o755 });
 await mkdir(appData, { recursive: true });
-await writeFile(
-  join(appData, "antigravity-oauth-token"),
-  JSON.stringify({
-    token: {
-      access_token: "fake-subagent-access-token",
-      token_type: "Bearer",
-      refresh_token: "fake-refresh",
-      expiry: new Date(Date.now() + 3_600_000).toISOString(),
-    },
-    auth_method: "consumer",
-    id_token_email: "",
-  }),
-  { mode: 0o600 },
-);
+await writeGeminiSignIn(appData, "fake-subagent-access-token");
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -220,12 +192,7 @@ const agents = new AgentService({
   preferredProvider: "antigravity",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
 });
-let connection: DatabaseSync | null = null;
-const sqlite = () => {
-  connection ??= new DatabaseSync(database.path);
-  return connection;
-};
-const closeReader = () => connection?.close();
+const { closeReader, sqlite, turnsOf } = createUsageReader(database.path);
 
 function records(turnId: string): UsageRow[] {
   return sqlite()
@@ -240,21 +207,6 @@ function records(turnId: string): UsageRow[] {
     }));
 }
 
-function turnsOf(threadId: string): string[] {
-  return sqlite()
-    .prepare(
-      `SELECT a.turn_id FROM agent_usage_activity a JOIN projection_provider_sessions s ON s.id = a.session_id
-       WHERE a.kind = 'turn' AND s.thread_id = ? ORDER BY a.occurred_at, a.rowid`,
-    )
-    .all(threadId)
-    .map((row) => String(row.turn_id));
-}
-
-const idle = (agentId: string) =>
-  agents
-    .listQueue(agentId)
-    .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status));
-
 async function turn(name: string, agentId: string, threadId: string, index: number, send: boolean) {
   if (send) {
     const receipt = await runCauseEffect(agents.sendMessage({ agentId, text: name }));
@@ -264,7 +216,7 @@ async function turn(name: string, agentId: string, threadId: string, index: numb
     const id = turnsOf(threadId)[index];
     return id && records(id).length > 0 && id;
   });
-  await waitFor(`${name}: the turn to end`, () => idle(agentId));
+  await waitFor(`${name}: the turn to end`, () => isIdle(agents, agentId));
   const entry: TurnReport = { name, turnId, records: records(turnId), passed: false };
   report.turns.push(entry);
   return entry;

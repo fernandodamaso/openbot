@@ -135,11 +135,6 @@ export function createSettingsHostedSitesStore(props: HostedSitesStoreProps, isA
         state.pendingDelete = null;
       });
       await load();
-    } catch (error) {
-      setHosting((state) => {
-        const text = currentText();
-        state.error = text.errorMessage(error, text.t("settings.hostedSites.reloadFailed"));
-      });
     } finally {
       setHosting((state) => {
         state.busy = false;

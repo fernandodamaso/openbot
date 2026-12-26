@@ -6,15 +6,16 @@ import type {
   RoutineRun,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { onCleanup } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { AgentRoutinesSettings } from "../src/features/conversation/AgentRoutinesSettings";
 import AgentSettingsPanel from "../src/features/conversation/AgentSettingsPanel";
 import { desktopEventRoutinesApi } from "../src/features/conversation/routine-webhooks-api";
 import { agentRoutinesPort, eventRoutinesPort } from "../src/features/conversation/routines-port";
+import type { MockOpenBotOptions } from "../src/preview/mock-openbot";
 import { STORY_AGENT, STORY_AGENT_STATUS, STORY_MODELS, storyRuntimeSettings } from "./fixtures";
-import { createMockOpenBot, type MockOpenBotOptions } from "./mock-openbot";
+import { useStoredLayoutValue } from "./stored-layout-value";
+import { useMockOpenBot } from "./use-mock-openbot";
 
 const morningBrief: Routine = {
   id: "routine-morning-brief",
@@ -68,14 +69,8 @@ function RoutinesStory(props: {
   localHost?: boolean;
   results?: Pick<MockOpenBotOptions, "routineResultOptions" | "routineResultDestinations" | "routineResultDeliveries">;
 }) {
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot({ routines: { chief: props.routines ?? storyRoutines }, ...props.results });
-  window.openbot = mock.api;
+  const mock = useMockOpenBot({ routines: { chief: props.routines ?? storyRoutines }, ...props.results });
   if (props.runs) mock.api.agent.listRoutineRuns = async () => structuredClone(props.runs ?? []);
-  onCleanup(() => {
-    mock.dispose();
-    window.openbot = previousApi;
-  });
   return (
     <main style={{ width: "380px", height: "720px", overflow: "auto", background: "var(--openbot-bg-canvas)" }}>
       <AgentRoutinesSettings
@@ -89,15 +84,9 @@ function RoutinesStory(props: {
 }
 
 function RoutineModelStory(props: { model: RoutineModelChoice | null }) {
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot({
+  const mock = useMockOpenBot({
     routines: { chief: storyRoutines },
     routineModels: props.model ? { [morningBrief.id]: props.model } : {},
-  });
-  window.openbot = mock.api;
-  onCleanup(() => {
-    mock.dispose();
-    window.openbot = previousApi;
   });
   return (
     <main style={{ width: "380px", height: "720px", overflow: "auto", background: "var(--openbot-bg-canvas)" }}>
@@ -118,9 +107,7 @@ function RoutineModelStory(props: { model: RoutineModelChoice | null }) {
 }
 
 function WebhookRoutineStory() {
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot({ routines: { chief: [] } });
-  window.openbot = mock.api;
+  useMockOpenBot({ routines: { chief: [] } });
   const owner = { kind: "agent", id: "chief" } as const;
   const api = desktopEventRoutinesApi("story-server", false, true);
   const seeded = api.saveRoutine({
@@ -158,10 +145,6 @@ function WebhookRoutineStory() {
     },
     agentRoutinesPort("chief"),
   );
-  onCleanup(() => {
-    mock.dispose();
-    window.openbot = previousApi;
-  });
   return (
     <main style={{ width: "380px", height: "720px", overflow: "auto", background: "var(--openbot-bg-canvas)" }}>
       <AgentRoutinesSettings port={port} onCountChange={fn()} onBack={fn()} onClose={fn()} />
@@ -170,23 +153,10 @@ function WebhookRoutineStory() {
 }
 
 function FullSettingsPanelStory() {
-  const previousApi = window.openbot;
-  const previousWidth = window.localStorage.getItem("openbot:side-panel-width");
-  const mock = createMockOpenBot({ routines: { chief: storyRoutines } });
-  window.openbot = mock.api;
+  const mock = useMockOpenBot({ routines: { chief: storyRoutines } });
   mock.api.agent.listRoutineRuns = async (input) =>
     input.routineId === morningBrief.id ? structuredClone(fullPanelRuns) : [];
-  window.localStorage.setItem("openbot:side-panel-width", "380");
-
-  onCleanup(() => {
-    mock.dispose();
-    window.openbot = previousApi;
-    if (previousWidth === null) {
-      window.localStorage.removeItem("openbot:side-panel-width");
-      return;
-    }
-    window.localStorage.setItem("openbot:side-panel-width", previousWidth);
-  });
+  useStoredLayoutValue("openbot:side-panel-width", "380");
 
   return (
     <main class="agent-memories-story-stage">
@@ -218,7 +188,6 @@ function FullSettingsPanelStory() {
 const meta = {
   title: "Settings/Agent Routines",
   component: AgentRoutinesSettings,
-  args: { port: agentRoutinesPort("chief", { api: createMockOpenBot().api.agent }), onCountChange: fn() },
   parameters: { layout: "centered", a11y: { test: "error" } },
 } satisfies Meta<typeof AgentRoutinesSettings>;
 
@@ -247,20 +216,9 @@ export const RunHistoryStatuses: Story = {
   render: () => (
     <RoutinesStory
       runs={runStatuses.map((status, index) => ({
-        id: `run-${status}`,
-        routineId: morningBrief.id,
-        agentId: morningBrief.agentId,
-        triggerId: morningBrief.trigger.id,
-        kind: index === 0 ? "manual" : "scheduled",
-        scheduledFor: new Date(Date.now() - index * 3_600_000).toISOString(),
-        routineName: morningBrief.name,
-        instruction: morningBrief.instruction,
-        deliveryId: `delivery-${status}`,
-        status,
+        ...storyRun(`run-${status}`, status, index === 0 ? "manual" : "scheduled", index),
         error: status === "failed" ? sourceText("error.provider.routineNoReport", { provider: "ChatGPT" }) : null,
         ...(status === "succeeded" ? { quiet: true } : {}),
-        createdAt: new Date(Date.now() - index * 3_600_000).toISOString(),
-        updatedAt: new Date().toISOString(),
       }))}
     />
   ),

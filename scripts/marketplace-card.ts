@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -15,6 +15,7 @@ import {
   type MarketplaceAgentDetail,
   type MarketplaceSkillDetail,
 } from "@openbot/contracts/ipc";
+import { buildFontScript, runCardElectron } from "./card-electron";
 import { cloudflareAccessHeaders } from "./cloudflare-access-headers";
 import type { MarketplaceCardJob } from "./marketplace-card-page";
 
@@ -103,16 +104,6 @@ export async function uploadMarketplaceCard(api: MarketplaceAdminApi, card: Draw
   }
 }
 
-export async function publishMarketplaceCards(
-  api: MarketplaceAdminApi,
-  kind: MarketplaceCardKind,
-  listingIds: readonly string[],
-): Promise<DrawnCard[]> {
-  const cards = await drawMarketplaceCards(api, kind, listingIds);
-  for (const card of cards) await uploadMarketplaceCard(api, card);
-  return cards;
-}
-
 export async function runCardCommand(
   api: MarketplaceAdminApi,
   kind: MarketplaceCardKind,
@@ -171,10 +162,11 @@ export async function renderMarketplaceCards(jobs: readonly MarketplaceCardJob[]
     };
     const controlPath = path.join(workspace, "control.json");
     await writeFile(controlPath, JSON.stringify(control));
-    await runElectron(resolveElectronBinary(), [
-      path.join(scriptsDirectory, "marketplace-card-electron.mjs"),
-      controlPath,
-    ]);
+    await runCardElectron(
+      resolveElectronBinary(),
+      [path.join(scriptsDirectory, "marketplace-card-electron.mjs"), controlPath],
+      { silenceMs: ELECTRON_SILENCE_MS, onLine: (line) => process.stdout.write(`${line}\n`) },
+    );
     const images: Uint8Array[] = [];
     for (const item of items) {
       const png = new Uint8Array(await readFile(path.join(workspace, item.fileName)));
@@ -272,49 +264,4 @@ async function bundlePageScript(workspace: string): Promise<string> {
     `--outfile=${outFile}`,
   ]);
   return await readFile(outFile, "utf8");
-}
-
-async function buildFontScript(): Promise<string> {
-  const fontPath = require.resolve("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");
-  const font = await readFile(fontPath, "base64");
-  return `(async () => {
-    const face = new FontFace("Inter Variable", "url(data:font/woff2;base64,${font}) format('woff2')", { weight: "100 900" });
-    await face.load();
-    document.fonts.add(face);
-  })()`;
-}
-
-function runElectron(binary: string, args: string[]): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const environment = { ...process.env };
-    delete environment.ELECTRON_RUN_AS_NODE;
-    const child = spawn(binary, args, { stdio: ["ignore", "pipe", "inherit"], env: environment });
-
-    let timer: NodeJS.Timeout;
-    const waitForProgress = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        child.kill("SIGKILL");
-        reject(new Error(`Electron drew nothing for ${ELECTRON_SILENCE_MS / 1000} seconds.`));
-      }, ELECTRON_SILENCE_MS);
-    };
-    waitForProgress();
-
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => {
-      waitForProgress();
-      for (const line of chunk.split("\n")) {
-        if (line.trim()) process.stdout.write(`${line.trim()}\n`);
-      }
-    });
-    child.on("error", (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      if (code === 0) resolve();
-      else reject(new Error(`Electron exited with code ${code}.`));
-    });
-  });
 }

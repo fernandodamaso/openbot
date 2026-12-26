@@ -1,11 +1,13 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, COMPUTER_USE_MCP_SERVER_ID, COMPUTER_USE_MCP_SERVER_NAME } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { sourceText } from "@openbot/i18n/source";
+import { readJsonLines } from "./complete-lines";
+import { mcpServerConfig } from "./mcp-e2e-support";
+import { idleAgentBrowser } from "./provider-fakes/host";
+import { isIdle, waitFor } from "./wait-for";
 
 const COMPUTER_USE = process.argv.includes("--computer-use");
 const OUT = resolve(
@@ -31,6 +33,14 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 
+const REFUSED_STEP = "Submit application 1";
+const GENERAL_REFUSAL = "The upstream provider rejected request parameters. Adjust the request before retrying.";
+const REFUSALS = {
+  GENERAL: GENERAL_REFUSAL,
+  REJECTED: "Invalid request parameters",
+  STUBBORN: GENERAL_REFUSAL,
+};
+
 const FAKE_OPENCODE = `#!/usr/bin/env node
 const fs = require("node:fs");
 const NL = String.fromCharCode(10);
@@ -39,19 +49,31 @@ const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_OPENCODE_LOG, 
 log({ start: true });
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
 const MODEL = "opencode/big-pickle";
+const REFUSALS = ${JSON.stringify(REFUSALS)};
+let sessions = 0;
 const setup = (sessionId) => ({ sessionId, models: { availableModels: [{ modelId: MODEL, name: "Big Pickle" }], currentModelId: MODEL } });
 const chunk = (sessionId, text) => write({ method: "session/update", params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } } } });
 function handle(message) {
   const params = message.params ?? {};
   const text = (params.prompt ?? []).map((part) => part.text ?? "").join(" ");
-  log({ method: message.method ?? null, sessionId: params.sessionId ?? null, text: text.slice(-300), mcpServers: (params.mcpServers ?? []).map((server) => server.name) });
+  log({ method: message.method ?? null, sessionId: params.sessionId ?? null, text: text.slice(-300), continues: text.includes("Continue the unfinished task below."), knowsStep: text.includes("${REFUSED_STEP} (completed)"), mcpServers: (params.mcpServers ?? []).map((server) => server.name) });
   if (message.id === undefined) return;
   if (message.method === "initialize")
     return write({ id: message.id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: { loadSession: true, sessionCapabilities: { list: {}, resume: {} } } } });
-  if (message.method === "session/new") return write({ id: message.id, result: setup("ses-" + process.pid) });
+  if (message.method === "session/new") return write({ id: message.id, result: setup("ses-" + process.pid + "-" + ++sessions) });
   if (message.method === "session/resume" || message.method === "session/load") return write({ id: message.id, result: setup(params.sessionId) });
   if (message.method === "session/list") return write({ id: message.id, result: { sessions: [] } });
   if (message.method === "session/prompt") {
+    const refusal = Object.keys(REFUSALS).find((word) => text.endsWith(word + " refusal."));
+    const continues = text.includes("Continue the unfinished task below.");
+    if (refusal && (!continues || refusal === "STUBBORN")) {
+      if (!continues) {
+        const call = { toolCallId: "apply-" + refusal, title: "${REFUSED_STEP}", kind: "execute" };
+        write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "tool_call", ...call, status: "in_progress" } } });
+        write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "tool_call_update", toolCallId: call.toolCallId, status: "completed" } } });
+      }
+      return write({ id: message.id, error: { code: -32603, message: "Internal error: " + REFUSALS[refusal], data: { errorName: "provider.invalid-request", status: 400 } } });
+    }
     const lost = text.includes("Second message") ? "exit" : text.includes("Third message") ? "stay" : null;
     const marker = process.env.OPENBOT_FAKE_OPENCODE_LOST + "-" + lost;
     if (lost && !fs.existsSync(marker)) {
@@ -88,7 +110,16 @@ interface ProtocolLine {
   method?: string | null;
   sessionId?: string | null;
   text?: string;
+  continues?: boolean;
+  knowsStep?: boolean;
   mcpServers?: string[];
+}
+
+interface RefusedAfterStep {
+  status: string;
+  error: string | null;
+  sessions: number;
+  prompts: { continues: boolean; knowsStep: boolean }[];
 }
 
 interface Report {
@@ -99,51 +130,12 @@ interface Report {
   continuationPrompt?: string | null;
   secondDelivery?: { status: string; error: string | null } | null;
   thirdDelivery?: { status: string; shownError: string | null; startsAfter: number } | null;
+  refusedAfterStep?: Record<string, RefusedAfterStep>;
   error?: string;
 }
 
 const report: Report = { passed: false };
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-function protocol(): ProtocolLine[] {
-  try {
-    return completeLines(readFileSync(logPath, "utf8"))
-      .filter(Boolean)
-      .map((line): ProtocolLine => JSON.parse(line));
-  } catch {
-    return [];
-  }
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
+const protocol = () => readJsonLines<ProtocolLine>(logPath);
 
 await writeFile(fakeOpenCode, FAKE_OPENCODE, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
@@ -152,26 +144,20 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   preferredProvider: "opencode",
   ...(COMPUTER_USE
     ? {
         credentials: {
           ...NO_PROVIDER_CREDENTIALS,
           mcpServers: () => [
-            {
+            mcpServerConfig({
               id: COMPUTER_USE_MCP_SERVER_ID,
               name: COMPUTER_USE_MCP_SERVER_NAME,
-              transport: "stdio" as const,
-              enabled: true,
+              transport: "stdio",
               command: process.execPath,
               args: [resolve(import.meta.dirname, "provider-fakes/stdio-mcp-server.ts")],
-              env: [],
-              envPassthrough: [],
-              workingDirectory: "",
-              url: "",
-              headers: [],
-            },
+            }),
           ],
         },
       }
@@ -184,8 +170,36 @@ agents.on("event", (event) => {
   if (event.type === "error") errors.push(event.message);
 });
 
-const idle = (agentId: string) =>
-  !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
+async function refusedAfterStep(agentId: string, word: string): Promise<RefusedAfterStep> {
+  const text = `${word} refusal.`;
+  const known = protocol().length;
+  await runCauseEffect(agents.sendMessage({ agentId, text }));
+  const delivery = await waitFor(`the ${text} message to settle`, () =>
+    agents
+      .listQueue(agentId)
+      .deliveries.find((candidate) => candidate.text === text && ["completed", "failed"].includes(candidate.status)),
+  );
+  const prompts = protocol()
+    .slice(known)
+    .filter((line) => line.method === "session/prompt" && line.text?.endsWith(text));
+  return {
+    status: delivery.status,
+    error: delivery.error ?? null,
+    sessions: new Set(prompts.map((line) => line.sessionId)).size,
+    prompts: prompts.map((line) => ({ continues: line.continues === true, knowsStep: line.knowsStep === true })),
+  };
+}
+
+function continuedOnce(refused: RefusedAfterStep | undefined): boolean {
+  const [first, second, ...more] = refused?.prompts ?? [];
+  return (
+    refused?.sessions === 2 &&
+    first?.continues === false &&
+    second?.continues === true &&
+    second.knowsStep &&
+    more.length === 0
+  );
+}
 
 try {
   await runCauseEffect(agents.initialize());
@@ -200,7 +214,7 @@ try {
   );
   await waitFor(
     "the first turn to end",
-    () => protocol().some((line) => line.method === "session/prompt") && idle(agent.id),
+    () => protocol().some((line) => line.method === "session/prompt") && isIdle(agents, agent.id),
   );
 
   const firstPid = protocol().find((line) => line.method === "session/prompt")?.pid ?? 0;
@@ -218,12 +232,12 @@ try {
   await waitFor(
     "the second message to settle",
     () =>
-      idle(agent.id) &&
+      isIdle(agents, agent.id) &&
       (protocol().some(continuing) ||
         agents.listQueue(agent.id).deliveries.some((delivery) => delivery.status === "failed")),
     30_000,
   );
-  await waitFor("the agent to be idle", () => idle(agent.id), 30_000);
+  await waitFor("the agent to be idle", () => isIdle(agents, agent.id), 30_000);
   report.continuationPrompt = protocol().find(continuing)?.text ?? null;
   const second = agents.listQueue(agent.id).deliveries.find((delivery) => delivery.text === "Second message.");
   report.secondDelivery = second ? { status: second.status, error: second.error ?? null } : null;
@@ -251,7 +265,15 @@ try {
       line.pid !== firstStart &&
       line.mcpServers?.includes(COMPUTER_USE_MCP_SERVER_NAME) === true,
   );
+  const refused: Record<string, RefusedAfterStep> = {};
+  for (const word of Object.keys(REFUSALS)) refused[word] = await refusedAfterStep(agent.id, word);
+  report.refusedAfterStep = refused;
   report.passed =
+    Object.values(refused).every(continuedOnce) &&
+    refused.GENERAL?.status === "completed" &&
+    refused.REJECTED?.status === "completed" &&
+    refused.STUBBORN?.status === "failed" &&
+    refused.STUBBORN.error === sourceText("error.provider.opencodeRequestRefused", { detail: GENERAL_REFUSAL }) &&
     report.computerUseOwnProcess === COMPUTER_USE &&
     report.continuationPrompt !== null &&
     report.secondDelivery?.status === "completed" &&

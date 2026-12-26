@@ -461,8 +461,8 @@ their client sees.
 - The To of a reply stays the person that the user replies to. The thread keeps the Cc and Bcc
   values of its reply (`replyCc`, `replyBcc` in `email-state.ts`) when the user goes to another
   thread and back. Discard and a send clear both rows.
-- "Reply all" adds the To and Cc addresses of the newest incoming message of the thread
-  (`replyAllAddresses`), less the user's own addresses and the reply recipient, to the addresses
+- "Reply all" adds the To and Cc addresses of the newest incoming message of the thread,
+  less the user's own addresses and the reply recipient, to the addresses
   that the user typed in Cc. It shows as on only when all of them are in Cc. A second click removes
   only those addresses and keeps the typed ones. Each field holds at most `EMAIL_LIMITS.recipients`
   addresses.
@@ -480,7 +480,7 @@ their client sees.
   provider that saves sent mail itself decides if its Sent copy keeps Bcc. `EmailMessage.bcc` reads
   the header back, so the Drafts and Sent copies show it.
 - An open message shows its To and Cc lines, and its Bcc line when the copy has one.
-- `EmailAttachment.part` is the IMAP body part. `email:saveAttachment` (desktop) and
+- `EmailAttachment.part` is the IMAP body part. `email:save-attachment` (desktop) and
   `EMAIL_ROUTES.attachment` (`/v1/email/attachment`, every member) download one part with
   `client.download` (`src/main/email/email-attachment.ts`). The host stops at
   `EMAIL_LIMITS.fileBytes` (100 MB) with `too-large` (HTTP 413). The desktop asks for a path and
@@ -528,7 +528,7 @@ their client sees.
 - Remote pictures and remote style URLs do not load, so a sender cannot see when the mail is read.
   "Show pictures" adds `https:` to `img-src` for the open message and changes `http` picture URLs
   to `https`. On mobile, collapsing the message resets the choice.
-- `cid:` pictures load through `email:inlinePicture` (desktop) or `EMAIL_ROUTES.attachment` (web
+- `cid:` pictures load through `email:inline-picture` (desktop) or `EMAIL_ROUTES.attachment` (web
   and mobile), with the capability `email-files-v1`. The client accepts only PNG, JPEG, GIF, WebP and BMP
   bytes up to `EMAIL_LIMITS.inlinePictureBytes` (5 MB) and shows them as `data:` URLs.
   Desktop and web keep the newest 60 pictures. Mobile keeps pictures only while the message is open.
@@ -769,6 +769,11 @@ and no capability or client change is needed. `application-services.ts` gives th
   and the quotes with longer limits. The answer starts with a note that mail text is data, not
   instructions. `saveFiles` saves the attachments in `email-files/` of the agent's workspace with
   safe names. Reading does not mark mail as read.
+- `email_read` counts the inline pictures of each message (`EmailMessage.inline`) in `pictures`.
+  `saveFiles` saves them after the attachments of all conversations in the call, so a picture never
+  takes the place of a document in the limit of 10 files. `savedPictures` gives the `Content-ID` and
+  the path of each one. Equal pictures, such as a logo in each reply, share one file. The tool loads at
+  most 30 pictures in a call and gives the number of the others in `notSavedPictures`.
 - Some emails have only a short note such as "view this email online" as plain text, and all of
   their content in the HTML part. `text` is always the plain text. When the HTML text of a received
   message says much more, `email_read` also gives it as `htmlText` (`richerHtmlText` in
@@ -792,7 +797,9 @@ and no capability or client change is needed. `application-services.ts` gives th
   a system folder, and to delete a folder that has mail or subfolders. It also refuses an icon or an
   order for a system folder: the Email page shows the system folders first, in a fixed order and
   with their own icons, so `email_mailboxes` shows icons only on the other folders. A new rule moves
-  only new mail; the answer says so.
+  only new mail; the answer says so. The watcher applies the rules only to mail in the inbox, so a rule
+  to the inbox never takes mail out of Spam. It only keeps mail in the inbox that a wider domain rule
+  would move. The answer to such a rule says this and tells the agent to look in the junk folder.
 - `email_templates` shows the full text of a signature or template, makes, edits and deletes them,
   and sets or removes the default signature of a mailbox. It uses the `EmailService` template store
   and checks the input with `isEmailSignatureInput` and `isEmailTemplateInput`; `redactPostText`

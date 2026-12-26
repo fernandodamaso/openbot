@@ -70,28 +70,21 @@ export function ServerMemberScreen() {
         </SettingsNote>
       </SettingsContent>
     );
-  const reportFailure = (operation: () => Promise<void>, title: string) => {
-    let failure: unknown;
-    return perform(
+  const reportFailure = (operation: () => Promise<void>, title: string) =>
+    perform(
       () =>
         operation().catch((cause: unknown) => {
-          failure = cause;
+          const text = currentText();
+          showFailureAlert(
+            cause,
+            "team",
+            title,
+            text.errorMessage(cause, text.t("mobile.server.members.updateFailed")),
+          );
           throw cause;
         }),
       { failureSheet: true },
-    ).then((done) => {
-      if (!done && failure !== undefined) {
-        const text = currentText();
-        showFailureAlert(
-          failure,
-          "team",
-          title,
-          text.errorMessage(failure, text.t("mobile.server.members.updateFailed")),
-        );
-      }
-      return done;
-    });
-  };
+    );
 
   if (member) {
     const name = member.name || member.email;
@@ -301,7 +294,7 @@ export function ServerMemberScreen() {
 function Identity({ name, label, detail }: { name: string; label: string; detail: string | null }) {
   return (
     <View className="items-center gap-3">
-      <ProfileAvatar neutral name={name} size={88} />
+      <ProfileAvatar name={name} size={88} />
       <View className="items-center gap-1 self-stretch px-4">
         <Typography.Heading type="h4" align="center" numberOfLines={2}>
           {label}

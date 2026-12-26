@@ -9,7 +9,6 @@ import { Effect } from "effect";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   AGENT_DATABASE_METADATA_TABLE,
-  AGENT_DATABASE_SCHEMA_VERSION,
   type AgentDatabaseHostMessage,
   type AgentDatabaseHostProcess,
 } from "./agent-database-protocol";
@@ -17,6 +16,7 @@ import { AgentDatabaseSupervisor } from "./agent-database-supervisor";
 import { AgentTables } from "./agent-tables";
 
 const HOST = resolve(import.meta.dirname, "agent-database-host.ts");
+const SCHEMA_VERSION = 1;
 const NEWER = "A newer version of OpenBot made the shared tables file";
 
 let root = "";
@@ -123,11 +123,11 @@ describe("agent database schema version", () => {
     expect(written.ok).toBe(true);
 
     await stopHosts();
-    expect(inspect(path)).toEqual({ userVersion: AGENT_DATABASE_SCHEMA_VERSION, notes: ["first", "second", "third"] });
+    expect(inspect(path)).toEqual({ userVersion: SCHEMA_VERSION, notes: ["first", "second", "third"] });
   });
 
   it("refuses every read and write of a file from a newer release and leaves it unchanged", async () => {
-    const { sharedRoot, path } = await releasedFile("newer", AGENT_DATABASE_SCHEMA_VERSION + 1);
+    const { sharedRoot, path } = await releasedFile("newer", SCHEMA_VERSION + 1);
     const before = await digest(path);
     const agentTables = tables(sharedRoot);
 
@@ -144,6 +144,6 @@ describe("agent database schema version", () => {
 
     await stopHosts();
     expect(await digest(path)).toBe(before);
-    expect(inspect(path)).toEqual({ userVersion: AGENT_DATABASE_SCHEMA_VERSION + 1, notes: ["first", "second"] });
+    expect(inspect(path)).toEqual({ userVersion: SCHEMA_VERSION + 1, notes: ["first", "second"] });
   });
 });

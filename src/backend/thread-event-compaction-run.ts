@@ -20,10 +20,9 @@ export interface ThreadEventCompactionResult {
   failedThreads: Record<string, number>;
 }
 
-export function compactThreadEvents(
-  database: { compactThreadEvents(): ThreadEventCompactionBatch },
-  pause: Duration.Duration = COMPACTION_PAUSE,
-): Effect.Effect<ThreadEventCompactionResult, ThreadEventCompactionFailed> {
+export function compactThreadEvents(database: {
+  compactThreadEvents(): ThreadEventCompactionBatch;
+}): Effect.Effect<ThreadEventCompactionResult, ThreadEventCompactionFailed> {
   return Effect.gen(function* () {
     const result: ThreadEventCompactionResult = {
       threads: 0,
@@ -52,7 +51,7 @@ export function compactThreadEvents(
       if (batch.failedThread)
         result.failedThreads[batch.failedThread] = (result.failedThreads[batch.failedThread] ?? 0) + 1;
       const worked = Duration.nanos((yield* Clock.monotonicTimeNanos) - started);
-      yield* Effect.sleep(Duration.max(pause, Duration.times(worked, REST_PER_WORK)));
+      yield* Effect.sleep(Duration.max(COMPACTION_PAUSE, Duration.times(worked, REST_PER_WORK)));
     }
   });
 }

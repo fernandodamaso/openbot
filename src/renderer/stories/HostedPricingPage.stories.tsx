@@ -4,7 +4,7 @@ import { createSignal } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { MOCK_HOSTED_SERVER_CATALOG } from "../src/preview/mock-hosted-servers";
 
-function PricingStory(props: { details: BillingDetailsDraft; offerLicense?: boolean; offerCreateLocal?: boolean }) {
+function PricingStory(props: { details: BillingDetailsDraft; offerCreateLocal?: boolean }) {
   const [details, setDetails] = createSignal(props.details);
   return (
     <HostedPricingPage
@@ -12,7 +12,7 @@ function PricingStory(props: { details: BillingDetailsDraft; offerLicense?: bool
       plans={MOCK_HOSTED_SERVER_CATALOG.plans}
       customServer={{}}
       currency="eur"
-      offerLicense={props.offerLicense ?? true}
+      offerLicense
       used={3}
       thisComputer
       offerCreateLocal={props.offerCreateLocal}

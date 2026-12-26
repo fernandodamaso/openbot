@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { text } from "node:stream/consumers";
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { GOOGLE_MCP_SCOPES } from "@openbot/contracts/google-mcp";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -19,6 +17,9 @@ import { McpServerStore } from "../src/backend/mcp-server-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { googleSignIn } from "../src/main/google-token-broker";
+import { type EvidenceStep, makeEvidenceStep } from "./e2e-report";
+import { mcpServerConfig, memoryOAuthStorage, redirectFetch } from "./mcp-e2e-support";
+import { answerGoogleMcp, connectProxiedClient } from "./mcp-google-e2e-support";
 
 const OUTPUT = resolve(import.meta.dirname, "../.openbot-build/mcp-google-scope-refusal-e2e");
 const GMAIL = "https://gmailmcp.googleapis.com/mcp/v1";
@@ -43,40 +44,11 @@ const REFUSALS: Record<string, string | null> = {
   bare_refusal: null,
 };
 
-interface Step {
-  name: string;
-  evidence: string;
-}
-
 const toolCalls: string[] = [];
 let listRefusal: string | null = null;
 
-function readBody(request: IncomingMessage): Promise<string> {
-  return new Promise((resolveBody, reject) => {
-    const chunks: Buffer[] = [];
-    request.on("data", (chunk: Buffer) => chunks.push(chunk));
-    request.on("end", () => resolveBody(Buffer.concat(chunks).toString("utf8")));
-    request.on("error", reject);
-  });
-}
-
-function answer(message: DynamicRecord) {
-  const id = typeof message.id === "string" || typeof message.id === "number" ? message.id : null;
-  const params = isDynamicRecord(message.params) ? message.params : {};
-  if (message.method === "initialize")
-    return {
-      jsonrpc: "2.0",
-      id,
-      result: {
-        protocolVersion: String(params.protocolVersion),
-        capabilities: { tools: {} },
-        serverInfo: { name: "fake-gmail", version: "1" },
-      },
-    };
-  if (message.method === "tools/call")
-    return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: `done ${String(params.name)}` }] } };
-  return { jsonrpc: "2.0", id, result: message.method === "tools/list" ? { tools: [] } : {} };
-}
+const answer = (message: DynamicRecord) =>
+  answerGoogleMcp(message, (name) => ({ content: [{ type: "text", text: `done ${name}` }] }));
 
 function refusedTool(messages: DynamicRecord[]): string | undefined {
   for (const message of messages) {
@@ -108,7 +80,7 @@ function startFakeGmail(): Promise<Server> {
       response.end();
       return;
     }
-    const parsed = JSON.parse(await readBody(request));
+    const parsed = JSON.parse(await text(request));
     const messages = (Array.isArray(parsed) ? parsed : [parsed]).filter(isDynamicRecord);
     for (const message of messages)
       if (message.method === "tools/call" && isDynamicRecord(message.params))
@@ -127,22 +99,6 @@ function startFakeGmail(): Promise<Server> {
     response.end(JSON.stringify(Array.isArray(parsed) ? answers : answers[0]));
   });
   return new Promise((resolveServer) => server.listen(0, "127.0.0.1", () => resolveServer(server)));
-}
-
-function httpRow(name: string, url: string): McpServerConfig {
-  return {
-    id: "",
-    name,
-    transport: "http",
-    enabled: true,
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url,
-    headers: [],
-  };
 }
 
 function keyOf(url: string): string {
@@ -164,29 +120,6 @@ function signedInRecord(name: string, extra: Partial<McpOAuthRecord> = {}): McpO
   };
 }
 
-function asTransport(inner: {
-  start(): Promise<void>;
-  send: Transport["send"];
-  close(): Promise<void>;
-  onclose?: (() => void) | undefined;
-  onerror?: ((error: Error) => void) | undefined;
-  onmessage?: Transport["onmessage"] | undefined;
-  setProtocolVersion?: ((version: string) => void) | undefined;
-}): Transport {
-  const transport: Transport = {
-    start: () => {
-      inner.onclose = () => transport.onclose?.();
-      inner.onerror = (error) => transport.onerror?.(error);
-      inner.onmessage = (message, extra) => transport.onmessage?.(message, extra);
-      return inner.start();
-    },
-    send: (message, options) => inner.send(message, options),
-    close: () => inner.close(),
-    setProtocolVersion: (version) => inner.setProtocolVersion?.(version),
-  };
-  return transport;
-}
-
 async function refusalText(client: Client, name: string): Promise<string> {
   try {
     const result = await client.callTool({ name, arguments: {} });
@@ -201,15 +134,8 @@ const fakeGmail = await startFakeGmail();
 const address = fakeGmail.address();
 assert.ok(address && typeof address === "object");
 const fakeBase = `http://127.0.0.1:${address.port}`;
-const realFetch = globalThis.fetch;
-globalThis.fetch = Object.assign(
-  async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.hostname !== "gmailmcp.googleapis.com") return realFetch(input, init);
-    const moved = new URL(`${url.pathname}${url.search}`, fakeBase);
-    return realFetch(input instanceof Request ? new Request(moved, input) : moved, init);
-  },
-  { preconnect: realFetch.preconnect },
+const restoreFetch = redirectFetch((url) =>
+  url.hostname === "gmailmcp.googleapis.com" ? new URL(`${url.pathname}${url.search}`, fakeBase) : null,
 );
 
 const records = new Map<string, McpOAuthRecord>([
@@ -255,11 +181,7 @@ const google = googleSignIn({
 });
 assert.ok(google, "the OpenBot Google sign-in app is available");
 const oauth = new McpOAuth({
-  storage: {
-    read: (key) => records.get(key) ?? null,
-    write: (key, record) => Effect.sync(() => void records.set(key, record)),
-    clear: (key) => Effect.sync(() => void records.delete(key)),
-  },
+  storage: memoryOAuthStorage(records),
   openExternal: async (url) => void opened.push(url),
   redirectUrl: "http://127.0.0.1:28417/mcp-auth",
   googleSignIn: google,
@@ -267,18 +189,11 @@ const oauth = new McpOAuth({
 
 const folder = await mkdtemp(join(tmpdir(), "openbot-mcp-google-scope-"));
 const database = new OpenBotDatabase(folder);
-const steps: Step[] = [];
+const steps: EvidenceStep[] = [];
 const failures: string[] = [];
+const step = makeEvidenceStep(steps, failures);
 const clients: Client[] = [];
 let gateway: McpGateway | undefined;
-
-async function step(name: string, run: () => Promise<string>) {
-  try {
-    steps.push({ name, evidence: await run() });
-  } catch (error) {
-    failures.push(`${name}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
-  }
-}
 
 try {
   await runCauseEffect(database.initialize());
@@ -295,23 +210,14 @@ try {
     hooks: { emitError: () => undefined, refreshAllAgentRuntimes: () => Effect.void },
   });
   gateway = created;
-  for (const [name, url] of Object.entries(ROWS)) store.save(httpRow(`Gmail ${name}`, url));
+  for (const [name, url] of Object.entries(ROWS)) store.save(mcpServerConfig({ name: `Gmail ${name}`, url }));
   const row = (url: string) => {
     const found = store.list().find((candidate) => candidate.url === url);
     assert.ok(found, `the row for ${url} is saved`);
     return found;
   };
   const connect = async (url: string) => {
-    const endpoint = await runCauseEffect(created.endpoint(row(url), null));
-    assert.ok("proxied" in endpoint && endpoint.proxied, "the Google server goes through the sign-in proxy");
-    const client = new Client({ name: "provider-e2e", version: "1" }, { capabilities: {} });
-    await client.connect(
-      asTransport(
-        new StreamableHTTPClientTransport(new URL(endpoint.url), {
-          requestInit: { headers: { authorization: `Bearer ${endpoint.authorization}` } },
-        }),
-      ),
-    );
+    const client = await connectProxiedClient(created, row(url), null);
     clients.push(client);
     return client;
   };
@@ -437,7 +343,7 @@ try {
   if (gateway) await runCauseEffect(gateway.close());
   database.close();
   fakeGmail.close();
-  globalThis.fetch = realFetch;
+  restoreFetch();
   await rm(folder, { recursive: true, force: true });
   await mkdir(OUTPUT, { recursive: true });
   await writeFile(

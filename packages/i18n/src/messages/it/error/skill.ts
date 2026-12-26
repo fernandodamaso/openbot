@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "Il frontmatter di SKILL.md non è YAML valido.",
   "error.skill.descriptionLength": "In SKILL.md la descrizione deve avere da 1 a {limit} caratteri.",
   "error.skill.nameMismatch": 'SKILL.md richiede "name: {slug}", identico al nome della sua cartella.',
-  "error.skill.draftExpired": "Il pacchetto della skill selezionato è scaduto. Selezionalo di nuovo.",
   "error.skill.localHasNoVersion": "Una skill locale non ha alcuna versione pubblicata.",
   "error.skill.publishLocalFirst": "Pubblica separatamente le skill locali prima di pubblicare questo agente.",
   "error.skill.bundleMismatch": "La skill scaricata non corrisponde alla sua voce firmata nel catalogo.",
@@ -59,6 +58,8 @@ export const messages = {
   "error.skill.localNotFound": "Questa skill locale non esiste. Controlla il suo ID nell’elenco delle skill locali.",
   "error.skill.localRevisionNotFound":
     "Questa skill locale non ha la revisione {revision}. La sua ultima revisione è {latest}.",
+  "error.skill.localRevisionDamaged":
+    "La revisione {revision} di questa skill è danneggiata. Salva di nuovo la skill dalla sua cartella. Se non funziona, copia la sua cartella, disinstalla la skill e creala di nuovo dalla copia.",
   "error.skill.localRevisionAhead":
     "La revisione {revision} di questa skill non esiste ancora. La sua ultima revisione è {latest}. Imposta expectedRevision a {latest}.",
   "error.skill.localRevisionChanged":

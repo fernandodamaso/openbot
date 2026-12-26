@@ -28,7 +28,7 @@ export function draftProblems(draft: WorkflowDraft, agents: readonly MobileAgent
     if (problem && !steps.has(node.id)) steps.set(node.id, problem);
   }
   if (draft.outline && draft.mode === "outline")
-    for (const [id] of outlineProblems(draft.outline, draft.graph))
+    for (const id of outlineProblems(draft.outline, draft.graph))
       if (!steps.has(id)) steps.set(id, t("mobile.workflow.problem.promptTarget"));
   if (steps.size === 0) {
     const found = workflowGraphProblemAt(draftGraph(draft));

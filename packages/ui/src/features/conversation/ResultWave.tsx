@@ -261,7 +261,6 @@ function Surface<S extends string>(props: SurfaceProps<S>) {
       palette,
       waveStyle: transition.waveStyle,
       capture,
-      prewarm: false,
       beforeFrame: (current) => frameHook?.(current),
       onFinish: (shown) => {
         if (!shown) return;

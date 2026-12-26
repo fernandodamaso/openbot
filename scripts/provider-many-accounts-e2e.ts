@@ -3,12 +3,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { DEFAULT_PROVIDER_ACCOUNT_ID, MAX_PROVIDER_ACCOUNTS } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
-import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
+import { teamCapabilitiesForProtocol } from "@openbot/contracts/team-protocol/current";
 import { PROVIDER_ACCOUNT_CODE_ROUTES } from "@openbot/contracts/team-protocol/provider-account-code-v1";
 import { PROVIDER_ACCOUNT_KEYS_ROUTES } from "@openbot/contracts/team-protocol/provider-account-keys-v1";
 import { PROVIDER_ACCOUNT_MODELS_ROUTES } from "@openbot/contracts/team-protocol/provider-account-models-v1";
@@ -28,11 +27,8 @@ import { PROVIDERS_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/provide
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { sourceText } from "@openbot/i18n/source";
-import { plugin } from "bun";
 import { Effect } from "effect";
 import { ProviderAccountStore } from "../src/backend/agent/provider-account-store";
-import { providerLabel } from "../src/backend/agent/thread-items";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentLifecycleFailed, AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -41,10 +37,13 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type {
   TeamApiAdmin,
-  TeamApiBrowser,
   TeamApiProviderAccounts,
   TeamApiProviderUsageResets,
 } from "../src/main/team-api/dependencies";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser, unusedInCheck } from "./provider-fakes/host";
+import { createTeamApiCall, login, stopTeamApiHost, type TeamApiAnswer } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-many-accounts-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -53,45 +52,12 @@ const STEP_DEADLINE_MS = 60_000;
 const PROVIDER = "codex";
 const KEY_PROVIDER = "claude";
 
-plugin({
-  name: "provider-many-accounts-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("provider-many-accounts-electron-boundary", HOST_VERSION);
 
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "The WebRTC transports. They pass the same codec option as the HTTP transport, which this check drives.",
@@ -101,83 +67,11 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
-const unused = () => Effect.die(new Error("Not used by this check."));
 const notUsed = (): never => {
   throw new Error("Not used by this check.");
 };
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
-
 const root = await mkdtemp(join(tmpdir(), "openbot-provider-many-accounts-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
@@ -210,7 +104,10 @@ function accountLimitFailure() {
   return new AgentLifecycleFailed({
     operation: "connectProviderAccount",
     cause: new Error(
-      sourceText("error.provider.accountLimit", { provider: providerLabel(PROVIDER), limit: MAX_PROVIDER_ACCOUNTS }),
+      sourceText("error.provider.accountLimit", {
+        provider: agentProviderName(PROVIDER),
+        limit: MAX_PROVIDER_ACCOUNTS,
+      }),
     ),
   });
 }
@@ -258,27 +155,27 @@ function providerAccounts(store: ProviderAccountStore): TeamApiProviderAccounts 
     setPool: (provider, enabled, leftOut) =>
       store.setPool(provider === "acp" ? PROVIDER : provider, enabled ? { leftOut } : null).pipe(Effect.orDie),
     poolStrategies: () => ({ strategies: [] }),
-    setPoolStrategy: unused,
+    setPoolStrategy: unusedInCheck,
     liveVoiceAccount: () => ({ accountId: null }),
-    setLiveVoiceAccount: unused,
-    usage: unused,
-    startSignIn: unused,
+    setLiveVoiceAccount: unusedInCheck,
+    usage: unusedInCheck,
+    startSignIn: unusedInCheck,
     signInStatus: notUsed,
-    cancelSignIn: unused,
+    cancelSignIn: unusedInCheck,
     connectKey: (provider, accountId) =>
       accountId !== null
-        ? unused()
+        ? unusedInCheck()
         : store.create(provider).pipe(
             Effect.orDie,
             Effect.flatMap((account) => (account ? Effect.void : Effect.fail(accountLimitFailure()))),
           ),
-    startCodeSignIn: unused,
+    startCodeSignIn: unusedInCheck,
     submitCodeSignIn: notUsed,
     codeSignInStatus: notUsed,
-    cancelCodeSignIn: unused,
-    rename: unused,
-    remove: unused,
-    setAgentAccount: unused,
+    cancelCodeSignIn: unusedInCheck,
+    rename: unusedInCheck,
+    remove: unusedInCheck,
+    setAgentAccount: unusedInCheck,
   };
 }
 
@@ -286,7 +183,7 @@ function providerUsageResets(store: ProviderAccountStore): TeamApiProviderUsageR
   return {
     providerUsageResets: (provider) =>
       Effect.succeed(accountIds(store).map((accountId) => ({ provider, accountId, available: 1 }))),
-    resetProviderUsage: unused,
+    resetProviderUsage: unusedInCheck,
   };
 }
 
@@ -294,9 +191,9 @@ function providersAdmin(store: ProviderAccountStore, agents: AgentService): Team
   return {
     providers: {
       service: {
-        startProviderCodeLogin: unused,
+        startProviderCodeLogin: unusedInCheck,
         submitProviderCodeLogin: notUsed,
-        cancelProviderCodeLogin: unused,
+        cancelProviderCodeLogin: unusedInCheck,
         changeProviderCredential: (provider, change) =>
           change().pipe(
             Effect.andThen(
@@ -306,30 +203,30 @@ function providersAdmin(store: ProviderAccountStore, agents: AgentService): Team
             ),
             Effect.map(() => agents.getStatus()),
           ),
-        clearProviderCredential: unused,
-        signInCodexWithApiKey: unused,
+        clearProviderCredential: unusedInCheck,
+        signInCodexWithApiKey: unusedInCheck,
         getStatus: () => agents.getStatus(),
-        setProviderOn: unused,
+        setProviderOn: unusedInCheck,
       },
-      credentials: { status: () => "missing", set: () => Effect.void, clear: unused },
+      credentials: { status: () => "missing", set: () => Effect.void, clear: unusedInCheck },
       runtimes: {
         getStatus: notUsed,
-        download: unused,
-        cancel: unused,
-        checkForUpdates: unused,
+        download: unusedInCheck,
+        cancel: unusedInCheck,
+        checkForUpdates: unusedInCheck,
         startKeyProviderCli: () => Effect.succeed(false),
         measureDownload: () => Effect.succeed({ bytes: 0, versions: 0 }),
         removeDownload: () => Effect.die("unused"),
       },
       customProviders: {
         list: notUsed,
-        save: unused,
-        peerUpdate: unused,
-        peerHarnessUpdate: unused,
-        peerModelSettingsUpdate: unused,
-        remove: unused,
+        save: unusedInCheck,
+        peerUpdate: unusedInCheck,
+        peerHarnessUpdate: unusedInCheck,
+        peerModelSettingsUpdate: unusedInCheck,
+        remove: unusedInCheck,
         listUnreadable: notUsed,
-        removeUnreadable: unused,
+        removeUnreadable: unusedInCheck,
       },
       pasteSignIn: false,
     },
@@ -352,12 +249,12 @@ async function startHost(): Promise<Host> {
   await runCauseEffect(team.initialize());
   await runCauseEffect(accountStore.load());
   if (!team.getIdentity()) await runCauseEffect(team.configure("E2E Host", OWNER.username, OWNER.password));
-  const agents = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+  const agents = new AgentService({ store: agentStore, mailbox, browser: idleAgentBrowser, sidebarLayout: sidebar });
   const server = new TeamApiServer({
     store: team,
     agents,
     mailbox,
-    browser: teamBrowser,
+    browser: idleTeamBrowser,
     sidebarLayout: sidebar,
     appVersion: HOST_VERSION,
     providerAccounts: providerAccounts(accountStore),
@@ -372,9 +269,7 @@ async function stopHost(): Promise<void> {
   if (!host) return;
   const stopping = host;
   host = null;
-  await Effect.runPromise(stopping.server.stop()).catch(() => undefined);
-  await runCauseEffect(stopping.agents.stop()).catch(() => undefined);
-  stopping.database.close();
+  await stopTeamApiHost(stopping);
 }
 
 function current(): Host {
@@ -397,36 +292,13 @@ const PEERS = {
 } as const;
 type Peer = keyof typeof PEERS;
 
-interface Reply {
-  status: number;
-  body: unknown;
-}
-
-async function call(path: string, input: { token?: string; body?: unknown; peer?: Peer } = {}): Promise<Reply> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    "Content-Type": "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
-    [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-    ...teamCapabilityHeaders(TEAM_PROTOCOL_V10, PEERS[input.peer ?? "current"]),
-  };
-  if (input.token) headers.Authorization = `Bearer ${input.token}`;
-  const response = await fetch(`http://127.0.0.1:${current().port}${path}`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(input.body ?? {}),
-  });
-  const body = await response.text();
-  return { status: response.status, body: body ? JSON.parse(body) : null };
-}
-
-async function login(): Promise<string> {
-  const response = await call(TEAM_API_ROUTES.auth.login, { body: OWNER });
-  assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  const body = response.body;
-  assert.ok(typeof body === "object" && body !== null && "sessionToken" in body);
-  return String(body.sessionToken);
-}
+const teamCall = createTeamApiCall({
+  port: () => current().port,
+  version: HOST_VERSION,
+  protocol: TEAM_PROTOCOL_V10,
+});
+const call = (path: string, { peer = "current", ...input }: { token?: string; body?: unknown; peer?: Peer } = {}) =>
+  teamCall("POST", path, { body: {}, ...input, capabilities: PEERS[peer] });
 
 function codecOptions(peer: Peer) {
   if (peer === "current") return { providerManyAccounts: true, providerManyAccountsV2: true };
@@ -434,7 +306,7 @@ function codecOptions(peer: Peer) {
   return undefined;
 }
 
-function decoded(path: string, reply: Reply, peer: Peer): DynamicRecord {
+function decoded(path: string, reply: TeamApiAnswer, peer: Peer): DynamicRecord {
   assert.equal(reply.status, 200, `${path} returned ${reply.status}: ${JSON.stringify(reply.body)}`);
   const codec = teamSideRouteCodec(path);
   assert.ok(codec, `${path} has no side-route codec.`);
@@ -443,7 +315,7 @@ function decoded(path: string, reply: Reply, peer: Peer): DynamicRecord {
   return body;
 }
 
-function codecRefuses(path: string, reply: Reply, peer: Peer, message: string): void {
+function codecRefuses(path: string, reply: TeamApiAnswer, peer: Peer, message: string): void {
   assert.equal(reply.status, 200, `${path} returned ${reply.status}: ${JSON.stringify(reply.body)}`);
   const codec = teamSideRouteCodec(path);
   assert.ok(codec, `${path} has no side-route codec.`);
@@ -460,7 +332,7 @@ function rowCount(list: unknown, label: string): number {
   return list.length;
 }
 
-function listedAccounts(path: string, reply: Reply, peer: Peer): number {
+function listedAccounts(path: string, reply: TeamApiAnswer, peer: Peer): number {
   const body = decoded(path, reply, peer);
   if (path === PROVIDER_USAGE_RESET_ROUTES.list) return rowCount(body.accounts, "accounts");
   if (path === PROVIDER_ACCOUNT_POOL_ROUTES.list) return rowCount(firstRow(body.pools, "pools").leftOut, "leftOut");
@@ -473,13 +345,13 @@ const LIST_ROUTES = [
   PROVIDER_USAGE_RESET_ROUTES.list,
 ] as const;
 
-function needsUpdate(reply: Reply, label: string, limit: number = PROVIDER_FROZEN_ACCOUNTS_LIMIT): void {
+function needsUpdate(reply: TeamApiAnswer, label: string, limit: number = PROVIDER_FROZEN_ACCOUNTS_LIMIT): void {
   const text = sourceText("error.team.providerAccountListNeedsUpdate", { limit });
   assert.equal(reply.status, 409, `${label}: expected 409, got ${reply.status}.`);
   assert.equal(JSON.stringify(reply.body).includes(text), true, `${label}: ${JSON.stringify(reply.body)}`);
 }
 
-function addAccount(token: string, index: number, peer: Peer = "current"): Promise<Reply> {
+function addAccount(token: string, index: number, peer: Peer = "current"): Promise<TeamApiAnswer> {
   return call(PROVIDER_ACCOUNT_KEYS_ROUTES.connect, {
     token,
     peer,
@@ -517,7 +389,7 @@ function accountRouteTries(token: string, peer: Peer) {
 try {
   assert.equal(MAX_PROVIDER_ACCOUNTS, PROVIDER_MANY_ACCOUNTS_V2_LIMIT, "The store and the wire limits differ.");
   host = await startHost();
-  const token = await login();
+  const token = await login(teamCall, OWNER);
 
   await step("a released client adds accounts up to 10 and reads them with the frozen codecs", async () => {
     await addAccountsUpTo(token, PROVIDER_FROZEN_ACCOUNTS_LIMIT, "released");
@@ -602,7 +474,7 @@ try {
   await step("the host refuses the 101st account", async () => {
     const extra = await addAccount(token, PROVIDER_MANY_ACCOUNTS_V2_LIMIT + 1);
     const limit = sourceText("error.provider.accountLimit", {
-      provider: providerLabel(PROVIDER),
+      provider: agentProviderName(PROVIDER),
       limit: MAX_PROVIDER_ACCOUNTS,
     });
     assert.equal(extra.status, 409, `Expected 409, got ${extra.status}.`);
@@ -638,7 +510,7 @@ try {
       needsUpdate(reply, `twenty ${label}`, PROVIDER_MANY_ACCOUNTS_LIMIT);
     assert.equal(heldAccounts(), PROVIDER_MANY_ACCOUNTS_V2_LIMIT);
     assert.equal(current().accountStore.pool(PROVIDER)?.leftOut.length, PROVIDER_MANY_ACCOUNTS_V2_LIMIT);
-    const statuses = (tries: Record<string, Reply>) =>
+    const statuses = (tries: Record<string, TeamApiAnswer>) =>
       Object.fromEntries(Object.entries(tries).map(([label, reply]) => [label, reply.status]));
     return { released: statuses(released), twenty: statuses(twenty) };
   });
@@ -647,7 +519,7 @@ try {
     const before = accountIds(current().accountStore);
     await stopHost();
     host = await startHost();
-    const again = await login();
+    const again = await login(teamCall, OWNER);
     assert.deepEqual(accountIds(current().accountStore), before, "The account file did not load again.");
     assert.equal(current().accountStore.pool(PROVIDER)?.leftOut.length, PROVIDER_MANY_ACCOUNTS_V2_LIMIT);
     const reply = await call(PROVIDER_ACCOUNTS_ROUTES.list, { token: again });

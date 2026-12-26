@@ -102,11 +102,7 @@ function AgentTemplateInstall({ request }: { request?: string }) {
   const canInstall = detail !== null && serverId !== null && !finished;
 
   return (
-    <SheetScrollView
-      className="bg-sheet"
-      contentContainerClassName="gap-5 px-5 pb-safe-offset-5 pt-5"
-      contentInsetAdjustmentBehavior="automatic"
-    >
+    <SheetScrollView className="bg-sheet" contentContainerClassName="gap-5 px-5 pb-safe-offset-5 pt-5">
       <SheetCloseAction disabled={installing} onPress={backOrConnected} />
       <SheetSaveAction
         dirty={detail !== null}

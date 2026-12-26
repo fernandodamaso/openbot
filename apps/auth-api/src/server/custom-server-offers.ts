@@ -69,12 +69,10 @@ function billingUnavailable(): BillingError {
 export class CustomServerOffers {
   readonly #database: D1Database;
   readonly #billing: BillingService | null;
-  readonly #now: () => number;
 
-  constructor(options: { database: D1Database; billing: BillingService | null; now?: () => number }) {
+  constructor(options: { database: D1Database; billing: BillingService | null }) {
     this.#database = options.database;
     this.#billing = options.billing;
-    this.#now = options.now ?? Date.now;
   }
 
   readonly checkout = Effect.fn("CustomServerOffers.checkout")(function* (
@@ -102,14 +100,14 @@ export class CustomServerOffers {
       plan,
       target: returnTo.target,
       origin: returnTo.origin,
-      ...(input.earlyStart === true ? { earlyStartAt: this.#now() } : {}),
+      ...(input.earlyStart === true ? { earlyStartAt: Date.now() } : {}),
     });
     const stored = yield* billingCall(() =>
       this.#database
         .prepare(
           "UPDATE custom_server_offers SET checkout_session_id = ?, updated_at = ? WHERE host_id = ? AND checkout_session_id IS ?",
         )
-        .bind(session.sessionId, this.#now(), hostId, previous)
+        .bind(session.sessionId, Date.now(), hostId, previous)
         .run(),
     );
     if (!d1Wrote(stored)) {

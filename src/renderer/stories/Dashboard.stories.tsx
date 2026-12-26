@@ -32,6 +32,7 @@ import {
 } from "../src/preview/mock-dashboard-pages";
 import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
 import { STORY_AGENTS } from "./fixtures";
+import { useStoredLayoutValue } from "./stored-layout-value";
 
 const EMPTY: DashboardSnapshot = { revision: 0, cards: [] };
 
@@ -171,12 +172,7 @@ function useDashboardOpened(): void {
 }
 
 function DashboardInApp(props: { options: ComponentProps<typeof OpenBotPlayground>["options"] }) {
-  const previous = window.localStorage.getItem(LEFT_PANEL_COLLAPSED_STORAGE_KEY);
-  window.localStorage.setItem(LEFT_PANEL_COLLAPSED_STORAGE_KEY, "false");
-  onCleanup(() => {
-    if (previous === null) window.localStorage.removeItem(LEFT_PANEL_COLLAPSED_STORAGE_KEY);
-    else window.localStorage.setItem(LEFT_PANEL_COLLAPSED_STORAGE_KEY, previous);
-  });
+  useStoredLayoutValue(LEFT_PANEL_COLLAPSED_STORAGE_KEY, "false");
   useDashboardOpened();
   return <OpenBotPlayground options={props.options} />;
 }

@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { normalizeEmailAddress } from "@openbot/contracts/validation";
@@ -9,7 +10,7 @@ const logger = createOpenBotLogger("backfill-openpanel-identities");
 const DEFAULT_OPENPANEL_API_URL = "https://analytics.openbot.run/api";
 const MAX_RETRIES = 3;
 const INITIAL_RETRY_DELAY_MS = 250;
-const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
+const REQUEST_TIMEOUT_MS = 10_000;
 
 export interface BackfillAuthUser {
   id: string;
@@ -33,9 +34,6 @@ export interface BackfillOptions {
   apiUrl?: string;
   clientId?: string | undefined;
   clientSecret?: string | undefined;
-  requestTimeoutMs?: number;
-  fetcher?: typeof fetch;
-  sleep?: (milliseconds: number) => Promise<void>;
 }
 
 export interface BackfillSummary {
@@ -96,25 +94,15 @@ export function buildBackfillUpdates(authUsers: readonly unknown[], profiles: re
 
 export async function applyBackfill(
   updates: readonly BackfillIdentity[],
-  options: Pick<BackfillOptions, "apiUrl" | "clientId" | "clientSecret" | "requestTimeoutMs" | "fetcher" | "sleep">,
+  options: Pick<BackfillOptions, "apiUrl" | "clientId" | "clientSecret">,
 ) {
   const clientId = requiredSecret(options.clientId, "OPENPANEL_CLIENT_ID");
   const clientSecret = requiredSecret(options.clientSecret, "OPENPANEL_CLIENT_SECRET");
   const endpoint = trackEndpoint(options.apiUrl ?? DEFAULT_OPENPANEL_API_URL);
-  const fetcher = options.fetcher ?? fetch;
-  const sleep = options.sleep ?? ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)));
 
   let applied = 0;
   for (const identity of updates) {
-    await identifyProfile(
-      endpoint,
-      identity,
-      clientId,
-      clientSecret,
-      options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
-      fetcher,
-      sleep,
-    );
+    await identifyProfile(endpoint, identity, clientId, clientSecret);
     applied += 1;
   }
   return applied;
@@ -125,19 +113,13 @@ async function identifyProfile(
   identity: BackfillIdentity,
   clientId: string,
   clientSecret: string,
-  requestTimeoutMs: number,
-  fetcher: typeof fetch,
-  sleep: (milliseconds: number) => Promise<void>,
 ): Promise<void> {
-  if (!Number.isFinite(requestTimeoutMs) || requestTimeoutMs <= 0) {
-    throw new Error("OpenPanel backfill request timeout must be positive.");
-  }
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     let response: Response;
     try {
-      response = await fetcher(endpoint, {
+      response = await fetch(endpoint, {
         method: "POST",
         headers: {
           "content-type": "application/json",

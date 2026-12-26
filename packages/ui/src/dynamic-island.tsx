@@ -89,7 +89,6 @@ const DEFAULT_HOVER_CONTENT_MOTION: DynamicIslandHoverContentMotion = {
 export const DYNAMIC_ISLAND_COMPACT_EAR_TRACK_WIDTH = 38;
 
 export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
-  const local = props;
   const text = useText();
   const panelId = `dynamic-island-${createUniqueId()}`;
   let shell: HTMLDivElement | undefined;
@@ -110,19 +109,19 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
   let panelExitTimer: ReturnType<typeof setTimeout> | undefined;
   let layoutCloseTimer: ReturnType<typeof setTimeout> | undefined;
   let pointerInside = false;
-  let initialHoverReady = !local.suppressInitialHover;
+  let initialHoverReady = !props.suppressInitialHover;
   let hoverOpenedState: Exclude<DynamicIslandViewState, "compact"> | null = null;
   const [isHovering, setHoverSignal] = createSignal(false);
   function setIsHovering(hovering: boolean): void {
     setHoverSignal(hovering);
-    local.onHoverChange?.(hovering);
+    props.onHoverChange?.(hovering);
   }
 
-  const viewState = () => local.state;
+  const viewState = () => props.state;
   const isExpanded = () => viewState() === "expanded";
   const toggleLabel = () => {
     const key = viewState() === "compact" ? "island.action.expand" : "island.action.collapse";
-    return text.t(key, { label: local.label });
+    return text.t(key, { label: props.label });
   };
   const initialViewState = untrack(viewState);
   const [layoutState, setLayoutState] = createSignal<DynamicIslandViewState>(initialViewState);
@@ -132,7 +131,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
 
   function setState(next: DynamicIslandViewState, reason: DynamicIslandStateChangeReason): void {
     if (next === viewState()) return;
-    local.onStateChange(next, reason);
+    props.onStateChange(next, reason);
   }
 
   function clearHoverTimers(): void {
@@ -167,7 +166,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
     setIsHovering(true);
     if (hoverExitTimer !== undefined) clearTimeout(hoverExitTimer);
     hoverExitTimer = undefined;
-    const hoverBehavior = local.hoverBehavior ?? "none";
+    const hoverBehavior = props.hoverBehavior ?? "none";
     if (hoverBehavior !== "expand" || viewState() === "expanded") return;
 
     if (hoverExpandTimer !== undefined) clearTimeout(hoverExpandTimer);
@@ -256,7 +255,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
     container: () => shell,
     content: () => sizeTarget,
     compactContent: () => [toggleButton, notchSafeZone],
-    compactContentEnabled: () => local.compactContentFollowsResize ?? true,
+    compactContentEnabled: () => props.compactContentFollowsResize ?? true,
     silhouette: () => ({
       root: silhouetteRoot,
       body: silhouetteBody,
@@ -264,32 +263,32 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
       trailingShoulder,
     }),
     silhouetteTarget: () =>
-      islandSilhouetteTarget(viewState(), local.displayMode ?? "notch", compactHeightScale(local)),
+      islandSilhouetteTarget(viewState(), props.displayMode ?? "notch", compactHeightScale(props)),
     sharedLeading: () => leadingContent,
-    sharedLeadingEnabled: () => Boolean(local.sharedMotion?.leading),
+    sharedLeadingEnabled: () => Boolean(props.sharedMotion?.leading),
     sharedLeadingTarget: () =>
       sharedLeadingTarget(
         viewState(),
-        local.sharedMotion?.leading?.x ?? 27,
-        local.sharedMotion?.leading?.y ?? 54,
-        local.sharedMotion?.leading?.scale ?? 2.4,
+        props.sharedMotion?.leading?.x ?? 27,
+        props.sharedMotion?.leading?.y ?? 54,
+        props.sharedMotion?.leading?.scale ?? 2.4,
       ),
     sharedTrailing: () => trailingContent,
-    sharedTrailingEnabled: () => Boolean(local.sharedMotion?.trailing),
+    sharedTrailingEnabled: () => Boolean(props.sharedMotion?.trailing),
     sharedTrailingTarget: () =>
       sharedLeadingTarget(
         viewState(),
-        local.sharedMotion?.trailing?.x ?? 0,
-        local.sharedMotion?.trailing?.y ?? 0,
-        local.sharedMotion?.trailing?.scale ?? 1,
+        props.sharedMotion?.trailing?.x ?? 0,
+        props.sharedMotion?.trailing?.y ?? 0,
+        props.sharedMotion?.trailing?.scale ?? 1,
       ),
   });
   createHoverContentMotion({
     leading: () => hoverLeadingContent,
     trailing: () => hoverTrailingContent,
-    active: () => isHovering() && viewState() !== "expanded" && (local.hoverBehavior ?? "none") !== "none",
+    active: () => isHovering() && viewState() !== "expanded" && (props.hoverBehavior ?? "none") !== "none",
     state: viewState,
-    motion: () => local.hoverContentMotion ?? DEFAULT_HOVER_CONTENT_MOTION,
+    motion: () => props.hoverContentMotion ?? DEFAULT_HOVER_CONTENT_MOTION,
   });
   createSpringContentTransition({
     content: () => panelContent,
@@ -315,16 +314,16 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
 
   return (
     <section
-      class={cx("dynamic-island", local.class, local.displayMode === "island" && "dynamic-island-external")}
-      style={dynamicIslandStyle(local)}
+      class={cx("dynamic-island", props.class, props.displayMode === "island" && "dynamic-island-external")}
+      style={dynamicIslandStyle(props)}
       data-slot="dynamic-island"
       data-state={viewState()}
       data-layout-state={layoutState()}
       data-hovered={isHovering() ? "true" : undefined}
-      data-shared-leading={local.sharedMotion?.leading ? "true" : undefined}
-      data-pointer-toggle={local.pointerToggle === false ? "false" : undefined}
-      aria-label={local.label}
-      aria-live={local.ariaLive}
+      data-shared-leading={props.sharedMotion?.leading ? "true" : undefined}
+      data-pointer-toggle={props.pointerToggle === false ? "false" : undefined}
+      aria-label={props.label}
+      aria-live={props.ariaLive}
       onPointerEnter={handlePointerEnter}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
@@ -340,7 +339,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
         queueMicrotask(() => toggleButton?.focus());
       }}
     >
-      <Show when={local.extendedHoverArea}>
+      <Show when={props.extendedHoverArea}>
         <span class="dynamic-island-hover-zone" aria-hidden="true" />
       </Show>
       <div ref={shell} class="dynamic-island-shell" data-state={viewState()}>
@@ -373,17 +372,17 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
             aria-controls={panelId}
             aria-expanded={isExpanded() ? "true" : "false"}
             aria-label={toggleLabel()}
-            data-cuelume-open={local.pointerToggle === false ? undefined : isExpanded() ? "close" : ""}
+            data-cuelume-open={props.pointerToggle === false ? undefined : isExpanded() ? "close" : ""}
             data-cuelume-emphasis="subtle"
             onClick={(event) => {
-              if (event.detail > 0 && local.pointerToggle === false) return;
+              if (event.detail > 0 && props.pointerToggle === false) return;
               toggle(event.detail === 0 ? "keyboard" : "pointer");
             }}
           >
             <span class="dynamic-island-ear dynamic-island-ear-leading" aria-hidden="true">
               <span ref={leadingContent} class="dynamic-island-ear-content">
                 <span ref={hoverLeadingContent} class="dynamic-island-hover-content dynamic-island-hover-leading">
-                  {local.compactLeading}
+                  {props.compactLeading}
                 </span>
               </span>
             </span>
@@ -392,7 +391,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
               <span ref={trailingContent} class="dynamic-island-ear-content dynamic-island-trailing-content">
                 <span class="dynamic-island-trailing-compact">
                   <span ref={hoverTrailingContent} class="dynamic-island-hover-content dynamic-island-hover-trailing">
-                    {local.compactTrailing}
+                    {props.compactTrailing}
                   </span>
                 </span>
               </span>
@@ -412,7 +411,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
                 inert={viewState() === "compact" ? true : undefined}
               >
                 <div ref={panelContent} class="dynamic-island-content">
-                  {local.expandedContent}
+                  {props.expandedContent}
                 </div>
               </div>
             )}

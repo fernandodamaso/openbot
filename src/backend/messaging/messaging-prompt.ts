@@ -25,7 +25,6 @@ export interface MessagingPromptInput {
   text: string;
   context: readonly MessagingContextMessage[];
   replyTo: MessagingContextMessage | null;
-  skippedFiles: readonly string[];
   memories: readonly { id: string; text: string }[];
   guidanceRead: boolean;
 }
@@ -122,7 +121,6 @@ export function messagingPromptText(input: MessagingPromptInput): string {
         : `This message mentions you: answer it. Do not answer ${QUIET_ANSWER}.`,
     );
   lines.push("--- message ---", input.text || "(The message has no text.)");
-  if (input.skippedFiles.length) lines.push(`Files that were not given to you: ${input.skippedFiles.join(", ")}.`);
   return lines.filter((line) => line !== null).join("\n");
 }
 

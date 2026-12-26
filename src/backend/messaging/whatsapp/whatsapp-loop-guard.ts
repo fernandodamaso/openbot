@@ -6,6 +6,7 @@ import { whatsAppText } from "./whatsapp-render";
 
 const OLD_SPACER = /\n⠀{8,}\s*$/u;
 const OLD_QUEUED = "Waiting: OpenBot is working on another request. The answer comes here.";
+export const WHATSAPP_HISTORY_KEEP_MS = 90 * 24 * 60 * 60_000;
 export const GROUP_FAILURE_PREFIX = "OpenBot · ";
 export const FAILURE_NOTICE_SUFFIX = Buffer.from("OB-Notice").toString("hex").toUpperCase();
 const WEB_MESSAGE_ID = /^3EB0[0-9A-F]{18}$/u;
@@ -72,6 +73,7 @@ function openBotPosts() {
       ...NAMED_POSTS.map((key) => t(key, { agent: "{name}" })),
       t("error.provider.signInExpired", { provider: "{name}" }),
       t("error.agent.turnStalled", { provider: "{name}" }),
+      t("error.provider.serviceUnreachableTryAgain", { provider: "{name}" }),
     ]) {
       const [start, end] = whatsAppText(template).split("{name}");
       if (start !== undefined && end !== undefined && (start || end)) named.push({ start, end });

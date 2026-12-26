@@ -63,7 +63,6 @@ export const messages = {
     "Bu, beceriyi beceri kitaplığından ve ona sahip her ajandan yerel değişiklikleriyle birlikte siler. Geri alınamaz.",
   "skill.local.deleteFailed": "Beceri silinemedi. Yeniden deneyin.",
   "skill.preview.label": "{name} için önizleme",
-  "skill.preview.creator": "Oluşturan: {name}",
   "skill.preview.examplePrompt": "Bu beceriyi nasıl kullanacağımı göster.",
   "skill.preview.try": "Beceriyi deneyin",
   "skill.preview.linkFailed": "Bağlantı açılırken bir sorun çıktı.",

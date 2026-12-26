@@ -16,11 +16,13 @@ import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } 
 import { ThreadArchiveMenu } from "./ThreadArchiveMenu";
 import { ThreadListFilter, threadMatchesQuery } from "./ThreadListFilter";
 import {
+  ThreadStatusBadge,
   ThreadStatusMark,
   ThreadStatusText,
   ThreadTabIcon,
   threadAttention,
   threadShowsUnread,
+  threadStatusLabel,
 } from "./ThreadStatusMark";
 import { ThreadTabMenuItems } from "./ThreadTabMenuItems";
 import { ThreadTitle } from "./ThreadTitle";
@@ -166,7 +168,22 @@ function ThreadMenuTrigger(
         thread.id !== props.activeId &&
         (props.mode !== "tabs" || !props.tabs.some((tab) => tab.id === thread.id)),
     );
-  const notShown = () => props.threads.filter((thread) => !shownInRow(thread.id)).length;
+  const hidden = () => props.threads.filter((thread) => !shownInRow(thread.id));
+  const notShown = () => hidden().length;
+  const hiddenBusy = () =>
+    hidden().find((thread) => thread.status.kind === "waiting") ??
+    hidden().find((thread) => thread.status.kind === "working");
+  const hiddenBusyText = () => {
+    const thread = hiddenBusy();
+    return thread
+      ? t("conversation.threads.hiddenStatus", { title: thread.title, status: threadStatusLabel(thread.status, t) })
+      : undefined;
+  };
+  const withHiddenBusy = (text: string | undefined) =>
+    [text, hiddenBusyText()].filter((line) => line !== undefined).join("\n") || undefined;
+  const buttonDescription = () => withHiddenBusy(counted() ? allLabel() : notShown() > 0 ? notShownText() : undefined);
+  const switcherDescription = () =>
+    withHiddenBusy(unreadInMenu() ? t("conversation.threads.allUnread") : notShown() > 0 ? notShownText() : undefined);
   const notShownText = () => t("conversation.threads.notShownCount", { count: notShown() });
   const counted = () => props.mode === "tabs" && notShown() > 0;
   const allLabel = () => t(unreadInMenu() ? "conversation.threads.allUnread" : "conversation.threads.all");
@@ -188,10 +205,12 @@ function ThreadMenuTrigger(
             class: `${counted() ? "agent-threads-menu-count" : "agent-threads-icon-button"} agent-threads-menu-button no-drag`,
           })}
           aria-label={counted() ? undefined : allLabel()}
-          aria-description={counted() ? allLabel() : notShown() > 0 ? notShownText() : undefined}
-          title={allLabel()}
+          aria-description={buttonDescription()}
+          title={withHiddenBusy(allLabel())}
         >
-          <ChevronDown aria-hidden="true" />
+          <Show when={hiddenBusy()} fallback={<ChevronDown aria-hidden="true" />}>
+            {(busy) => <ThreadStatusBadge status={busy().status} />}
+          </Show>
           <Show when={counted()}>
             <span>{notShownText()}</span>
           </Show>
@@ -205,11 +224,9 @@ function ThreadMenuTrigger(
         <DropdownMenu.Trigger
           class={buttonVariants({ variant: "ghost", size: "sm", class: "agent-threads-switcher no-drag" })}
           data-attention={threadAttention(thread().status)}
-          title={thread().title}
+          title={withHiddenBusy(thread().title)}
           aria-label={t("conversation.threads.current", { title: thread().title })}
-          aria-description={
-            unreadInMenu() ? t("conversation.threads.allUnread") : notShown() > 0 ? notShownText() : undefined
-          }
+          aria-description={switcherDescription()}
           aria-keyshortcuts="Shift+F10"
           onContextMenu={(event: MouseEvent) => {
             event.preventDefault();
@@ -230,8 +247,18 @@ function ThreadMenuTrigger(
           </span>
           <ThreadTitle class="agent-threads-tab-title" title={thread().title} naming={thread().naming} />
           <ThreadStatusText status={thread().status} />
+<<<<<<< HEAD
           <ChevronDown class="agent-threads-switcher-chevron" aria-hidden="true" />
           <Show when={dotLit()}>
+=======
+          <Show
+            when={hiddenBusy()}
+            fallback={<ChevronDown class="agent-threads-switcher-chevron" aria-hidden="true" />}
+          >
+            {(busy) => <ThreadStatusBadge status={busy().status} />}
+          </Show>
+          <Show when={unreadInMenu()}>
+>>>>>>> v0.96.6
             <span class="agent-threads-menu-unread" aria-hidden="true" />
           </Show>
         </DropdownMenu.Trigger>

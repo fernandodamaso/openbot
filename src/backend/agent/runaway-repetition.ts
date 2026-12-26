@@ -39,7 +39,6 @@ interface PeriodicRun {
 
 function isPeriodicRunDominated(text: string): boolean {
   const lastStart = text.length - REPEAT_WINDOW;
-  if (lastStart < 1) return false;
   const rejected: PeriodicRun[] = [];
   for (const start of anchorStarts(lastStart)) {
     const anchor = text.slice(start, start + REPEAT_WINDOW);

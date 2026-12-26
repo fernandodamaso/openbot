@@ -1,25 +1,15 @@
 import { isDynamicRecord, isString } from "../runtime-values";
 import { isUuidV4 } from "../validation";
 import { teamRoutePathname } from "./route-pathname";
-import { TEAM_LOCAL_PROVIDERS_CAPABILITY } from "./v5";
 import {
   decodeTeamProtocolV6BaseHttpRequest,
   decodeTeamProtocolV6BaseHttpResponse,
-  TEAM_PROTOCOL_V6Base_CAPABILITIES,
   type TeamProtocolV6BaseJsonObject,
   type TeamProtocolV6BaseJsonValue,
 } from "./v6-base";
 
 export const TEAM_PROTOCOL_V6 = 6 as const;
 export const TEAM_CURSOR_CLINE_CAPABILITY = "local-providers-v2";
-export const TEAM_PROTOCOL_V6_CAPABILITIES = [
-  ...TEAM_PROTOCOL_V6Base_CAPABILITIES,
-  "agent-duplication",
-  "opencode",
-  TEAM_LOCAL_PROVIDERS_CAPABILITY,
-  TEAM_CURSOR_CLINE_CAPABILITY,
-] as const;
-export type TeamProtocolV6Capability = (typeof TEAM_PROTOCOL_V6_CAPABILITIES)[number];
 
 export function decodeTeamProtocolV6HttpRequest(
   method: string,

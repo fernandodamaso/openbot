@@ -1,12 +1,12 @@
 import type { AgentDockVoice, AgentDockVoiceTarget } from "@openbot/ui/features/agent-dock/AgentDock";
 import type { AgentDockChatVoice } from "@openbot/ui/features/agent-dock/AgentDockChat";
-import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
+import { appendVoiceTranscript, VOICE_LEVEL_COUNT } from "@openbot/ui/voice-recording";
 import { createSignal, onCleanup } from "solid-js";
 import { EMPTY_DRAFT } from "../conversation/composer-draft";
 import { composerDraftKey } from "../conversation/conversation-keys";
 import type { ConversationRuntime } from "../conversation/conversation-runtime";
 import type { ComposerDraft } from "../conversation/conversation-types";
-import { createVoiceStore, VOICE_LEVEL_COUNT, type VoiceStoreDeps } from "../conversation/stores/voice-store";
+import { createVoiceStore, type VoiceStoreDeps } from "../conversation/stores/voice-store";
 import { voiceStopNoticeText } from "../conversation/voice-status";
 
 export function composerVoice(

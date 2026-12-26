@@ -64,8 +64,9 @@ A home moves from single to slots with one cold restart, with developer approval
       disk), because a starting host connects to the new process;
    4. starts two wave series at the same time:
       - the ingress series closes `REMOTE_DRAIN_INGRESS_PER_SECOND` (10) ingress sockets each
-        second, waits up to 5 s for them to go, then hands over the Discord gateway session and the
-        entries that the Discord gateway queued during the drain. Each ingress socket that opens again asks the
+        second, waits up to 5 s for them to go, then hands over the Discord gateway session, waits
+        up to 2 s for the deliveries that it still seals, and hands over the entries that were queued
+        during the drain. Each ingress socket that opens again asks the
         account service for new route tickets, which read D1 on the primary. On 2026-11-29, 5.8k
         ingress sockets in 45 s raised the D1 primary from 4.7k to 13.5k queries a minute. At 10 a
         second, the rise is less than 3k. When the ingress sockets need more than 900 s at this

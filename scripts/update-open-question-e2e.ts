@@ -6,7 +6,6 @@ import { Socket } from "node:net";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type {
   ConversationMessage,
   ConversationSnapshot,
@@ -32,6 +31,9 @@ import { RequestedUpdate } from "../src/main/requested-update";
 import type { TeamApiRequestContext } from "../src/main/team-api/request-context";
 import { routeHostUpdate } from "../src/main/team-api/route-host-update";
 import { checkRestartReadiness, withoutOpenQuestions } from "../src/main/update-readiness";
+import { asTransport } from "./mcp-e2e-support";
+import { idleAttentionOptions } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/update-open-question-e2e");
 const THREAD = "thread-1";
@@ -157,16 +159,8 @@ const registry = new AttentionRegistry({
       snapshot.revision += 1;
     },
   },
-  browser: {
-    listTabs: () => [],
-    toolCanUseTab: () => false,
-    beginTakeover: () => Effect.succeed(false),
-    endTakeover: () => {},
-  },
-  hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
-  routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => false },
+  ...idleAttentionOptions,
   emit: () => {},
-  emitError: () => {},
   emitRuntimeSnapshot: () => snapshotChanged(),
   lateAnswerTarget: () => ({}),
   sendLateAnswer: (_agentId, _target, text) => lateAnswers.push(text),
@@ -188,29 +182,6 @@ const namespace: DynamicToolNamespace = {
   name: "openbot",
   tools: [{ type: "function", name: "ask_user", inputSchema: { type: "object", properties: {} } }],
 };
-
-function asTransport(inner: {
-  start(): Promise<void>;
-  send: Transport["send"];
-  close(): Promise<void>;
-  onclose?: (() => void) | undefined;
-  onerror?: ((error: Error) => void) | undefined;
-  onmessage?: Transport["onmessage"] | undefined;
-  setProtocolVersion?: ((version: string) => void) | undefined;
-}): Transport {
-  const transport: Transport = {
-    start: () => {
-      inner.onclose = () => transport.onclose?.();
-      inner.onerror = (error) => transport.onerror?.(error);
-      inner.onmessage = (message, extra) => transport.onmessage?.(message, extra);
-      return inner.start();
-    },
-    send: (message, options) => inner.send(message, options),
-    close: () => inner.close(),
-    setProtocolVersion: (version) => inner.setProtocolVersion?.(version),
-  };
-  return transport;
-}
 
 let turn = "turn-1";
 
@@ -259,13 +230,7 @@ function desktopUpdate(maximumWaitMs?: number) {
   return { updater, requested, readinessChecks: () => readinessChecks };
 }
 
-async function until(label: string, done: () => boolean): Promise<void> {
-  const deadline = Date.now() + DEADLINE_MS;
-  while (!done()) {
-    if (Date.now() > deadline) throw new Error(`Timed out while waiting for ${label}.`);
-    await new Promise((next) => setTimeout(next, 5));
-  }
-}
+const until = (label: string, done: () => boolean) => waitFor(label, done, DEADLINE_MS, 5);
 
 async function morePolls(update: ReturnType<typeof desktopUpdate>, count: number): Promise<void> {
   const target = update.readinessChecks() + count;

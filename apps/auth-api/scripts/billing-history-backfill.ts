@@ -16,7 +16,7 @@ import {
   stripeSubscriptionId,
 } from "../src/server/billing-history";
 import { salesAnalyticsTrackPayload, validateEvent } from "../src/server/sales-analytics-delivery";
-import { type OperatorTarget, query } from "./operator-d1";
+import { type OperatorTarget, query, sql } from "./operator-d1";
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const STATE_DIRECTORY = join(REPOSITORY_ROOT, ".openbot-build", "billing-history-backfill");
@@ -83,10 +83,6 @@ function readOptions(args: string[]): Options {
   if (options.persistTo !== null && options.target !== "local") usage();
   if (options.apply && options.target !== "production") usage();
   return options;
-}
-
-function sql(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
 }
 
 async function pages(options: Options, statement: (after: string) => string, key: string): Promise<DynamicRecord[]> {

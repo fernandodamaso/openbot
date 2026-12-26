@@ -1,4 +1,8 @@
-import { type GoogleAppsLimitUpdate, parseGoogleAppsLimitUpdate } from "@openbot/contracts/google-apps-usage";
+import {
+  decodeGoogleAppsUsage,
+  type GoogleAppsLimitUpdate,
+  parseGoogleAppsLimitUpdate,
+} from "@openbot/contracts/google-apps-usage";
 import {
   type AgentAccessChange,
   type AgentAccessSnapshot,
@@ -25,6 +29,7 @@ import {
   decodeHostUpdateStatus,
   decodeHostVoiceModel,
   decodeMachineAlertSettings,
+  decodeMediaApprovalCreditsSetting,
   decodePromptCacheTtlSetting,
   decodeProviderModelVisibility,
   decodeRetentionPolicy,
@@ -44,9 +49,7 @@ import {
   type HostVoiceModelChange,
   hostAgentMemoryLimit,
   hostAgentSkillLimit,
-  hostBrowsingMemory,
   hostMemoryReview,
-  hostRemoteChatContent,
   hostSkillLearning,
   isPromptCacheTtl,
   isProviderEnvironmentProvider,
@@ -125,7 +128,6 @@ import {
 } from "@openbot/contracts/team-protocol/context-compaction-sizes-v1";
 import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import {
-  decodeGoogleAppsUsageResponse,
   GOOGLE_APPS_USAGE_CAPABILITY,
   GOOGLE_APPS_USAGE_ROUTES,
 } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
@@ -188,7 +190,6 @@ import {
   MACHINE_RESOURCES_ROUTES,
 } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import {
-  decodeMediaApprovalCreditsResponse,
   MEDIA_APPROVAL_CREDITS_CAPABILITY,
   MEDIA_APPROVAL_CREDITS_ROUTES,
 } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
@@ -494,7 +495,7 @@ export function hostAdminIpcHandlers({
     if (!remoteServers.supportsCapability(serverId, REMOTE_CHAT_CONTENT_CAPABILITY)) {
       if (!predatesRemoteChatContent(remoteServers.list().find((server) => server.id === serverId)))
         throw new Error(sourceText("error.remote.hostConnectionOffline"));
-      return Promise.resolve(hostRemoteChatContent({ enabled: true }));
+      return Promise.resolve({ enabled: true });
     }
     return runCauseEffect(
       remoteServers.request(serverId, route, decodeHostRemoteChatContent, { method: "POST", body }),
@@ -560,15 +561,13 @@ export function hostAdminIpcHandlers({
     if (!remoteServers.supportsCapability(serverId, MEDIA_APPROVAL_CREDITS_CAPABILITY))
       throw new Error(sourceText("error.team.mediaApprovalCreditsUnsupported"));
     return runCauseEffect(
-      remoteServers.request(serverId, route, decodeMediaApprovalCreditsResponse, { method: "POST", body }),
+      remoteServers.request(serverId, route, decodeMediaApprovalCreditsSetting, { method: "POST", body }),
     );
   }
   function remoteGoogleAppsUsage(serverId: string, route: string, body: Partial<GoogleAppsLimitUpdate>) {
     if (!remoteServers.supportsCapability(serverId, GOOGLE_APPS_USAGE_CAPABILITY))
       throw new Error(sourceText("error.team.googleAppsUsageUnsupported"));
-    return runCauseEffect(
-      remoteServers.request(serverId, route, decodeGoogleAppsUsageResponse, { method: "POST", body }),
-    );
+    return runCauseEffect(remoteServers.request(serverId, route, decodeGoogleAppsUsage, { method: "POST", body }));
   }
   async function remoteClaudeCompactionSize(
     serverId: string,
@@ -887,19 +886,19 @@ export function hostAdminIpcHandlers({
         remote: (mode, serverId) => remoteSkillLearning(serverId, SKILL_LEARNING_ROUTES.update, { mode }),
       }),
       getBrowsingMemory: scopedQueryHandler({
-        local: () => hostBrowsingMemory(browsingMemory.get()),
+        local: () => browsingMemory.get(),
         remote: (serverId) => remoteBrowsingMemory(serverId, BROWSING_MEMORY_ROUTES.settings, {}),
       }),
       setBrowsingMemory: scopedHandler(parseBrowsingMemoryEnabled, {
-        local: async (enabled) => hostBrowsingMemory(await runCauseEffect(browsingMemory.set({ enabled }))),
+        local: (enabled) => runCauseEffect(browsingMemory.set({ enabled })),
         remote: (enabled, serverId) => remoteBrowsingMemory(serverId, BROWSING_MEMORY_ROUTES.update, { enabled }),
       }),
       getRemoteChatContent: scopedQueryHandler({
-        local: () => hostRemoteChatContent(remoteChatContent.get()),
+        local: () => remoteChatContent.get(),
         remote: (serverId) => remoteChatContentRequest(serverId, REMOTE_CHAT_CONTENT_ROUTES.settings, {}),
       }),
       setRemoteChatContent: scopedHandler(parseRemoteChatContentEnabled, {
-        local: async (enabled) => hostRemoteChatContent(await runCauseEffect(remoteChatContent.set({ enabled }))),
+        local: (enabled) => runCauseEffect(remoteChatContent.set({ enabled })),
         remote: (enabled, serverId) => {
           if (!remoteServers.supportsCapability(serverId, REMOTE_CHAT_CONTENT_CAPABILITY))
             throw new Error(sourceText("error.team.remoteChatContentUnsupported"));

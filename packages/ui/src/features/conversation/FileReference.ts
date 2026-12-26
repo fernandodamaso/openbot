@@ -148,15 +148,15 @@ function sharedPathCandidates(body: string, attachments: AttachmentSummary[]): S
 
   for (const match of body.matchAll(QUOTED_PATH_PATTERN)) {
     const value = match[2] ?? "";
-    const start = (match.index ?? 0) + (match[0]?.indexOf(value) ?? 0);
+    const start = match.index + match[0].indexOf(value);
     add(start, value, true);
   }
 
   for (const expression of UNQUOTED_PATH_PATTERNS) {
     for (const match of body.matchAll(expression)) {
-      const value = match[1] ?? match[0] ?? "";
-      const offset = match[1] ? (match[0]?.indexOf(value) ?? 0) : 0;
-      add((match.index ?? 0) + offset, value, false);
+      const value = match[1] ?? match[0];
+      const offset = match[1] ? match[0].indexOf(value) : 0;
+      add(match.index + offset, value, false);
     }
   }
 
@@ -229,7 +229,7 @@ function isFilenameMatch(body: string, start: number, end: number): boolean {
   if (isFilenameCharacter(previous)) return false;
   if (next !== ".") return !isFilenameCharacter(next);
   const following = body[end + 1];
-  return following === undefined || following === "." || !isFilenameCharacter(following);
+  return following === "." || !isFilenameCharacter(following);
 }
 
 function isFilenameCharacter(value: string | undefined): boolean {

@@ -1,4 +1,4 @@
-import { customAgentIdOfModel, providerRunsToolless } from "@openbot/contracts/agent-providers";
+import { agentProviderName, customAgentIdOfModel, providerRunsToolless } from "@openbot/contracts/agent-providers";
 import { developmentStartingModel } from "@openbot/contracts/development-defaults";
 import type {
   AgentModelId,
@@ -13,7 +13,6 @@ import type { AgentProvider } from "../agent-client";
 import { DEFAULT_AGENT_PROVIDER } from "../agent-store";
 import { AgentSettingsRefused } from "./agent-settings-refused";
 import { providerCanRun, providerNotReadyText } from "./model-tools";
-import { providerLabel } from "./thread-items";
 
 export interface ProviderPreference {
   provider: AgentProvider;
@@ -72,7 +71,7 @@ export function modelUnavailableError(
 ): AgentSettingsRefused {
   if (provider === undefined) return new AgentSettingsRefused(sourceText("error.agent.modelUnavailable"));
   const customAgentId = provider === "acp" ? customAgentIdOfModel(model) : null;
-  const name = customAgentId ?? providerLabel(provider);
+  const name = customAgentId ?? agentProviderName(provider);
   const row = providers.find((candidate) => candidate.id === provider);
   if (row?.state !== "available") {
     return new AgentSettingsRefused(providerNotReadyText(model, name, row));
@@ -104,9 +103,6 @@ export function creationModel(
       (candidate) => candidate.id === requestedId && (provider === undefined || candidate.provider === provider),
     );
     if (!model) throw modelUnavailableError(requestedId, provider, models, providers);
-    if (provider !== undefined && model.provider !== provider) {
-      throw new Error(sourceText("error.agent.modelProviderMismatch"));
-    }
     return { provider: model.provider, model };
   }
   if (provider === undefined) return null;
@@ -115,7 +111,7 @@ export function creationModel(
     offered.find((candidate) => candidate.provider === provider && candidate.id === defaultProviderModel(provider)) ??
     firstChatModel(offered.filter((candidate) => candidate.provider === provider)) ??
     firstChatModel(models.filter((candidate) => candidate.provider === provider));
-  if (!model) throw new Error(sourceText("error.provider.noModelNamed", { provider: providerLabel(provider) }));
+  if (!model) throw new Error(sourceText("error.provider.noModelNamed", { provider: agentProviderName(provider) }));
   return { provider, model };
 }
 

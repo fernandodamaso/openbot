@@ -15,7 +15,6 @@ export function AppAction(props: {
   app: MarketplaceApp;
   size?: "sm";
   variant?: "default";
-  named?: boolean;
   onConnected?: () => void;
 }) {
   const { t } = useText();
@@ -103,7 +102,7 @@ export function AppAction(props: {
               <TriangleAlert aria-hidden="true" />
             </Show>
           </Show>
-          {props.named ? label() : shortLabel()}
+          {shortLabel()}
         </Button>
       </Show>
     </Show>

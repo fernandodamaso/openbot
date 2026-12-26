@@ -135,10 +135,8 @@ import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 import {
   parseCreateWorkflow,
   parseDecideWorkflowStep,
-  parseRemoveWorkflowQueued,
   parseRenameWorkflow,
   parseRetryWorkflowStep,
-  parseRunWorkflowQueued,
   parseRunWorkflowStep,
   parseSaveWorkflowGraph,
   parseSetWorkflowConcurrency,
@@ -150,6 +148,7 @@ import {
   parseWorkflowId,
   parseWorkflowMediaPrice,
   parseWorkflowQueue,
+  parseWorkflowQueued,
   parseWorkflowRunId,
   parseWorkflowRuns,
   parseWorkflowStepId,
@@ -411,12 +410,12 @@ export function workflowIpcHandlers({
         remote: (input, serverId) =>
           remoteConcurrency(serverId, WORKFLOWS_CONCURRENCY_ROUTES.queue, decodeRemoteWorkflowQueuePage, input),
       }),
-      runQueued: scopedHandler(parseRunWorkflowQueued, {
+      runQueued: scopedHandler(parseWorkflowQueued, {
         local: (input) => runCauseEffect(workflows.runQueued(input)),
         remote: (input, serverId) =>
           remoteConcurrency(serverId, WORKFLOWS_CONCURRENCY_ROUTES.runQueued, decodeRemoteWorkflowRunDetail, input),
       }),
-      removeQueued: scopedHandler(parseRemoveWorkflowQueued, {
+      removeQueued: scopedHandler(parseWorkflowQueued, {
         local: (input) => runCauseEffect(workflows.removeQueued(input)),
         remote: (input, serverId) =>
           remoteConcurrency(

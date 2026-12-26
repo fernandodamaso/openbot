@@ -114,14 +114,14 @@ function EditorStepRow({
   draft,
   editable,
   problem,
-  depth = 0,
+  depth,
 }: {
   node: WorkflowNode;
   agents: readonly MobileAgent[];
   draft: WorkflowDraft;
   editable: boolean;
   problem: string | undefined;
-  depth?: number;
+  depth: number;
 }) {
   const { t } = useText();
   const { theme } = useUniwind();

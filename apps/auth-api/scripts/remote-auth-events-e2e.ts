@@ -1,6 +1,5 @@
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { Effect, Fiber } from "effect";
 import { pruneExpiredAuthData } from "../src/server/auth-data-retention";
 import {
@@ -11,27 +10,19 @@ import {
   verifyRemoteServiceSignature,
 } from "../src/server/remote-control-plane";
 import { createWorkerHandler } from "../src/server/worker-handler";
+import { migratedDatabase } from "../test/sqlite-d1";
+import { createChecks, reportChecks } from "./e2e-checks";
 import { sqliteD1 } from "./sqlite-d1";
+import { ticketKeys } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "remote-auth-events-e2e");
-const MIGRATIONS = join(ROOT, "apps", "auth-api", "migrations");
 const SIGNAL_URL = "https://signal.test/internal/auth-events";
 const SECOND_SIGNAL_URL = "https://signal-b.test/internal/auth-events";
 const SECRET = "webhook-secret";
 const WAIT_LIMIT_MS = 10_000;
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-async function migratedDatabase() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of (await readdir(MIGRATIONS)).sort()) database.exec(await readFile(join(MIGRATIONS, name), "utf8"));
-  return database;
-}
+const { checks, check } = createChecks();
 
 function seedProfileEvents(database: DatabaseSync, count: number, now: number) {
   const insert = database.prepare(
@@ -125,7 +116,7 @@ function remaining(database: DatabaseSync) {
 }
 
 async function parallelDrainsSendEachEventOnce() {
-  const database = await migratedDatabase();
+  const database = migratedDatabase();
   const now = Date.UTC(2026, 9, 16, 12);
   seedProfileEvents(database, 60, now);
   const { d1, counter } = countingD1(database);
@@ -151,7 +142,7 @@ async function parallelDrainsSendEachEventOnce() {
 }
 
 async function oneDrainSendsSixAtATimeAndBacksOff() {
-  const database = await migratedDatabase();
+  const database = migratedDatabase();
   const now = Date.UTC(2026, 9, 16, 12);
   seedProfileEvents(database, 50, now);
   const failing = (body: string) => Number(JSON.parse(body).userId.slice("user-".length)) % 5 === 0;
@@ -187,7 +178,7 @@ async function oneDrainSendsSixAtATimeAndBacksOff() {
 }
 
 async function aStoppedDrainKeepsTheSentEvents() {
-  const database = await migratedDatabase();
+  const database = migratedDatabase();
   const now = Date.UTC(2026, 9, 16, 12);
   seedProfileEvents(database, 10, now);
   let answered = 0;
@@ -214,7 +205,7 @@ async function aStoppedDrainKeepsTheSentEvents() {
 }
 
 async function cronSendsTheEventsOfItsDeletesOnceAfterThem() {
-  const database = await migratedDatabase();
+  const database = migratedDatabase();
   const now = Date.now() - 1_000;
   database
     .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
@@ -264,12 +255,6 @@ async function cronSendsTheEventsOfItsDeletesOnceAfterThem() {
     throw new Error(`Unexpected request: ${url}`);
   };
   globalThis.fetch = Object.assign(routedFetch, { preconnect: originalFetch.preconnect });
-  const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-    "sign",
-    "verify",
-  ]);
-  const publicJwk = await crypto.subtle.exportKey("jwk", publicKey);
-  const privateJwk = await crypto.subtle.exportKey("jwk", privateKey);
   try {
     await createWorkerHandler(() => new Response(null, { status: 404 })).scheduled(
       { scheduledTime: now },
@@ -278,9 +263,7 @@ async function cronSendsTheEventsOfItsDeletesOnceAfterThem() {
         REMOTE_AUTH_WEBHOOK_URL: SIGNAL_URL,
         REMOTE_AUTH_WEBHOOK_SECRET: SECRET,
         BOAT_API_KEY: "boat-key",
-        REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "ticket-1" }),
-        REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "ticket-1" }] }),
-        REMOTE_TICKET_KEY_ID: "ticket-1",
+        ...(await ticketKeys()),
       },
     );
   } finally {
@@ -332,7 +315,7 @@ function pendingTargets(database: DatabaseSync) {
 }
 
 async function eachSignalGetsEachEventAndOnlyTheFailedOneRetries() {
-  const database = await migratedDatabase();
+  const database = migratedDatabase();
   const now = Date.UTC(2026, 9, 31, 12);
   seedProfileEvents(database, 3, now);
   const received = new Map<string, string[]>([
@@ -432,25 +415,8 @@ async function eachSignalGetsEachEventAndOnlyTheFailedOneRetries() {
   );
 }
 
-async function ticketKeys() {
-  const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-    "sign",
-    "verify",
-  ]);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({
-      ...(await crypto.subtle.exportKey("jwk", privateKey)),
-      kid: "ticket-1",
-    }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-      keys: [{ ...(await crypto.subtle.exportKey("jwk", publicKey)), kid: "ticket-1" }],
-    }),
-    REMOTE_TICKET_KEY_ID: "ticket-1",
-  };
-}
-
 async function deliveredEventsStayForCatchUpForOneDay() {
-  const database = await migratedDatabase();
+  const database = migratedDatabase();
   const now = Date.UTC(2026, 10, 28, 0);
   seedProfileEvents(database, 7, now);
   database
@@ -574,9 +540,4 @@ for (const scenario of scenarios) {
   }
 }
 
-await mkdir(OUT, { recursive: true });
-const report = { passed: checks.every((entry) => entry.passed), checks };
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
-if (!report.passed) process.exitCode = 1;
+if (!(await reportChecks(OUT, checks))) process.exitCode = 1;

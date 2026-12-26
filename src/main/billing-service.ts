@@ -22,12 +22,10 @@ import {
   AccountServicePlatform,
 } from "./account-service-platform";
 
-export type BillingAuthClient = AccountRequestClient;
-
 export class BillingDesktopService {
   readonly #platform: Layer.Layer<AccountServicePlatform>;
 
-  constructor(auth: BillingAuthClient, openExternal: (url: string) => Promise<void>) {
+  constructor(auth: AccountRequestClient, openExternal: (url: string) => Promise<void>) {
     this.#platform = AccountServicePlatform.layer(auth, openExternal);
   }
 

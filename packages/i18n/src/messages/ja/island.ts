@@ -46,8 +46,6 @@ export const messages = {
   "island.takeover.title": "ブラウザーでの操作が必要です",
   "island.takeover.detail": "ブラウザーでサインイン、確認、または同意を完了してください。",
   "island.approval.fallback": "実行する前に、リクエストされた操作を確認してください。",
-  "island.approval.openOnDesktop":
-    "承認する前に、デスクトップアプリでこのリクエストを開いてすべての詳細を確認してください。",
   "island.approval.command": "コマンド",
   "island.approval.files": "ファイル",
   "island.approval.workspace": "エージェントのワークスペース",

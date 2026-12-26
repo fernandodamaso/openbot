@@ -67,7 +67,7 @@ export const messages = {
   "mobile.channel.chat.waitLimitReset": "待機中 - {name} は {reset} まで使用上限に達しています",
   "mobile.channel.chat.waitWork": "待機中 - 今の作業が終わると {name} が開始します",
   "mobile.channel.chat.waitStart": "待機中 - {name} はまだ開始していません",
-  "mobile.channel.chat.waitRestart": "待機中 - 再起動すると {name} が開始します",
+  "mobile.channel.chat.waitRestart": "待機中 - {name} は実行中のタスクが終わると再起動します",
   "mobile.channel.chat.waitServerBusy":
     "待機中 - このコンピューターで別のスレッドを実行できるようになると {name} が開始します",
   "mobile.channel.chat.waitOneTurn": "待機中 - {name} のプロバイダーは一度に1ターンずつ実行します",
@@ -80,7 +80,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonBrowser": "{holder} がブラウザーを先に使っています",
   "mobile.channel.chat.waitReasonWork": "今の作業が終わると開始します",
   "mobile.channel.chat.waitReasonStart": "まだ開始していません",
-  "mobile.channel.chat.waitReasonRestart": "再起動すると開始します",
+  "mobile.channel.chat.waitReasonRestart": "実行中のタスクが終わると再起動します",
   "mobile.channel.chat.waitReasonServerBusy": "別のスレッドを実行できるようになると開始します",
   "mobile.channel.chat.waitReasonOneTurn": "プロバイダーは一度に1ターンずつ実行します",
   "mobile.channel.chat.waitReasonLimit": "使用上限に達しています",

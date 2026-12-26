@@ -1570,9 +1570,11 @@ go to Settings > Proactivity > Sources and select Edit next to the server. On a 
 Settings > Proactivity > Proactivity data.
 A Proactivity alert has no source text or draft.
 Other members do not get your list. A person with access to the server's database can read its data.
-OpenBot removes completed and dismissed items after 30 days. It can remove them earlier when the list
-is full. When you clear the list, the server keeps the cleared items for one day so that you can
-restore them. Pinned open items stay until you unpin or close them or remove their source. Other open
+OpenBot removes completed and dismissed items after 30 days. It removes the oldest ones earlier when it
+has more than 160 of them. When the list is full, a new item moves the oldest open items that have no
+date, or that are more than a day past their date, to History, where you can reopen them. History shows
+the items that fit, and older ones show after you close other items. When you clear the list, the server
+keeps the cleared items for one day so that you can restore them. Pinned open items stay until you unpin or close them or remove their source. Other open
 items expire 30 days after the latest change, deadline or snooze time. When you hide an agent or
 lose access to it, the server keeps that agent's items out of your list until the agent is
 available again. They still expire on their dates, and deletion of the agent removes them. Delete
@@ -1581,15 +1583,17 @@ It leaves your chats and personal account settings in place.
 
 Saved agent memories, their inclusion settings, and their full-text search index stay in the local
 SQLite database. Essential memories enter the agent's provider instructions within a fixed size
-limit. Other saved memories reach the provider only when the agent retrieves them with a memory
-tool. Search runs locally and does not use an external search or embedding service. Memory content
-is not included in analytics; provider output uses the application's secret redaction. After every
-20 turns of an agent's chat or side thread, after 15 minutes with no new turn, when the user clears
-the chat, and when the user closes a side thread, OpenBot sends the agent's profile, its essential
-memories, the saved memories that relate most to the conversation, and the new part of the
-conversation, with secrets redacted, to the agent's own provider, on the agent's model or on the
-provider's lower-priced default model, which proposes memory changes. Nothing else receives them.
-Server settings > General > Memory review sets the number of turns (10, 20 or 40) for the agents of
+limit. Other saved memories reach the provider when the agent retrieves them with a memory tool, and
+when you ask a side question: it sends the essential memories and the newest others, up to 48 KiB,
+with secrets redacted, to the agent's own provider. Search runs locally and does not use an external
+search or embedding service. Memory content is not included in analytics; provider output uses the
+application's secret redaction. After every 20 turns of an agent's chat or side thread, after 15
+minutes with no new turn, when the user clears the chat, and when the user closes a side thread,
+OpenBot sends the agent's profile, its essential memories, the saved memories that relate most to
+the conversation, and the new part of the conversation, with secrets redacted, to the agent's own
+provider, on the agent's model or on the provider's lower-priced default model, which proposes
+memory changes. Nothing else receives them. Server settings > General > Memory review sets the
+number of turns (10, 20 or 40) for the agents of
 the server, or turns these reviews off; off, no review sends anything. An owner or admin of a joined
 server can change it.
 
@@ -1845,6 +1849,8 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   elapsed times, command and request counts, input token counts, cost and cost source when available.
   They contain no command text, output, messages or agent, chat or turn IDs. OpenBot keeps two
   log files of about 1 MB each on the host. It does not send these measurement lines to analytics.
+  The same file holds the redacted reason when a Codex live voice call cannot start, stops with an error
+  or cannot say an answer.
 - OpenBot keeps crash dumps of its own processes in the `Crashpad` folder of its user data
   (`%APPDATA%\OpenBot\Crashpad` on Windows). A dump holds part of the memory of the process that
   crashed, which can include conversation text, tokens or other secrets, and cannot be redacted.
@@ -2175,7 +2181,9 @@ Network traffic can also occur when:
 - the user dictates or starts a voice conversation for the first time, or presses Download in **Settings →
   Voice**. OpenBot downloads the speech model that it pins, Parakeet TDT, Parakeet Unified EN,
   Underdog Bark 3.0 Plus, Whisper turbo, Cohere Transcribe or Lomasub-open, from `huggingface.co`, checks its size and SHA-256, and keeps it in `runtimes` in
-  the application data folder. The request carries no user data. Dictation audio from these models
+  the application data folder. When a new version of OpenBot pins newer files of Parakeet TDT, OpenBot
+  downloads them in the background the next time it recognizes speech, and uses the files that it has
+  until then. The request carries no user data. Dictation audio from these models
   stays on the computer, and the chosen model and language are saved in `voice-preference.json` in
   the same folder;
 - the user selects ElevenLabs Scribe v2 Realtime in **Settings → Voice** and dictates or talks in

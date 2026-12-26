@@ -42,9 +42,9 @@ interface RemoteTeamBridgeProps extends Omit<RemoteTeamPeerActions, "onTeamEvent
   onSignalHome: (hostId: string, signalUrl: string) => Promise<void>;
   onTeamEvents: (hostId: string, events: RemoteTeamEvent[]) => Promise<void>;
   onCommandResult: (result: RemoteTeamCommandResult) => Promise<void>;
-  onReady?: () => Promise<void>;
-  onBrowserViewEvent?: (event: BrowserViewBridgeEvent<string>) => Promise<void>;
-  onRemoteDesktopEvent?: (event: RemoteDesktopRelayEvent) => Promise<void>;
+  onReady: () => Promise<void>;
+  onBrowserViewEvent: (event: BrowserViewBridgeEvent<string>) => Promise<void>;
+  onRemoteDesktopEvent: (event: RemoteDesktopRelayEvent) => Promise<void>;
   dom?: import("expo/dom").DOMProps;
 }
 
@@ -173,13 +173,13 @@ export default function RemoteTeamBridge({
         return result.body;
       },
       (event) =>
-        void browserViewEvent.current?.(event.type === "frame" ? { ...event, jpeg: bytesToBase64(event.jpeg) } : event),
+        void browserViewEvent.current(event.type === "frame" ? { ...event, jpeg: bytesToBase64(event.jpeg) } : event),
     );
   const views = browserView.current;
   if (!remoteDesktop.current)
     remoteDesktop.current = createRemoteDesktopRelay(
       (data) => peer.sendHostStreamData(data),
-      (event) => void remoteDesktopEvent.current?.(event),
+      (event) => void remoteDesktopEvent.current(event),
     );
   const desktopStreams = remoteDesktop.current;
   const commandResult = useRef(onCommandResult);
@@ -253,7 +253,7 @@ export default function RemoteTeamBridge({
 
   const readySent = useRef(false);
   useEffect(() => {
-    if (!onReady || readySent.current) return;
+    if (readySent.current) return;
     readySent.current = true;
     void onReady();
   }, [onReady]);

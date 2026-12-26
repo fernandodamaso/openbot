@@ -41,8 +41,4 @@ export const ErrorStatus: Story = {
   args: { status: { kind: "error", text: "Could not save the schedule. Try again." } },
 };
 
-export const Removed: Story = {
-  args: { removed: true, status: { kind: "note", text: "This routine was deleted." } },
-};
-
 export const WithoutBody: Story = { args: { body: undefined } };

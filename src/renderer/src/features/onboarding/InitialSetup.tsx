@@ -5,7 +5,6 @@ import {
   type AgentProviderId,
   type AppSetupState,
   agentProviderName,
-  type DesktopPlatform,
   type InvitePreview,
   type JoinServerInput,
 } from "@openbot/contracts/ipc";
@@ -23,16 +22,14 @@ import {
 
 interface InitialSetupProps extends SetupProviderProps {
   state: AppSetupState;
-  platform: DesktopPlatform;
   accountEmail: string;
   inviteUrl?: string;
   onSave: (provider: AgentProviderId, model?: AgentModelId | null) => Promise<void>;
   onPreviewInvite: (input: JoinServerInput) => Promise<InvitePreview>;
   onJoinRemote: (input: JoinServerInput, provider: AgentProviderId) => Promise<void>;
   onLogout?: () => Promise<void>;
-  onRestartWhenIdle?: () => Promise<void>;
+  onRestartWhenIdle: () => Promise<void>;
   onBack?: (() => void) | undefined;
-  onClose?: () => void;
 }
 
 type SetupRoute = "local" | "remote";
@@ -155,13 +152,10 @@ export function InitialSetup(props: InitialSetupProps) {
 
   function providerSentence(): string {
     const names = PROVIDERS.map((provider) => provider.name);
-    const last = names[names.length - 1];
-    return names.length < 2
-      ? (last ?? "")
-      : t("onboarding.setup.providerList", {
-          providers: names.slice(0, -1).join(t("onboarding.setup.providerSeparator")),
-          last: last ?? "",
-        });
+    return t("onboarding.setup.providerList", {
+      providers: names.slice(0, -1).join(t("onboarding.setup.providerSeparator")),
+      last: names[names.length - 1] ?? "",
+    });
   }
 
   const title = () => {
@@ -181,7 +175,7 @@ export function InitialSetup(props: InitialSetupProps) {
   };
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && props.onClose?.()}>
+    <Dialog.Root open>
       <main class="initial-setup-screen">
         <Dialog.Content as="section" class="initial-setup" data-dialog-surface="unstyled" ref={setDialogElement}>
           <header class="initial-setup-header">

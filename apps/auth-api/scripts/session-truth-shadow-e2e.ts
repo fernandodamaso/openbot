@@ -1,15 +1,31 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { watchTicketProofMessage } from "@openbot/contracts/signal-protocol/watch-relay";
 import { Schema } from "effect";
 import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
-import { freePort } from "./local-ports";
+import { createChecks } from "./e2e-checks";
+import { objectProbeSource, SESSION_CACHE_PROBE_SOURCE } from "./probe-sources";
+import { tokenHash } from "./test-keys";
+import {
+  accessToken,
+  pairWatch,
+  request,
+  requestEmailCode,
+  verifyEmailCode,
+  verifyMobileEmailCode,
+  watchKey,
+  watchTicket,
+} from "./truth-probe-client";
+import {
+  buildWorker,
+  type DevWorker,
+  offlineWorkerVars,
+  postJson,
+  startDevWorker,
+  stopDevWorker,
+} from "./wrangler-dev-harness";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "session-truth-shadow");
-const KEY_ID = "session-truth-1";
 const PROBE_MODULE = "session-truth-probe.js";
 const PROBE_PREFIX = "/__session-truth";
 const MINUTE_CRON = "*/1 * * * *";
@@ -22,30 +38,13 @@ export * from "./index.js";
 
 const emptyCounts = () => ({ d1Reads: 0, d1Writes: 0, objectCalls: 0, objectErrors: [], sql: [] });
 let counts = emptyCounts();
-const pending = new Set();
-const statements = new WeakMap();
-const cursors = new Map();
 const broken = new Set();
 const unmarkable = new Set();
 const delays = new Map();
-const down = new Set();
-let failChanges = false;
-let depth = 0;
-let patched = false;
-let rawAll = null;
-const directFetch = globalThis.fetch;
-globalThis.fetch = (input, init) => {
-  const url = new URL(input instanceof Request ? input.url : String(input));
-  if (url.hostname === "127.0.0.1" || url.hostname === "localhost") return directFetch(input, init);
-  return Promise.resolve(Response.json({ error: { code: "blocked", message: "blocked" } }, { status: 503 }));
-};
-
-function track(value) {
-  if (!value || typeof value.then !== "function") return value;
-  const settled = Promise.resolve(value).then(() => undefined, () => undefined);
-  pending.add(settled);
-  settled.then(() => pending.delete(settled));
-  return value;
+${objectProbeSource({ methods: "sessionTruth", tables: "truth_", settlePauseMs: 0 })}
+${SESSION_CACHE_PROBE_SOURCE}
+function countObjectCall() {
+  counts.objectCalls += 1;
 }
 
 function countStatement(statement) {
@@ -56,103 +55,9 @@ function countStatement(statement) {
   else counts.d1Writes += 1;
 }
 
-function guarded(original, before) {
-  return function (...args) {
-    if (depth > 0) return original.apply(this, args);
-    before(this, args);
-    depth += 1;
-    try {
-      return track(original.apply(this, args));
-    } finally {
-      depth -= 1;
-    }
-  };
-}
-
-function trackedStub(stub) {
-  return new Proxy(stub, {
-    get(target, property) {
-      const value = target[property];
-      if (typeof value !== "function" || typeof property !== "string" || !property.startsWith("sessionTruth")) return value;
-      return (...args) => {
-        counts.objectCalls += 1;
-        const result = target[property](...args);
-        Promise.resolve(result).catch((error) => counts.objectErrors.push(property + ": " + String(error)));
-        return track(result);
-      };
-    },
-  });
-}
-
-function patch(env) {
-  if (patched) return;
-  patched = true;
-  const database = env.DB;
-  const databaseProto = Object.getPrototypeOf(database);
-  const sessionProto = Object.getPrototypeOf(database.withSession("first-unconstrained"));
-  const statementProto = Object.getPrototypeOf(database.prepare("SELECT 1"));
-  for (const proto of [databaseProto, sessionProto]) {
-    const prepare = proto.prepare;
-    proto.prepare = function (sql) {
-      const statement = prepare.call(this, sql);
-      statements.set(statement, sql);
-      return statement;
-    };
-    proto.batch = guarded(proto.batch, (_, [list]) => {
-      for (const statement of list) countStatement(statement);
-    });
-  }
-  const bind = statementProto.bind;
-  statementProto.bind = function (...values) {
-    const bound = bind.apply(this, values);
-    statements.set(bound, statements.get(this));
-    return bound;
-  };
-  rawAll = statementProto.all;
-  for (const method of ["first", "all", "run", "raw"]) {
-    statementProto[method] = guarded(statementProto[method], (self) => countStatement(self));
-  }
-  const namespaceProto = Object.getPrototypeOf(env.ACCOUNT_LIVE);
-  const get = namespaceProto.get;
-  namespaceProto.get = function (...args) {
-    return trackedStub(get.apply(this, args));
-  };
-}
-
-async function settle() {
-  let quiet = 0;
-  const deadline = Date.now() + 6000;
-  while (quiet < 3) {
-    if (pending.size > 0 && Date.now() < deadline) {
-      quiet = 0;
-      await Promise.race([Promise.all([...pending]), new Promise((done) => setTimeout(done, 100))]);
-      continue;
-    }
-    pending.clear();
-    quiet += 1;
-    await new Promise((done) => setTimeout(done, 0));
-  }
-}
-
-export class ProbeAccountLive extends AccountLive {
-  constructor(ctx, env) {
-    const sql = ctx.storage.sql;
-    const exec = sql.exec.bind(sql);
-    const key = ctx.id.toString();
-    const opened = cursors.get(key) ?? [];
-    cursors.set(key, opened);
-    sql.exec = (query, ...bindings) => {
-      const cursor = exec(query, ...bindings);
-      if (query.includes("truth_")) opened.push(cursor);
-      return cursor;
-    };
-    super(ctx, env);
-    this.probeKey = key;
-    this.probeExec = exec;
-  }
-
+export class ProbeAccountLive extends MeasuredAccountLive {
   sessionTruthSync(snapshot) {
-    if (down.has(this.probeKey)) throw new Error("The probe stops this object.");
+    this.probeStopped();
     if (broken.has(this.probeKey)) throw new Error("The probe breaks this object.");
     return super.sessionTruthSync(snapshot);
   }
@@ -163,7 +68,7 @@ export class ProbeAccountLive extends AccountLive {
   }
 
   sessionTruthRead(sessionId, now) {
-    if (down.has(this.probeKey)) throw new Error("The probe stops this object.");
+    this.probeStopped();
     const delay = delays.get(this.probeKey) ?? 0;
     if (delay === 0) return super.sessionTruthRead(sessionId, now);
     return new Promise((done) => setTimeout(() => done(super.sessionTruthRead(sessionId, now)), delay));
@@ -181,27 +86,17 @@ export class ProbeAccountLive extends AccountLive {
     const differences = tables.includes("truth_differences")
       ? this.probeExec("SELECT kind, count FROM truth_differences ORDER BY kind").toArray()
       : [];
-    const rowsWritten = (cursors.get(this.probeKey) ?? []).reduce((sum, cursor) => sum + cursor.rowsWritten, 0);
     const profiles = this.probeExec(
       "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'truth_profile'",
     ).toArray().length > 0
       ? this.probeExec("SELECT name, read_at, stale_at FROM truth_profile").toArray()
       : [];
-    return { tables, sessions, differences, rowsWritten, profile: profiles[0] ?? null };
+    return { tables, sessions, differences, rowsWritten: this.probeRowsWritten(), profile: profiles[0] ?? null };
   }
 
   sessionTruthWatchRead(tokenHash, now) {
-    if (down.has(this.probeKey)) throw new Error("The probe stops this object.");
+    this.probeStopped();
     return super.sessionTruthWatchRead(tokenHash, now);
-  }
-
-  probeAlarm() {
-    return this.alarm();
-  }
-
-  probeDown(on) {
-    if (on) down.add(this.probeKey);
-    else down.delete(this.probeKey);
   }
 
   probeBreak(on) {
@@ -218,54 +113,11 @@ export class ProbeAccountLive extends AccountLive {
     if (ms > 0) delays.set(this.probeKey, ms);
     else delays.delete(this.probeKey);
   }
-
-  probeInject(query, values) {
-    this.probeExec(query, ...values);
-  }
-}
-
-const CACHE_ORIGIN = "https://openbot.run";
-
-function base64Url(bytes) {
-  let text = "";
-  for (const byte of bytes) text += String.fromCharCode(byte);
-  return btoa(text).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
-}
-
-async function entryRequest(key) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("openbot-auth-session-cache:v1:" + key));
-  return new Request(CACHE_ORIGIN + "/__openbot/auth-session/v1/" + base64Url(new Uint8Array(digest)));
-}
-
-async function ageEntry(key, ms) {
-  const cache = await caches.open("auth-sessions");
-  const request = await entryRequest(key);
-  const response = await cache.match(request);
-  if (!response) return false;
-  const entry = await response.json();
-  entry.readAt -= ms;
-  await cache.put(
-    request,
-    new Response(JSON.stringify(entry), {
-      headers: { "Content-Type": "application/json", "Cache-Control": response.headers.get("Cache-Control") ?? "max-age=600" },
-    }),
-  );
-  return true;
 }
 
 async function dropEntry(key) {
   const cache = await caches.open("auth-sessions");
   return await cache.delete(await entryRequest(key));
-}
-
-async function breakChanges(on) {
-  failChanges = on;
-  const cache = await caches.open("auth-sessions");
-  await cache.delete(new Request(CACHE_ORIGIN + "/__openbot/auth-session-changes/v2"));
-}
-
-function objectOf(env, userId) {
-  return env.ACCOUNT_LIVE.get(env.ACCOUNT_LIVE.idFromName(userId));
 }
 
 export default {
@@ -369,14 +221,8 @@ function stageVars(stage: Stage): Record<string, string> {
   };
 }
 
-interface Worker {
-  process: ChildProcess;
-  origin: string;
-  config: string;
-  state: string;
-  app: string;
+interface Worker extends DevWorker {
   mode: Stage;
-  output: () => string;
 }
 
 const SettleSchema = Schema.Struct({
@@ -413,21 +259,11 @@ const ObjectStateSchema = Schema.Struct({
 type ObjectState = typeof ObjectStateSchema.Type;
 const decodeSettle = Schema.decodeUnknownSync(Schema.fromJsonString(SettleSchema));
 const decodeObjectState = Schema.decodeUnknownSync(Schema.fromJsonString(ObjectStateSchema));
-const decodeEmailStarted = Schema.decodeUnknownSync(
-  Schema.Struct({ challengeId: Schema.NonEmptyString, developmentCode: Schema.NonEmptyString }),
-);
-const decodeSessionToken = Schema.decodeUnknownSync(Schema.Struct({ sessionToken: Schema.NonEmptyString }));
-const decodeMe = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.NonEmptyString }));
-const decodeAccessToken = Schema.decodeUnknownSync(Schema.Struct({ accessToken: Schema.NonEmptyString }));
-const decodeWatch = Schema.decodeUnknownSync(
-  Schema.Struct({ watchSessionId: Schema.NonEmptyString, token: Schema.NonEmptyString }),
-);
 const decodeRows = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Array(Schema.Struct({ results: Schema.Array(Schema.Record(Schema.String, Schema.Json)) })),
   ),
 );
-const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json));
 const decodeFound = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ found: Schema.Boolean })));
 const decodeIds = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ id: Schema.String })));
 const decodeCounters = Schema.decodeUnknownSync(
@@ -438,49 +274,9 @@ const decodeOutbox = Schema.decodeUnknownSync(
 );
 type Json = Schema.Json;
 
-async function run(command: string, args: readonly string[], cwd: string): Promise<string> {
-  const child = spawn(command, args, {
-    cwd,
-    env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let output = "";
-  child.stdout.on("data", (chunk) => {
-    output += chunk;
-  });
-  child.stderr.on("data", (chunk) => {
-    output += chunk;
-  });
-  const code = await new Promise<number | null>((done) => child.once("exit", done));
-  if (code !== 0) throw new Error(`${command} ${args.join(" ")} failed:\n${output.slice(-4_000)}`);
-  return output;
-}
-
 async function testVars(): Promise<Record<string, string>> {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
   return {
-    AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
-    CF_ACCESS_TEAM_DOMAIN: "",
-    CF_ACCESS_ADMIN_AUD: "",
-    EMAIL_SMTP_HOST: "",
-    EMAIL_SMTP_PORT: "",
-    EMAIL_SMTP_USERNAME: "",
-    EMAIL_SMTP_PASSWORD: "",
-    EMAIL_FROM: "",
-    OPENPANEL_CLIENT_ID: "",
-    OPENPANEL_CLIENT_SECRET: "",
-    STRIPE_SECRET_KEY: "sk_test_session_truth_offline",
-    STRIPE_WEBHOOK_SECRET: "whsec_session_truth_offline",
-    SKILLS_ADMIN_TOKEN: crypto.randomUUID(),
-    SITE_REPORT_HASH_SECRET: crypto.randomUUID(),
-    REMOTE_TICKET_KEY_ID: KEY_ID,
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: KEY_ID, alg: "ES256" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: KEY_ID, alg: "ES256", use: "sig" }] }),
-    REMOTE_AUTH_WEBHOOK_SECRET: crypto.randomUUID(),
-    REMOTE_AUTH_WEBHOOK_URL: "",
-    REMOTE_AUTH_WEBHOOK_URLS: "",
+    ...(await offlineWorkerVars("session-truth-1", "session_truth")),
     SESSION_TRUTH_COMPARE_SAMPLE: "1",
     SESSION_TRUTH_SWEEP_USERS: "1",
     SESSION_TRUTH_FAR_READ_WAIT_MS: "3000",
@@ -515,99 +311,16 @@ async function prepareConfig(app: string, directory: string, mode: Stage, vars: 
   return config;
 }
 
-async function startWorker(app: string, config: string, state: string, mode: Stage): Promise<Worker> {
-  const port = await freePort();
-  const inspectorPort = await freePort([port]);
-  const child = spawn(
-    "bunx",
-    [
-      "wrangler",
-      "dev",
-      "--config",
-      config,
-      "--local",
-      "--persist-to",
-      state,
-      "--ip",
-      "127.0.0.1",
-      "--port",
-      String(port),
-      "--inspector-port",
-      String(inspectorPort),
-      "--local-upstream",
-      `127.0.0.1:${port}`,
-      "--show-interactive-dev-session=false",
-      "--log-level",
-      "log",
-    ],
-    { cwd: app, env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  let output = "";
-  child.stdout?.on("data", (chunk) => {
-    output += chunk;
-  });
-  child.stderr?.on("data", (chunk) => {
-    output += chunk;
-  });
-  const origin = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 90_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`wrangler dev stopped:\n${output.slice(-4_000)}`);
-    const ready = await fetch(`${origin}/v1/me`).then(
-      (response) => response.status === 401,
-      () => false,
-    );
-    if (ready) return { process: child, origin, config, state, app, mode, output: () => output };
-    await new Promise((done) => setTimeout(done, 250));
-  }
-  child.kill("SIGTERM");
-  throw new Error(`wrangler dev did not answer:\n${output.slice(-4_000)}`);
-}
-
 async function stopWorker(worker: Worker): Promise<void> {
   await writeFile(join(OUT, `worker-${worker.mode}.log`), worker.output());
-  if (worker.process.exitCode !== null) return;
-  const exited = new Promise((done) => worker.process.once("exit", done));
-  worker.process.kill("SIGTERM");
-  await exited;
+  await stopDevWorker(worker);
 }
 
 async function d1(worker: Worker, sql: string): Promise<readonly Record<string, Json>[]> {
-  const response = await fetch(`${worker.origin}${PROBE_PREFIX}/sql`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sql }),
-  });
+  const response = await postJson(worker, `${PROBE_PREFIX}/sql`, { sql });
   const text = await response.text();
   if (!response.ok) throw new Error(`SQL through the probe failed with ${response.status}: ${text.slice(0, 4_000)}`);
   return decodeRows(text).flatMap((entry) => entry.results);
-}
-
-async function request(
-  worker: Worker,
-  path: string,
-  init: { method?: string; token?: string; json?: Json; continent?: string } = {},
-): Promise<{ status: number; body: Json }> {
-  const headers = new Headers();
-  if (init.token) headers.set("Authorization", `Bearer ${init.token}`);
-  if (init.continent) headers.set("x-probe-continent", init.continent);
-  if (init.json !== undefined) headers.set("Content-Type", "application/json");
-  const response = await fetch(`${worker.origin}${path}`, {
-    method: init.method ?? "GET",
-    headers,
-    ...(init.json !== undefined ? { body: JSON.stringify(init.json) } : {}),
-  });
-  const text = await response.text();
-  return { status: response.status, body: parsedBody(text) };
-}
-
-function parsedBody(text: string): Json {
-  if (text === "") return null;
-  try {
-    return decodeJson(text);
-  } catch {
-    return text.slice(0, 200);
-  }
 }
 
 async function settle(worker: Worker): Promise<Settle> {
@@ -625,11 +338,7 @@ async function objectState(
     values?: Json[];
   } = {},
 ): Promise<ObjectState> {
-  const response = await fetch(`${worker.origin}${PROBE_PREFIX}/object`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ userId, ...extra }),
-  });
+  const response = await postJson(worker, `${PROBE_PREFIX}/object`, { userId, ...extra });
   return decodeObjectState(await response.text());
 }
 
@@ -645,81 +354,15 @@ async function scheduled(worker: Worker, cron: string, time = Date.now()): Promi
 async function startEmail(worker: Worker, email: string) {
   await d1(worker, "UPDATE email_login_challenges SET created_at = created_at - 120000");
   await d1(worker, "DELETE FROM auth_rate_limits");
-  const response = await request(worker, "/v1/auth/email/start", { method: "POST", json: { email } });
-  if (response.status !== 200) throw new Error(`The email sign-in did not start: ${JSON.stringify(response)}`);
-  return decodeEmailStarted(response.body);
+  return await requestEmailCode(worker, email);
 }
 
-async function signIn(worker: Worker, email: string): Promise<{ token: string; userId: string }> {
-  const started = await startEmail(worker, email);
-  const verified = decodeSessionToken(
-    (
-      await request(worker, "/v1/auth/email/verify", {
-        method: "POST",
-        json: { challengeId: started.challengeId, code: started.developmentCode },
-      })
-    ).body,
-  );
-  const me = decodeMe((await request(worker, "/v1/me", { token: verified.sessionToken })).body);
-  return { token: verified.sessionToken, userId: me.id };
+async function signIn(worker: Worker, email: string) {
+  return await verifyEmailCode(worker, await startEmail(worker, email));
 }
 
 async function signInMobile(worker: Worker, email: string, deviceName: string): Promise<string> {
-  const started = await startEmail(worker, email);
-  return decodeSessionToken(
-    (
-      await request(worker, "/v1/mobile-auth/email/verify", {
-        method: "POST",
-        json: {
-          challengeId: started.challengeId,
-          code: started.developmentCode,
-          deviceId: crypto.randomUUID(),
-          deviceName,
-          platform: "ios",
-        },
-      })
-    ).body,
-  ).sessionToken;
-}
-
-interface WatchKey {
-  publicKey: string;
-  privateKey: CryptoKey;
-}
-
-function base64Url(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("base64url");
-}
-
-async function watchKey(): Promise<WatchKey> {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const raw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
-  return { publicKey: base64Url(raw), privateKey: pair.privateKey };
-}
-
-async function pairWatch(worker: Worker, mobileToken: string, key: WatchKey) {
-  const response = await request(worker, "/v2/remote/watch/sessions/", {
-    method: "POST",
-    token: mobileToken,
-    json: { publicKey: key.publicKey },
-  });
-  if (response.status !== 201) throw new Error(`The watch did not pair: ${JSON.stringify(response)}`);
-  return decodeWatch(response.body);
-}
-
-async function watchTicket(worker: Worker, watch: { watchSessionId: string; token: string }, key: WatchKey) {
-  const hostId = "session-truth-host";
-  const ts = Date.now();
-  const signature = await crypto.subtle.sign(
-    { name: "ECDSA", hash: "SHA-256" },
-    key.privateKey,
-    new TextEncoder().encode(watchTicketProofMessage(watch.watchSessionId, hostId, ts)),
-  );
-  return await request(worker, "/v2/remote/watch/ticket", {
-    method: "POST",
-    token: watch.token,
-    json: { hostId, ts, proof: base64Url(new Uint8Array(signature)) },
-  });
+  return await verifyMobileEmailCode(worker, await startEmail(worker, email), deviceName);
 }
 
 async function sessionIds(worker: Worker, userId: string, mobile: boolean): Promise<string[]> {
@@ -743,12 +386,6 @@ async function counters(worker: Worker): Promise<Record<string, number>> {
   return Object.fromEntries(rows.map((row) => [row.kind, row.count]));
 }
 
-interface Check {
-  name: string;
-  passed: boolean;
-  detail?: Json;
-}
-
 interface Action {
   mode: Stage;
   action: string;
@@ -759,12 +396,8 @@ interface Action {
   objectErrors: readonly string[];
 }
 
-const checks: Check[] = [];
+const { checks, check } = createChecks();
 const actions: Action[] = [];
-
-function check(name: string, passed: boolean, detail?: Json) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
 
 function truthRow(state: ObjectState, kind: string, id: string): TruthRow | undefined {
   return state.sessions.find((row) => row.kind === kind && row.id === id);
@@ -859,8 +492,7 @@ async function phaseOff(worker: Worker) {
 type Users = Awaited<ReturnType<typeof phaseOff>>;
 
 async function sessionIdOf(worker: Worker, token: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
-  const [row] = decodeIds(await d1(worker, `SELECT id FROM auth_sessions WHERE token_hash = '${base64Url(digest)}'`));
+  const [row] = decodeIds(await d1(worker, `SELECT id FROM auth_sessions WHERE token_hash = '${tokenHash(token)}'`));
   if (!row) throw new Error("The session of a token is missing.");
   return row.id;
 }
@@ -913,7 +545,7 @@ async function phaseShadow(worker: Worker, users: Users) {
       [...oWeb, ...oPhone].every((id) => truthRow(oAfter, "auth", id) !== undefined) &&
       truthRow(oAfter, "watch", users.oWatch.watchSessionId) !== undefined &&
       aWeb.every((id) => truthRow(aAfter, "auth", id) !== undefined) &&
-      oPhone.every((id) => truthRow(oAfter, "auth", id)?.device_id !== null),
+      oPhone.every((id) => truthRow(oAfter, "auth", id)?.device_id != null),
     { runs: sweepRuns.length, o: rowsJson(oAfter), a: rowsJson(aAfter) },
   );
   const oSessionId = await sessionIdOf(worker, users.o.token);
@@ -969,7 +601,7 @@ async function phaseShadow(worker: Worker, users: Users) {
   check(
     "web revoke: sign-out copies revoked_at and writes 1 session row and 1 profile row",
     logout.value.status === 204 &&
-      truthRow(afterLogout, "auth", secondId)?.revoked_at !== null &&
+      truthRow(afterLogout, "auth", secondId)?.revoked_at != null &&
       logout.action.objectRowsWritten === 2,
     { action: { ...logout.action }, row: { ...truthRow(afterLogout, "auth", secondId) } },
   );
@@ -982,7 +614,7 @@ async function phaseShadow(worker: Worker, users: Users) {
   check(
     "mobile create: the phone session is copied with its device and writes 1 session row and 1 profile row",
     bPhone.length === 1 &&
-      truthRow(afterMobile, "auth", bPhone[0] ?? "")?.device_id !== null &&
+      truthRow(afterMobile, "auth", bPhone[0] ?? "")?.device_id != null &&
       mobile.action.objectRowsWritten === 2,
     { action: { ...mobile.action }, rows: rowsJson(afterMobile) },
   );
@@ -1006,7 +638,7 @@ async function phaseShadow(worker: Worker, users: Users) {
   check(
     "watch revoke: revoked_at is copied at once and writes 1 session row and 1 profile row",
     watchRevoke.value.status === 204 &&
-      truthRow(afterWatchRevoke, "watch", watch.value.watchSessionId)?.revoked_at !== null &&
+      truthRow(afterWatchRevoke, "watch", watch.value.watchSessionId)?.revoked_at != null &&
       watchRevoke.action.objectRowsWritten === 2,
     { action: { ...watchRevoke.action }, rows: rowsJson(afterWatchRevoke) },
   );
@@ -1017,7 +649,7 @@ async function phaseShadow(worker: Worker, users: Users) {
   check(
     "mobile revoke: revoked_at is copied and writes 1 session row and 1 profile row",
     mobileRevoke.value.status === 204 &&
-      truthRow(afterMobileRevoke, "auth", bPhone[0] ?? "")?.revoked_at !== null &&
+      truthRow(afterMobileRevoke, "auth", bPhone[0] ?? "")?.revoked_at != null &&
       mobileRevoke.action.objectRowsWritten === 2,
     { action: { ...mobileRevoke.action }, rows: rowsJson(afterMobileRevoke) },
   );
@@ -1035,7 +667,7 @@ async function phaseShadow(worker: Worker, users: Users) {
     query: "UPDATE truth_sessions SET created_at = ?, expires_at = ? WHERE kind = 'auth' AND id = ?",
     values: [now - 40 * DAY_MS, now - 2 * HOUR_MS, expiredId],
   });
-  const expiredDirectory = `SELECT token_hash FROM session_token_directory WHERE token_hash = '${await tokenHashOf(b.value.token)}'`;
+  const expiredDirectory = `SELECT token_hash FROM session_token_directory WHERE token_hash = '${tokenHash(b.value.token)}'`;
   const directoryBeforePrune = await d1(worker, expiredDirectory);
   const retentionTime = Math.floor(now / HOUR_MS) * HOUR_MS + 35 * 60_000;
   const prune = await measure(worker, "hourly retention prune", [b.value.userId], () =>
@@ -1219,12 +851,6 @@ async function phaseCompare(worker: Worker, users: Users) {
 
 const SESSION_ID_SELECT = "JOIN users ON users.id = auth_sessions.user_id WHERE auth_sessions.id = ?";
 const READ_CHECK = "FROM auth_sessions a JOIN users u";
-
-async function accessToken(worker: Worker, sessionToken: string): Promise<string> {
-  const response = await request(worker, "/v1/auth/access-token", { method: "POST", token: sessionToken });
-  if (response.status !== 200) throw new Error(`No access token: ${JSON.stringify(response)}`);
-  return decodeAccessToken(response.body).accessToken;
-}
 
 async function rename(worker: Worker, token: string, name: string) {
   const response = await request(worker, "/v1/me/profile", { method: "PATCH", token, json: { name } });
@@ -1436,34 +1062,18 @@ async function phaseRead(worker: Worker, users: Users) {
   );
 }
 
-async function tokenHashOf(token: string): Promise<string> {
-  return base64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))));
-}
-
 async function breakChangeList(worker: Worker, on: boolean): Promise<void> {
-  const response = await fetch(`${worker.origin}${PROBE_PREFIX}/changes`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ on }),
-  });
+  const response = await postJson(worker, `${PROBE_PREFIX}/changes`, { on });
   if (response.status !== 204) throw new Error(`The change-list probe failed: ${response.status}`);
 }
 
 async function ageCachedAnswer(worker: Worker, key: string, ms: number): Promise<boolean> {
-  const response = await fetch(`${worker.origin}${PROBE_PREFIX}/age`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ key, ms }),
-  });
+  const response = await postJson(worker, `${PROBE_PREFIX}/age`, { key, ms });
   return decodeFound(await response.text()).found;
 }
 
 async function dropCachedAnswer(worker: Worker, key: string): Promise<boolean> {
-  const response = await fetch(`${worker.origin}${PROBE_PREFIX}/drop`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ key }),
-  });
+  const response = await postJson(worker, `${PROBE_PREFIX}/drop`, { key });
   return decodeFound(await response.text()).found;
 }
 
@@ -1512,7 +1122,7 @@ async function phaseObject(start: (stage: Stage, keepCache?: boolean) => Promise
     signIn(worker, "truth-d@example.test"),
   );
   const d = signedIn.value;
-  const dHash = await tokenHashOf(d.token);
+  const dHash = tokenHash(d.token);
   const dDirectory = await d1(
     worker,
     `SELECT user_id, kind FROM session_token_directory WHERE token_hash = '${dHash}'`,
@@ -1705,7 +1315,7 @@ async function phaseObject(start: (stage: Stage, keepCache?: boolean) => Promise
 
   const d4 = await signIn(outage, "truth-d@example.test");
   const d4Access = await accessToken(outage, d4.token);
-  const d4Hash = await tokenHashOf(d4.token);
+  const d4Hash = tokenHash(d4.token);
   const beforeLink = await flushedCounters(outage);
   const linking = await start("object", true);
   const dropped = await dropCachedAnswer(linking, `token:${d4Hash}`);
@@ -1888,13 +1498,9 @@ async function phaseSweep(worker: Worker, users: Users) {
 }
 
 async function main() {
-  const build = !process.argv.includes("--no-build");
   await mkdir(OUT, { recursive: true });
   const app = join(ROOT, "apps", "auth-api");
-  if (build) await run("bun", ["run", "build"], app);
-  if (!existsSync(join(app, "dist", "server", "wrangler.json"))) {
-    throw new Error("Build the Worker first: bun run api:build, or leave out --no-build.");
-  }
+  await buildWorker(app, { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" });
   const probe = join(app, "dist", "server", PROBE_MODULE);
   await writeFile(probe, PROBE_SOURCE);
   const directory = await mkdtemp(join(OUT, "run-"));
@@ -1910,7 +1516,7 @@ async function main() {
       await applyLocalD1Migrations({ config, persistTo: state });
       migrated = true;
     }
-    current = await startWorker(app, config, state, mode);
+    current = { ...(await startDevWorker(app, [config], state)), mode };
     return current;
   };
   let failure: string | null = null;
@@ -1952,7 +1558,6 @@ async function main() {
   const report = { generatedAt: new Date().toISOString(), passed, checks, actions, summary };
   const reportPath = join(OUT, "report.json");
   await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);
-  for (const entry of checks) console.log(`${entry.passed ? "ok" : "FAIL"} ${entry.name}`);
   console.table(actions);
   console.log(`Report: ${reportPath}`);
   if (!passed) process.exitCode = 1;

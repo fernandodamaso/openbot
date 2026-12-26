@@ -288,9 +288,8 @@ export function WorkflowsCanvas(props: {
       return props.self;
     },
   };
-  const presenceShown = () => props.host.presenceSupported();
   const presence = createMemo((): WorkflowPresence | undefined => {
-    if (!presenceShown()) return undefined;
+    if (!props.host.presenceSupported()) return undefined;
     const self = props.selfMemberId ?? null;
     const spots = workflows.spots();
     return {
@@ -331,7 +330,7 @@ export function WorkflowsCanvas(props: {
       triggers: [...WORKFLOW_FEATURES_V1.triggers, ...added],
       outputs: [...outputs, ...added],
       format: hostFormat(),
-      presence: presenceShown(),
+      presence: props.host.presenceSupported(),
     };
   });
   const builderShown = () => props.admin && props.host.builderSupported() && !workflows.readOnly();

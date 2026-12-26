@@ -51,7 +51,7 @@ import {
   Trash2,
   UserRound,
 } from "@openbot/ui";
-import { formatMinorMoney } from "@openbot/ui/features/billing/LicenseSection";
+import { formatMinorMoney } from "@openbot/ui/features/billing/money";
 import { MemberRoleMenu } from "@openbot/ui/features/servers/ServerRoles";
 import { teamMemberName } from "@openbot/ui/features/team/TeamPersonAvatar";
 import { useText } from "@openbot/ui/text";
@@ -338,6 +338,7 @@ export function createServerMembersSection(
   }
 
   async function createInvite(licenseChecked = false): Promise<void> {
+    const serverId = props.server.id;
     const email = panels.invite.mode === "email" ? normalizeEmailAddress(panels.invite.email) : null;
     if (panels.invite.mode === "email" && !email) {
       setPanels((state) => {
@@ -350,6 +351,7 @@ export function createServerMembersSection(
       await run("invite", async () => {
         check.full = await fullLicense(email);
       });
+      if (props.server.id !== serverId) return;
       if (check.full) {
         setLicenseStep({ ...check.full, link: email === null, error: null });
         desktopAnalytics.track("limit_reached", { kind: "license_users", action: "shown", role: panels.invite.role });
@@ -362,7 +364,7 @@ export function createServerMembersSection(
     const saved = await run("invite", async () => {
       result = await props.onCreateInvite({ role, ...(email ? { email } : {}), ...(permanent ? { permanent } : {}) });
     });
-    if (!saved || !result) return;
+    if (!saved || !result || props.server.id !== serverId) return;
     const created = result;
     setPanels((state) => {
       state.invite.result = created;
@@ -402,10 +404,12 @@ export function createServerMembersSection(
       state.offerRemoteDesktopSetup = false;
       state.invite.result = null;
       state.invite.showQr = false;
+      state.invite.emailError = null;
       state.members.search = "";
       state.members.roleChange = null;
       state.members.revokeInviteId = null;
     });
+    setLicenseStep(null);
     resetInviteLink();
   }
 
@@ -1098,6 +1102,7 @@ export function createServerMembersSection(
                   return;
                 }
                 desktopAnalytics.track("limit_reached", { kind: "license_users", action: "confirmed" });
+                const serverId = props.server.id;
                 if (calls) {
                   const action = toTeam() ? "plan_change_requested" : "users_change_requested";
                   try {
@@ -1111,10 +1116,12 @@ export function createServerMembersSection(
                       direction: "up",
                       failure_code: "update_failed",
                     });
+                    if (props.server.id !== serverId) return;
                     setLicenseStep({ ...step(), error: errorMessage(error, t("billing.license.actionFailed")) });
                     return;
                   }
                 }
+                if (props.server.id !== serverId) return;
                 setLicenseStep(null);
                 await createInvite(true);
               }}

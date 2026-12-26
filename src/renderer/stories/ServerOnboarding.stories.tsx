@@ -6,13 +6,8 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { hostSetupProviderProps } from "../src/features/onboarding/host-setup-provider-props";
 import { ServerOnboarding } from "../src/features/onboarding/ServerOnboarding";
 import type { HostProviderSettings } from "../src/features/settings/ProviderSettingsSection";
-import { STORY_AGENT_STATUS } from "./fixtures";
-import {
-  FakeProviderDownloads,
-  lazyProviderAgentStatus,
-  lazyProviders,
-  MockedOnboardingApi,
-} from "./onboarding-fixture";
+import { STORY_AGENT_STATUS, STORY_CUSTOM_PROVIDERS } from "./fixtures";
+import { FakeProviderDownloads, MockedOnboardingApi, openCodeInstalledAgentStatus } from "./onboarding-fixture";
 import { createFakeConnection } from "./provider-connection-fixture";
 
 const newHostStatus: AgentStatus = {
@@ -84,18 +79,11 @@ const meta = {
 export default meta;
 type StoryEntry = StoryObj<typeof meta>;
 
-const freeInstalled: AgentStatus = {
-  ...lazyProviderAgentStatus,
-  providers: lazyProviders.map((option) =>
-    option.id === "opencode" ? { ...option, state: "sign-in-required", version: "1.18.27" } : option,
-  ),
-};
-
 export const ProviderSetup: StoryEntry = {
   render: (args) => (
     <MockedOnboardingApi>
       <FakeProviderDownloads
-        initialAgentStatus={freeInstalled}
+        initialAgentStatus={openCodeInstalledAgentStatus}
         failOnce="grok"
         render={(settings) => (
           <ServerOnboarding
@@ -117,15 +105,7 @@ export const CustomProviderDownload: StoryEntry = {
         render={(settings) => {
           const setup = hostSetupProviderProps(
             merge(settings, {
-              customProviders: [
-                {
-                  id: "studio-local",
-                  name: "Studio Local",
-                  baseUrl: "http://127.0.0.1:11434/v1",
-                  hasApiKey: false,
-                  models: [{ id: "qwen3-coder:30b", name: "Qwen3 Coder 30B" }],
-                },
-              ],
+              customProviders: STORY_CUSTOM_PROVIDERS.slice(0, 1),
               onAddCustomProvider: fn(async () => "restarted" as const),
             }),
           );

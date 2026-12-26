@@ -58,6 +58,10 @@ export const messages = {
     "OpenAI non è riuscita ad avviare la voce dal vivo. Il problema è di OpenAI. Riprova più tardi.",
   "error.voice.live.refused":
     "OpenAI ha rifiutato di avviare la voce dal vivo. Riprova più tardi, oppure disattiva la voce dal vivo in Impostazioni per parlare a voce.",
+  "error.voice.live.signInRefused":
+    "La voce dal vivo non ha accettato l'accesso a Codex. Accedi di nuovo a Codex e controlla che il piano ChatGPT includa la voce, oppure disattiva la voce dal vivo in Impostazioni per parlare a voce.",
+  "error.voice.live.limited":
+    "La voce dal vivo ha raggiunto un limite. Riprova più tardi, oppure disattiva la voce dal vivo in Impostazioni per parlare a voce.",
   "error.voice.live.off": "La voce dal vivo di Codex è disattivata. Attivala in Impostazioni → Voce.",
   "error.voice.geminiLive.off": "La voce dal vivo di Gemini è disattivata. Attivala in Impostazioni → Voce.",
   "error.voice.geminiLive.serverKeyRequired":

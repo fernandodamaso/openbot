@@ -42,8 +42,6 @@ export const messages = {
   "mobile.liveActivity.confirm.cancel": "Отмена",
   "mobile.liveActivity.confirm.approve": "Разрешить",
   "mobile.liveActivity.requestChanged": "Запрос был изменён. Откройте чат и проверьте его.",
-  "mobile.liveActivity.error.openChat": "Чат открыть не удалось",
-  "mobile.liveActivity.error.openChatFallback": "Попробуйте ещё раз.",
   "mobile.liveActivity.error.clearFailure": "Не удалось убрать задачу с ошибкой",
   "mobile.liveActivity.error.clearFailureFallback": "Откройте чат и попробуйте ещё раз.",
   "mobile.liveActivity.error.answer": "Ответ отправить не удалось",

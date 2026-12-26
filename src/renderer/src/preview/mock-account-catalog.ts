@@ -76,10 +76,10 @@ function linkedListing(path: string) {
   return null;
 }
 
-export function mockAccountCatalogFetch(fallback: typeof fetch = fetch): typeof fetch {
+export function mockAccountCatalogFetch(): typeof fetch {
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.origin);
-    if (!url.pathname.startsWith("/v1/")) return fallback(input, init);
+    if (!url.pathname.startsWith("/v1/")) return fetch(input, init);
     return catalogResponse(url.pathname, url.searchParams);
   };
 }

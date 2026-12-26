@@ -1,5 +1,5 @@
 import { adminRoute, count, fields, identifier, nullable, type OptionalRouteCodec, oneOf } from "./admin-wire";
-import { PROVIDER_ACCOUNT_ID } from "./provider-accounts-v1";
+import { providerAccountId } from "./provider-accounts-v1";
 
 export const PROVIDER_ACCOUNT_RELAY_V2_CAPABILITY = "provider-account-relay-v2";
 
@@ -13,7 +13,7 @@ export const PROVIDER_ACCOUNT_RELAY_V2_CODECS: ReadonlyMap<string, OptionalRoute
   [
     PROVIDER_ACCOUNT_RELAY_V2_ROUTES.start,
     adminRoute(
-      fields({ provider: oneOf(...PROVIDER_ACCOUNT_RELAY_V2_PROVIDERS), accountId: nullable(PROVIDER_ACCOUNT_ID) }),
+      fields({ provider: oneOf(...PROVIDER_ACCOUNT_RELAY_V2_PROVIDERS), accountId: nullable(providerAccountId) }),
       fields({ flowId: identifier, expiresAt: count }),
     ),
   ],

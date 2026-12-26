@@ -27,7 +27,7 @@ export function CollectionIndexPage(props: CollectionIndexPageProps) {
 
       <main class="post-main">
         <div class="post-container">
-          <h1 class="landing-visually-hidden">{props.collection.name}</h1>
+          <h1 class="sr-only">{props.collection.name}</h1>
 
           <Show when={featured()}>
             {(article) => <FeaturedArticle collection={props.collection} article={article()} />}
@@ -40,7 +40,7 @@ export function CollectionIndexPage(props: CollectionIndexPageProps) {
               aria-labelledby="post-grid-title"
               data-revealed={revealed() ? "true" : "false"}
             >
-              <h2 class="landing-visually-hidden" id="post-grid-title">
+              <h2 class="sr-only" id="post-grid-title">
                 {props.collection.moreTitle}
               </h2>
               <div class="post-grid">

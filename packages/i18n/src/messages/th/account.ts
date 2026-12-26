@@ -13,6 +13,7 @@ export const messages = {
   "account.usage.refreshTitle": "รีเฟรชการใช้งาน",
   "account.usage.poolOn": "เปิดพูล",
   "account.usage.poolOff": "ปิดพูล",
+  "account.usage.sameAccount": "บัญชีเดียวกับ {name}",
   "account.usage.session": "เซสชัน",
   "account.usage.windowLeft": "{window} ที่เหลือ",
   "account.usage.resetsIn": "รีเซ็ตใน",

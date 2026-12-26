@@ -1,11 +1,10 @@
-import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_TEAM_MEMBER_LIMIT } from "@openbot/contracts/input-limits";
 import { z } from "zod";
-import { developmentChildEnvironment } from "./development-environment";
+import { d1 } from "./local-auth-d1";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPORT = join(ROOT, ".openbot-build", "owner-transfer-e2e.json");
@@ -13,7 +12,6 @@ const DAY = 86_400_000;
 const PREFIX = "e2e-owner-transfer";
 const ACCOUNT_NAMES = ["owner", "admin", "recipient", "stranger"] as const;
 
-const d1ResultSchema = z.array(z.object({ results: z.array(z.unknown()) }));
 const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 const transferSchema = z.object({
   transferId: z.string(),
@@ -27,22 +25,6 @@ const hostsSchema = z.object({
   hosts: z.array(z.object({ hostId: z.string(), role: z.string(), memberLimit: z.number() })),
 });
 const sessionSchema = z.object({ sessionToken: z.string(), user: z.object({ id: z.string(), email: z.string() }) });
-
-function d1<T>(sql: string, schema: z.ZodType<T>): T[] {
-  const result = spawnSync(
-    join(ROOT, "node_modules/.bin/wrangler"),
-    ["d1", "execute", "openbot-auth", "--local", "--json", "--command", sql],
-    { cwd: join(ROOT, "apps/auth-api"), encoding: "utf8", env: developmentChildEnvironment(process.env, "app") },
-  );
-  if (result.status !== 0) {
-    const detail = result.stderr?.slice(0, 400) || result.error?.message || `exit ${String(result.status)}`;
-    throw new Error(`D1 failed: ${detail}`);
-  }
-  return d1ResultSchema
-    .parse(JSON.parse(result.stdout))
-    .flatMap((entry) => entry.results)
-    .map((row) => schema.parse(row));
-}
 
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
 const hash = (value: string) => createHash("sha256").update(value).digest("base64url");
@@ -335,13 +317,12 @@ async function run(api: string) {
     String(decline.status),
   );
 
-  const nextPath = `/v2/remote/hosts/${server.id}/owner-transfer`;
   const back = transferSchema.parse(
     await (
-      await recipient.request(nextPath, { method: "POST", body: JSON.stringify({ email: stranger.email }) })
+      await recipient.request(transferPath, { method: "POST", body: JSON.stringify({ email: stranger.email }) })
     ).json(),
   );
-  const cancelled = await recipient.request(nextPath, { method: "DELETE" });
+  const cancelled = await recipient.request(transferPath, { method: "DELETE" });
   const afterCancel = await stranger.request(`/v2/remote/owner-transfers/${back.transferId}/accept`, {
     method: "POST",
   });
@@ -352,7 +333,7 @@ async function run(api: string) {
   );
   const declinedTransfer = transferSchema.parse(
     await (
-      await recipient.request(nextPath, { method: "POST", body: JSON.stringify({ email: stranger.email }) })
+      await recipient.request(transferPath, { method: "POST", body: JSON.stringify({ email: stranger.email }) })
     ).json(),
   );
   const declined = await stranger.request(`/v2/remote/owner-transfers/${declinedTransfer.transferId}/decline`, {

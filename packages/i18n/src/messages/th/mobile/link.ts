@@ -16,7 +16,7 @@ export const messages = {
   "mobile.link.plugin.openFailed": "ไม่สามารถเปิดหน้าปลั๊กอินได้",
   "mobile.link.plugin.view": "ดูปลั๊กอิน",
   "mobile.link.email.title": "เปิดอีเมลนี้บนคอมพิวเตอร์",
-  "mobile.link.email.description": "หน้าอีเมลอยู่ใน OpenBot บนคอมพิวเตอร์ของคุณ คุณเปิดอีเมลในเบราว์เซอร์ได้ด้วย",
+  "mobile.link.email.description": "ตอนนี้ OpenBot เปิดอีเมลนี้บนโทรศัพท์เครื่องนี้ไม่ได้ คุณเปิดอีเมลในเบราว์เซอร์แทนได้",
   "mobile.link.email.browser": "เปิดในเบราว์เซอร์",
   "mobile.link.email.openFailed": "เปิดอีเมลในเบราว์เซอร์ไม่ได้",
   "mobile.link.unavailable.title": "ลิงก์ใช้ไม่ได้",

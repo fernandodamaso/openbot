@@ -335,7 +335,8 @@ export const messages = {
     one: "Wachten op een vrije thread. Er draait nu {count} thread.",
     other: "Wachten op een vrije thread. Er draaien nu {count} threads.",
   },
-  "mobile.server.threads.hold.agentRestarting": "Wacht tot de agent opnieuw is gestart.",
+  "mobile.server.threads.hold.agentRestarting":
+    "Wachten. De agent herstart vanzelf wanneer de lopende taken klaar zijn.",
   "mobile.server.threads.hold.usageLimit": "Wacht tot de gebruikslimiet van de aanbieder wordt hersteld.",
   "mobile.server.threads.hold.serverBusy": "Wachtend. De host voert zoveel beurten uit als zijn geheugen toelaat.",
   "mobile.server.threads.hold.agentBusy": "Wacht tot ander werk van deze agent klaar is.",
@@ -869,6 +870,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "Verlopen",
   "mobile.server.connectors.statusPaused": "Gepauzeerd",
   "mobile.server.connectors.readFailed": "Kan de status van deze verbinding niet lezen.",
+  "mobile.server.connectors.helpReconnecting":
+    "OpenBot maakt zelf opnieuw verbinding met {app}. Tot die tijd beantwoordt het daar geen berichten.",
   "mobile.server.connectors.loadFailedTitle": "Kan deze connector niet laden",
   "mobile.server.connectors.actionFailed": "Kan de {name}-verbinding niet wijzigen. Probeer het opnieuw.",
   "mobile.server.connectors.openFailed": "Kan de pagina die de server gaf niet openen.",
@@ -1153,7 +1156,7 @@ export const messages = {
     "Alleen je chat “Bericht aan jezelf” en de mensen die je toestaat kunnen schrijven. Andere mensen krijgen geen antwoord. Als dit uit staat, antwoordt OpenBot onbekende mensen met een code.",
   "mobile.server.connectors.whatsapp.workingMessage": "Bericht “Mee bezig…”",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot stuurt het terwijl de agent werkt en vervangt het daarna door het antwoord. Een verzoek dat op een eerder verzoek wacht, krijgt ook een wachtbericht. Alleen je chat “Bericht aan jezelf” krijgt deze berichten, andere chats en groepen niet. Zet dit uit om alleen het antwoord te sturen.",
+    "OpenBot stuurt het terwijl de agent werkt en vervangt het daarna door het antwoord. Een verzoek dat op een eerder verzoek wacht, krijgt ook een wachtbericht. Alleen je chat “Bericht aan jezelf” krijgt deze berichten, andere chats en groepen niet. Als “Persoonlijk nummer” uit staat, krijgt een directe chat nog wel je eigen tekst voor “Toegewezen aan een teamlid” en een kort bericht als een verzoek stopt of zonder antwoord eindigt. Zet dit uit om alleen het antwoord te sturen.",
   "mobile.server.connectors.whatsapp.statusReactions": "Statusreacties",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot reageert met 👀 als er een bericht binnenkomt en met ✅ als het antwoord klaar is. Zet dit uit om geen reacties te sturen.",
@@ -1671,6 +1674,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Nog geen aanbieder heeft zijn limieten gemeld.",
   "mobile.server.planLimits.notReported": "Geen gebruiksgegevens",
   "mobile.server.planLimits.readFailed": "Gebruik niet leesbaar",
+  "mobile.server.planLimits.sameAccount": "Zelfde account als {name}",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limiet",
   "mobile.server.planLimits.window.weekly": "Wekelijks",

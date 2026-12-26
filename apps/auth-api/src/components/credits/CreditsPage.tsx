@@ -98,7 +98,7 @@ function CreditsModelIdentity(props: { model: CreditMediaModel; text: CreditsPag
           <Show when={props.model.welcome}>
             <span class="credits-model-welcome" title={props.text.welcome}>
               <Gift size={15} aria-hidden="true" />
-              <span class="landing-visually-hidden">{props.text.welcome}</span>
+              <span class="sr-only">{props.text.welcome}</span>
             </span>
           </Show>
         </span>
@@ -120,7 +120,7 @@ function CreditsPriceCell(
             <span class="credits-cell-none" aria-hidden="true">
               –
             </span>
-            <span class="landing-visually-hidden">{props.text.notAvailable}</span>
+            <span class="sr-only">{props.text.notAvailable}</span>
           </>
         }
       >
@@ -130,7 +130,7 @@ function CreditsPriceCell(
             <span class="credits-cell-amount">
               <CreditIcon />
               {props.format(available().credits)}
-              <span class="landing-visually-hidden">{props.text.credits}</span>
+              <span class="sr-only">{props.text.credits}</span>
             </span>
             <Show when={props.showUnit}>
               <span class="credits-cell-unit">{priceUnit(props.model.kind, available(), props.text)}</span>
@@ -257,7 +257,7 @@ function CreditsCatalog(props: CreditsPriceProps & { catalog: readonly CreditMed
           />
         </div>
         <fieldset class="plugin-filters credits-filters">
-          <legend class="landing-visually-hidden">{props.text.categories}</legend>
+          <legend class="sr-only">{props.text.categories}</legend>
           <For each={filters()}>
             {(value) => (
               <button

@@ -43,7 +43,6 @@ import { ProviderSignInDialogs } from "../../components/ProviderSignInDialogs";
 import type { ProviderConnectionApi } from "../../components/provider-connection-api";
 import { createCustomProviderHostState } from "../custom-providers/custom-provider-host-state";
 import { FREE_PROVIDER, onboardingProviderRows } from "./onboarding-provider-rows";
-import { fallbackProviderState } from "./onboarding-provider-state";
 
 export interface SetupProviderProps {
   agentStatus: AgentStatus;
@@ -196,7 +195,9 @@ export function createSetupProviders(
         ...provider,
         name: free ? t("onboarding.provider.freeName") : provider.name,
         description: descriptionKey ? t(descriptionKey) : provider.description,
-        state: status?.state ?? fallbackProviderState(props.agentStatus),
+        state:
+          status?.state ??
+          (props.agentStatus.phase === "starting" || props.agentStatus.phase === "restarting" ? "checking" : "error"),
         message: status?.message,
         email: status?.email,
         connectionState: status?.connectionState,
@@ -478,10 +479,6 @@ export function createSetupProviders(
     void openProviderGuide(provider, props.onSignInProvider, "sign-in");
   }
 
-  function connectProvider(provider: AgentProviderId): Promise<boolean> {
-    return followSignIn(provider, (connection) => connection.connect(provider));
-  }
-
   function prepareSignIn(provider: AgentProviderId): void {
     setError("");
     setProviderErrors((current) => ({ ...current, [provider]: undefined }));
@@ -498,22 +495,19 @@ export function createSetupProviders(
     props.connection?.alternative(provider);
   }
 
-  async function followSignIn(
-    provider: AgentProviderId,
-    start: (connection: ProviderConnectionApi) => Promise<void>,
-  ): Promise<boolean> {
+  async function connectProvider(provider: AgentProviderId): Promise<boolean> {
     const connection = props.connection;
     const kind = connection?.connectKind(provider);
     if (!connection || !kind || props.refreshingProviders) return true;
     chooseProvider(provider);
     if (kind === "dialog") {
-      await start(connection);
+      await connection.connect(provider);
       return true;
     }
     prepareSignIn(provider);
     providersAwaitingFocusRefresh.add(provider);
     try {
-      await start(connection);
+      await connection.connect(provider);
       return true;
     } catch (cause) {
       providersAwaitingFocusRefresh.delete(provider);

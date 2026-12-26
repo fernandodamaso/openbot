@@ -46,22 +46,21 @@ const exact =
       throw new Error("Invalid workflow folder request.");
     return decode(input);
   };
-const type = (value: string) => oneOf(value);
 const actions = new Map<string, AdminDecoder>([
   [
     "create",
     exact(
       ["type", "id", "name", "workflowIds"],
-      fields({ type: type("create"), id: identifier, name }, { workflowIds }),
+      fields({ type: oneOf("create"), id: identifier, name }, { workflowIds }),
     ),
   ],
-  ["rename", exact(["type", "folderId", "name"], fields({ type: type("rename"), folderId: identifier, name }))],
-  ["delete", exact(["type", "folderId"], fields({ type: type("delete"), folderId: identifier }))],
+  ["rename", exact(["type", "folderId", "name"], fields({ type: oneOf("rename"), folderId: identifier, name }))],
+  ["delete", exact(["type", "folderId"], fields({ type: oneOf("delete"), folderId: identifier }))],
   [
     "place",
     exact(
       ["type", "workflowIds", "folderId"],
-      fields({ type: type("place"), workflowIds, folderId: nullable(identifier) }),
+      fields({ type: oneOf("place"), workflowIds, folderId: nullable(identifier) }),
     ),
   ],
 ]);

@@ -165,7 +165,9 @@ function SignatureForm({
         return;
       }
       updateLibrary(withSignature(result.signature));
-      const defaultsError = await applyDefaults(result.signature.id, draft.defaultFor);
+      const defaultsError = await applyDefaults(result.signature.id, draft.defaultFor).catch((cause: unknown) =>
+        errorMessage(cause, t("mobile.emailAccounts.signature.saveFailed")),
+      );
       const saved: SignatureDraft = {
         id: result.signature.id,
         name: result.signature.name,

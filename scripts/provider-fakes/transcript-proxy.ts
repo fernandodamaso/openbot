@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
+import { StringDecoder } from "node:string_decoder";
 import { isSecretName } from "@openbot/logging";
 import { assertRedacted, createTranscriptRedactor, type TranscriptJson } from "./transcript-redaction";
 
@@ -20,9 +21,7 @@ const known = [
   user.homedir,
   user.username,
   hostname(),
-  ...Object.entries(process.env)
-    .filter(([name, value]) => value !== undefined && isSecretName(name))
-    .map(([, value]) => value ?? ""),
+  ...Object.entries(process.env).flatMap(([name, value]) => (value !== undefined && isSecretName(name) ? [value] : [])),
   ...(Array.isArray(extra) ? extra.filter((entry): entry is string => typeof entry === "string") : []),
 ];
 const redactor = createTranscriptRedactor(known);
@@ -49,10 +48,11 @@ function record(from: TranscriptLine["from"], line: string): void {
 }
 
 function tee(source: NodeJS.ReadableStream, target: NodeJS.WritableStream, onLine: (line: string) => void): void {
+  const decoder = new StringDecoder("utf8");
   let buffer = "";
   source.on("data", (chunk: Buffer) => {
     target.write(chunk);
-    buffer += chunk.toString("utf8");
+    buffer += decoder.write(chunk);
     for (let index = buffer.indexOf("\n"); index >= 0; index = buffer.indexOf("\n")) {
       const line = buffer.slice(0, index).trim();
       buffer = buffer.slice(index + 1);

@@ -21,7 +21,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect, Exit, Scope, Semaphore } from "effect";
+import { Effect, Semaphore } from "effect";
 import type { SpeechPreferenceStore } from "./speech-preference-store";
 import { savedKeyError, type VoiceApiKeyStore } from "./voice-api-key-store";
 import { type CloudSpeechRequest, type SpeechFetch, speakInCloud } from "./voice-cloud-speech";
@@ -69,7 +69,6 @@ interface VoiceSpeechServiceOptions {
   preferences: SpeechPreferenceStore;
   spawnHost: () => VoiceSpeechHostProcess;
   apiKeys: { elevenlabs: VoiceApiKeyStore; xai: VoiceApiKeyStore };
-  fetch?: SpeechFetch;
   modelFetch?: SpeechFetch;
 }
 
@@ -90,13 +89,11 @@ interface PendingRequest {
 }
 
 export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
-  readonly #scope = Scope.makeUnsafe();
   readonly #addonPath: string;
   readonly #model: VoiceModelService<typeof SPEECH_MODEL_ID>;
   readonly #preferences: SpeechPreferenceStore;
   readonly #spawnHost: () => VoiceSpeechHostProcess;
   readonly #apiKeys: VoiceSpeechServiceOptions["apiKeys"];
-  readonly #fetch: SpeechFetch;
   readonly #requests = Semaphore.makeUnsafe(1);
   #host: VoiceSpeechHostProcess | null = null;
   #pending: PendingRequest | null = null;
@@ -113,12 +110,10 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     this.#preferences = options.preferences;
     this.#spawnHost = options.spawnHost;
     this.#apiKeys = options.apiKeys;
-    this.#fetch = options.fetch ?? fetch;
-    const modelFetch = options.modelFetch ?? options.fetch;
     this.#model = new VoiceModelService({
       modelId: SPEECH_MODEL_ID,
       directory: options.modelDirectory,
-      ...(modelFetch === undefined ? {} : { fetch: modelFetch }),
+      fetch: options.modelFetch,
     });
     this.#model.on("status", (status) => {
       if (this.#preferences.get().modelId === SPEECH_MODEL_ID) this.emit("modelStatus", status);
@@ -247,7 +242,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
         cause: new Error(sourceText("error.voice.cloud.keyRequired", { provider: VOICE_KEY_PROVIDER_NAMES[provider] })),
       });
     const startedAt = Date.now();
-    return yield* speakInCloud(this.#fetch, { ...input, key }).pipe(
+    return yield* speakInCloud(fetch, { ...input, key }).pipe(
       Effect.tapError(() =>
         Effect.sync(() =>
           logger.warn(
@@ -316,7 +311,6 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
   readonly shutdown = Effect.fn("VoiceSpeech.shutdown")(function* (this: VoiceSpeechService) {
     this.#stopHost();
     yield* this.#model.shutdown();
-    yield* Scope.close(this.#scope, Exit.void);
   }, Effect.uninterruptible).bind(this);
 
   #cloudStatus(): SpeechModelStatus | null {

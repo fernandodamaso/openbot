@@ -1,7 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -21,6 +20,9 @@ import { TelegramCallError } from "../src/backend/messaging/messaging-types";
 import { CentralAuthManager } from "../src/main/central-auth-manager";
 import { RemoteWorkflowError, toRemoteWorkflowError } from "../src/main/remote-service-effects";
 import { SignalIngress } from "../src/main/signal-ingress";
+import { type E2eCheck, makeRecord } from "./e2e-report";
+import { freePort } from "./free-port";
+import { spawnSignal, until } from "./signal-e2e-support";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "signal-ingress-resume");
@@ -40,19 +42,11 @@ const MOVE_WAIT_MS = 45_000;
 const SIGNAL_START_WINDOW_MS = 6_000;
 const QUIET_MS = 2_000;
 
-interface Check {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-}
-
-const checks: Check[] = [];
-const check = (name: string, passed: boolean, detail?: unknown) =>
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 const ShimStats = Schema.Struct({
   requests: Schema.Array(Schema.String),
-  d1: Schema.Struct({ roundTrips: Schema.Number, statements: Schema.Number, batches: Schema.Number }),
 });
 const decodeStats = Schema.decodeUnknownSync(Schema.fromJsonString(ShimStats));
 const SeededRoutes = Schema.Struct({
@@ -107,27 +101,6 @@ interface Scenarios {
   coldStart?: unknown;
 }
 
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address ? resolvePort(address.port) : reject(new Error("No port.")),
-      );
-    });
-  });
-}
-
-async function waitFor(condition: () => boolean | Promise<boolean>, label: string, timeoutMs = WAIT_MS) {
-  const deadline = Date.now() + timeoutMs;
-  while (!(await condition())) {
-    if (Date.now() > deadline) throw new Error(`Timed out: ${label}.`);
-    await Bun.sleep(25);
-  }
-}
-
 const hmac = (secret: string, text: string) => createHmac("sha256", secret).update(text).digest("hex");
 
 const output: string[] = [];
@@ -174,18 +147,6 @@ const controlPlane = Bun.serve({
   },
 });
 
-function start(command: string, env: Record<string, string>, cwd = ROOT): ChildProcess {
-  const child = spawn("bun", [command], {
-    cwd,
-    env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  child.stdout?.on("data", (chunk: Buffer) => output.push(chunk.toString()));
-  child.stderr?.on("data", (chunk: Buffer) => output.push(chunk.toString()));
-  children.push(child);
-  return child;
-}
-
 const [signalPort, healthA, healthB, turnPort] = await Promise.all([freePort(), freePort(), freePort(), freePort()]);
 const signalUrl = `ws://127.0.0.1:${signalPort}/v1/signal`;
 const signalHttp = `http://127.0.0.1:${signalPort}`;
@@ -221,19 +182,15 @@ interface SignalProcess {
 }
 
 function startSignal(name: string, healthPort: number, peerPort: number, stateDir: string): SignalProcess {
-  const child = start(
-    resolve(ROOT, "remote/api/src/index.ts"),
+  const child = spawnSignal(
     {
-      REMOTE_SIGNAL_HOST: "127.0.0.1",
       REMOTE_SIGNAL_PORT: String(signalPort),
       REMOTE_HEALTH_PORT: String(healthPort),
-      REMOTE_TLS_DISABLED: "true",
       REMOTE_TICKET_PUBLIC_KEYS: JSON.stringify({ keys: [shimReady.publicJwk] }),
       REMOTE_CONTROL_PLANE_URL: `http://127.0.0.1:${controlPlane.port}`,
       REMOTE_SESSION_SECRET: SESSION_SECRET,
       REMOTE_AUTH_WEBHOOK_SECRET: AUTH_WEBHOOK_SECRET,
       TURN_SHARED_SECRET: TURN_SECRET,
-      TURN_HOST: "127.0.0.1",
       TURN_PORT: String(turnPort),
       REMOTE_HANDOFF_TOKEN: HANDOFF_TOKEN,
       REMOTE_HANDOFF_PEER_PORT: String(peerPort),
@@ -246,14 +203,15 @@ function startSignal(name: string, healthPort: number, peerPort: number, stateDi
       SLACK_SIGNING_SECRET: `${SLACK_APP_ID}:${SLACK_SIGNING_SECRET}`,
       TELEGRAM_TEST_API_ORIGIN: `http://127.0.0.1:${botApi.port}`,
     },
-    resolve(ROOT, "remote/api"),
+    (text) => output.push(text),
   );
+  children.push(child);
   const exited = new Promise<number | null>((resolveExit) => child.once("exit", (code) => resolveExit(code)));
   return { name, child, healthPort, exited };
 }
 
 async function waitReady(signal: SignalProcess) {
-  await waitFor(
+  await until(
     () =>
       fetch(`http://127.0.0.1:${signal.healthPort}/health/ready`).then(
         (response) => response.ok,
@@ -369,19 +327,18 @@ let updateId = 0;
 
 const LARGE_SLACK_BODY_BYTES = 300 * 1024;
 
-async function deliverSlackBody(entry: Probe, bytes: number) {
-  entry.slackBodyBytes.length = 0;
-  const timestamp = String(Math.floor(Date.now() / 1_000));
-  updateId += 1;
-  const empty = JSON.stringify({
+function slackEventBody(entry: Probe, text: string) {
+  return JSON.stringify({
     type: "event_callback",
     api_app_id: SLACK_APP_ID,
     team_id: entry.seeded.slackTeamId,
     event_id: `Ev${updateId}`,
-    event: { type: "app_mention", user: "U0SENDER", channel: "C0INGRESS", text: "", ts: `${updateId}.000001` },
+    event: { type: "app_mention", user: "U0SENDER", channel: "C0INGRESS", text, ts: `${updateId}.000001` },
   });
-  const body = empty.replace('"text":""', `"text":"${"x".repeat(bytes - empty.length)}"`);
-  const response = await fetch(`${signalHttp}${SLACK_EVENTS_PATH}`, {
+}
+
+function postSlack(body: string, timestamp: string) {
+  return fetch(`${signalHttp}${SLACK_EVENTS_PATH}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -390,6 +347,14 @@ async function deliverSlackBody(entry: Probe, bytes: number) {
     },
     body,
   });
+}
+
+async function deliverSlackBody(entry: Probe, bytes: number) {
+  entry.slackBodyBytes.length = 0;
+  const timestamp = String(Math.floor(Date.now() / 1_000));
+  updateId += 1;
+  const text = "x".repeat(bytes - slackEventBody(entry, "").length);
+  const response = await postSlack(slackEventBody(entry, text), timestamp);
   return { status: response.status, bodyBytes: [...entry.slackBodyBytes] };
 }
 
@@ -397,22 +362,7 @@ async function deliver(entry: Probe) {
   entry.delivered.length = 0;
   const timestamp = String(Math.floor(Date.now() / 1_000));
   updateId += 1;
-  const slackBody = JSON.stringify({
-    type: "event_callback",
-    api_app_id: SLACK_APP_ID,
-    team_id: entry.seeded.slackTeamId,
-    event_id: `Ev${updateId}`,
-    event: { type: "app_mention", user: "U0SENDER", channel: "C0INGRESS", text: "ping", ts: `${updateId}.000001` },
-  });
-  const slack = await fetch(`${signalHttp}${SLACK_EVENTS_PATH}`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-slack-request-timestamp": timestamp,
-      "x-slack-signature": `v0=${hmac(SLACK_SIGNING_SECRET, `v0:${timestamp}:${slackBody}`)}`,
-    },
-    body: slackBody,
-  });
+  const slack = await postSlack(slackEventBody(entry, "ping"), timestamp);
   const telegramSecret = createHmac("sha256", TELEGRAM_WEBHOOK_SECRET)
     .update(`telegram-webhook:${BOT_ID}`)
     .digest("base64url");
@@ -440,9 +390,7 @@ async function deliver(entry: Probe) {
   });
   const expected = [`slack:${entry.seeded.slackTeamId}`, `telegram:${entry.seeded.telegramChatId}`];
   if (entry.webhooks) expected.push(`webhook:${entry.seeded.webhookRouteId}`);
-  await waitFor(() => expected.every((key) => entry.delivered.includes(key)), "deliveries", 5_000).catch(
-    () => undefined,
-  );
+  await until(() => expected.every((key) => entry.delivered.includes(key)), "deliveries", 5_000).catch(() => undefined);
   return {
     status: { slack: slack.status, telegram: telegram.status, webhook: webhook.status },
     delivered: [...entry.delivered],
@@ -481,7 +429,7 @@ function connect(): Promise<RawPeer> {
         closed,
         next: async (type, timeoutMs = WAIT_MS) => {
           await Promise.race([
-            waitFor(() => frames.some((frame) => frame.type === type), type, timeoutMs).catch(() => undefined),
+            until(() => frames.some((frame) => frame.type === type), type, timeoutMs).catch(() => undefined),
             closed,
           ]);
           return frames.find((frame) => frame.type === type) ?? null;
@@ -533,7 +481,7 @@ function postRawWebhook(routeId: string) {
 async function moved(entries: Probe[], label: string) {
   const before = entries.map((entry) => entry.onlineCount());
   return () =>
-    waitFor(
+    until(
       () =>
         entries.every(
           (entry, index) => entry.onlineCount() > (before[index] ?? 0) && entry.ingress.state() === "online",
@@ -556,7 +504,7 @@ try {
   const full = await probe("host-resume-full", ["slack", "telegram"], true);
   const partial = await probe("host-resume-partial", ["slack", "telegram"], false);
   probes.push(full, partial);
-  await waitFor(
+  await until(
     () => probes.every((entry) => entry.ingress.state() === "online") && full.ingress.webhookReady(),
     "desktops online on A",
   );
@@ -645,7 +593,7 @@ try {
     movedDeliveries,
   );
   const oldWebhookStatus = await postRawWebhook(oldHost.seeded.webhookRouteId);
-  await waitFor(() => deliveredRaw(oldRejoin.peer, oldHost.seeded.webhookRouteId), "old hello webhook", 5_000).catch(
+  await until(() => deliveredRaw(oldRejoin.peer, oldHost.seeded.webhookRouteId), "old hello webhook", 5_000).catch(
     () => undefined,
   );
   check(
@@ -751,7 +699,7 @@ try {
     refusal.ready === null && refusal.code === POLICY_VIOLATION_CLOSE_CODE,
     { code: refusal.code },
   );
-  await waitFor(
+  await until(
     () =>
       probes.every((entry, index) => entry.onlineCount() > (before[index] ?? 0) && entry.ingress.state() === "online"),
     "desktops back online on C",

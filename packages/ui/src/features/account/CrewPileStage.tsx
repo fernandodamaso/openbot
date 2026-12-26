@@ -19,7 +19,6 @@ interface CrewRig {
 
 export interface CrewHop {
   delay: number;
-  length: number;
 }
 
 interface CrewPlayer {
@@ -129,7 +128,7 @@ function playFilm(
 
   return {
     hopOut() {
-      if (exit.length > 0) return { delay: exitDelay, length: film.exit.length * 1000 };
+      if (exit.length > 0) return { delay: exitDelay };
       const now = performance.now();
       const at = introTime(now);
       const left = Math.max(0, film.intro.length - at);
@@ -146,7 +145,7 @@ function playFilm(
         return animation;
       });
       if (request === 0) request = requestAnimationFrame(frame);
-      return { delay: exitDelay, length: film.exit.length * 1000 };
+      return { delay: exitDelay };
     },
     stop() {
       if (request !== 0) cancelAnimationFrame(request);
@@ -221,7 +220,7 @@ export function CrewPileStage(props: CrewPileStageProps) {
     });
     if (pile.reduced || typeof Element.prototype.animate !== "function") {
       showRest(recorded, rigs);
-      setPlayer({ hopOut: () => ({ delay: 0, length: 0 }), stop: () => {} });
+      setPlayer({ hopOut: () => ({ delay: 0 }), stop: () => {} });
       return;
     }
     const playing = playFilm(recorded, rigs, props.start, (index, face) => faces[index]?.(face));

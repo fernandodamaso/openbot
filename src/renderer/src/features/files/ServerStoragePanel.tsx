@@ -37,7 +37,7 @@ export function ServerStoragePanel(
   const calls = () => props.calls ?? filesPort();
   const storage = createStorageUsage(() => ({ serverId: props.serverId, input: { scope: "host" } }), calls);
   const machine = createMachineResources(() => ({ serverId: props.serverId, canManage: props.canManage }), calls);
-  const agents = createServerAgents(() => props.serverId, calls);
+  const { agents, reload: reloadAgents } = createServerAgents(() => props.serverId, calls);
   const processes = createServerBackgroundProcesses(
     () => ({
       serverId: props.serverId,
@@ -162,12 +162,15 @@ export function ServerStoragePanel(
       breakdown={usage()?.breakdown ?? []}
       freeBytes={freeBytes()}
       hostedPlan={Boolean(props.storageGb)}
-      agents={agents() ?? []}
+      agents={agents()}
       agentUsage={usage()?.agents ?? []}
       conversations={usage()?.conversations ?? []}
       files={usage()?.files ?? []}
       canManage={props.canManage}
-      onRescan={() => void storage.refresh(true)}
+      onRescan={() => {
+        reloadAgents();
+        void storage.refresh(true);
+      }}
       opensApps={props.opensApps}
       onOpenAgent={props.onOpenAgent}
       onOpenConversation={(conversationId) => {
@@ -186,15 +189,7 @@ export function ServerStoragePanel(
           when={retention.state.policy}
           fallback={<Show when={retention.state.loadFailed}>{<RetentionLoadError />}</Show>}
         >
-          {(policy) => (
-            <RetentionSection
-              policy={policy()}
-              onPreview={retention.preview}
-              onSave={async (next) => {
-                await retention.save(next);
-              }}
-            />
-          )}
+          {(policy) => <RetentionSection policy={policy()} onPreview={retention.preview} onSave={retention.save} />}
         </Show>
       }
       machine={

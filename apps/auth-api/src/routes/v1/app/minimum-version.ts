@@ -5,7 +5,7 @@ import { APP_MINIMUM_VERSIONS } from "../../../server/app-minimum-version";
 export const Route = createFileRoute("/v1/app/minimum-version")({
   server: {
     handlers: {
-      GET: async ({ request }) => {
+      GET: ({ request }) => {
         const surface = new URL(request.url).searchParams.get("surface");
         return Response.json(
           { minimumVersion: isAppSurface(surface) ? APP_MINIMUM_VERSIONS[surface] : null },

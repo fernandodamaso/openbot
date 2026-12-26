@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, realpath } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
@@ -16,7 +16,6 @@ import {
   makeGitWorkspace,
   openbotConfig,
   promptContents,
-  removeRun,
   startCodexAgent,
   toolCallParams,
 } from "./codex-agent-harness";
@@ -212,7 +211,7 @@ try {
   commitMessage = git("log", "-1", "--format=%B").trim();
 } finally {
   await agent.stop();
-  await removeRun(root);
+  await rm(root, { recursive: true, force: true });
 }
 
 const UNNAMED_STEP = sourceText("status.agent.toolStepWorking");

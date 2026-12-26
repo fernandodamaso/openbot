@@ -56,7 +56,6 @@ export const messages = {
   "mobile.emailAccounts.account.removeAlias": "Usuń {address}",
   "mobile.emailAccounts.account.aliasInvalid": "Wpisz adres e-mail.",
   "mobile.emailAccounts.account.aliasTaken": "{address} jest już na liście.",
-  "mobile.emailAccounts.account.aliasLimit": "Ta skrzynka ma już maksymalną liczbę aliasów.",
   "mobile.emailAccounts.account.catchAll": "Wysyłaj z dowolnego adresu w {domain}",
   "mobile.emailAccounts.account.aliasesFooter": "Członkowie i agenci mogą wysyłać z tych adresów.",
   "mobile.emailAccounts.account.save": "Zapisz skrzynkę",

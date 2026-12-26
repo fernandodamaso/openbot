@@ -11,13 +11,14 @@ import {
   startUndoCountdown,
   type UndoCountdown,
 } from "@openbot/ui/features/agents/AgentDeleteUndoToast";
+import { toAgentProfile } from "@openbot/ui/features/agents/agent-profile";
 import type { FirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
 import { duplicateSection as duplicateSectionWith } from "@openbot/ui/features/sidebar/duplicate-section";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
-import { toAgentProfile, withoutAgent } from "../../app-message-projection";
+import { withoutAgent } from "../../app-message-projection";
 import { createStoredProfile } from "../../app-stored-values";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
@@ -142,9 +143,7 @@ const AgentActions = createSimpleContext({
         });
         const { t, errorMessage } = currentText();
         actionToast.error(t("agent.error.duplicateTitle"), {
-          ...{
-            description: errorMessage(error, t("agent.error.duplicateFailed")),
-          },
+          description: errorMessage(error, t("agent.error.duplicateFailed")),
           report: { operation: "agent", source: "action", cause_code: classifyFailure(error) },
         });
         throw error;

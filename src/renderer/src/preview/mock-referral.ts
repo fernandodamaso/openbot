@@ -68,8 +68,9 @@ function friendAt(index: number, now: number): ReferralFriend {
   };
 }
 
-export function createMockReferral(friendCount = 45, now = Date.now()): ReferralDesktopApi {
-  const friends = Array.from({ length: friendCount }, (_, index) => friendAt(index, now));
+export function createMockReferral(): ReferralDesktopApi {
+  const now = Date.now();
+  const friends = Array.from({ length: 45 }, (_, index) => friendAt(index, now));
   const counts: Record<ReferralFilter, number> = { all: friends.length, paying: 0, "no-plan": 0, stopped: 0 };
   for (const status of REFERRAL_FRIEND_STATUSES) {
     counts[status] = friends.filter((friend) => friend.status === status).length;

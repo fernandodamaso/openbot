@@ -154,7 +154,6 @@ export interface ProbeOutboxEvent {
 
 export interface ProbeResult {
   ok: true;
-  scheduled?: number;
   events?: ProbeOutboxEvent[];
   rowsWritten?: number;
   restarted?: boolean;
@@ -197,7 +196,7 @@ async function probe(request: ProbeRequest, env: ProbeBindings): Promise<ProbeRe
   if (request.op === "profile") {
     await Effect.runPromise(Effect.exit(notifyAccountProfileChanged(env, request.userId, schedule)));
     await runScheduled(scheduled);
-    return { ok: true, scheduled: scheduled.length };
+    return { ok: true };
   }
   if (request.op === "credits") {
     withAccountLiveCredits(NO_ACCOUNT_ANALYTICS, env, schedule).track(request.userId, {
@@ -207,7 +206,7 @@ async function probe(request: ProbeRequest, env: ProbeBindings): Promise<ProbeRe
       credits: 10,
     });
     await runScheduled(scheduled);
-    return { ok: true, scheduled: scheduled.length };
+    return { ok: true };
   }
   if (request.op === "access-token") {
     const now = Date.now();

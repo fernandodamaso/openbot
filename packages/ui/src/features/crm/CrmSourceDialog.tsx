@@ -12,7 +12,6 @@ import {
   Input,
   RefreshCw,
 } from "@openbot/ui";
-import { FileSearch } from "@openbot/ui/features/files/FileList";
 import { StripeTile } from "@openbot/ui/features/settings/brand-marks";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
@@ -51,15 +50,8 @@ function SourceTitle(props: { title: string; onBack: () => void }) {
   );
 }
 
-const SEARCH_FROM = 8;
-
 function ConnectorList(props: { crm: CrmViewModel; onOpen: (kind: CrmSourceKind) => void }) {
   const { t, locale } = useText();
-  const [query, setQuery] = createSignal("");
-  const shown = () => {
-    const words = query().trim().toLocaleLowerCase(locale());
-    return CRM_SOURCE_KINDS.filter((kind) => t(SOURCE_KEY[kind]).toLocaleLowerCase(locale()).includes(words));
-  };
   const status = (source: CrmSource) => {
     if (source.state === "error") return t("crm.source.failed");
     if (source.state === "syncing" || source.syncedAt === null) return t("crm.source.syncing");
@@ -68,11 +60,8 @@ function ConnectorList(props: { crm: CrmViewModel; onOpen: (kind: CrmSourceKind)
   return (
     <>
       <Dialog.Title class="crm-form-title">{t("crm.connectors.title")}</Dialog.Title>
-      <Show when={CRM_SOURCE_KINDS.length >= SEARCH_FROM}>
-        <FileSearch label={t("crm.connectors.search")} value={query()} onChange={setQuery} />
-      </Show>
       <ul class="crm-connectors">
-        <For each={shown()} fallback={<li class="crm-connectors-empty">{t("common.noMatches")}</li>}>
+        <For each={CRM_SOURCE_KINDS}>
           {(kind) => {
             const Mark = SOURCE_MARK[kind];
             const source = () => props.crm.source(kind);
@@ -178,10 +167,10 @@ function SourceState(props: { crm: CrmViewModel; source: CrmSource; onBack: () =
     ] as const;
   const anySkipped = () => skipped().some((item) => item.count > 0);
   const run = async (action: () => Promise<boolean>) => {
-    if (busy()) return false;
+    if (busy()) return;
     setBusy(true);
     try {
-      return await action();
+      await action();
     } finally {
       setBusy(false);
     }
@@ -265,8 +254,8 @@ function SourceState(props: { crm: CrmViewModel; source: CrmSource; onBack: () =
   );
 }
 
-export function CrmSourceDialog(props: { crm: CrmViewModel; kind: CrmSourceKind | null }) {
-  const [kind, setKind] = createSignal(props.kind);
+export function CrmSourceDialog(props: { crm: CrmViewModel }) {
+  const [kind, setKind] = createSignal<CrmSourceKind | null>(null);
   const back = () => setKind(null);
   return (
     <SourceFrame crm={props.crm}>

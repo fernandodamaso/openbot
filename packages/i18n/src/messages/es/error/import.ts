@@ -15,8 +15,10 @@ export const messages = {
   "error.import.routineLimit": "{name}: solo se importan las primeras {limit} rutinas.",
   "error.import.routineInvalid":
     "{name}: se omite la rutina «{routine}» porque su nombre, texto o programación no es válido.",
-  "error.import.memoriesSkipped":
-    "{name}: se omiten {skipped} recuerdos porque están vacíos o superan los {limit} caracteres.",
+  "error.import.memoriesSkipped": {
+    one: "{name}: se omite {count} recuerdo porque está vacío o supera los {limit} caracteres.",
+    other: "{name}: se omiten {count} recuerdos porque están vacíos o superan los {limit} caracteres.",
+  },
   "error.import.memoryLimit": "{name}: solo se importan los primeros {limit} recuerdos.",
   "error.import.memoryInclusionReset":
     "{name}: OpenBot no pudo restaurar qué recuerdos se usan en cada chat, así que los eligió de nuevo.",
@@ -43,8 +45,10 @@ export const messages = {
   "error.import.zipInvalid":
     "El archivo seleccionado no es un .zip válido. Si Grok Bot aún lo está guardando, espera y selecciónalo de nuevo.",
   "error.import.entryDamaged": "El archivo está dañado en la exportación.",
-  "error.import.foldersSkipped":
-    "Se omiten {number} archivos de las carpetas .git y node_modules. Una herramienta puede volver a crearlos.",
+  "error.import.foldersSkipped": {
+    one: "Se omite {count} archivo de las carpetas .git y node_modules. Una herramienta puede volver a crearlo.",
+    other: "Se omiten {count} archivos de las carpetas .git y node_modules. Una herramienta puede volver a crearlos.",
+  },
   "error.import.fullPathsSkipped": {
     one: "Se omite {count} archivo porque su nombre es una ruta completa del equipo.",
     other: "Se omiten {count} archivos porque sus nombres son rutas completas del equipo.",
@@ -115,8 +119,10 @@ export const messages = {
     "Una versión anterior de OpenBot importa solo las primeras {limit} habilidades de cada agente.",
   "error.import.transferSkillLimit":
     "{name}: solo las primeras {limit} de sus {total} habilidades están en el archivo, porque un agente puede tener {limit} habilidades.",
-  "error.import.transferFilesGone":
-    "{number} archivos se eliminaron mientras se ejecutaba la exportación, así que no están en el archivo.",
+  "error.import.transferFilesGone": {
+    one: "{count} archivo se eliminó mientras se ejecutaba la exportación, así que no está en el archivo.",
+    other: "{count} archivos se eliminaron mientras se ejecutaba la exportación, así que no están en el archivo.",
+  },
   "error.import.transferFileBusy":
     "Otro programa está usando «{item}», así que la exportación no puede leerlo. Cierra ese programa y vuelve a intentarlo.",
   "error.import.transferFileNoAccess":
@@ -133,8 +139,10 @@ export const messages = {
     "{name}: la app se añade desactivada. Vuelve a conectarla y actívala en Marketplace, Apps.",
   "error.import.transferValuesCleared":
     "{name}: se quitaron de sus argumentos o de su dirección los valores que pueden contener un secreto. Vuelve a introducirlos en Ajustes.",
-  "error.import.transferSharedKept":
-    "{number} archivos de la carpeta compartida ya están aquí, así que se conservan tal como están.",
+  "error.import.transferSharedKept": {
+    one: "{count} archivo de la carpeta compartida ya está aquí, así que se conserva tal como está.",
+    other: "{count} archivos de la carpeta compartida ya están aquí, así que se conservan tal como están.",
+  },
   "error.import.transferPartSkipped":
     "Algunas partes del archivo no se pudieron importar. Las demás partes están en este servidor, así que no vuelvas a importar el archivo.",
   "error.import.transferStalled":

@@ -35,17 +35,7 @@ export const Resizable: Story = {
           class="sidebar"
           aria-label="Resizable sidebar"
         />
-        <PanelResizer
-          label="Resize sidebar"
-          controls="resizable-sidebar"
-          direction="left"
-          value={width()}
-          defaultValue={280}
-          min={240}
-          max={400}
-          onResize={setWidth}
-          onResizeEnd={setWidth}
-        />
+        <PanelResizer {...baseArgs} value={width()} onResize={setWidth} onResizeEnd={setWidth} />
         <main class="min-w-0 flex-1" />
       </div>
     );
@@ -66,13 +56,10 @@ export const CompactSnap: Story = {
           aria-label="Snapping sidebar"
         />
         <PanelResizer
+          {...baseArgs}
           label="Resize snapping sidebar"
           controls="snapping-sidebar"
-          direction="left"
           value={width()}
-          defaultValue={280}
-          min={240}
-          max={400}
           onResize={setWidth}
           onResizeEnd={setWidth}
           snap={{

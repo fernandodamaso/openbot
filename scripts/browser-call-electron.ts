@@ -106,6 +106,10 @@ const report = {
   timestamp: new Date().toISOString(),
   closed: false,
 };
+function sendChat(replies: MeetChatReplies, name: string, message: string, id?: string) {
+  replies.queueChat(name, message, id);
+  return replies.start();
+}
 function phase(stage: string) {
   report.stage = stage;
   process.stdout.write(`${stage}\n`);
@@ -222,7 +226,7 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
       Effect.gen(function* () {
         for (const line of chat.messages) yield* replies.hear(line, "Alex");
         for (let index = 0; index < 850; index++)
-          yield* replies.chat("Sam", `Agenda item ${index}. We checked the equipment and discussed travel plans.`);
+          yield* sendChat(replies, "Sam", `Agenda item ${index}. We checked the equipment and discussed travel plans.`);
         yield* replies.hear(
           (yield* Effect.promise(() => heard("Hey Open Bot, what day did we agree to launch the project?"))).replace(
             /open ?(?:bot|pot)/iu,
@@ -230,7 +234,7 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
           ),
           "Alex",
         );
-        yield* replies.chat("Sam", "We chose Lisbon for the retreat.");
+        yield* sendChat(replies, "Sam", "We chose Lisbon for the retreat.");
         yield* replies.hear(yield* Effect.promise(() => heard("Hello Chief, where is the retreat?")), "Alex");
         assert.equal(prompts.length, 1);
         assert(!prompts[0]?.toLowerCase().includes("openpot"));
@@ -282,12 +286,12 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        yield* initial.chat("You", "@Chief skip this", "self");
-        yield* initial.chat("Sam", "That was for @Chief", "ordinary");
-        yield* initial.chat("Sam", "@Chiefly skip this", "other");
-        yield* initial.chat("Sam", "@Chief tell us about the launch", "first");
+        yield* sendChat(initial, "You", "@Chief skip this", "self");
+        yield* sendChat(initial, "Sam", "That was for @Chief", "ordinary");
+        yield* sendChat(initial, "Sam", "@Chiefly skip this", "other");
+        yield* sendChat(initial, "Sam", "@Chief tell us about the launch", "first");
         yield* Deferred.await(started);
-        yield* initial.chat("Sam", "@OpenBot where is the retreat?", "second");
+        yield* sendChat(initial, "Sam", "@OpenBot where is the retreat?", "second");
         assert.equal(discussion.pending.length, 1);
       }),
     ).pipe(Effect.timeout(3000)),
@@ -322,7 +326,7 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
         yield* restored.resume();
         yield* Deferred.await(resumed);
         assert.deepEqual(completed, ["Lisbon", "Ten"]);
-        yield* restored.chat("Sam", "@OpenBot where is the retreat?", "second");
+        yield* sendChat(restored, "Sam", "@OpenBot where is the retreat?", "second");
         yield* restored.retry(id);
         yield* Deferred.await(retried);
         assert(yield* Effect.isFailure(restored.retry(id)));

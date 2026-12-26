@@ -1,5 +1,6 @@
 import type { ExpressionId } from "@norbert_bodziony/bloub";
 import type { AgentTemplatePreview, AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
+import { base64ToBytes, bytesToBase64 } from "@openbot/team-client/base64";
 import { type AvatarStyle, avatarSeedForFace, type SupportedAvatarSilhouetteId } from "@openbot/ui/bloub-avatar";
 import { loadImage } from "../src/avatar-canvas";
 import { renderAgentTemplateCard } from "../src/features/agent-templates/agent-template-card";
@@ -25,16 +26,6 @@ declare global {
   }
 }
 
-function bytesFromBase64(value: string): Uint8Array {
-  return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
-}
-
-function base64FromBytes(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
-
 async function renderCard(request: AgentTemplateCardRequest): Promise<string> {
   const preview: AgentTemplatePreview = {
     name: request.name,
@@ -55,11 +46,11 @@ async function renderCard(request: AgentTemplateCardRequest): Promise<string> {
     publication: null,
     skillsError: null,
   };
-  return base64FromBytes(await renderAgentTemplateCard(preview));
+  return bytesToBase64(await renderAgentTemplateCard(preview));
 }
 
 async function countColor(base64: string, color: string, tolerance: number) {
-  const image = await loadImage(new Blob([new Uint8Array(bytesFromBase64(base64))], { type: "image/png" }));
+  const image = await loadImage(new Blob([base64ToBytes(base64)], { type: "image/png" }));
   const canvas = document.createElement("canvas");
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;

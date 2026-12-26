@@ -248,7 +248,6 @@ export function MobileSessionProvider({ children }: PropsWithChildren) {
             setCurrentSession(next);
           });
         }),
-      Date.now,
       accountCheckIntervalMs,
     );
     validation.current = controller;

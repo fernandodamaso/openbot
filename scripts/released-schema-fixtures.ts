@@ -67,22 +67,12 @@ function git(...args: string[]): string {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
-function compareVersions(left: string, right: string): number {
-  const a = left.slice(1).split(".").map(Number);
-  const b = right.slice(1).split(".").map(Number);
-  for (let index = 0; index < 3; index += 1) {
-    const difference = (a[index] ?? 0) - (b[index] ?? 0);
-    if (difference !== 0) return difference;
-  }
-  return 0;
-}
-
 function releaseTags(): string[] {
   return git("tag", "--list", "v*")
     .split("\n")
     .filter((tag) => /^v\d+\.\d+\.\d+$/u.test(tag))
-    .filter((tag) => compareVersions(tag, FIRST_DATABASE_TAG) >= 0)
-    .sort(compareVersions);
+    .filter((tag) => Bun.semver.order(tag, FIRST_DATABASE_TAG) >= 0)
+    .sort(Bun.semver.order);
 }
 
 function codeOf(files: ReleasedFiles): string {

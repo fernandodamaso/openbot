@@ -44,18 +44,7 @@ import {
   UsersRound,
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createStore,
-  For,
-  Match,
-  onCleanup,
-  Show,
-  Switch,
-  untrack,
-} from "solid-js";
+import { createEffect, createSignal, createStore, For, Match, onCleanup, Show, Switch, untrack } from "solid-js";
 import { useText } from "../../text";
 import { WhatsAppTile } from "./brand-marks";
 import {
@@ -69,6 +58,7 @@ import {
   ChannelPage,
   type ChannelState,
   type ChannelText,
+  channelOrchestrator,
   messagingChannelState,
 } from "./ChannelParts";
 import {
@@ -82,12 +72,8 @@ import {
 } from "./IntegrationLayout";
 import { LanguageSelect } from "./LanguageSelect";
 import { type MessagingStatusProps, MessagingStatusRow } from "./MessagingStatusRow";
+import { createReconnectOffers } from "./messaging-reconnect";
 import { messagingStateUnknown } from "./SlackIntegrationPanel";
-import { telegramOrchestrator } from "./TelegramIntegrationPanel";
-
-export type WhatsAppIntegrationAgent = ChannelAgent;
-export type WhatsAppOrchestratorChoice = ChannelOrchestratorChoice;
-export type WhatsAppOrchestratorModels = ChannelOrchestratorModels;
 
 export const WHATSAPP_LINK_IDLE: WhatsAppLinkState = {
   status: "idle",
@@ -98,13 +84,13 @@ export const WHATSAPP_LINK_IDLE: WhatsAppLinkState = {
 };
 
 export interface WhatsAppIntegrationPanelProps extends IntegrationPageSlots, MessagingStatusProps {
-  agents: WhatsAppIntegrationAgent[];
+  agents: ChannelAgent[];
   hostName?: string | undefined;
   connections: MessagingConnection[];
   accounts: WhatsAppAccount[];
   keepsOrchestrator?: boolean | undefined;
   busy: boolean;
-  models?: WhatsAppOrchestratorModels | undefined;
+  models?: ChannelOrchestratorModels | undefined;
   link: WhatsAppLinkState;
   onStartLink: (input: StartWhatsAppLinkInput) => void;
   onEndLink: () => void;
@@ -116,7 +102,7 @@ export interface WhatsAppIntegrationPanelProps extends IntegrationPageSlots, Mes
   onSetWorkingMessage: (workspaceId: string, workingMessage: boolean) => void;
   onSetStatusReactions: (workspaceId: string, statusReactions: boolean) => void;
   onSetFailureNotices: (workspaceId: string, failureNotices: Partial<WhatsAppFailureNotices>) => void;
-  onAddOrchestrator: (choice: WhatsAppOrchestratorChoice | null) => void;
+  onAddOrchestrator: (choice: ChannelOrchestratorChoice | null) => void;
   loadGroups: (workspaceId: string) => Promise<readonly WhatsAppGroup[]>;
   onAddSender: (workspaceId: string, sender: WhatsAppSender) => void;
   onRemoveSender: (workspaceId: string, senderId: string) => void;
@@ -181,8 +167,6 @@ const STATE_HELP: Partial<Record<MessagingConnection["state"], AppTextKey>> = {
   reconnecting: "connector.whatsapp.helpReconnecting",
 };
 
-const RECONNECT_OFFER_MS = 30_000;
-
 const needsNewLink = (connection: MessagingConnection) =>
   connection.state === "invalid_token" || connection.state === "secret_storage_unavailable";
 
@@ -214,32 +198,23 @@ function numberName(connection: MessagingConnection): string {
   return connection.workspaceName || phoneNumber(connection.workspaceId);
 }
 
-export const whatsappOrchestrator = telegramOrchestrator;
-
 export function whatsappIntegrationState(
   connections: readonly MessagingConnection[],
   agents: readonly { id: string }[],
   loadError?: string | null,
 ): ChannelState {
   if (messagingStateUnknown({ connections, loadError })) return { ...UNKNOWN_STATUS, attention: 0, missingAgent: 0 };
-  const state = messagingChannelState(connections, whatsappOrchestrator(connections, agents) ? 0 : connections.length, {
+  return messagingChannelState(connections, channelOrchestrator(connections, agents) ? 0 : connections.length, {
     attention: "connector.whatsapp.statusAttention",
     connected: "connector.whatsapp.statusConnected",
   });
-  if (state.status === "connected" && whatsappReconnecting(connections))
-    return { ...state, status: "attention", label: "connector.whatsapp.statusReconnecting" };
-  return state;
-}
-
-export function whatsappReconnecting(connections: readonly MessagingConnection[]): boolean {
-  return connections.some((connection) => connection.state === "reconnecting" || connection.state === "connecting");
 }
 
 type DialogStart = "number" | "agent";
 
 export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
   const { t, format } = useText();
-  const orchestrator = () => whatsappOrchestrator(props.connections, props.agents);
+  const orchestrator = () => channelOrchestrator(props.connections, props.agents);
   const addsAgent = untrack(() => props.setup === true && props.connections.length > 0 && orchestrator() === null);
   const [dialogOpen, setDialogOpen] = createSignal(addsAgent);
   const [dialogStart, setDialogStart] = createSignal<DialogStart>(addsAgent ? "agent" : "number");
@@ -247,42 +222,10 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
   const [addingContact, setAddingContact] = createSignal<string | null>(null);
   const [addingGroup, setAddingGroup] = createSignal<string | null>(null);
   const account = (workspaceId: string) => props.accounts.find((entry) => entry.workspaceId === workspaceId);
-  const reconnecting = createMemo(() =>
-    props.connections
-      .filter((connection) => connection.state === "reconnecting")
-      .map((connection) => connection.workspaceId)
-      .join(" "),
+  const reconnects = createReconnectOffers(
+    () => props.connections,
+    (workspaceId) => props.onReconnect(workspaceId),
   );
-  const loaded = createMemo(() => props.connections.length > 0);
-  const [reconnectSince, setReconnectSince] = createSignal<ReadonlyMap<string, number>>(new Map());
-  const [now, setNow] = createSignal(Date.now());
-  let watching = false;
-  createEffect(
-    () => ({ workspaceIds: reconnecting(), ready: loaded() }),
-    ({ workspaceIds, ready }) => {
-      const at = watching ? Date.now() : 0;
-      if (ready) watching = true;
-      const earlier = untrack(reconnectSince);
-      setReconnectSince(new Map(workspaceIds ? workspaceIds.split(" ").map((id) => [id, earlier.get(id) ?? at]) : []));
-    },
-  );
-  createEffect(
-    () => ({ since: reconnectSince(), checked: now() }),
-    ({ since }) => {
-      const waits = [...since.values()].map((at) => at + RECONNECT_OFFER_MS - Date.now()).filter((wait) => wait > 0);
-      if (waits.length === 0) return;
-      const timer = setTimeout(() => setNow(Date.now()), Math.min(...waits));
-      return () => clearTimeout(timer);
-    },
-  );
-  const offersReconnect = (connection: MessagingConnection) => {
-    const since = reconnectSince().get(connection.workspaceId);
-    return connection.state === "reconnecting" && since !== undefined && now() - since >= RECONNECT_OFFER_MS;
-  };
-  const reconnectLater = (workspaceId: string) => {
-    setReconnectSince((since) => new Map(since).set(workspaceId, Date.now()));
-    props.onReconnect(workspaceId);
-  };
   const linked = () =>
     props.connections.flatMap((connection) => {
       const settings = account(connection.workspaceId);
@@ -372,35 +315,22 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
                       note={note(connection())}
                       busy={props.busy}
                       canReconnect={!needsNewLink(connection())}
+                      offersReconnect={reconnects.offers(connection())}
                       action={
-                        <>
-                          <Show when={offersReconnect(connection())}>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={props.busy}
-                              aria-label={rowLabel(t("connector.whatsapp.reconnect"), numberName(connection()))}
-                              onClick={() => reconnectLater(connection().workspaceId)}
-                            >
-                              {t("connector.whatsapp.reconnect")}
-                            </Button>
-                          </Show>
-                          <Show when={needsNewLink(connection())}>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={props.busy}
-                              aria-label={rowLabel(t("connector.whatsapp.linkAgain"), numberName(connection()))}
-                              onClick={() => openDialog("number")}
-                            >
-                              {t("connector.whatsapp.linkAgain")}
-                            </Button>
-                          </Show>
-                        </>
+                        <Show when={needsNewLink(connection())}>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={props.busy}
+                            aria-label={rowLabel(t("connector.whatsapp.linkAgain"), numberName(connection()))}
+                            onClick={() => openDialog("number")}
+                          >
+                            {t("connector.whatsapp.linkAgain")}
+                          </Button>
+                        </Show>
                       }
-                      onReconnect={() => props.onReconnect(connection().workspaceId)}
+                      onReconnect={() => reconnects.reconnect(connection())}
                       onSetEnabled={(enabled) => props.onSetEnabled(connection().workspaceId, enabled)}
                       onDisconnect={() => setDisconnecting(connection())}
                     />
@@ -554,7 +484,7 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
   );
 }
 
-function orchestratorList(agent: WhatsAppIntegrationAgent | null): WhatsAppIntegrationAgent[] {
+function orchestratorList(agent: ChannelAgent | null): ChannelAgent[] {
   return agent ? [agent] : [];
 }
 
@@ -1053,11 +983,11 @@ export function WhatsAppLinkDialog(props: {
   connections: readonly MessagingConnection[];
   agents: readonly { id: string }[];
   busy: boolean;
-  models?: WhatsAppOrchestratorModels | undefined;
+  models?: ChannelOrchestratorModels | undefined;
   link: WhatsAppLinkState;
   host?: boolean | undefined;
   onStartLink: (input: StartWhatsAppLinkInput) => void;
-  onAddOrchestrator: (choice: WhatsAppOrchestratorChoice | null) => void;
+  onAddOrchestrator: (choice: ChannelOrchestratorChoice | null) => void;
   onClose: () => void;
 }) {
   const { t } = useText();
@@ -1068,7 +998,7 @@ export function WhatsAppLinkDialog(props: {
     invalid: boolean;
     choosing: boolean;
   }>({ ownNumber: true, method: "qr", phone: "", invalid: false, choosing: true });
-  const [choice, setChoice] = createSignal<WhatsAppOrchestratorChoice | null>(null);
+  const [choice, setChoice] = createSignal<ChannelOrchestratorChoice | null>(null);
   createEffect(
     () => props.open,
     (open) => {
@@ -1106,7 +1036,7 @@ export function WhatsAppLinkDialog(props: {
   };
   const step = (): LinkStep => {
     if (props.start === "number" && phase() !== "linked") return 0;
-    return whatsappOrchestrator(props.connections, props.agents) ? 2 : 1;
+    return channelOrchestrator(props.connections, props.agents) ? 2 : 1;
   };
   const name = () => {
     const connection = current();

@@ -76,9 +76,8 @@ const readKey = (provider: KeyOnlyProviderId) => `
   const literal = key.replaceAll("$", "$$$$");
   const apiKey = literal.replace(/^!/, "$$!");`;
 
-const KEY_EXTENSIONS = {
-  inception: {
-    source: `${KEY_FILE_READER}
+const KEY_EXTENSIONS: Record<KeyOnlyProviderId, string> = {
+  inception: `${KEY_FILE_READER}
 export default function (pi) {${readKey("inception")}
   const levels = { off: "instant", minimal: null, low: "low", medium: "medium", high: "high", xhigh: null, max: null };
   const model = (id, name, contextWindow, maxTokens, cost) => ({
@@ -96,9 +95,7 @@ export default function (pi) {${readKey("inception")}
   });
 }
 `,
-  },
-  deepseek: {
-    source: String.raw`${KEY_FILE_READER}
+  deepseek: String.raw`${KEY_FILE_READER}
 export default function (pi) {${readKey("deepseek")}
   pi.registerProvider("deepseek", { apiKey, headers: { Authorization: "Bearer " + literal } });
   const nestsClass = (pattern) => {
@@ -130,9 +127,7 @@ export default function (pi) {${readKey("deepseek")}
   );
 }
 `,
-  },
-  openrouter: {
-    source: `${KEY_FILE_READER}
+  openrouter: `${KEY_FILE_READER}
 const AFFORDABLE_RETRY = Symbol.for("openbot.pi.openrouterAffordableRetry");
 const MIN_AFFORDABLE_OUTPUT = 1024;
 const OUTPUT_FIELDS = ["max_tokens", "max_completion_tokens"];
@@ -218,15 +213,14 @@ export default function (pi) {${readKey("openrouter")}
   });
 }
 `,
-  },
-} as const satisfies Record<KeyOnlyProviderId, { source: string }>;
+};
 
 export const createPiKeyExtension = Effect.fn("PiKeyProviders.createExtension")(function* (
   provider: KeyOnlyProviderId,
   key: string,
   directory?: string,
 ) {
-  const { source } = KEY_EXTENSIONS[provider];
+  const source = KEY_EXTENSIONS[provider];
   const folder = yield* folders.make(directory);
   const path = join(folder, `${provider}.mjs`);
   yield* providerCall(async () => {

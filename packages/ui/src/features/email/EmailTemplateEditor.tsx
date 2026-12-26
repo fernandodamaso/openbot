@@ -28,6 +28,7 @@ import {
   Spinner,
   Textarea,
   Trash2,
+  toast,
   Upload,
   X,
 } from "@openbot/ui";
@@ -87,6 +88,7 @@ export function EmailTemplateDialog(props: {
   const [uploading, setUploading] = createSignal<PictureSlot | null>(null);
   const [removing, setRemoving] = createSignal<EmailTemplate | null>(null);
   let nameField: HTMLInputElement | undefined;
+  let openCount = 0;
 
   const savedTemplate = () => {
     const current = selection();
@@ -123,6 +125,8 @@ export function EmailTemplateDialog(props: {
   const change = (patch: Partial<EmailTemplateInput>) => setDraft((current) => current && { ...current, ...patch });
 
   const openDraft = (next: Selection, input: EmailTemplateInput | null) => {
+    openCount += 1;
+    setUploading(null);
     setSelection(next);
     setDraft(input);
     setBaseline(input);
@@ -158,22 +162,30 @@ export function EmailTemplateDialog(props: {
     if (saving()) return null;
     setSaving(true);
     try {
-      const saved = await props.model.saveTemplate(input);
-      if (saved) openTemplate(saved);
-      return saved;
+      return await props.model.saveTemplate(input);
     } finally {
       setSaving(false);
     }
   };
+  const showSaved = (saved: EmailTemplate, sent: EmailTemplateInput) => {
+    const next = draftOf(saved);
+    setSelection({ kind: "template", id: saved.id });
+    setBaseline(next);
+    setDraft((latest) => (latest && !sameDraft(latest, sent) ? { ...next, ...latest, id: saved.id } : next));
+  };
   const save = async (): Promise<EmailTemplate | null> => {
     const current = draft();
     if (!current || !valid()) return null;
-    return persist({ ...current, name: current.name.trim() });
+    const opened = openCount;
+    const saved = await persist({ ...current, name: current.name.trim() });
+    if (saved && opened === openCount) showSaved(saved, current);
+    return saved;
   };
   const duplicate = async (id: string) => {
     const source = templates().find((entry) => entry.id === id);
     if (!source) return;
-    await persist({ ...draftOf(source), id: null, name: copyName(source.name) });
+    const saved = await persist({ ...draftOf(source), id: null, name: copyName(source.name) });
+    if (saved) leave(() => openTemplate(saved));
   };
 
   const use = async () => {
@@ -183,8 +195,9 @@ export function EmailTemplateDialog(props: {
       props.onClose();
       return;
     }
-    const template = dirty() ? await save() : (savedTemplate() ?? null);
-    if (!template) return;
+    const unsaved = dirty();
+    const template = unsaved ? await save() : (savedTemplate() ?? null);
+    if (!template || (unsaved && changed())) return;
     props.onUse({ key: template.id, style: templateStyle(template) }, template);
     props.onClose();
   };
@@ -198,14 +211,18 @@ export function EmailTemplateDialog(props: {
 
   const upload = async (slot: PictureSlot, file: File | undefined) => {
     if (!file) return;
+    const opened = openCount;
     setUploading(slot);
     try {
       const prepared = await prepareEmailPicture(file, PICTURE_SIDES[slot], slot === "logo");
-      if (!prepared) return;
+      if (!prepared) {
+        toast.error(t("email.template.pictureFailed"));
+        return;
+      }
       const picture = await props.model.addPicture(prepared.type, prepared.data);
-      if (picture) change({ [slot]: picture });
+      if (picture && opened === openCount) change({ [slot]: picture });
     } finally {
-      setUploading(null);
+      if (opened === openCount) setUploading(null);
     }
   };
 
@@ -218,11 +235,11 @@ export function EmailTemplateDialog(props: {
     if (shown) openDesign(target.design);
   };
 
-  const isSelected = (candidate: Selection) => {
+  const isSelected = (candidate: Exclude<Selection, { kind: "new" }>) => {
     const current = selection();
     if (current.kind === "design" && candidate.kind === "design") return current.design === candidate.design;
     if (current.kind === "template" && candidate.kind === "template") return current.id === candidate.id;
-    return current.kind === "new" && candidate.kind === "new";
+    return false;
   };
 
   return (

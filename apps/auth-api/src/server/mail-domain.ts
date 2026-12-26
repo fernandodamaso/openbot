@@ -75,10 +75,8 @@ interface MailDomainCache {
   readonly put: (domain: string, receives: boolean) => Effect.Effect<void>;
 }
 
-export function createMailDomainCheck(
-  lookup: DnsLookup = dnsOverHttpsLookup,
-  cache: MailDomainCache = edgeMailDomainCache(),
-): MailDomainCheck {
+export function createMailDomainCheck(lookup: DnsLookup = dnsOverHttpsLookup): MailDomainCheck {
+  const cache = edgeMailDomainCache();
   return Effect.fn("MailDomain.check")(function* (email: string) {
     const domain = email.slice(email.lastIndexOf("@") + 1).toLowerCase();
     if (KNOWN_MAIL_DOMAINS.has(domain)) return true;

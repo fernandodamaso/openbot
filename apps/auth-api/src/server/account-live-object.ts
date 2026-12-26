@@ -223,7 +223,6 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   #copyFailures = 0;
   #copyRetryAt: number | null = null;
   #copiedAt: number | null = null;
-  #copying: Promise<void> | null = null;
   readonly #madeAt = Date.now();
   readonly #hostListReads = new HostListReads(this.ctx.storage.sql);
   readonly #hostListCopy = new HostListCopy({
@@ -613,7 +612,7 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   override async alarm(): Promise<void> {
     const copyAt = this.#activityCopyAt();
     const copyDue = copyAt !== null && copyAt <= Date.now();
-    if (copyDue) await this.#copyActivity();
+    if (copyDue) await this.#runActivityCopy();
     const now = Date.now();
     if (!copyDue || this.#pruneAt === undefined || (this.#pruneAt !== null && this.#pruneAt <= now)) {
       this.#pruneArmed = this.#sessionTruth().prune(now);
@@ -635,15 +634,6 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     if (due === null) return;
     const current = await this.ctx.storage.getAlarm();
     if (current === null || current > due) await this.ctx.storage.setAlarm(due);
-  }
-
-  #copyActivity(): Promise<void> {
-    if (this.#copying) return this.#copying;
-    const copying = this.#runActivityCopy().finally(() => {
-      this.#copying = null;
-    });
-    this.#copying = copying;
-    return copying;
   }
 
   async #runActivityCopy(): Promise<void> {

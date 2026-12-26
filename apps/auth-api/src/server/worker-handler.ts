@@ -105,7 +105,6 @@ type WorkerFetchBindings = Pick<WorkerBindings, "MARKETPLACE_INGRESS_RATE_LIMITE
       | "ACCOUNT_LIVE"
       | "HOST_STATE"
       | "HOST_LIVE_PUSH"
-      | "HOST_DB"
       | "HOST_D1_MODE"
       | "HOST_D1_COMPARE_SAMPLE"
       | "TRUTH_ADD_BACK_CUTS"
@@ -134,10 +133,6 @@ function canCloneRequestBody(request: Request): boolean {
 
 function parseClonedRequest(value: unknown): Request | null {
   return value instanceof Request ? value : null;
-}
-
-function cloneRetryRequest(request: Request): Request | null {
-  return parseClonedRequest(request.clone());
 }
 
 const expiredAccessTokenResponse = Effect.fn("Worker.expiredAccessTokenResponse")(function* (
@@ -292,7 +287,7 @@ export function createWorkerHandler(
             const hasBody = currentRequest.body !== null;
             nextClone =
               hasBody && attempt < HOST_D1_MOVED_TRIES && canCloneRequestBody(currentRequest)
-                ? cloneRetryRequest(currentRequest)
+                ? parseClonedRequest(currentRequest.clone())
                 : null;
             return runAttempt(currentRequest);
           },

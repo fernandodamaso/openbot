@@ -657,6 +657,11 @@ export type BrowserToolArguments<Name extends BrowserToolCall["tool"]> = Extract
   { tool: Name }
 >["args"];
 
+export function parseBrowserToolCall<Name extends BrowserToolCall["tool"]>(
+  tool: Name,
+  value: unknown,
+): Extract<BrowserToolCall, { tool: Name }>;
+export function parseBrowserToolCall(tool: string, value: unknown): BrowserToolCall;
 export function parseBrowserToolCall(tool: string, value: unknown): BrowserToolCall {
   const definition = BROWSER_TOOL_DEFINITIONS.find((candidate) => candidate.name === tool);
   if (!definition) throw new Error(`Unknown browser tool: ${tool}`);

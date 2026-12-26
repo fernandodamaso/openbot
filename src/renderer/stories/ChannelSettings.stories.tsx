@@ -1,105 +1,60 @@
-import { Button, buttonVariants, Input, ItemActions, ItemGroup, Plus, Textarea } from "@openbot/ui";
-import {
-  SettingsField,
-  SettingsLinkGroup,
-  SettingsLinkRow,
-  SettingsPanel,
-  SettingsPanelContent,
-  SettingsPanelHeader,
-} from "@openbot/ui/components/SettingsPanel";
-import { ChannelContextActions } from "@openbot/ui/features/channels/ChannelContextActions";
-import { ChannelMemberRow } from "@openbot/ui/features/channels/ChannelMemberRow";
-import { onCleanup } from "solid-js";
+import type { Channel } from "@openbot/contracts/ipc";
+import { onSettled } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { saveSidePanelWidth } from "../src/components/side-panel-width";
 import AgentSettingsPanel from "../src/features/conversation/AgentSettingsPanel";
+import { THREAD_OPTIONS } from "./agent-threads-fixtures";
 import { STORY_AGENT, STORY_AGENT_STATUS, STORY_AGENTS, STORY_MODELS, storyRuntimeSettings } from "./fixtures";
-import { createMockOpenBot } from "./mock-openbot";
+import { createAppDom, openChat, PrototypeApp } from "./prototype-support";
+import { useMockOpenBot } from "./use-mock-openbot";
+import "./agent-threads-story.css";
 
-const members = STORY_AGENTS.slice(0, 4);
+const CHANNEL_ID = "project-falcon";
 
-function ChannelPanelBody() {
+function ChannelPanelStory(props: { members: Channel["members"] }) {
+  const app = createAppDom();
+  onSettled(() => {
+    const root = app.dom.root;
+    if (!root) return;
+    const observer = new MutationObserver(() => {
+      if (!openChat(root, CHANNEL_ID)) return;
+      const title = root.querySelector<HTMLElement>(".conversation-header .channel-title");
+      if (!title) return;
+      observer.disconnect();
+      title.click();
+    });
+    observer.observe(root, { subtree: true, childList: true });
+    return () => observer.disconnect();
+  });
   return (
-    <SettingsPanelContent>
-      <div class="channel-editor">
-        <SettingsField label="Name">
-          <Input aria-label="Channel name" value="Project Falcon" onValueChange={fn()} />
-        </SettingsField>
-        <SettingsField label="Title">
-          <Input aria-label="Channel title" placeholder="Describe what this channel does" onValueChange={fn()} />
-        </SettingsField>
-        <SettingsField label="Instructions">
-          <Textarea
-            rows="4"
-            aria-label="Channel instructions"
-            placeholder="What will this channel work on?"
-            onValueChange={fn()}
-          />
-        </SettingsField>
-        <SettingsLinkGroup>
-          <SettingsLinkRow label="Memories" value="0 saved" onClick={fn()} />
-          <SettingsLinkRow label="Routines" value="0 configured" onClick={fn()} />
-        </SettingsLinkGroup>
-        <ChannelContextActions
-          channelName="Project Falcon"
-          startNewConversation={fn(async () => {})}
-          compact={fn(async () => {})}
-          deleteHistory={fn(async () => {})}
-        />
-        <section class="channel-members" aria-label="Members">
-          <h3 class="channel-members-title">Members</h3>
-          <ItemGroup class="channel-member-list">
-            {members.map((agent) => (
-              <ChannelMemberRow
-                agent={agent}
-                fallbackName={agent.name}
-                actions={
-                  <ItemActions>
-                    <Button size="xs" variant="destructive" class="channel-member-remove">
-                      Remove
-                    </Button>
-                  </ItemActions>
-                }
-              />
-            ))}
-            <button type="button" class={buttonVariants({ variant: "ghost", class: "channel-member-add" })}>
-              <Plus aria-hidden="true" />
-              Add member
-            </button>
-          </ItemGroup>
-        </section>
-      </div>
-    </SettingsPanelContent>
-  );
-}
-
-function ChannelPanelStory(props: { title: string; body: () => ReturnType<typeof ChannelPanelBody> }) {
-  return (
-    <main class="conversation-panel agent-memories-story-stage" style="--settings-panel-width: 296px">
-      <SettingsPanel
-        onResizeEnd={saveSidePanelWidth}
-        id="channel-side-panel"
-        label="Channel panel"
-        width={296}
-        maxWidth={640}
-        onResize={fn()}
-      >
-        <SettingsPanelHeader title={props.title} onClose={fn()} closeLabel="Close channel panel" />
-        {props.body()}
-      </SettingsPanel>
-    </main>
+    <div class="agent-threads-story" ref={app.attach}>
+      <PrototypeApp
+        options={{
+          ...THREAD_OPTIONS,
+          channels: [
+            {
+              channel: {
+                id: CHANNEL_ID,
+                name: "Project Falcon",
+                title: "",
+                instructions: "",
+                members: props.members,
+                leadAgentId: props.members[0]?.agentId ?? null,
+                archived: false,
+                revision: 1,
+                createdAt: "2026-08-18T08:00:00.000Z",
+              },
+              messages: [],
+            },
+          ],
+        }}
+      />
+    </div>
   );
 }
 
 function AgentPanelStory() {
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot({});
-  window.openbot = mock.api;
-  onCleanup(() => {
-    mock.dispose();
-    window.openbot = previousApi;
-  });
+  useMockOpenBot();
   return (
     <main class="conversation-panel agent-memories-story-stage" style="--settings-panel-width: 296px">
       <AgentSettingsPanel
@@ -122,42 +77,18 @@ function AgentPanelStory() {
 
 const meta = {
   title: "Settings/Channel Settings",
-  component: SettingsPanel,
   parameters: { layout: "fullscreen", a11y: { test: "error" } },
-} satisfies Meta<typeof SettingsPanel>;
+} satisfies Meta;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const ChannelSettings: Story = {
-  render: () => <ChannelPanelStory title="Channel settings" body={() => <ChannelPanelBody />} />,
+  render: () => <ChannelPanelStory members={STORY_AGENTS.slice(0, 4).map((agent) => ({ agentId: agent.id }))} />,
 };
 
 export const ChannelSettingsWithoutMembers: Story = {
-  render: () => (
-    <ChannelPanelStory
-      title="Channel settings"
-      body={() => (
-        <SettingsPanelContent>
-          <div class="channel-editor">
-            <SettingsField label="Name">
-              <Input aria-label="Channel name" value="Project Falcon" onValueChange={fn()} />
-            </SettingsField>
-            <section class="channel-members" aria-label="Members">
-              <h3 class="channel-members-title">Members</h3>
-              <ItemGroup class="channel-member-list">
-                <button type="button" class={buttonVariants({ variant: "ghost", class: "channel-member-add" })}>
-                  <Plus aria-hidden="true" />
-                  Add member
-                </button>
-              </ItemGroup>
-              <p class="channel-members-note">A channel needs one member before it can route work.</p>
-            </section>
-          </div>
-        </SettingsPanelContent>
-      )}
-    />
-  ),
+  render: () => <ChannelPanelStory members={[]} />,
 };
 
 export const AgentSettingsForComparison: Story = {

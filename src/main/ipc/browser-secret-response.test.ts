@@ -1,5 +1,3 @@
-// @vitest-environment node
-
 import {
   parseLocalBrowserSecretResponse,
   type RespondToBrowserSecretInput,

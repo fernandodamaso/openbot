@@ -22,13 +22,9 @@ import type { UserErrorDetails } from "@openbot/user-errors";
 import { type Accessor, createEffect, createSignal, createUniqueId, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { type BillingDetailsDraft, BillingDetailsFields, billingDetailsRequest } from "../billing/BillingDetailsFields";
-import { OrderForm, type OrderFormOrder, type OrderFormProps } from "../billing/OrderForm";
+import { OrderForm, type OrderFormProps } from "../billing/OrderForm";
 import { PageHeader, type PageHeaderFrame } from "../window/PageHeader";
 import { AddServerOtherOptions } from "./AddServerDialog";
-
-const RARITY = ["154, 163, 184", "56, 168, 255", "56, 71, 255", "164, 108, 245", "236, 72, 153", "255, 106, 43"];
-
-const LICENSE_RARITY_STEPS: Record<LicenseTier | "none", number> = { none: 0, starter: 1, team: 2 };
 
 const FIRST_SERVER: BillingPlanId = "standard";
 const FIRST_LICENSE: LicenseTier = "team";
@@ -81,20 +77,11 @@ export function HostedPricingPage(props: HostedPricingPageProps) {
   const initialLicense = untrack(() =>
     props.offerLicense ? (initialOrder ? (initialOrder.license?.tier ?? null) : FIRST_LICENSE) : null,
   );
-  const [order, setOrder] = createSignal<{ server: BillingPlanId | null; license: LicenseTier | null }>({
-    server: initialServer,
-    license: initialLicense,
-  });
   const [controlsMount, setControlsMount] = createSignal<HTMLElement>();
 
-  const accent = () => {
-    const size = props.plans.findIndex((plan) => plan.id === order().server) + 1;
-    const step = size + LICENSE_RARITY_STEPS[order().license ?? "none"];
-    return RARITY[Math.min(RARITY.length - 1, step)] ?? RARITY[0];
-  };
   const otherOptions = () =>
     Boolean(props.onCreateLocal || props.onInstallServer || props.onDownloadApp || props.onJoinWithInvite);
-  const action = (current: Accessor<OrderFormOrder>) => (
+  const action = (current: Accessor<PricingOrder>) => (
     <OrderAction
       order={current}
       busy={props.busy}
@@ -122,7 +109,6 @@ export function HostedPricingPage(props: HostedPricingPageProps) {
   const back = () => {
     if (!props.busy) props.onClose();
   };
-  const remember = (next: OrderFormOrder) => setOrder({ server: next.server, license: next.license?.tier ?? null });
   const noServerTitle = () => (props.thisComputer ? t("billing.order.server.thisComputer") : undefined);
 
   return (
@@ -155,7 +141,7 @@ export function HostedPricingPage(props: HostedPricingPageProps) {
         </Show>
       </PageHeader>
       <div class="hosted-pricing-scroll">
-        <div class="hosted-pricing-hero" style={{ "--hosted-pricing-accent": accent() }}>
+        <div class="hosted-pricing-hero">
           <Show when={props.serverLimit ?? null}>
             {(limit) => (
               <Alert class="hosted-pricing-alert" tone="warning" role="alert">
@@ -208,7 +194,6 @@ export function HostedPricingPage(props: HostedPricingPageProps) {
             controlsMount={controlsMount()}
             action={action}
             contact={contact}
-            onOrderChange={remember}
           />
 
           <Show when={props.onContactUs}>
@@ -232,7 +217,7 @@ export function HostedPricingPage(props: HostedPricingPageProps) {
 }
 
 function OrderAction(props: {
-  order: Accessor<OrderFormOrder>;
+  order: Accessor<PricingOrder>;
   busy: boolean;
   serverBlocked: boolean;
   thisComputer: boolean;

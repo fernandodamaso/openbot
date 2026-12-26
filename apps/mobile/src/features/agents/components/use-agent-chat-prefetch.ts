@@ -9,14 +9,13 @@ function prefetchAgentChat(
   workspace: Pick<MobileWorkspaceContextValue, "conversationStore" | "loadConversation" | "servers">,
   agentId: string,
   serverId: string,
-): boolean {
-  if (workspace.conversationStore.isUpToDate(agentId)) return false;
-  if (!workspace.servers.some((server) => server.id === serverId && showsOnline(server))) return false;
+): void {
+  if (workspace.conversationStore.isUpToDate(agentId)) return;
+  if (!workspace.servers.some((server) => server.id === serverId && showsOnline(server))) return;
   void workspace.loadConversation(agentId, serverId).catch(() => undefined);
-  return true;
 }
 
-export function useAgentChatPrefetch(agentId: string, serverId: string, enabled = true) {
+export function useAgentChatPrefetch(agentId: string, serverId: string, enabled: boolean) {
   const workspace = useMobileWorkspaceReader();
   return useCallback(() => {
     if (enabled) prefetchAgentChat(workspace(), agentId, serverId);

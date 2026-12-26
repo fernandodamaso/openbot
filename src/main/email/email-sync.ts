@@ -1,6 +1,7 @@
 import type { EmailFolderRole, EmailListInput } from "@openbot/contracts/ipc";
 import { Deferred, Effect, Exit, Scope } from "effect";
 import type { FolderList } from "./email-folders";
+import type { ListedPage } from "./email-list";
 import type { EmailError } from "./email-operations";
 
 const PAGE_CACHE_SIZE = 400;
@@ -107,12 +108,12 @@ class FreshCache<A> {
   }
 }
 
-export interface EmailSyncOptions<P> {
+export interface EmailSyncOptions {
   accountIds: () => readonly string[];
   listFolders: (accountId: string) => Effect.Effect<FolderList, EmailError>;
-  listPage: (input: EmailPageInput) => Effect.Effect<P, EmailError>;
+  listPage: (input: EmailPageInput) => Effect.Effect<ListedPage, EmailError>;
   notify: () => void;
-  save: (snapshot: EmailSyncSnapshot<P>) => Effect.Effect<void>;
+  save: (snapshot: EmailSyncSnapshot) => Effect.Effect<void>;
   paused: (accountId: string) => boolean;
   progressed: () => void;
 }
@@ -122,9 +123,9 @@ interface EmailSyncProgress {
   total: number;
 }
 
-export interface EmailSyncSnapshot<P> {
+export interface EmailSyncSnapshot {
   folders: Array<{ accountId: string; list: FolderList }>;
-  pages: Array<{ input: EmailPageInput; page: P; version: string | null }>;
+  pages: Array<{ input: EmailPageInput; page: ListedPage; version: string | null }>;
 }
 
 function pageKey(input: EmailPageInput): string {
@@ -158,24 +159,24 @@ function warmInputs(accountId: string, list: FolderList): EmailPageInput[] {
   ].slice(0, WARM_LIMIT);
 }
 
-export interface EmailSync<P> {
+export interface EmailSync {
   folders: (accountId: string) => Effect.Effect<FolderList, EmailError>;
   cachedFolders: (accountId: string) => FolderList | undefined;
   putFolders: (accountId: string, list: FolderList) => void;
-  page: (input: EmailPageInput) => Effect.Effect<P, EmailError>;
+  page: (input: EmailPageInput) => Effect.Effect<ListedPage, EmailError>;
   edited: (accountId: string, paths: readonly string[] | null) => void;
   forget: (accountId: string) => void;
   kick: (accountId: string) => void;
   progress: (accountId: string) => EmailSyncProgress | undefined;
-  restore: (snapshot: EmailSyncSnapshot<P>) => void;
+  restore: (snapshot: EmailSyncSnapshot) => void;
   flush: () => Effect.Effect<void>;
   start: () => Effect.Effect<void>;
   stop: () => Effect.Effect<void>;
 }
 
-export function createEmailSync<P>(options: EmailSyncOptions<P>, scope: Scope.Scope): EmailSync<P> {
+export function createEmailSync(options: EmailSyncOptions, scope: Scope.Scope): EmailSync {
   const folderLists = new FreshCache<FolderList>(Number.POSITIVE_INFINITY, scope);
-  const pages = new FreshCache<P>(PAGE_CACHE_SIZE, scope);
+  const pages = new FreshCache<ListedPage>(PAGE_CACHE_SIZE, scope);
   const wanted = new Map<string, EmailPageInput>();
   const fullSyncAt = new Map<string, number>();
   const pending = new Set<string>();
@@ -205,7 +206,7 @@ export function createEmailSync<P>(options: EmailSyncOptions<P>, scope: Scope.Sc
     return folderLists.load(accountId, options.listFolders(accountId), null);
   }
 
-  function loadPage(input: EmailPageInput): Effect.Effect<P, EmailError> {
+  function loadPage(input: EmailPageInput): Effect.Effect<ListedPage, EmailError> {
     return pages.load(pageKey(input), options.listPage(input), versionOf(input));
   }
 
@@ -342,7 +343,7 @@ export function createEmailSync<P>(options: EmailSyncOptions<P>, scope: Scope.Sc
     return folderLists.revision() + pages.revision();
   }
 
-  function snapshot(): EmailSyncSnapshot<P> {
+  function snapshot(): EmailSyncSnapshot {
     const accountIds = new Set(options.accountIds());
     const folders = [...accountIds].flatMap((accountId) => {
       const list = folderLists.peek(accountId)?.value;

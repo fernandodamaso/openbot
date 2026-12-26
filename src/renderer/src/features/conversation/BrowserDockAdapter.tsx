@@ -17,7 +17,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/browser-user-control-v1";
 import type { ComposerAgent, ComposerMcpServer, ComposerSkill } from "@openbot/ui/data";
-import { BrowserDock, type BrowserIslandContent } from "@openbot/ui/features/browser/BrowserDock";
+import { BrowserDock } from "@openbot/ui/features/browser/BrowserDock";
 import { browserActionLabel } from "@openbot/ui/features/browser/browser-action-labels";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, Show, snapshot, untrack } from "solid-js";
@@ -88,7 +88,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     if (answered().has(promptCardKey(prompt))) return undefined;
     const [first] = prompt.questions;
     const fromField = prompt.questions.length === 1 && first && first.options === null && !first.isSecret;
-    const card: BrowserIslandContent = {
+    const card: BrowserDockIsland = {
       kind: "prompt",
       requestId: prompt.requestId,
       questions: prompt.questions,
@@ -105,7 +105,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     const current = props.approval;
     if (!current || current.agentId !== props.agent?.id) return undefined;
     if (answered().has(approvalCardKey(current))) return undefined;
-    const card: BrowserIslandContent = { kind: "approval", approval: current, attempt: attempt() };
+    const card: BrowserDockIsland = { kind: "approval", approval: current, attempt: attempt() };
     return isBrowserDockIsland(card) ? card : undefined;
   });
   const reply = createMemo(() => {
@@ -124,7 +124,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     return undefined;
   });
 
-  const island = createMemo((): BrowserIslandContent | null => {
+  const island = createMemo((): BrowserDockIsland | null => {
     const request = takeover();
     if (request?.secret) return { kind: "secret", request };
     if (request) return { kind: "activity", control: "request" };

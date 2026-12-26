@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { aesCbcDecrypt, aesCbcEncrypt, bytesEqual, concatBytes } from "./crypto";
-import { type CurveKeyPair, generateKeyPair, sign, verify, withKeyType } from "./curve";
+import { generateKeyPair, sign, verify, withKeyType } from "./curve";
 import { MessageCounterError } from "./errors";
 import { chainStep, senderMessageKeys } from "./kdf";
 import {
@@ -17,21 +17,14 @@ import {
   type SenderKeyState,
 } from "./sender-key-record";
 
-export interface OwnSenderKeyInput {
-  keyId: number;
-  iteration: number;
-  chainKey: Uint8Array;
-  signingKeyPair: CurveKeyPair;
-}
-
-export function createOwnSenderKey(input?: OwnSenderKeyInput): SenderKeyRecord {
-  const signingKeyPair = input?.signingKeyPair ?? generateKeyPair();
+export function createOwnSenderKey(): SenderKeyRecord {
+  const signingKeyPair = generateKeyPair();
   return {
     states: [
       {
-        keyId: input?.keyId ?? randomInt(0, 2 ** 31 - 1),
-        iteration: input?.iteration ?? 0,
-        chainKey: input?.chainKey ?? new Uint8Array(randomBytes(32)),
+        keyId: randomInt(0, 2 ** 31 - 1),
+        iteration: 0,
+        chainKey: new Uint8Array(randomBytes(32)),
         signingPublicKey: withKeyType(signingKeyPair.public),
         signingPrivateKey: signingKeyPair.private,
         skipped: new Map(),

@@ -1,10 +1,9 @@
-import { appendFileSync, existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { type AcpPeer, type AcpRequest, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const MODEL = "auto";
-const sessionLog = process.env.FAKE_CURSOR_SESSION_LOG ?? "";
 const dataHome = process.env.CURSOR_DATA_DIR?.trim() || join(homedir(), ".cursor");
 
 function projectSlug(path: string): string {
@@ -21,7 +20,7 @@ function trusted(cwd: string): boolean {
 function openSession(request: AcpRequest, peer: AcpPeer, sessionId: string): void {
   const cwd = request.params.cwd ?? process.cwd();
   const allowed = trusted(cwd);
-  if (sessionLog) appendFileSync(sessionLog, `${JSON.stringify({ method: request.method, cwd, allowed })}\n`);
+  logEntry({ method: request.method, cwd, allowed });
   if (!allowed) {
     peer.fail(request, {
       code: -32600,

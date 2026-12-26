@@ -4,6 +4,7 @@ import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-
 import type { Logger } from "@openbot/logging";
 import type { Browser, CDPSession, Page } from "playwright-core";
 import { cpuMetrics, type MetricValues, parseFootprint, processMetrics } from "./bench-stats";
+import { devBrowserPages } from "./cdp-client";
 import { collectDescendants, PROCESS_TABLE_PS_ARGS, type ProcessTableRow, parseProcessTable } from "./cpu-sampling";
 import type { InspectorClient } from "./inspector-client";
 import { readPageMemory } from "./memory-profile";
@@ -17,8 +18,6 @@ export interface ResourceSamplerOptions {
   rootPid: number;
   appPage: () => Page | null;
   logger: Logger;
-  intervalMs?: number;
-  heapEvery?: number;
 }
 
 export interface ResourceSample {
@@ -48,6 +47,8 @@ async function readFootprints(rows: ProcessTableRow[]): Promise<Map<number, numb
 
 const READ_PROCESS_KINDS = "globalThis.__openbotPerfProbes?.processKinds() ?? null";
 const KIND_REFRESH_TICKS = 10;
+const SAMPLE_INTERVAL_MS = 1_000;
+const HEAP_EVERY_TICKS = 5;
 
 export async function readAppProcessKinds(inspector: InspectorClient | null): Promise<Map<number, string>> {
   const kinds = new Map<number, string>();
@@ -57,10 +58,6 @@ export async function readAppProcessKinds(inspector: InspectorClient | null): Pr
     if (isDynamicRecord(entry) && isNumber(entry.pid) && isString(entry.kind)) kinds.set(entry.pid, entry.kind);
   }
   return kinds;
-}
-
-function allPages(browser: Browser | null): Page[] {
-  return browser?.contexts().flatMap((context) => context.pages()) ?? [];
 }
 
 async function withSession<T>(page: Page, use: (session: CDPSession) => Promise<T>): Promise<T | null> {
@@ -100,7 +97,7 @@ export class ResourceSampler {
     const app = appPage();
     let rendererHeap = 0;
     let pageCount = 0;
-    for (const page of allPages(browser)) {
+    for (const page of browser ? devBrowserPages(browser) : []) {
       const memory = await withSession(page, (session) => readPageMemory(session, describeTarget(page.url())));
       if (!memory) continue;
       pageCount += 1;
@@ -149,13 +146,11 @@ export class ResourceSampler {
   }
 
   start(): void {
-    const intervalMs = this.#options.intervalMs ?? 1_000;
-    const heapEvery = this.#options.heapEvery ?? 5;
     this.#stopped = false;
     const loop = async (): Promise<void> => {
       if (this.#stopped) return;
       const started = Date.now();
-      const sample = await this.#sample(this.#tick % heapEvery === 0);
+      const sample = await this.#sample(this.#tick % HEAP_EVERY_TICKS === 0);
       this.#tick += 1;
       this.#samples.push(sample);
       if (this.#stopped) return;
@@ -163,7 +158,7 @@ export class ResourceSampler {
         () => {
           this.#running = loop();
         },
-        Math.max(intervalMs - (Date.now() - started), 0),
+        Math.max(SAMPLE_INTERVAL_MS - (Date.now() - started), 0),
       );
     };
     this.#running = loop();
@@ -182,7 +177,8 @@ export class ResourceSampler {
       .inspector()
       ?.collectGarbage()
       .catch(() => undefined);
-    for (const page of allPages(this.#options.browser())) {
+    const browser = this.#options.browser();
+    for (const page of browser ? devBrowserPages(browser) : []) {
       await withSession(page, async (session) => {
         await session.send("HeapProfiler.enable");
         await session.send("HeapProfiler.collectGarbage");

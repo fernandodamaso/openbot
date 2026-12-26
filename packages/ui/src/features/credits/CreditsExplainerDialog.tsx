@@ -1,4 +1,3 @@
-import type { BillingCurrency } from "@openbot/contracts/billing";
 import { type CreditMediaModel, creditModelCostsLive } from "@openbot/contracts/credit-media";
 import {
   CREDIT_CLIP_SECONDS,
@@ -47,12 +46,10 @@ interface CreditPrices {
   video: ChargeRange;
 }
 
-function modelCredits(model: CreditModelCost): number {
-  return model.credits;
-}
+const PRICE_CURRENCY = "eur";
 
 function chargeRange(costs: readonly CreditModelCost[], kind: CreditModelCost["kind"]): ChargeRange {
-  const charges = costs.filter((model) => model.kind === kind).map(modelCredits);
+  const charges = costs.filter((model) => model.kind === kind).map((model) => model.credits);
   if (charges.length === 0) return chargeRange(CREDIT_MODEL_COSTS, kind);
   return { min: Math.min(...charges), max: Math.max(...charges) };
 }
@@ -74,7 +71,7 @@ function creditPrices(live: readonly CreditMediaModel[] | undefined): CreditPric
   return {
     modelCount: models?.length,
     examples,
-    topExample: Math.max(...examples.map(modelCredits)),
+    topExample: Math.max(...examples.map((model) => model.credits)),
     picture: chargeRange(ranged, "image"),
     video: chargeRange(ranged, "video"),
   };
@@ -86,7 +83,7 @@ function useCredits() {
 }
 
 function barShare(model: CreditModelCost, top: number): number {
-  return Math.sqrt(modelCredits(model) / top);
+  return Math.sqrt(model.credits / top);
 }
 
 const ORBIT = [
@@ -158,7 +155,7 @@ function SceneModels(props: { prices: CreditPrices }) {
             </span>
             <span class="credits-explainer-bar-cost">
               <CreditIcon />
-              {credits(modelCredits(model))}
+              {credits(model.credits)}
               <span class="credits-explainer-bar-unit">{unit(model)}</span>
             </span>
           </li>
@@ -168,10 +165,10 @@ function SceneModels(props: { prices: CreditPrices }) {
   );
 }
 
-function SceneGet(props: { currency: BillingCurrency }) {
+function SceneGet() {
   const { t, format } = useText();
   const credits = useCredits();
-  const starter = () => creditStops(props.currency)[0];
+  const starter = () => creditStops(PRICE_CURRENCY)[0];
   const [shown, setShown] = createSignal(0);
   onSettled(() => {
     const frame = requestAnimationFrame(() => setShown(starter()?.credits ?? 0));
@@ -179,7 +176,7 @@ function SceneGet(props: { currency: BillingCurrency }) {
   });
   const price = () => {
     const stop = starter();
-    return stop ? formatMinorMoney(format, creditStopPrice(stop, props.currency), props.currency) : "";
+    return stop ? formatMinorMoney(format, creditStopPrice(stop, PRICE_CURRENCY), PRICE_CURRENCY) : "";
   };
   return (
     <div class="credits-explainer-get">
@@ -241,7 +238,7 @@ function PageText(props: { scene: Scene; prices: CreditPrices }) {
   return <>{text()}</>;
 }
 
-function SceneView(props: { scene: Scene; currency: BillingCurrency; prices: CreditPrices }) {
+function SceneView(props: { scene: Scene; prices: CreditPrices }) {
   return (
     <>
       <Show when={props.scene === "media"}>
@@ -254,7 +251,7 @@ function SceneView(props: { scene: Scene; currency: BillingCurrency; prices: Cre
         <SceneModels prices={props.prices} />
       </Show>
       <Show when={props.scene === "get"}>
-        <SceneGet currency={props.currency} />
+        <SceneGet />
       </Show>
     </>
   );
@@ -287,7 +284,6 @@ function createStepper(count: number, onFinish: () => void) {
 export interface CreditsExplainerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  currency?: BillingCurrency | undefined;
   onOpenPrices?: (() => void) | undefined;
   models?: readonly CreditMediaModel[] | undefined;
 }
@@ -298,7 +294,6 @@ export function CreditsExplainerDialog(props: CreditsExplainerDialogProps) {
       <Dialog.Portal>
         <Dialog.Overlay>
           <ExplainerContent
-            currency={props.currency ?? "eur"}
             onClose={() => props.onOpenChange(false)}
             onOpenPrices={props.onOpenPrices}
             models={props.models}
@@ -310,7 +305,6 @@ export function CreditsExplainerDialog(props: CreditsExplainerDialogProps) {
 }
 
 function ExplainerContent(props: {
-  currency: BillingCurrency;
   onClose: () => void;
   onOpenPrices: (() => void) | undefined;
   models: readonly CreditMediaModel[] | undefined;
@@ -353,7 +347,7 @@ function ExplainerContent(props: {
           <>
             <div class="credits-explainer-scene">
               <div class="credits-explainer-scene-in" aria-hidden="true">
-                <SceneView scene={page.scene} currency={props.currency} prices={prices()} />
+                <SceneView scene={page.scene} prices={prices()} />
               </div>
               <Show when={page.scene === "models" && props.onOpenPrices}>
                 {(openPrices) => (

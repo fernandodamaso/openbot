@@ -63,9 +63,10 @@ import { serverCanAdminister, serverRoleCanAdminister, serverSupportsCapability 
 import { isTaskEvent, type TaskEvent } from "../tasks/tasks-port";
 
 type WorkflowsApi = OpenBotDesktopApi["workflows"];
-type NoInputMethod = "list" | "githubCatalog" | "mediaProviders" | "mediaCredits" | "mediaCatalog" | "folders";
+type NoInputMethod = "list" | "githubCatalog" | "mediaProviders" | "mediaCredits" | "mediaCatalog";
+type UnboundMethod = "run" | "keepPicture" | "folders" | "folderAction" | "setSpot";
 type BoundWorkflowsApi = {
-  [Name in Exclude<keyof WorkflowsApi, NoInputMethod>]: (
+  [Name in Exclude<keyof WorkflowsApi, NoInputMethod | UnboundMethod>]: (
     input: Parameters<WorkflowsApi[Name]>[0],
   ) => ReturnType<WorkflowsApi[Name]>;
 } & { [Name in NoInputMethod]: () => ReturnType<WorkflowsApi[Name]> };
@@ -268,7 +269,6 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       retryStep: (input) => api().retryStep(input, serverId),
       decide: (input) => api().decide(input, serverId),
       runs: (input) => api().runs(input, serverId),
-      run: (runId) => api().run(runId, serverId),
       queue: (input) => api().queue(input, serverId),
       runQueued: (input) => api().runQueued(input, serverId),
       removeQueued: (input) => api().removeQueued(input, serverId),
@@ -279,14 +279,10 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       githubOptions: (input) => api().githubOptions(input, serverId),
       githubHistory: (workflowId) => api().githubHistory(workflowId, serverId),
       githubRunLastEvent: (input) => api().githubRunLastEvent(input, serverId),
-      keepPicture: (draftId) => api().keepPicture(draftId, serverId),
       mediaProviders: () => api().mediaProviders(serverId),
       mediaCredits: () => api().mediaCredits(serverId),
       mediaCatalog: () => api().mediaCatalog(serverId),
       mediaPrice: (input) => api().mediaPrice(input, serverId),
-      folders: () => api().folders(serverId),
-      folderAction: (action) => api().folderAction(action, serverId),
-      setSpot: (input) => api().setSpot(input, serverId),
       builderOpen: (input) => api().builderOpen(input, serverId),
       builderSend: (input) => api().builderSend(input, serverId),
       builderRuntime: (input) => api().builderRuntime(input, serverId),

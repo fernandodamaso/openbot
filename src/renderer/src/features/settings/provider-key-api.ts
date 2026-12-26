@@ -5,19 +5,13 @@ export const providerKeyApi: ProviderKeyApi = {
   getProviderApiKeyState: (provider) => window.openbot.getProviderApiKeyState(provider),
   setProviderApiKey: (input) => window.openbot.setProviderApiKey(input),
   clearProviderApiKey: (provider) => window.openbot.clearProviderApiKey(provider),
-  openExternal: (destination) => window.openbot.openExternal(destination),
 };
 
-export function hostProviderKeyApi(
-  admin: () => ProviderAdminDesktopApi,
-  serverId: string,
-  openExternal: ProviderKeyApi["openExternal"] = (destination) => window.openbot.openExternal(destination),
-): ProviderKeyApi {
+export function hostProviderKeyApi(admin: () => ProviderAdminDesktopApi, serverId: string): ProviderKeyApi {
   return {
     onHost: true,
     getProviderApiKeyState: (provider) => admin().getApiKeyState(provider, serverId),
     setProviderApiKey: (input) => admin().setApiKey(input, serverId),
     clearProviderApiKey: (provider) => admin().clearApiKey(provider, serverId),
-    openExternal,
   };
 }

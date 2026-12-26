@@ -19,7 +19,6 @@ const FOLDER_PAGE_SIZE = 100;
 const FOLDER_PARALLEL_REQUESTS = 3;
 
 export interface MicrosoftGraphMcpOptions {
-  apiUrl?: string;
   fetch?: FetchLike;
 }
 
@@ -450,11 +449,7 @@ const OUTLOOK_CALENDAR_TOOLS: readonly McpToolDefinition[] = [
   },
 ];
 
-export function withMicrosoftGraphMcpFetch(
-  fetchFn: FetchLike,
-  resource: string,
-  options: MicrosoftGraphMcpOptions = {},
-): FetchLike {
+export function withMicrosoftGraphMcpFetch(fetchFn: FetchLike, resource: string): FetchLike {
   if (!isOutlookMcpUrl(resource)) return fetchFn;
   const wrapped = withMicrosoftProtectedResourceMetadata(fetchFn, resource);
   return async (input, init) => {
@@ -463,11 +458,12 @@ export function withMicrosoftGraphMcpFetch(
     const headers = new Headers(init?.headers);
     const body = await normalizeRequestBody(init?.body);
     return runCauseEffect(
-      handleMicrosoftGraphMcpRequest(
-        target,
-        { method: init?.method ?? "GET", headers, body, signal: init?.signal ?? undefined },
-        options,
-      ),
+      handleMicrosoftGraphMcpRequest(target, {
+        method: init?.method ?? "GET",
+        headers,
+        body,
+        signal: init?.signal ?? undefined,
+      }),
     );
   };
 }
@@ -490,7 +486,6 @@ export const handleMicrosoftGraphMcpRequest = Effect.fn("MicrosoftGraphMcp.handl
   if (!kind) return new Response(null, { status: 404 });
   const method = request.method.toUpperCase();
   if (method === "DELETE") return new Response(null, { status: 204 });
-  if (method === "GET") return new Response(null, { status: 405, headers: { allow: "POST, DELETE" } });
   if (method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST, DELETE" } });
 
   const token = extractBearerToken(request.headers.get("authorization"));
@@ -1591,7 +1586,6 @@ const graphFetch = Effect.fn("MicrosoftGraphMcp.graphFetch")(function* (
   options: MicrosoftGraphMcpOptions,
 ): Effect.fn.Return<GraphFetchResult, GraphToolError> {
   const run = options.fetch ?? fetch;
-  const baseUrl = (options.apiUrl ?? MICROSOFT_GRAPH_API_URL).replace(/\/+$/u, "");
   const timeout = AbortSignal.timeout(GRAPH_TIMEOUT_MS);
   const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
   const response = yield* Effect.tryPromise({
@@ -1602,7 +1596,7 @@ const graphFetch = Effect.fn("MicrosoftGraphMcp.graphFetch")(function* (
         ...(request.body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(request.headers ?? {}),
       });
-      return run(`${baseUrl}${path}`, {
+      return run(`${MICROSOFT_GRAPH_API_URL}${path}`, {
         method: request.method,
         headers,
         ...(request.body !== undefined ? { body: JSON.stringify(request.body) } : {}),

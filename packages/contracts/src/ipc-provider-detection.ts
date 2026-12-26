@@ -130,7 +130,6 @@ export function isDetectionFolder(value: string): boolean {
 }
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-const DEFAULT_PORTS: Readonly<Record<string, string>> = { "http:": "80", "https:": "443" };
 
 export function detectedModelServerKey(baseUrl: string): string {
   return `models:${customProviderEndpointKey(baseUrl) ?? baseUrl}`;
@@ -139,8 +138,8 @@ export function detectedModelServerKey(baseUrl: string): string {
 export function customProviderEndpointKey(baseUrl: string): string | null {
   const url = parseHttpUrl(baseUrl);
   if (!url) return null;
-  const host = LOOPBACK_HOSTS.has(url.hostname.toLowerCase()) ? "127.0.0.1" : url.hostname.toLowerCase();
-  const port = url.port && url.port !== DEFAULT_PORTS[url.protocol] ? `:${url.port}` : "";
+  const host = LOOPBACK_HOSTS.has(url.hostname) ? "127.0.0.1" : url.hostname;
+  const port = url.port ? `:${url.port}` : "";
   const path = url.pathname.replace(/\/+$/, "");
   return `${url.protocol}//${host}${port}${path}`;
 }

@@ -1,0 +1,48 @@
+### Fixed
+
+- A sensitive environment variable of a provider needs a value again after you rename it. Before, the save deleted the saved value and showed the variable as saved.
+- Now a local address such as localhost:3000 opens with http in the browser. Before, it opened with https and failed.
+- Now the message that OpenBot could not verify a provider account shows in your language. Before, it was always in English.
+- Now dictation joins Lao, Khmer and Burmese text without an extra space. Before, it added a space between the parts.
+- Now the spreadsheet preview shows correct seconds, Japanese text without its reading aid, and cells of files that do not store cell addresses. Before, times could be one second early, the reading was added to the text, and these cells were missing.
+- Now Danish text with the letter å is recognized as Danish when the app reads it aloud. Before, it could be read as Swedish.
+- Now the agent gets the text that you selected in a message also when you attach a file to your instruction. Before, the selected text was lost with no sign.
+- Now a chat backdrop that an agent sets shows when the server is online again after its download failed. Before, it stayed missing until you started the app again.
+- Now VoiceOver and TalkBack say the number of suggestions in the message field in your language. Before, they said "teammate suggestions" in English, also for skills, tabs and apps.
+- Now the Send now button in a phone voice call is active when you start to speak. Before, it stayed disabled until the first recognized words showed.
+- Now Retry or a queue action removes the error about a saved queue edit that the app cannot read. Before, the error stayed and hid later errors.
+- Now the Android assistant does not start a voice conversation while a dictation with a speech model or a speech service runs. Before, the conversation opened muted.
+- Now the screen reader label of the video sound button is Unmute when the volume is 0. Before, it was Mute, and a press set the volume to full.
+- Now code blocks with the languages mts, cts, htm, makefile and patch have colors. Before, they showed as plain text.
+- Now the storage warning at waiting messages goes away when the phone can save them again. Before, it stayed until you started the app again.
+- Now the screen reader says why an agent in the narrow chat list waits for you. Before, it did not say it.
+- Now a failed "mark as read" puts back only that item in the attention list. Before, it could bring back items that were already gone.
+- Now the Vault two-step scanner says that it scans a QR code. Before, it showed the texts for a server invitation.
+- Now CarPlay shows that a workflow runs again after you approve it. Before, it stayed on the approval screen.
+- Now CarPlay follows a workflow until it ends. Before, the screen stopped its updates after 10 minutes.
+- Now an app sign-in card in a channel does not count as the first unread message. Before, the unread line could start at that card.
+- Now a channel with no memories says that it has none. Before, the list was blank.
+- Now a new email signature is saved one time when its default setting fails. Before, a second save could create a copy.
+- Now the agent list for a Marketplace skill shows the photo and color of each agent. Before, it showed only the default picture.
+- Now a Live Activity loads an agent photo again after a failed load. Before, the photo stayed absent until the app started again.
+- Now you can type emoji in remote desktop. Before, the app dropped them.
+- Now a search that you open again stays open when an earlier task starts or fails. Before, it could close or lose your text.
+- Now each display switch in remote desktop gets its full time to connect. Before, a second switch could fail too early.
+- Now search finds the Notifications settings on Android. Before, it found them only on iPhone.
+- Now the GitHub and 1Password connector pages show server errors in the language of the app. Before, they showed them in English.
+- Now the removal of a registry agent shows "Removing" until it ends. Before, it showed as an installation and could show an old installation error.
+- Now an account sign-in with a code continues when the server connection stops for a short time. Before, one failed status check removed the code and showed an error.
+- Now a tap on the activity heatmap in Arabic and Hebrew selects the day that you tap. Before, it selected a day in the opposite column.
+- Now a share that Android cannot read shows its error one time. Before, the share sheet opened again each time you returned to OpenBot.
+- Now Send now works while you speak with Groq or the voice server. Before, the button stayed disabled.
+- Now a voice choice that the phone cannot save shows an error. Before, it showed as selected with no error.
+- Now a phone in Norwegian Nynorsk gets voice models ranked for Norwegian. Before, they were ranked for English.
+- Now Connect in the workflow editor tells you when a step does not fit. Before, the screen closed and the step stayed not connected.
+- Now the local servers of a computer that you removed show Remove. Before, they showed Delete, which always failed until an app restart.
+- Now the email port field on iPhone and iPad shows only digits. Before, it could continue to show a character that the app had removed.
+- Now a one-time routine that you change on a server from a different time zone runs at the time that you enter. Before, the server kept the old time zone of the routine. The server must also be on the new version.
+- Now charts show numbers and dates in the language of the app. Before, they could use a different language.
+- Now a flow chart whose flows go in a circle is not drawn as a chart. Before, it could break the chart view.
+- Now timeline charts show the correct dates across a clock change. Before, a date could be one day off.
+- Now routine intervals and the usage report use the correct singular and plural forms. Before, they could say "1 minutes".
+- Now a link to an email opens the email in the app when you are signed in and the server supports it. Before, it always opened the browser.

@@ -11,8 +11,9 @@ import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbo
 import type { UiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { Schema } from "effect";
 import { isWithin } from "../workspace-paths";
-import { tagSafe } from "./developer-instructions";
+import { stoppedProgramLine, tagSafe } from "./developer-instructions";
 import { ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
+import type { StoppedProgram } from "./stopped-programs";
 
 export const FINISH_CHECK_DEADLINE_MS = 30_000;
 
@@ -60,6 +61,7 @@ interface FinishCheckStep extends ConversationTraceStep {
   input?: string | undefined;
   result?: string | undefined;
   folder?: string | undefined;
+  picture?: boolean | undefined;
 }
 
 export const ROUTINE_RUN_AUTHOR = "routine run";
@@ -97,6 +99,7 @@ export interface FinishCheckInput {
   decidesOpenPlan?: boolean;
   openStep?: string;
   turnModel?: string;
+  stoppedPrograms?: readonly StoppedProgram[];
   clock?: FinishCheckClock;
 }
 
@@ -264,7 +267,7 @@ function resultPart(result: string): string {
   return text.startsWith("…") ? clipEnd(text, RESULT_CHARACTERS) : clip(text, RESULT_CHARACTERS);
 }
 
-function earlierTurnLines(answers: readonly string[], gaps: readonly string[]): string[] {
+function earlierTurnLines(answers: readonly string[], gaps: readonly string[], toolRefused: boolean): string[] {
   if (answers.length === 0 && gaps.length === 0) return [];
   return [
     "",
@@ -288,6 +291,11 @@ function earlierTurnLines(answers: readonly string[], gaps: readonly string[]): 
           "<earlier-checks>",
           ...gaps.map((gap) => `- ${clip(oneLine(gap), MISSING_CHARACTERS)}`),
           "</earlier-checks>",
+          ...(toolRefused
+            ? [
+                "When one of these lines asks to try again an item that a tool refused, and the request itself or the saved instructions exclude every other way to do that item, the line is wrong: the same command gives the same refusal. Do not repeat it.",
+              ]
+            : []),
         ]
       : []),
   ];
@@ -445,14 +453,16 @@ function withRetryInputs(steps: readonly FinishCheckStep[]): FinishCheckStep[] {
   return steps.map((step) => (failedTools.has(step.tool) ? step : { ...step, input: undefined }));
 }
 
+const PICTURE_MARK = "[returned a picture: the agent saw it, you cannot]";
+
 function stepLine(step: FinishCheckStep): string {
   const named = [step.tool, step.command].filter((part) => part !== undefined && part.trim() !== "").join(": ");
   const what = oneLine(named || (step.text ?? "tool"));
   const input = step.input ? ` with input ${clip(oneLine(step.input), INPUT_CHARACTERS)}` : "";
   const outcome = step.failed
     ? clip(` (failed${step.error ? `: ${oneLine(step.error)}` : ""})`, RESULT_CHARACTERS)
-    : step.result
-      ? ` → ${resultPart(step.result)}`
+    : step.picture || step.result
+      ? ` → ${[...(step.picture ? [PICTURE_MARK] : []), ...(step.result ? [resultPart(step.result)] : [])].join(" ")}`
       : "";
   const place = step.folder ? `[in folder ${clipEnd(oneLine(step.folder), FOLDER_CHARACTERS)}] ` : "";
   return `- ${place}${clip(what, STEP_CHARACTERS)}${input}${outcome}`;
@@ -463,13 +473,31 @@ function agentModelLine(turnModel: string | undefined): string {
   return `${model}You are a separate check, not the agent. What your own instructions or environment say about your model, tools or knowledge is only about you: never use it to judge what the agent says about itself.`;
 }
 
+function stoppedProgramLines(programs: readonly StoppedProgram[]): string[] {
+  if (programs.length === 0) return [];
+  return [
+    "OpenBot stopped these programs of the agent at the time shown, because the server was almost out of memory, and told the agent:",
+    ...programs.map(stoppedProgramLine),
+    "This is a fact, also when no tool step shows it, when no log has it, or when the server has free memory now. Do not tell the agent to prove, check or take back this cause. Whether such a program runs again now is a different question: judge that from the tool steps.",
+  ];
+}
+
+const REPORTED_REFUSAL = /\b(?:error|fatal|failed|refused|rejected|denied|cannot)\b/i;
+
+const reportsRefusal = (step: FinishCheckStep) => step.failed || REPORTED_REFUSAL.test(step.result ?? "");
+
+const toolRefusedItem = (input: FinishCheckInput) =>
+  [...input.steps, ...(input.earlierSteps ?? [])].some(reportsRefusal) ||
+  [...(input.earlierAnswers ?? []), input.answer].some((answer) => REPORTED_REFUSAL.test(answer));
+
 export function finishCheckPrompt(input: FinishCheckInput): string {
   const tools = input.steps.filter((step) => step.kind === "tool");
   const shownTools = withRetryInputs(tools).slice(-STEP_LINES);
   const inputsShown = shownTools.some((step) => step.input);
+  const toolRefused = toolRefusedItem(input);
   const plan = input.plan?.steps.map((step) => `- [${step.status}] ${oneLine(step.text)}`) ?? [];
   const waitingStep = input.decidesOpenPlan && input.awaitsTeammate ? input.openStep : undefined;
-  const earlier = earlierTurnLines(input.earlierAnswers ?? [], input.earlierGaps ?? []);
+  const earlier = earlierTurnLines(input.earlierAnswers ?? [], input.earlierGaps ?? [], toolRefused);
   const forms = completedFormLines(input.completedForms ?? []);
   const skipped = input.skippedForms ?? [];
   const files = shownFileLines(input.shownFiles ?? []);
@@ -483,6 +511,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const resultsShortened = shownTools.some(
     (step) => !step.failed && step.result !== undefined && oneLine(step.result).length > RESULT_CHARACTERS,
   );
+  const picturesReturned = shownTools.some((step) => step.picture && !step.failed);
   const routineRunShown = [...(input.later ?? []), ...input.context.slice(-FINISH_CHECK_CONTEXT_MESSAGES)].some(
     (message) => message.author === ROUTINE_RUN_AUTHOR,
   );
@@ -491,6 +520,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   return [
     `${FINISH_CHECK_MARKER}. You check whether an AI agent finished the user's request. You do not do the work, and you do not talk to the user. Answer with one JSON object only.`,
     agentModelLine(input.turnModel),
+    ...stoppedProgramLines(input.stoppedPrograms ?? []),
     "",
     "The user's request, oldest message first:",
     "<request>",
@@ -658,6 +688,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           "A search is different, because it can always find one more source. When the request asks for a wide or complete search and gives no number, the search is done when the agent names at least three sources that it checked and the last ones gave nothing new. Do not ask for more sources then, but a source that the request names must still be checked.",
         ]
       : []),
+    ...(toolRefused
+      ? [
+          'An item that a tool refused is a special case. When the request itself or the saved instructions exclude every other way to do that item, such as force or a changed setting, and the answer names the item and the refusal, the item is done: the same command gives the same refusal, so never ask to try it again, also when an earlier check asked for it. When a way that neither of them excludes can remove the cause of the refusal, such as closing a file or leaving a branch that is in use, choose "continue" and name that way.',
+        ]
+      : []),
     'A number that the request sets as a target, such as a load time, is a special case. When the agent already improved and measured that number, and the answer says that the rest comes from a limit that the agent cannot change, such as a closed library or the limit of an outside service, choose "done" and do not suggest other ways. A missed target with no such limit, or with a way to improve it that the answer names and that the agent can do now without the user, is "continue". A step that failed is not such a limit.',
     'If the agent cannot start a requested timer or alarm and asks whether to schedule a chat reminder instead, choose "user". The substitution needs consent.',
     ...(routineChanged
@@ -674,6 +709,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     ...(input.briefedThread
       ? [
           'In a background thread, choose "continue" only when a part of the work in the brief is not done and the agent can do it now. Do not choose "continue" to change the form, the length or the words of the answer, to add sources or dates, or to check again a result that the agent already got from a tool. When the answer says that the agent could not get an item, and why, that item is done.',
+        ]
+      : []),
+    ...(picturesReturned
+      ? [
+          `You cannot see the picture of a step marked "${PICTURE_MARK}". It shows the state at that step, not what a later step changed. When the answer gives values that the agent read from such a picture, those values are read and checked: do not choose "continue" only to read, verify, confirm or show them again, also not in different words. When the answer says that a later step, such as a click, changed something, a picture from before that step does not show it: choose "continue" to check the result, as for a step with no picture. Judge the other parts of the request as usual.`,
         ]
       : []),
     'Do not ask for more than the request asked for. When the request limits its scope or can be read in more than one way, and the answer says what the agent kept unchanged and why, keep the reading of the agent: never tell it to change, pause, stop, or delete things that the request did not name, and a question about them is "user". Do not choose "continue" for extra polish, a nice-to-have, or a risky action. When you are not sure whether the request asked for more work, choose "done".',

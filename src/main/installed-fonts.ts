@@ -100,11 +100,9 @@ const listSymbolFonts = Effect.fn("InstalledFonts.listSymbolFonts")(function* (p
   return symbolFontsCache;
 });
 
-export const listInstalledFonts = Effect.fn("InstalledFonts.list")(function* (
-  platform: NodeJS.Platform = process.platform,
-) {
+export const listInstalledFonts = Effect.fn("InstalledFonts.list")(function* () {
   const [listed, symbolFonts] = yield* Effect.all(
-    [Effect.result(runFontCommand(fontListCommand(platform))), listSymbolFonts(platform)],
+    [Effect.result(runFontCommand(fontListCommand(process.platform))), listSymbolFonts(process.platform)],
     { concurrency: "unbounded" },
   );
   if (Result.isSuccess(listed)) return parseFontFamilies(listed.success).filter((family) => !symbolFonts.has(family));

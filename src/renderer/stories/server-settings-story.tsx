@@ -4,7 +4,7 @@ import { createSignal, onSettled, snapshot } from "solid-js";
 import { fn } from "storybook/test";
 import { ServerSettingsModal, type ServerSettingsModalProps } from "../src/features/servers/ServerSettingsModal";
 import { STORY_HOST_STATUS, STORY_INVITES, STORY_PRESENCE, STORY_SERVERS } from "../src/preview/fixtures";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockOpenBot } from "../src/preview/mock-openbot";
 import { SettingsPageStory } from "./settings-page-story";
 
 function storyServer(kind: (typeof STORY_SERVERS)[number]["kind"]) {
@@ -43,8 +43,6 @@ export const serverSettingsArgs = () =>
     onUpdateMember: fn(async () => undefined),
     onRemoveMember: fn(async () => undefined),
     onRevokeInvite: fn(async () => undefined),
-    onOpenScreenRecordingSettings: fn(async () => undefined),
-    onRecheckScreenRecording: fn(async () => undefined),
   }) satisfies Omit<ServerSettingsModalProps, "page">;
 
 export function ServerSettingsStory(props: {
@@ -71,8 +69,8 @@ export function ServerSettingsStory(props: {
     const saved = appearance();
     return saved === undefined ? props.settings.server : { ...props.settings.server, appearance: saved };
   };
-  const saveAppearance = async (next: ServerAppearance | null) => {
-    await props.settings.onSaveAppearance?.(next);
+  const saveAppearance = async (next: ServerAppearance | null, serverId: string) => {
+    await props.settings.onSaveAppearance?.(next, serverId);
     setAppearance(next);
   };
   return (

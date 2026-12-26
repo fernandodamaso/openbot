@@ -26,11 +26,6 @@
   animation: openbot-chart-heatmap-enter 450ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
-.openbot-chart-heatmap-shimmer {
-  fill: var(--chart-heatmap-0);
-  animation: openbot-chart-heatmap-shimmer 1.6s var(--openbot-ease-in-out) infinite;
-}
-
 .openbot-chart-heatmap-month,
 .openbot-chart-heatmap-weekday {
   position: absolute;
@@ -60,12 +55,6 @@
   gap: var(--chart-heatmap-swatch-gap);
 }
 
-.openbot-chart-heatmap-scale.is-gradient {
-  gap: 0;
-  border-radius: var(--openbot-radius-xs);
-  overflow: hidden;
-}
-
 .openbot-chart-heatmap-step {
   width: var(--chart-heatmap-swatch);
   height: var(--chart-heatmap-swatch);
@@ -74,39 +63,18 @@
   transition: opacity var(--chart-heatmap-dim-duration) var(--chart-heatmap-dim-ease);
 }
 
-.openbot-chart-heatmap-scale.is-gradient .openbot-chart-heatmap-step {
-  width: calc((var(--chart-heatmap-swatch) * 5 + var(--chart-heatmap-swatch-gap) * 4) / 5);
-  border-radius: 0;
-  background: linear-gradient(
-    to right,
-    var(--chart-heatmap-0),
-    var(--chart-heatmap-1),
-    var(--chart-heatmap-2),
-    var(--chart-heatmap-3),
-    var(--chart-heatmap-4)
-  );
-  background-size: 500% 100%;
-  background-position: var(--chart-heatmap-offset) 0;
-}
-
 .openbot-chart-heatmap-step.is-dimmed {
   opacity: var(--chart-dim-opacity);
 }
 
 .openbot-chart-scatter-points,
 .openbot-chart-scatter-point {
-  transition:
-    opacity 150ms var(--openbot-ease-in-out),
-    filter 150ms var(--openbot-ease-in-out);
+  transition: opacity 150ms var(--openbot-ease-in-out);
 }
 
 .openbot-chart-scatter-points.is-hovering,
 .openbot-chart-scatter-point.is-dimmed {
   opacity: var(--chart-dim-opacity);
-}
-
-.openbot-chart-scatter-points.is-blurred {
-  filter: blur(2px);
 }
 
 .openbot-chart-scatter-enter {
@@ -202,7 +170,6 @@
   color: var(--openbot-text-dim);
   font-size: 9px;
   line-height: 1;
-  font-variant-numeric: tabular-nums;
   transform: translate(var(--openbot-space-1), -50%);
 }
 
@@ -218,31 +185,10 @@
   stroke-width: 1.5;
 }
 
-.openbot-chart-scatter-skeleton {
-  position: absolute;
-  inset: 0;
-  animation: openbot-chart-pulse 1.6s var(--openbot-ease-in-out) infinite;
-}
-
-.openbot-chart-scatter-skeleton circle {
-  fill: var(--chart-skeleton);
-}
-
 @keyframes openbot-chart-heatmap-enter {
   from {
     opacity: 0;
     transform: translateY(3px) scale(0.86);
-  }
-}
-
-@keyframes openbot-chart-heatmap-shimmer {
-  0%,
-  100% {
-    opacity: 0.2;
-  }
-
-  50% {
-    opacity: var(--chart-heatmap-peak);
   }
 }
 
@@ -254,14 +200,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .openbot-chart
-    :is(
-      .openbot-chart-heatmap-enter,
-      .openbot-chart-heatmap-shimmer,
-      .openbot-chart-scatter-enter,
-      .openbot-chart-radar-skeleton,
-      .openbot-chart-scatter-skeleton
-    ) {
+  .openbot-chart :is(.openbot-chart-heatmap-enter, .openbot-chart-scatter-enter, .openbot-chart-radar-skeleton) {
     animation: none;
   }
 

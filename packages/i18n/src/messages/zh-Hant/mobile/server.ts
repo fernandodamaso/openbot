@@ -333,7 +333,7 @@ export const messages = {
   "mobile.server.threads.state.failed": "失敗",
   "mobile.server.threads.state.interrupted": "已停止",
   "mobile.server.threads.hold.threadLimit": { other: "正在等待空閒討論串。目前有 {count} 個討論串在執行。" },
-  "mobile.server.threads.hold.agentRestarting": "正在等待助手重新啟動。",
+  "mobile.server.threads.hold.agentRestarting": "等待中。執行中的任務結束後，助手會自動重新啟動。",
   "mobile.server.threads.hold.usageLimit": "正在等待供應商額度重置。",
   "mobile.server.threads.hold.serverBusy": "等待中。這台主機能同時執行的輪次取決於記憶體。",
   "mobile.server.threads.hold.agentBusy": "正在等待該助手的其他工作結束。",
@@ -815,6 +815,7 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "已失效",
   "mobile.server.connectors.statusPaused": "暫停中",
   "mobile.server.connectors.readFailed": "無法讀取此連線的狀態。",
+  "mobile.server.connectors.helpReconnecting": "OpenBot 正在自動重新連線 {app}。在此之前，它不會回覆那裡的訊息。",
   "mobile.server.connectors.loadFailedTitle": "無法載入該聯結器",
   "mobile.server.connectors.actionFailed": "無法更改 {name} 連線。請重試。",
   "mobile.server.connectors.openFailed": "無法開啟伺服器提供的頁面。",
@@ -1092,7 +1093,7 @@ export const messages = {
     "只有你的「給自己發訊息」聊天和你允許的人可以發訊息。其他人不會收到回覆。關閉後，OpenBot 會給陌生人回覆一個程式碼。",
   "mobile.server.connectors.whatsapp.workingMessage": "「正在處理…」訊息",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "代理工作時，OpenBot 會發送這條訊息，隨後用回答替換它。等待之前請求的新請求也會收到一條等待訊息。只有你的「給自己發訊息」聊天會收到這些訊息，其他聊天和群組不會收到。關閉後只發送回答。",
+    "代理工作時，OpenBot 會發送這條訊息，隨後用回答替換它。等待之前請求的新請求也會收到一條等待訊息。只有你的「給自己發訊息」聊天會收到這些訊息，其他聊天和群組不會收到。關閉「個人號碼」時，私訊仍會收到你自己填寫的「已交給隊友」訊息，並在請求停止或沒有回答就結束時收到一條簡短訊息。關閉後只發送回答。",
   "mobile.server.connectors.whatsapp.statusReactions": "狀態表情回應",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "訊息到達時，OpenBot 會用 👀 回應；回答準備好後用 ✅ 回應。關閉後不傳送任何表情回應。",
@@ -1574,6 +1575,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "目前沒有供應商上報額度。",
   "mobile.server.planLimits.notReported": "無用量資料",
   "mobile.server.planLimits.readFailed": "無法讀取用量",
+  "mobile.server.planLimits.sameAccount": "與 {name} 是同一帳戶",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "上限",
   "mobile.server.planLimits.window.weekly": "按周",

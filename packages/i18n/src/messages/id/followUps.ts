@@ -157,6 +157,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Penyedia tidak melaporkan sisa kuota. Atur cadangan ke 0% untuk mengizinkan pemeriksaan.",
   "followUps.modelPause": "Pilih ulang agen dan model untuk melanjutkan pemeriksaan.",
+  "followUps.selectAgain": "Pilih ulang",
   "followUps.reviewFailed": "Model tidak dapat menyelesaikan pemeriksaan ini.",
   "followUps.conflict": "Jadwal bentrok",
   "followUps.conflictTiming": "Rapat Anda dimulai pukul {meeting}. Anda tiba pukul {arrival}.",

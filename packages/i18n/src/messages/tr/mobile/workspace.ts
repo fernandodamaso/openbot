@@ -42,6 +42,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "Sunucu sıralaması saklanamadı",
   "mobile.workspace.alert.serverOrderBody": "Eski sıralama olduğu gibi duruyor. Lütfen yeniden deneyin.",
   "mobile.workspace.error.connectFailed": "Sunucuyla bağlantı kurulamadı.",
-  "mobile.workspace.error.disconnectFailed": "Sunucu bağlantısı düzgün kesilmedi.",
   "mobile.workspace.error.queueEditRejected": "Ana makine bu değişikliği geri çevirdi.",
 } as const satisfies PartialTranslation<typeof source>;

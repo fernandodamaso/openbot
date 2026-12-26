@@ -1,11 +1,29 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { watchTicketProofMessage } from "@openbot/contracts/signal-protocol/watch-relay";
 import { Schema } from "effect";
 import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
-import { freePort } from "./local-ports";
+import { createChecks, reportChecks } from "./e2e-checks";
+import { objectProbeSource, SESSION_CACHE_PROBE_SOURCE } from "./probe-sources";
+import { tokenHash } from "./test-keys";
+import {
+  accessToken,
+  pairWatch,
+  request,
+  requestEmailCode,
+  verifyEmailCode,
+  verifyMobileEmailCode,
+  type WatchKey,
+  watchKey,
+  watchTicket,
+} from "./truth-probe-client";
+import {
+  buildWorker,
+  type DevWorker,
+  offlineWorkerVars,
+  postJson,
+  startDevWorker,
+  stopDevWorker,
+} from "./wrangler-dev-harness";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "activity-truth");
@@ -23,26 +41,10 @@ export * from "./index.js";
 
 const emptyCounts = () => ({ d1Reads: 0, d1Writes: 0, objectCalls: {}, objectErrors: [], sql: [] });
 let counts = emptyCounts();
-const pending = new Set();
-const statements = new WeakMap();
-const cursors = new Map();
-const down = new Set();
-let depth = 0;
-let patched = false;
-let failChanges = false;
-const directFetch = globalThis.fetch;
-globalThis.fetch = (input, init) => {
-  const url = new URL(input instanceof Request ? input.url : String(input));
-  if (url.hostname === "127.0.0.1" || url.hostname === "localhost") return directFetch(input, init);
-  return Promise.resolve(Response.json({ error: { code: "blocked", message: "blocked" } }, { status: 503 }));
-};
-
-function track(value) {
-  if (!value || typeof value.then !== "function") return value;
-  const settled = Promise.resolve(value).then(() => undefined, () => undefined);
-  pending.add(settled);
-  settled.then(() => pending.delete(settled));
-  return value;
+${objectProbeSource({ methods: "sessionTruth", tables: "truth_", settlePauseMs: 20 })}
+${SESSION_CACHE_PROBE_SOURCE}
+function countObjectCall(property) {
+  counts.objectCalls[property] = (counts.objectCalls[property] ?? 0) + 1;
 }
 
 function countStatement(statement) {
@@ -53,121 +55,24 @@ function countStatement(statement) {
   else counts.d1Writes += 1;
 }
 
-function guarded(original, before) {
-  return function (...args) {
-    if (depth > 0) return original.apply(this, args);
-    before(this, args);
-    depth += 1;
-    try {
-      return track(original.apply(this, args));
-    } finally {
-      depth -= 1;
-    }
-  };
-}
-
-function trackedStub(stub) {
-  return new Proxy(stub, {
-    get(target, property) {
-      const value = target[property];
-      if (typeof value !== "function" || typeof property !== "string" || !property.startsWith("sessionTruth")) return value;
-      return (...args) => {
-        counts.objectCalls[property] = (counts.objectCalls[property] ?? 0) + 1;
-        const result = target[property](...args);
-        Promise.resolve(result).catch((error) => counts.objectErrors.push(property + ": " + String(error)));
-        return track(result);
-      };
-    },
-  });
-}
-
-function patch(env) {
-  if (patched) return;
-  patched = true;
-  const database = env.DB;
-  const databaseProto = Object.getPrototypeOf(database);
-  const sessionProto = Object.getPrototypeOf(database.withSession("first-unconstrained"));
-  const statementProto = Object.getPrototypeOf(database.prepare("SELECT 1"));
-  for (const proto of [databaseProto, sessionProto]) {
-    const prepare = proto.prepare;
-    proto.prepare = function (sql) {
-      const statement = prepare.call(this, sql);
-      statements.set(statement, sql);
-      return statement;
-    };
-    proto.batch = guarded(proto.batch, (_, [list]) => {
-      for (const statement of list) countStatement(statement);
-    });
-  }
-  const bind = statementProto.bind;
-  statementProto.bind = function (...values) {
-    const bound = bind.apply(this, values);
-    statements.set(bound, statements.get(this));
-    return bound;
-  };
-  for (const method of ["first", "all", "run", "raw"]) {
-    statementProto[method] = guarded(statementProto[method], (self) => countStatement(self));
-  }
-  const namespaceProto = Object.getPrototypeOf(env.ACCOUNT_LIVE);
-  const get = namespaceProto.get;
-  namespaceProto.get = function (...args) {
-    return trackedStub(get.apply(this, args));
-  };
-}
-
-async function settle() {
-  let quiet = 0;
-  const deadline = Date.now() + 6000;
-  while (quiet < 3) {
-    if (pending.size > 0 && Date.now() < deadline) {
-      quiet = 0;
-      await Promise.race([Promise.all([...pending]), new Promise((done) => setTimeout(done, 100))]);
-      continue;
-    }
-    pending.clear();
-    quiet += 1;
-    await new Promise((done) => setTimeout(done, 20));
-  }
-}
-
-export class ProbeAccountLive extends AccountLive {
-  constructor(ctx, env) {
-    const sql = ctx.storage.sql;
-    const exec = sql.exec.bind(sql);
-    const key = ctx.id.toString();
-    const opened = cursors.get(key) ?? [];
-    cursors.set(key, opened);
-    sql.exec = (query, ...bindings) => {
-      const cursor = exec(query, ...bindings);
-      if (query.includes("truth_")) opened.push(cursor);
-      return cursor;
-    };
-    super(ctx, env);
-    this.probeKey = key;
-    this.probeExec = exec;
-  }
-
-  #stopped() {
-    if (down.has(this.probeKey)) throw new Error("The probe stops this object.");
-  }
-
+export class ProbeAccountLive extends MeasuredAccountLive {
   sessionTruthSync(snapshot) {
-    this.#stopped();
+    this.probeStopped();
     return super.sessionTruthSync(snapshot);
   }
 
   sessionTruthRead(sessionId, now) {
-    this.#stopped();
+    this.probeStopped();
     return super.sessionTruthRead(sessionId, now);
   }
 
   sessionTruthWatchRead(tokenHash, now) {
-    this.#stopped();
+    this.probeStopped();
     return super.sessionTruthWatchRead(tokenHash, now);
   }
 
   sessionTruthUse(kind, id, usedAt) {
-    this.#stopped();
+    this.probeStopped();
     return super.sessionTruthUse(kind, id, usedAt);
   }
 
@@ -182,61 +87,8 @@ export class ProbeAccountLive extends AccountLive {
     const activity = this.#table("truth_activity")
       ? this.probeExec("SELECT kind, id, used_at, queued_at FROM truth_activity ORDER BY kind, id").toArray()
       : [];
-    const rowsWritten = (cursors.get(this.probeKey) ?? []).reduce((sum, cursor) => sum + cursor.rowsWritten, 0);
-    return { sessions, activity, rowsWritten, alarm: await this.ctx.storage.getAlarm() };
+    return { sessions, activity, rowsWritten: this.probeRowsWritten(), alarm: await this.ctx.storage.getAlarm() };
   }
-
-  probeAlarm() {
-    return this.alarm();
-  }
-
-  probeDown(on) {
-    if (on) down.add(this.probeKey);
-    else down.delete(this.probeKey);
-  }
-
-  probeInject(query, values) {
-    this.probeExec(query, ...values);
-  }
-}
-
-const CACHE_ORIGIN = "https://openbot.run";
-
-function base64Url(bytes) {
-  let text = "";
-  for (const byte of bytes) text += String.fromCharCode(byte);
-  return btoa(text).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
-}
-
-async function entryRequest(key) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("openbot-auth-session-cache:v1:" + key));
-  return new Request(CACHE_ORIGIN + "/__openbot/auth-session/v1/" + base64Url(new Uint8Array(digest)));
-}
-
-async function ageEntry(key, ms) {
-  const cache = await caches.open("auth-sessions");
-  const request = await entryRequest(key);
-  const response = await cache.match(request);
-  if (!response) return false;
-  const entry = await response.json();
-  entry.readAt -= ms;
-  await cache.put(
-    request,
-    new Response(JSON.stringify(entry), {
-      headers: { "Content-Type": "application/json", "Cache-Control": response.headers.get("Cache-Control") ?? "max-age=600" },
-    }),
-  );
-  return true;
-}
-
-async function breakChanges(on) {
-  failChanges = on;
-  const cache = await caches.open("auth-sessions");
-  await cache.delete(new Request(CACHE_ORIGIN + "/__openbot/auth-session-changes/v2"));
-}
-
-function objectOf(env, userId) {
-  return env.ACCOUNT_LIVE.get(env.ACCOUNT_LIVE.idFromName(userId));
 }
 
 export default {
@@ -294,11 +146,8 @@ function stageVars(stage: Stage): Record<string, string> {
   return { SESSION_TRUTH_MODE: "read", SESSION_TRUTH_SOURCE: "d1", ACTIVITY_TRUTH_MODE: "object" };
 }
 
-interface Worker {
-  process: ChildProcess;
-  origin: string;
+interface Worker extends DevWorker {
   stage: Stage;
-  output: () => string;
 }
 
 const SettleSchema = Schema.Struct({
@@ -330,19 +179,9 @@ const ObjectStateSchema = Schema.Struct({
 type ObjectState = typeof ObjectStateSchema.Type;
 const decodeSettle = Schema.decodeUnknownSync(Schema.fromJsonString(SettleSchema));
 const decodeObjectState = Schema.decodeUnknownSync(Schema.fromJsonString(ObjectStateSchema));
-const decodeEmailStarted = Schema.decodeUnknownSync(
-  Schema.Struct({ challengeId: Schema.NonEmptyString, developmentCode: Schema.NonEmptyString }),
-);
-const decodeSessionToken = Schema.decodeUnknownSync(Schema.Struct({ sessionToken: Schema.NonEmptyString }));
-const decodeMe = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.NonEmptyString }));
-const decodeAccessToken = Schema.decodeUnknownSync(Schema.Struct({ accessToken: Schema.NonEmptyString }));
-const decodeWatch = Schema.decodeUnknownSync(
-  Schema.Struct({ watchSessionId: Schema.NonEmptyString, token: Schema.NonEmptyString }),
-);
 const decodeRows = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Array(Schema.Record(Schema.String, Schema.Json))),
 );
-const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json));
 const decodeFound = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ found: Schema.Boolean })));
 const decodeIds = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ id: Schema.String })));
 const decodeLastUsed = Schema.decodeUnknownSync(
@@ -360,49 +199,9 @@ const decodeDevices = Schema.decodeUnknownSync(
 );
 type Json = Schema.Json;
 
-async function run(command: string, args: readonly string[], cwd: string): Promise<string> {
-  const child = spawn(command, args, {
-    cwd,
-    env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let output = "";
-  child.stdout.on("data", (chunk) => {
-    output += chunk;
-  });
-  child.stderr.on("data", (chunk) => {
-    output += chunk;
-  });
-  const code = await new Promise<number | null>((done) => child.once("exit", done));
-  if (code !== 0) throw new Error(`${command} ${args.join(" ")} failed:\n${output.slice(-4_000)}`);
-  return output;
-}
-
 async function testVars(): Promise<Record<string, string>> {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
   return {
-    AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
-    CF_ACCESS_TEAM_DOMAIN: "",
-    CF_ACCESS_ADMIN_AUD: "",
-    EMAIL_SMTP_HOST: "",
-    EMAIL_SMTP_PORT: "",
-    EMAIL_SMTP_USERNAME: "",
-    EMAIL_SMTP_PASSWORD: "",
-    EMAIL_FROM: "",
-    OPENPANEL_CLIENT_ID: "",
-    OPENPANEL_CLIENT_SECRET: "",
-    STRIPE_SECRET_KEY: "sk_test_activity_truth_offline",
-    STRIPE_WEBHOOK_SECRET: "whsec_activity_truth_offline",
-    SKILLS_ADMIN_TOKEN: crypto.randomUUID(),
-    SITE_REPORT_HASH_SECRET: crypto.randomUUID(),
-    REMOTE_TICKET_KEY_ID: KEY_ID,
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: KEY_ID, alg: "ES256" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: KEY_ID, alg: "ES256", use: "sig" }] }),
-    REMOTE_AUTH_WEBHOOK_SECRET: crypto.randomUUID(),
-    REMOTE_AUTH_WEBHOOK_URL: "",
-    REMOTE_AUTH_WEBHOOK_URLS: "",
+    ...(await offlineWorkerVars(KEY_ID, "activity_truth")),
     SIGNIN_D1_MODE: "off",
     SIGNIN_D1_MAIN_READS: "on",
     SESSION_TRUTH_COMPARE_SAMPLE: "0",
@@ -436,61 +235,9 @@ async function prepareConfig(app: string, directory: string, stage: Stage, vars:
   return config;
 }
 
-async function startWorker(app: string, config: string, state: string, stage: Stage): Promise<Worker> {
-  const port = await freePort();
-  const inspectorPort = await freePort([port]);
-  const child = spawn(
-    "bunx",
-    [
-      "wrangler",
-      "dev",
-      "--config",
-      config,
-      "--local",
-      "--persist-to",
-      state,
-      "--ip",
-      "127.0.0.1",
-      "--port",
-      String(port),
-      "--inspector-port",
-      String(inspectorPort),
-      "--local-upstream",
-      `127.0.0.1:${port}`,
-      "--show-interactive-dev-session=false",
-      "--log-level",
-      "log",
-    ],
-    { cwd: app, env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  let output = "";
-  child.stdout?.on("data", (chunk) => {
-    output += chunk;
-  });
-  child.stderr?.on("data", (chunk) => {
-    output += chunk;
-  });
-  const origin = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 90_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`wrangler dev stopped:\n${output.slice(-4_000)}`);
-    const ready = await fetch(`${origin}/v1/me`).then(
-      (response) => response.status === 401,
-      () => false,
-    );
-    if (ready) return { process: child, origin, stage, output: () => output };
-    await new Promise((done) => setTimeout(done, 250));
-  }
-  child.kill("SIGTERM");
-  throw new Error(`wrangler dev did not answer:\n${output.slice(-4_000)}`);
-}
-
 async function stopWorker(worker: Worker): Promise<void> {
   await writeFile(join(OUT, `worker-${worker.stage}.log`), worker.output());
-  if (worker.process.exitCode !== null) return;
-  const exited = new Promise((done) => worker.process.once("exit", done));
-  worker.process.kill("SIGTERM");
-  await exited;
+  await stopDevWorker(worker);
 }
 
 async function d1(worker: Worker, queries: readonly string[]): Promise<readonly Record<string, Json>[]> {
@@ -500,32 +247,6 @@ async function d1(worker: Worker, queries: readonly string[]): Promise<readonly 
     body: JSON.stringify(queries),
   });
   return decodedText(`sql probe ${response.status}`, await response.text(), decodeRows);
-}
-
-async function request(
-  worker: Worker,
-  path: string,
-  init: { method?: string; token?: string; json?: Json } = {},
-): Promise<{ status: number; body: Json }> {
-  const headers = new Headers();
-  if (init.token) headers.set("Authorization", `Bearer ${init.token}`);
-  if (init.json !== undefined) headers.set("Content-Type", "application/json");
-  const response = await fetch(`${worker.origin}${path}`, {
-    method: init.method ?? "GET",
-    headers,
-    ...(init.json !== undefined ? { body: JSON.stringify(init.json) } : {}),
-  });
-  const text = await response.text();
-  return { status: response.status, body: parsedBody(text) };
-}
-
-function parsedBody(text: string): Json {
-  if (text === "") return null;
-  try {
-    return decodeJson(text);
-  } catch {
-    return text.slice(0, 200);
-  }
 }
 
 function decodedText<T>(source: string, text: string, decode: (text: string) => T): T {
@@ -549,29 +270,17 @@ async function objectState(
   userId: string,
   extra: { op?: "inject" | "down" | "alarm"; on?: boolean; query?: string; values?: Json[] } = {},
 ): Promise<ObjectState> {
-  const response = await fetch(`${worker.origin}${PROBE_PREFIX}/object`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ userId, ...extra }),
-  });
+  const response = await postJson(worker, `${PROBE_PREFIX}/object`, { userId, ...extra });
   return decodedText(`object probe ${response.status}`, await response.text(), decodeObjectState);
 }
 
 async function breakChangeList(worker: Worker, on: boolean): Promise<void> {
-  const response = await fetch(`${worker.origin}${PROBE_PREFIX}/changes`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ on }),
-  });
+  const response = await postJson(worker, `${PROBE_PREFIX}/changes`, { on });
   if (response.status !== 204) throw new Error(`The change-list probe failed: ${response.status}`);
 }
 
 async function ageCachedAnswer(worker: Worker, key: string, ms: number): Promise<boolean> {
-  const response = await fetch(`${worker.origin}${PROBE_PREFIX}/age`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ key, ms }),
-  });
+  const response = await postJson(worker, `${PROBE_PREFIX}/age`, { key, ms });
   return decodedText(`age probe ${response.status}`, await response.text(), decodeFound).found;
 }
 
@@ -580,97 +289,19 @@ async function startEmail(worker: Worker, email: string) {
     "UPDATE email_login_challenges SET created_at = created_at - 120000",
     "DELETE FROM auth_rate_limits",
   ]);
-  const response = await request(worker, "/v1/auth/email/start", { method: "POST", json: { email } });
-  if (response.status !== 200) throw new Error(`The email sign-in did not start: ${JSON.stringify(response)}`);
-  return decodeEmailStarted(response.body);
+  return await requestEmailCode(worker, email);
 }
 
 async function signIn(worker: Worker, email: string): Promise<{ token: string; userId: string }> {
-  const started = await startEmail(worker, email);
-  const verified = decodeSessionToken(
-    (
-      await request(worker, "/v1/auth/email/verify", {
-        method: "POST",
-        json: { challengeId: started.challengeId, code: started.developmentCode },
-      })
-    ).body,
-  );
-  const me = decodeMe((await request(worker, "/v1/me", { token: verified.sessionToken })).body);
-  return { token: verified.sessionToken, userId: me.id };
+  return await verifyEmailCode(worker, await startEmail(worker, email));
 }
 
 async function signInMobile(worker: Worker, email: string, deviceName: string): Promise<string> {
-  const started = await startEmail(worker, email);
-  return decodeSessionToken(
-    (
-      await request(worker, "/v1/mobile-auth/email/verify", {
-        method: "POST",
-        json: {
-          challengeId: started.challengeId,
-          code: started.developmentCode,
-          deviceId: crypto.randomUUID(),
-          deviceName,
-          platform: "ios",
-        },
-      })
-    ).body,
-  ).sessionToken;
-}
-
-async function accessToken(worker: Worker, sessionToken: string): Promise<string> {
-  const response = await request(worker, "/v1/auth/access-token", { method: "POST", token: sessionToken });
-  if (response.status !== 200) throw new Error(`No access token: ${JSON.stringify(response)}`);
-  return decodeAccessToken(response.body).accessToken;
-}
-
-interface WatchKey {
-  publicKey: string;
-  privateKey: CryptoKey;
-}
-
-function base64Url(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("base64url");
-}
-
-async function tokenHashOf(token: string): Promise<string> {
-  return base64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))));
-}
-
-async function watchKey(): Promise<WatchKey> {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const raw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
-  return { publicKey: base64Url(raw), privateKey: pair.privateKey };
-}
-
-async function pairWatch(worker: Worker, mobileToken: string, key: WatchKey) {
-  const response = await request(worker, "/v2/remote/watch/sessions/", {
-    method: "POST",
-    token: mobileToken,
-    json: { publicKey: key.publicKey },
-  });
-  if (response.status !== 201) throw new Error(`The watch did not pair: ${JSON.stringify(response)}`);
-  return decodeWatch(response.body);
-}
-
-async function watchTicket(worker: Worker, watch: { watchSessionId: string; token: string }, key: WatchKey) {
-  const hostId = "activity-host";
-  const ts = Date.now();
-  const signature = await crypto.subtle.sign(
-    { name: "ECDSA", hash: "SHA-256" },
-    key.privateKey,
-    new TextEncoder().encode(watchTicketProofMessage(watch.watchSessionId, hostId, ts)),
-  );
-  return await request(worker, "/v2/remote/watch/ticket", {
-    method: "POST",
-    token: watch.token,
-    json: { hostId, ts, proof: base64Url(new Uint8Array(signature)) },
-  });
+  return await verifyMobileEmailCode(worker, await startEmail(worker, email), deviceName);
 }
 
 async function sessionIdOf(worker: Worker, token: string): Promise<string> {
-  const [row] = decodeIds(
-    await d1(worker, [`SELECT id FROM auth_sessions WHERE token_hash = '${await tokenHashOf(token)}'`]),
-  );
+  const [row] = decodeIds(await d1(worker, [`SELECT id FROM auth_sessions WHERE token_hash = '${tokenHash(token)}'`]));
   if (!row) throw new Error("The session of a token is missing.");
   return row.id;
 }
@@ -686,7 +317,7 @@ async function startRemoteSession(worker: Worker, userId: string, token: string)
     `INSERT OR IGNORE INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at)
        VALUES ('activity-membership-${userId}', 'activity-host', '${userId}', 'member', 'active', 1, 1)`,
     `INSERT INTO remote_sessions(session_id, host_id, user_id, membership_id, started_at, expires_at, auth_session_hash)
-       VALUES ('${sessionId}', 'activity-host', '${userId}', 'activity-membership-${userId}', ${now}, ${now + DAY_MS}, '${await tokenHashOf(token)}')`,
+       VALUES ('${sessionId}', 'activity-host', '${userId}', 'activity-membership-${userId}', ${now}, ${now + DAY_MS}, '${tokenHash(token)}')`,
   ]);
   return sessionId;
 }
@@ -697,12 +328,6 @@ async function remoteTicket(worker: Worker, token: string, sessionId: string) {
     token,
     json: { clientPublicKey: CLIENT_KEY },
   });
-}
-
-interface Check {
-  name: string;
-  passed: boolean;
-  detail?: Json;
 }
 
 interface Action {
@@ -717,12 +342,8 @@ interface Action {
   objectErrors: readonly string[];
 }
 
-const checks: Check[] = [];
+const { checks, check } = createChecks();
 const actions: Action[] = [];
-
-function check(name: string, passed: boolean, detail?: Json) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
 
 function lastUsedWrites(sql: readonly string[]): string[] {
   return sql.filter((statement) => LAST_USED_WRITE.test(statement));
@@ -841,7 +462,7 @@ async function useAll(worker: Worker, users: Users, rounds: number) {
   for (let round = 0; round < rounds; round += 1) {
     statuses.web?.push((await request(worker, "/v1/me", { token: users.web })).status);
     statuses.mobile?.push((await request(worker, "/v1/me", { token: users.mobile })).status);
-    statuses.watch?.push((await watchTicket(worker, users.watch, users.key)).status);
+    statuses.watch?.push((await watchTicket(worker, users.watch, users.key, "activity-host")).status);
     statuses.remote?.push((await remoteTicket(worker, users.remoteToken, users.remoteSession)).status);
   }
   return statuses;
@@ -1037,7 +658,7 @@ async function phaseObject(worker: Worker, users: Users) {
       healed > old,
     { action: { ...recovered.action }, healed },
   );
-  return { secondId, downId, old };
+  return { secondId, old };
 }
 
 async function phaseTestEnv(start: (stage: Stage) => Promise<Worker>) {
@@ -1102,7 +723,7 @@ async function phaseObjectSource(start: (stage: Stage, keepCache?: boolean) => P
   const outage = await start("object-source", true);
   await breakChangeList(outage, true);
   await objectState(outage, signedIn.userId, { op: "down", on: true });
-  const hash = await tokenHashOf(signedIn.token);
+  const hash = tokenHash(signedIn.token);
   const answers = await measure(outage, "object source down: reads", [], 3, async () => {
     const cached = await request(outage, "/v1/me", { token: signedIn.token });
     const uncached = await request(outage, "/v1/me", { token: spareAccess });
@@ -1166,13 +787,9 @@ async function phaseRollback(worker: Worker, users: Users, objectPhase: { second
 }
 
 async function main() {
-  const build = !process.argv.includes("--no-build");
   await mkdir(OUT, { recursive: true });
   const app = join(ROOT, "apps", "auth-api");
-  if (build) await run("bun", ["run", "build"], app);
-  if (!existsSync(join(app, "dist", "server", "wrangler.json"))) {
-    throw new Error("Build the Worker first: bun run api:build, or leave out --no-build.");
-  }
+  await buildWorker(app, { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" });
   const probe = join(app, "dist", "server", PROBE_MODULE);
   await writeFile(probe, PROBE_SOURCE);
   const directory = await mkdtemp(join(OUT, "run-"));
@@ -1188,7 +805,7 @@ async function main() {
       await applyLocalD1Migrations({ config, persistTo: state });
       migrated = true;
     }
-    current = await startWorker(app, config, state, stage);
+    current = { ...(await startDevWorker(app, [config], state)), stage };
     return current;
   };
   let failure: string | null = null;
@@ -1207,11 +824,7 @@ async function main() {
     await rm(directory, { recursive: true, force: true });
   }
   if (failure !== null) check("the scenario ran to the end", false, failure);
-  const passed = checks.every((entry) => entry.passed);
-  const report = { generatedAt: new Date().toISOString(), passed, checks, actions };
-  const reportPath = join(OUT, "report.json");
-  await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);
-  for (const entry of checks) console.log(`${entry.passed ? "ok" : "FAIL"} ${entry.name}`);
+  const passed = await reportChecks(OUT, checks, { fields: { generatedAt: new Date().toISOString(), actions } });
   console.table(
     actions.map(({ objectCalls, objectErrors, ...entry }) => ({
       ...entry,
@@ -1219,7 +832,6 @@ async function main() {
       objectErrors: objectErrors.length,
     })),
   );
-  console.log(`Report: ${reportPath}`);
   if (!passed) process.exitCode = 1;
 }
 

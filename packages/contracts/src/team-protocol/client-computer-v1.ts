@@ -64,8 +64,6 @@ export type ClientComputerCommand =
   | { kind: "computer_use"; tool: string; arguments: DynamicRecord }
   | { kind: "computer_tools"; tool: string | null };
 
-export type ClientComputerCommandKind = ClientComputerCommand["kind"];
-
 export type ClientComputerCommandEvent = {
   type: typeof CLIENT_COMPUTER_EVENT;
   id: string;

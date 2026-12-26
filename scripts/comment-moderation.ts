@@ -258,7 +258,15 @@ function hasRepositoryAccess(event: CommentEvent): boolean {
 }
 
 function hideComment(nodeId: string): void {
-  gh(["api", "graphql", "-f", `query=${MINIMIZE_COMMENT}`, "-f", `id=${nodeId}`]);
+  changeCommentUnlessGone(MINIMIZE_COMMENT, nodeId);
+}
+
+function changeCommentUnlessGone(mutation: string, nodeId: string): void {
+  try {
+    gh(["api", "graphql", "-f", `query=${mutation}`, "-f", `id=${nodeId}`]);
+  } catch (error) {
+    if (!errorOutput(error).includes(MISSING_NODE)) throw error;
+  }
 }
 
 function deleteComment(event: CommentEvent): void {
@@ -267,11 +275,7 @@ function deleteComment(event: CommentEvent): void {
     ghUnlessNotFound(["api", "-X", "DELETE", `repos/${event.repository}/issues/comments/${event.target.commentId}`]);
     return;
   }
-  try {
-    gh(["api", "graphql", "-f", `query=${DELETE_DISCUSSION_COMMENT}`, "-f", `id=${event.commentNodeId}`]);
-  } catch (error) {
-    if (!errorOutput(error).includes(MISSING_NODE)) throw error;
-  }
+  changeCommentUnlessGone(DELETE_DISCUSSION_COMMENT, event.commentNodeId);
 }
 
 function blockAuthor(event: CommentEvent, token: string): BlockResult {

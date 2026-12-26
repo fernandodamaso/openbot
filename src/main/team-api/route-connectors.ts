@@ -52,14 +52,7 @@ export async function routeConnectors(
     case CONNECTORS_ROUTES.githubRepositories:
       return json(200, await runCauseEffect(github.repositories()));
     case CONNECTORS_ROUTES.messagingOverview:
-      return json(
-        200,
-        platform === "slack"
-          ? messaging.slackOverview()
-          : platform === "discord"
-            ? messaging.discordOverview()
-            : messaging.telegramOverview(),
-      );
+      return json(200, messaging.overview(platform));
     case CONNECTORS_ROUTES.messagingConnect: {
       const opened =
         platform === "slack"

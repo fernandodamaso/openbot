@@ -16,8 +16,8 @@ import {
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { linkedServerSender, readJsonl, waitForProvider } from "./provider-fakes/host";
+import { mcpServerConfig } from "./mcp-e2e-support";
+import { idleAgentBrowser, linkedServerSender, readJsonl, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/github-agent-access-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-github-agent-access-"));
@@ -78,6 +78,7 @@ const lines = (handle) => {
   process.stdin.on("end", () => process.exit(0));
 };
 const write = (message) => fs.writeSync(1, JSON.stringify(message) + NL);
+const saysTaskLimit = (text) => text.includes("the agents on other servers are off in it");
 const marker = (text) => text.match(/MARK-[0-9]+-end/g)?.at(-1) ?? null;
 `;
 
@@ -106,7 +107,7 @@ lines((message) => {
   }
   if (message.method === "session/prompt") {
     const text = JSON.stringify(params.prompt);
-    log({ provider: "antigravity", marker: marker(text), servers: servers.get(params.sessionId) ?? [] });
+    log({ provider: "antigravity", marker: marker(text), saysTaskLimit: saysTaskLimit(text), servers: servers.get(params.sessionId) ?? [] });
     if (text.includes("HOLD " + marker(text))) return void held.set(params.sessionId, message.id);
     send({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } } } });
     return send({ id: message.id, result: { stopReason: "end_turn" } });
@@ -152,7 +153,7 @@ lines((message) => {
     write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
     write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
     const finish = (suggested) => {
-      log({ provider: "codex", marker: marker(text), servers: Object.keys(given.mcp_servers ?? {}), ghConfig: given["shell_environment_policy.set.GH_CONFIG_DIR"] ?? null, suggested });
+      log({ provider: "codex", marker: marker(text), saysTaskLimit: saysTaskLimit(text), servers: Object.keys(given.mcp_servers ?? {}), ghConfig: given["shell_environment_policy.set.GH_CONFIG_DIR"] ?? null, suggested });
       write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" } } });
       write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
     };
@@ -192,7 +193,7 @@ lines((message) => {
     return write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { commands: [], agents: [], models: [{ value: ${JSON.stringify(MODELS.claude)}, displayName: "Claude", description: "Stand-in" }], account: {} } } });
   if (message.type !== "user") return;
   if (args.includes("--no-session-persistence")) return finish(message);
-  log({ provider: "claude", marker: marker(JSON.stringify(message.message)), servers });
+  log({ provider: "claude", marker: marker(JSON.stringify(message.message)), saysTaskLimit: saysTaskLimit(JSON.stringify(message.message)), servers });
   finish(message);
 });
 function finish(message) {
@@ -207,6 +208,7 @@ interface Entry {
   pid: number;
   provider: Tested;
   marker: string | null;
+  saysTaskLimit: boolean;
   servers: string[];
   ghConfig: string | null;
   suggested?: string | null;
@@ -224,6 +226,7 @@ interface TaskSession {
   step: string;
   provider: Tested;
   process: number;
+  saysTaskLimit: boolean;
   apps: string[];
 }
 
@@ -238,28 +241,6 @@ const report: {
   passed: false,
   turns: [],
   tasks: [],
-};
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
 };
 
 const github = createServer((request, response) => {
@@ -286,19 +267,11 @@ for (const provider of PROVIDERS) await writeFile(executables[provider], FAKES[p
 await new Promise<void>((listening) => github.listen(0, "127.0.0.1", listening));
 const address = github.address();
 assert.ok(address && typeof address === "object", "The stand-in GitHub server has no port.");
-const githubServer: McpServerConfig = {
+const githubServer = mcpServerConfig({
   id: GITHUB_CONNECTOR_MCP_SERVER_ID,
   name: GITHUB_CONNECTOR_MCP_SERVER_NAME,
-  transport: "http",
-  enabled: true,
-  command: "",
-  args: [],
-  env: [],
-  envPassthrough: [],
-  workingDirectory: "",
   url: `http://127.0.0.1:${address.port}/mcp`,
-  headers: [],
-};
+});
 
 const computerUseServer: McpServerConfig = {
   ...githubServer,
@@ -314,7 +287,7 @@ assert.equal(await runCauseEffect(access.load()), true);
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => !PROVIDERS.some((tested) => tested === provider)),
   busyMessageMode: () => "queue",
@@ -373,7 +346,7 @@ async function taskTurn(
   );
   await waitForProvider(`"${step}" to end`, () => idle(agent.id), 20_000);
   const apps = entry.servers.filter((name) => name.includes("github") || name.includes(COMPUTER_USE_MCP_SERVER_NAME));
-  const session = { step, provider, process: entry.pid, apps };
+  const session = { step, provider, process: entry.pid, saysTaskLimit: entry.saysTaskLimit, apps };
   report.tasks.push(session);
   return session;
 }
@@ -383,6 +356,7 @@ async function checkLinkedServerTask(agent: AgentSummary, provider: Tested): Pro
     runCauseEffect(agents.startTask({ agentId: agent.id, text })),
   );
   assert.equal(own.apps.length, 2, `${provider}: a task of the user has Computer Use and GitHub: ${own.apps}`);
+  assert.equal(own.saysTaskLimit, false, `${provider}: a task of the user has no note about a limit`);
 
   const sender = await linkedServerSender(store.mcpRoot, agent.id);
   let taskId = "";
@@ -396,6 +370,13 @@ async function checkLinkedServerTask(agent: AgentSummary, provider: Tested): Pro
     runCauseEffect(agents.sendMessage({ agentId: agent.id, taskId, text }, sender)),
   );
   assert.deepEqual(reopened.apps, [], `${provider}: a reopened task from a linked server has no apps`);
+  assert.equal(linked.saysTaskLimit, false, `${provider}: the message of a linked server has no note for the user`);
+
+  const person = await taskTurn("a message of the user in the task from a linked server", agent, provider, (text) =>
+    runCauseEffect(agents.sendMessage({ agentId: agent.id, taskId, text })),
+  );
+  assert.deepEqual(person.apps, [], `${provider}: the task has no apps when the user writes in it`);
+  assert.equal(person.saysTaskLimit, true, `${provider}: the agent gets the reason why the task has no apps`);
 
   await turn("the agent's own chat after a task from a linked server", agent, provider);
   expectGitHub(true);

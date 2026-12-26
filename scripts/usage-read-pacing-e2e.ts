@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
-import { installFakeAgent } from "./provider-fakes/host";
+import { readJsonLines } from "./complete-lines";
+import { idleAgentBrowser as browser, installFakeAgent } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/usage-read-pacing-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-usage-pacing-"));
@@ -105,28 +104,6 @@ interface CaseReport {
 
 const report: { cases: CaseReport[]; passed: boolean; error?: string } = { cases: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
 async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
   const deadline = realNow() + timeoutMs;
   for (;;) {
@@ -137,12 +114,7 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
   }
 }
 
-function reads(): { pid: number; failed: boolean }[] {
-  if (!existsSync(readLog)) return [];
-  return completeLines(readFileSync(readLog, "utf8"))
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
+const reads = () => readJsonLines<{ pid: number; failed: boolean }>(readLog);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
@@ -185,12 +157,7 @@ const kimiSignIn = (token: string, minutes: number) =>
     expires_at: Math.floor(Date.now() / 1_000) + minutes * 60,
   });
 
-function kimiEvents(): { event: string; method?: string; pid?: number }[] {
-  if (!existsSync(kimiLog)) return [];
-  return completeLines(readFileSync(kimiLog, "utf8"))
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
+const kimiEvents = () => readJsonLines<{ event: string; method?: string; pid?: number }>(kimiLog);
 
 const kimiStarts = () => kimiEvents().filter((entry) => entry.event === "acp");
 

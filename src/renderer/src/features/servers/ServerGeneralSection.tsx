@@ -100,7 +100,7 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     (!local() || configured());
   const appearance = (): ServerAppearance | null =>
     panels.appearance === undefined ? (props.server.appearance ?? null) : panels.appearance;
-  let queuedAppearance: ServerAppearance | null | undefined;
+  const queuedAppearances = new Map<string, ServerAppearance | null>();
   let savingAppearance = false;
   const trimmedName = () => panels.identity.name.trim();
   const nameError = () => {
@@ -139,11 +139,13 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
 
   async function chooseLogo(file: File | undefined): Promise<void> {
     if (!file) return;
+    const serverId = props.server.id;
     setPanels((state) => {
       state.identity.logoError = null;
     });
     try {
       const image = await normalizeAvatarFile(file);
+      if (props.server.id !== serverId) return;
       const url = avatarImageDataUrl(image);
       setPanels((state) => {
         state.identity.editing = true;
@@ -151,6 +153,7 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
         state.identity.logoUrl = url;
       });
     } catch (error) {
+      if (props.server.id !== serverId) return;
       setPanels((state) => {
         state.identity.logoError = errorMessage(error, t("server.settings.imageReadFailed"));
       });
@@ -206,13 +209,14 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     if (!identityDirty()) return;
     const logo = panels.identity.logo;
     const serverName = trimmedName();
+    const serverId = props.server.id;
     const saved = await run("identity", () =>
       props.onSaveIdentity({
         serverName,
         ...(logo === undefined ? {} : { logo: snapshot(logo) }),
       }),
     );
-    if (!saved) return;
+    if (!saved || props.server.id !== serverId) return;
     setPanels((state) => {
       state.identity.savedName = serverName;
       state.identity.savedLogoUrl = state.identity.logoUrl;
@@ -227,28 +231,23 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     setPanels((state) => {
       state.appearance = next;
     });
-    if (savingAppearance) {
-      queuedAppearance = next;
-      return;
-    }
     const save = props.onSaveAppearance;
     if (!save) return;
+    queuedAppearances.set(props.server.id, next);
+    if (savingAppearance) return;
     savingAppearance = true;
-    let value = next;
     try {
-      for (;;) {
-        const sent = value;
-        const saved = await run("appearance", () => save(sent));
-        if (queuedAppearance === undefined || !saved) break;
-        value = queuedAppearance;
-        queuedAppearance = undefined;
+      for (const [serverId, value] of queuedAppearances) {
+        queuedAppearances.delete(serverId);
+        const saved = await run("appearance", () => save(value, serverId));
+        if (!saved) queuedAppearances.delete(serverId);
+        if (props.server.id === serverId && !queuedAppearances.has(serverId))
+          setPanels((state) => {
+            state.appearance = undefined;
+          });
       }
     } finally {
       savingAppearance = false;
-      queuedAppearance = undefined;
-      setPanels((state) => {
-        state.appearance = undefined;
-      });
     }
   }
 
@@ -277,6 +276,7 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
       state.confirmNewServer = false;
       state.appearance = undefined;
       state.appearancePickerOpen = false;
+      state.identity.logoError = null;
       state.identity.editing = false;
       state.identity.nameTouched = false;
       state.identity.nameShaking = false;

@@ -13,7 +13,14 @@ export const messages = {
   "error.import.leadNotMember": "{name}: القائد ليس عضوًا، لذا ليس للقناة قائد.",
   "error.import.routineLimit": "{name}: تُستورد أول {limit} مهمة دورية فقط.",
   "error.import.routineInvalid": "{name}: تُتخطى المهمة الدورية «{routine}» لأن اسمها أو نصها أو جدولها غير صالح.",
-  "error.import.memoriesSkipped": "{name}: تُتخطى {skipped} من الذكريات لأنها فارغة أو أطول من {limit} حرف.",
+  "error.import.memoriesSkipped": {
+    zero: "{name}: لم تُتخطَّ أي ذكرى.",
+    one: "{name}: تُتخطى ذكرى واحدة لأنها فارغة أو أطول من {limit} حرف.",
+    two: "{name}: تُتخطى ذكريان لأنهما فارغتان أو أطول من {limit} حرف.",
+    few: "{name}: تُتخطى {count} ذكريات لأنها فارغة أو أطول من {limit} حرف.",
+    many: "{name}: تُتخطى {count} ذكرى لأنها فارغة أو أطول من {limit} حرف.",
+    other: "{name}: تُتخطى {count} من الذكريات لأنها فارغة أو أطول من {limit} حرف.",
+  },
   "error.import.memoryLimit": "{name}: تُستورد أول {limit} من الذكريات فقط.",
   "error.import.memoryInclusionReset":
     "{name}: تعذّر على OpenBot استعادة الذكريات المستخدمة في كل محادثة، لذلك اختارها من جديد.",
@@ -38,7 +45,14 @@ export const messages = {
   "error.import.remoteExpandedTooLarge": "يجب أن يكون حجم التصدير بعد فك الضغط أقل من 500 MB وأقل من {limit} ملف.",
   "error.import.zipInvalid": "الملف المحدد ليس ملف .zip صالحًا. إذا كان Grok Bot لا يزال يحفظه، فانتظر واختره مرة أخرى.",
   "error.import.entryDamaged": "الملف تالف في التصدير.",
-  "error.import.foldersSkipped": "تُرك {number} ملف في مجلدات .git وnode_modules. يمكن لأداة إنشاؤها مرة أخرى.",
+  "error.import.foldersSkipped": {
+    zero: "لم يُترك أي ملف في مجلدات .git وnode_modules.",
+    one: "تُرك ملف واحد في مجلدات .git وnode_modules. يمكن لأداة إنشاؤه مرة أخرى.",
+    two: "تُرك ملفان في مجلدات .git وnode_modules. يمكن لأداة إنشاؤهما مرة أخرى.",
+    few: "تُركت {count} ملفات في مجلدات .git وnode_modules. يمكن لأداة إنشاؤها مرة أخرى.",
+    many: "تُرك {count} ملفًا في مجلدات .git وnode_modules. يمكن لأداة إنشاؤها مرة أخرى.",
+    other: "تُرك {count} ملف في مجلدات .git وnode_modules. يمكن لأداة إنشاؤها مرة أخرى.",
+  },
   "error.import.fullPathsSkipped": {
     zero: "لم يُترك أي ملف.",
     one: "تُرك ملف واحد لأن اسمه مسار كامل في الكمبيوتر.",
@@ -127,7 +141,14 @@ export const messages = {
   "error.import.transferOlderSkillLimit": "يستورد إصدار أقدم من OpenBot أول {limit} مهارة فقط من كل وكيل.",
   "error.import.transferSkillLimit":
     "{name}: يحتوي الملف على أول {limit} من مهاراته البالغة {total} فقط، لأن الوكيل يمكن أن يمتلك {limit} مهارة.",
-  "error.import.transferFilesGone": "حُذف {number} من الملفات أثناء تشغيل التصدير، لذا ليست في الملف.",
+  "error.import.transferFilesGone": {
+    zero: "لم يُحذف أي ملف أثناء تشغيل التصدير.",
+    one: "حُذف ملف واحد أثناء تشغيل التصدير، لذا ليس في الملف.",
+    two: "حُذف ملفان أثناء تشغيل التصدير، لذا ليسا في الملف.",
+    few: "حُذفت {count} ملفات أثناء تشغيل التصدير، لذا ليست في الملف.",
+    many: "حُذف {count} ملفًا أثناء تشغيل التصدير، لذا ليست في الملف.",
+    other: "حُذف {count} من الملفات أثناء تشغيل التصدير، لذا ليست في الملف.",
+  },
   "error.import.transferFileBusy":
     "يستخدم برنامج آخر «{item}»، لذا لا يمكن للتصدير قراءته. أغلق ذلك البرنامج، ثم حاول مرة أخرى.",
   "error.import.transferFileNoAccess": "لا يملك OpenBot إذنًا لقراءة «{item}». غيّر الأذونات، ثم حاول مرة أخرى.",
@@ -142,7 +163,14 @@ export const messages = {
   "error.import.transferMcpSignIn": "{name}: أُضيف التطبيق متوقفًا. اربطه مرة أخرى وشغّله في المتجر، التطبيقات.",
   "error.import.transferValuesCleared":
     "{name}: أُزيلت من وسائطه أو عنوانه القيم التي يمكن أن تحتوي على سر. أدخلها مرة أخرى في الإعدادات.",
-  "error.import.transferSharedKept": "{number} من الملفات في المجلد المشترك موجودة هنا بالفعل، لذا تبقى كما هي.",
+  "error.import.transferSharedKept": {
+    zero: "لا توجد ملفات من المجلد المشترك هنا بالفعل.",
+    one: "ملف واحد في المجلد المشترك موجود هنا بالفعل، لذا يبقى كما هو.",
+    two: "ملفان في المجلد المشترك موجودان هنا بالفعل، لذا يبقيان كما هما.",
+    few: "{count} ملفات في المجلد المشترك موجودة هنا بالفعل، لذا تبقى كما هي.",
+    many: "{count} ملفًا في المجلد المشترك موجودة هنا بالفعل، لذا تبقى كما هي.",
+    other: "{count} من الملفات في المجلد المشترك موجودة هنا بالفعل، لذا تبقى كما هي.",
+  },
   "error.import.transferPartSkipped":
     "تعذّر استيراد بعض أجزاء الملف. الأجزاء الأخرى موجودة على هذا الخادم، لذا لا تستورد الملف مرة أخرى.",
   "error.import.transferStalled": "توقف الرفع لأن الخادم لم يستجب. تحقّق من الاتصال، ثم حاول مرة أخرى.",

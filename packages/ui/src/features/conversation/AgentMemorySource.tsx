@@ -143,6 +143,7 @@ export function AgentMemorySourceRows(props: {
           if (generation === current && request === latest)
             setState((s) => {
               s.data = data;
+              s.error = null;
             });
         } catch (error) {
           if (generation === current && request === latest)

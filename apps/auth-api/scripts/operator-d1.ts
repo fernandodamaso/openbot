@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { join, resolve } from "node:path";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isNumber } from "@openbot/contracts/runtime-values";
 
 const AUTH_API_ROOT = resolve(import.meta.dirname, "..");
 const WRANGLER = join(AUTH_API_ROOT, "..", "..", "node_modules", ".bin", "wrangler");
@@ -35,6 +35,12 @@ export function runWrangler(args: string[]): Promise<string> {
       code === 0 ? resolvePromise(output) : reject(new Error(`wrangler failed with exit code ${code ?? "unknown"}.`)),
     );
   });
+}
+
+export function sql(value: string | number | null): string {
+  if (value === null) return "NULL";
+  if (isNumber(value)) return String(value);
+  return `'${value.replaceAll("'", "''")}'`;
 }
 
 export async function query(options: OperatorDatabase, statement: string): Promise<DynamicRecord[]> {

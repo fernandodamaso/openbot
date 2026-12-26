@@ -2798,6 +2798,40 @@ index 0000000..295666b
 +    }
 +  }
 +}
+diff --git a/src/api/stream.rs b/src/api/stream.rs
+index 6693356..e27bba6 100644
+--- a/src/api/stream.rs
++++ b/src/api/stream.rs
+@@ -337,6 +337,7 @@ pub async fn start_host(
+             .await;
+ 
+         // Redirect ws message into ipc
++        let mut stream_started = false;
+         while let Some(Ok(message)) = stream.recv().await {
+             match message {
+                 Message::Text(text) => {
+@@ -345,6 +346,7 @@ pub async fn start_host(
+                         return;
+                     };
+ 
++                    stream_started |= matches!(message, StreamClientMessage::StartStream { .. });
+                     ipc_sender.send(ServerIpcMessage::WebSocket(message)).await;
+                 }
+                 Message::Binary(binary) => {
+@@ -352,9 +354,13 @@ pub async fn start_host(
+                         .send(ServerIpcMessage::WebSocketTransport(binary))
+                         .await;
+                 }
++                Message::Close(_) if !stream_started => break,
+                 _ => {}
+             }
+         }
++        if !stream_started {
++            ipc_sender.send(ServerIpcMessage::Stop).await;
++        }
+     });
+ 
+     Ok(response)
 diff --git a/src/app/host.rs b/src/app/host.rs
 index 35cbeb2..cc46899 100644
 --- a/src/app/host.rs
@@ -2884,10 +2918,30 @@ index 3142b8b..03009c8 100644
  
  /// Look at TransportChannelId
 diff --git a/streamer/src/transport/webrtc/mod.rs b/streamer/src/transport/webrtc/mod.rs
-index 401bc7a..0873e73 100644
+index 401bc7a..06755ed 100644
 --- a/streamer/src/transport/webrtc/mod.rs
 +++ b/streamer/src/transport/webrtc/mod.rs
-@@ -61,14 +61,12 @@ use crate::{
+@@ -1,7 +1,10 @@
+ use std::{
+     future::ready,
+     pin::Pin,
+-    sync::{Arc, Weak},
++    sync::{
++        Arc, Weak,
++        atomic::{AtomicBool, Ordering},
++    },
+     time::{Duration, Instant},
+ };
+ 
+@@ -49,6 +52,7 @@ use webrtc::{
+         configuration::RTCConfiguration,
+         peer_connection_state::RTCPeerConnectionState,
+         sdp::{sdp_type::RTCSdpType, session_description::RTCSessionDescription},
++        signaling_state::RTCSignalingState,
+     },
+ };
+ 
+@@ -61,14 +65,12 @@ use crate::{
          InboundPacket, OutboundPacket, TransportChannel, TransportError, TransportEvent,
          TransportEvents, TransportSender,
          webrtc::{
@@ -2902,15 +2956,23 @@ index 401bc7a..0873e73 100644
  mod sender;
  mod video;
  
-@@ -79,7 +77,6 @@ struct WebRtcInner {
+@@ -79,15 +81,22 @@ struct WebRtcInner {
      stats_channel: Arc<RTCDataChannel>,
      input_channels: Mutex<Vec<Arc<RTCDataChannel>>>,
      video: Mutex<WebRtcVideo>,
 -    audio: Mutex<WebRtcAudio>,
++    video_needs_idr: Arc<AtomicBool>,
++    offer_waits_for_answer: AtomicBool,
++    was_connected: AtomicBool,
      // Timeout / Terminate
      pub timeout_terminate_request: Mutex<Option<Instant>>,
  }
-@@ -87,7 +84,7 @@ struct WebRtcInner {
+ 
++const SRFLX_ROUTE_MIN_WAIT: Duration = Duration::from_millis(200);
++const PRFLX_ROUTE_MIN_WAIT: Duration = Duration::from_millis(300);
++const RELAY_ROUTE_MIN_WAIT: Duration = Duration::from_millis(1000);
++const CONNECT_DEADLINE: Duration = Duration::from_secs(60);
++
  pub async fn new(
      config: &WebRtcConfig,
      video_frame_queue_size: usize,
@@ -2919,7 +2981,14 @@ index 401bc7a..0873e73 100644
  ) -> Result<(WebRTCTransportSender, WebRTCTransportEvents), anyhow::Error> {
      // -- Configure WebRTC
      let rtc_config = RTCConfiguration {
-@@ -131,7 +128,6 @@ pub async fn new(
+@@ -128,10 +137,13 @@ pub async fn new(
+ 
+     api_settings.set_include_loopback_candidate(config.include_loopback_candidates);
+ 
++    api_settings.set_srflx_acceptance_min_wait(Some(SRFLX_ROUTE_MIN_WAIT));
++    api_settings.set_prflx_acceptance_min_wait(Some(PRFLX_ROUTE_MIN_WAIT));
++    api_settings.set_relay_acceptance_min_wait(Some(RELAY_ROUTE_MIN_WAIT));
++
      // -- Register media codecs
      // TODO: register them based on the sdp
      let mut api_media = MediaEngine::default();
@@ -2927,23 +2996,107 @@ index 401bc7a..0873e73 100644
      register_video_codecs(&mut api_media).expect("failed to register video codecs");
      register_header_extensions(&mut api_media).expect("failed to register header extensions");
  
-@@ -163,14 +159,9 @@ pub async fn new(
+@@ -156,22 +168,17 @@ pub async fn new(
+     let stats_channel = peer.create_data_channel("stats", None).await?;
+ 
+     let runtime = Handle::current();
++    let video = WebRtcVideo::new(runtime, Arc::downgrade(&peer), video_frame_queue_size);
+     let this_owned = Arc::new(WebRtcInner {
+         peer: peer.clone(),
+         event_sender,
+         general_channel: general_channel.clone(),
          stats_channel,
          input_channels: Default::default(),
-         video: Mutex::new(WebRtcVideo::new(
+-        video: Mutex::new(WebRtcVideo::new(
 -            runtime.clone(),
 -            Arc::downgrade(&peer),
 -            video_frame_queue_size,
 -        )),
 -        audio: Mutex::new(WebRtcAudio::new(
-             runtime,
-             Arc::downgrade(&peer),
+-            runtime,
+-            Arc::downgrade(&peer),
 -            audio_sample_queue_size,
-+            video_frame_queue_size,
-         )),
+-        )),
++        video_needs_idr: video.needs_idr(),
++        video: Mutex::new(video),
++        offer_waits_for_answer: AtomicBool::new(false),
++        was_connected: AtomicBool::new(false),
          timeout_terminate_request: Mutex::new(None),
      });
-@@ -619,15 +610,11 @@ impl TransportSender for WebRTCTransportSender {
+ 
+@@ -338,11 +345,38 @@ impl WebRtcInner {
+         ) {
+             self.request_terminate().await;
+         } else {
++            if matches!(state, RTCPeerConnectionState::Connected) {
++                self.was_connected.store(true, Ordering::Release);
++                self.video_needs_idr.store(true, Ordering::Release);
++            }
+             self.clear_terminate_request().await;
+         }
+     }
+ 
++    fn close_unless_connected_in_time(self: &Arc<Self>) {
++        let this = Arc::downgrade(self);
++        spawn(async move {
++            sleep(CONNECT_DEADLINE).await;
++            if let Some(this) = this.upgrade()
++                && !this.was_connected.load(Ordering::Acquire)
++                && let Err(err) = this.event_sender.send(TransportEvent::Closed).await
++            {
++                warn!("Failed to send that the peer did not connect: {err:?}");
++            }
++        });
++    }
++
+     // -- Handle Signaling
++    async fn send_offer_when_stable(self: &Arc<Self>) {
++        if self.peer.signaling_state() != RTCSignalingState::Stable {
++            self.offer_waits_for_answer.store(true, Ordering::Release);
++            return;
++        }
++        if !self.send_offer().await {
++            error!("Failed to send offer to client. Requesting Termination");
++            self.request_terminate().await;
++        }
++    }
+     async fn send_offer(&self) -> bool {
+         let local_description = match self.peer.create_offer(None).await {
+             Err(err) => {
+@@ -384,8 +418,9 @@ impl WebRtcInner {
+         true
+     }
+ 
+-    async fn on_ws_message(&self, message: StreamClientMessage) {
++    async fn on_ws_message(self: &Arc<Self>, message: StreamClientMessage) {
+         match message {
++            StreamClientMessage::SetTransport(_) => self.send_offer_when_stable().await,
+             StreamClientMessage::StartStream { settings } => {
+                 let video_supported_formats = VideoFormats::from_bits(settings.supported_codecs)
+                     .unwrap_or_else(|| {
+@@ -400,6 +435,8 @@ impl WebRtcInner {
+                     video.set_codecs(video_supported_formats).await;
+                 }
+ 
++                self.close_unless_connected_in_time();
++
+                 // TODO: check peer for supported formats via sdp
+ 
+                 if let Err(err) = self
+@@ -441,6 +478,12 @@ impl WebRtcInner {
+                 }
+                 if let Err(err) = self.peer.set_remote_description(description).await {
+                     error!("[Signaling]: failed to set remote description: {err:?}");
++                    return;
++                }
++                if self.offer_waits_for_answer.swap(false, Ordering::AcqRel) {
++                    self.send_offer_when_stable().await;
++                } else {
++                    self.video_needs_idr.store(true, Ordering::Release);
+                 }
+             }
+             StreamClientMessage::WebRtc(StreamSignalingMessage::AddIceCandidate(description)) => {
+@@ -619,23 +662,16 @@ impl TransportSender for WebRTCTransportSender {
          audio_config: AudioConfig,
          stream_config: OpusMultistreamConfig,
      ) -> i32 {
@@ -2962,11 +3115,66 @@ index 401bc7a..0873e73 100644
          Ok(())
      }
  
+     async fn on_setup_complete(&self) {
+-        if !self.inner.send_offer().await {
+-            error!("Failed to send offer to client. Requesting Termination");
+-            self.inner.request_terminate().await;
+-        }
++        self.inner.send_offer_when_stable().await;
+     }
+ 
+     async fn send(&self, packet: OutboundPacket) -> Result<(), TransportError> {
+diff --git a/streamer/src/transport/webrtc/video.rs b/streamer/src/transport/webrtc/video.rs
+index 95125fa..94def9e 100644
+--- a/streamer/src/transport/webrtc/video.rs
++++ b/streamer/src/transport/webrtc/video.rs
+@@ -91,6 +91,10 @@ impl WebRtcVideo {
+         }
+     }
+ 
++    pub fn needs_idr(&self) -> Arc<AtomicBool> {
++        self.needs_idr.clone()
++    }
++
+     pub async fn set_codecs(&mut self, supported_codecs: VideoFormats) {
+         self.supported_video_formats = supported_codecs;
+     }
+diff --git a/web/openbot_start.ts b/web/openbot_start.ts
+new file mode 100644
+index 0000000..3fd9482
+--- /dev/null
++++ b/web/openbot_start.ts
+@@ -0,0 +1,17 @@
++import { GetRoleResponse } from "./api_bindings.js"
++
++export type OpenBotViewerStart = {
++    socket: WebSocket
++    role: Promise<GetRoleResponse>
++    takeEvents(): Array<Event>
++}
++
++declare global {
++    interface Window {
++        openbotViewerStart?: OpenBotViewerStart
++    }
++}
++
++export function openBotViewerStart(): OpenBotViewerStart | null {
++    return window.openbotViewerStart ?? null
++}
 diff --git a/web/stream.html b/web/stream.html
-index 0cbbad6..b4fff64 100644
+index 0cbbad6..11b8c9c 100644
 --- a/web/stream.html
 +++ b/web/stream.html
-@@ -14,6 +14,11 @@
+@@ -7,13 +7,18 @@
+     <meta name="viewport"
+         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widgets=overlays-content" />
+     <title>Stream</title>
+-    <link rel="icon" href="resources/moonlight.svg" sizes="any" type="image/svg+xml">
++    <link rel="icon" href="data:,">
+ 
+     <link rel="stylesheet" href="styles/standard.css" id="style">
+     <script type="module" src="styles/index.js"></script>
  
      <script type="module" src="stream.js" defer></script>
  
@@ -2978,11 +3186,33 @@ index 0cbbad6..b4fff64 100644
      <script>
          try {
              const raw = localStorage.getItem("mlSettings");
+@@ -39,8 +44,7 @@
+     <!-- Sidebar -->
+     <div class="sidebar-overlay prevent-start-transition" id="sidebar-root">
+         <div class="sidebar-background prevent-start-transition">
+-            <button id="sidebar-button" class="sidebar-button"><img src="resources/arrow_left.svg"
+-                    class="sidebar-button-image prevent-start-transition" /></button>
++            <button id="sidebar-button" class="sidebar-button"></button>
+             <div id="sidebar-parent" class="sidebar-content">
+             </div>
+         </div>
 diff --git a/web/stream.ts b/web/stream.ts
-index 28fa35e..ec27049 100644
+index 28fa35e..f824334 100644
 --- a/web/stream.ts
 +++ b/web/stream.ts
-@@ -17,7 +17,36 @@ import { requestKeyboardLock } from "./iframe.js";
+@@ -1,5 +1,5 @@
+ import "./polyfill/index.js"
+-import { Api, apiGetRole, getApi } from "./api.js";
++import { Api, apiGetRole } from "./api.js";
+ import { Component } from "./component/index.js";
+ import { showNotification } from "./component/notification.js";
+ import { InfoEvent, Stream } from "./stream/index.js"
+@@ -14,13 +14,44 @@ import { FormModal } from "./component/modal/form.js";
+ import { streamStatsToText } from "./stream/stats.js";
+ import { adoptRoleDefaultLanguage, getCurrentLanguage, getTranslations } from "./i18n.js";
+ import { requestKeyboardLock } from "./iframe.js";
++import { buildUrl } from "./config_.js";
++import { openBotViewerStart } from "./openbot_start.js";
  
  let I = getTranslations(getCurrentLanguage())
  
@@ -3015,11 +3245,16 @@ index 28fa35e..ec27049 100644
 +}
 +
  async function startApp() {
+-    const api = await getApi()
 +    void reportOpenBotState("connecting")
-     const api = await getApi()
++    const api: Api = { host_url: buildUrl("/api"), bearer: null, user: null, role: null }
  
-     const bootstrapRole = await apiGetRole(api, { id: null })
-@@ -102,6 +131,9 @@ class ViewerApp implements Component {
+-    const bootstrapRole = await apiGetRole(api, { id: null })
++    const bootstrapRole = await (openBotViewerStart()?.role ?? Promise.reject()).catch(() => apiGetRole(api, { id: null }))
+     adoptRoleDefaultLanguage(bootstrapRole.role.default_settings)
+     I = getTranslations(getCurrentLanguage())
+ 
+@@ -102,6 +133,9 @@ class ViewerApp implements Component {
          this.api = api
  
          const settings = getLocalStreamSettings(bootstrapRole.default_settings)
@@ -3029,7 +3264,7 @@ index 28fa35e..ec27049 100644
          Object.assign(this.inputConfig, {
              mouseMode: settings.mouseMode,
              mouseScrollMode: settings.mouseScrollMode,
-@@ -175,8 +207,6 @@ class ViewerApp implements Component {
+@@ -175,8 +209,6 @@ class ViewerApp implements Component {
      private addListeners(element: GlobalEventHandlers) {
          element.addEventListener("keydown", this.onKeyDown.bind(this), { passive: false })
          element.addEventListener("keyup", this.onKeyUp.bind(this), { passive: false })
@@ -3038,7 +3273,7 @@ index 28fa35e..ec27049 100644
          element.addEventListener("mousedown", this.onMouseButtonDown.bind(this), { passive: false })
          element.addEventListener("mouseup", this.onMouseButtonUp.bind(this), { passive: false })
          element.addEventListener("mousemove", this.onMouseMove.bind(this), { passive: false })
-@@ -197,19 +227,6 @@ class ViewerApp implements Component {
+@@ -197,19 +229,6 @@ class ViewerApp implements Component {
          // Add app info listener
          this.stream.addInfoListener(this.onInfo.bind(this))
  
@@ -3058,7 +3293,7 @@ index 28fa35e..ec27049 100644
          // Start animation frame loop
          this.onTouchUpdate()
          this.onGamepadUpdate()
-@@ -232,6 +249,11 @@ class ViewerApp implements Component {
+@@ -232,6 +251,11 @@ class ViewerApp implements Component {
              document.title = `Stream: ${app.title}`
          } else if (data.type == "connectionComplete") {
              this.sidebar.onCapabilitiesChange(data.capabilities)
@@ -3070,7 +3305,7 @@ index 28fa35e..ec27049 100644
          }
      }
  
-@@ -246,7 +268,6 @@ class ViewerApp implements Component {
+@@ -246,7 +270,6 @@ class ViewerApp implements Component {
          this.focusInput()
  
          this.stream.getVideoRenderer()?.onUserInteraction()
@@ -3079,10 +3314,10 @@ index 28fa35e..ec27049 100644
      private armFullscreenOnNextInteraction() {
          if (this.autoEnterFullscreenOnStart) {
 diff --git a/web/stream/index.ts b/web/stream/index.ts
-index 6231fb2..10a5490 100644
+index 6231fb2..8f2ca5f 100644
 --- a/web/stream/index.ts
 +++ b/web/stream/index.ts
-@@ -1,17 +1,12 @@
+@@ -1,17 +1,13 @@
  import { Api } from "../api.js"
  import { App, ConnectionStatus, GeneralClientMessage, GeneralServerMessage, StreamCapabilities, StreamClientMessage, StreamPermissions, StreamServerMessage, StreamSettings, TransportChannelId } from "../api_bindings.js"
 -import { showNotification } from "../component/notification.js"
@@ -3091,6 +3326,7 @@ index 6231fb2..10a5490 100644
 -import { AudioPlayer } from "./audio/index.js"
 -import { buildAudioPipeline } from "./audio/pipeline.js"
 +import { Settings } from "../component/settings_menu.js"
++import { openBotViewerStart } from "../openbot_start.js"
  import { BIG_BUFFER, ByteBuffer } from "./buffer.js"
  import { defaultStreamInputConfig, StreamInput } from "./input.js"
  import { Logger, LogMessageInfo } from "./log.js"
@@ -3101,7 +3337,7 @@ index 6231fb2..10a5490 100644
  import { WebRTCTransport } from "./transport/webrtc.js"
  import { allVideoCodecs, andVideoCodecs, createSupportedVideoFormatsBits, emptyVideoCodecs, getSelectedVideoCodec, hasAnyCodec, VideoCodecSupport } from "./video.js"
  import { VideoRenderer } from "./video/index.js"
-@@ -88,7 +83,6 @@ function isFirefox(): boolean {
+@@ -88,7 +84,6 @@ function isFirefox(): boolean {
  }
  
  const WEBRTC_CONNECT_TIMEOUT_MS = 15000
@@ -3109,7 +3345,7 @@ index 6231fb2..10a5490 100644
  
  export class Stream implements Component {
      private logger: Logger = new Logger()
-@@ -106,10 +100,8 @@ export class Stream implements Component {
+@@ -106,10 +101,8 @@ export class Stream implements Component {
  
      private ws: WebSocket
      private iceServers: Array<RTCIceServer> | null = null
@@ -3120,7 +3356,29 @@ index 6231fb2..10a5490 100644
  
      private input: StreamInput
      private stats: StreamStats
-@@ -206,13 +198,6 @@ export class Stream implements Component {
+@@ -186,7 +179,21 @@ export class Stream implements Component {
+         this.eventTarget.dispatchEvent(event)
+     }
+ 
++    private messagesBeforeTransport: Array<StreamServerMessage> | null = []
++    private releaseMessagesBeforeTransport() {
++        const messages = this.messagesBeforeTransport ?? []
++        this.messagesBeforeTransport = null
++        for (const message of messages) {
++            void this.onMessage(message)
++        }
++    }
++
+     private async onMessage(message: StreamServerMessage) {
++        if (this.messagesBeforeTransport && ("WebRtc" in message || "ConnectionComplete" in message)) {
++            this.messagesBeforeTransport.push(message)
++            return
++        }
++
+         if ("DebugLog" in message) {
+             const debugLog = message.DebugLog
+ 
+@@ -206,13 +213,6 @@ export class Stream implements Component {
              const height = message.ConnectionComplete.height
              const fps = message.ConnectionComplete.fps
  
@@ -3134,7 +3392,7 @@ index 6231fb2..10a5490 100644
              const format = getSelectedVideoCodec(formatRaw)
              if (format == null) {
                  this.debugLog(`Video Format ${formatRaw} was not found! Couldn't start stream!`, { type: "fatal" })
-@@ -235,31 +220,16 @@ export class Stream implements Component {
+@@ -235,31 +235,16 @@ export class Stream implements Component {
                  this.debugLog("HDR requested by user, waiting for host confirmation...")
              }
  
@@ -3174,7 +3432,7 @@ index 6231fb2..10a5490 100644
  
              this.markConnectionComplete()
          } else if ("ConnectionTerminated" in message) {
-@@ -294,31 +264,19 @@ export class Stream implements Component {
+@@ -294,31 +279,20 @@ export class Stream implements Component {
      async startConnection() {
          this.debugLog(`Permissions: ${JSON.stringify(this.permissions)}`)
  
@@ -3209,11 +3467,12 @@ index 6231fb2..10a5490 100644
 -        const ws = new WebSocket(`${wsApiHost}/host/stream`)
 +        const streamPath = location.pathname.replace(/\/moonlight(?:\/.*)?$/, "/stream")
 +        const wsOrigin = location.origin.replace(/^http(s)?:/, "ws$1:")
-+        const ws = new WebSocket(`${wsOrigin}${streamPath}`)
++        const start = openBotViewerStart()
++        const ws = start?.socket ?? new WebSocket(`${wsOrigin}${streamPath}`)
  
          ws.addEventListener("error", (event) => {
              if (this.ws !== ws) {
-@@ -332,11 +290,11 @@ export class Stream implements Component {
+@@ -332,11 +306,11 @@ export class Stream implements Component {
              }
              this.onWsOpen()
          })
@@ -3227,7 +3486,22 @@ index 6231fb2..10a5490 100644
          })
          ws.addEventListener("message", (event) => {
              if (this.ws !== ws) {
-@@ -357,35 +315,6 @@ export class Stream implements Component {
+@@ -345,6 +319,14 @@ export class Stream implements Component {
+             this.onRawWsMessage(event)
+         })
+ 
++        if (start) {
++            queueMicrotask(() => {
++                for (const event of start.takeEvents()) {
++                    ws.dispatchEvent(event)
++                }
++            })
++        }
++
+         return ws
+     }
+     private sendInitMessage() {
+@@ -357,35 +339,6 @@ export class Stream implements Component {
              }
          })
      }
@@ -3263,7 +3537,7 @@ index 6231fb2..10a5490 100644
      private setTransport(transport: Transport) {
          if (this.transport) {
              this.transport.close()
-@@ -518,8 +447,10 @@ export class Stream implements Component {
+@@ -518,8 +471,10 @@ export class Stream implements Component {
          const transport = new WebRTCTransport(this.logger)
          transport.onsendmessage = (message) => this.sendWsMessage({ WebRtc: message })
  
@@ -3275,7 +3549,16 @@ index 6231fb2..10a5490 100644
          })
          this.setTransport(transport)
  
-@@ -565,60 +496,13 @@ export class Stream implements Component {
+@@ -552,6 +507,8 @@ export class Stream implements Component {
+                 window.clearTimeout(timeout)
+                 resolve(false)
+             }
++
++            this.releaseMessagesBeforeTransport()
+         })
+         this.debugLog(`WebRTC negotiation success: ${result}`)
+ 
+@@ -565,60 +522,13 @@ export class Stream implements Component {
              }
          })
      }
@@ -3337,7 +3620,7 @@ index 6231fb2..10a5490 100644
  
          return supportedVideoCodecs
      }
-@@ -707,64 +591,13 @@ export class Stream implements Component {
+@@ -707,64 +617,13 @@ export class Stream implements Component {
  
          return pipelineCodecSupport
      }
@@ -3403,7 +3686,7 @@ index 6231fb2..10a5490 100644
              supported_codecs: createSupportedVideoFormatsBits(videoCodecSupport),
              hdr: this.settings.hdr ?? false,
          }
-@@ -800,10 +633,6 @@ export class Stream implements Component {
+@@ -800,10 +659,6 @@ export class Stream implements Component {
      getVideoRenderer(): VideoRenderer | null {
          return this.videoRenderer
      }
@@ -3414,7 +3697,7 @@ index 6231fb2..10a5490 100644
      // -- Raw Web Socket stuff
      private wsSendBuffer: Array<string> = []
  
-@@ -814,8 +643,11 @@ export class Stream implements Component {
+@@ -814,8 +669,11 @@ export class Stream implements Component {
              this.ws.send(raw)
          }
      }
@@ -3427,7 +3710,7 @@ index 6231fb2..10a5490 100644
      }
      private onError(event: Event) {
          this.debugLog(`Web Socket or WebRtcPeer Error`)
-@@ -866,6 +698,13 @@ export class Stream implements Component {
+@@ -866,6 +724,13 @@ export class Stream implements Component {
          return this.stats
      }
  
@@ -3468,6 +3751,75 @@ index 7facc18..48a5ccd 100644
 -        AudioContextTrackPipe,
      ]
  }
+diff --git a/web/stream/pipeline/worker_pipe.ts b/web/stream/pipeline/worker_pipe.ts
+index d1e978f..f713d54 100644
+--- a/web/stream/pipeline/worker_pipe.ts
++++ b/web/stream/pipeline/worker_pipe.ts
+@@ -17,19 +17,24 @@ export interface WorkerReceiver extends Pipe {
+     onWorkerMessage(message: WorkerMessage, transferable?: Transferable[]): void
+ }
+ 
+-export class WorkerPipe implements WorkerReceiver {
+-    protected static async getInfoInternal(pipeline: Pipeline): Promise<PipeInfo> {
+-        const worker = createPipelineWorker()
+-        if (!worker) {
+-            return {
+-                environmentSupported: false
+-            }
++let supportWorker: Worker | null = null
++let supportChecks = 0
++let supportQueue: Promise<unknown> = Promise.resolve()
++
++async function checkSupportInWorker(pipeline: Pipeline): Promise<PipeInfo> {
++    supportWorker ??= createPipelineWorker()
++    const worker = supportWorker
++    if (!worker) {
++        return {
++            environmentSupported: false
+         }
++    }
+ 
+-        const sendMessage: ToWorkerMessage = { checkSupport: pipeline }
+-        worker.postMessage(sendMessage)
++    const sendMessage: ToWorkerMessage = { checkSupport: pipeline }
++    worker.postMessage(sendMessage)
+ 
+-        const info = await new Promise<PipeInfo>((resolve, reject) => {
++    try {
++        return await new Promise<PipeInfo>((resolve, reject) => {
+             worker.onmessage = (event) => {
+                 const message = event.data as ToMainMessage
+ 
+@@ -43,8 +48,28 @@ export class WorkerPipe implements WorkerReceiver {
+             }
+             worker.onerror = reject
+         })
++    } catch (error) {
++        worker.terminate()
++        supportWorker = null
++        throw error
++    }
++}
+ 
+-        return info
++export class WorkerPipe implements WorkerReceiver {
++    protected static async getInfoInternal(pipeline: Pipeline): Promise<PipeInfo> {
++        supportChecks += 1
++        const check = supportQueue.then(() => checkSupportInWorker(pipeline))
++        supportQueue = check.catch(() => undefined)
++
++        try {
++            return await check
++        } finally {
++            supportChecks -= 1
++            if (supportChecks == 0) {
++                supportWorker?.terminate()
++                supportWorker = null
++            }
++        }
+     }
+ 
+     readonly implementationName: string
 diff --git a/web/stream/transport/webrtc.ts b/web/stream/transport/webrtc.ts
 index 977a906..e51f447 100644
 --- a/web/stream/transport/webrtc.ts
@@ -3510,3 +3862,42 @@ index 977a906..e51f447 100644
      async initPeer(configuration?: RTCConfiguration) {
          this.logger?.debug(`Creating Client Peer`)
  
+diff --git a/web/stream/video/pipeline.ts b/web/stream/video/pipeline.ts
+index e6d2f49..75698b1 100644
+--- a/web/stream/video/pipeline.ts
++++ b/web/stream/video/pipeline.ts
+@@ -82,10 +82,34 @@ const PIPELINES: Array<Pipeline> = [
+ 
+ const FORCE_CANVAS_PIPELINES: Array<Pipeline> = PIPELINES.filter(pipeline => pipeline.renderer.name.includes("Canvas"))
+ 
++async function directVideoRenderer(type: string, settings: VideoPipelineOptions, logger?: Logger): Promise<PipelineResult<VideoRenderer> | null> {
++    if (type != "videotrack" || settings.forceVideoElementRenderer || settings.canvasRenderer) {
++        return null
++    }
++
++    const { environmentSupported, supportedVideoCodecs } = await VideoElementRenderer.getInfo()
++    if (!environmentSupported || !supportedVideoCodecs) {
++        return null
++    }
++
++    const supportedCodecs = andVideoCodecs(settings.supportedVideoCodecs, supportedVideoCodecs)
++    if (!hasAnyCodec(supportedCodecs)) {
++        return null
++    }
++
++    logger?.debug("The browser plays the video track directly, no pipe check is necessary")
++    return { videoRenderer: new VideoElementRenderer(), supportedCodecs, error: false }
++}
++
+ export async function buildVideoPipeline(type: "videotrack", settings: VideoPipelineOptions, logger?: Logger): Promise<PipelineResult<TrackVideoRenderer & VideoRenderer>>
+ export async function buildVideoPipeline(type: "data", settings: VideoPipelineOptions, logger?: Logger): Promise<PipelineResult<DataPipe & VideoRenderer>>
+ 
+ export async function buildVideoPipeline(type: string, settings: VideoPipelineOptions, logger?: Logger): Promise<PipelineResult<VideoRenderer>> {
++    const directRenderer = await directVideoRenderer(type, settings, logger)
++    if (directRenderer) {
++        return directRenderer
++    }
++
+     const pipesInfo = await gatherPipeInfo()
+ 
+     if (logger) {

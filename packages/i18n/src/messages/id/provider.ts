@@ -274,7 +274,6 @@ export const messages = {
   "provider.account.moreActions": "Tindakan lainnya untuk {name}",
   "provider.account.renameLabel": "Nama {name}",
   "provider.account.signInAgain": "Masuk lagi",
-  "provider.account.cancelSignIn": "Batalkan proses masuk",
   "provider.account.finishSignIn": "Selesaikan proses masuk di browser.",
   "provider.account.remove": "Hapus akun",
   "provider.account.disconnect": "Putuskan koneksi",

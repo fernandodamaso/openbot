@@ -453,11 +453,11 @@ export function createWebHostConnections(options: {
     return { entry, request };
   }
 
-  function rulesRequest(hostId: string): { entry: HostEntry; request: TeamApiRequest } {
+  function rulesRequest(hostId: string): TeamApiRequest {
     const found = hostRequest(hostId);
     if (!found.entry.capabilities?.includes(NOTIFICATION_RULES_CAPABILITY))
       throw new Error(currentText().t("error.team.notificationRulesUnsupported"));
-    return found;
+    return found.request;
   }
 
   async function readAgents(entry: HostEntry): Promise<void> {
@@ -691,15 +691,15 @@ export function createWebHostConnections(options: {
       return { agents: entry.agents, channels, rules };
     },
     async setNotificationDefaults(hostId, input) {
-      const { request } = rulesRequest(hostId);
+      const request = rulesRequest(hostId);
       return runTeamEffect(setNotificationDefaults(request, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async setNotificationException(hostId, input) {
-      const { request } = rulesRequest(hostId);
+      const request = rulesRequest(hostId);
       return runTeamEffect(setNotificationException(request, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async removeNotificationException(hostId, input) {
-      const { request } = rulesRequest(hostId);
+      const request = rulesRequest(hostId);
       return runTeamEffect(removeNotificationException(request, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async dispose() {

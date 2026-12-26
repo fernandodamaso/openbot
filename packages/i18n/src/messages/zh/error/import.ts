@@ -13,7 +13,9 @@ export const messages = {
   "error.import.leadNotMember": "{name}：负责人不在成员之列，所以这个频道没有负责人。",
   "error.import.routineLimit": "{name}：仅导入前 {limit} 个自动化任务。",
   "error.import.routineInvalid": "{name}：已跳过自动化任务“{routine}”，因为它的名称、文本或计划无效。",
-  "error.import.memoriesSkipped": "{name}：已跳过 {skipped} 条记忆，因为它们为空或超过 {limit} 个字符。",
+  "error.import.memoriesSkipped": {
+    other: "{name}：已跳过 {count} 条记忆，因为它们为空或超过 {limit} 个字符。",
+  },
   "error.import.memoryLimit": "{name}：仅导入前 {limit} 条记忆。",
   "error.import.memoryInclusionReset": "{name}：OpenBot 无法恢复每次聊天都使用的记忆，因此重新进行了选择。",
   "error.import.manifestMissing": "导出内容中必须有 {manifest}。",
@@ -37,7 +39,9 @@ export const messages = {
   "error.import.remoteExpandedTooLarge": "解压后必须小于 500 MB 且文件数不超过 {limit}。",
   "error.import.zipInvalid": "所选文件不是有效的 .zip。如果 Grok Bot 仍在保存它，请稍候后重新选择。",
   "error.import.entryDamaged": "导出中的该文件已损坏。",
-  "error.import.foldersSkipped": ".git 和 node_modules 文件夹中的 {number} 个文件不会导入，工具可以重新生成它们。",
+  "error.import.foldersSkipped": {
+    other: ".git 和 node_modules 文件夹中的 {count} 个文件不会导入，工具可以重新生成它们。",
+  },
   "error.import.fullPathsSkipped": {
     one: "{count} 个文件不会导入，因为其名称是完整的电脑路径。",
     other: "{count} 个文件不会导入，因为其名称是完整的电脑路径。",
@@ -107,7 +111,9 @@ export const messages = {
   "error.import.transferOlderSkillLimit": "旧版 OpenBot 只会导入每个助手的前 {limit} 项技能。",
   "error.import.transferSkillLimit":
     "{name}：文件中只包含它 {total} 项技能中的前 {limit} 项，因为一个助手最多可以有 {limit} 项技能。",
-  "error.import.transferFilesGone": "导出期间有 {number} 个文件被删除，因此它们不在文件中。",
+  "error.import.transferFilesGone": {
+    other: "导出期间有 {count} 个文件被删除，因此它们不在文件中。",
+  },
   "error.import.transferFileBusy": "另一个程序正在使用“{item}”，因此导出无法读取它。关闭该程序，然后重试。",
   "error.import.transferFileNoAccess": "OpenBot 没有读取“{item}”的权限。更改权限，然后重试。",
   "error.import.transferFilePathLong":
@@ -119,7 +125,9 @@ export const messages = {
     "{name}：该 MCP 服务器已添加，但处于关闭状态。请检查它的命令，重新输入它的值和完整地址，并在“市场 > 应用”中开启它。",
   "error.import.transferMcpSignIn": "{name}：应用以关闭状态添加。请重新连接，然后在 市场、应用 中开启。",
   "error.import.transferValuesCleared": "{name}：它的参数或地址中可能含有机密的值已被移除。请在“设置”中重新输入。",
-  "error.import.transferSharedKept": "共享文件夹中有 {number} 个文件在这里已经存在，因此保持原样。",
+  "error.import.transferSharedKept": {
+    other: "共享文件夹中有 {count} 个文件在这里已经存在，因此保持原样。",
+  },
   "error.import.transferPartSkipped": "文件的部分内容无法导入。其他部分已在此服务器上，请不要再次导入该文件。",
   "error.import.transferStalled": "服务器没有响应，上传已停止。检查网络连接，然后重试。",
   "error.import.transferDiskFull": "服务器上的可用磁盘空间不足，无法保存传输文件。请释放服务器上的空间，然后重试。",

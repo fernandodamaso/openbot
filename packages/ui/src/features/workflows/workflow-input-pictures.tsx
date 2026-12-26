@@ -46,34 +46,25 @@ function inputPictureUrl(board: WfnBoard, source: string): string | undefined {
   return value === undefined ? undefined : (pictureUrl(board, value) ?? undefined);
 }
 
-function InputPicture(props: { index: number; url: string | undefined; role: InputRole }) {
+function InputPicture(props: { index: number; url: string | undefined }) {
   const { t } = useText();
-  const badge = () => (props.role === "reference" ? undefined : t(ROLE_BADGE[props.role]));
-  const label = () =>
-    t("workflow.media.inputLabel", { index: String(props.index + 1), role: t(ROLE_TEXT[props.role]) });
+  const label = () => t("workflow.media.inputLabel", { index: String(props.index + 1), role: t(ROLE_TEXT.reference) });
   return (
     <span class="wfn-media-input" role="img" aria-label={label()}>
       <Show when={props.url} fallback={<Image aria-hidden="true" />}>
         {(url) => <img src={url()} alt="" draggable="false" />}
       </Show>
-      <Show when={badge()}>{(text) => <span class="wfn-media-input-badge">{text()}</span>}</Show>
     </span>
   );
 }
 
-export function InputPictures(props: { sources: readonly string[]; roleOf?: (source: string) => InputRole }) {
+export function InputPictures(props: { sources: readonly string[] }) {
   const board = useBoard();
   const { t } = useText();
   return (
     <fieldset class="wfn-media-inputs" aria-label={t("workflow.media.inputs")}>
       <For each={props.sources}>
-        {(source, index) => (
-          <InputPicture
-            index={index()}
-            url={inputPictureUrl(board, source)}
-            role={props.roleOf?.(source) ?? "reference"}
-          />
-        )}
+        {(source, index) => <InputPicture index={index()} url={inputPictureUrl(board, source)} />}
       </For>
     </fieldset>
   );

@@ -46,10 +46,7 @@ export function parsePluginUrl(value: string): string {
     throw new Error("The OpenBot plugin link is invalid.");
   }
 
-  const canonical =
-    url.protocol === "https:" &&
-    url.origin === OPENBOT_PLUGIN_ORIGIN &&
-    url.pathname.startsWith(OPENBOT_PLUGIN_PATH_PREFIX);
+  const canonical = url.origin === OPENBOT_PLUGIN_ORIGIN && url.pathname.startsWith(OPENBOT_PLUGIN_PATH_PREFIX);
   const customScheme = url.protocol === "openbot:" && url.hostname === OPENBOT_PLUGIN_HOST;
   if (
     (!canonical && !customScheme) ||

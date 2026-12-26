@@ -12,12 +12,20 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { decodeAccountReadResult } from "../src/backend/protocol";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { ProviderCredentialStore } from "../src/main/provider-credential-store";
+import { startProviderLog } from "../src/main/provider-log";
 import { readJsonl } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-key-accounts-e2e");
 const GOOD_KEY = "sk-ant-e2e-good-41c7d2";
 const SECOND_GOOD_KEY = "sk-ant-e2e-second-9e10aa";
 const BAD_KEY = "sk-ant-e2e-refused-77f0";
+const UNSENDABLE_KEYS = {
+  hidden: "sk-ant-e2e\u200b-hidden-55c1",
+  lineBreak: "sk-ant-e2e\n-line-break-55c1",
+  masked: "sk-ant-••••••••-55c1",
+  cyrillic: "sk-аnt-e2e-cyrillic-55c1",
+  space: "sk-ant-e2e space-55c1",
+};
 const SETTINGS_KEY = "sk-ant-e2e-provider-settings-5b21";
 const SAVED_KEY = "sk-ant-e2e-saved-provider-key-3d90";
 const VERSION = "2.1.310";
@@ -27,6 +35,7 @@ const root = await mkdtemp(join(tmpdir(), "openbot-claude-key-accounts-"));
 const executable = join(root, "claude.cjs");
 const log = join(root, "claude.jsonl");
 const loginErrors = join(root, "login-errors.txt");
+const logs = join(root, "logs");
 const credentialPath = join(root, "profile", "provider-credentials.json");
 delete process.env.ANTHROPIC_API_KEY;
 delete process.env.ANTHROPIC_AUTH_TOKEN;
@@ -138,6 +147,7 @@ function host(credentials: ProviderCredentialStore): ProviderAccountsHost {
         }
         return { client, account: read.account };
       }),
+    loginClient: unused("loginClient"),
     stopClient: (client) => client.stop().pipe(Effect.ignore),
     agentClients: () => [],
     isAccountBusy: () => false,
@@ -147,10 +157,13 @@ function host(credentials: ProviderCredentialStore): ProviderAccountsHost {
         usageReads.push("read");
         return Effect.die(new Error("A key account read the plan usage."));
       }),
+    readIdleUsage: () => undefined,
     readModels: () => Effect.succeed(null),
     resetCredits: () => undefined,
     consumeUsageReset: unused("consumeUsageReset"),
     changed: () => {},
+    modelsListed: () => Effect.void,
+    signedIn: () => Effect.void,
     usageChanged: () => {},
     redact: (text) => text,
   };
@@ -180,11 +193,25 @@ async function rowState(accounts: ProviderAccounts, accountId: string, state: st
 
 const starts = () => readJsonl<Start>(log);
 
+async function providerLogLine(text: RegExp): Promise<string> {
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    const saved = await readFile(join(logs, "providers", "providers.log"), "utf8").catch(() => "");
+    const line = saved.split("\n").find((candidate) => text.test(candidate));
+    if (line) return line;
+    assert.ok(Date.now() < deadline, `the provider log has no line with ${text}: ${saved}`);
+    await new Promise((later) => setTimeout(later, 10));
+  }
+}
+
 interface Report {
   result?: "pass" | "fail";
   error?: string;
   refusedKey?: { error: string | null; accounts: number; keyStarts: number };
   unreachable?: { error: string | null; accounts: number };
+  unsendableKeys?: Record<string, { error: string | null; accounts: number; requests: number }>;
+  networkFailure?: { error: string | null; accounts: number; log: string };
+  replaceUnsendable?: { error: string | null; keyKept: boolean; state: string | undefined; requests: number };
   accepted?: { row: ProviderAccountStatus | undefined; environmentKeys: string[]; starts: Start[] };
   storage?: { keyInCredentialFile: boolean; keyInAccountList: boolean; entry: string[] };
   browserSignIn?: { reconnect: string | null; opened: string[] };
@@ -200,6 +227,7 @@ interface Report {
 }
 
 const report: Report = {};
+const stopProviderLog = startProviderLog(logs);
 try {
   await mkdir(join(root, "profile"), { recursive: true });
   await writeFile(executable, FAKE_CLAUDE);
@@ -236,6 +264,33 @@ try {
     error: sourceText("error.provider.accountKeyUnreachable", { provider: "Claude" }),
     accounts: 0,
   });
+
+  report.unsendableKeys = {};
+  for (const [name, key] of Object.entries(UNSENDABLE_KEYS)) {
+    const requests = checks.length;
+    report.unsendableKeys[name] = {
+      error: await failureOf(accounts.connectKey("claude", null, key)),
+      accounts: store.list("claude").length,
+      requests: checks.length - requests,
+    };
+    assert.deepEqual(
+      report.unsendableKeys[name],
+      { error: sourceText("error.provider.keyInvalidCharacters"), accounts: 0, requests: 0 },
+      `the key with this fault is refused before a request: ${name}`,
+    );
+  }
+
+  const reachableUrl = PROVIDER_VARIABLES.ANTHROPIC_BASE_URL;
+  PROVIDER_VARIABLES.ANTHROPIC_BASE_URL = "https://127.0.0.1:1/";
+  const networkFailure = await failureOf(accounts.connectKey("claude", null, GOOD_KEY));
+  PROVIDER_VARIABLES.ANTHROPIC_BASE_URL = reachableUrl;
+  report.networkFailure = {
+    error: networkFailure,
+    accounts: store.list("claude").length,
+    log: await providerLogLine(/ECONNREFUSED|ConnectionRefused/u),
+  };
+  assert.equal(report.networkFailure.error, sourceText("error.provider.accountKeyUnreachable", { provider: "Claude" }));
+  assert.equal(report.networkFailure.accounts, 0);
 
   seen = (await starts()).length;
   await runCauseEffect(accounts.connectKey("claude", null, GOOD_KEY));
@@ -308,6 +363,19 @@ try {
     keyKept: true,
   });
 
+  const requestsBeforeUnsendable = checks.length;
+  report.replaceUnsendable = {
+    error: await failureOf(accounts.connectKey("claude", account.id, UNSENDABLE_KEYS.hidden)),
+    keyKept: credentials.accountKey("claude", account.id) === GOOD_KEY,
+    state: row(accounts, account.id)?.state,
+    requests: checks.length - requestsBeforeUnsendable,
+  };
+  assert.deepEqual(
+    report.replaceUnsendable,
+    { error: sourceText("error.provider.keyInvalidCharacters"), keyKept: true, state: "connected", requests: 0 },
+    "a key that cannot be sent does not touch the account",
+  );
+
   const restartedStore = new ProviderAccountStore(accountsFile, join(root, "profile", "accounts"));
   await runCauseEffect(restartedStore.load());
   const restartedCredentials = new ProviderCredentialStore(credentialPath, cipher);
@@ -370,12 +438,16 @@ try {
     checks.every((check) => check.startsWith("GET /v1/models?limit=1 ") && check.endsWith(" 2023-06-01")),
     "the key check asks the Anthropic models list",
   );
+  const savedLog = await readFile(join(logs, "providers", "providers.log"), "utf8");
+  for (const key of [GOOD_KEY, SECOND_GOOD_KEY, BAD_KEY, ...Object.values(UNSENDABLE_KEYS)])
+    assert.ok(!savedLog.includes(key), "the provider log holds no key");
   report.result = "pass";
 } catch (error) {
   report.result = "fail";
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
   process.exitCode = 1;
 } finally {
+  stopProviderLog();
   await Effect.runPromise(Scope.close(scope, Exit.void));
   await new Promise((closed) => anthropic.close(closed));
   await mkdir(OUT, { recursive: true });

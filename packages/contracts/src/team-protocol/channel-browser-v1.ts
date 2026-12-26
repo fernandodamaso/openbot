@@ -33,23 +33,19 @@ function withBrowser(projected: TeamProtocolV2Json, source: unknown): TeamProtoc
   return { ...projected, ...browser(source) };
 }
 
-function pathname(path: string): string {
-  return teamRoutePathname(path);
-}
-
 export function withChannelDraftBrowser(
   path: string,
   projected: TeamProtocolV2Json,
   source: unknown,
 ): TeamProtocolV2Json {
-  if (pathname(path) !== CHANNEL_ROUTES.command || !isDynamicRecord(projected) || projected.type !== "save")
+  if (teamRoutePathname(path) !== CHANNEL_ROUTES.command || !isDynamicRecord(projected) || projected.type !== "save")
     return projected;
   if (!isDynamicRecord(source) || !isDynamicRecord(projected.draft)) return projected;
   return { ...projected, draft: withBrowser(projected.draft, source.draft) };
 }
 
 export function withChannelBrowser(path: string, projected: TeamProtocolV2Json, source: unknown): TeamProtocolV2Json {
-  const route = pathname(path);
+  const route = teamRoutePathname(path);
   if (route === CHANNEL_ROUTES.command) return withBrowser(projected, source);
   if (route === CHANNEL_ROUTES.read) {
     if (!isDynamicRecord(projected) || !isDynamicRecord(source)) return projected;

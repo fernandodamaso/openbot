@@ -142,25 +142,21 @@ export function BrowserScreen() {
   const choices = (agentIds?.split(",") ?? []).flatMap((id) => onServer(id) ?? []);
   const [attempt, setAttempt] = useState(0);
   const [chosenTabId, setChosenTabId] = useState(tabId);
-  return (
-    <>
-      {agent ? (
-        <BrowserView
-          key={`${agent.id}:${attempt}`}
-          agent={agent}
-          choices={choices.length > 1 ? choices : []}
-          onChooseAgent={(id) => {
-            setSelectedId(id);
-            setChosenTabId(undefined);
-          }}
-          preferredTabId={chosenTabId}
-          onChooseTab={setChosenTabId}
-          onReconnect={() => setAttempt((value) => value + 1)}
-        />
-      ) : (
-        <View className="flex-1 bg-background" />
-      )}
-    </>
+  return agent ? (
+    <BrowserView
+      key={`${agent.id}:${attempt}`}
+      agent={agent}
+      choices={choices.length > 1 ? choices : []}
+      onChooseAgent={(id) => {
+        setSelectedId(id);
+        setChosenTabId(undefined);
+      }}
+      preferredTabId={chosenTabId}
+      onChooseTab={setChosenTabId}
+      onReconnect={() => setAttempt((value) => value + 1)}
+    />
+  ) : (
+    <View className="flex-1 bg-background" />
   );
 }
 

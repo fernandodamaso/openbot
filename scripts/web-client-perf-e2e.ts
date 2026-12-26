@@ -9,6 +9,8 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
 import { type Spread, spread } from "./dev-automation/bench-stats";
 import { startRenderRecording } from "./dev-automation/render-metrics";
+import { listenOnLoopback } from "./electron-fixture";
+import { argument } from "./script-arguments";
 
 const logger = createOpenBotLogger("web-client-perf-e2e");
 const ROOT = resolve(import.meta.dirname, "..");
@@ -16,21 +18,17 @@ const API_DIR = resolve(ROOT, "apps/auth-api");
 const CLIENT_DIR = resolve(API_DIR, "dist/client");
 const MANIFEST = resolve(CLIENT_DIR, ".vite/manifest.json");
 
-function option(name: string): string | undefined {
-  return process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
-}
-
-const runs = Number(option("runs") ?? "5");
+const runs = Number(argument("runs") ?? "5");
 assert.ok(Number.isInteger(runs) && runs >= 1, "--runs takes a whole number, 1 or more.");
-const outName = option("out") ?? "web-client-perf";
+const outName = argument("out") ?? "web-client-perf";
 assert.match(outName, /^\w[\w.-]*$/, "--out takes a folder name, not a path.");
 const OUT = resolve(ROOT, ".openbot-build", outName);
-const phases = new Set((option("phases") ?? "bundle,load,runtime").split(","));
-const throttle = option("throttle") ?? "mobile";
+const phases = new Set((argument("phases") ?? "bundle,load,runtime").split(","));
+const throttle = argument("throttle") ?? "mobile";
 assert.ok(throttle === "mobile" || throttle === "none", "--throttle takes mobile or none.");
-const storybook = option("storybook")?.replace(/\/$/, "");
-const comparePath = option("compare");
-const browserExecutable = option("browser-executable");
+const storybook = argument("storybook")?.replace(/\/$/, "");
+const comparePath = argument("compare");
+const browserExecutable = argument("browser-executable");
 
 type Samples = Record<string, number[]>;
 interface Report {
@@ -121,16 +119,9 @@ function measureBundle(samples: Samples): void {
   }
 }
 
-async function listen(server: Server): Promise<number> {
-  await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
-  const address = server.address();
-  assert.ok(address !== null && typeof address === "object", "The server has no TCP address.");
-  return address.port;
-}
-
 async function freePort(): Promise<number> {
   const server = createServer();
-  const port = await listen(server);
+  const port = await listenOnLoopback(server);
   await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
   return port;
 }
@@ -208,7 +199,7 @@ async function startGzipProxy(upstream: string): Promise<{ url: string; server: 
       response.writeHead(502).end();
     });
   });
-  return { url: `http://127.0.0.1:${await listen(server)}`, server };
+  return { url: `http://127.0.0.1:${await listenOnLoopback(server)}`, server };
 }
 
 const LOAD_OBSERVERS = `(() => {
@@ -295,8 +286,8 @@ async function loadOnce(context: BrowserContext, url: string, samples: Samples, 
 }
 
 async function measureLoad(browser: Browser, samples: Samples): Promise<void> {
-  const preview = option("url") ? null : await startPreview();
-  const upstream = option("url")?.replace(/\/$/, "") ?? preview?.url;
+  const preview = argument("url") ? null : await startPreview();
+  const upstream = argument("url")?.replace(/\/$/, "") ?? preview?.url;
   assert.ok(upstream);
   const proxy = await startGzipProxy(upstream);
   try {

@@ -18,7 +18,6 @@ import {
   fitLiveActivityProps,
   LIVE_ACTIVITY_LIST_URL,
   LIVE_ACTIVITY_MOODS,
-  type LiveActivityAction,
   type LiveActivityMood,
   liveActivityBloubFile,
   liveActivityBloubName,
@@ -85,6 +84,7 @@ const PUBLISH_DELAY_MS = 1000;
 const BACKGROUND_PUBLISH_INTERVAL_MS = 1000;
 const BLOUBS_PER_PAUSE = 4;
 const AVATAR_PRUNE_DELAY_MS = 60_000;
+const PHOTO_RETRY_DELAY_MS = 30_000;
 const AWAY_COLOR_MOOD: LiveActivityMood = "idle";
 const MAX_TIMER_MS = 2_147_483_647;
 const PUSH_ROUTES = isAndroid ? ANDROID_LIVE_ACTIVITY_PUSH_ROUTES : LIVE_ACTIVITY_PUSH_ROUTES;
@@ -520,7 +520,11 @@ export function useLiveActivity({
           if (!foregroundRef.current) publish();
           else timer.current ??= setTimeout(publish, PUBLISH_DELAY_MS);
         })
-        .catch(() => undefined);
+        .catch(() => {
+          setTimeout(() => {
+            if (avatars.current.get(name) === null) avatars.current.delete(name);
+          }, PHOTO_RETRY_DELAY_MS);
+        });
     },
     [live, keepAvatars, publish],
   );
@@ -981,20 +985,17 @@ function unreadableProps(t: MobileTranslate): AgentLiveActivityProps {
   };
 }
 
-const ACTION_FAILURES: Record<LiveActivityAction["type"], readonly [MobileTextKey, MobileTextKey]> = {
-  "open-agent": ["mobile.liveActivity.error.openChat", "mobile.liveActivity.error.openChatFallback"],
+const ACTION_FAILURES: Record<LiveActivityRequest["action"]["type"], readonly [MobileTextKey, MobileTextKey]> = {
   "open-failure": ["mobile.liveActivity.error.clearFailure", "mobile.liveActivity.error.clearFailureFallback"],
   "answer-prompt": ["mobile.liveActivity.error.answer", "mobile.liveActivity.error.answerFallback"],
   "respond-approval": ["mobile.liveActivity.error.decision", "mobile.liveActivity.error.decisionFallback"],
 };
 
 function performAction(
-  action: LiveActivityAction,
+  action: LiveActivityRequest["action"],
   post: (serverId: string, path: string, body: TeamProtocolV2Json) => Promise<void>,
 ): Promise<void> {
   switch (action.type) {
-    case "open-agent":
-      return Promise.resolve();
     case "open-failure":
       return post(action.serverId, TEAM_API_ROUTES.agent.failuresAcknowledge(action.agentId), {
         turnId: action.turnId,

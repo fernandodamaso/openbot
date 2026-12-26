@@ -329,7 +329,8 @@ export const messages = {
   "mobile.server.threads.hold.threadLimit": {
     other: "빈 스레드를 기다리는 중이에요. 지금 스레드 {count}개가 실행 중이에요.",
   },
-  "mobile.server.threads.hold.agentRestarting": "에이전트가 다시 시작되기를 기다리는 중이에요.",
+  "mobile.server.threads.hold.agentRestarting":
+    "대기 중이에요. 실행 중인 작업이 끝나면 에이전트가 자동으로 다시 시작돼요.",
   "mobile.server.threads.hold.usageLimit": "제공자 사용 한도가 초기화되기를 기다리는 중이에요.",
   "mobile.server.threads.hold.serverBusy": "대기 중이에요. 호스트는 메모리가 허용하는 만큼만 턴을 실행해요.",
   "mobile.server.threads.hold.agentBusy": "이 에이전트의 다른 작업이 끝나기를 기다리는 중이에요.",
@@ -832,6 +833,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "만료됨",
   "mobile.server.connectors.statusPaused": "일시 정지됨",
   "mobile.server.connectors.readFailed": "이 연결의 상태를 읽지 못했어요.",
+  "mobile.server.connectors.helpReconnecting":
+    "OpenBot이 {app}에 자동으로 다시 연결하고 있어요. 연결될 때까지 그곳의 메시지에 답변하지 않아요.",
   "mobile.server.connectors.loadFailedTitle": "이 커넥터를 불러올 수 없어요",
   "mobile.server.connectors.actionFailed": "{name} 연결을 변경하지 못했어요. 다시 시도해 주세요.",
   "mobile.server.connectors.openFailed": "서버가 알려준 페이지를 열지 못했어요.",
@@ -1126,7 +1129,7 @@ export const messages = {
     "“나에게 메시지 보내기” 채팅과 허용한 사람들만 메시지를 보낼 수 있어요. 다른 사람에게는 답장하지 않아요. 끄면 OpenBot이 모르는 사람에게 코드를 답장해요.",
   "mobile.server.connectors.whatsapp.workingMessage": "“작업 중이에요…” 메시지",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "에이전트가 작업하는 동안 OpenBot이 보내고, 이후 답변으로 바꿔요. 이전 요청을 기다리는 요청에는 대기 메시지도 보내요. 이 메시지는 “나에게 메시지 보내기” 채팅에만 보내고, 다른 채팅과 그룹에는 보내지 않아요. 답변만 보내려면 끄세요.",
+    "에이전트가 작업하는 동안 OpenBot이 보내고, 이후 답변으로 바꿔요. 이전 요청을 기다리는 요청에는 대기 메시지도 보내요. 이 메시지는 “나에게 메시지 보내기” 채팅에만 보내고, 다른 채팅과 그룹에는 보내지 않아요. “개인 번호”가 꺼져 있으면 1:1 채팅에는 직접 작성한 “팀원에게 할당됨” 메시지와, 요청이 중지되거나 답변 없이 끝날 때의 짧은 메시지를 계속 보내요. 답변만 보내려면 끄세요.",
   "mobile.server.connectors.whatsapp.statusReactions": "상태 반응",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "메시지가 도착하면 OpenBot이 👀로, 답변이 준비되면 ✅로 반응해요. 반응을 보내지 않으려면 끄세요.",
@@ -1630,6 +1633,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "한도를 보고한 제공자가 아직 없어요.",
   "mobile.server.planLimits.notReported": "사용량 정보 없음",
   "mobile.server.planLimits.readFailed": "사용량을 읽지 못함",
+  "mobile.server.planLimits.sameAccount": "{name}과(와) 같은 계정",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "한도",
   "mobile.server.planLimits.window.weekly": "주간",

@@ -39,7 +39,4 @@ interface PaneTabCarry {
   drop: PaneTabDrop | null;
 }
 
-const [carried, setCarried] = createSignal<PaneTabCarry | null>(null);
-
-export const carriedPaneTab = carried;
-export const setCarriedPaneTab = setCarried;
+export const [carriedPaneTab, setCarriedPaneTab] = createSignal<PaneTabCarry | null>(null);

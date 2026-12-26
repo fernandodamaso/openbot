@@ -70,15 +70,13 @@ type Failure = BillingError | BillingOperationError;
 const QUEUED_POLL_SECONDS = 5;
 const REQUEST_BODY_LIMIT_BYTES = CREDIT_MEDIA_INPUTS_LIMIT_BYTES + 1024 * 1024;
 const REFUSED_STATUSES = new Set([400, 404, 413, 415, 422]);
-const NOT_ACCEPTED_STATUSES = new Set([401, 402, 403, 429]);
+const NOT_ACCEPTED_STATUSES = new Set([401, 402, 403]);
 
 export type CreditMediaPayer = { wallet: "personal"; userId: string } | { wallet: "server"; serverId: string };
 
-type CreditMediaInput = MediaGatewayInput;
-
 export interface CreditMediaSubmission {
   request: CreditMediaJobRequest;
-  inputs: readonly CreditMediaInput[];
+  inputs: readonly MediaGatewayInput[];
 }
 
 export interface CreditMediaServiceOptions {
@@ -236,7 +234,7 @@ function generationOf(
   };
 }
 
-function inputsProblem(model: CreditMediaModel, inputs: readonly CreditMediaInput[]): boolean {
+function inputsProblem(model: CreditMediaModel, inputs: readonly MediaGatewayInput[]): boolean {
   const count = (role: CreditMediaInputRole) => inputs.filter((input) => input.role === role).length;
   if (count("first") > (model.frames >= 1 ? 1 : 0)) return true;
   if (count("last") > (model.frames >= 2 ? 1 : 0)) return true;
@@ -342,7 +340,7 @@ export const readCreditMediaSubmission = Effect.fn("CreditMedia.readSubmission")
   const head = form.get(CREDIT_MEDIA_REQUEST_PART);
   const parsed = isString(head) ? parseCreditMediaJobRequest(parseJsonRecord(head)) : null;
   if (!parsed) return yield* invalidRequest();
-  const inputs: CreditMediaInput[] = [];
+  const inputs: MediaGatewayInput[] = [];
   for (const role of ["first", "last", "reference"] as const) {
     for (const entry of form.getAll(role)) {
       const bytes = yield* readFile(entry);
@@ -444,7 +442,7 @@ export class CreditMediaService {
     if (payer.wallet !== "personal") return Effect.void;
     return this.#grants.welcome(payer.userId).pipe(
       Effect.asVoid,
-      Effect.orElseSucceed(() => undefined),
+      Effect.catch(() => Effect.sync(() => console.warn("media: welcome credits were not issued"))),
     );
   }
 
@@ -628,9 +626,9 @@ export class CreditMediaService {
       }
       if (NOT_ACCEPTED_STATUSES.has(error.status)) {
         yield* this.#settle(hold, { outcome: "refused", reason: error.code });
-        return yield* error.status === 429 ? busy() : unavailable();
+        return yield* unavailable();
       }
-      trace.submitUnclear = true;
+      if (error.status !== 429) trace.submitUnclear = true;
       yield* this.#spending.endSubmit(hold.jobId);
       return yield* busy();
     }

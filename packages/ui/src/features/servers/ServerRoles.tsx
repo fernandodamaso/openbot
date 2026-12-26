@@ -57,8 +57,6 @@ export type ServerRolePage =
   | { kind: "everyone" }
   | { kind: "role"; roleId: string; rename?: boolean };
 
-export type RoleFolders = SidebarLayoutSnapshot;
-
 const LEVEL_LABELS = {
   none: "server.agentAccess.level.none",
   view: "server.agentAccess.level.view",
@@ -87,7 +85,7 @@ interface FolderNode {
   total: number;
 }
 
-function folderTree(agents: readonly RoleAgent[], layout: RoleFolders, unassignedName: string): FolderNode[] {
+function folderTree(agents: readonly RoleAgent[], layout: SidebarLayoutSnapshot, unassignedName: string): FolderNode[] {
   const names = new Map(layout.sections.map((section) => [section.id, section.name]));
   const parents = sidebarFolderParents(layout);
   const sectionOf = sidebarSectionResolver(layout);
@@ -459,7 +457,7 @@ export interface ServerRolesPanelProps {
   agents: RoleAgent[];
   everyone: AgentAccessLevels;
   roles: AgentAccessRole[];
-  folders: RoleFolders | undefined;
+  folders: SidebarLayoutSnapshot | undefined;
   page: ServerRolePage;
   disabled: boolean;
   menuMount: HTMLElement | undefined;

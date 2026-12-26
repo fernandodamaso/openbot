@@ -6,7 +6,7 @@ import { type AgentProviderId, agentProviderDescriptor } from "@openbot/contract
 import { sourceText } from "@openbot/i18n/source";
 import { workspaceTemporaryPaths } from "./agent/workspace-sandbox";
 import { antigravityAppDataDir, antigravityGeminiHome } from "./antigravity-app-data";
-import { isPathInside, realPaths } from "./path-containment";
+import { folderRealPaths, isPathInside, realPaths } from "./path-containment";
 
 export interface ProcessConfinement {
   readonly writableRoots: readonly string[];
@@ -177,22 +177,18 @@ export function clineStatePaths(env: NodeJS.ProcessEnv = process.env, home = hom
   };
 }
 
-export function hermesHome(
-  env: NodeJS.ProcessEnv = process.env,
-  home = homedir(),
-  platform: NodeJS.Platform = process.platform,
-): string {
-  const root = hermesConfiguredHome(env, home, platform);
+export function hermesHome(env: NodeJS.ProcessEnv = process.env, home = homedir()): string {
+  const root = hermesConfiguredHome(env, home);
   return isHermesProfile(root) ? root : hermesActiveProfile(root);
 }
 
-function hermesConfiguredHome(env: NodeJS.ProcessEnv, home: string, platform: NodeJS.Platform): string {
+function hermesConfiguredHome(env: NodeJS.ProcessEnv, home: string): string {
   const configured = env.HERMES_HOME?.trim();
   return configured
     ? configured === "~" || configured.startsWith("~/")
       ? join(home, configured.slice(1))
       : configured
-    : platform === "win32"
+    : process.platform === "win32"
       ? join(env.LOCALAPPDATA?.trim() || join(home, "AppData", "Local"), "hermes")
       : join(home, ".hermes");
 }
@@ -202,7 +198,7 @@ function isHermesProfile(path: string): boolean {
 }
 
 function hermesInstallStates(env: NodeJS.ProcessEnv, home: string): string {
-  const configured = hermesConfiguredHome(env, home, process.platform);
+  const configured = hermesConfiguredHome(env, home);
   return join(isHermesProfile(configured) ? dirname(dirname(configured)) : configured, "installs");
 }
 
@@ -480,9 +476,8 @@ export function confineSpawnTarget(
   target: SpawnTarget,
   confinement: ProcessConfinement,
   state: ProviderStatePaths,
-  platform: NodeJS.Platform = process.platform,
 ): SpawnTarget {
-  const writable = [...confinement.writableRoots, ...state.writable, ...workspaceTemporaryPaths(platform)];
+  const writable = [...confinement.writableRoots, ...state.writable, ...workspaceTemporaryPaths(process.platform)];
   const excluded = confinement.excludedFolders ?? [];
   const protectedPaths = [
     ...state.protected,
@@ -495,7 +490,7 @@ export function confineSpawnTarget(
       PROJECT_SETTINGS.filter((name) => name.includes("/")).map((name) => join(root, name)),
     ),
   ];
-  if (canConfineProcesses(platform)) {
+  if (canConfineProcesses()) {
     if (!existsSync(SANDBOX_EXEC)) throw new ProcessConfinementUnavailableError(unavailable("macOS sandbox-exec"));
     return {
       command: SANDBOX_EXEC,
@@ -528,8 +523,8 @@ export function confineSpawnTarget(
   throw new ProcessConfinementUnavailableError(sourceText("error.agent.workspaceOnlyMacOnly"));
 }
 
-export function canConfineProcesses(platform: NodeJS.Platform = process.platform): boolean {
-  return platform === "darwin";
+export function canConfineProcesses(): boolean {
+  return process.platform === "darwin";
 }
 
 export function workspaceOnlyUnavailable(provider: AgentProviderId): boolean {
@@ -552,7 +547,7 @@ function seatbeltProfile(
   const writableReal = unique(writable.flatMap(realPaths));
   const allowed = writableReal.map((path) => `(subpath ${sbplString(path)})`);
   const holders = unique(
-    held.flatMap(realPaths).flatMap((folder) => writableReal.flatMap((root) => holderFolders(root, folder))),
+    held.flatMap(folderRealPaths).flatMap((folder) => writableReal.flatMap((root) => holderFolders(root, folder))),
   ).map((path) => `(literal ${sbplString(path)})`);
   const files = unique(contents.flatMap(realPaths)).map((path) => `(literal ${sbplString(path)})`);
   const locks = unique(lockFolders.flatMap(realPaths)).map((path) => `(literal ${sbplString(path)})`);
@@ -563,7 +558,7 @@ function seatbeltProfile(
   ]);
   const names = inProjects?.names.map(regexText).join("|");
   const denied = [
-    ...unique(protectedPaths.flatMap(realPaths)).map(
+    ...unique(protectedPaths.flatMap(folderRealPaths)).map(
       (path) => `(literal ${sbplString(path)}) (subpath ${sbplString(path)})`,
     ),
     ...(names

@@ -16,7 +16,6 @@ import { Effect, Exit, Schema } from "effect";
 import { zipSync } from "fflate";
 import { runLocalSkillTool } from "../src/backend/agent/skill-tools";
 import { AgentLifecycleFailed } from "../src/backend/agent-service";
-import { isMissingFileError } from "../src/backend/file-errors";
 import { AgentTemplateService } from "../src/main/agent-template-service";
 import { localSkillLearner } from "../src/main/local-skill-learner";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
@@ -24,6 +23,7 @@ import { localSkillTools } from "../src/main/local-skill-tools";
 import { SkillMarketplaceFailure, SkillMarketplaceService } from "../src/main/skill-marketplace-service";
 import { HttpError } from "../src/main/team-api/http-error";
 import { routeAgentInstall } from "../src/main/team-api/route-agent-install";
+import { agentSummary } from "./channel-service-e2e-support";
 
 interface CaseReport {
   name: string;
@@ -35,6 +35,7 @@ const report: {
   status: "running" | "pass" | "fail";
   cases: CaseReport[];
   events: SkillConversationEvent[];
+  error?: string;
 } = { status: "running", cases: [], events: [] };
 
 const decodeLock = Schema.decodeUnknownSync(
@@ -57,7 +58,6 @@ const skillFile = (body: string) =>
 const V1 = skillFile("1. Collect the numbers.\n2. Write a long summary.");
 const V2 = skillFile("1. Collect the numbers.\n2. Write three bullets, no summary.");
 const V3 = skillFile("1. Collect the numbers from the CSV column `total_eur`.\n2. Write three bullets, no summary.");
-const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
 const HELPER = "helper";
 const helperFile = (body: string) => `---\nname: ${HELPER}\ndescription: Help with the task.\n---\n${body}\n`;
@@ -90,25 +90,7 @@ function templateDetail(id: string, updatedAt: string, markdown: string[]): Agen
   };
 }
 
-function agent(id: string, workspacePath: string): AgentSummary {
-  return {
-    id,
-    name: id,
-    title: "",
-    description: "",
-    notifications: false,
-    provider: "codex",
-    model: "gpt-5",
-    reasoningEffort: "medium",
-    threadId: null,
-    workspacePath,
-    preview: "",
-    updatedAt: null,
-    avatarSeed: id,
-    avatarHue: null,
-    avatarUrl: null,
-  };
-}
+const agent = (id: string, workspacePath: string): AgentSummary => agentSummary({ id, model: "gpt-5", workspacePath });
 
 async function writeSkill(workspace: string, folder: string, text: string): Promise<void> {
   const path = join(workspace, folder, "SKILL.md");
@@ -382,10 +364,17 @@ async function main(): Promise<void> {
   const callerWorkspace = join(base, "caller");
   const otherWorkspace = join(base, "other");
   const learnerWorkspace = join(base, "learner");
+  const repairWorkspace = join(base, "repair");
   await mkdir(callerWorkspace);
   await mkdir(otherWorkspace);
   await mkdir(learnerWorkspace);
-  const agents = [agent("caller", callerWorkspace), agent("other", otherWorkspace), agent("learner", learnerWorkspace)];
+  await mkdir(repairWorkspace);
+  const agents = [
+    agent("caller", callerWorkspace),
+    agent("other", otherWorkspace),
+    agent("learner", learnerWorkspace),
+    agent("repair", repairWorkspace),
+  ];
   const library = new LocalSkillLibrary(join(base, "library"), () => agents);
   const network = () => Effect.die(new Error("A local skill must not use the marketplace."));
   const service = new SkillMarketplaceService(
@@ -473,7 +462,48 @@ async function main(): Promise<void> {
       assert.ok(String(revised.cause).includes("was saved as revision 4"));
       assert.equal((await Effect.runPromise(library.get(skillId))).version, 4);
       assert.equal(await readFile(join(callerWorkspace, ".claude/skills", SLUG, "SKILL.md"), "utf8"), edited);
-      assert.equal(hash(await readFile(join(callerWorkspace, ".agents/skills", SLUG, "SKILL.md"), "utf8")), hash(V3));
+      assert.equal(await readFile(join(callerWorkspace, ".agents/skills", SLUG, "SKILL.md"), "utf8"), V3);
+    });
+
+    await scenario("revise replaces a damaged latest revision", async () => {
+      const skill = (body: string, name = "damaged-check") =>
+        `---\nname: ${name}\ndescription: Check a damaged revision.\n---\n${body}\n`;
+      await writeSkill(repairWorkspace, "drafts/first", skill("First."));
+      assert.ok(Exit.isSuccess(await run("repair", "create_skill", { sourcePath: "drafts/first" })));
+      const id = report.events.at(-1)?.skillId ?? "";
+      const bundlePath = (revision: number) => join(base, "library", id, String(revision), "bundle.zip");
+      const reviseFrom = (sourcePath: string, expectedRevision: number) =>
+        run("repair", "revise_skill", { skillId: id, expectedRevision, sourcePath });
+      const refusal = (text: string) => (exit: Exit.Exit<unknown, unknown>) =>
+        assert.ok(Exit.isFailure(exit) && String(exit.cause).includes(text));
+      const damaged = (revision: string) => sourceText("error.skill.localRevisionDamaged", { revision });
+
+      await writeFile(bundlePath(1), "");
+      await writeSkill(repairWorkspace, "drafts/next", skill("Next."));
+      refusal(damaged("1"))(await reviseFrom("drafts/next", 1));
+
+      await writeFile(bundlePath(1), zipSync({ "SKILL.md": new TextEncoder().encode(skill("First.")) }));
+      let revision = 1;
+      for (const contents of [new Uint8Array(0), new Uint8Array(200)]) {
+        assert.ok(Exit.isSuccess(await reviseFrom("drafts/next", revision)));
+        revision += 1;
+        await writeFile(bundlePath(revision), contents);
+        refusal(damaged(String(revision)))(await run("repair", "read_local_skill", { skillId: id }));
+        await writeSkill(repairWorkspace, "drafts/renamed", skill("Next.", "other-name"));
+        refusal(sourceText("error.skill.localKeepName"))(await reviseFrom("drafts/renamed", revision));
+        refusal(`Its latest revision is ${revision}.`)(await reviseFrom("drafts/next", revision - 1));
+      }
+      const replacement = await Effect.runPromise(library.create("repair", "drafts/next"));
+      refusal(sourceText("error.skill.localNameTaken"))(await reviseFrom("drafts/next", revision));
+      await Effect.runPromise(library.delete(replacement.id));
+      await writeSkill(repairWorkspace, "drafts/last", skill("Last."));
+      assert.ok(Exit.isSuccess(await reviseFrom("drafts/last", revision)));
+      const saved = await Effect.runPromise(library.get(id));
+      assert.equal(saved.version, revision + 1);
+      assert.equal(saved.instructions, "Last.");
+      assert.ok((await Effect.runPromise(library.list())).some((listed) => listed.id === id));
+      for (const root of ROOTS)
+        assert.equal(await readFile(join(repairWorkspace, root, "damaged-check/SKILL.md"), "utf8"), skill("Last."));
     });
 
     await scenario("create quotes an unquoted colon in the frontmatter", async () => {
@@ -920,17 +950,16 @@ async function main(): Promise<void> {
       assert.equal(await readFile(child, "utf8"), text("own-pack-child", "Child two."));
     });
   } finally {
-    await rm(base, { recursive: true, force: true }).catch((error: unknown) => {
-      if (!isMissingFileError(error)) throw error;
-    });
+    await rm(base, { recursive: true, force: true });
   }
   report.status = report.cases.every((item) => item.status === "pass") ? "pass" : "fail";
 }
 
-await main().catch(() => {
+await main().catch((error: unknown) => {
   report.status = "fail";
+  report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
 });
 await mkdir(".openbot-build", { recursive: true });
 await writeFile(".openbot-build/skill-revision-e2e.json", `${JSON.stringify(report, null, 2)}\n`);
-process.stdout.write(`${JSON.stringify({ status: report.status, cases: report.cases })}\n`);
+process.stdout.write(`${JSON.stringify({ status: report.status, cases: report.cases, error: report.error })}\n`);
 process.exitCode = report.status === "pass" ? 0 : 1;

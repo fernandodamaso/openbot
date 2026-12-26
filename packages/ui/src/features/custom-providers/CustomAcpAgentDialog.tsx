@@ -6,7 +6,6 @@ import {
   AlertDescription,
   AlertIcon,
   AlertTitle,
-  ArrowLeft,
   Bot,
   Button,
   CircleCheck,
@@ -64,7 +63,6 @@ interface CustomAcpAgentDialogProps {
   takenAgentIds?: readonly string[] | undefined;
   onSubmit: (value: CustomAcpAgentDraft) => void;
   onCancel: () => void;
-  onBack?: (() => void) | undefined;
   host?: boolean | undefined;
 }
 
@@ -161,17 +159,6 @@ export function CustomAcpAgentDialog(props: CustomAcpAgentDialogProps) {
             <Dialog.Description class="sr-only">{t("customProvider.acp.description")}</Dialog.Description>
 
             <header class="custom-provider-header">
-              <Show when={props.onBack}>
-                <IconButton
-                  label={t("common.back")}
-                  variant="ghost"
-                  disabled={busy()}
-                  data-cuelume-tap="navigate"
-                  onClick={() => props.onBack?.()}
-                >
-                  <ArrowLeft />
-                </IconButton>
-              </Show>
               <span class="custom-provider-mark" aria-hidden="true">
                 <Bot />
               </span>

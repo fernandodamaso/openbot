@@ -5,10 +5,11 @@ import { dirname, resolve } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { type ChatChartSpec, isChatChartLanguage, parseChatChart } from "@openbot/contracts/chat-chart";
-import { type AgentSummary, DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
+import { DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
 import { Schema } from "effect";
-import { developerInstructions } from "../src/backend/agent/developer-instructions";
+import { developerInstructionParts } from "../src/backend/agent/developer-instructions";
 import { toolGuidance } from "../src/backend/agent/tool-guidance";
+import { agentSummary } from "./channel-service-e2e-support";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build/chat-chart-agent-bench");
@@ -211,31 +212,16 @@ const { values } = parseArgs({
     concurrency: { type: "string", default: "4" },
   },
 });
+if (Boolean(values.replace) !== Boolean(values.with)) throw new Error("Use --replace and --with together.");
 
 const provider = values.provider ?? (values.model?.startsWith("gpt-") ? "codex" : "claude");
 if (provider !== "codex" && provider !== "claude") throw new Error("Use --provider=codex or --provider=claude.");
 const selectedModel = values.model ?? (provider === "codex" ? agentProviderDescriptor("codex").defaultModel : "haiku");
 
-const agent: AgentSummary = {
-  id: "agent-1",
-  name: "Tester",
-  title: "",
-  description: "",
-  notifications: false,
-  provider,
-  model: selectedModel,
-  reasoningEffort: "medium",
-  threadId: null,
-  workspacePath: "/workspace",
-  preview: "",
-  updatedAt: null,
-  avatarSeed: "agent-1",
-  avatarHue: null,
-  avatarUrl: null,
-};
+const agent = agentSummary({ id: "agent-1", name: "Tester", provider, model: selectedModel });
 
 function systemPrompt(): string {
-  const base = developerInstructions(agent, "/shared", [], "/automation", DEFAULT_AGENT_DEFAULTS, {
+  const base = developerInstructionParts(agent, "/shared", [], "/automation", DEFAULT_AGENT_DEFAULTS, {
     agentCursorDrawn: true,
     sideThread: false,
     passwordVault: false,
@@ -244,7 +230,7 @@ function systemPrompt(): string {
     teammatesInTurns: true,
     sectionTeammates: null,
     homeSkills: [],
-  });
+  }).instructions;
   const sections = [base, ...toolGuidance("openbot", "html_render")];
   if (values.skill)
     sections.push(readFileSync(resolve(ROOT, "resources/managed-skills/openbot-charts/SKILL.md"), "utf8"));

@@ -5,8 +5,8 @@ import { useCSSVariable, useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { deviceUnlockName } from "@/features/app-lock/components/app-lock-overlay";
 import {
-  checkDeviceUnlock,
   confirmOwner,
+  confirmWithDevice,
   turnOffAppLockPin,
   updateAppLockConfig,
   useAppLock,
@@ -61,7 +61,7 @@ export function AppLockSettingsScreen() {
   }
 
   async function turnOnDeviceUnlock(): Promise<string | null> {
-    const result = await checkDeviceUnlock(t("mobile.appLock.device.turnOnPrompt", { method }), t("common.cancel"));
+    const result = await confirmWithDevice(t("mobile.appLock.device.turnOnPrompt", { method }), t("common.cancel"));
     if (result === "success") {
       await updateAppLockConfig({ deviceUnlock: true });
       return null;

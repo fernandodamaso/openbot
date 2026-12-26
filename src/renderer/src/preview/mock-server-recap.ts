@@ -44,7 +44,7 @@ export interface ServerRecapPlan {
 const START = SERVER_RECAP_EDITION.start;
 const END = SERVER_RECAP_EDITION.end;
 
-function random(seed: number) {
+export function random(seed: number) {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -132,10 +132,9 @@ function hours(total: number, peak: number): number[] {
 export function mockServerRecap(
   plan: ServerRecapPlan,
   agentNames: readonly { id: string; name: string }[] = [],
-  end: string = END,
 ): ServerRecap {
-  const dayCount = serverRecapDayCount(START, end);
-  const weekCount = serverRecapWeekCount(START, end);
+  const dayCount = serverRecapDayCount(START, END);
+  const weekCount = serverRecapWeekCount(START, END);
   const daily = plan.messages ? dailySeries(plan, dayCount) : Array.from({ length: dayCount }, () => 0);
   const userDaily = daily.map((value) => Math.round(value * 0.46));
   const userTotal = userDaily.reduce((sum, value) => sum + value, 0);
@@ -159,12 +158,11 @@ export function mockServerRecap(
     evening: weeklyUser.map((value) => Math.round(value * parts.evening)),
     night: weeklyUser.map((value) => Math.round(value * parts.night)),
   };
-  const modelTurns = plan.models.reduce((sum, model) => sum + model.turns, 0);
   const activeWeeks = weeklyUser.flatMap((value, week) => (value > 0 ? [week] : []));
   return {
     year: SERVER_RECAP_EDITION.year,
     start: START,
-    end,
+    end: END,
     timeZone: "UTC",
     daily,
     userDaily,
@@ -187,7 +185,7 @@ export function mockServerRecap(
     })),
     tokens: plan.models.reduce((sum, model) => sum + model.tokens, 0),
     outputTokens: plan.models.reduce((sum, model) => sum + model.outputTokens, 0),
-    otherRuns: modelTurns ? plan.otherRuns : 0,
+    otherRuns: plan.otherRuns,
     routines: plan.routines.map((routine) => ({
       id: routine.id,
       name: routine.name,

@@ -24,13 +24,11 @@ const HEADER_BLUR_SCROLL = 32;
 interface SheetScrollViewProps extends PropsWithChildren {
   className?: string;
   contentContainerClassName?: string;
-  contentInsetAdjustmentBehavior?: ScrollViewProps["contentInsetAdjustmentBehavior"];
   header?: ReactNode;
   headerOverlaysContent?: boolean;
   scrollEdgeEffect?: boolean;
   keyboardDismissMode?: ScrollViewProps["keyboardDismissMode"];
   keyboardShouldPersistTaps?: ScrollViewProps["keyboardShouldPersistTaps"];
-  showsVerticalScrollIndicator?: boolean;
   keyboardAware?: boolean;
   androidNativeHeader?: boolean;
   androidHeaderClearAtTop?: boolean;
@@ -44,13 +42,11 @@ export function SheetScrollView({
   children,
   className = "bg-sheet",
   contentContainerClassName,
-  contentInsetAdjustmentBehavior = "automatic",
   header,
   headerOverlaysContent = true,
   scrollEdgeEffect = true,
   keyboardDismissMode,
   keyboardShouldPersistTaps,
-  showsVerticalScrollIndicator = false,
   keyboardAware = true,
   androidNativeHeader = false,
   androidHeaderClearAtTop = false,
@@ -121,12 +117,10 @@ export function SheetScrollView({
           alwaysBounceVertical={false}
           {...androidScrollProps}
           overScrollMode="auto"
-          contentInsetAdjustmentBehavior={
-            nativeHeader ? (headerOverlaysContent ? "automatic" : "never") : contentInsetAdjustmentBehavior
-          }
+          contentInsetAdjustmentBehavior={nativeHeader && !headerOverlaysContent ? "never" : "automatic"}
           keyboardDismissMode={keyboardDismissMode}
           keyboardShouldPersistTaps={keyboardShouldPersistTaps}
-          showsVerticalScrollIndicator={showsVerticalScrollIndicator}
+          showsVerticalScrollIndicator={false}
           scrollEnabled={scrollEnabled}
           stickyHeaderIndices={stickyEdge ? [0] : undefined}
           onScroll={handleScroll}

@@ -9,6 +9,7 @@ import { AgentMemoryStore } from "../src/backend/agent-memory-store";
 import { AgentRoutineStore } from "../src/backend/agent-routine-store";
 import { AgentStore } from "../src/backend/agent-store";
 import { checkDatabaseIntegrityInWorker } from "../src/backend/database/database-check-worker";
+import { FIRST_RETENTION_PRUNE_CURSOR, type RetentionPruneCursor } from "../src/backend/database/retention-pruner";
 import { withTransaction } from "../src/backend/database/sqlite-transaction";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { openHarnessDatabase, seedEveryTable } from "../src/backend/migration-harness";
@@ -168,7 +169,8 @@ async function scale(_root: string, database: OpenBotDatabase, store: AgentStore
     assert.deepEqual(database.readConversationMessages(agentId, threadId, [deleted.id]), []);
     profile?.phase("cleared history");
   }
-  if (!benchmark) database.pruneRetention();
+  let pruneCursor: RetentionPruneCursor | null = benchmark ? null : FIRST_RETENTION_PRUNE_CURSOR;
+  while (pruneCursor) pruneCursor = database.pruneRetentionBatch(pruneCursor).next;
   assert.equal(
     database.readConversationMessages(agentId, threadId, ["m13"])[0]?.text,
     benchmark ? "Reply 35" : "Reply 1",

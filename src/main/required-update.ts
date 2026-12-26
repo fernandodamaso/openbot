@@ -94,7 +94,7 @@ export class RequiredUpdate {
 
   #schedule(delayMs: number): void {
     if (this.#disposed) return;
-    const jitteredMs = delayMs <= 0 ? 0 : Math.round(delayMs * (0.7 + Math.random() * 0.6));
+    const jitteredMs = Math.round(delayMs * (0.7 + Math.random() * 0.6));
     this.#timer = setTimeout(() => {
       this.#timer = null;
       const next = Effect.sync(() => this.#schedule(REQUIRED_UPDATE_INTERVAL_MS));

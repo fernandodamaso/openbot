@@ -103,8 +103,7 @@ export function useVoiceRecording(
 
   const start = async () => {
     const native = speechNative;
-    const startCapture = native?.startCapture;
-    if (!native || !startCapture || busy.current) return;
+    if (!native || busy.current) return;
     busy.current = true;
     onError(null);
     const permission = await speechRecognition?.requestMicrophonePermissionsAsync().catch((cause: unknown) => {
@@ -145,8 +144,8 @@ export function useVoiceRecording(
       clearInterval(ticker);
       audio.remove();
       ended.remove();
-      native.cancelCapture?.();
-      native.setConversation?.(false, false);
+      native.cancelCapture();
+      native.setConversation(false, false);
     };
     const finish = (keep: boolean) => {
       close();
@@ -156,10 +155,10 @@ export function useVoiceRecording(
     stopper.current = finish;
     setRecording({ phase: "recording", seconds: 0 });
     void haptics.impact("light");
-    native.setVoiceProfile?.(null, 0);
-    native.setConversation?.(true, isIOS || useVoiceSettings.getState().interruptions);
+    native.setVoiceProfile(null, 0);
+    native.setConversation(true, isIOS || useVoiceSettings.getState().interruptions);
     try {
-      await (isIOS ? startCapture("stream", undefined, true) : startCapture("stream"));
+      await (isIOS ? native.startCapture("stream", undefined, true) : native.startCapture("stream"));
     } catch (cause) {
       stopper.current = null;
       close();

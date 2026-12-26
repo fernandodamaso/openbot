@@ -12,6 +12,7 @@ import * as targetWindow from "../src/main/computer-use-target-window";
 import { computerUseTrayItems } from "../src/main/computer-use-tray-menu";
 import { CuaDriverDaemonClient } from "../src/main/cua-driver-daemon-client";
 import { CuaDriverRuntime } from "../src/main/cua-driver-runtime";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/computer-use-stop");
 const DRIVER = resolve(import.meta.dirname, `../build/cua-driver/${process.platform}/${process.arch}/cua-driver`);
@@ -57,15 +58,11 @@ const probes = (agent: DrivenAgent): CallRecord[] => agent.calls.filter((call) =
 
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-async function until<T>(read: () => T | Promise<T>, label: string, limitMs = WAIT_LIMIT_MS): Promise<NonNullable<T>> {
-  const deadline = performance.now() + limitMs;
-  while (performance.now() < deadline) {
-    const value = await read();
-    if (value) return value;
-    await pause(5);
-  }
-  throw new Error(`Timed out: ${label}`);
-}
+const until = <T>(
+  read: () => T | null | undefined | false | Promise<T | null | undefined | false>,
+  label: string,
+  limitMs = WAIT_LIMIT_MS,
+) => waitFor(label, read, limitMs, 5);
 
 function answerText(result: unknown): string {
   if (!isDynamicRecord(result) || !Array.isArray(result.content)) return "";
@@ -566,15 +563,7 @@ async function main(): Promise<void> {
   if (!existsSync(DRIVER)) throw new Error(`The pinned driver is missing: ${DRIVER}. Run bun install first.`);
   mkdirSync(OUT, { recursive: true });
   const directory = await mkdtemp(join(tmpdir(), "obcu-"));
-  const runtime = new CuaDriverRuntime({
-    executable: DRIVER,
-    endpoint: { kind: "unix-socket", directory: join(directory, "e") },
-    stateDirectory: join(directory, "home"),
-    supported: true,
-    hostBundleId: "run.openbot.computer-use-stop-e2e",
-    platform: process.platform,
-    drawsCursor: false,
-  });
+  const runtime = separateRuntime(directory, "e");
   const reads = new CuaDriverDaemonClient(() => runtime.socketPath());
   const agents: DrivenAgent[] = [];
   try {
@@ -694,10 +683,6 @@ async function main(): Promise<void> {
       },
       tray: { beforeStart: trayBeforeStart, whileBothWork: trayWhileBothWork, afterStop: trayAfterStop },
       stop: {
-        userActions: ["open the tray or menu bar menu", "choose Stop <agent name> under Computer Use"],
-        userActionCount: 2,
-        stopsTheWholeTurn: false,
-        keepsAgentAndThread: true,
         refusedMs: Number((refused.end - clickedAt).toFixed(1)),
         driverSessionEndedMs: Number(sessionEndedMs.toFixed(1)),
         stoppedAgentCallsThatReachedTheDriver: afterStop(agentA).filter((call) => call.ok).length,

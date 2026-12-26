@@ -11,9 +11,10 @@ import {
   teamProtocolV2AuthenticationTranscript,
 } from "@openbot/contracts/team-protocol/webrtc-framing";
 import { sourceText } from "@openbot/i18n/source";
-import { plugin } from "bun";
 import { Effect, Result } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import type { E2eStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/client-home-watch");
 const APP_VERSION = "0.0.0-e2e";
@@ -24,42 +25,7 @@ const CLIENT_FINGERPRINTS = { localFingerprint: "client-fingerprint", remoteFing
 
 delete process.env.ELECTRON_RENDERER_URL;
 
-plugin({
-  name: "client-home-watch-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => APP_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: class extends Inert {
-          static getAllWindows() {
-            return [];
-          }
-        },
-        MessageChannelMain: class extends Inert {},
-        Notification: class extends Inert {
-          static isSupported() {
-            return false;
-          }
-        },
-        clipboard: {},
-        desktopCapturer: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: { getAllDisplays: () => [] },
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("client-home-watch-electron-boundary", APP_VERSION);
 
 interface VirtualTimer {
   dueAt: number;
@@ -296,14 +262,7 @@ class SignalAndHostBridge extends TeamWebRtcBridge {
   }
 }
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; virtualStart: number; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; virtualStart: number; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   virtualStart: clockStart,
   unverified: [

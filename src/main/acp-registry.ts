@@ -15,10 +15,10 @@ import { isNewCustomAgentId } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { Deferred, Effect, Schema, Semaphore } from "effect";
-import { type RegistryAgent, readAcpRegistry } from "./acp-registry-catalog";
+import { readAcpRegistry } from "./acp-registry-catalog";
 import { prepareRegistryAgent, type RegistryPrepared, registryDistributions } from "./acp-registry-install";
 import type { CustomAgentChanges } from "./custom-agent-changes";
-import { ProviderRuntimeFailure, runtimeIO } from "./provider-runtime-effects";
+import { ProviderRuntimeFailure, runtimeIO, runtimeSync } from "./provider-runtime-effects";
 
 const Installed = Schema.Struct({
   registryId: Schema.String,
@@ -40,11 +40,8 @@ export interface AcpRegistryDependencies {
   directory: string;
   customAgentChanges: CustomAgentChanges;
   withRuntimeRemoval: (
-    customAgentIds: readonly string[],
     operation: Effect.Effect<void, ProviderRuntimeFailure>,
   ) => Effect.Effect<void, ProviderRuntimeFailure>;
-  catalog?: () => Effect.Effect<RegistryAgent[], ProviderRuntimeFailure>;
-  prepare?: typeof prepareRegistryAgent;
 }
 
 export class AcpRegistry {
@@ -53,12 +50,8 @@ export class AcpRegistry {
   readonly #gate = Semaphore.makeUnsafe(1);
   readonly #active = new Map<string, Operation>();
   readonly #status = new Map<string, AcpRegistryOperation>();
-  readonly #catalog: () => Effect.Effect<RegistryAgent[], ProviderRuntimeFailure>;
-  readonly #prepare: typeof prepareRegistryAgent;
   constructor(private readonly dependencies: AcpRegistryDependencies) {
     this.#root = join(dependencies.directory, "acp-registry");
-    this.#catalog = dependencies.catalog ?? readAcpRegistry;
-    this.#prepare = dependencies.prepare ?? prepareRegistryAgent;
   }
 
   readonly #records = Effect.fn("AcpRegistry.records")(function* (this: AcpRegistry) {
@@ -71,7 +64,7 @@ export class AcpRegistry {
       }),
     );
     if (source === null) return [];
-    const raw = yield* runtimeIO(() => Promise.resolve(JSON.parse(source)));
+    const raw = yield* runtimeSync(() => JSON.parse(source));
     return yield* decodeInstalled(raw).pipe(
       Effect.mapError(
         () => new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.registryInvalid")) }),
@@ -110,7 +103,7 @@ export class AcpRegistry {
     query = "",
   ): Effect.fn.Return<AcpRegistryEntry[], ProviderRuntimeFailure> {
     const installed = yield* this.listInstalled();
-    const entries = yield* this.#catalog();
+    const entries = yield* readAcpRegistry();
     const agents = yield* this.dependencies.customAgentChanges.list();
     const bindings = (yield* this.#records()).filter((record) =>
       agents.some((agent) => agent.id === record.customAgentId && agent.command === record.command),
@@ -195,7 +188,7 @@ export class AcpRegistry {
     this: AcpRegistry,
     input: AcpRegistryInstallInput,
   ): Effect.fn.Return<CustomAgentResult, ProviderRuntimeFailure> {
-    const catalog = yield* this.#catalog();
+    const catalog = yield* readAcpRegistry();
     const entry = catalog.find((agent) => agent.id === input.registryId);
     if (!entry)
       return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.registryMissing")) });
@@ -221,7 +214,7 @@ export class AcpRegistry {
     yield* runtimeIO(() => mkdir(folder, { recursive: true, mode: 0o700 }));
     let activated = false;
     return yield* Effect.gen({ self: this }, function* () {
-      const prepared = yield* this.#prepare(entry, distribution, folder).pipe(
+      const prepared = yield* prepareRegistryAgent(entry, distribution, folder).pipe(
         Effect.mapError((failure) => {
           let message =
             failure.cause instanceof Error ? failure.cause.message : sourceText("error.provider.registryInstallFailed");
@@ -322,7 +315,6 @@ export class AcpRegistry {
         const records = yield* this.#records();
         const removed = records.filter((record) => record.registryId === registryId);
         yield* this.dependencies.withRuntimeRemoval(
-          removed.map((record) => record.customAgentId),
           Effect.gen({ self: this }, function* () {
             for (const record of removed)
               yield* runtimeIO(() =>
@@ -336,8 +328,4 @@ export class AcpRegistry {
       }).pipe(Effect.ensuring(Effect.sync(() => this.#removing.delete(registryId))), Effect.uninterruptible),
     );
   });
-}
-
-export function createAcpRegistry(dependencies: AcpRegistryDependencies): AcpRegistry {
-  return new AcpRegistry(dependencies);
 }

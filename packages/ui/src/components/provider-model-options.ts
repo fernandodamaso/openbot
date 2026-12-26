@@ -29,7 +29,6 @@ const EFFORT_LABELS: Partial<Record<string, AppTextKey>> = {
   xhigh: "provider.effort.xhigh",
   max: "provider.effort.max",
   ultra: "provider.effort.ultra",
-  persistent: "provider.effort.persistent",
 };
 
 export interface PickerModel {
@@ -286,10 +285,9 @@ export function providerOffersModels(
   status: AgentStatus,
   models: readonly ClientAgentModelOption[],
   provider: AgentProviderId,
-  runtime?: ProviderRuntimeStatus,
 ): boolean {
   return (
     !providerTurnedOff(status, provider) &&
-    providerUsable(providerAvailability(status, models, provider, currentText().t), runtime)
+    providerUsable(providerAvailability(status, models, provider, currentText().t))
   );
 }

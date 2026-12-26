@@ -97,6 +97,8 @@ import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { RequestId } from "../src/backend/protocol";
 import { decodeRemoteBody } from "../src/main/remote-server-http";
+import { makeResultStep, type ResultStep } from "./e2e-report";
+import { idleAttentionOptions } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/ui-blocks-e2e");
 const PAGE_PATH = "/v1/agents/agent-1/conversation-page";
@@ -173,19 +175,11 @@ const registry = new AttentionRegistry({
       snapshot.revision += 1;
     },
   },
-  browser: {
-    listTabs: () => [],
-    toolCanUseTab: () => false,
-    beginTakeover: () => Effect.succeed(false),
-    endTakeover: () => {},
-  },
-  hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
-  routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => false },
+  ...idleAttentionOptions,
   emit: (event) => events.push(event),
   emitError: (code) => {
     errors.push(code);
   },
-  emitRuntimeSnapshot: () => {},
 });
 
 let nextRequest = 1;
@@ -285,15 +279,8 @@ function storedText(): string {
   return JSON.stringify({ snapshot, events });
 }
 
-const steps: Array<{ step: string; result: unknown }> = [];
-async function step(name: string, run: () => unknown): Promise<void> {
-  try {
-    steps.push({ step: name, result: (await run()) ?? "ok" });
-  } catch (error) {
-    steps.push({ step: name, result: { failed: error instanceof Error ? error.message : String(error) } });
-    throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
+const steps: ResultStep[] = [];
+const step = makeResultStep(steps);
 
 const confirmSpec: UiBlockSpec = {
   type: "confirm",
@@ -399,6 +386,66 @@ function withoutBlocks(value: ConversationPage): ConversationPage {
   };
 }
 
+const CAPABILITY_PROTOCOLS = [
+  [UI_BLOCK_PREVIEW_EDIT_CAPABILITY, 9],
+  [TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY, 9],
+  [TEAM_UI_BLOCK_VAULT_CAPABILITY, 9],
+  [TEAM_UI_BLOCK_LOCATION_CAPABILITY, 10],
+  [TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY, 10],
+  [TEAM_UI_BLOCK_HEALTH_CAPABILITY, 10],
+  [TEAM_NEAR_PAYMENT_CAPABILITY, 10],
+] as const;
+
+const uiBlocksPage = (source: ConversationPage) =>
+  encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, source, { uiBlocks: true });
+
+function uiBlocksEvent(source: ConversationPage): string {
+  const event = encodeTeamProtocolV7BaseCurrentEvent({ type: "conversation-page", page: source }, { uiBlocks: true });
+  assert.ok(event);
+  return event;
+}
+
+type EncodeField = (encoded: string, source: unknown) => string;
+
+function staysOffWire(source: ConversationPage, marker: string): void {
+  for (const wire of [uiBlocksPage(source), uiBlocksEvent(source)])
+    assert.ok(hasUiBlock(wire) && !wire.includes(marker));
+}
+
+function keepsBytes(encode: EncodeField, source: ConversationPage): void {
+  const encoded = uiBlocksPage(source);
+  assert.equal(encode(encoded, source), encoded);
+}
+
+function carriedOnWire(
+  source: ConversationPage,
+  encode: EncodeField,
+  add: (target: unknown, source: unknown) => void,
+  field: (message: ConversationMessage) => unknown,
+  expected: unknown,
+): string {
+  const encoded = encode(uiBlocksPage(source), source);
+  const wire = JSON.parse(encoded);
+  const decoded = decodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, wire);
+  assert(decoded && typeof decoded === "object" && !Array.isArray(decoded));
+  add(decoded, wire);
+  const [message] = Array.isArray(decoded.messages) ? decoded.messages : [];
+  assert.ok(isConversationMessage(message));
+  assert.deepEqual(field(message), expected);
+
+  const event = JSON.parse(encode(uiBlocksEvent(source), { type: "conversation-page", page: source }));
+  const read = decodeTeamProtocolV7BaseCurrentEvent(event);
+  assert(read.kind === "known" && read.event.type === "conversation-page");
+  add(read.event, event);
+  const [received] = read.event.page.messages;
+  assert.ok(received);
+  assert.deepEqual(field(received), expected);
+  return encoded;
+}
+
+const onDesktop = (encoded: string, capabilities: TeamCurrentCapability[]) =>
+  decodeRemoteBody("GET", PAGE_PATH, 200, JSON.parse(encoded), 10, capabilities, (value) => JSON.stringify(value));
+
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 
@@ -443,11 +490,12 @@ try {
     return message.uiBlock?.state;
   });
 
-  await step("ui-block-preview-edit-v1: a protocol 9 capability only", () => {
-    assert.ok(TEAM_CURRENT_CAPABILITIES.includes(UI_BLOCK_PREVIEW_EDIT_CAPABILITY));
-    assert.ok(!teamCapabilitiesForProtocol(8).includes(UI_BLOCK_PREVIEW_EDIT_CAPABILITY));
-    assert.ok(teamCapabilitiesForProtocol(9).includes(UI_BLOCK_PREVIEW_EDIT_CAPABILITY));
-  });
+  for (const [capability, protocol] of CAPABILITY_PROTOCOLS)
+    await step(`${capability}: a protocol ${protocol} capability only`, () => {
+      assert.ok(TEAM_CURRENT_CAPABILITIES.includes(capability));
+      assert.ok(!teamCapabilitiesForProtocol(protocol - 1).includes(capability));
+      assert.ok(teamCapabilitiesForProtocol(protocol).includes(capability));
+    });
 
   await step("an edited draft reaches the agent, and the closed card shows it", async () => {
     const edited = "Hi Ann, see you on Tuesday.";
@@ -497,11 +545,7 @@ try {
   await step("member cannot press a danger action or answer it in words; an admin can", async () => {
     const { id, spec, message } = ask(dangerSpec, "turn-3");
     const refused = async (answers: Record<string, string[]>) => {
-      const error = await answer(id, answers, MEMBER).then(
-        () => null,
-        (cause: unknown) => cause,
-      );
-      assert.ok(error instanceof ForbiddenAttentionAnswer, `expected a refusal, got ${String(error)}`);
+      await assert.rejects(answer(id, answers, MEMBER), ForbiddenAttentionAnswer);
       assert.equal(client.answers.has(id), false, "the agent got an answer");
       assert.equal(message.uiBlock?.state.status, "pending", "the block closed");
     };
@@ -596,11 +640,7 @@ try {
           answers: asNewClient(spec, { actionId }),
         }),
       );
-    const error = await script("delete").then(
-      () => null,
-      (cause: unknown) => cause,
-    );
-    assert.ok(error instanceof ForbiddenAttentionAnswer, `expected a refusal, got ${String(error)}`);
+    await assert.rejects(script("delete"), ForbiddenAttentionAnswer);
     assert.equal(client.answers.has(id), false, "the agent got an answer");
     assert.equal(message.uiBlock?.state.status, "pending", "the block closed");
     await script("keep");
@@ -853,11 +893,7 @@ try {
     lateAnswersOn = true;
     try {
       const { id, spec, message } = ask(ownerOnlySpec, "turn-owner-1");
-      const refused = await answer(id, asNewClient(spec, { actionId: "yes" }), MEMBER).then(
-        () => null,
-        (cause: unknown) => cause,
-      );
-      assert.ok(refused instanceof ForbiddenAttentionAnswer, `expected a refusal, got ${String(refused)}`);
+      await assert.rejects(answer(id, asNewClient(spec, { actionId: "yes" }), MEMBER), ForbiddenAttentionAnswer);
       registry.releaseForUserMessage("agent-1", THREAD, "turn-owner-1", false);
       const waiting = client.answers.get(id)?.value;
       assert.equal(waiting?.status, "waiting", "the member's message closed the card");
@@ -988,11 +1024,7 @@ try {
     assert.equal(client.answers.get(id)?.success, false);
     assert.equal(client.answers.get(id)?.value?.status, "expired");
     assert.equal(message.uiBlock?.state.status, "expired");
-    const late = await answer(id, { reply: ["Today"] }, OWNER).then(
-      () => null,
-      (cause: unknown) => cause,
-    );
-    assert.ok(late instanceof Error, "a late answer was taken");
+    await assert.rejects(answer(id, { reply: ["Today"] }, OWNER), Error, "a late answer was taken");
   });
   assert.deepEqual(errors, [], "the registry reported an error");
   await writeFile(resolve(OUT, "conversation.json"), `${JSON.stringify(snapshot, null, 2)}\n`);
@@ -1019,7 +1051,7 @@ try {
   });
 
   await step("protocol 7 with the capability: page and event carry each block as stored", () => {
-    const encoded = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, current, { uiBlocks: true });
+    const encoded = uiBlocksPage(current);
     assert.ok(!encoded.includes(SECRET));
     const decoded = decodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, JSON.parse(encoded));
     assert(decoded && typeof decoded === "object" && !Array.isArray(decoded));
@@ -1035,11 +1067,7 @@ try {
     assert.ok(isConversationMessage(quoted));
     assert.deepEqual(quoted.uiBlock?.state.response?.values, { agentId: "a-7" });
 
-    const event = encodeTeamProtocolV7BaseCurrentEvent(
-      { type: "conversation-page", page: current },
-      { uiBlocks: true },
-    );
-    assert.ok(event);
+    const event = uiBlocksEvent(current);
     const read = decodeTeamProtocolV7BaseCurrentEvent(JSON.parse(event));
     assert.equal(read.kind, "known");
     assert(read.kind === "known" && read.event.type === "conversation-page");
@@ -1056,26 +1084,14 @@ try {
       current.messages.some((message) => message.uiBlock?.state.autoAnswer),
       "no plan card to send",
     );
-    const encoded = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, current, { uiBlocks: true });
+    const encoded = uiBlocksPage(current);
     assert.ok(!encoded.includes('"autoAnswer"'));
-    const event = encodeTeamProtocolV7BaseCurrentEvent(
-      { type: "conversation-page", page: current },
-      { uiBlocks: true },
-    );
+    const event = uiBlocksEvent(current);
     assert.ok(event && !event.includes('"autoAnswer"'));
   });
 
-  await step("ui-block-auto-answer-v1: a protocol 9 capability only", () => {
-    assert.ok(TEAM_CURRENT_CAPABILITIES.includes(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY));
-    assert.ok(!teamCapabilitiesForProtocol(8).includes(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY));
-    assert.ok(teamCapabilitiesForProtocol(9).includes(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY));
-  });
-
   await step("ui-block-auto-answer-v1: page and event carry the host's auto-answer state", () => {
-    const encoded = withUiBlockAutoAnswers(
-      encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, current, { uiBlocks: true }),
-      current,
-    );
+    const encoded = withUiBlockAutoAnswers(uiBlocksPage(current), current);
     assert.ok(!encoded.includes(SECRET));
     const wire = JSON.parse(encoded);
     const decoded = decodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, wire);
@@ -1095,11 +1111,7 @@ try {
       "no plan card that the host answered",
     );
 
-    const plain = encodeTeamProtocolV7BaseCurrentEvent(
-      { type: "conversation-page", page: current },
-      { uiBlocks: true },
-    );
-    assert.ok(plain);
+    const plain = uiBlocksEvent(current);
     const event = JSON.parse(withUiBlockAutoAnswers(plain, { type: "conversation-page", page: current }));
     const read = decodeTeamProtocolV7BaseCurrentEvent(event);
     assert(read.kind === "known" && read.event.type === "conversation-page");
@@ -1117,22 +1129,17 @@ try {
         message.uiBlock ? { ...message, uiBlock: onV1Wire(message.uiBlock) } : message,
       ),
     );
-    const encoded = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, withoutAuto, { uiBlocks: true });
-    assert.equal(withUiBlockAutoAnswers(encoded, withoutAuto), encoded);
+    keepsBytes(withUiBlockAutoAnswers, withoutAuto);
   });
 
   await step("a malformed block fails closed in both directions", () => {
     const broken = JSON.parse(JSON.stringify(page(snapshot.messages.slice(0, 1))));
     broken.messages[0].uiBlock.version = 99;
-    assert.throws(() => encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, broken, { uiBlocks: true }));
-    const wire = JSON.parse(
-      encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, current, { uiBlocks: true }),
-    );
+    assert.throws(() => uiBlocksPage(broken));
+    const wire = JSON.parse(uiBlocksPage(current));
     wire.messages[0].uiBlock.spec.type = "unknown";
     assert.throws(() => decodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, wire));
-    const event = JSON.parse(
-      encodeTeamProtocolV7BaseCurrentEvent({ type: "conversation-page", page: current }, { uiBlocks: true }) ?? "null",
-    );
+    const event = JSON.parse(uiBlocksEvent(current));
     event.page.messages[0].uiBlock.state.status = "unknown";
     assert.equal(decodeTeamProtocolV7BaseCurrentEvent(event).kind, "invalid");
   });
@@ -1146,104 +1153,43 @@ try {
   const vaultPage = page([{ ...formMessage, id: "vault-1", uiBlock: { ...formMessage.uiBlock, vault } }]);
   const apiKeyPage = page([{ ...formMessage, id: "api-key-1", uiBlock: { ...formMessage.uiBlock, apiKey: true } }]);
 
-  await step("ui-block-vault-v1: a protocol 9 capability only", () => {
-    assert.ok(TEAM_CURRENT_CAPABILITIES.includes(TEAM_UI_BLOCK_VAULT_CAPABILITY));
-    assert.ok(!teamCapabilitiesForProtocol(8).includes(TEAM_UI_BLOCK_VAULT_CAPABILITY));
-    assert.ok(teamCapabilitiesForProtocol(9).includes(TEAM_UI_BLOCK_VAULT_CAPABILITY));
-  });
-
-  await step("ui-blocks-v1 without ui-block-vault-v1: the Vault request stays off the wire", () => {
-    const encoded = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, vaultPage, { uiBlocks: true });
-    assert.ok(hasUiBlock(encoded) && !encoded.includes('"vault"'));
-    const event = encodeTeamProtocolV7BaseCurrentEvent(
-      { type: "conversation-page", page: vaultPage },
-      { uiBlocks: true },
-    );
-    assert.ok(event && hasUiBlock(event) && !event.includes('"vault"'));
-  });
+  await step("ui-blocks-v1 without ui-block-vault-v1: the Vault request stays off the wire", () =>
+    staysOffWire(vaultPage, '"vault"'),
+  );
 
   await step("ui-block-vault-v1: page and event carry the Vault request", () => {
-    const encoded = withUiBlockVaultRequests(
-      encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, vaultPage, { uiBlocks: true }),
+    const encoded = carriedOnWire(
       vaultPage,
+      withUiBlockVaultRequests,
+      addUiBlockVaultRequests,
+      (message) => message.uiBlock?.vault,
+      vault,
     );
     assert.ok(!encoded.includes(SECRET));
-    const wire = JSON.parse(encoded);
-    const decoded = decodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, wire);
-    assert(decoded && typeof decoded === "object" && !Array.isArray(decoded));
-    addUiBlockVaultRequests(decoded, wire);
-    const [message] = Array.isArray(decoded.messages) ? decoded.messages : [];
-    assert.ok(isConversationMessage(message));
-    assert.deepEqual(message.uiBlock?.vault, vault);
-
-    const plain = encodeTeamProtocolV7BaseCurrentEvent(
-      { type: "conversation-page", page: vaultPage },
-      { uiBlocks: true },
-    );
-    assert.ok(plain);
-    const event = JSON.parse(withUiBlockVaultRequests(plain, { type: "conversation-page", page: vaultPage }));
-    const read = decodeTeamProtocolV7BaseCurrentEvent(event);
-    assert(read.kind === "known" && read.event.type === "conversation-page");
-    addUiBlockVaultRequests(read.event, event);
-    assert.deepEqual(read.event.page.messages[0]?.uiBlock?.vault, vault);
     return { bytes: encoded.length };
   });
 
-  await step("ui-blocks-v1: the API key marker of the host stays off the wire", () => {
-    const encoded = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, apiKeyPage, { uiBlocks: true });
-    assert.ok(hasUiBlock(encoded) && !encoded.includes('"apiKey"'));
-    const event = encodeTeamProtocolV7BaseCurrentEvent(
-      { type: "conversation-page", page: apiKeyPage },
-      { uiBlocks: true },
-    );
-    assert.ok(event && hasUiBlock(event) && !event.includes('"apiKey"'));
-  });
+  await step("ui-blocks-v1: the API key marker of the host stays off the wire", () =>
+    staysOffWire(apiKeyPage, '"apiKey"'),
+  );
 
   const locationPage = page([
     { ...formMessage, id: "location-1", uiBlock: { ...formMessage.uiBlock, location: true } },
   ]);
 
-  await step("ui-block-location-v1: a protocol 10 capability only", () => {
-    assert.ok(TEAM_CURRENT_CAPABILITIES.includes(TEAM_UI_BLOCK_LOCATION_CAPABILITY));
-    assert.ok(!teamCapabilitiesForProtocol(9).includes(TEAM_UI_BLOCK_LOCATION_CAPABILITY));
-    assert.ok(teamCapabilitiesForProtocol(10).includes(TEAM_UI_BLOCK_LOCATION_CAPABILITY));
-  });
-
-  await step("ui-blocks-v1 without ui-block-location-v1: the location marker stays off the wire", () => {
-    const encoded = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, locationPage, { uiBlocks: true });
-    assert.ok(hasUiBlock(encoded) && !encoded.includes('"location":true'));
-    const event = encodeTeamProtocolV7BaseCurrentEvent(
-      { type: "conversation-page", page: locationPage },
-      { uiBlocks: true },
-    );
-    assert.ok(event && hasUiBlock(event) && !event.includes('"location":true'));
-  });
+  await step("ui-blocks-v1 without ui-block-location-v1: the location marker stays off the wire", () =>
+    staysOffWire(locationPage, '"location":true'),
+  );
 
   await step("ui-block-location-v1: page and event carry the location marker", () => {
-    const encoded = withUiBlockLocationRequests(
-      encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, locationPage, { uiBlocks: true }),
+    const encoded = carriedOnWire(
       locationPage,
+      withUiBlockLocationRequests,
+      addUiBlockLocationRequests,
+      (message) => message.uiBlock?.location,
+      true,
     );
-    const wire = JSON.parse(encoded);
-    const decoded = decodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, wire);
-    assert(decoded && typeof decoded === "object" && !Array.isArray(decoded));
-    addUiBlockLocationRequests(decoded, wire);
-    const [message] = Array.isArray(decoded.messages) ? decoded.messages : [];
-    assert.ok(isConversationMessage(message));
-    assert.equal(message.uiBlock?.location, true);
-
-    const plain = encodeTeamProtocolV7BaseCurrentEvent(
-      { type: "conversation-page", page: locationPage },
-      { uiBlocks: true },
-    );
-    assert.ok(plain);
-    const event = JSON.parse(withUiBlockLocationRequests(plain, { type: "conversation-page", page: locationPage }));
-    const read = decodeTeamProtocolV7BaseCurrentEvent(event);
-    assert(read.kind === "known" && read.event.type === "conversation-page");
-    addUiBlockLocationRequests(read.event, event);
-    assert.equal(read.event.page.messages[0]?.uiBlock?.location, true);
-    const encodedPlain = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, vaultPage, { uiBlocks: true });
-    assert.equal(withUiBlockLocationRequests(encodedPlain, vaultPage), encodedPlain);
+    keepsBytes(withUiBlockLocationRequests, vaultPage);
     return { bytes: encoded.length };
   });
 
@@ -1255,51 +1201,21 @@ try {
   };
   const adminPage = page([{ ...formMessage, id: "admin-1", uiBlock: { ...adminBlock, adminActionIds: ["yes"] } }]);
 
-  await step("ui-block-admin-actions-v1: a protocol 10 capability only", () => {
-    assert.ok(TEAM_CURRENT_CAPABILITIES.includes(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY));
-    assert.ok(!teamCapabilitiesForProtocol(9).includes(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY));
-    assert.ok(teamCapabilitiesForProtocol(10).includes(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY));
-  });
-
-  await step("a peer without ui-block-admin-actions-v1 gets the card with no list", () => {
-    const encoded = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, adminPage, { uiBlocks: true });
-    assert.ok(hasUiBlock(encoded) && !encoded.includes("adminActionIds"));
-    const event = encodeTeamProtocolV7BaseCurrentEvent(
-      { type: "conversation-page", page: adminPage },
-      { uiBlocks: true },
-    );
-    assert.ok(event && hasUiBlock(event) && !event.includes("adminActionIds"));
-  });
+  await step("a peer without ui-block-admin-actions-v1 gets the card with no list", () =>
+    staysOffWire(adminPage, "adminActionIds"),
+  );
 
   await step("ui-block-admin-actions-v1: page and event carry the list", () => {
-    const encoded = withUiBlockAdminActions(
-      encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, adminPage, { uiBlocks: true }),
+    const encoded = carriedOnWire(
       adminPage,
+      withUiBlockAdminActions,
+      addUiBlockAdminActions,
+      (message) => message.uiBlock?.adminActionIds,
+      ["yes"],
     );
-    const wire = JSON.parse(encoded);
-    const decoded = decodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, wire);
-    assert(decoded && typeof decoded === "object" && !Array.isArray(decoded));
-    addUiBlockAdminActions(decoded, wire);
-    const [message] = Array.isArray(decoded.messages) ? decoded.messages : [];
-    assert.ok(isConversationMessage(message));
-    assert.deepEqual(message.uiBlock?.adminActionIds, ["yes"]);
-    const onDesktop = (capabilities: TeamCurrentCapability[]) =>
-      decodeRemoteBody("GET", PAGE_PATH, 200, wire, 10, capabilities, (value) => JSON.stringify(value));
-    assert.ok(onDesktop([TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY]).includes('"adminActionIds":["yes"]'));
-    assert.ok(!onDesktop([]).includes("adminActionIds"));
-
-    const plain = encodeTeamProtocolV7BaseCurrentEvent(
-      { type: "conversation-page", page: adminPage },
-      { uiBlocks: true },
-    );
-    assert.ok(plain);
-    const event = JSON.parse(withUiBlockAdminActions(plain, { type: "conversation-page", page: adminPage }));
-    const read = decodeTeamProtocolV7BaseCurrentEvent(event);
-    assert(read.kind === "known" && read.event.type === "conversation-page");
-    addUiBlockAdminActions(read.event, event);
-    assert.deepEqual(read.event.page.messages[0]?.uiBlock?.adminActionIds, ["yes"]);
-    const encodedPlain = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, vaultPage, { uiBlocks: true });
-    assert.equal(withUiBlockAdminActions(encodedPlain, vaultPage), encodedPlain);
+    assert.ok(onDesktop(encoded, [TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY]).includes('"adminActionIds":["yes"]'));
+    assert.ok(!onDesktop(encoded, []).includes("adminActionIds"));
+    keepsBytes(withUiBlockAdminActions, vaultPage);
     return { bytes: encoded.length };
   });
 
@@ -1346,7 +1262,7 @@ try {
     assert.ok(TEAM_CURRENT_CAPABILITIES.includes(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY));
     assert.ok(!teamCapabilitiesForProtocol(9).includes(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY));
     assert.ok(teamCapabilitiesForProtocol(10).includes(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY));
-    const plain = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, archivePage, { uiBlocks: true });
+    const plain = uiBlocksPage(archivePage);
     assert.ok(hasUiBlock(plain) && !plain.includes("archiveThreads"));
     const wire = JSON.parse(withUiBlockArchiveThreads(plain, archivePage));
     const onDesktop = (capabilities: TeamCurrentCapability[]) =>
@@ -1368,7 +1284,7 @@ try {
         uiBlock: { ...adminBlock, blockId: `block-${index}`, archiveThreads: long },
       })),
     );
-    const plain = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, many, { uiBlocks: true });
+    const plain = uiBlocksPage(many);
     const read = JSON.parse(plain);
     addUiBlockArchiveThreads(read, many);
     const kept = many.messages.map((_, index) => read.messages[index].uiBlock.archiveThreads !== undefined);
@@ -1466,58 +1382,25 @@ try {
     { ...formMessage, id: "health-2", uiBlock: { ...formMessage.uiBlock, health: HEALTH_READ } },
   ]);
 
-  await step("ui-block-health-v1: a protocol 10 capability only", () => {
-    assert.ok(TEAM_CURRENT_CAPABILITIES.includes(TEAM_UI_BLOCK_HEALTH_CAPABILITY));
-    assert.ok(!teamCapabilitiesForProtocol(9).includes(TEAM_UI_BLOCK_HEALTH_CAPABILITY));
-    assert.ok(teamCapabilitiesForProtocol(10).includes(TEAM_UI_BLOCK_HEALTH_CAPABILITY));
-  });
-
-  await step("ui-blocks-v1 without ui-block-health-v1: the health request stays off the wire", () => {
-    const encoded = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, healthPage, { uiBlocks: true });
-    assert.ok(hasUiBlock(encoded) && !encoded.includes('"health"'));
-    const event = encodeTeamProtocolV7BaseCurrentEvent(
-      { type: "conversation-page", page: healthPage },
-      { uiBlocks: true },
-    );
-    assert.ok(event && hasUiBlock(event) && !event.includes('"health"'));
-  });
+  await step("ui-blocks-v1 without ui-block-health-v1: the health request stays off the wire", () =>
+    staysOffWire(healthPage, '"health"'),
+  );
 
   await step("ui-block-health-v1: page and event carry the health request", () => {
-    const encoded = withUiBlockHealthRequests(
-      encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, healthPage, { uiBlocks: true }),
+    const encoded = carriedOnWire(
       healthPage,
+      withUiBlockHealthRequests,
+      addUiBlockHealthRequests,
+      (message) => message.uiBlock?.health,
+      HEALTH_WRITE,
     );
-    const wire = JSON.parse(encoded);
-    const decoded = decodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, wire);
-    assert(decoded && typeof decoded === "object" && !Array.isArray(decoded));
-    addUiBlockHealthRequests(decoded, wire);
-    const [message] = Array.isArray(decoded.messages) ? decoded.messages : [];
-    assert.ok(isConversationMessage(message));
-    assert.deepEqual(message.uiBlock?.health, HEALTH_WRITE);
-
-    const plain = encodeTeamProtocolV7BaseCurrentEvent(
-      { type: "conversation-page", page: healthPage },
-      { uiBlocks: true },
-    );
-    assert.ok(plain);
-    const event = JSON.parse(withUiBlockHealthRequests(plain, { type: "conversation-page", page: healthPage }));
-    const read = decodeTeamProtocolV7BaseCurrentEvent(event);
-    assert(read.kind === "known" && read.event.type === "conversation-page");
-    addUiBlockHealthRequests(read.event, event);
-    assert.deepEqual(read.event.page.messages[0]?.uiBlock?.health, HEALTH_WRITE);
-    const encodedPlain = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, vaultPage, { uiBlocks: true });
-    assert.equal(withUiBlockHealthRequests(encodedPlain, vaultPage), encodedPlain);
+    keepsBytes(withUiBlockHealthRequests, vaultPage);
     return { bytes: encoded.length };
   });
 
   await step("ui-block-health-v1: a request this app does not know keeps the card as a plain form", () => {
     const newer = { ...HEALTH_READ, types: ["steps", "bloodGlucose"] };
-    const wire = JSON.parse(
-      withUiBlockHealthRequests(
-        encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, unknownPage, { uiBlocks: true }),
-        unknownPage,
-      ),
-    );
+    const wire = JSON.parse(withUiBlockHealthRequests(uiBlocksPage(unknownPage), unknownPage));
     wire.messages[0].uiBlock.health = newer;
     const decoded = decodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, wire);
     assert(decoded && typeof decoded === "object" && !Array.isArray(decoded));
@@ -1528,10 +1411,9 @@ try {
     assert.equal(message.uiBlock?.health, undefined);
   });
 
-  await step("ui-block-vault-v1: a body without a Vault request keeps its bytes", () => {
-    const encoded = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, current, { uiBlocks: true });
-    assert.equal(withUiBlockVaultRequests(encoded, current), encoded);
-  });
+  await step("ui-block-vault-v1: a body without a Vault request keeps its bytes", () =>
+    keepsBytes(withUiBlockVaultRequests, current),
+  );
 
   const payment = {
     domain: "firecrawl.dev",
@@ -1557,53 +1439,30 @@ try {
     },
   ]);
 
-  await step("near-payment-v1: a protocol 10 capability only", () => {
-    assert.ok(TEAM_CURRENT_CAPABILITIES.includes(TEAM_NEAR_PAYMENT_CAPABILITY));
-    assert.ok(!teamCapabilitiesForProtocol(9).includes(TEAM_NEAR_PAYMENT_CAPABILITY));
-    assert.ok(teamCapabilitiesForProtocol(10).includes(TEAM_NEAR_PAYMENT_CAPABILITY));
-  });
-
   await step("without near-payment-v1: the payment record is text only", () => {
-    const encoded = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, paymentPage, { uiBlocks: true });
+    const encoded = uiBlocksPage(paymentPage);
     assert.ok(!encoded.includes('"nearPayment"'));
     assert.ok(encoded.includes("Paid 12.00 USDC to firecrawl.dev"));
-    const event = encodeTeamProtocolV7BaseCurrentEvent(
-      { type: "conversation-page", page: paymentPage },
-      { uiBlocks: true },
-    );
+    const event = uiBlocksEvent(paymentPage);
     assert.ok(event && !event.includes('"nearPayment"'));
   });
 
   await step("near-payment-v1: page and event carry the payment record", () => {
-    const encoded = withNearPayments(
-      encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, paymentPage, { uiBlocks: true }),
+    const encoded = carriedOnWire(
       paymentPage,
+      withNearPayments,
+      addNearPayments,
+      (message) => message.nearPayment,
+      payment,
     );
-    const wire = JSON.parse(encoded);
-    const decoded = decodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, wire);
-    assert(decoded && typeof decoded === "object" && !Array.isArray(decoded));
-    addNearPayments(decoded, wire);
-    const [message] = Array.isArray(decoded.messages) ? decoded.messages : [];
-    assert.ok(isConversationMessage(message));
-    assert.deepEqual(message.nearPayment, payment);
-
-    const plain = encodeTeamProtocolV7BaseCurrentEvent(
-      { type: "conversation-page", page: paymentPage },
-      { uiBlocks: true },
-    );
-    assert.ok(plain);
-    const event = JSON.parse(withNearPayments(plain, { type: "conversation-page", page: paymentPage }));
-    const read = decodeTeamProtocolV7BaseCurrentEvent(event);
-    assert(read.kind === "known" && read.event.type === "conversation-page");
-    addNearPayments(read.event, event);
-    assert.deepEqual(read.event.page.messages[0]?.nearPayment, payment);
+    assert.ok(onDesktop(encoded, [TEAM_NEAR_PAYMENT_CAPABILITY]).includes('"nearPayment"'));
+    assert.ok(!onDesktop(encoded, []).includes('"nearPayment"'));
     return { bytes: encoded.length };
   });
 
-  await step("near-payment-v1: a body without a payment record keeps its bytes", () => {
-    const encoded = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, current, { uiBlocks: true });
-    assert.equal(withNearPayments(encoded, current), encoded);
-  });
+  await step("near-payment-v1: a body without a payment record keeps its bytes", () =>
+    keepsBytes(withNearPayments, current),
+  );
 
   await writeFile(resolve(OUT, "report.json"), `${JSON.stringify({ ok: true, steps }, null, 2)}\n`);
   process.stdout.write(`ui-blocks-e2e: ${steps.length} steps passed\n`);

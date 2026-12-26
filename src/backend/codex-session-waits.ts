@@ -2,8 +2,6 @@ import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { isString } from "@openbot/contracts/runtime-values";
-import { parse } from "acorn";
-import { simple } from "acorn-walk";
 import { Effect, Option, Result, Schema } from "effect";
 import { isPathInside } from "./path-containment";
 import { getRecord, getString } from "./protocol";
@@ -14,7 +12,27 @@ const decodeTerminalWait = Schema.decodeUnknownOption(Schema.fromJsonString(Sche
 
 type WaitReason = "stop" | "stall" | "steer";
 
-function cellTargets(input: string) {
+type AcornModules = {
+  parse: typeof import("acorn").parse;
+  simple: typeof import("acorn-walk").simple;
+};
+
+let acornModulesPromise: Promise<AcornModules> | null = null;
+
+function loadAcornModules(): Promise<AcornModules> {
+  acornModulesPromise ??= Promise.all([import("acorn"), import("acorn-walk")])
+    .then(([acorn, walk]) => ({
+      parse: acorn.parse,
+      simple: walk.simple,
+    }))
+    .catch((error) => {
+      acornModulesPromise = null;
+      throw error;
+    });
+  return acornModulesPromise;
+}
+
+function cellTargets(input: string, { parse, simple }: AcornModules) {
   const commands = new Set<string>();
   const sessions = new Set<string>();
   const tree = parse(input, { ecmaVersion: "latest", sourceType: "module", allowReturnOutsideFunction: true });
@@ -50,7 +68,7 @@ function cellTargets(input: string) {
   return { commands, sessions };
 }
 
-function pendingCalls(lines: string[], turnId: string, reason: WaitReason) {
+async function pendingCalls(lines: string[], turnId: string, reason: WaitReason) {
   const calls = new Map<string, string>();
   const open = new Set<string>();
   const waits = new Map<string, string>();
@@ -102,16 +120,19 @@ function pendingCalls(lines: string[], turnId: string, reason: WaitReason) {
     for (const [cell, call] of cells) {
       if (reason === "stop" || waiting.has(cell)) open.add(call);
     }
-    const seen = new Set<string>();
-    for (const [id, input] of calls) {
-      const targets = Result.try(() => cellTargets(input));
-      if (Result.isFailure(targets)) continue;
-      const running = open.has(id);
-      if (running) for (const session of targets.success.sessions) selected.add(session);
-      for (const command of targets.success.commands) {
-        if (seen.has(command)) commands.delete(command);
-        else if (running) commands.add(command);
-        seen.add(command);
+    if (calls.size > 0) {
+      const acorn = await loadAcornModules();
+      const seen = new Set<string>();
+      for (const [id, input] of calls) {
+        const targets = Result.try(() => cellTargets(input, acorn));
+        if (Result.isFailure(targets)) continue;
+        const running = open.has(id);
+        if (running) for (const session of targets.success.sessions) selected.add(session);
+        for (const command of targets.success.commands) {
+          if (seen.has(command)) commands.delete(command);
+          else if (running) commands.add(command);
+          seen.add(command);
+        }
       }
     }
   }
@@ -141,7 +162,7 @@ export function sessionWaitTargets(
       if (bytesRead !== length) return [];
       const lines = buffer.toString("utf8").split("\n");
       if (length < info.size) lines.shift();
-      const pending = pendingCalls(lines, turnId, reason);
+      const pending = await pendingCalls(lines, turnId, reason);
       if (!pending) return [];
       const targets: string[] = [];
       for (const terminal of terminals) {

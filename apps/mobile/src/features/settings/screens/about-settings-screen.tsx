@@ -32,7 +32,7 @@ export function AboutSettingsScreen() {
         </SettingsRow>
       </SettingsSection>
       <View className="items-center gap-4 px-4 pb-6 pt-8">
-        <AppLogo size={56} interactive />
+        <AppLogo size={56} />
         <View className="items-center gap-1">
           <Typography.Heading type="h4" align="center">
             {PRODUCT_NAME}

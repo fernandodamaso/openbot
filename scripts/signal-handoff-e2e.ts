@@ -1,10 +1,11 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import type { ChildProcess } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { connect as connectNet, createServer as createNetServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { text as readBody } from "node:stream/consumers";
 import type { RemoteAuthEvent } from "@openbot/contracts/signal-protocol/auth-events";
 import {
   type DiscordApiRequest,
@@ -12,11 +13,7 @@ import {
   decodeDiscordMessageId,
 } from "@openbot/contracts/signal-protocol/discord-api";
 import { DISCORD_API_PATH, DISCORD_ROUTE_AUDIENCE } from "@openbot/contracts/signal-protocol/discord-route";
-import {
-  REMOTE_TICKET_AUDIENCE,
-  REMOTE_TICKET_PROTOCOL_VERSION,
-  type RemoteRole,
-} from "@openbot/contracts/signal-protocol/ticket";
+import { REMOTE_TICKET_AUDIENCE, type RemoteRole } from "@openbot/contracts/signal-protocol/ticket";
 import {
   WEBHOOK_DELIVERY_ID_HEADER,
   WEBHOOK_EVENTS_PATH,
@@ -26,11 +23,25 @@ import {
 } from "@openbot/contracts/signal-protocol/webhook-route";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
-import { exportJWK, type JWTPayload, SignJWT } from "jose";
 import { WebSocketServer } from "ws";
 import { DiscordApiError } from "../src/backend/messaging/messaging-types";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { SignalIngress } from "../src/main/signal-ingress";
+import { freePort } from "./free-port";
+import {
+  connectSignalPeer,
+  expect,
+  hmac,
+  type SignalCheck,
+  type SignalPeer,
+  sessionClaims,
+  signalChecks,
+  spawnSignal,
+  ticketSigner,
+  until as waitFor,
+  waitForSignalReady,
+  withDeadline,
+} from "./signal-e2e-support";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build/signal-handoff");
@@ -45,6 +56,7 @@ const SLOW_PEER_EXTRA_STOP_MS = 8_000;
 const SLOW_PEER_CLOSE_MARGIN_MS = 500;
 const SLOW_DRAIN_INGRESS = 60;
 const SLOW_DRAIN_WAIT_MS = 120_000;
+const SLOW_DRAIN_ENVIRONMENT = { REMOTE_DRAIN_INGRESS_PER_SECOND: "1", REMOTE_MAX_CONNECTIONS_PER_IP: "256" };
 const LARGE_STATE: StateSize = {
   trustedTokens: 100_000,
   revokedSessions: 10_000,
@@ -87,6 +99,7 @@ const AUTH_WEBHOOK_SECRET = randomBytes(32).toString("base64url");
 const SESSION_SECRET = randomBytes(32).toString("base64url");
 const HANDOFF_TOKEN = randomBytes(32).toString("base64url");
 const METRICS_TOKEN = randomBytes(32).toString("base64url");
+const FLEET_TOKEN = randomBytes(32).toString("base64url");
 const TURN_SECRET = randomBytes(32).toString("base64url");
 const DISCORD_BOT_TOKEN = [randomBytes(18), randomBytes(6), randomBytes(27)]
   .map((part) => part.toString("base64url"))
@@ -94,69 +107,8 @@ const DISCORD_BOT_TOKEN = [randomBytes(18), randomBytes(6), randomBytes(27)]
 const STATE_DIR = mkdtempSync(join(tmpdir(), "openbot-signal-handoff-"));
 const SNAPSHOT_FILE = join(STATE_DIR, "signal-state.json");
 
-interface Check {
-  name: string;
-  passed: boolean;
-  evidence: string;
-}
-const checks: Check[] = [];
-
-async function check(name: string, run: () => Promise<string>) {
-  try {
-    const evidence = await run();
-    checks.push({ name, passed: true, evidence });
-    logger.info(`PASS ${name}`);
-  } catch (error) {
-    const evidence = error instanceof Error ? error.message : String(error);
-    checks.push({ name, passed: false, evidence });
-    logger.error(`FAIL ${name}: ${evidence}`);
-  }
-}
-
-function expect(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new Error(message);
-}
-
-function hmac(secret: string, text: string) {
-  return createHmac("sha256", secret).update(text).digest("base64url");
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createNetServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address ? resolvePort(address.port) : reject(new Error("No port.")),
-      );
-    });
-  });
-}
-
-function readBody(request: IncomingMessage): Promise<string> {
-  return new Promise((resolveBody, reject) => {
-    const chunks: Buffer[] = [];
-    request.on("data", (chunk: Buffer) => chunks.push(chunk));
-    request.on("end", () => resolveBody(Buffer.concat(chunks).toString()));
-    request.on("error", reject);
-  });
-}
-
-async function waitFor(done: () => boolean, label: string, timeout = WAIT_MS) {
-  const deadline = Date.now() + timeout;
-  while (!done()) {
-    if (Date.now() > deadline) throw new Error(`Timed out: ${label}.`);
-    await new Promise((wake) => setTimeout(wake, 25));
-  }
-}
-
-function withDeadline<T>(promise: Promise<T>, label: string): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`Timed out: ${label}.`)), WAIT_MS)),
-  ]);
-}
+const checks: SignalCheck[] = [];
+const { check } = signalChecks(checks, logger);
 
 const resumeChecks = { single: 0, batch: 0 };
 const resumeCheckCount = () => resumeChecks.single + resumeChecks.batch;
@@ -301,84 +253,13 @@ function startDiscord(port: number): Promise<Server> {
   return new Promise((resolveServer) => server.listen(port, "127.0.0.1", () => resolveServer(server)));
 }
 
-const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-const publicJwk = { ...(await exportJWK(publicKey)), kid: "e2e-1", alg: "ES256", use: "sig" };
-
-async function sign(claims: JWTPayload, audience: string) {
-  const now = Math.floor(Date.now() / 1_000);
-  return new SignJWT(claims)
-    .setProtectedHeader({ alg: "ES256", kid: "e2e-1" })
-    .setAudience(audience)
-    .setIssuedAt(now - 5)
-    .setExpirationTime(now + 300)
-    .sign(privateKey);
-}
+const { publicJwk, sign } = await ticketSigner("e2e-1");
 
 function ticket(hostId: string, role: RemoteRole, sessionId: string) {
-  const now = Math.floor(Date.now() / 1_000);
   return sign(
-    {
-      jti: randomUUID(),
-      sessionId,
-      hostId,
-      userId: `user-${hostId}`,
-      membershipId: `${hostId}:${role}`,
-      role,
-      authEpoch: 1,
-      protocolMinimum: REMOTE_TICKET_PROTOCOL_VERSION,
-      protocolMaximum: REMOTE_TICKET_PROTOCOL_VERSION,
-      sessionExpiresAt: now + 86_400,
-    },
+    sessionClaims(sessionId, { hostId, userId: `user-${hostId}`, membershipId: `${hostId}:${role}`, role }),
     REMOTE_TICKET_AUDIENCE,
   );
-}
-
-interface Peer {
-  socket: WebSocket;
-  frames: string[];
-  closed: Promise<number>;
-  next(predicate: (frame: string) => boolean, label: string): Promise<string>;
-}
-
-function connect(url: string): Promise<Peer> {
-  return new Promise((resolvePeer, reject) => {
-    const socket = new WebSocket(url);
-    const frames: string[] = [];
-    const waiters: Array<{ predicate: (frame: string) => boolean; resolve: (frame: string) => void }> = [];
-    const closed = new Promise<number>((resolveClose) =>
-      socket.addEventListener("close", (event) => resolveClose(event.code)),
-    );
-    socket.addEventListener("message", (event) => {
-      const frame = String(event.data);
-      frames.push(frame);
-      for (const waiter of waiters.splice(0)) {
-        if (waiter.predicate(frame)) waiter.resolve(frame);
-        else waiters.push(waiter);
-      }
-    });
-    socket.addEventListener("error", () => reject(new Error("The WebSocket failed.")));
-    socket.addEventListener("open", () =>
-      resolvePeer({
-        socket,
-        frames,
-        closed,
-        next: (predicate, label) => {
-          const seen = frames.find(predicate);
-          if (seen) return Promise.resolve(seen);
-          return new Promise((resolveFrame, rejectFrame) => {
-            const timer = setTimeout(() => rejectFrame(new Error(`No frame: ${label}.`)), WAIT_MS);
-            waiters.push({
-              predicate,
-              resolve: (frame) => {
-                clearTimeout(timer);
-                resolveFrame(frame);
-              },
-            });
-          });
-        },
-      }),
-    );
-  });
 }
 
 interface ReadyFrame {
@@ -387,9 +268,6 @@ interface ReadyFrame {
 
 interface SocketCounts {
   unauthenticated: number;
-  ingress: number;
-  host: number;
-  client: number;
 }
 
 interface SnapshotPayload {
@@ -448,13 +326,13 @@ interface Member {
   firstTicket: string;
   resumeToken: string | null;
   webhookRoute: string | null;
-  peer: Peer | null;
+  peer: SignalPeer | null;
   closeCodes: number[];
 }
 
 const deliveredWebhooks = new Set<string>();
 
-function answerWebhooks(peer: Peer) {
+function answerWebhooks(peer: SignalPeer) {
   peer.socket.addEventListener("message", (event) => {
     const frame: { type: string; requestId?: string; bodyBase64?: string } = JSON.parse(String(event.data));
     if (frame.type !== "webhook-delivery" || !frame.requestId) return;
@@ -469,7 +347,7 @@ function answerWebhooks(peer: Peer) {
 }
 
 async function hello(member: Member, token: string) {
-  const peer = await connect(signalUrl);
+  const peer = await connectSignalPeer(signalUrl);
   if (member.kind === "ingress") answerWebhooks(peer);
   peer.socket.send(
     JSON.stringify({
@@ -535,17 +413,9 @@ async function newMember(kind: Member["kind"], hostId: string, name: string): Pr
   };
 }
 
-function deferred() {
-  let done = (): void => undefined;
-  const promise = new Promise<void>((resolveDone) => {
-    done = resolveDone;
-  });
-  return { promise, done };
-}
-
 async function moveAll(members: Member[]) {
   const hostsBack = new Map(
-    members.filter((member) => member.kind === "host").map((member) => [member.hostId, deferred()]),
+    members.filter((member) => member.kind === "host").map((member) => [member.hostId, Promise.withResolvers<void>()]),
   );
   await Promise.all(
     members.map(async (member) => {
@@ -556,7 +426,7 @@ async function moveAll(members: Member[]) {
       member.peer = null;
       if (member.kind === "client") await hostsBack.get(member.hostId)?.promise;
       await rejoin(member);
-      if (member.kind === "host") hostsBack.get(member.hostId)?.done();
+      if (member.kind === "host") hostsBack.get(member.hostId)?.resolve();
     }),
   );
 }
@@ -597,22 +467,17 @@ function startSignal(
   bunArguments: string[] = [],
 ): SignalProcess {
   const output: string[] = [];
-  const child = spawn("bun", [...bunArguments, resolve(ROOT, "remote/api/src/index.ts")], {
-    cwd: resolve(ROOT, "remote/api"),
-    env: {
-      PATH: process.env.PATH ?? "",
-      HOME: process.env.HOME ?? "",
-      REMOTE_SIGNAL_HOST: "127.0.0.1",
+  const child = spawnSignal(
+    {
       REMOTE_SIGNAL_PORT: String(signalPort),
       REMOTE_HEALTH_PORT: String(healthPort),
-      REMOTE_TLS_DISABLED: "true",
       REMOTE_TICKET_PUBLIC_KEYS: JSON.stringify({ keys: [publicJwk] }),
       REMOTE_CONTROL_PLANE_URL: `http://127.0.0.1:${controlPlanePort}`,
       REMOTE_SESSION_SECRET: SESSION_SECRET,
       REMOTE_AUTH_WEBHOOK_SECRET: AUTH_WEBHOOK_SECRET,
       TURN_SHARED_SECRET: TURN_SECRET,
-      TURN_HOST: "127.0.0.1",
       REMOTE_METRICS_TOKEN: METRICS_TOKEN,
+      REMOTE_FLEET_TOKEN: FLEET_TOKEN,
       REMOTE_HANDOFF_TOKEN: HANDOFF_TOKEN,
       REMOTE_HANDOFF_PEER_PORT: String(peerPort),
       REMOTE_STATE_DIR: STATE_DIR,
@@ -624,29 +489,29 @@ function startSignal(
       DISCORD_TEST_API_ORIGIN: `http://127.0.0.1:${discordPort}`,
       ...extraEnvironment,
     },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  child.stdout?.on("data", (chunk: Buffer) => output.push(chunk.toString()));
-  child.stderr?.on("data", (chunk: Buffer) => output.push(chunk.toString()));
+    (text) => output.push(text),
+    bunArguments,
+  );
   const exited = new Promise<number | null>((resolveExit) => child.once("exit", (code) => resolveExit(code)));
   const started = { name, child, healthPort, output, exited };
   processes.push(started);
   return started;
 }
 
-async function waitReady(signal: SignalProcess) {
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline) {
-    if (signal.child.exitCode !== null)
-      throw new Error(`${signal.name} exited with ${signal.child.exitCode}: ${signal.output.join("").slice(-800)}`);
-    const ready = await fetch(`http://127.0.0.1:${signal.healthPort}/health/ready`).then(
-      (response) => response.ok,
-      () => false,
-    );
-    if (ready) return;
-    await new Promise((wake) => setTimeout(wake, 100));
-  }
-  throw new Error(`${signal.name} did not become ready.`);
+function waitReady({ name, child, healthPort, output }: SignalProcess) {
+  return waitForSignalReady({
+    name,
+    url: `http://127.0.0.1:${healthPort}/health/ready`,
+    child,
+    exitDetail: () => `: ${output.join("").slice(-800)}`,
+  });
+}
+
+function exitWithin(signal: SignalProcess) {
+  return Promise.race([
+    signal.exited,
+    new Promise<"timeout">((wake) => setTimeout(() => wake("timeout"), SLOW_DRAIN_WAIT_MS)),
+  ]);
 }
 
 function handoffRequest(port: number, path: string, token = HANDOFF_TOKEN) {
@@ -775,6 +640,16 @@ async function admitInBatches(members: Member[]) {
       members.slice(index, index + LARGE_STATE_ADMIT_BATCH).map((member) => admit(member, member.firstTicket)),
     );
   }
+}
+
+async function admitIngress(count: number, name: string) {
+  const members: Member[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const member = await newMember("ingress", `host-${name}-${index}`, `${name}-ingress-${index}`);
+    await admit(member, member.firstTicket);
+    members.push(member);
+  }
+  return members;
 }
 
 async function stopRunningSlots() {
@@ -939,6 +814,16 @@ async function linkedStatus(port: number): Promise<boolean> {
   return status.linked;
 }
 
+async function connectedHosts(hostIds: string[]): Promise<{ connected: string[]; single: boolean }> {
+  const response = await fetch(`http://127.0.0.1:${signalPort}/internal/connected-hosts`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${FLEET_TOKEN}` },
+    body: JSON.stringify({ hostIds }),
+  });
+  expect(response.ok, `connected hosts: ${response.status}`);
+  return response.json();
+}
+
 async function socketCounts(port: number): Promise<SocketCounts> {
   const response = await handoffRequest(port, "/handoff/status");
   const status: { sockets: SocketCounts } = await response.json();
@@ -1073,13 +958,21 @@ try {
     return "status without a token 404, wrong token 404, drain without a token 404";
   });
 
+  const hostIds = members.filter(({ kind }) => kind === "host").map(({ hostId }) => hostId);
+  await check("One process lists all connected hosts", async () => {
+    const answer = await connectedHosts([...hostIds, "host-that-is-not-here"]);
+    expect(answer.single, "One process said that it is not alone.");
+    expect(answer.connected.join() === hostIds.join(), `connected: ${answer.connected.join()}`);
+    return `${answer.connected.length} hosts, single: true`;
+  });
+
   phase = "handoff";
   const checksBeforeHandoff = resumeCheckCount();
   const second = startSignal("B", healthB, healthA);
   await check("The new process joins the running process on the same port", async () => {
     await waitReady(second);
     expect(said(second, "joined the running process"), "B did not join A.");
-    const probes = await Promise.all(Array.from({ length: 40 }, () => connect(signalUrl)));
+    const probes = await Promise.all(Array.from({ length: 40 }, () => connectSignalPeer(signalUrl)));
     const [onFirst, onSecond] = await Promise.all([socketCounts(healthA), socketCounts(healthB)]);
     for (const probe of probes) probe.socket.close();
     const spread = { first: onFirst.unauthenticated, second: onSecond.unauthenticated };
@@ -1091,18 +984,22 @@ try {
     }`;
   });
 
+  await check("The list of connected hosts is not complete while two processes listen", async () => {
+    const answers = await Promise.all(Array.from({ length: 10 }, () => connectedHosts(hostIds)));
+    expect(
+      answers.every(({ single }) => !single),
+      "A linked process said that it is alone.",
+    );
+    return "10 answers, single: false";
+  });
+
   await check("A new process that does not answer for 15 s stays linked to the old process", async () => {
     const pid = second.child.pid;
     if (pid === undefined) throw new Error("B has no process id.");
     process.kill(pid, "SIGSTOP");
     await new Promise((wake) => setTimeout(wake, BUSY_PEER_PAUSE_MS));
     process.kill(pid, "SIGCONT");
-    const linked = async (port: number) => {
-      const response = await handoffRequest(port, "/handoff/status");
-      const status: { linked: boolean } = await response.json();
-      return status.linked;
-    };
-    const [statusA, statusB] = await Promise.all([linked(healthA), linked(healthB)]);
+    const [statusA, statusB] = await Promise.all([linkedStatus(healthA), linkedStatus(healthB)]);
     expect(statusA && statusB, `linked after the pause: A ${statusA}, B ${statusB}`);
     expect(!said(first, "peer is gone") && !said(second, "peer is gone"), "A process unlinked during the pause.");
     return `B stopped for ${BUSY_PEER_PAUSE_MS} ms; A and B stay linked and no process takes the Discord gateway`;
@@ -1278,23 +1175,12 @@ try {
 
   phase = "hung-peer-drain";
   await check("A new process that stops answering during the drain never runs a second Discord gateway", async () => {
-    const slowDrain = { REMOTE_DRAIN_INGRESS_PER_SECOND: "1", REMOTE_MAX_CONNECTIONS_PER_IP: "256" };
     const caseStarted = Date.now();
-    const old = startSignal("H", healthA, healthB, slowDrain);
+    const old = startSignal("H", healthA, healthB, SLOW_DRAIN_ENVIRONMENT);
     await waitReady(old);
-    await waitFor(
-      () =>
-        gatewayOpen === 1 &&
-        gatewayConnections.some((connection) => connection.openedAt >= caseStarted && connection.closedAt === null),
-      "H Discord gateway",
-    );
-    const ingress: Member[] = [];
-    for (let index = 0; index < SLOW_DRAIN_INGRESS; index += 1) {
-      const member = await newMember("ingress", `host-slow-drain-${index}`, `slow-drain-ingress-${index}`);
-      await admit(member, member.firstTicket);
-      ingress.push(member);
-    }
-    const next = startSignal("I", healthB, healthA, slowDrain);
+    await waitFor(() => gatewayOpen === 1 && openSince(caseStarted), "H Discord gateway");
+    const ingress = await admitIngress(SLOW_DRAIN_INGRESS, "slow-drain");
+    const next = startSignal("I", healthB, healthA, SLOW_DRAIN_ENVIRONMENT);
     await waitReady(next);
     expect(said(next, "joined the running process"), "I did not join H.");
     const pid = next.child.pid;
@@ -1309,17 +1195,9 @@ try {
       process.kill(pid, "SIGCONT");
     }
     await waitFor(() => said(next, "peer is gone"), "I unlinks from H");
-    const oldExit = await Promise.race([
-      old.exited,
-      new Promise<"timeout">((wake) => setTimeout(() => wake("timeout"), SLOW_DRAIN_WAIT_MS)),
-    ]);
+    const oldExit = await exitWithin(old);
     expect(oldExit === 0, `H exit: ${oldExit}`);
-    await waitFor(
-      () =>
-        gatewayOpen === 1 &&
-        gatewayConnections.some((connection) => connection.openedAt >= caseStarted && connection.closedAt === null),
-      "I Discord gateway",
-    );
+    await waitFor(() => gatewayOpen === 1 && openSince(caseStarted), "I Discord gateway");
     for (const member of ingress) member.peer?.socket.close();
     counts.hungPeerDrainDiscord = { maximumOpen: gatewayMaximumOpen, openAtEnd: gatewayOpen };
     expect(gatewayMaximumOpen <= 1, `open gateways at one time: ${gatewayMaximumOpen}`);
@@ -1330,20 +1208,14 @@ try {
 
   phase = "hung-old-drain";
   await check("An old process that stops answering during the drain never runs a second Discord gateway", async () => {
-    const slowDrain = { REMOTE_DRAIN_INGRESS_PER_SECOND: "1", REMOTE_MAX_CONNECTIONS_PER_IP: "256" };
     await stopRunningSlots();
     authEventsAvailable = true;
     const caseStarted = Date.now();
-    const old = startSignal("L", healthA, healthB, slowDrain);
+    const old = startSignal("L", healthA, healthB, SLOW_DRAIN_ENVIRONMENT);
     await waitReady(old);
     await waitFor(() => gatewayOpen === 1 && openSince(caseStarted), "L Discord gateway");
-    const ingress: Member[] = [];
-    for (let index = 0; index < SLOW_DRAIN_INGRESS; index += 1) {
-      const member = await newMember("ingress", `host-hung-old-${index}`, `hung-old-ingress-${index}`);
-      await admit(member, member.firstTicket);
-      ingress.push(member);
-    }
-    const next = startSignal("M", healthB, healthA, slowDrain);
+    const ingress = await admitIngress(SLOW_DRAIN_INGRESS, "hung-old");
+    const next = startSignal("M", healthB, healthA, SLOW_DRAIN_ENVIRONMENT);
     await waitReady(next);
     expect(said(next, "joined the running process"), "M did not join L.");
     const pid = old.child.pid;
@@ -1366,10 +1238,7 @@ try {
     }
     const openWhileStopped = gatewayMaximumOpen;
     await waitFor(() => said(old, "peer is gone"), "L unlinks from M");
-    const oldExit = await Promise.race([
-      old.exited,
-      new Promise<"timeout">((wake) => setTimeout(() => wake("timeout"), SLOW_DRAIN_WAIT_MS)),
-    ]);
+    const oldExit = await exitWithin(old);
     expect(oldExit === 0, `L exit: ${oldExit}`);
     await waitFor(() => gatewayOpen === 1 && openSince(caseStarted), "M Discord gateway");
     for (const member of ingress) member.peer?.socket.close();
@@ -1383,20 +1252,14 @@ try {
 
   phase = "refused-discord-session";
   await check("A desktop on an unlinked draining process gets a new Discord session", async () => {
-    const slowDrain = { REMOTE_DRAIN_INGRESS_PER_SECOND: "1", REMOTE_MAX_CONNECTIONS_PER_IP: "256" };
     await stopRunningSlots();
     authEventsAvailable = true;
     const [oldToNewPort, newToOldPort] = await Promise.all([freePort(), freePort()]);
     const oldToNew = await startCuttableLink(healthB);
     const newToOld = await startCuttableLink(healthA);
-    const old = startSignal("R", healthA, oldToNewPort, slowDrain);
+    const old = startSignal("R", healthA, oldToNewPort, SLOW_DRAIN_ENVIRONMENT);
     await waitReady(old);
-    const caseIngress: Member[] = [];
-    for (let index = 0; index < SLOW_DRAIN_INGRESS; index += 1) {
-      const member = await newMember("ingress", `host-refused-session-${index}`, `refused-session-ingress-${index}`);
-      await admit(member, member.firstTicket);
-      caseIngress.push(member);
-    }
+    const caseIngress = await admitIngress(SLOW_DRAIN_INGRESS, "refused-session");
     const reader = discordDesktop("host-discord-reader", READER_GUILD_ID);
     const writer = discordDesktop("host-discord-writer", WRITER_GUILD_ID);
     try {
@@ -1404,7 +1267,7 @@ try {
       const firstRead = await reader.readChannels();
       expect(firstRead === "general", `The first read on R: ${firstRead}`);
       await Promise.all([oldToNew.listen(oldToNewPort), newToOld.listen(newToOldPort)]);
-      const next = startSignal("S", healthB, newToOldPort, slowDrain);
+      const next = startSignal("S", healthB, newToOldPort, SLOW_DRAIN_ENVIRONMENT);
       await waitReady(next);
       expect(said(next, "joined the running process"), "S did not join R.");
       const drainAnswer = await handoffRequest(healthA, "/handoff/drain");
@@ -1450,18 +1313,12 @@ try {
 
   phase = "slow-peer-drain";
   await check("The drain pauses while the new process does not answer, and both processes stay linked", async () => {
-    const slowDrain = { REMOTE_DRAIN_INGRESS_PER_SECOND: "1", REMOTE_MAX_CONNECTIONS_PER_IP: "256" };
     await stopRunningSlots();
     authEventsAvailable = true;
-    const old = startSignal("P", healthA, healthB, slowDrain);
+    const old = startSignal("P", healthA, healthB, SLOW_DRAIN_ENVIRONMENT);
     await waitReady(old);
-    const ingress: Member[] = [];
-    for (let index = 0; index < SLOW_PEER_INGRESS; index += 1) {
-      const member = await newMember("ingress", `host-slow-peer-${index}`, `slow-peer-ingress-${index}`);
-      await admit(member, member.firstTicket);
-      ingress.push(member);
-    }
-    const next = startSignal("Q", healthB, healthA, slowDrain);
+    const ingress = await admitIngress(SLOW_PEER_INGRESS, "slow-peer");
+    const next = startSignal("Q", healthB, healthA, SLOW_DRAIN_ENVIRONMENT);
     await waitReady(next);
     expect(said(next, "joined the running process"), "Q did not join P.");
     const pid = next.child.pid;
@@ -1487,10 +1344,7 @@ try {
       process.kill(pid, "SIGCONT");
     }
     await waitFor(() => said(old, "continues the drain"), "P continues the drain");
-    const oldExit = await Promise.race([
-      old.exited,
-      new Promise<"timeout">((wake) => setTimeout(() => wake("timeout"), SLOW_DRAIN_WAIT_MS)),
-    ]);
+    const oldExit = await exitWithin(old);
     for (const member of ingress) member.peer?.socket.close();
     const closedWhilePaused = closedAt.filter(
       (at) => at > pauseSeenAt + SLOW_PEER_CLOSE_MARGIN_MS && at < continuedAt,
@@ -1546,10 +1400,7 @@ try {
       const drainAnswer = await handoffRequest(healthA, "/handoff/drain");
       expect(drainAnswer.status === 202, `drain: ${drainAnswer.status}`);
       await withDeadline(moveAll(hosts), "large-state hosts moved");
-      const oldExit = await Promise.race([
-        old.exited,
-        new Promise<"timeout">((wake) => setTimeout(() => wake("timeout"), SLOW_DRAIN_WAIT_MS)),
-      ]);
+      const oldExit = await exitWithin(old);
       expect(oldExit === 0, `J exit: ${oldExit}`);
       drainMilliseconds = Date.now() - drainStarted;
     } finally {
@@ -1622,14 +1473,14 @@ try {
 
   await check("A new process that gets the state after 8 s joins, and the old process stays linked", async () => {
     await stopRunningSlots();
-    const old = startSignal("L", healthA, healthB);
+    const old = startSignal("T", healthA, healthB);
     await waitReady(old);
     let joinAnswered = false;
     const proxy = await startSlowJoinProxy(slowJoinProxyPort, healthA, () => {
       joinAnswered = true;
     });
     const joinStarted = Date.now();
-    const next = startSignal("M", healthB, slowJoinProxyPort);
+    const next = startSignal("U", healthB, slowJoinProxyPort);
     const host = await newMember("host", "host-slow-join", "slow-join-host");
     try {
       let linkedDuringJoin = false;
@@ -1637,7 +1488,7 @@ try {
         linkedDuringJoin = await linkedStatus(healthA);
         if (!linkedDuringJoin) await new Promise((wake) => setTimeout(wake, 50));
       }
-      expect(linkedDuringJoin && !joinAnswered, "L did not link before the join answer reached M.");
+      expect(linkedDuringJoin && !joinAnswered, "T did not link before the join answer reached U.");
       await admit(host, host.firstTicket);
       const forwardAnswer = await fetch(`http://127.0.0.1:${healthB}/handoff/forward`, {
         method: "POST",
@@ -1645,16 +1496,16 @@ try {
         body: "{}",
       });
       await forwardAnswer.arrayBuffer();
-      expect(!joinAnswered, "The host was admitted after the join answer reached M.");
+      expect(!joinAnswered, "The host was admitted after the join answer reached U.");
       expect(
         forwardAnswer.status === 421 && forwardAnswer.headers.get(HANDOFF_NOT_HELD_HEADER) === HANDOFF_NOT_HELD,
-        `M answered a forward during the join with ${forwardAnswer.status}, not 421 not-held.`,
+        `U answered a forward during the join with ${forwardAnswer.status}, not 421 not-held.`,
       );
       await waitReady(next);
       const joinMilliseconds = Date.now() - joinStarted;
-      expect(said(next, "joined the running process"), "M did not join L.");
+      expect(said(next, "joined the running process"), "U did not join T.");
       const [linkedOld, linkedNew] = await Promise.all([linkedStatus(healthA), linkedStatus(healthB)]);
-      expect(linkedOld && linkedNew, `linked after the slow join: L ${linkedOld}, M ${linkedNew}`);
+      expect(linkedOld && linkedNew, `linked after the slow join: T ${linkedOld}, U ${linkedNew}`);
       expect(!said(old, "peer is gone") && !said(next, "peer is gone"), "A process unlinked during the slow join.");
       const claimAnswer = await fetch(`http://127.0.0.1:${healthB}/handoff/claim-ticket`, {
         method: "POST",
@@ -1662,9 +1513,9 @@ try {
         body: JSON.stringify(ticketClaims(host.firstTicket)),
       });
       const claim: { claimed: boolean } = await claimAnswer.json();
-      expect(claim.claimed === false, "M did not keep the ticket that L claimed through it during the join.");
+      expect(claim.claimed === false, "U did not keep the ticket that T claimed through it during the join.");
       counts.slowJoin = { answerDelayMilliseconds: SLOW_JOIN_ANSWER_MS, joinMilliseconds };
-      return `the join answer waited ${SLOW_JOIN_ANSWER_MS} ms; M joined in ${joinMilliseconds} ms, both stay linked, a host admitted on L during the join used M for the ticket claim, and M refuses that ticket`;
+      return `the join answer waited ${SLOW_JOIN_ANSWER_MS} ms; U joined in ${joinMilliseconds} ms, both stay linked, a host admitted on T during the join used U for the ticket claim, and U refuses that ticket`;
     } finally {
       host.peer?.socket.close();
       await closeServer(proxy);

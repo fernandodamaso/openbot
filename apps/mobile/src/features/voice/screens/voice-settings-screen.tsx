@@ -71,13 +71,11 @@ const layoutPreview = __DEV__ && isRunningInExpoGo();
 export function ChoiceRow({
   checked,
   disabled,
-  supportingText,
   label,
   onPress,
 }: {
   checked: boolean;
   disabled?: boolean;
-  supportingText?: string;
   label: string;
   onPress: () => void;
 }) {
@@ -87,7 +85,6 @@ export function ChoiceRow({
       checked={checked}
       disclosure={false}
       disabled={disabled}
-      supportingText={supportingText}
       trailing={checked ? <Check size={18} color={accent} /> : null}
       onPress={onPress}
     >
@@ -386,7 +383,7 @@ export function VoiceSettingsScreen() {
         />
       ) : null}
       <ConversationSection onError={showError} />
-      {speechNative || layoutPreview ? <CueSoundsSection onError={showError} /> : null}
+      <CueSoundsSection onError={showError} />
       {liveVoiceWebRtc || layoutPreview ? <GptLiveSection onError={showError} /> : null}
       <SaveError error={error?.text ?? preview.error} cause={error?.cause} className="px-4" />
     </SettingsContent>

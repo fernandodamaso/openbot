@@ -41,7 +41,7 @@ import {
 } from "../model/voice-models";
 import { useVoiceServer } from "../model/voice-server";
 import { isRecognitionEngine, saveVoiceSettings, useVoiceSettings } from "../model/voice-settings";
-import { useLanguageListText } from "./voice-languages-screen";
+import { languageListText } from "./voice-languages-screen";
 
 const LEADING = 22;
 const METRICS_WIDTH = 92;
@@ -105,7 +105,6 @@ function useModelRow(model: VoiceModel) {
     ready,
     unsupported,
     needsSetup: needsKey || needsServer,
-    needsKey,
     inUse: chosen && ready && !needsKey && !needsServer,
   };
 }
@@ -516,7 +515,7 @@ export function VoiceModelsScreen() {
   const kind: VoiceModelKind = param === "speak" ? "speak" : "listen";
   const { t } = useText();
   const languages = usePreferredLanguages();
-  const languageText = useLanguageListText(languages);
+  const languageText = languageListText(languages, t);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<string | null>(null);

@@ -22,6 +22,8 @@ import {
 } from "../src/backend/gmail-drafts";
 import { sendGmailDraftToolSchema } from "../src/backend/openbot-tools";
 import type { RequestId } from "../src/backend/protocol";
+import { makeResultStep, type ResultStep } from "./e2e-report";
+import { idleAttentionOptions, refusalOf } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/gmail-send-draft-e2e");
 const AGENT = "agent-1";
@@ -339,6 +341,7 @@ const events: AgentEvent[] = [];
 const lateTexts: string[] = [];
 const lateAnswers = { open: false, texts: lateTexts };
 const registry = new AttentionRegistry({
+  ...idleAttentionOptions,
   lateAnswerTarget: () => (lateAnswers.open ? {} : null),
   sendLateAnswer: (_agentId, _target, text) => {
     lateAnswers.texts.push(text);
@@ -351,17 +354,7 @@ const registry = new AttentionRegistry({
       snapshot.revision += 1;
     },
   },
-  browser: {
-    listTabs: () => [],
-    beginTakeover: () => Effect.succeed(false),
-    endTakeover: () => {},
-    toolCanUseTab: () => false,
-  },
-  hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
-  routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => false },
   emit: (event) => events.push(event),
-  emitError: () => {},
-  emitRuntimeSnapshot: () => {},
 });
 
 let nextRequest = 1;
@@ -421,24 +414,8 @@ function press(requestId: number, spec: UiBlockSpec, actionId: string, responder
   );
 }
 
-async function refused(run: Promise<unknown>): Promise<string> {
-  try {
-    await run;
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-  throw new Error("the answer was accepted");
-}
-
-const steps: Array<{ step: string; result: unknown }> = [];
-async function step(name: string, run: () => unknown): Promise<void> {
-  try {
-    steps.push({ step: name, result: (await run()) ?? "ok" });
-  } catch (error) {
-    steps.push({ step: name, result: { failed: error instanceof Error ? error.message : String(error) } });
-    throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
+const steps: ResultStep[] = [];
+const step = makeResultStep(steps);
 
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
@@ -451,7 +428,6 @@ try {
     assert.equal(card.draft.account.name, SECOND.name);
     assert.ok(requests.includes(`GET /gmail/v1/users/me/drafts/${DRAFT}`), "the first account was not asked");
     assert.equal(card.spec.type, "confirm");
-    if (card.spec.type !== "confirm") return;
     const fields = Object.fromEntries(
       (card.spec.fields ?? []).map((field) => [field.label, "value" in field ? field.value : ""]),
     );
@@ -473,7 +449,7 @@ try {
   });
 
   await step("a member who presses Send is refused, nothing is sent, and the card stays open", async () => {
-    const message = await refused(press(card.id, card.spec, GMAIL_SEND_ACTION_ID, MEMBER));
+    const message = await refusalOf(press(card.id, card.spec, GMAIL_SEND_ACTION_ID, MEMBER));
     assert.equal(message, sourceText("error.backend.uiBlockActionNotAllowed"));
     assert.equal(sent.length, 0);
     assert.ok(!client.answers.has(card.id), "the agent got an answer");
@@ -494,7 +470,7 @@ try {
     const draft = drafts.get(DRAFT);
     assert.ok(draft);
     draft.messageId = "m-2";
-    const message = await refused(press(card.id, card.spec, GMAIL_SEND_ACTION_ID));
+    const message = await refusalOf(press(card.id, card.spec, GMAIL_SEND_ACTION_ID));
     assert.equal(message, sourceText("error.backend.gmailDraftChanged"));
     assert.equal(sent.length, 0);
     assert.ok(!client.answers.has(card.id), "the agent got an answer");
@@ -527,7 +503,7 @@ try {
 
   await step("Gmail's refusal shows its sentence and leaves the card open", async () => {
     const refusedCard = await showDraft(REFUSED_DRAFT);
-    const message = await refused(press(refusedCard.id, refusedCard.spec, GMAIL_SEND_ACTION_ID));
+    const message = await refusalOf(press(refusedCard.id, refusedCard.spec, GMAIL_SEND_ACTION_ID));
     assert.equal(message, sourceText("error.backend.gmailSendFailed", { reason: "Invalid To header" }));
     assert.equal(sent.length, 2);
     assert.ok(!client.answers.has(refusedCard.id), "the agent got an answer");
@@ -538,10 +514,7 @@ try {
   await step("an HTML body shows as text without markup or link targets", async () => {
     const htmlCard = await showDraft(HTML_DRAFT);
     assert.equal(htmlCard.draft.body, "Hello Sam & team");
-    assert.ok(
-      !htmlCard.spec.type || !JSON.stringify(htmlCard.spec).includes("evil.example"),
-      "the link target is shown",
-    );
+    assert.ok(!JSON.stringify(htmlCard.spec).includes("evil.example"), "the link target is shown");
     await press(htmlCard.id, htmlCard.spec, "cancel");
     return htmlCard.draft.body;
   });
@@ -580,7 +553,7 @@ try {
     const card = await showDraft(HIDDEN_DRAFT);
     live.signedOut = true;
     const count = sent.length;
-    const message = await refused(press(card.id, card.spec, GMAIL_SEND_ACTION_ID));
+    const message = await refusalOf(press(card.id, card.spec, GMAIL_SEND_ACTION_ID));
     assert.equal(
       message,
       sourceText("error.backend.gmailSendFailed", { reason: "the Gmail account is not signed in" }),
@@ -593,7 +566,7 @@ try {
 
   await step("Gmail's refusal of the token is not shown as a changed draft", async () => {
     const card = await showDraft(HIDDEN_DRAFT);
-    const message = await refused(
+    const message = await refusalOf(
       Effect.runPromise(
         sendGmailDraft(
           card.draft,
@@ -687,7 +660,7 @@ try {
     assert.equal(answer.status, "skipped");
     assert.ok(answer.next?.includes("the email was not sent"), answer.next);
     assert.equal(outcomeOf(card.id), sourceText("status.agent.emailClosedByMessage"));
-    const late = await refused(press(card.id, card.spec, GMAIL_SEND_ACTION_ID));
+    const late = await refusalOf(press(card.id, card.spec, GMAIL_SEND_ACTION_ID));
     assert.equal(late, sourceText("error.backend.promptInactive"));
     assert.equal(sent.length, count);
     return { outcome: outcomeOf(card.id), next: answer.next };
@@ -695,7 +668,7 @@ try {
 
   await step("after a send that failed, the closed card does not claim that nothing was sent", async () => {
     const card = await showDraft(REFUSED_DRAFT);
-    await refused(press(card.id, card.spec, GMAIL_SEND_ACTION_ID));
+    await refusalOf(press(card.id, card.spec, GMAIL_SEND_ACTION_ID));
     registry.releaseForUserMessage(AGENT, THREAD, `turn-${card.id}`);
     const answer = agentAnswer(client.answers.get(card.id));
     assert.ok(!answer.next?.includes("not sent"), answer.next);

@@ -1,7 +1,7 @@
 import { Button } from "@openbot/ui";
 import { untrack } from "solid-js";
 import { useText } from "../../text";
-import { newMessagesLabel, preferredMessageScrollBehavior } from "./MessageNavigation";
+import { preferredMessageScrollBehavior } from "./MessageNavigation";
 
 export function UnreadMessagesBanner(props: {
   count: number;
@@ -10,7 +10,7 @@ export function UnreadMessagesBanner(props: {
   onMarkRead: () => void;
 }) {
   const { t } = useText();
-  const label = () => newMessagesLabel(props.count, t);
+  const label = () => t("chat.newMessages.count", { count: props.count });
   return (
     <div class="unread-messages-banner" role="status" aria-label={label()}>
       <Button
@@ -53,14 +53,10 @@ export function UnreadMessagesDivider(props: {
   );
 }
 
-export function scrollToUnreadBoundary(
-  scrollElement: HTMLElement,
-  boundary: HTMLElement,
-  behavior: ScrollBehavior = preferredMessageScrollBehavior(),
-): void {
+export function scrollToUnreadBoundary(scrollElement: HTMLElement, boundary: HTMLElement): void {
   const top =
     boundary.getBoundingClientRect().top - scrollElement.getBoundingClientRect().top + scrollElement.scrollTop;
-  scrollElement.scrollTo({ top: Math.max(0, top), behavior });
+  scrollElement.scrollTo({ top: Math.max(0, top), behavior: preferredMessageScrollBehavior() });
 }
 
 export function unreadMessagesDividerIsVisible(scrollElement: HTMLElement, divider: HTMLElement): boolean {

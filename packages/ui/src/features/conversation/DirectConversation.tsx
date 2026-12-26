@@ -119,19 +119,14 @@ export function DirectConversation(props: DirectConversationProps) {
   };
 
   createEffect(
-    () => {
-      const rows = timelineRows();
-      return {
-        threadId: props.snapshot?.threadId,
-        revision: props.snapshot?.revision ?? -1,
-        messageCount: rows.length,
-        unreadCount: props.snapshot?.readState?.unreadCount ?? 0,
-        latestMessageId: rows.at(-1)?.id,
-      };
-    },
-    ({ threadId, unreadCount }) => {
+    () => ({
+      threadId: props.snapshot?.threadId,
+      revision: props.snapshot?.revision ?? -1,
+      unreadCount: props.snapshot?.readState?.unreadCount ?? 0,
+      rows: timelineRows(),
+    }),
+    ({ threadId, unreadCount, rows }) => {
       currentUnreadCount = unreadCount;
-      const rows = timelineRows();
       if (threadId !== lastThreadId) {
         lastThreadId = threadId;
         stickToLatest = true;

@@ -2,7 +2,7 @@ import { parseHostedServerStatus } from "@openbot/contracts/hosted-servers";
 import { createHostedServerStatusCheck, createHostedServerWake } from "@openbot/team-client/hosted-server-wake";
 import { Effect } from "effect";
 
-export function createWebHostedServerWake(accountFetch: typeof fetch, now: () => number = Date.now) {
+export function createWebHostedServerWake(accountFetch: typeof fetch) {
   const controller = new AbortController();
   const accountRequest = (hostId: string, action: "status" | "wake") =>
     Effect.tryPromise((signal) =>
@@ -26,7 +26,7 @@ export function createWebHostedServerWake(accountFetch: typeof fetch, now: () =>
             },
       ),
     );
-  const wake = createHostedServerWake((hostId) => accountRequest(hostId, "wake"), now);
+  const wake = createHostedServerWake((hostId) => accountRequest(hostId, "wake"));
   return {
     wake,
     status: (hostId: string) =>
@@ -36,6 +36,6 @@ export function createWebHostedServerWake(accountFetch: typeof fetch, now: () =>
         Effect.catch(() => Effect.succeed(null)),
       ),
     dispose: () => controller.abort(),
-    ...createHostedServerStatusCheck((hostId) => accountRequest(hostId, "status"), wake, now),
+    ...createHostedServerStatusCheck((hostId) => accountRequest(hostId, "status"), wake),
   };
 }

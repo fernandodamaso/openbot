@@ -1,6 +1,7 @@
 import type {
   CustomProviderRestart,
   CustomProviderSummary,
+  CustomProvidersDesktopApi,
   SaveCustomProviderInput,
   UnreadableCustomProvider,
   UpdateCustomProviderInput,
@@ -8,12 +9,10 @@ import type {
 import { currentText } from "@openbot/ui/text";
 import { createStore } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
-import type { CustomProvidersEndpointApi } from "../custom-providers-port";
 
 interface CustomProvidersState {
   providers: CustomProviderSummary[];
   unreadable: UnreadableCustomProvider[];
-  loaded: boolean;
 }
 
 async function tracked<T>(
@@ -34,8 +33,8 @@ async function tracked<T>(
   }
 }
 
-export function createCustomProvidersStore(api: () => CustomProvidersEndpointApi | undefined) {
-  const [state, setState] = createStore<CustomProvidersState>({ providers: [], unreadable: [], loaded: false });
+export function createCustomProvidersStore(api: () => CustomProvidersDesktopApi | undefined) {
+  const [state, setState] = createStore<CustomProvidersState>({ providers: [], unreadable: [] });
   let listVersion = 0;
   let unreadableVersion = 0;
 
@@ -43,7 +42,6 @@ export function createCustomProvidersStore(api: () => CustomProvidersEndpointApi
     listVersion += 1;
     setState((current) => {
       current.providers = providers;
-      current.loaded = true;
     });
   }
 
@@ -62,10 +60,6 @@ export function createCustomProvidersStore(api: () => CustomProvidersEndpointApi
     });
   }
 
-  function customProvidersLoaded(): boolean {
-    return state.loaded;
-  }
-
   async function refreshCustomProviders(): Promise<void> {
     const group = api();
     if (!group) return;
@@ -76,7 +70,7 @@ export function createCustomProvidersStore(api: () => CustomProvidersEndpointApi
     await unreadable;
   }
 
-  async function refreshUnreadable(group: CustomProvidersEndpointApi): Promise<void> {
+  async function refreshUnreadable(group: CustomProvidersDesktopApi): Promise<void> {
     const readVersion = ++unreadableVersion;
     const unreadable = await group.listUnreadable().catch(() => null);
     if (unreadable && unreadableVersion === readVersion) applyUnreadable(unreadable);
@@ -124,7 +118,6 @@ export function createCustomProvidersStore(api: () => CustomProvidersEndpointApi
     customProviders,
     unreadableCustomProviders,
     removeUnreadableCustomProvider,
-    customProvidersLoaded,
     refreshCustomProviders,
     saveCustomProvider,
     updateCustomProvider,

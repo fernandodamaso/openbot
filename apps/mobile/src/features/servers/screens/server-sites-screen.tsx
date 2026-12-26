@@ -122,7 +122,7 @@ export function ServerSitesScreen() {
         title={list ? t("mobile.server.sites.usage", { used: list.used, count: list.limit }) : undefined}
         footer={t("mobile.server.sites.expiryNote")}
       >
-        {query.isPending && !query.isError ? (
+        {query.isPending ? (
           <SettingsRow disclosure={false}>
             <Typography.Paragraph className="text-grouped-secondary">
               {t("mobile.server.sites.loading")}

@@ -17,7 +17,6 @@ const meta = {
   argTypes: {
     data: { control: false },
     formatValue: { control: false },
-    formatVolume: { control: false },
     formatX: { control: false },
   },
   args: {
@@ -35,8 +34,6 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 
 export const Volume: Story = { args: { volume: "volume" } };
-
-export const Legend: Story = { args: { legend: true, volume: "volume" } };
 
 export const ThirtyDays: Story = {
   args: { title: "NEAR price in the agent wallet, last 30 days", data: nearPriceMonth },

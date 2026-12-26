@@ -22,8 +22,6 @@ export const TEAM_PROTOCOL_V1_CAPABILITIES = [
 
 export type TeamProtocolV1Capability = (typeof TEAM_PROTOCOL_V1_CAPABILITIES)[number];
 
-const TEAM_PROTOCOL_V1_CAPABILITY_SET = new Set<string>(TEAM_PROTOCOL_V1_CAPABILITIES);
-
 export type TeamProtocolV1EventDecodeResult =
   | { kind: "known"; event: TeamProtocolV1Event }
   | { kind: "unknown"; type: string }
@@ -975,10 +973,6 @@ export function decodeTeamProtocolV1ClientEvent(value: unknown): TeamProtocolV1C
   throw new Error("Invalid Team protocol v1 client event.");
 }
 
-export function isTeamProtocolV1Capability(value: string): value is TeamProtocolV1Capability {
-  return TEAM_PROTOCOL_V1_CAPABILITY_SET.has(value);
-}
-
 export interface TeamProtocolSupportV1 {
   appVersion: string;
   protocol: {
@@ -1035,8 +1029,6 @@ function isProtocolVersion(value: unknown): value is number {
 function isCapability(value: unknown): value is string {
   return isString(value) && value.length > 0 && value.length <= 64 && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(value);
 }
-
-export type TeamProtocolV1HttpMethod = "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
 
 type TeamProtocolV1HttpPayloadKind = "array" | "nullable-object" | "object";
 

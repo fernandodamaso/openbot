@@ -1,18 +1,15 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
+import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Schema } from "effect";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
 import type { CachedSession, SessionCacheKey } from "../src/server/session-cache";
 import type { ProbeRequest } from "./session-feed-shared-worker";
+import { emptyDirectory, startWorkerPair, type WorkerPair } from "./worker-pair.ts";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const OUT = join(ROOT, ".openbot-build", "session-feed-shared");
 const MIGRATIONS = join(APP, "migrations");
 const ENTRY = join(APP, "scripts", "session-feed-shared-worker.ts");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const SECOND = 1000;
 const FAR_FUTURE = Date.UTC(2099, 0, 1);
 const HERD = 8;
@@ -50,20 +47,6 @@ function check(name: string, passed: boolean, detail?: unknown) {
   console.log(`${passed ? "ok" : "FAIL"} ${name}${passed ? "" : ` ${JSON.stringify(detail ?? null)}`}`);
 }
 
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() => {
-        if (address && typeof address === "object") resolvePort(address.port);
-        else reject(new Error("No free port."));
-      });
-    });
-  });
-}
-
 function workerConfig(name: string, main: string, mode: Mode, peer: string | null) {
   return {
     name,
@@ -78,89 +61,15 @@ function workerConfig(name: string, main: string, mode: Mode, peer: string | nul
   };
 }
 
-interface Stack {
-  origin: string;
-  stop(): Promise<void>;
-}
-
-function stopChild(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null) return Promise.resolve();
-  return new Promise((stopped) => {
-    child.once("exit", () => stopped());
-    child.kill("SIGTERM");
-  });
-}
-
-async function startStack(mode: Mode): Promise<Stack> {
+async function startStack(mode: Mode): Promise<WorkerPair> {
   const work = join(OUT, "work", mode);
-  await rm(work, { recursive: true, force: true });
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const first = join(work, "a.jsonc");
-  const second = join(work, "b.jsonc");
+  await emptyDirectory(work);
   const secondName = `session-feed-shared-${mode}-b`;
-  await writeFile(first, JSON.stringify(workerConfig(`session-feed-shared-${mode}-a`, ENTRY, mode, secondName)));
-  await writeFile(second, JSON.stringify(workerConfig(secondName, ENTRY, mode, null)));
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false", NO_D1_WARNING: "true" };
-  await applyLocalD1Migrations({ config: first, persistTo: state, database: "openbot-auth" });
-  const port = await freePort();
-  const inspector = await freePort();
-  const child = spawn(
-    WRANGLER,
-    [
-      "dev",
-      "-c",
-      first,
-      "-c",
-      second,
-      "--persist-to",
-      state,
-      "--ip",
-      "127.0.0.1",
-      "--port",
-      String(port),
-      "--inspector-port",
-      String(inspector),
-      "--show-interactive-dev-session=false",
-    ],
-    { cwd: work, env, stdio: ["ignore", "pipe", "pipe"] },
+  return startWorkerPair(
+    work,
+    workerConfig(`session-feed-shared-${mode}-a`, ENTRY, mode, secondName),
+    workerConfig(secondName, ENTRY, mode, null),
   );
-  const log: string[] = [];
-  const started = new Promise<void>((ready, failed) => {
-    const deadline = setTimeout(() => failed(new Error("wrangler dev did not start in 120 s.")), 120 * SECOND);
-    const listen = (chunk: Buffer) => {
-      const text = chunk.toString();
-      log.push(text);
-      if (/Ready on/u.test(text)) {
-        clearTimeout(deadline);
-        ready();
-      }
-      if (/\[ERROR\]/u.test(text)) {
-        clearTimeout(deadline);
-        failed(new Error(`wrangler dev failed: ${text.slice(0, 4000)}`));
-      }
-    };
-    child.stdout?.on("data", listen);
-    child.stderr?.on("data", listen);
-    child.once("exit", (code) => {
-      clearTimeout(deadline);
-      failed(new Error(`wrangler dev stopped with ${code}: ${log.join("").slice(-4000)}`));
-    });
-  });
-  try {
-    await started;
-  } catch (error) {
-    await writeFile(join(work, "wrangler-dev.log"), log.join(""));
-    await stopChild(child);
-    throw error;
-  }
-  return {
-    origin: `http://127.0.0.1:${port}`,
-    stop: async () => {
-      await writeFile(join(work, "wrangler-dev.log"), log.join(""));
-      await stopChild(child);
-    },
-  };
 }
 
 class Probe {
@@ -404,8 +313,7 @@ function total(steps: StepRecord[]): number {
   return steps.reduce((sum, step) => sum + step.feedCalls, 0);
 }
 
-await rm(OUT, { recursive: true, force: true });
-await mkdir(OUT, { recursive: true });
+await emptyDirectory(OUT);
 const runs: Record<Mode, StepRecord[]> = { off: [], on: [] };
 for (const mode of ["off", "on"] as const) runs[mode] = await scenario(mode);
 

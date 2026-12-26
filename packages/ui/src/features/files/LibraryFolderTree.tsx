@@ -159,6 +159,7 @@ export function FolderNameField(props: {
       }
       onBlur={() => finish(true)}
       onKeyDown={(event) => {
+        if (event.isComposing || event.keyCode === 229) return;
         if (event.key === "Enter") finish(true);
         else if (event.key === "Escape") {
           event.preventDefault();

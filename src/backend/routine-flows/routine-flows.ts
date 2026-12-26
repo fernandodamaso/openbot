@@ -195,13 +195,13 @@ class RoutineFlows extends Context.Service<RoutineFlows, RoutineFlowsShape>()("o
         });
 
         const disconnect = Effect.fn("RoutineFlows.disconnect")(function* (input: DisconnectRoutineFlowInput) {
-          const removed = yield* attempt(() => {
+          const affected = yield* attempt(() => {
             const before = store.link(input.linkId);
-            const affected = before ? agentsOfRoutine(before.routineId) : [];
-            const gone = store.deleteLink(input.linkId, (routineId) => store.routineOwner(routineId));
-            return { gone, affected };
+            const agentIds = before ? agentsOfRoutine(before.routineId) : [];
+            store.deleteLink(input.linkId);
+            return agentIds;
           });
-          dependencies.changed(removed.affected);
+          dependencies.changed(affected);
         });
 
         const agentsOf = Effect.fn("RoutineFlows.agentsOf")(function* (
@@ -309,11 +309,10 @@ class RoutineFlows extends Context.Service<RoutineFlows, RoutineFlowsShape>()("o
             store.attachDelivery(step.id, sent.value);
             return;
           }
-          const cause = Exit.isFailure(sent) ? sent.cause : null;
           logger.warn("A routine flow could not hand work on.", {
             runId: run.id,
             agentId: step.agentId,
-            cause: String(cause),
+            cause: String(sent.cause),
           });
           store.settleStep(step.id, "failed", null, sourceText("error.backend.routineFlowHandoffFailed"));
         });

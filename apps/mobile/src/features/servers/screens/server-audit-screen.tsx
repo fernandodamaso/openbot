@@ -29,16 +29,16 @@ import { SettingsPicker } from "@/features/settings/components/settings-controls
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
-import { Crown, KeyRound, LogOut, Pencil, ShieldCheck, Trash2 as Trash, UserRoundPlus } from "@/shared/ui/icons";
+import { Crown, KeyRound, LogOut, Pencil, ShieldCheck, Trash2 as Trash, UserPlus } from "@/shared/ui/icons";
 
 type Tone = "success" | "danger" | "accent";
 
 function changeMark(change: ServerAuditChange): { Icon: typeof Crown; tone: Tone } {
   switch (change.kind) {
     case "member-joined":
-      return { Icon: UserRoundPlus, tone: "success" };
+      return { Icon: UserPlus, tone: "success" };
     case "role-member":
-      return change.added ? { Icon: UserRoundPlus, tone: "success" } : { Icon: LogOut, tone: "danger" };
+      return change.added ? { Icon: UserPlus, tone: "success" } : { Icon: LogOut, tone: "danger" };
     case "member-removed":
       return { Icon: LogOut, tone: "danger" };
     case "member-role":

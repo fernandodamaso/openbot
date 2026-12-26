@@ -288,11 +288,11 @@ export function isBrowserViewUserAction(input: BrowserViewInput): boolean {
 export type BrowserViewCopied = { type: "copied"; text: string } | { type: "copyTooLarge" };
 
 export function isBrowserViewSessionsRoute(method: string, path: string): boolean {
-  return method === "POST" && pathname(path) === "/v1/browser/view/sessions";
+  return method === "POST" && teamRoutePathname(path) === "/v1/browser/view/sessions";
 }
 
 export function isBrowserViewSessionRoute(method: string, path: string): boolean {
-  return method === "DELETE" && /^\/v1\/browser\/view\/sessions\/[^/]+$/u.test(pathname(path));
+  return method === "DELETE" && /^\/v1\/browser\/view\/sessions\/[^/]+$/u.test(teamRoutePathname(path));
 }
 
 export function browserViewStreamPath(sessionId: string): string {
@@ -301,7 +301,7 @@ export function browserViewStreamPath(sessionId: string): string {
 }
 
 export function browserViewStreamSessionId(path: string): string | null {
-  const match = /^\/v1\/browser\/view\/sessions\/([A-Za-z0-9_-]{1,64})\/stream$/u.exec(pathname(path));
+  const match = /^\/v1\/browser\/view\/sessions\/([A-Za-z0-9_-]{1,64})\/stream$/u.exec(teamRoutePathname(path));
   return match?.[1] ?? null;
 }
 
@@ -477,8 +477,4 @@ function scrollDelta(value: unknown): number {
 function dimension(value: number): number {
   if (!Number.isInteger(value) || value < 1 || value > 65_535) throw new Error("Invalid browser view frame.");
   return value;
-}
-
-function pathname(path: string): string {
-  return teamRoutePathname(path);
 }

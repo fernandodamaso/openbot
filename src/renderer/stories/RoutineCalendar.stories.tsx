@@ -16,7 +16,6 @@ import { STORY_AGENTS } from "./fixtures";
 
 const WARSAW = "Europe/Warsaw";
 const [chief, research, sales] = STORY_AGENTS;
-const AGENTS: RoutineCalendarAgent[] = STORY_AGENTS;
 
 interface StoryRoutine extends RoutineCalendarRoutine {
   paused?: boolean;
@@ -161,7 +160,7 @@ const meta = {
   args: {
     routines: ROUTINES,
     runs: runsFor(ROUTINES, NOW, WARSAW),
-    agents: AGENTS,
+    agents: STORY_AGENTS,
     now: NOW,
     timeZone: WARSAW,
     state: "ready",

@@ -105,9 +105,7 @@ export function createStudioFiles(serverId: string | undefined) {
   }
 
   return {
-    files,
     adding: (id: string | null) => adding(id).length > 0,
-    held: (id: string | null) => files(id).length + adding(id).length > 0,
     clear,
     forget,
     controls,

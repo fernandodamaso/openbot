@@ -7,7 +7,6 @@ interface ComposeSuggestRequest {
 }
 
 export interface ComposeBridge {
-  serverId: string;
   hasText: () => boolean;
   suggest: (request: ComposeSuggestRequest) => Promise<readonly EmailSuggestedReply[]>;
   pickReply: (text: string) => void;

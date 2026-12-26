@@ -14,6 +14,7 @@ export const messages = {
   "account.usage.refreshTitle": "更新用量",
   "account.usage.poolOn": "已啟用帳號池",
   "account.usage.poolOff": "已關閉帳號池",
+  "account.usage.sameAccount": "與 {name} 是同一帳戶",
   "account.usage.session": "會話",
   "account.usage.windowLeft": "{window}剩餘",
   "account.usage.resetsIn": "距重置",

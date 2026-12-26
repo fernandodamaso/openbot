@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { SECRET_PARTS, SKIP_TASK_SCENARIOS_FLAG, TASK_SCENARIOS } from "./browser-smoke-tasks";
+import { listenOnLoopback } from "./electron-fixture";
 import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 
 const scriptsRoot = dirname(fileURLToPath(import.meta.url));
@@ -142,7 +143,7 @@ async function runPersistencePhases(app: RunApp, root: string): Promise<number> 
     response.end(persistencePage());
   });
   try {
-    const persistenceOrigin = await listen(persistenceServer);
+    const persistenceOrigin = `http://127.0.0.1:${await listenOnLoopback(persistenceServer)}`;
     for (const phase of ["write", "read-clear", "verify-cleared"]) {
       const exitCode = await app([
         `--smoke-root=${root}`,
@@ -219,16 +220,6 @@ function persistencePage(): string {
     document.body.textContent = JSON.stringify({ ready: false, error: String(error) });
   });
 </script></body>`;
-}
-
-function listen(server: ReturnType<typeof createServer>): Promise<string> {
-  return new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = z.object({ port: z.number().int() }).parse(server.address());
-      resolve(`http://127.0.0.1:${address.port}`);
-    });
-  });
 }
 
 function close(server: ReturnType<typeof createServer>): Promise<void> {

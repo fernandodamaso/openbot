@@ -55,10 +55,7 @@ export function toAgentProfile(stored: ClientAgentSummary): AgentProfile {
 function cleanPreview(preview: string): string {
   if (!preview.trim() || preview === NEW_AGENT_PREVIEW) return "";
   const text = cleanAgentMessageText(preview);
-  const cleaned = markdownPreviewText(text)
-    .replace(/\binbox\s+at\s+zero\b[:,]?\s*/gi, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
+  const cleaned = markdownPreviewText(text);
   return cleaned || markdownImageNames(text).join(", ");
 }
 

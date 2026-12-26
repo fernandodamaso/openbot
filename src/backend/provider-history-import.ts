@@ -3,6 +3,7 @@ import {
   AGENT_WELCOME_ITEM_TYPE,
   type AgentProviderId,
   type ConversationMessage,
+  isAgentAnswer,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { Duration, Effect } from "effect";
@@ -11,6 +12,7 @@ import { isNoUpdateCallText } from "./agent/no-update-call-text";
 import { isHostNoteId } from "./agent/prompts";
 import {
   isAcceptedFailureReport,
+  isCloseWaitCall,
   isFillerAnswer,
   isNoResponseRequestedAnswer,
   isNoUpdateAnswer,
@@ -111,16 +113,6 @@ const IMPORT_SLICE_MS = 15;
 export interface ProviderHistoryImportResult {
   turns: number;
   messages: number;
-}
-
-interface ProviderHistoryPartial {
-  turnId: string;
-  status?: string;
-  startedAt?: number;
-  itemOffset: number;
-  baseTime?: number;
-  complete: boolean;
-  messages: readonly ConversationMessage[];
 }
 
 export function importProviderHistory(
@@ -302,7 +294,13 @@ function importCompletedTurn(
   fragment: ProviderHistoryFragment,
 ): Effect.Effect<number, ProviderClientOperationError> {
   return Effect.gen(function* () {
-    const answers = yield* routineTurnAnswers(input, fragment.turnId);
+    const liveTurnId =
+      fragment.liveTurnId ??
+      (input.provider === "claude"
+        ? storedPromptTurnId(input.database, input.publicThreadId, fragment.turnId)
+        : null) ??
+      fragment.turnId;
+    const answers = yield* routineTurnAnswers(input, fragment.turnId, liveTurnId);
     const routine = fragment.status === undefined || fragment.status === "completed" ? answers.routine : "none";
     const routineKeep =
       routine === "none" ? null : keptRoutineMessage(routine, input.provider, answers.callTextEndsRun);
@@ -314,12 +312,6 @@ function importCompletedTurn(
       ? (message: ConversationMessage) =>
           (routineKeep === null ? [message] : routineKeep(message)).flatMap(withoutPlaceholder)
       : routineKeep;
-    const liveTurnId =
-      fragment.liveTurnId ??
-      (input.provider === "claude"
-        ? storedPromptTurnId(input.database, input.publicThreadId, fragment.turnId)
-        : null) ??
-      fragment.turnId;
     const toLiveTurn = (message: ConversationMessage): ConversationMessage =>
       liveTurnId !== fragment.turnId && message.turnId === fragment.turnId
         ? { ...message, turnId: liveTurnId }
@@ -358,23 +350,15 @@ function importCompletedTurn(
         const stored = yield* providerSync(() => continuationBaseTime(input, liveTurnId, page));
         if (stored !== undefined) baseTime = Math.max(baseTime, stored);
       }
-      const partial: ProviderHistoryPartial = {
-        turnId: fragment.turnId,
-        ...(fragment.status === undefined ? {} : { status: fragment.status }),
-        ...(fragment.startedAt === undefined ? {} : { startedAt: fragment.startedAt }),
-        itemOffset: page[0]?.itemIndex ?? afterIndex + 1,
-        baseTime,
-        complete,
-        messages: messagesFromThreadItems(
-          input.agentId,
-          { ...turn, baseTime },
-          page.map(({ item }) => item),
-          page[0]?.itemIndex ?? afterIndex + 1,
-          input.findDelivery,
-          input.findMessageDelivery,
-        ),
-      };
-      const pageMessages = (keep === null ? partial.messages : partial.messages.flatMap(keep)).map((message) =>
+      const messages = messagesFromThreadItems(
+        input.agentId,
+        { ...turn, baseTime },
+        page.map(({ item }) => item),
+        page[0]?.itemIndex ?? afterIndex + 1,
+        input.findDelivery,
+        input.findMessageDelivery,
+      );
+      const pageMessages = (keep === null ? messages : messages.flatMap(keep)).map((message) =>
         maskedReply(toLiveTurn(message), input.redactModelText),
       );
       const first = page[0];
@@ -412,7 +396,6 @@ function importCompletedTurn(
       );
       importedCount += reconciled.length;
       if (last) afterIndex = last.itemIndex;
-      if (page.length === 0) complete = true;
       yield* Effect.yieldNow;
     }
     if (input.provider === "codex" || input.provider === "claude") yield* compactTurn(input, fragment.turnId);
@@ -486,6 +469,7 @@ interface TurnAnswers {
 function routineTurnAnswers(
   input: ProviderHistoryImportInput,
   turnId: string,
+  liveTurnId: string,
 ): Effect.Effect<TurnAnswers, ProviderClientOperationError> {
   const followsUpOwnAnswer = (delivery: DeliveryContext["delivery"]) => input.followsUpOwnAnswer?.(delivery) === true;
   return Effect.gen(function* () {
@@ -496,6 +480,7 @@ function routineTurnAnswers(
     let callTextEndsRun = true;
     let replied = true;
     let noUpdateCalled = false;
+    let waitClosed = false;
     let failureReported = false;
     let failureQuestioned = false;
     let imageGenerated = false;
@@ -516,7 +501,9 @@ function routineTurnAnswers(
       for (const { item } of rows) {
         if (item.type === "userMessage" && item.clientId && isHostNoteId(item.clientId)) continue;
         if (item.type === "userMessage" && typeof item.clientId === "string") {
-          const delivery = input.findDelivery(item.clientId)?.delivery;
+          const context = input.findDelivery(item.clientId);
+          const delivery = context?.delivery;
+          if (context?.waitClosed) waitClosed = true;
           prompts += 1;
           teammateUpdates &&= delivery !== undefined && teammateUpdate(delivery);
           const continuesQuietRun =
@@ -555,6 +542,7 @@ function routineTurnAnswers(
         answers.add(item);
         if (generatedMediaKind(item)) imageGenerated = true;
         if (isNoUpdateToolCall(item)) noUpdateCalled = true;
+        if (isCloseWaitCall(item)) waitClosed = true;
         if (isAcceptedFailureReport(item)) failureQuestioned = true;
       }
       const cursor = rows.at(-1)?.itemIndex;
@@ -563,6 +551,7 @@ function routineTurnAnswers(
     }
     if (!eligibleOnly || !foundDelivery || (needsNoUpdate && !noUpdateCalled)) return turnAnswers("none");
     const { reported, filler, signaled } = answers.summary(routineOnly, routineOnly && callTextEndsRun);
+    if (waitClosed && showedAnswer(input, liveTurnId)) return turnAnswers("answered");
     if (failureReported || (reportsTask && (reported || filler))) return turnAnswers("answered");
     if (noUpdateCalled && !failureQuestioned)
       return turnAnswers(imageGenerated ? "image" : requestsOnly && replied && filler ? "replied" : "quiet");
@@ -593,6 +582,19 @@ function selfStartedClaudeTurn(input: ProviderHistoryImportInput, fragment: Prov
 function withoutAnswer(hidden: (text: string) => boolean) {
   return (message: ConversationMessage): ConversationMessage[] =>
     message.author === "assistant" && isTextAnswer(message) && hidden(message.text) ? [] : [message];
+}
+
+function showedAnswer(input: ProviderHistoryImportInput, turnId: string): boolean {
+  return input.database.connection
+    .prepare(
+      `SELECT message_json FROM projection_thread_messages
+       WHERE thread_id = ? AND turn_id = ? AND author = 'assistant'`,
+    )
+    .all(input.publicThreadId, turnId)
+    .some((row) => {
+      const message = decodeStoredMessageRow(row);
+      return message !== null && isAgentAnswer(message);
+    });
 }
 
 function storedTurnReport(input: ProviderHistoryImportInput, turnId: string): boolean {

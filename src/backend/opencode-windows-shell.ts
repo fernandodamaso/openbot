@@ -6,7 +6,18 @@ const logger = createOpenBotLogger("provider-runtime");
 
 const DEFAULT_PATH_EXTENSIONS = ".COM;.EXE;.BAT;.CMD";
 
+const PROCESS_HELPER_VARIABLE = "OPENCODE_PTY_BIN";
+
 let reported = false;
+
+export function openCodeWindowsDirectCommandsEnv(
+  executable: string,
+  environment: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+): Record<string, string> {
+  if (platform !== "win32" || variable(environment, PROCESS_HELPER_VARIABLE)?.trim()) return {};
+  return { [PROCESS_HELPER_VARIABLE]: win32.join(executable, "no-process-helper") };
+}
 
 export function openCodeWindowsShellEnv(
   environment: NodeJS.ProcessEnv,

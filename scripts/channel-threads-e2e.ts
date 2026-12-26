@@ -4,23 +4,21 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { type AgentSummary, type ChannelThreadCommand, parseChannelThreadCommand } from "@openbot/contracts/ipc";
+import { type ChannelThreadCommand, parseChannelThreadCommand } from "@openbot/contracts/ipc";
 import { CHANNEL_THREADS_PAGE_SIZE } from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { decodeChannelThreadPage, readChannelThreadPages } from "../packages/team-client/src/channel-thread-pages";
-import { ChannelImages } from "../src/backend/channel-images";
-import { ChannelService } from "../src/backend/channel-service";
+import type { ChannelService } from "../src/backend/channel-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { channelThreadPage, visibleChannelThreads } from "../src/main/team-api/route-channel-threads";
 import { visiblePeerChannels, visiblePeerChannelsByIds } from "../src/main/team-api/route-channels";
+import { agentSummary, createChannelService, untilDefined } from "./channel-service-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-threads-e2e");
 const PERSON = { id: "member-e2e", name: "Owner" };
 const OTHER = { id: "member-other", name: "Reader" };
-const WAIT_MS = 5_000;
 const NOBODY: ReadonlySet<string> = new Set();
 
 const report: { checks: string[]; passed: boolean; failure: string } = { checks: [], passed: false, failure: "" };
@@ -29,24 +27,7 @@ const pass = (name: string, value: boolean, detail = "") => {
   report.checks.push(name);
 };
 
-const agent = (id: string): AgentSummary => ({
-  id,
-  name: id,
-  title: "",
-  description: "",
-  notifications: false,
-  provider: "codex",
-  model: "gpt-5.5",
-  reasoningEffort: "medium",
-  threadId: null,
-  workspacePath: "/workspace",
-  preview: "",
-  updatedAt: null,
-  avatarSeed: id,
-  avatarHue: null,
-  avatarUrl: null,
-});
-const agents = ["lead", "writer", "checker"].map(agent);
+const agents = ["lead", "writer", "checker"].map((id) => agentSummary({ id }));
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-channel-threads-"));
 
@@ -55,31 +36,12 @@ let drained: Promise<void> = Promise.resolve();
 async function open() {
   const database = new OpenBotDatabase(directory);
   await Effect.runPromise(database.initialize());
-  const mailbox = new MailboxStore(directory, join(directory, "shared"), database);
-  const service = new ChannelService(database, mailbox, new ChannelImages(join(directory, "channel-images")), {
+  const channels = createChannelService(database, directory, {
     agents: () => agents,
-    generate: () => Effect.die(new Error("No routing runs in this test.")),
-    schedule: () => {},
-    interrupt: () => Effect.void,
-    busy: () => false,
     channelTurnLimit: () => 4,
     awaitDrain: () => Effect.promise(() => drained),
-    changed: () => {},
-    error: (error) => {
-      throw error;
-    },
   });
-  return { database, service, mailbox };
-}
-
-async function settled<T>(read: () => T, done: (value: T) => boolean, what: string): Promise<T> {
-  const deadline = Date.now() + WAIT_MS;
-  for (;;) {
-    const value = read();
-    if (done(value)) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out: ${what}`);
-    await new Promise((next) => setImmediate(next));
-  }
+  return { database, ...channels };
 }
 
 const refused = (work: Promise<unknown>) =>
@@ -166,9 +128,8 @@ try {
   await send(first, "writer", "First thread work.");
   await send(second, "writer", "Second thread work.");
   const active = (id: string) => service.store.assignments(id).filter((item) => item.state !== "completed").length;
-  await settled(
-    () => [channelId, first, second].map(active),
-    (counts) => counts.every((count) => count === 1),
+  await untilDefined(
+    () => [channelId, first, second].every((id) => active(id) === 1) || undefined,
     "work in the channel and in both threads",
   );
   pass("One agent works in the channel and in two threads at the same time", true);
@@ -308,11 +269,7 @@ try {
   const laterId = await create(rulesId, "Later");
   await send(goneId, "writer", "Work until the delete.");
   await send(laterId, "writer", "Work of a removed member.");
-  await settled(
-    () => service.store.assignments(goneId),
-    (items) => items.length > 0,
-    "work in the thread to delete",
-  );
+  await untilDefined(() => service.store.assignments(goneId)[0], "work in the thread to delete");
   const held = Promise.withResolvers<void>();
   drained = held.promise;
   const threadDelete = thread({ type: "delete", ...operation(), threadId: goneId });
@@ -332,9 +289,8 @@ try {
   await save(refusedId, ["lead", "writer"], "lead");
   const keptId = await create(refusedId, "Kept");
   await send(refusedId, "writer", "Start slowly.");
-  await settled(
-    () => service.store.assignments(refusedId),
-    (items) => items.some((item) => item.deliveryId !== null),
+  await untilDefined(
+    () => service.store.assignments(refusedId).find((item) => item.deliveryId !== null),
     "an assignment with a delivery",
   );
   const getDelivery = mailbox.getDelivery.bind(mailbox);

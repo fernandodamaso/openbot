@@ -46,7 +46,6 @@ export const messages = {
   "island.takeover.title": "브라우저 단계에 도움이 필요해요",
   "island.takeover.detail": "브라우저에서 로그인, 인증 또는 동의를 마무리해 주세요.",
   "island.approval.fallback": "실행하기 전에 요청된 작업을 확인해 주세요.",
-  "island.approval.openOnDesktop": "승인하기 전에 데스크톱 앱에서 이 요청을 열어 모든 세부 정보를 확인해 주세요.",
   "island.approval.command": "명령",
   "island.approval.files": "파일",
   "island.approval.workspace": "에이전트 워크스페이스",

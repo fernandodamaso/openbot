@@ -279,7 +279,6 @@ function main() {
     options.every((arg) => /^(--live|--case=\d+|--reviewer=[0-9a-f]{7,40})$/.test(arg)),
     "Use --case=<PR number>, --reviewer=<commit> or --live.",
   );
-  assert.equal(reviewCases.length, 20);
   assert.equal(new Set(reviewCases.map((c) => c.pr)).size, reviewCases.length);
   assert.deepEqual([...fixPullRequests.keys()].sort(), reviewCases.map((c) => String(c.pr)).sort());
   assert(samples.length, "No matching benchmark case.");

@@ -13,7 +13,6 @@ import {
 import type { KeyPairSource } from "./session-builder";
 import {
   addCurrentState,
-  cloneState,
   MAX_FORWARD_JUMP,
   MAX_RECEIVING_CHAINS,
   MAX_SKIPPED_MESSAGE_KEYS,
@@ -68,7 +67,7 @@ export function decryptSignalMessage(record: SessionRecord, local: LocalParty, s
   const message = decodeSignalMessage(serialized);
   const errors: unknown[] = [];
   for (const [index, state] of record.states.entries()) {
-    const candidate = cloneState(state);
+    const candidate = structuredClone(state);
     try {
       const plaintext = decryptOnState(candidate, local, message);
       promoteState(record, index, candidate);
@@ -95,7 +94,7 @@ export async function decryptPreKeySignalMessage(
   const index = record.states.findIndex((state) => bytesEqual(state.baseKey, message.baseKey));
   const known = record.states[index];
   if (known) {
-    const candidate = cloneState(known);
+    const candidate = structuredClone(known);
     const plaintext = decryptOnState(candidate, local, inner);
     promoteState(record, index, candidate);
     return { plaintext, createdState: false };

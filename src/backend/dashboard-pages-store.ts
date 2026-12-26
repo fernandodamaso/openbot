@@ -13,13 +13,15 @@ import {
   withoutDashboardPageAgents,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { redactSecrets } from "@openbot/logging";
+import { createOpenBotLogger, redactSecrets, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
 import { writeFileAtomically } from "./atomic-json-file";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 import { readVersionedJsonFile, type VersionedJsonFormat } from "./versioned-json-store";
 
 export const DASHBOARD_PAGES_FILE = "openbot-dashboard-pages-v1.json";
+
+const logger = createOpenBotLogger("dashboard-pages-store");
 
 const STORED_VERSION = 1;
 
@@ -208,7 +210,9 @@ export class DashboardPagesStore {
     for (const listener of this.#listeners) {
       try {
         listener();
-      } catch {}
+      } catch (error) {
+        logger.warn("A dashboard page change listener failed.", { error: toLogValue(error) });
+      }
     }
   }
 }

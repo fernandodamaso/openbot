@@ -157,6 +157,7 @@ export const messages = {
   "status.agent.browserActing": "משתמש בדף האינטרנט…",
   "status.agent.browserPaying": "שולח את התשלום…",
   "status.agent.browserReviewing": "בודק את דף האינטרנט…",
+  "status.agent.sharedComputerWaiting": "ממתין ל-{computer}. אם מופיעה שם בקשה, יש לאשר שם את הפעולה.",
   "status.agent.memoriesSearching": "מחפש בזיכרונות שלו…",
   "status.agent.chatsSearching": "מחפש בצ'אטים הקודמים שלו…",
   "status.agent.memoriesSearched": {
@@ -222,6 +223,7 @@ export const messages = {
   "status.agent.vaultAdded": "נשמר בכספת: {name}",
   "status.agent.vaultUpdated": "שונה בכספת: {name}",
   "status.agent.vaultDeleted": "נמחק מהכספת: {name}",
+  "status.agent.vaultPasswordNotSaved": "הסיסמה לא נשמרה בכספת: {name}",
   "status.agent.vaultSave": "שמירה בכספת",
   "status.agent.apiKeyScope.label": "שמירה עבור",
   "status.agent.apiKeyScope.vault": "כל הסוכנים (כספת)",

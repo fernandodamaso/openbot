@@ -48,6 +48,7 @@ import type {
   RemoteTeamPeerActions,
 } from "../packages/team-client/src/remote-peer";
 import { SyncHub } from "../src/main/team-api/sync-hub";
+import { type E2eCheck, makeRecord } from "./e2e-report";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "web-multi-host-sync-e2e");
@@ -162,10 +163,8 @@ interface FakeHost {
   readonly peers: Set<FakePeer>;
 }
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 const changes = new EventTarget();
 function changed() {

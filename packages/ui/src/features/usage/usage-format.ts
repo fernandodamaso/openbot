@@ -30,7 +30,7 @@ export interface UsageAgentLabel {
   name: string;
   provider: string;
 }
-export function usageNumber(value: number | null, text: UsageText = currentText()): string {
+export function usageNumber(value: number | null, text: UsageText): string {
   return value === null ? text.t("usage.unavailable") : text.format.number(value);
 }
 export function usageCompact(value: number | null, text: UsageText = currentText()): string {
@@ -38,7 +38,7 @@ export function usageCompact(value: number | null, text: UsageText = currentText
     ? text.t("usage.unavailable")
     : text.format.number(value, { notation: "compact", maximumFractionDigits: 2 });
 }
-export function usageRate(value: number | null, text: UsageText = currentText()): string {
+export function usageRate(value: number | null, text: UsageText): string {
   return value === null
     ? text.t("usage.unavailable")
     : text.format.percent(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -53,12 +53,12 @@ export function usageCost(value: number | null, text: UsageText = currentText())
         maximumFractionDigits: value > 0 && value < 0.01 ? Math.min(12, -Math.floor(Math.log10(value)) + 1) : 2,
       });
 }
-export function usageAxisCost(value: number, text: UsageText = currentText()): string {
+export function usageAxisCost(value: number, text: UsageText): string {
   return Math.abs(value) >= 1000
     ? text.format.currencyUsd(value, { notation: "compact", maximumFractionDigits: 1 })
     : usageCost(value, text);
 }
-export function usageExactCost(value: number | null, text: UsageText = currentText()): string {
+export function usageExactCost(value: number | null, text: UsageText): string {
   return value === null
     ? text.t("usage.noCostEstimate")
     : text.t("usage.exactCost", { amount: text.format.number(value, { maximumFractionDigits: 12 }) });

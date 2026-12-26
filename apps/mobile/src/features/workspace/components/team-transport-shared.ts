@@ -35,7 +35,6 @@ import { currentText } from "@/shared/lib/text";
 
 export type RemoteTeamCommandInput =
   | { type: "connect"; hostId: string; hostPublicKey: string }
-  | { type: "disconnect" }
   | {
       type: "request";
       method: string;
@@ -48,7 +47,6 @@ export type RemoteTeamCommandInput =
 
 export function teamCommand(id: string, next: RemoteTeamCommandInput): RemoteTeamCommand {
   if (next.type === "connect") return { id, type: "connect", hostId: next.hostId, hostPublicKey: next.hostPublicKey };
-  if (next.type === "disconnect") return { id, type: "disconnect" };
   return {
     id,
     type: "request",

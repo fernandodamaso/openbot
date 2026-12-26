@@ -230,7 +230,6 @@ export const messages = {
   "error.remote.ownerTransferHosted": "שרת ש-OpenBot מארחת לא יכול להחליף בעלים.",
   "error.remote.ownerTransferInvalid": "העברת הבעלות הזו כבר לא זמינה. בקש מהבעלים לשלוח אותה שוב.",
   "error.remote.channelsUnsupported": "יש לעדכן את שרת שולחן העבודה הזה כדי להשתמש בערוצים.",
-  "error.remote.channelDeleteUnsupported": "יש לעדכן את שרת שולחן העבודה הזה כדי למחוק ערוצים.",
   "error.remote.historyRefreshFailed": "ההודעה נשלחה, אבל לא ניתן היה לרענן את היסטוריית הצ'אט.",
   "error.remote.taskHistoryRefreshFailed": "המשימה שונתה, אבל לא ניתן היה לרענן את היסטוריית הצ'אט.",
   "error.remote.serverNotLoaded": "לא ניתן היה לטעון את השרת. יש לנסות שוב.",

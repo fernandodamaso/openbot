@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createOpenBotLogger, registerSecretValue } from "@openbot/logging";
 import { Schema } from "effect";
+import { STAGE_LABELS } from "../src/format";
 import {
   CheckResult,
   decodeStatusFile,
@@ -306,15 +307,6 @@ const IMPACTS: Record<Impact, string> = {
   major: "Major outage",
   maintenance: "Maintenance",
 };
-const STAGES: Record<Stage, string> = {
-  investigating: "Investigating",
-  identified: "Identified",
-  monitoring: "Monitoring",
-  update: "Update",
-  resolved: "Resolved",
-  scheduled: "Scheduled",
-  completed: "Completed",
-};
 const RESULTS: Record<CheckResult, string> = {
   ok: "operational",
   degraded: "slow",
@@ -331,7 +323,7 @@ function message(event: WebhookEvent): { headline: string; lines: string[]; link
     if (incident.kind === "maintenance" && incident.resolvedAt) {
       lines.push(`${utc(incident.startedAt)} to ${utc(incident.resolvedAt)}`);
     }
-    if (incident.update) lines.push(`${STAGES[incident.update.stage]}: ${incident.update.body}`);
+    if (incident.update) lines.push(`${STAGE_LABELS[incident.update.stage]}: ${incident.update.body}`);
     return { headline: `${TITLES[event.type]}: ${incident.title}`, lines, link: incident.url };
   }
   if (service) {

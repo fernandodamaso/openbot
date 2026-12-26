@@ -112,9 +112,6 @@ export function useAgentDefaults(serverId: string) {
   const queryClient = useQueryClient();
   const { loadAgentDefaults, updateAgentDefaults, setAgentDefaultChoice } = useMobileWorkspaceActions();
   const rowState = useMobileWorkspaceSelector((workspace) => serverRowState(workspace, serverId, permits(serverId)));
-  const server = useMobileWorkspaceSelector((workspace) =>
-    workspace.servers.find((candidate) => candidate.id === serverId),
-  );
   const workspaceAgents = useMobileWorkspaceSelector((workspace) => workspace.agents);
   const online = rowState === "enabled";
   const queryKey = queryKeys.agentDefaults(queryScope, serverId);
@@ -164,7 +161,6 @@ export function useAgentDefaults(serverId: string) {
   }
 
   return {
-    server,
     rowState,
     online,
     query,

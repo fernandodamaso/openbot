@@ -78,6 +78,8 @@ export const messages = {
   "error.backend.browserHttpSignInUnsupported": "Bu uzak ana makine bir siteye oturum açma alamaz.",
   "error.backend.browserElementNotesUnavailable":
     "Sayfa öğesi notları bu sekmede veya bu ana bilgisayarda kullanılamıyor.",
+  "error.backend.browserElementNotesLimit":
+    "Bu sekmede en fazla {limit} not olabilir. Daha fazla eklemek için notları gönderin veya kaldırın.",
   "error.backend.sharedDataLocalOnly": "Paylaşılan veriler, bu ajanları çalıştıran bilgisayarda yönetilir.",
   "error.backend.browserUrlProtocol": "Tarayıcıda yalnızca HTTP(S) URL'leri kullanılabilir.",
   "error.backend.sunshineNotReady": "Sunshine hazır olmadı.",

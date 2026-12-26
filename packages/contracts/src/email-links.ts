@@ -1,4 +1,4 @@
-import { agentTemplateShareOrigin, OPENBOT_AGENT_TEMPLATE_ORIGIN } from "./agent-template-links";
+import { OPENBOT_AGENT_TEMPLATE_ORIGIN } from "./agent-template-links";
 import { parseWebAppUrl, WEB_APP_PATH } from "./web-app-url";
 
 export const OPENBOT_EMAIL_LINK_HOST = "email";
@@ -39,10 +39,6 @@ function assertedBare(link: EmailLink): string {
   if (!isLinkId(link.serverId) || !isLinkId(link.accountId) || bare === null)
     throw new Error("The OpenBot email link is invalid.");
   return bare;
-}
-
-export function emailLinkWebOrigin(apiOrigin: string): string {
-  return agentTemplateShareOrigin(apiOrigin);
 }
 
 export function createWebAppEmailUrl(link: EmailLink, origin: string = OPENBOT_AGENT_TEMPLATE_ORIGIN): string {

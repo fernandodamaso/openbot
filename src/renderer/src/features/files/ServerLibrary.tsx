@@ -67,7 +67,7 @@ export function ServerLibrary(props: ServerLibraryProps) {
   const { t, errorMessage } = useText();
   const platform = usePlatform();
   const storage = createStorageUsage(() => ({ serverId: props.serverId, input: LIBRARY_FILES_INPUT }), props.calls);
-  const agents = createServerAgents(() => props.serverId, props.calls);
+  const { agents, reload: reloadAgents } = createServerAgents(() => props.serverId, props.calls);
   const remoteChatContent = useRemoteChatContent();
   const [viewing, setViewing] = createSignal<Viewing | null>(null);
   const agentIds = createMemo(() => new Set((agents() ?? []).map((agent) => agent.id)));
@@ -187,7 +187,10 @@ export function ServerLibrary(props: ServerLibraryProps) {
               agents={agents()}
               loading={storage.scanState() === "scanning" && !storage.state.usage}
               error={storage.error()}
-              onRetry={() => void storage.refresh(true)}
+              onRetry={() => {
+                reloadAgents();
+                void storage.refresh(true);
+              }}
               canDelete={canDelete()}
               macWindowControls={macWindowControls()}
               onOpen={(file, origin) => void open(file, origin)}

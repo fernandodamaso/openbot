@@ -23,11 +23,10 @@ export function serverMuteDescription(
   server: Pick<ServerSummary, "notificationsMutedUntil">,
   t: AppTranslate,
   format: AppFormat,
-  now = new Date(),
 ): string {
   if (server.notificationsMutedUntil === null) return t("server.mute.muted");
   const until = new Date(server.notificationsMutedUntil);
-  const sameDay = until.toDateString() === now.toDateString();
+  const sameDay = until.toDateString() === new Date().toDateString();
   const time = format.date(until, {
     hour: "numeric",
     minute: "2-digit",

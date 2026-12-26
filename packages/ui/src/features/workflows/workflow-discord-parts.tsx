@@ -59,7 +59,7 @@ function useServers() {
       label: channel.name,
       icon: () => <Hash aria-hidden="true" />,
     }));
-  return { servers, server, choices, channels };
+  return { server, choices, channels };
 }
 
 export const DISCORD_TRIGGER_DEFAULTS = { event: "mention", placeId: "" } as const;

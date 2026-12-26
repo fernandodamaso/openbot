@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { scrubbedChannelEvent } from "../channel-store";
 import type { DatabaseCore } from "./database-core";
-import { databaseRow, databaseRows, objectValue, requiredNumberColumn, requiredStringColumn } from "./database-rows";
+import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { deletedThreadMessageIds, scrubbedPayload } from "./deleted-thread-messages";
 import { withTransaction } from "./sqlite-transaction";
 
@@ -45,7 +45,7 @@ export function scrubDeletedEventBatch(core: DatabaseCore, cursor: DeletedEventC
     const row = databaseRow(value);
     if (!row) continue;
     after = requiredNumberColumn(row, "sequence");
-    const payload = objectValue(JSON.parse(requiredStringColumn(row, "payload_json")));
+    const payload = databaseRow(JSON.parse(requiredStringColumn(row, "payload_json")));
     if (!payload) continue;
     const scrubbed =
       cursor.scope === "thread"

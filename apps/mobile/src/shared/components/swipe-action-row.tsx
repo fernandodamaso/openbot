@@ -156,12 +156,10 @@ export function SwipeActionRow({
         enabled={!dormant && !swipe.pending}
         containerStyle={{ backgroundColor: background, overflow: "hidden" }}
         childrenContainerStyle={{ backgroundColor: background }}
-        friction={1}
         dragOffsetFromLeft={!revealed && END_X === 1 ? backSwipeWidth : undefined}
         dragOffsetFromRight={!revealed && END_X === -1 && backSwipeWidth ? -backSwipeWidth : undefined}
         overshootRight={END_X === 1}
         overshootLeft={END_X === -1}
-        overshootFriction={1}
         rightThreshold={SWIPE_ACTION_WIDTH / 2}
         leftThreshold={SWIPE_ACTION_WIDTH / 2}
         simultaneousWith={swipe.gesture}

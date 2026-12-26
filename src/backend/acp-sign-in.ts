@@ -104,6 +104,7 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
   openSignInPage?: { site: SignInPageSite; open: (url: string) => Promise<void>; otherDevice?: string };
   privateTemp?: ProviderTempOptions | undefined;
   launchProcess?: ProcessLaunch | undefined;
+  folder?: (() => string) | undefined;
   onSignInUrl?: (url: string) => void;
   refusal?: ((argv: readonly string[]) => () => Promise<string | null>) | undefined;
 }) {
@@ -124,6 +125,7 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
   const child = yield* Effect.acquireRelease(
     Effect.try({
       try: () => {
+        const cwd = options.folder?.() ?? process.cwd();
         return spawnWithProviderTemp(options.privateTemp, (tempEnv): StreamedProcess => {
           const childEnv = {
             ...env,
@@ -134,13 +136,13 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
             return options.launchProcess({
               command: target.command,
               args: target.args,
-              cwd: process.cwd(),
+              cwd,
               env: childEnv,
               windowsVerbatimArguments: target.windowsVerbatimArguments,
             });
-          const launch = withParentDeathSignal(target.command, target.args, { env: childEnv });
+          const launch = withParentDeathSignal(target.command, target.args, { cwd, env: childEnv });
           const spawned = spawn(launch.command, launch.args, {
-            cwd: process.cwd(),
+            cwd,
             env: childEnv,
             windowsVerbatimArguments: target.windowsVerbatimArguments,
             stdio: ["pipe", "pipe", "pipe"],

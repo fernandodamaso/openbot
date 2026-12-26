@@ -4,13 +4,11 @@ export type SidebarTabsByServer = Record<string, string[]>;
 
 const SIDEBAR_TABS_STORAGE_KEY = "openbot:sidebar-tabs:v1";
 
-type SidebarTabsStorage = Pick<Storage, "getItem" | "setItem">;
-
 const tabsSchema = z.record(z.string(), z.array(z.string().trim().min(1).nullable().catch(null)).catch([]));
 
-export function readSidebarTabs(storage: SidebarTabsStorage = window.localStorage): SidebarTabsByServer {
+export function readSidebarTabs(): SidebarTabsByServer {
   try {
-    const parsed = tabsSchema.safeParse(JSON.parse(storage.getItem(SIDEBAR_TABS_STORAGE_KEY) ?? "{}"));
+    const parsed = tabsSchema.safeParse(JSON.parse(window.localStorage.getItem(SIDEBAR_TABS_STORAGE_KEY) ?? "{}"));
     if (!parsed.success) return {};
     return Object.fromEntries(
       Object.entries(parsed.data).flatMap(([serverId, values]) =>
@@ -22,11 +20,8 @@ export function readSidebarTabs(storage: SidebarTabsStorage = window.localStorag
   }
 }
 
-export function writeSidebarTabs(
-  tabsByServer: SidebarTabsByServer,
-  storage: SidebarTabsStorage = window.localStorage,
-): void {
+export function writeSidebarTabs(tabsByServer: SidebarTabsByServer): void {
   try {
-    storage.setItem(SIDEBAR_TABS_STORAGE_KEY, JSON.stringify(tabsByServer));
+    window.localStorage.setItem(SIDEBAR_TABS_STORAGE_KEY, JSON.stringify(tabsByServer));
   } catch {}
 }

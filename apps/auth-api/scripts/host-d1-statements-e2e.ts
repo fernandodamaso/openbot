@@ -5,7 +5,8 @@ import { join, relative, resolve } from "node:path";
 import { APPS_D1_TABLES } from "../src/server/apps-d1-tables";
 import { BILLING_D1_TABLES } from "../src/server/billing-d1-tables";
 import { HOST_D1_TABLES } from "../src/server/host-d1-tables";
-import { HOST_D1_KEPT_STATEMENTS, HOST_D1_PENDING_STATEMENTS } from "./host-d1-statements";
+import { createChecks } from "./e2e-checks";
+import { HOST_D1_KEPT_STATEMENTS } from "./host-d1-statements";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const AUTH_API = join(ROOT, "apps", "auth-api");
@@ -33,10 +34,7 @@ interface Finding {
   readonly write: boolean;
 }
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const { checks, check } = createChecks();
 
 function tableDatabases(): Map<string, Database> {
   const tables = new Map<string, Database>();
@@ -306,40 +304,26 @@ for (const file of files) {
 }
 
 const kept = new Map(HOST_D1_KEPT_STATEMENTS.map((entry) => [entry.key, entry]));
-const pending = new Map(HOST_D1_PENDING_STATEMENTS.map((entry) => [entry.key, entry]));
 const all = [...findings.values()].sort((left, right) => left.key.localeCompare(right.key));
-const unlisted = all.filter((finding) => !kept.has(finding.key) && !pending.has(finding.key));
+const unlisted = all.filter((finding) => !kept.has(finding.key));
 const staleKept = [...kept.keys()].filter((key) => !findings.has(key));
-const stalePending = [...pending.keys()].filter((key) => !findings.has(key));
-const doubleListed = [...kept.keys()].filter((key) => pending.has(key));
 const keptStatements = all.filter((finding) => kept.has(finding.key));
 const keptReads = keptStatements.filter((finding) => !finding.write);
-const hostModes =
-  /export type HostD1Mode = ([^;]+);/u.exec(readFileSync(join(AUTH_API, "src/server/host-d1.ts"), "utf8"))?.[1] ?? "";
-const writeModeTests = [...kept.values()].flatMap((entry) => (entry.writeModeTest ? [entry.writeModeTest] : []));
+const writeModeTests = [...kept.values()].map((entry) => entry.writeModeTest);
 const missingWriteModeTests = [...new Set(writeModeTests)].filter(
   (name) =>
     !existsSync(join(AUTH_API, "scripts", `${name}-e2e.ts`)) ||
     !readFileSync(join(ROOT, "package.json"), "utf8").includes(`"test:${name}"`),
 );
-const crossingLeft = [...kept.values()].filter((entry) => !entry.writeModeTest).length + pending.size;
 
 check("the scan finds SQL in the account service", files.length > 0 && constants.size > 0);
 check("each statement that joins a host table with another database is listed", unlisted.length === 0, unlisted);
 check("each kept entry still matches a statement", staleKept.length === 0, staleKept);
-check("each pending entry still matches a statement", stalePending.length === 0, stalePending);
-check("no entry is both kept and pending", doubleListed.length === 0, doubleListed);
 check("kept entries are writes, not reads", keptReads.length === 0, keptReads);
-check("host modes are known", hostModes.includes('"off"'), hostModes);
 check(
   "each kept entry with a write mode path names an E2E script and its package script",
   missingWriteModeTests.length === 0,
   missingWriteModeTests,
-);
-check(
-  "no host write mode while a listed statement still joins the two databases",
-  crossingLeft === 0 || !hostModes.includes('"write"'),
-  { hostModes, crossingLeft },
 );
 
 const report = {
@@ -349,20 +333,18 @@ const report = {
     crossing: all.length,
     kept: all.filter((finding) => kept.has(finding.key)).length,
     keptWithWriteModePath: writeModeTests.length,
-    pending: all.filter((finding) => pending.has(finding.key)).length,
     unlisted: unlisted.length,
   },
   findings: all.map((finding) => ({
     ...finding,
-    status: kept.has(finding.key) ? "kept" : pending.has(finding.key) ? "pending" : "unlisted",
-    reason: kept.get(finding.key)?.reason ?? pending.get(finding.key)?.area ?? null,
+    status: kept.has(finding.key) ? "kept" : "unlisted",
+    reason: kept.get(finding.key)?.reason ?? null,
   })),
 };
 
 await mkdir(OUT, { recursive: true });
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
 const failed = checks.filter((entry) => !entry.passed);
-for (const entry of checks) console.log(`${entry.passed ? "PASS" : "FAIL"} ${entry.name}`);
 console.log(JSON.stringify(report.counts));
 if (failed.length > 0) {
   for (const finding of unlisted) console.log(`${finding.key} ${finding.lines.join(",")} ${finding.snippet}`);

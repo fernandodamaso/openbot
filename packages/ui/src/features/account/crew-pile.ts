@@ -110,13 +110,13 @@ export interface CrewPit {
   unit: number;
 }
 
-function pitFor(room: CrewRoom, unit?: number): CrewPit {
+function pitFor(room: CrewRoom): CrewPit {
   const shown = clamp(
     Math.min(Math.sqrt(room.width * room.height) * FILL.share, room.width * FILL.widthShare),
     FILL.minSize,
     FILL.maxSize,
   );
-  const scale = unit ?? shown / CREW_SIZE;
+  const scale = shown / CREW_SIZE;
   const width = Math.max(room.width / scale, CREW_SIZE);
   const height = Math.max(room.height / scale, CREW_SIZE);
   return { width, height, floor: height - FLOOR_INSET, unit: scale };
@@ -353,13 +353,12 @@ interface CrewPose {
   x: number;
   y: number;
   tilt: number;
-  scale: number;
   squashX: number;
   squashY: number;
 }
 
 function plushTransform(pose: CrewPose): string {
-  return `translate3d(${pose.x.toFixed(2)}px, ${pose.y.toFixed(2)}px, 0) rotate(${pose.tilt.toFixed(4)}rad) scale(${pose.scale.toFixed(4)})`;
+  return `translate3d(${pose.x.toFixed(2)}px, ${pose.y.toFixed(2)}px, 0) rotate(${pose.tilt.toFixed(4)}rad)`;
 }
 
 function squashTransform(pose: CrewPose): string {
@@ -525,7 +524,6 @@ export class CrewPile {
     const exit = new ReelRecorder(this.bodies);
     const exitFrom = this.time;
     if (!this.reduced) {
-      this.phase = "live";
       this.startExit();
       exit.add(0, this.poses());
       while (!this.finished) {
@@ -557,8 +555,8 @@ export class CrewPile {
     return this.crew.at(-1)?.dropAt ?? 0;
   }
 
-  private spacing(step: number, total: number, count = this.crew.length): number {
-    return Math.min(step, total / Math.max(1, count));
+  private spacing(step: number, total: number): number {
+    return Math.min(step, total / Math.max(1, this.crew.length));
   }
 
   private get exitLength(): number {
@@ -579,7 +577,6 @@ export class CrewPile {
         x: x - member.size / 2,
         y: y - member.size * member.cy,
         tilt: body.lastTilt + (body.tilt - body.lastTilt) * blend,
-        scale: 1,
         squashX: 1 + body.squash * 0.6,
         squashY: 1 - body.squash,
       };

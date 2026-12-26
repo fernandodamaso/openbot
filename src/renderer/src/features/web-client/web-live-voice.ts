@@ -162,6 +162,7 @@ export function webGeminiLivePort(
                 callId: event.callId,
                 success: event.success,
                 text: event.text,
+                ...(event.more ? { more: true } : {}),
               }
             : { type: "ended", sessionId: event.sessionId, error: event.error },
         );

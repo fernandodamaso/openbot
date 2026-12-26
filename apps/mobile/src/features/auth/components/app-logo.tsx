@@ -9,8 +9,7 @@ import { useText } from "@/shared/lib/text";
 
 export interface AppLogoProps {
   animation?: AppLogoAnimation;
-  interactive?: boolean;
-  size?: number;
+  size: number;
 }
 
 const VIEWBOX_SIZE = 240;
@@ -26,7 +25,7 @@ function resolveColor(value: string | number | undefined, fallback: string): str
   return String(value ?? fallback);
 }
 
-export function AppLogo({ animation = "none", interactive = false, size = VIEWBOX_SIZE }: AppLogoProps) {
+export function AppLogo({ animation = "none", size }: AppLogoProps) {
   const { t } = useText();
   const backgroundColor = resolveColor(useCSSVariable("--openbot-logo-production"), "#d6adf2");
   const eyeColor = resolveColor(useCSSVariable("--openbot-logo-eye"), "#040007");
@@ -75,8 +74,6 @@ export function AppLogo({ animation = "none", interactive = false, size = VIEWBO
       {eye(RIGHT_EYE_CENTER_X, RIGHT_EYE_POINTS, rightEyeAnimatedStyle)}
     </View>
   );
-
-  if (!interactive) return logo;
 
   return (
     <Pressable

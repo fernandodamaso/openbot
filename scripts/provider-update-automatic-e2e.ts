@@ -6,6 +6,7 @@ import type { ManagedProviderId } from "@openbot/contracts/agent-providers";
 import type { ProviderRuntimeSnapshot } from "@openbot/contracts/ipc";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { ProviderRuntimeManager } from "../src/main/provider-runtime-manager";
+import { nextRuntimeStatus } from "./provider-fakes/managed-runtime";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-update-automatic-e2e");
 const WAIT_MS = 15_000;
@@ -30,23 +31,6 @@ interface Report {
 const root = await mkdtemp(join(tmpdir(), "openbot-provider-update-automatic-e2e-"));
 const report: Report = { passed: false };
 let offTurnedOn = false;
-
-function nextStatus(
-  manager: ProviderRuntimeManager,
-  label: string,
-  check: (snapshot: ProviderRuntimeSnapshot) => boolean,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${label}.`)), WAIT_MS);
-    const listener = (snapshot: ProviderRuntimeSnapshot) => {
-      if (!check(snapshot)) return;
-      clearTimeout(timer);
-      manager.off("status", listener);
-      resolve();
-    };
-    manager.on("status", listener);
-  });
-}
 
 async function startManager(
   name: string,
@@ -96,10 +80,11 @@ try {
   automatic.manager.setSystemVersion(SYSTEM, OLD_VERSION);
   assert.notEqual(offer(automatic.manager, MANAGED), null, "before the checks start, the update is offered");
   automatic.snapshots.length = 0;
-  const updateEnded = nextStatus(
+  const updateEnded = nextRuntimeStatus(
     automatic.manager,
     "the managed update to end",
     (snapshot) => snapshot.providers[MANAGED].phase === "download-error",
+    WAIT_MS,
   );
   automatic.manager.startUpdateChecks();
   assert.equal(offer(automatic.manager, MANAGED), null, "the CLI to update is not offered");
@@ -132,10 +117,11 @@ try {
   assert.ok(!laterCheck.phases[MANAGED]?.includes("downloading"), "a failed update does not start again by itself");
 
   automatic.snapshots.length = 0;
-  const offEnded = nextStatus(
+  const offEnded = nextRuntimeStatus(
     automatic.manager,
     "the update of the provider turned on to end",
     (snapshot) => snapshot.providers[OFF].phase === "download-error",
+    WAIT_MS,
   );
   offTurnedOn = true;
   await runCauseEffect(automatic.manager.providerUseChanged());
@@ -156,10 +142,11 @@ try {
     return Number.MAX_SAFE_INTEGER;
   });
   managers.push(cancel.manager);
-  const downloading = nextStatus(
+  const downloading = nextRuntimeStatus(
     cancel.manager,
     "the automatic update to start",
     (snapshot) => snapshot.providers[MANAGED].phase === "downloading",
+    WAIT_MS,
   );
   cancel.manager.startUpdateChecks();
   await downloading;

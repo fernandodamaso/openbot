@@ -5,29 +5,22 @@ import {
 } from "@openbot/team-client/remote-recovery";
 import { hostProblem } from "./host-connection-error";
 
-export type ReconnectTimers = (run: () => void, delayMs: number) => () => void;
-
-const browserTimers: ReconnectTimers = (run, delayMs) => {
+function browserTimers(run: () => void, delayMs: number): () => void {
   const timer = setTimeout(run, delayMs);
   return () => clearTimeout(timer);
-};
+}
 
-function reconnectDelayMs(tries: number, random: () => number = Math.random): number {
+function reconnectDelayMs(tries: number): number {
   const fast = REMOTE_RETRY_DELAYS_MS[tries];
   if (fast !== undefined) return fast;
-  return remoteCooldownDelay(tries - REMOTE_RETRY_DELAYS_MS.length, random);
+  return remoteCooldownDelay(tries - REMOTE_RETRY_DELAYS_MS.length, Math.random);
 }
 
 export function createReconnectLoop(options: {
   connectAgain(hostId: string, connected: () => void): Promise<void>;
   fail(hostId: string, error: unknown): void;
-  timers?: ReconnectTimers;
-  random?: () => number;
-  now?: () => number;
   foreground?: () => boolean;
 }) {
-  const timers = options.timers ?? browserTimers;
-  const now = options.now ?? Date.now;
   const foreground = options.foreground ?? (() => false);
   let generation = 0;
   let tries = 0;
@@ -50,11 +43,11 @@ export function createReconnectLoop(options: {
   }
 
   function later(hostId: string) {
-    const delayMs = reconnectDelayMs(Math.max(tries, shortConnectionTries()), options.random);
+    const delayMs = reconnectDelayMs(Math.max(tries, shortConnectionTries()));
     tries += 1;
     clearTimer();
-    waitStartedAt = now();
-    cancelTimer = timers(() => {
+    waitStartedAt = Date.now();
+    cancelTimer = browserTimers(() => {
       cancelTimer = null;
       void reconnect(hostId);
     }, delayMs);
@@ -102,7 +95,7 @@ export function createReconnectLoop(options: {
     clearTimer();
     tries = 0;
     droppedWhileRunning = false;
-    onlineAt ??= now();
+    onlineAt ??= Date.now();
   }
 
   function offline(hostId: string) {
@@ -112,7 +105,7 @@ export function createReconnectLoop(options: {
       void reconnect(hostId);
       return;
     }
-    shortConnections = now() - since < REMOTE_HEALTHY_CONNECTION_MS ? shortConnections + 1 : 0;
+    shortConnections = Date.now() - since < REMOTE_HEALTHY_CONNECTION_MS ? shortConnections + 1 : 0;
     if (running) droppedWhileRunning = true;
     else if (foreground() && shortConnections <= 1) void reconnect(hostId);
     else if (!cancelTimer) later(hostId);
@@ -138,7 +131,7 @@ export function createReconnectLoop(options: {
 
   function retryNow(hostId: string | null, minimumWaitMs = 0): Promise<void> {
     if (running) return running;
-    if (!cancelTimer || !hostId || now() - waitStartedAt < minimumWaitMs) return Promise.resolve();
+    if (!cancelTimer || !hostId || Date.now() - waitStartedAt < minimumWaitMs) return Promise.resolve();
     clearTimer();
     return reconnect(hostId);
   }

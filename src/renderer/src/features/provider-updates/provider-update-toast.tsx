@@ -28,10 +28,6 @@ function toastId(provider: AgentProviderId): string {
   return `provider-update-${provider}`;
 }
 
-function providerIcon(provider: AgentProviderId): JSX.Element {
-  return <ProviderLogo provider={provider} class="provider-update-toast-logo" />;
-}
-
 function ProviderUpdatePercent(props: { percent: number }): JSX.Element {
   const roll = createDigitRoll(() => props.percent);
 
@@ -199,7 +195,7 @@ function liveToast(provider: AgentProviderId, update: ProviderUpdate): LiveProvi
           layout();
           return untrack(current).title;
         },
-        icon: providerIcon(provider),
+        icon: <ProviderLogo provider={provider} class="provider-update-toast-logo" />,
         description: (
           <ProviderUpdateDetail
             provider={provider}

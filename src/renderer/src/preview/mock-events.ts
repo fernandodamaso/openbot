@@ -116,9 +116,7 @@ export function createMockEvents(
       if (!findRoutine(input.routineId, input.owner)) throw new Error("Routine not found.");
       return listRuns(input);
     },
-    connectAgain: async () => {
-      delete status.removed;
-    },
+    connectAgain: async () => {},
     getWebhookDomain: async () => ({ domain }),
     setWebhookDomain: async (input) => {
       domain = input.domain;

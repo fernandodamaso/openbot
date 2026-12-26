@@ -3,10 +3,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentAccessChange, WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
+import type { WorkflowGraph } from "@openbot/contracts/ipc";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
-import { AGENT_ACCESS_CODECS, AGENT_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-access-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import {
@@ -17,9 +17,7 @@ import {
 import { WORKFLOWS_PAUSE_CODECS, WORKFLOWS_PAUSE_ROUTES } from "@openbot/contracts/team-protocol/workflows-pause-v1";
 import { WORKFLOWS_CODECS, WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -31,7 +29,15 @@ import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import {
+  idleAgentBrowser as agentBrowser,
+  idleTeamBrowser as teamBrowser,
+  unusedInCheck as unused,
+} from "./provider-fakes/host";
+import { createTeamApiCall, login, record, setAgentLevels, stopTeamApiHost } from "./team-api-test-client";
+import { node } from "./workflow-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-concurrency-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -40,46 +46,13 @@ const MEMBER = { username: "member-user", password: "member-password-123" };
 const STEP_DEADLINE_MS = 30_000;
 const PROTOCOL = TEAM_PROTOCOL_V10;
 
-plugin({
-  name: "workflow-concurrency-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("workflow-concurrency-electron-boundary", HOST_VERSION);
 
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { AGENT_ACCESS_FILE, AgentAccessStore } = await import("../src/main/agent-access-store");
 const { TeamStore } = await import("../src/main/team-store");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "GitHub deliveries that wait beside the trigger queue: the GitHub App is outside this check.",
@@ -88,105 +61,12 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(
-  name: string,
-  run: () => Promise<T>,
-  summarize: (value: T) => unknown = (value) => value,
-): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
-
-type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
-type JsonObject = { [key: string]: Json };
-
-function isRecord(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function record(value: unknown, label: string): JsonObject {
-  assert.ok(isRecord(value), `${label} is not an object.`);
-  return value;
-}
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 function list(value: unknown, label: string): unknown[] {
   assert.ok(Array.isArray(value), `${label} is not a list.`);
   return value;
 }
-
-function text(value: unknown, label: string): string {
-  assert.equal(typeof value, "string", `${label} is not text.`);
-  return String(value);
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
 
 const root = await mkdtemp(join(tmpdir(), "openbot-workflow-concurrency-"));
 const userData = join(root, "user-data");
@@ -268,10 +148,7 @@ async function stopHost(): Promise<void> {
   if (!host) return;
   const stopping = host;
   host = null;
-  await Effect.runPromise(stopping.server.stop()).catch(() => undefined);
-  await Effect.runPromise(stopping.workflows.close()).catch(() => undefined);
-  await runCauseEffect(stopping.agents.stop()).catch(() => undefined);
-  stopping.database.close();
+  await stopTeamApiHost(stopping, () => Effect.runPromise(stopping.workflows.close()).catch(() => undefined));
 }
 
 function current(): Host {
@@ -279,26 +156,7 @@ function current(): Host {
   return host;
 }
 
-async function call(
-  path: string,
-  input: { token?: string; body?: unknown; capabilities?: readonly string[] } = {},
-): Promise<{ status: number; body: unknown }> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(PROTOCOL),
-    [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-    ...teamCapabilityHeaders(PROTOCOL, input.capabilities ?? teamCapabilitiesForProtocol(PROTOCOL)),
-  };
-  if (input.body !== undefined) headers["Content-Type"] = "application/json";
-  if (input.token) headers.Authorization = `Bearer ${input.token}`;
-  const response = await fetch(`http://127.0.0.1:${current().port}${path}`, {
-    method: "POST",
-    headers,
-    body: input.body === undefined ? null : JSON.stringify(input.body),
-  });
-  const body = await response.text();
-  return { status: response.status, body: body ? JSON.parse(body) : null };
-}
+const call = createTeamApiCall({ port: () => current().port, version: HOST_VERSION, protocol: PROTOCOL });
 
 const CODECS = new Map([...WORKFLOWS_CODECS, ...WORKFLOWS_CONCURRENCY_CODECS, ...WORKFLOWS_PAUSE_CODECS]);
 
@@ -306,11 +164,11 @@ async function wire(path: string, token: string, body: unknown): Promise<{ statu
   const codec = CODECS.get(path);
   assert.ok(codec, `No codec for ${path}.`);
   codec.request(body);
-  const response = await call(path, { token, body });
+  const response = await call("POST", path, { token, body });
   return { status: response.status, body: codec.response(response.status, response.body) };
 }
 
-async function ok(path: string, token: string, body: unknown): Promise<JsonObject> {
+async function ok(path: string, token: string, body: unknown): Promise<DynamicRecord> {
   const response = await wire(path, token, body);
   assert.equal(response.status, 200, `${path} returned ${response.status}: ${JSON.stringify(response.body)}`);
   return record(response.body, path);
@@ -329,33 +187,11 @@ async function refused(path: string, token: string, body: unknown, status: numbe
   return response.status;
 }
 
-async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call(TEAM_API_ROUTES.auth.login, { body: credentials });
-  assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  return text(record(response.body, "login").sessionToken, "session token");
-}
-
-async function setLevels(ownerToken: string, everyone: AgentAccessChange["everyone"]) {
-  const codec = AGENT_ACCESS_CODECS.get(AGENT_ACCESS_ROUTES.set);
-  assert.ok(codec);
-  const body: AgentAccessChange = { revision: 0, everyone, roles: [] };
-  codec.request(body);
-  const response = await call(AGENT_ACCESS_ROUTES.set, { token: ownerToken, body });
-  assert.equal(response.status, 200, `Saving the roles returned ${response.status}.`);
-}
-
-const node = (id: string, kind: WorkflowNode["kind"], fields: WorkflowNode["fields"], x: number): WorkflowNode => ({
-  id,
-  kind,
-  at: { x, y: 0 },
-  fields,
-});
-
 const approvalGraph = (agentId?: string): WorkflowGraph => ({
   nodes: [
-    node("trigger", "trigger", { trigger: "webhook" }, 0),
-    node("approve", "approval", { question: "Approve order?" }, 300),
-    ...(agentId ? [node("agent", "agent", { agentId, text: "Ship it." }, 600)] : []),
+    node("trigger", "trigger", 0, { trigger: "webhook" }),
+    node("approve", "approval", 300, { question: "Approve order?" }),
+    ...(agentId ? [node("agent", "agent", 600, { agentId, text: "Ship it." })] : []),
   ],
   edges: [
     { id: "e1", from: "trigger", to: "approve", type: "text" },
@@ -420,7 +256,7 @@ async function approveOldest(token: string, workflowId: string): Promise<void> {
 
 try {
   host = await startHost();
-  const owner = await login(OWNER);
+  const owner = await login(call, OWNER);
 
   const setup = await step("setup: an owner, a member, and agents with the levels view, chat and none", async () => {
     const { agents, team } = current();
@@ -434,10 +270,10 @@ try {
     const chatter = await create("Chatter");
     const closed = await create("Closed");
     const invite = await runCauseEffect(team.createInvite("member"));
-    const joined = await call(TEAM_API_ROUTES.join.server, { body: { inviteToken: invite.token, ...MEMBER } });
+    const joined = await call("POST", TEAM_API_ROUTES.join.server, { body: { inviteToken: invite.token, ...MEMBER } });
     assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
-    const member = await login(MEMBER);
-    await setLevels(owner, { [viewer]: "view", [chatter]: "chat", [closed]: "none" });
+    const member = await login(call, MEMBER);
+    await setAgentLevels(call, owner, { [viewer]: "view", [chatter]: "chat", [closed]: "none" });
     return { viewer, chatter, closed, member };
   });
   const { member } = setup;
@@ -457,7 +293,7 @@ try {
 
   await step("old client: a client without workflows-concurrency-v1 is told the server is too old", async () => {
     const workflowId = await workflow("Old client", approvalGraph());
-    const response = await call(WORKFLOWS_CONCURRENCY_ROUTES.setConcurrency, {
+    const response = await call("POST", WORKFLOWS_CONCURRENCY_ROUTES.setConcurrency, {
       token: owner,
       body: { workflowId, mode: "queue" },
       capabilities: teamCapabilitiesForProtocol(PROTOCOL).filter(
@@ -587,6 +423,9 @@ try {
     const searched = await ok(WORKFLOWS_CONCURRENCY_ROUTES.queue, owner, { workflowId, limit: 20, query: "#120" });
     assert.equal(searched.total, 1);
     const match = record(list(searched.items, "items")[0], "q");
+    await deliver(workflowId, "bulk-letters", "Zamówienie ŁÓDŹ");
+    const letters = await ok(WORKFLOWS_CONCURRENCY_ROUTES.queue, owner, { workflowId, limit: 20, query: "łódź" });
+    assert.equal(letters.total, 1);
     const wildcard = await ok(WORKFLOWS_CONCURRENCY_ROUTES.queue, owner, { workflowId, limit: 20, query: "%" });
     assert.equal(wildcard.total, 0, "A % in the search matched every event.");
     const removed = await ok(WORKFLOWS_CONCURRENCY_ROUTES.removeQueued, owner, { workflowId, queueId: match.id });
@@ -594,7 +433,7 @@ try {
     const again = await ok(WORKFLOWS_CONCURRENCY_ROUTES.removeQueued, owner, { workflowId, queueId: match.id });
     assert.equal(again.removed, false);
     const cleared = await ok(WORKFLOWS_CONCURRENCY_ROUTES.clearQueue, owner, { workflowId });
-    assert.equal(cleared.cleared, 124);
+    assert.equal(cleared.cleared, 125);
     const empty = await ok(WORKFLOWS_CONCURRENCY_ROUTES.queue, owner, { workflowId, limit: 20 });
     assert.deepEqual(empty, { items: [], total: 0 });
     return { total: first.queuedTotal, cleared: cleared.cleared };
@@ -726,7 +565,7 @@ try {
     await deliver(workflowId, "r2", "Order #2");
     await stopHost();
     host = await startHost();
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const summary = (await runCauseEffect(current().workflows.get(workflowId))).summary;
     assert.deepEqual(summary.concurrency, { mode: "queue" });
     const kept = await runsView(token, workflowId);

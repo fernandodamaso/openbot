@@ -6,10 +6,7 @@ import { decodeMcpManagementState } from "@openbot/contracts/openbot-mcp";
 import { Effect } from "effect";
 import { manageOpenBotMcp } from "../src/main/mcp-management";
 import { OpenBotMcpServer } from "../src/main/openbot-mcp-server";
-
-function unexpected(): never {
-  throw new Error("Link management must not call a tool.");
-}
+import { refusingMcpHost } from "./mcp-link-e2e-support";
 
 async function checkLinkAccess(root: string) {
   const link = { action: "link", peerHostId: "peer", peerName: "Peer" } as const;
@@ -18,30 +15,7 @@ async function checkLinkAccess(root: string) {
   let issue: "ineligible" | "unverified" | null = "ineligible";
   const start = () =>
     new OpenBotMcpServer(root, {
-      agents: {
-        listAgents: () => [],
-        listQueue: unexpected,
-        isDeletingAgent: unexpected,
-        startTask: unexpected,
-        sendMessage: unexpected,
-        stopTask: unexpected,
-        closeTask: unexpected,
-        reopenTask: unexpected,
-        taskWaitsForPerson: unexpected,
-        on: unexpected,
-        off: unexpected,
-      },
-      mailbox: {
-        getDelivery: unexpected,
-        deliveryForKey: unexpected,
-        taskIdForDelivery: unexpected,
-        senderMember: unexpected,
-        deliveriesForMember: unexpected,
-        prepareImportedAttachments: unexpected,
-        discardDraft: unexpected,
-        resolveAttachment: unexpected,
-      },
-      turnAnswer: unexpected,
+      ...refusingMcpHost,
       hostId: () => "own",
       checkLink: (own, peer) =>
         Effect.sync(() => {

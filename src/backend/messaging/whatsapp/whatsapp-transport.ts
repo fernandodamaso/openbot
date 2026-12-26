@@ -134,27 +134,20 @@ export class WhatsAppTransport implements MessagingTransport {
     if (!dedupKey) return;
     if (historyOnly || arrivedWithoutContent(message) ? this.#seen.has(dedupKey) : this.#remember(dedupKey)) return;
     const { session, store, chats } = this.#handle;
-    let event: WhatsAppEvent | null;
-    try {
-      event = await whatsAppInbound(message, {
-        me: this.#identity(),
-        openedAt: session.openedAt,
-        now: Date.now(),
-        rules: this.#runtime.policy.rules(this.#workspaceId),
-        chats,
-        isOwnPost: (id) => session.isOwnPost(id),
-        threadOf: (id) => store.getPost(id)?.threadKey ?? null,
-        numberForLid: async (lid) => {
-          const mapping = session.socket()?.signalRepository.lidMapping;
-          const pn = mapping ? await mapping.getPNForLID(lid).catch(() => null) : null;
-          return pn ? (jidNormalizedUser(pn).split("@")[0]?.split(":")[0] ?? null) : null;
-        },
-        historyOnly,
-      });
-    } catch (cause) {
-      logger.warn("A WhatsApp message could not be read.", { cause: cause instanceof Error ? cause.name : "unknown" });
-      return;
-    }
+    const event = await whatsAppInbound(message, {
+      me: this.#identity(),
+      now: Date.now(),
+      rules: this.#runtime.policy.rules(this.#workspaceId),
+      chats,
+      isOwnPost: (id) => session.isOwnPost(id),
+      threadOf: (id) => store.getPost(id)?.threadKey ?? null,
+      numberForLid: async (lid) => {
+        const mapping = session.socket()?.signalRepository.lidMapping;
+        const pn = mapping ? await mapping.getPNForLID(lid).catch(() => null) : null;
+        return pn ? (jidNormalizedUser(pn).split("@")[0]?.split(":")[0] ?? null) : null;
+      },
+      historyOnly,
+    });
     if (!event || !this.#sink) return;
     if (event.type === "pairing") return this.#pair(event);
     if (event.type === "otherOpenBot") {

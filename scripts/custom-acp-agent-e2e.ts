@@ -12,8 +12,9 @@ import type { AgentClient } from "../src/backend/agent-client";
 import { CUSTOM_AGENT_MODELS_LISTED } from "../src/backend/custom-acp-agents-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { decodeModelListResponse } from "../src/backend/protocol";
-import { requireProviderDriver } from "../src/backend/provider-drivers";
+import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
+import { isProcessAlive } from "./dev-automation/registry-files";
 import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, xorCipher } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/custom-acp-agent-e2e");
@@ -71,13 +72,17 @@ const root = await mkdtemp(join(tmpdir(), "openbot-custom-agent-e2e-"));
 const report: Report = { passed: false };
 const clients: AgentClient[] = [];
 
-function isRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
+function modelsListed(client: AgentClient, message: string, limitMs: number, count = 1): Promise<void> {
+  const listed = new Promise<void>((resolveListed, reject) => {
+    setTimeout(() => reject(new Error(message)), limitMs).unref();
+    let seen = 0;
+    client.on("notification", ({ method }) => {
+      if (method === CUSTOM_AGENT_MODELS_LISTED) seen += 1;
+      if (seen === count) resolveListed();
+    });
+  });
+  listed.catch(() => undefined);
+  return listed;
 }
 
 function sessionOf(thread: string): string | undefined {
@@ -162,7 +167,7 @@ try {
     ["initialize"],
   );
   const checkPid = checkEntries[0]?.pid ?? 0;
-  assert.equal(isRunning(checkPid), false, "Check agent stops the process.");
+  assert.equal(isProcessAlive(checkPid), false, "Check agent stops the process.");
   const crash = await runCauseEffect(
     checkAcpAgent({
       executable,
@@ -190,7 +195,7 @@ try {
   const modelsEntries = await readJsonl<LogEntry>(modelsLog);
   const modelsRequests = modelsEntries.filter((entry) => entry.event === "request").map((entry) => entry.method ?? "");
   assert.deepEqual(modelsRequests, ["initialize", "session/new"]);
-  assert.equal(isRunning(modelsEntries[0]?.pid ?? 0), false, "Check agent stops the process after the models.");
+  assert.equal(isProcessAlive(modelsEntries[0]?.pid ?? 0), false, "Check agent stops the process after the models.");
   const signIn = await runCauseEffect(
     checkAcpAgent({
       executable,
@@ -205,9 +210,7 @@ try {
 
   const driver = requireProviderDriver("acp");
   const context = {
-    apiKey: () => null,
-    customProviders: () => [],
-    mcpServers: () => [],
+    ...NO_PROVIDER_CREDENTIALS,
     customAgents: () => store.configs(),
   };
   const cli = await runCauseEffect(driver.resolveCli());
@@ -248,7 +251,7 @@ try {
   report.modelsNotListed = { message: notListed };
 
   const open = () => {
-    const client = driver.createClient(cli, 20_000, context, undefined);
+    const client = driver.createClient(cli, 20_000, context);
     clients.push(client);
     client.start();
     return client;
@@ -306,7 +309,7 @@ try {
   const pidsBefore = [...new Set([...alphaEntries, ...(await readJsonl<LogEntry>(betaLog))].map((entry) => entry.pid))];
   await runCauseEffect(client.stop());
   assert.ok(
-    pidsBefore.every((pid) => !isRunning(pid)),
+    pidsBefore.every((pid) => !isProcessAlive(pid)),
     "Stopping the router stops every agent process.",
   );
   client = open();
@@ -364,15 +367,12 @@ try {
   clients.push(signInClient);
   const signInDiagnostics: string[] = [];
   signInClient.on("diagnostic", (message) => signInDiagnostics.push(message));
-  const signInListed = new Promise<void>((resolveListed, reject) => {
-    setTimeout(() => reject(new Error("The models did not come after the sign-in.")), SIGN_IN_CHECK_LIMIT_MS).unref();
-    let signedIn = 0;
-    signInClient.on("notification", ({ method }) => {
-      if (method === CUSTOM_AGENT_MODELS_LISTED) signedIn += 1;
-      if (signedIn === 2) resolveListed();
-    });
-  });
-  signInListed.catch(() => undefined);
+  const signInListed = modelsListed(
+    signInClient,
+    "The models did not come after the sign-in.",
+    SIGN_IN_CHECK_LIMIT_MS,
+    2,
+  );
   signInClient.start();
   const signInModels = async () =>
     (await runCauseEffect(signInClient.request("model/list", {}, decodeModelListResponse))).data.map((entry) =>
@@ -423,13 +423,7 @@ try {
     assert.ok(failure instanceof Error, `A chat on ${model} does not start.`);
     return failure.message;
   };
-  const modelsBack = new Promise<void>((resolveBack, reject) => {
-    setTimeout(() => reject(new Error("The model list did not come back.")), MODELS_BACK_LIMIT_MS).unref();
-    agyClient.on("notification", ({ method }) => {
-      if (method === CUSTOM_AGENT_MODELS_LISTED) resolveBack();
-    });
-  });
-  modelsBack.catch(() => undefined);
+  const modelsBack = modelsListed(agyClient, "The model list did not come back.", MODELS_BACK_LIMIT_MS);
   const coldModels = await agyModels();
   assert.deepEqual(coldModels, ["agy/default"], "An agy that lists no models yet offers only its default.");
   const opensBefore = await agyRequests("session/new");
@@ -476,13 +470,7 @@ try {
   };
   const slowAgyClient = driver.createClient(cli, 20_000, { ...context, customAgents: () => [slowAgyAgent] });
   clients.push(slowAgyClient);
-  const slowAgyListed = new Promise<void>((resolveListed, reject) => {
-    setTimeout(() => reject(new Error("The slow agy did not announce its models.")), STOP_LIMIT_MS).unref();
-    slowAgyClient.on("notification", ({ method }) => {
-      if (method === CUSTOM_AGENT_MODELS_LISTED) resolveListed();
-    });
-  });
-  slowAgyListed.catch(() => undefined);
+  const slowAgyListed = modelsListed(slowAgyClient, "The slow agy did not announce its models.", STOP_LIMIT_MS);
   slowAgyClient.start();
   const slowAgyModels = async () =>
     (await runCauseEffect(slowAgyClient.request("model/list", {}, decodeModelListResponse, 500))).data.map((entry) =>
@@ -514,12 +502,12 @@ try {
   slowClient.start();
   await runCauseEffect(slowClient.request("model/list", {}, decodeModelListResponse, 3_000));
   const opening = (await readJsonl<LogEntry>(slowLog)).find((entry) => entry.method === "session/new");
-  assert.ok(opening && isRunning(opening.pid), "The slow agent still starts when the model read ends.");
+  assert.ok(opening && isProcessAlive(opening.pid), "The slow agent still starts when the model read ends.");
   const stopStartedAt = performance.now();
   await runCauseEffect(slowClient.stop());
   const stopMs = Math.round(performance.now() - stopStartedAt);
   assert.ok(stopMs < STOP_LIMIT_MS, `Stop does not wait for an agent that still starts (${stopMs} ms).`);
-  assert.equal(isRunning(opening.pid), false, "Stop ends the process of an agent that still starts.");
+  assert.equal(isProcessAlive(opening.pid), false, "Stop ends the process of an agent that still starts.");
   const starts = (await readJsonl<LogEntry>(slowLog)).filter((entry) => entry.event === "start").length;
   assert.equal(starts, 1, "Stop starts no new agent process.");
   report.stopWhileStarting = { stopMs, starts, stopped: true };

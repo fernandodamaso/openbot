@@ -92,7 +92,6 @@ export function AppAccessGate() {
       <InitialSetup
         {...setupProviders}
         state={setup.setupState() ?? { completed: false, preferredProvider: null, preferredModel: null }}
-        platform={platform.appInfo()?.platform ?? "darwin"}
         accountEmail={props.accountEmail}
         inviteUrl={setup.pendingInviteUrl()}
         onSave={setup.saveSetup}

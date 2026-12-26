@@ -20,19 +20,23 @@ export function HueDot({ hue, size = 10 }: { hue: number; size?: number }) {
   );
 }
 
-export function FolderGlyph({ icon, size = 20 }: { icon: string | null; size?: number }) {
+const FOLDER_GLYPH_SIZE = 20;
+
+export function FolderGlyph({ icon }: { icon: string | null }) {
   const accent = String(useThemeColor("accent"));
   return (
     <View
       className="items-center justify-center"
-      style={{ width: size + 4, height: size + 4 }}
+      style={{ width: FOLDER_GLYPH_SIZE + 4, height: FOLDER_GLYPH_SIZE + 4 }}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
       {icon ? (
-        <Typography.Paragraph style={{ fontSize: size - 2, lineHeight: size + 4 }}>{icon}</Typography.Paragraph>
+        <Typography.Paragraph style={{ fontSize: FOLDER_GLYPH_SIZE - 2, lineHeight: FOLDER_GLYPH_SIZE + 4 }}>
+          {icon}
+        </Typography.Paragraph>
       ) : (
-        <Folder size={size} color={accent} />
+        <Folder size={FOLDER_GLYPH_SIZE} color={accent} />
       )}
     </View>
   );

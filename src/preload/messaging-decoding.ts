@@ -16,8 +16,6 @@ import {
   isWhatsAppOverview,
   type MessagingOverview,
   messagingPage,
-  type TelegramOverview,
-  type WhatsAppAgentOverview,
   type WhatsAppGroupList,
   type WhatsAppLinkState,
   type WhatsAppOverview,
@@ -42,7 +40,7 @@ export function decodeMessagingOverviewReply(value: unknown): MessagingOverview 
   return value;
 }
 
-export function decodeTelegramOverviewReply(value: unknown): TelegramOverview {
+export function decodeTelegramOverviewReply(value: unknown): MessagingOverview {
   if (!isTelegramOverview(value)) throw new Error("Invalid Telegram overview response.");
   return value;
 }
@@ -79,7 +77,7 @@ export function decodeWhatsAppGroupsReply(value: unknown): WhatsAppGroupList {
   return value;
 }
 
-export function decodeWhatsAppAgentOverviewReply(value: unknown): WhatsAppAgentOverview {
+export function decodeWhatsAppAgentOverviewReply(value: unknown): MessagingOverview {
   if (!isWhatsAppAgentOverview(value)) throw new Error("Invalid WhatsApp overview response.");
   return value;
 }

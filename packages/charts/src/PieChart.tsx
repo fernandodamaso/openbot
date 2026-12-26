@@ -1,7 +1,7 @@
 import { useText } from "@openbot/ui/text";
 import { pie } from "d3-shape";
 import { createMemo, For, Show } from "solid-js";
-import { formatValue as defaultFormatValue } from "./chart-format";
+import { useChartFormat } from "./chart-format";
 import { ChartLegendList, type LegendListItem } from "./chart-legend-list";
 import { createEnterClock, createSpring, REVEAL_EASE, type SpringPhysics, tweenAt } from "./chart-motion";
 import { ariaFlag, ChartDataTable, ChartSkeleton, ChartTooltip, plotStyle } from "./chart-parts";
@@ -9,13 +9,9 @@ import { createElementSize } from "./chart-size";
 import type { ChartRow, ChartValueFormat } from "./chart-types";
 import { RadialCenter } from "./radial-center";
 import { angleFraction, arcPath, degreesToRadians, pointerAngle, polar } from "./radial-geometry";
-import { createRadialHover, createRadialTooltip, formatShare, type RadialTooltipTarget } from "./radial-hover";
-import { type ChartColorMap, cellAmount, cellLabel, entityColor } from "./radial-rows";
+import { createRadialHover, createRadialTooltip, type RadialTooltipTarget } from "./radial-hover";
+import { cellAmount, cellLabel, entityColor } from "./radial-rows";
 import "./radial-charts.css";
-
-export type PieHoverEffect = "translate" | "grow" | "none";
-
-export type PieCenterValue = "value" | "percent";
 
 export type PieChartProps = Readonly<{
   data: readonly ChartRow[];
@@ -24,15 +20,7 @@ export type PieChartProps = Readonly<{
   title: string;
   labelHeader?: string;
   valueLabel?: string;
-  colors?: ChartColorMap;
   innerRadius?: number;
-  padAngle?: number;
-  cornerRadius?: number;
-  startAngle?: number;
-  endAngle?: number;
-  hoverEffect?: PieHoverEffect;
-  centerLabel?: string;
-  centerValue?: PieCenterValue;
   centerUnit?: string | undefined;
   legend?: boolean;
   height?: number;
@@ -43,12 +31,13 @@ export type PieChartProps = Readonly<{
 
 type PieEntry = Readonly<{ key: string; label: string; amount: number; color: string }>;
 
-type PieSlice = PieEntry &
-  Readonly<{ index: number; start: number; end: number; pad: number; share: number; mid: number }>;
+type PieSlice = PieEntry & Readonly<{ index: number; start: number; end: number; share: number; mid: number }>;
 
 type PieFrame = Readonly<{ width: number; height: number; cx: number; cy: number; inner: number; outer: number }>;
 
 const DEFAULT_HEIGHT = 280;
+const START_ANGLE = -90;
+const END_ANGLE = 270;
 const HOVER_OFFSET = 10;
 const MAX_INNER = 0.95;
 const CENTER_INSET = 16;
@@ -62,32 +51,31 @@ const SLICE_SPRING: SpringPhysics = { stiffness: 400, damping: 25 };
 export function PieChart(props: PieChartProps) {
   const { t } = useText();
   const [size, measure] = createElementSize();
+  const { formatValue: defaultFormatValue, formatShare, formatX } = useChartFormat();
   const format = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
   const animate = () => props.animate !== false;
 
   const slices = createMemo((): PieSlice[] => {
     const entries = props.data.map((row, index): PieEntry => {
-      const label = cellLabel(row[props.label]);
+      const label = cellLabel(row[props.label], formatX);
       return {
         key: `${index}`,
         label,
         amount: cellAmount(row[props.value]),
-        color: entityColor(label, index, props.colors),
+        color: entityColor(label, index),
       };
     });
     const total = entries.reduce((sum, entry) => sum + entry.amount, 0);
     const layout = pie<PieEntry>()
       .value((entry) => entry.amount)
       .sort(null)
-      .startAngle(degreesToRadians(props.startAngle ?? -90))
-      .endAngle(degreesToRadians(props.endAngle ?? 270))
-      .padAngle(degreesToRadians(props.padAngle ?? 0))(entries);
+      .startAngle(degreesToRadians(START_ANGLE))
+      .endAngle(degreesToRadians(END_ANGLE))(entries);
     return layout.map((arc, index) => ({
       ...arc.data,
       index,
       start: arc.startAngle,
       end: arc.endAngle,
-      pad: arc.padAngle,
       share: total > 0 ? arc.data.amount / total : 0,
       mid: (arc.startAngle + arc.endAngle) / 2,
     }));
@@ -146,14 +134,8 @@ export function PieChart(props: PieChartProps) {
   const tooltip = createRadialTooltip(tooltipTarget, frame, animate);
 
   const centerFormat = (value: number) => (props.centerUnit ? defaultFormatValue(value) : format(value));
-  const centerValue = () => {
-    const slice = activeSlice();
-    if (!slice) return centerFormat(total());
-    return props.centerValue === "percent" ? formatShare(slice.share) : centerFormat(slice.amount);
-  };
-  const centerUnit = () =>
-    activeSlice() !== undefined && props.centerValue === "percent" ? undefined : props.centerUnit;
-  const centerLabel = () => activeSlice()?.label ?? props.centerLabel ?? t("chart.radial.total");
+  const centerValue = () => centerFormat(activeSlice()?.amount ?? total());
+  const centerLabel = () => activeSlice()?.label ?? t("chart.radial.total");
   const centerSize = () => frame().inner * 2 - CENTER_INSET;
 
   const legendItems = createMemo((): LegendListItem[] => {
@@ -198,8 +180,6 @@ export function PieChart(props: PieChartProps) {
                         slice={slice()}
                         inner={frame().inner}
                         outer={frame().outer}
-                        corner={props.cornerRadius ?? 0}
-                        effect={props.hoverEffect ?? "translate"}
                         sweep={sweep(index)}
                         hovered={hover.active() === index}
                         faded={hover.active() !== null && hover.active() !== index}
@@ -216,7 +196,7 @@ export function PieChart(props: PieChartProps) {
                     y={frame().cy}
                     width={centerSize()}
                     value={centerValue()}
-                    unit={centerUnit()}
+                    unit={props.centerUnit}
                     label={centerLabel()}
                   />
                 </div>
@@ -250,15 +230,13 @@ function PieSliceMark(props: {
   slice: PieSlice;
   inner: number;
   outer: number;
-  corner: number;
-  effect: PieHoverEffect;
   sweep: number;
   hovered: boolean;
   faded: boolean;
   animate: boolean;
 }) {
   const lift = createSpring(
-    () => (props.hovered && props.effect !== "none" ? HOVER_OFFSET : 0),
+    () => (props.hovered ? HOVER_OFFSET : 0),
     () => props.animate,
     SLICE_SPRING,
   );
@@ -267,15 +245,12 @@ function PieSliceMark(props: {
     if (end <= props.slice.start + MIN_SWEEP) return "";
     return arcPath({
       inner: props.inner,
-      outer: props.outer + (props.effect === "grow" ? lift() : 0),
+      outer: props.outer,
       start: props.slice.start,
       end,
-      corner: props.corner,
-      pad: props.slice.pad,
     });
   };
   const shift = () => {
-    if (props.effect !== "translate") return "";
     const offset = polar(props.slice.mid, lift());
     return `translate(${offset.x},${offset.y})`;
   };

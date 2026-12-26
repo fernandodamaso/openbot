@@ -65,6 +65,7 @@ export const messages = {
   "error.backend.browserHttpSignInInactive": "此网站不再要求登录。请重新加载页面后重试。",
   "error.backend.browserHttpSignInUnsupported": "该远程主机无法接收网站登录。",
   "error.backend.browserElementNotesUnavailable": "此标签页或主机不支持页面元素备注。",
+  "error.backend.browserElementNotesLimit": "此标签页最多可以有 {limit} 条备注。请发送或移除备注后再添加。",
   "error.backend.sharedDataLocalOnly": "共享数据由运行这些助手的电脑管理。",
   "error.backend.browserUrlProtocol": "浏览器只允许使用 HTTP(S) 网址。",
   "error.backend.sunshineNotReady": "Sunshine 没有就绪。",

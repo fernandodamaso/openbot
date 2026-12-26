@@ -1,5 +1,6 @@
 import { approvalToolKey } from "@openbot/team-client/approval-tool";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";
+import { approvalIsCut } from "@openbot/team-client/runtime-attention";
 import { skillEditsApproval } from "@openbot/team-client/skill-edits-approval";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -15,11 +16,7 @@ import {
   subscribePhoneNetwork,
 } from "@/features/support/model/phone-network-capture";
 import { showPhoneFeedback } from "@/features/support/model/support-log-capture";
-import {
-  approvalIsPartial,
-  InactiveRequestError,
-  type PendingApproval,
-} from "@/features/workspace/model/pending-approvals";
+import { InactiveRequestError, type PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { Folder, ShieldAlert } from "@/shared/ui/icons";
@@ -60,7 +57,7 @@ export function ChatApprovalCard({
   const [pending, setPending] = useState<PendingAnswer | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [wholeFailed, setWholeFailed] = useState(false);
-  const partial = approvalIsPartial(approval);
+  const partial = approvalIsCut(approval);
   const disabled = !canAnswer || pending !== null;
   const report = feedbackApproval(approval);
   const skillEdits = skillEditsApproval(approval);

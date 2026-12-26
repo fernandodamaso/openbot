@@ -14,7 +14,7 @@ let lastMemoryWarning = 0;
 
 type Permission = "granted" | "denied" | "not asked" | "not known";
 
-function permissionOf(response: { granted: boolean; canAskAgain?: boolean; status?: string }): Permission {
+function permissionOf(response: { granted: boolean; status?: string }): Permission {
   if (response.granted) return "granted";
   return response.status === "undetermined" ? "not asked" : "denied";
 }
@@ -56,9 +56,9 @@ async function logState(): Promise<void> {
 export function installSystemState(): void {
   if (installed) return;
   installed = true;
-  requestIdleCallback(() => void logState().catch(() => undefined));
+  requestIdleCallback(() => void logState());
   AppState.addEventListener("change", (state) => {
-    if (state === "active") void logState().catch(() => undefined);
+    if (state === "active") void logState();
   });
   AppState.addEventListener("memoryWarning", () => {
     const now = Date.now();

@@ -4,9 +4,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger, registerSecretValue, toLogValue } from "@openbot/logging";
+import { BoatRequestError, type BoatRequester, boatRequester } from "./boat-api";
+import { shellQuote } from "./shell-quote";
 
 const logger = createOpenBotLogger("build-boat-template");
-const BOAT_API_URL = "https://boat.dev/api/v1";
 const TEMPLATE_FILES = [
   "provision.sh",
   "packages.txt",
@@ -45,23 +46,12 @@ interface TemplateOptions {
 
 type Release = readonly [number, number, number];
 
-class BoatRequestError extends Error {
-  readonly status: number;
-  readonly code: string;
-
-  constructor(status: number, code: string, label: string) {
-    super(`${label} failed: ${status} ${code}`);
-    this.status = status;
-    this.code = code;
-  }
-}
-
 async function main(): Promise<void> {
   const options = parseOptions(process.argv.slice(2));
   const apiKey = process.env.BOAT_TEMPLATE_API_KEY?.trim();
   if (!apiKey) throw new Error("Set BOAT_TEMPLATE_API_KEY to a boat key with sandbox and snapshot access.");
   registerSecretValue(apiKey);
-  const boat = boatRequester(apiKey);
+  const boat = boatRequester(apiKey, 660_000);
   const existing = await findNamedSnapshot(boat, options.name);
   if (existing) {
     await waitForNamedSnapshot(boat, options.name, existing);
@@ -127,42 +117,6 @@ async function main(): Promise<void> {
       logger.warn("Delete the builder sandbox by hand:", { builderId, error: toLogValue(error) }),
     );
   }
-}
-
-type BoatRequester = (
-  method: string,
-  path: string,
-  label: string,
-  options?: { body?: unknown; headers?: Record<string, string> },
-) => Promise<DynamicRecord>;
-
-function boatRequester(apiKey: string): BoatRequester {
-  return async (method, path, label, options = {}) => {
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${apiKey}`,
-      Accept: "application/json",
-      ...options.headers,
-    };
-    if (options.body !== undefined) headers["Content-Type"] = "application/json";
-    const response = await fetch(`${BOAT_API_URL}${path}`, {
-      method,
-      headers,
-      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
-      signal: AbortSignal.timeout(660_000),
-    });
-    const text = await response.text();
-    let payload: unknown = null;
-    try {
-      payload = text ? JSON.parse(text) : null;
-    } catch {
-      payload = null;
-    }
-    if (!response.ok) {
-      const code = isDynamicRecord(payload) && isString(payload.code) ? payload.code : "http_error";
-      throw new BoatRequestError(response.status, code, label);
-    }
-    return isDynamicRecord(payload) ? payload : {};
-  };
 }
 
 async function waitForSandbox(boat: BoatRequester, sandboxId: string): Promise<void> {
@@ -305,10 +259,6 @@ function readString(value: DynamicRecord, key: string): string {
 
 function readTail(value: DynamicRecord): string {
   return [value.stdout, value.stderr].filter(isString).join("\n").slice(-4_000);
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function parseOptions(args: string[]): TemplateOptions {

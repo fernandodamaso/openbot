@@ -41,7 +41,6 @@ export class OutlookDraftFailed extends Schema.TaggedError<OutlookDraftFailed>()
 }) {}
 
 export interface OutlookApi {
-  apiUrl?: string;
   fetch?: FetchLike;
 }
 
@@ -130,14 +129,13 @@ function sendFailed(reason: string) {
 
 function outlookRequest(api: OutlookApi, token: string, path: string, method: "GET" | "POST" = "GET") {
   const run = api.fetch ?? fetch;
-  const baseUrl = (api.apiUrl ?? MICROSOFT_GRAPH_API_URL).replace(/\/+$/u, "");
   return Effect.acquireUseRelease(
     Effect.sync(() => new AbortController()),
     (controller) =>
       Effect.gen(function* () {
         const response = yield* Effect.tryPromise({
           try: () =>
-            run(`${baseUrl}${path}`, {
+            run(`${MICROSOFT_GRAPH_API_URL}${path}`, {
               method,
               headers: {
                 Authorization: `Bearer ${token}`,

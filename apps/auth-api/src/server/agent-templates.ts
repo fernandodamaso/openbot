@@ -49,27 +49,17 @@ export class AgentTemplates {
           !sourceAgentId.trim() ||
           sourceAgentId.length > INPUT_LIMITS.identifier
         )
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(400, "invalid_template", "Invalid source agent.")),
-          );
+          return yield* new AgentMarketplaceError(400, "invalid_template", "Invalid source agent.");
         if (!isAgentTemplateSnapshot(input.snapshot))
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(400, "invalid_template", "Invalid agent template.")),
-          );
+          return yield* new AgentMarketplaceError(400, "invalid_template", "Invalid agent template.");
         const snapshot = toAgentTemplateSnapshot(input.snapshot);
         yield* this.validateSkillsEffect(snapshot);
         const avatar = input.avatar;
         if (avatar && !isValidAvatarImage(avatar.mimeType, avatar.bytes))
-          return yield* Effect.fail(
-            marketplaceError(
-              new AgentMarketplaceError(400, "invalid_avatar", "Choose a valid PNG, JPEG, or WebP avatar."),
-            ),
-          );
+          return yield* new AgentMarketplaceError(400, "invalid_avatar", "Choose a valid PNG, JPEG, or WebP avatar.");
         const card = input.card ?? null;
         if (card && !isAgentTemplateCardPng(card))
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(400, "invalid_card", "The share card must be a 1200×630 PNG.")),
-          );
+          return yield* new AgentMarketplaceError(400, "invalid_card", "The share card must be a 1200×630 PNG.");
 
         const existing = yield* marketplaceCall(() =>
           bindings.DB.prepare(
@@ -87,9 +77,7 @@ export class AgentTemplates {
               .first<{ count: number }>(),
           );
           if ((count?.count ?? 0) >= MAX_TEMPLATES_PER_USER)
-            return yield* Effect.fail(
-              marketplaceError(new AgentMarketplaceError(409, "template_limit", TEMPLATE_LIMIT_MESSAGE)),
-            );
+            return yield* new AgentMarketplaceError(409, "template_limit", TEMPLATE_LIMIT_MESSAGE);
         }
 
         const id = existing?.id ?? newTemplateId();
@@ -152,9 +140,7 @@ export class AgentTemplates {
         const returned = written[1]?.results?.[0];
         if (!isDynamicRecord(returned) || typeof returned.id !== "string") {
           yield* this.deleteImagesEffect([avatarKey, cardKey]);
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(409, "template_limit", TEMPLATE_LIMIT_MESSAGE)),
-          );
+          return yield* new AgentMarketplaceError(409, "template_limit", TEMPLATE_LIMIT_MESSAGE);
         }
         yield* this.deleteImagesEffect([previous.avatarKey, previous.cardKey]);
         return { id: returned.id, sourceAgentId, updatedAt: new Date(now).toISOString() };
@@ -163,41 +149,35 @@ export class AgentTemplates {
   }
 
   listMine(userId: string) {
-    return Effect.fn("AgentTemplates.listMine")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentTemplates.listMine")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        const result = yield* marketplaceCall(() =>
-          bindings.DB.prepare(
-            `SELECT id, source_agent_id, updated_at FROM agent_templates
+      const result = yield* marketplaceCall(() =>
+        bindings.DB.prepare(
+          `SELECT id, source_agent_id, updated_at FROM agent_templates
        WHERE owner_user_id = ? AND unpublished_at IS NULL ORDER BY updated_at DESC`,
-          )
-            .bind(userId)
-            .all<Pick<TemplateRow, "id" | "source_agent_id" | "updated_at">>(),
-        );
-        return yield* marketplaceDecode(() =>
-          (result.results ?? []).map((row) => ({
-            id: row.id,
-            sourceAgentId: row.source_agent_id,
-            updatedAt: new Date(row.updated_at).toISOString(),
-          })),
-        );
-      }),
-    )().pipe(Effect.provide(MarketplaceStorage.layer(this.bindings)));
+        )
+          .bind(userId)
+          .all<Pick<TemplateRow, "id" | "source_agent_id" | "updated_at">>(),
+      );
+      return yield* marketplaceDecode(() =>
+        result.results.map((row) => ({
+          id: row.id,
+          sourceAgentId: row.source_agent_id,
+          updatedAt: new Date(row.updated_at).toISOString(),
+        })),
+      );
+    })().pipe(Effect.provide(MarketplaceStorage.layer(this.bindings)));
   }
 
   get(id: string) {
     return Effect.fn("AgentTemplates.get")(() =>
       Effect.gen({ self: this }, function* () {
         const row = yield* this.rowEffect(id);
-        if (!row) return yield* Effect.fail(marketplaceError(notFound()));
+        if (!row) return yield* notFound();
         const snapshot = yield* marketplaceDecode(() => JSON.parse(row.snapshot_json));
         if (!isAgentTemplateSnapshot(snapshot))
-          return yield* Effect.fail(
-            marketplaceError(
-              new AgentMarketplaceError(500, "invalid_template", "The stored agent template is invalid."),
-            ),
-          );
+          return yield* new AgentMarketplaceError(500, "invalid_template", "The stored agent template is invalid.");
         return {
           ...toAgentTemplateSnapshot(snapshot),
           id: row.id,
@@ -217,17 +197,12 @@ export class AgentTemplates {
 
         const row = yield* this.rowEffect(id);
         if (!row?.avatar_key)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "avatar_not_found", "The avatar was not found.")),
-          );
+          return yield* new AgentMarketplaceError(404, "avatar_not_found", "The avatar was not found.");
         const key = row.avatar_key;
         const object = yield* marketplaceCall(() =>
           bindings.SKILLS.get(key, conditions ? { onlyIf: conditions } : undefined),
         );
-        if (!object)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "avatar_not_found", "The avatar was not found.")),
-          );
+        if (!object) return yield* new AgentMarketplaceError(404, "avatar_not_found", "The avatar was not found.");
         return object;
       }),
     )().pipe(Effect.provide(MarketplaceStorage.layer(this.bindings)));
@@ -240,17 +215,12 @@ export class AgentTemplates {
 
         const row = yield* this.rowEffect(id);
         if (!row?.card_key)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "card_not_found", "The share card was not found.")),
-          );
+          return yield* new AgentMarketplaceError(404, "card_not_found", "The share card was not found.");
         const key = row.card_key;
         const object = yield* marketplaceCall(() =>
           bindings.SKILLS.get(key, conditions ? { onlyIf: conditions } : undefined),
         );
-        if (!object)
-          return yield* Effect.fail(
-            marketplaceError(new AgentMarketplaceError(404, "card_not_found", "The share card was not found.")),
-          );
+        if (!object) return yield* new AgentMarketplaceError(404, "card_not_found", "The share card was not found.");
         return object;
       }),
     )().pipe(Effect.provide(MarketplaceStorage.layer(this.bindings)));
@@ -274,7 +244,7 @@ export class AgentTemplates {
           ]),
         );
         const row = before?.results?.[0];
-        if (!row) return yield* Effect.fail(marketplaceError(notFound()));
+        if (!row) return yield* notFound();
         const images = yield* marketplaceDecode(() => storedImages(row));
         yield* this.deleteImagesEffect([images.avatarKey, images.cardKey]);
       }),
@@ -291,7 +261,7 @@ export class AgentTemplates {
             .bind(userId, REMOVE_TEMPLATES_PER_RUN)
             .all<Pick<TemplateRow, "id">>(),
         );
-        const ids = (owned.results ?? []).map((row) => row.id);
+        const ids = owned.results.map((row) => row.id);
         if (ids.length === 0) return { finished: true };
         for (const id of ids) yield* this.deleteStoredImagesEffect(id);
         yield* marketplaceCall(() =>
@@ -323,63 +293,55 @@ export class AgentTemplates {
   private deleteImagesEffect(
     keys: Array<string | null>,
   ): Effect.Effect<void, AgentMarketplaceError | AgentTemplatesStorageError, MarketplaceStorage> {
-    return Effect.fn("AgentTemplates.deleteImages")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentTemplates.deleteImages")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        const present = keys.filter((key): key is string => key !== null);
-        if (present.length === 0) return;
-        const operationResult = yield* Effect.gen({ self: this }, function* () {
-          yield* marketplaceCall(() => bindings.SKILLS.delete(present));
-        }).pipe(Effect.result);
-        if (Result.isFailure(operationResult)) {
-          const error = operationResult.failure;
-          console.warn("agent-templates: could not delete images", { keys: present, error: String(error) });
-        }
-      }),
-    )();
+      const present = keys.filter((key): key is string => key !== null);
+      if (present.length === 0) return;
+      const operationResult = yield* marketplaceCall(() => bindings.SKILLS.delete(present)).pipe(Effect.result);
+      if (Result.isFailure(operationResult)) {
+        const error = operationResult.failure;
+        console.warn("agent-templates: could not delete images", { keys: present, error: String(error) });
+      }
+    })();
   }
 
   private rowEffect(id: string) {
-    return Effect.fn("AgentTemplates.row")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentTemplates.row")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        if (!isAgentTemplateId(id)) return null;
-        return yield* marketplaceCall(() =>
-          bindings.DB.prepare(
-            `SELECT templates.id, templates.source_agent_id, templates.snapshot_json, templates.avatar_key,
+      if (!isAgentTemplateId(id)) return null;
+      return yield* marketplaceCall(() =>
+        bindings.DB.prepare(
+          `SELECT templates.id, templates.source_agent_id, templates.snapshot_json, templates.avatar_key,
               templates.card_key, templates.updated_at, users.name AS creator_name
        FROM agent_templates templates JOIN apps_user_profiles users ON users.user_id = templates.owner_user_id
        WHERE templates.id = ? AND templates.unpublished_at IS NULL`,
-          )
-            .bind(id)
-            .first<TemplateRow>(),
-        );
-      }),
-    )();
+        )
+          .bind(id)
+          .first<TemplateRow>(),
+      );
+    })();
   }
 
   private validateSkillsEffect(
     snapshot: AgentTemplateSnapshot,
   ): Effect.Effect<void, AgentMarketplaceError | AgentTemplatesStorageError, MarketplaceStorage> {
-    return Effect.fn("AgentTemplates.validateSkills")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
+    return Effect.fn("AgentTemplates.validateSkills")(function* () {
+      const bindings = yield* MarketplaceStorage;
 
-        const skills = snapshot.skills.filter((skill) => skill.kind === "marketplace");
-        const approved = yield* marketplaceCall(() => approvedSkillVersions(bindings.DB, skills));
-        for (const skill of skills) {
-          const row = approved.get(skill.versionId);
-          if (!row || !isSameSkillVersion(row, skill))
-            return yield* Effect.fail(
-              marketplaceError(
-                new AgentMarketplaceError(400, "invalid_skill", `The skill ${skill.name} is not an approved version.`),
-              ),
-            );
-        }
-      }),
-    )();
+      const skills = snapshot.skills.filter((skill) => skill.kind === "marketplace");
+      const approved = yield* marketplaceCall(() => approvedSkillVersions(bindings.DB, skills));
+      for (const skill of skills) {
+        const row = approved.get(skill.versionId);
+        if (!row || !isSameSkillVersion(row, skill))
+          return yield* new AgentMarketplaceError(
+            400,
+            "invalid_skill",
+            `The skill ${skill.name} is not an approved version.`,
+          );
+      }
+    })();
   }
 }
 

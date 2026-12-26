@@ -13,8 +13,7 @@ export function rawDataBytes(data: Ws.RawData): Uint8Array {
 
 export function sendableCloseCode(code: number | undefined): number {
   if (code === undefined || code === 1005) return 1000;
-  const valid =
-    (code >= 1000 && code <= 1014 && code !== 1004 && code !== 1005 && code !== 1006) || (code >= 3000 && code <= 4999);
+  const valid = (code >= 1000 && code <= 1014 && code !== 1004 && code !== 1006) || (code >= 3000 && code <= 4999);
   return valid ? code : 1011;
 }
 

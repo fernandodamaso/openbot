@@ -59,7 +59,7 @@ function decodeMemory(value: unknown): AgentMemory {
 
 export function webAgentMemoriesApi(
   request: () => TeamApiRequest,
-  onHostEvent: HostEvents | undefined,
+  onHostEvent: HostEvents,
   hasCapability: (capability: string) => boolean,
 ): AgentMemoriesApi {
   const memoryRequest: AgentMemoriesRequest<unknown> = (method, path, decode, body) =>
@@ -86,9 +86,9 @@ export function webAgentMemoriesApi(
     archiveMemory: (input) => runTeamEffect(archiveAgentMemory(memoryRequest, input)),
     restoreMemory: (input) => runTeamEffect(restoreAgentMemory(memoryRequest, input)),
     onEvent: (listener) =>
-      onHostEvent?.((event) => {
+      onHostEvent((event) => {
         if (event.type === "memories-changed") listener(event);
-      }) ?? (() => {}),
+      }),
   };
 }
 

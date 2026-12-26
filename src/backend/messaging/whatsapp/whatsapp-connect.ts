@@ -286,10 +286,11 @@ export class WhatsAppConnect implements WhatsAppPolicy {
     approve: boolean,
   ) {
     const connectionId = yield* this.#connectionId(workspaceId);
-    const request = this.#requests.take(workspaceId, code);
+    const request = approve ? this.#requests.find(workspaceId, code) : this.#requests.take(workspaceId, code);
     if (!request) return yield* failure("error.messaging.whatsappRequestEnded");
     if (!approve) return;
     yield* this.#allowSender(workspaceId, { id: request.senderId, kind: "contact", name: request.name }, false);
+    if (!this.#requests.take(workspaceId, code)) return;
     const handle = this.#handle(connectionId);
     if (handle)
       yield* handle.session

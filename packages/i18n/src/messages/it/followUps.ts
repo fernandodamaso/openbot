@@ -161,6 +161,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Il fornitore non indica la quota residua. Imposta la riserva allo 0% per consentire i controlli.",
   "followUps.modelPause": "Seleziona di nuovo l’agente e il modello per riprendere i controlli.",
+  "followUps.selectAgain": "Seleziona di nuovo",
   "followUps.reviewFailed": "Il modello non ha completato il controllo.",
   "followUps.conflict": "Conflitto di orari",
   "followUps.conflictTiming": "Il tuo incontro inizia alle {meeting}. Arrivi alle {arrival}.",

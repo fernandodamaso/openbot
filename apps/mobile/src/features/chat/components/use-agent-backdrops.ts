@@ -3,7 +3,9 @@ import type { AttachmentSummary, ConversationMessage } from "@openbot/contracts/
 import { File, Paths } from "expo-file-system";
 import { useEffect, useRef } from "react";
 import { setAgentBackdrop, useChatBackdrop } from "@/features/settings/model/chat-backdrop";
+import { supportLog, supportLogValue } from "@/features/support/model/support-log";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/workspace-store";
+import { ConnectionUnavailableError, isConnectionStop } from "@/features/workspace/model/connection-waits";
 import { largeDownloadOf } from "../model/large-files";
 import { HtmlPage } from "./html-page";
 
@@ -22,15 +24,21 @@ async function base64Text(base64: string): Promise<string> {
   }
 }
 
+function connectionFailed(error: unknown): boolean {
+  return error instanceof ConnectionUnavailableError || (error instanceof Error && isConnectionStop(error));
+}
+
 export function useAgentBackdrops({
   serverId,
   agentId,
+  online,
   messages,
   memberId,
   accountUserId,
 }: {
   serverId: string;
   agentId: string;
+  online: boolean;
   messages: readonly ConversationMessage[] | undefined;
   memberId: string | null;
   accountUserId: string | null;
@@ -38,6 +46,7 @@ export function useAgentBackdrops({
   const { downloadAttachment } = useMobileWorkspaceActions();
   const ready = useChatBackdrop((state) => state.ready);
   const chatOpen = useRef(true);
+  const connections = useRef(0);
   useEffect(() => {
     chatOpen.current = true;
     return () => {
@@ -45,7 +54,10 @@ export function useAgentBackdrops({
     };
   }, []);
   useEffect(() => {
-    if (!ready || !messages || !HtmlPage) return;
+    if (online) connections.current += 1;
+  }, [online]);
+  useEffect(() => {
+    if (!ready || !online || !messages || !HtmlPage) return;
     const reader = memberId || null;
     const readerAccount = accountUserId ? `local-user:${accountUserId}` : null;
     const isReader = (id: string) => id === reader || id === readerAccount;
@@ -63,10 +75,20 @@ export function useAgentBackdrops({
     if (!newest) return;
     const { message, attachment, time } = newest;
     pending.add(message.id);
+    const download = async () => {
+      for (;;) {
+        const connection = connections.current;
+        try {
+          return await downloadAttachment(serverId, attachment.id, largeDownloadOf(attachment));
+        } catch (error) {
+          if (!connectionFailed(error) || connections.current === connection) throw error;
+        }
+      }
+    };
     queue = queue.then(async () => {
       try {
         if (useChatBackdrop.getState().mark >= time) return;
-        const data = await downloadAttachment(serverId, attachment.id, largeDownloadOf(attachment));
+        const data = await download();
         const html = await base64Text(data.base64);
         const askedBy = chatBackdropRequesters(html);
         requesters.set(message.id, askedBy);
@@ -77,11 +99,14 @@ export function useAgentBackdrops({
           time,
           { offerUndo: chatOpen.current },
         );
-      } catch {
-        failed.add(message.id);
+      } catch (error) {
+        if (!connectionFailed(error)) {
+          failed.add(message.id);
+          supportLog.add("warn", "app", `Agent backdrop not applied (${supportLogValue(error)})`);
+        }
       } finally {
         pending.delete(message.id);
       }
     });
-  }, [ready, messages, memberId, accountUserId, serverId, agentId, downloadAttachment]);
+  }, [ready, online, messages, memberId, accountUserId, serverId, agentId, downloadAttachment]);
 }

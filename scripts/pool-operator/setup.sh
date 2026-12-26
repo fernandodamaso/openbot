@@ -8,6 +8,7 @@ readonly NODE_SHA256=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216
 readonly BUN_VERSION=1.4.2
 readonly BUN_SHA256=c678040f14fe0440eb839d37cbd0ce4c051a32da72806ac97de6a6aab6bf728f
 readonly STATE=/var/lib/openbot-pool-operator
+readonly WATCH_STATE=/var/lib/openbot-fleet-watch
 readonly TOOLS=/opt/openbot-pool-operator
 readonly UNITS=/etc/systemd/system
 readonly KEY_LIST=/root/.ssh/pool-operator-keys
@@ -59,7 +60,11 @@ install_operator() {
   as_operator mkdir -p -m 0700 "$STATE/.ssh"
   as_operator test -f "$STATE/.ssh/id_ed25519" ||
     as_operator ssh-keygen -q -t ed25519 -N "" -C pool-operator -f "$STATE/.ssh/id_ed25519"
-  as_operator test -d "$STATE/checkout/.git" || as_operator git clone --quiet --depth 1 "$REPOSITORY" "$STATE/checkout"
+  install -d -m 0700 -o pool-operator -g pool-operator "$WATCH_STATE"
+  local folder
+  for folder in "$STATE" "$WATCH_STATE"; do
+    as_operator test -d "$folder/checkout/.git" || as_operator git clone --quiet --depth 1 "$REPOSITORY" "$folder/checkout"
+  done
 }
 
 read_public_key() {
@@ -93,7 +98,7 @@ install_units() {
   local unit work
   work=$(mktemp -d)
   git clone --quiet --depth 1 --filter=blob:none --no-checkout "$REPOSITORY" "$work/source"
-  for unit in openbot-pool-moves.service openbot-pool-moves.timer; do
+  for unit in openbot-{pool-moves,fleet-watch}.{service,timer}; do
     git -C "$work/source" show "HEAD:scripts/pool-operator/$unit" >"$work/$unit"
     install -m 0644 "$work/$unit" "$UNITS/$unit"
   done

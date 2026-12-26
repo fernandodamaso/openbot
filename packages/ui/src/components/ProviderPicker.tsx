@@ -22,7 +22,7 @@ import {
   IconButton,
   Input,
   KeyRound,
-  Link,
+  Link2,
   Progress,
   RefreshCw,
   RotateCcw,
@@ -30,15 +30,13 @@ import {
   Smartphone,
   Spinner,
   Switch,
-  UserRoundPlus,
   X,
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, createStore, createUniqueId, For, Show } from "solid-js";
 import { useText } from "../text";
 import { MoreProvidersDialog } from "./MoreProvidersDialog";
-import { ProviderAccountList } from "./ProviderAccountList";
-import { hasKeyAccounts, type ProviderAccountActions, type ProviderPickerAccount } from "./provider-accounts";
+import type { ProviderPickerAccount } from "./provider-accounts";
 import {
   createProviderRow,
   customEngineDownloadAction,
@@ -115,7 +113,6 @@ export interface ProviderPickerProps {
   onSetProviderOn?: ((provider: AgentProviderId, on: boolean) => void | Promise<void>) | undefined;
   onInstallProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onSignInProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  accountActions?: ProviderAccountActions | undefined;
   menuMount?: HTMLElement | undefined;
   onRefreshProviders?: (() => void | Promise<void>) | undefined;
   onAddCustomProvider?: (() => void) | undefined;
@@ -383,11 +380,6 @@ export function ProviderPicker(props: ProviderPickerProps) {
                 updateOffered,
                 restartOffered,
                 diagnosticsOffered,
-                accountsOffered,
-                accountError,
-                addAccount,
-                accountCodeOffered,
-                addAccountWithCode,
                 installOffered,
                 signInOffered,
                 apiKeyOffered,
@@ -438,7 +430,6 @@ export function ProviderPicker(props: ProviderPickerProps) {
                 menuAction() !== undefined ||
                 (props.onboarding && (apiKeyOffered() || signInOffered())) ||
                 menuAlternative() !== null ||
-                (accountCodeOffered() && !hasKeyAccounts(option().id)) ||
                 updateOffered() ||
                 restartOffered() ||
                 diagnosticsOffered();
@@ -451,10 +442,6 @@ export function ProviderPicker(props: ProviderPickerProps) {
               const freeHand = () => free() && showFreeHand();
               const inputId = () => `${pickerId}-${option().id}`;
               const checked = () => !off() && checkedProvider() === option().id;
-              const listedAccounts = () => {
-                const accounts = option().accounts ?? [];
-                return props.accountActions && accounts.length > 1 && !off() ? accounts : null;
-              };
               return (
                 <div
                   class={[
@@ -499,13 +486,7 @@ export function ProviderPicker(props: ProviderPickerProps) {
                         <SetupDetail option={option()} row={row} />
                       </Show>
                       <Show when={!props.onboarding}>
-                        <Show
-                          when={
-                            listedAccounts()
-                              ? t("provider.account.count", { count: listedAccounts()?.length ?? 0 })
-                              : (option().email ?? option().description)
-                          }
-                        >
+                        <Show when={option().email ?? option().description}>
                           {(detail) => <small class="provider-picker-email">{detail()}</small>}
                         </Show>
                       </Show>
@@ -583,20 +564,6 @@ export function ProviderPicker(props: ProviderPickerProps) {
                   </label>
                   <div class="provider-picker-actions">
                     <Show when={!off()}>
-                      <Show when={accountsOffered() && !hasKeyAccounts(option().id)}>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          class="provider-picker-install provider-picker-add-account"
-                          aria-label={t("provider.account.addLabel", { name: option().name })}
-                          disabled={props.disabled || props.refreshingProviders}
-                          onClick={addAccount}
-                        >
-                          <UserRoundPlus aria-hidden="true" />
-                          {t("provider.account.add")}
-                        </Button>
-                      </Show>
                       <Show
                         when={
                           props.onboarding &&
@@ -738,7 +705,7 @@ export function ProviderPicker(props: ProviderPickerProps) {
                                 {(kind) => (
                                   <DropdownMenu.Item onSelectAfterClose={signInAlternative}>
                                     <Show when={kind() === "address"} fallback={<Smartphone aria-hidden="true" />}>
-                                      <Link aria-hidden="true" />
+                                      <Link2 aria-hidden="true" />
                                     </Show>
                                     {kind() === "address"
                                       ? t("provider.action.pasteAddress")
@@ -781,12 +748,6 @@ export function ProviderPicker(props: ProviderPickerProps) {
                                   </DropdownMenu.Item>
                                 </Show>
                               </Show>
-                              <Show when={accountCodeOffered() && !hasKeyAccounts(option().id)}>
-                                <DropdownMenu.Item onSelect={addAccountWithCode}>
-                                  <Smartphone aria-hidden="true" />
-                                  {t("provider.account.addWithCode")}
-                                </DropdownMenu.Item>
-                              </Show>
                               <Show when={diagnosticsOffered()}>
                                 <DropdownMenu.Item
                                   onSelect={() => void navigator.clipboard.writeText(option().diagnostics ?? "")}
@@ -821,29 +782,6 @@ export function ProviderPicker(props: ProviderPickerProps) {
                       />
                     </Show>
                   </div>
-                  <Show when={accountError()}>
-                    {(message) => (
-                      <small class="provider-picker-check-error provider-picker-used-by" role="alert">
-                        {message()}
-                      </small>
-                    )}
-                  </Show>
-                  <Show when={listedAccounts()}>
-                    {(accounts) => (
-                      <Show when={props.accountActions}>
-                        {(actions) => (
-                          <ProviderAccountList
-                            provider={option().id}
-                            providerName={option().name}
-                            accounts={accounts()}
-                            actions={actions()}
-                            disabled={props.disabled}
-                            menuMount={props.menuMount}
-                          />
-                        )}
-                      </Show>
-                    )}
-                  </Show>
                   <Show when={useChanges[option().id]?.error}>
                     {(message) => (
                       <small class="provider-picker-check-error provider-picker-used-by" role="alert">

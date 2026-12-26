@@ -69,7 +69,6 @@ export const messages = {
   "skill.local.deleteFailed": "Impossible de supprimer la compétence. Réessayez.",
 
   "skill.preview.label": "Aperçu de {name}",
-  "skill.preview.creator": "Par {name}",
   "skill.preview.examplePrompt": "Aidez-moi à utiliser cette compétence.",
   "skill.preview.try": "Essayer la compétence",
   "skill.preview.linkFailed": "Impossible d’ouvrir le lien.",

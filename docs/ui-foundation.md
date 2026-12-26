@@ -21,7 +21,7 @@ Features — the `src/renderer/src/features/<domain>/` directories — import pr
 
 Colours must come from the semantic `--openbot-*` variables. Text sizes, radii and animation durations use tokens. Hover applies only inside `@media (hover: hover) and (pointer: fine)`, pressable controls use `scale(0.97)`, and animations respect `prefers-reduced-motion`. Keep animations below 300 ms, except for the shared icon animations that need more time to return to rest.
 
-`bun run check:ui` blocks native buttons and switches, custom dialogs, menus, tabs and listboxes, and imports from the blocked icon libraries. It permits direct Kobalte imports only in the UI primitives. It checks renderer stylesheets and inline declarations in TSX for colour literals and for text sizes, radii and transition durations that do not use tokens. Put colour literals in `packages/brand/src/tokens.css`. It also checks that the complex namespaces have not gone back to direct Kobalte aliases. Every migration budget is zero, including the `data-testid` budget.
+`bun run check:ui` blocks native buttons and switches, custom dialogs, menus, tabs and listboxes, and imports from the blocked icon libraries. It permits direct Kobalte imports only in the UI primitives. It checks renderer stylesheets and inline declarations in TSX for colour literals and for text sizes, radii and transition durations that do not use tokens. Put colour literals in `packages/brand/src/tokens.css`. It also checks that the complex namespaces have not gone back to direct Kobalte aliases. Each of these counts must be zero, including the count of `data-testid` hooks.
 
 ## Verification
 

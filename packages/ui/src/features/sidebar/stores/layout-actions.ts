@@ -280,7 +280,7 @@ export function createSidebarLayoutActions(deps: {
   }
 
   function commitSidebarDrop(source: SidebarDragSource, target: SidebarDropTarget | null): void {
-    if ("origin" in source && source.origin === "pinned") {
+    if (source.kind === "pinned") {
       if (target?.kind === "pinned") {
         if (target.key) reorderPinnedItem(source.key, target.key);
       } else {
@@ -341,15 +341,10 @@ export function createSidebarLayoutActions(deps: {
     assignChatSection,
     commitSidebarDrop,
     duplicateSection,
-    moveDraggedChat,
     moveFolderTo,
     movePersonByKeyboard,
     movePinnedItem,
     moveSection,
-    pinDraggedSidebarItem,
-    reorderDraggedPerson,
-    reorderDraggedSection,
-    reorderPinnedItem,
     sectionSiblingIndex,
   };
 }

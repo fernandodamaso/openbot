@@ -48,9 +48,9 @@ function tiersByModel(entries: readonly unknown[]): ModelServiceTiers {
   return result;
 }
 
-export function openRouterServiceTiers(url = OPENROUTER_TIER_ENDPOINTS_URL): () => Effect.Effect<ModelServiceTiers> {
+export function openRouterServiceTiers(): () => Effect.Effect<ModelServiceTiers> {
   return openRouterPublicList<ModelServiceTiers>({
-    url,
+    url: OPENROUTER_TIER_ENDPOINTS_URL,
     empty: new Map(),
     parse: tiersByModel,
     failureText: "OpenRouter's speed tiers could not be read.",

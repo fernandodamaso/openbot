@@ -27,7 +27,7 @@ const landingGlowStops: readonly LandingGlowStop[] = [
 function landingGlowHeights(): number[] {
   const midpoint = (BAR_COUNT - 1) / 2;
   return Array.from({ length: BAR_COUNT }, (_, index) => {
-    const distance = midpoint === 0 ? 0 : Math.abs(index - midpoint) / midpoint;
+    const distance = Math.abs(index - midpoint) / midpoint;
     const eased = 1 - distance ** 1.24;
     return PEAK * VIEWBOX_HEIGHT * (VALLEY + (1 - VALLEY) * eased);
   });

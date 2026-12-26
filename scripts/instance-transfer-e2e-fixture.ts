@@ -57,7 +57,7 @@ function offlineSkills(): TransferSkills {
   };
 }
 
-function transferSettings(overrides: Partial<TransferSettings>): TransferSettings {
+export function transferSettings(overrides: Partial<TransferSettings>): TransferSettings {
   return {
     signedInProviders: () => [],
     providersOff: forbidden("providersOff"),
@@ -74,41 +74,28 @@ function transferSettings(overrides: Partial<TransferSettings>): TransferSetting
   };
 }
 
-export function emptyInstanceTransferService(
-  uploadDirectory: string,
-  exported: readonly AgentSummary[] = [],
-  ownerMemberId?: () => string | null,
-  settingsOverrides: Partial<TransferSettings> = {},
-): InstanceTransferService {
+export function emptyTransferAgents(exported: readonly AgentSummary[]): TransferAgents {
   const forExported =
     <T>(operation: string, value: T) =>
     (agentId: string): T => {
       if (exported.some((agent) => agent.id === agentId)) return value;
       throw unexpected(operation);
     };
-  const agents: TransferAgents = {
+  return {
     listAgents: () => [...exported],
     agentLimit: () => 100,
     listRoutines: forExported("listRoutines", []),
     listRoutineModels: () => [],
     setRoutineModel: ({ model }) => model,
     listRoutineRuns: (_input) => [],
-    importRoutineRuns: (_agentId, _routineId, _runs) => {
-      throw unexpected("importRoutineRuns");
-    },
+    importRoutineRuns: forbidden("importRoutineRuns"),
     listChannelRoutineRuns: (_input) => [],
-    importChannelRoutineRuns: (_channelId, _routineId, _runs) => {
-      throw unexpected("importChannelRoutineRuns");
-    },
+    importChannelRoutineRuns: forbidden("importChannelRoutineRuns"),
     listMemories: forExported("listMemories", []),
     listArchivedMemories: forExported("listArchivedMemories", []),
-    importArchivedMemories: () => {
-      throw unexpected("importArchivedMemories");
-    },
+    importArchivedMemories: forbidden("importArchivedMemories"),
     getMemorySelection: forExported("getMemorySelection", { selections: [] }),
-    restoreMemorySelection: (_agentId, _selections) => {
-      throw unexpected("restoreMemorySelection");
-    },
+    restoreMemorySelection: forbidden("restoreMemorySelection"),
     resolveAvatar: forExported("resolveAvatar", null),
     listModels: forbidden("listModels"),
     modelListPending: forbidden("modelListPending"),
@@ -122,9 +109,7 @@ export function emptyInstanceTransferService(
     setAvatar: failedOperation("setAvatar"),
     setAgentHidden: failedOperation("setAgentHidden"),
     deleteAgent: failedOperation("deleteAgent"),
-    readTransferHistory: (_agentId) => {
-      throw unexpected("readTransferHistory");
-    },
+    readTransferHistory: forbidden("readTransferHistory"),
     resolveTransferFile: (_attachmentId) => Effect.die(unexpected("resolveTransferFile")),
     importTransferHistory: (_input, _readerId) => Effect.die(unexpected("importTransferHistory")),
     channels: {
@@ -160,20 +145,20 @@ export function emptyInstanceTransferService(
       command: (_command, _actor) => Effect.fail(unexpected("channels.command")),
       setImage: (_channelId, _image) => Effect.fail(unexpected("channels.setImage")),
     },
-    listChannelMemories: (_channelId) => {
-      throw unexpected("listChannelMemories");
-    },
-    listChannelRoutines: (_channelId) => {
-      throw unexpected("listChannelRoutines");
-    },
-    createChannelMemory: (_input) => {
-      throw unexpected("createChannelMemory");
-    },
-    createChannelRoutine: (_input) => {
-      throw unexpected("createChannelRoutine");
-    },
-    deleteChannel: (_channelId) => Effect.fail(unexpected("deleteChannel")),
+    listChannelMemories: forbidden("listChannelMemories"),
+    listChannelRoutines: forbidden("listChannelRoutines"),
+    createChannelMemory: forbidden("createChannelMemory"),
+    createChannelRoutine: forbidden("createChannelRoutine"),
+    deleteChannel: failedOperation("deleteChannel"),
   };
+}
+
+export function emptyInstanceTransferService(
+  uploadDirectory: string,
+  exported: readonly AgentSummary[] = [],
+  ownerMemberId?: () => string | null,
+  settingsOverrides: Partial<TransferSettings> = {},
+): InstanceTransferService {
   const preference = <T>(name: string, value: T) => ({
     get: () => value,
     set: (_value: T) => Effect.fail(unexpected(`serverPreferences.${name}.set`)),
@@ -217,7 +202,7 @@ export function emptyInstanceTransferService(
     sharedRoot: join(dirname(uploadDirectory), "shared"),
     userDataPath: dirname(uploadDirectory),
     appVersion: "e2e",
-    agents,
+    agents: emptyTransferAgents(exported),
     skills: offlineSkills(),
     settings: transferSettings(settingsOverrides),
     timezone: () => "UTC",

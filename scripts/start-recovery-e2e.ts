@@ -91,6 +91,25 @@ function editAttempts(change: (record: Attempts) => Attempts): void {
   writeFileSync(attemptsPath, `${JSON.stringify(change(record))}\n`);
 }
 
+function clearAttempts(changes: Partial<Attempts> = {}): void {
+  editAttempts((record) => ({
+    ...record,
+    consecutiveFailures: 0,
+    lastFailure: null,
+    loopVersion: null,
+    attempt: null,
+    ...changes,
+  }));
+}
+
+function logLine(run: number, text: string): string | null {
+  return (
+    readFileSync(join(OUT, `run-${run}.log`), "utf8")
+      .split("\n")
+      .find((line) => line.includes(text)) ?? null
+  );
+}
+
 function sqlite(statement: string): string {
   return execFileSync("sqlite3", [databasePath, statement], {
     encoding: "utf8",
@@ -352,19 +371,11 @@ try {
   sqlite(`INSERT INTO schema_migrations (version, applied_at) VALUES (${NEWER_SCHEMA_VERSION}, datetime('now'));`);
   editAttempts((record) => ({ ...record, loopVersion: LOOP_VERSION }));
   const loopStartedAt = Date.now();
-  const runLog = join(OUT, "run-7.log");
   stack.running = startStack(7, "none");
   const loopBegun = await waitFor("run 7 records its attempt", () => startedAfter(loopStartedAt));
   assert.equal(loopBegun.loopVersion, LOOP_VERSION, "a new start keeps the loop version");
-  newerData = await waitFor(
-    "the newer data recovery refuses the loop version",
-    () => {
-      const line = readFileSync(runLog, "utf8")
-        .split("\n")
-        .find((candidate) => candidate.includes(`OpenBot ${LOOP_VERSION} did not start. Not installing it.`));
-      return line ?? null;
-    },
-    RUN_TIMEOUT_MS,
+  newerData = await waitFor("the newer data recovery refuses the loop version", () =>
+    logLine(7, `OpenBot ${LOOP_VERSION} did not start. Not installing it.`),
   );
   stopStack();
   const loopExit = await stack.running.exit;
@@ -377,18 +388,7 @@ try {
     "the test removed its schema row",
   );
 
-  const logLine = (run: number, text: string) =>
-    readFileSync(join(OUT, `run-${run}.log`), "utf8")
-      .split("\n")
-      .find((line) => line.includes(text)) ?? null;
-
-  editAttempts((record) => ({
-    ...record,
-    consecutiveFailures: 0,
-    lastFailure: null,
-    loopVersion: null,
-    attempt: null,
-  }));
+  clearAttempts();
   const firstLoadStartedAt = Date.now();
   stack.running = startStack(8, "none", "first-load");
   await waitFor("run 8 records its attempt", () => startedAfter(firstLoadStartedAt));
@@ -425,13 +425,7 @@ try {
   stopStack();
   runs.push({ run: 9, mode: "none", exitCode: await stack.running.exit, attemptsAfter: readAttempts() });
   stack.running = null;
-  editAttempts((record) => ({
-    ...record,
-    consecutiveFailures: 0,
-    lastFailure: null,
-    loopVersion: null,
-    attempt: null,
-  }));
+  clearAttempts();
 
   saveDatabase();
   damageDatabaseHeader();
@@ -483,14 +477,7 @@ try {
   runs.push({ run: 12, mode: "none", exitCode: await damagedAgain.running.exit, attemptsAfter: readAttempts() });
   stack.running = null;
   restoreDatabase();
-  editAttempts((record) => ({
-    ...record,
-    consecutiveFailures: 0,
-    lastFailure: null,
-    loopVersion: null,
-    damagedDatabase: false,
-    attempt: null,
-  }));
+  clearAttempts({ damagedDatabase: false });
   passed = true;
 } catch (cause) {
   error = cause instanceof Error ? cause.message : String(cause);

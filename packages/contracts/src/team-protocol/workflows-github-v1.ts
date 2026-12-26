@@ -10,7 +10,7 @@ import {
   type OptionalRouteCodec,
   string,
 } from "./admin-wire";
-import { WORKFLOWS_CODECS, WORKFLOWS_ROUTES } from "./workflows-v1";
+import { workflowRunDetailCodec } from "./workflows-v1";
 
 export const WORKFLOWS_GITHUB_CAPABILITY = "workflows-github-v1";
 
@@ -69,21 +69,12 @@ const options = fields({
   people: list(string(39), OPTIONS),
 });
 
-function runAnswer(): OptionalRouteCodec["response"] {
-  const start = WORKFLOWS_CODECS.get(WORKFLOWS_ROUTES.startRun);
-  if (!start) throw new Error("No workflows-v1 codec for the run start.");
-  return start.response;
-}
-
 export const WORKFLOWS_GITHUB_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [WORKFLOWS_GITHUB_ROUTES.catalog, adminRoute(empty, catalog)],
   [WORKFLOWS_GITHUB_ROUTES.options, adminRoute(fields({ repository }), options)],
   [WORKFLOWS_GITHUB_ROUTES.history, adminRoute(fields({ workflowId: identifier }), history)],
   [
     WORKFLOWS_GITHUB_ROUTES.runLastEvent,
-    {
-      request: fields({ workflowId: identifier, nodeId: identifier, requestId: identifier }),
-      response: runAnswer(),
-    },
+    adminRoute(fields({ workflowId: identifier, nodeId: identifier, requestId: identifier }), workflowRunDetailCodec),
   ],
 ]);

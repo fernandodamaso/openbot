@@ -1,4 +1,5 @@
 import type {
+  BrowserDockIsland,
   BrowserDockNote,
   LocalBrowserSecretResponse,
   QueueDelivery,
@@ -18,7 +19,7 @@ import { useText } from "@openbot/ui/text";
 import { mix, prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createSignal, For, flush, onSettled, Show, untrack } from "solid-js";
 import type { MediaApprovalControls } from "../conversation/MediaApprovalCard";
-import { type BrowserIslandContent, BrowserIslandFace, browserIslandKey } from "./BrowserIsland";
+import { BrowserIslandFace, browserIslandKey } from "./BrowserIsland";
 import {
   ISLAND_DURATION_MS,
   ISLAND_EASING,
@@ -35,8 +36,6 @@ import {
   textRect,
 } from "./dock-motion";
 
-export type { BrowserIslandContent } from "./BrowserIsland";
-
 const REPLY_CLOSE_MS = 6000;
 
 const SEND_MORPH_WINDOW_MS = 1500;
@@ -48,17 +47,17 @@ const REVEAL_STAGGER_MS = 40;
 
 type DockPhase = "open" | "hiding" | "hidden" | "showing";
 
-function needsAnswer(island: BrowserIslandContent | null | undefined): boolean {
+function needsAnswer(island: BrowserDockIsland | null | undefined): boolean {
   if (!island) return false;
   if (island.kind === "reply") return Boolean(island.question);
   return island.kind === "secret" || island.kind === "prompt" || island.kind === "approval";
 }
 
-function asksForPage(island: BrowserIslandContent | null | undefined): boolean {
+function asksForPage(island: BrowserDockIsland | null | undefined): boolean {
   return island?.kind === "activity" && island.control === "request";
 }
 
-function userHoldsPage(island: BrowserIslandContent | null | undefined): boolean {
+function userHoldsPage(island: BrowserDockIsland | null | undefined): boolean {
   return island?.kind === "activity" && (island.control === "request" || island.control === "user");
 }
 
@@ -80,7 +79,7 @@ export interface BrowserDockProps {
   queueWait?: QueueWait | null | undefined;
   editingDeliveryId?: string | null | undefined;
   canSteer: boolean;
-  island: BrowserIslandContent | null;
+  island: BrowserDockIsland | null;
   handoffPending?: boolean | undefined;
   onValueChange: (value: string) => void;
   onSend: (text: string) => void;
@@ -157,7 +156,7 @@ interface PendingSend {
 
 export function BrowserDock(props: BrowserDockProps) {
   const { t } = useText();
-  const [shown, setShown] = createSignal<BrowserIslandContent | null>(untrack(() => props.island));
+  const [shown, setShown] = createSignal<BrowserDockIsland | null>(untrack(() => props.island));
   let dock: HTMLDivElement | undefined;
   let form: HTMLFormElement | undefined;
   let status: HTMLSpanElement | undefined;
@@ -426,7 +425,7 @@ export function BrowserDock(props: BrowserDockProps) {
     return current;
   }
 
-  function changeIsland(next: BrowserIslandContent | null) {
+  function changeIsland(next: BrowserDockIsland | null) {
     const current = island?.isConnected ? island : undefined;
     const before = current && snapshotIsland(current);
     settleIsland?.();

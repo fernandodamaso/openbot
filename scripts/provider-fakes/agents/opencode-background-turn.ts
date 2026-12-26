@@ -1,33 +1,18 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { type AcpPeer, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const MODEL = "opencode/big-pickle";
 const RELEASE = process.env.FAKE_RELEASE ?? "";
-const CHILD_MS = Number(process.env.FAKE_CHILD_MS ?? 5_000);
+const CHILD_MS = 5_000;
 const VERSION = process.env.FAKE_VERSION ?? "";
 const SENDS_OWN_TURNS = process.env.FAKE_SENDS_OWN_TURNS === "1";
 const OWN_TURN_MS = 3_000;
 const OWN_COMMAND_MS = Number(process.env.FAKE_OWN_COMMAND_MS ?? OWN_TURN_MS);
 const HANG_LOAD = process.env.FAKE_HANG_LOAD === "1";
 const HANG_RESUME = process.env.FAKE_HANG_RESUME === "1";
-const HOLD_NEW = process.env.FAKE_HOLD_NEW ?? "";
 const REPLY_DELAY_MS = Number(process.env.FAKE_REPLY_DELAY_MS ?? 0);
-const FAILURE = process.env.FAKE_OPENCODE_FAILURE ?? "";
-const failure = () => (FAILURE && existsSync(FAILURE) ? readFileSync(FAILURE, "utf8") : "");
-const internalError = { code: -32603, message: "Internal error: Internal service failure" };
-const modelOptions = [
-  {
-    id: "model",
-    category: "model",
-    type: "select",
-    name: "Model",
-    currentValue: MODEL,
-    options: [{ value: MODEL, name: "Big Pickle" }],
-  },
-];
-const configured = new Set<string>();
 const CHILD_METHOD = "opencode/session/child_update";
 const NL = "\n";
 
@@ -221,25 +206,6 @@ serveFakeAcpAgent({
       ...(VERSION ? { agentInfo: { name: "OpenCode", version: VERSION } } : {}),
     }),
   "session/new": (request, peer) => {
-    const mode = request.params.cwd?.startsWith(process.env.FAKE_AGENTS_ROOT ?? "") ? failure() : "";
-    if (mode && mode !== "prompt" && mode !== "settings") {
-      logEntry({ event: "new-refused" });
-      if (mode === "auth") return peer.fail(request, { code: -32000, message: "Authentication required" });
-      if (mode === "key") return peer.fail(request, { ...internalError, data: { details: "Invalid API key" } });
-      if (/^4\d\d$/u.test(mode)) return peer.fail(request, { ...internalError, data: { status: Number(mode) } });
-      if (mode === "lock") return peer.fail(request, { code: -32603, message: "Internal error: database is locked" });
-      if (mode === "lock-detail")
-        return peer.fail(request, { ...internalError, data: { details: "database is locked" } });
-      return peer.fail(
-        request,
-        mode === "detail" ? { ...internalError, data: { details: "Session unavailable" } } : internalError,
-      );
-    }
-    if (HOLD_NEW && existsSync(HOLD_NEW) && (request.params.cwd ?? "").startsWith(readFileSync(HOLD_NEW, "utf8"))) {
-      logEntry({ event: "new-held", cwd: request.params.cwd ?? "" });
-      setInterval(() => peer.update("ses_other", text("other", "")), 100);
-      return;
-    }
     count += 1;
     const session: Session = {
       id: `ses_${process.pid}_${count}`,
@@ -259,19 +225,8 @@ serveFakeAcpAgent({
     sessions.set(session.id, session);
     peer.reply(request, {
       sessionId: session.id,
-      ...(mode === "settings" ? { configOptions: modelOptions } : {}),
       models: { availableModels: [{ modelId: MODEL, name: "Big Pickle" }], currentModelId: MODEL },
     });
-  },
-  "session/set_config_option": (request, peer) => {
-    const id = request.params.sessionId ?? "";
-    if (failure() !== "settings") return peer.reply(request, {});
-    if (configured.has(id)) {
-      logEntry({ event: "settings-refused" });
-      return peer.fail(request, internalError);
-    }
-    configured.add(id);
-    peer.reply(request, { configOptions: modelOptions });
   },
   "session/list": (request, peer) => {
     for (const session of sessions.values()) advance(session);
@@ -322,10 +277,6 @@ serveFakeAcpAgent({
     else peer.reply(request, { outcome: "promptRequired", reason: "noRunningTurn" });
   },
   "session/resume": (request, peer) => {
-    if (failure() === "resume") {
-      logEntry({ event: "resume-refused", session: request.params.sessionId });
-      return peer.fail(request, internalError);
-    }
     logEntry({ event: HANG_RESUME ? "resume-held" : "resume", session: request.params.sessionId ?? "" });
     if (!HANG_RESUME) peer.reply(request, {});
   },
@@ -338,7 +289,6 @@ serveFakeAcpAgent({
     session.prompts += 1;
     session.listens = true;
     logEntry({ event: "prompt", session: session.id });
-    if (failure() === "prompt") return peer.fail(request, internalError);
     const turn = `msg_${session.prompts}`;
     const prompt = request.params.prompt?.map((part) => part.text ?? "").join("") ?? "";
     session.tagged = prompt.includes("tagged");

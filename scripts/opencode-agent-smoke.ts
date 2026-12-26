@@ -127,7 +127,7 @@ async function showPicture(client: AgentClient, model: string): Promise<PictureR
   };
 }
 
-async function checkPictures(): Promise<PictureReport[]> {
+async function checkPictures(): Promise<[PictureReport, PictureReport]> {
   await writeFile(join(workspace, "opencode.json"), `{}${NL}`);
   await harness.writeGlobalConfig({
     provider: { opencode: { options: { baseURL: harness.modelUrl, apiKey: "smoke" } } },
@@ -271,7 +271,6 @@ try {
   await runCauseEffect(userClient.stop());
 
   const [textOnly, seeing] = await checkPictures();
-  assert.ok(textOnly && seeing);
   report.pictures = [textOnly, seeing];
   assert.ok(!textOnly.result.includes(REFUSED_IMAGE), `A text-only model gets an image error: ${textOnly.result}`);
   assert.ok(textOnly.result.includes(ANSWER) && textOnly.result.includes(TEXT_ONLY_MODEL_IMAGE_NOTE));

@@ -233,7 +233,7 @@
   .social-follow-toast-plush,
   .social-follow-toast-plush[data-face="happy"] .social-follow-plush,
   .social-follow-toast-copy[data-thanks],
-  .social-follow-toast-follow,
+  .social-follow-toast .social-follow-toast-follow,
   .social-follow-networks li {
     animation: none;
   }

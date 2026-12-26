@@ -4,18 +4,25 @@ import { noteAgentRequest } from "../../agent-requests";
 export interface AgentTasksPort
   extends Pick<
     OpenBotDesktopApi["agent"],
+    | "archiveTasks"
+    | "branchTask"
     | "closeTask"
     | "deleteTask"
+    | "listArchivedTasks"
+    | "listTaskReads"
     | "listTasks"
     | "markTaskRead"
     | "readTask"
+    | "readTaskAround"
+    | "readTaskPage"
     | "renameTask"
     | "reopenTask"
+    | "runQueuedMessageAsTask"
+    | "setTaskModel"
     | "startTask"
     | "stopRoutineRun"
     | "stopTask"
   > {
-  listTaskReads?: OpenBotDesktopApi["agent"]["listTaskReads"];
   sendToTask(
     input: AgentTaskInput & {
       text: string;
@@ -24,14 +31,7 @@ export interface AgentTasksPort
       clientMessageId: string;
     },
   ): Promise<QueuedMessageReceipt>;
-  runQueuedMessageAsTask?: OpenBotDesktopApi["agent"]["runQueuedMessageAsTask"];
-  archiveTasks?: OpenBotDesktopApi["agent"]["archiveTasks"];
-  listArchivedTasks?: OpenBotDesktopApi["agent"]["listArchivedTasks"];
-  readTaskPage?: OpenBotDesktopApi["agent"]["readTaskPage"];
-  readTaskAround?: OpenBotDesktopApi["agent"]["readTaskAround"];
-  branchTask?: OpenBotDesktopApi["agent"]["branchTask"];
-  deleteTaskMessage?: ((input: { agentId: string; taskId: string; messageId: string }) => Promise<void>) | undefined;
-  setTaskModel?: OpenBotDesktopApi["agent"]["setTaskModel"];
+  deleteTaskMessage(input: { agentId: string; taskId: string; messageId: string }): Promise<void>;
   queue?: Pick<OpenBotDesktopApi["agent"], "cancelQueuedMessage" | "steerQueuedMessage" | "reorderQueue"> | undefined;
 }
 

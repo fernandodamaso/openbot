@@ -433,12 +433,10 @@ export class AgentRemoval {
       this.#turn.forgetAgent(agent.id);
       this.#drain.forgetAgent(agent.id);
       this.#hostedSites.forgetAgent(agent.id);
-      if (agent.threadId) {
-        for (const session of providerSessions) {
-          this.#conversation.unbindThread(session.externalSessionId);
-          this.#conversation.unloadThread(session.externalSessionId);
-          this.#compaction.forgetThread(session.externalSessionId);
-        }
+      for (const session of providerSessions) {
+        this.#conversation.unbindThread(session.externalSessionId);
+        this.#conversation.unloadThread(session.externalSessionId);
+        this.#compaction.forgetThread(session.externalSessionId);
       }
       this.#compaction.forgetAgent(agent.id);
     });

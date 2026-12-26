@@ -5,10 +5,7 @@ export interface BackgroundRefresh {
   dispose(): void;
 }
 
-export function createBackgroundRefresh(
-  run: () => Promise<void>,
-  intervalMs = BACKGROUND_REFRESH_INTERVAL_MS,
-): BackgroundRefresh {
+export function createBackgroundRefresh(run: () => Promise<void>): BackgroundRefresh {
   let lastStartedAt = Number.NEGATIVE_INFINITY;
   let running = false;
   let pending = false;
@@ -27,7 +24,7 @@ export function createBackgroundRefresh(
       pending = true;
       return;
     }
-    const wait = lastStartedAt + intervalMs - Date.now();
+    const wait = lastStartedAt + BACKGROUND_REFRESH_INTERVAL_MS - Date.now();
     if (wait > 0) {
       timer = setTimeout(start, wait);
       return;

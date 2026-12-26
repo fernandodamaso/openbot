@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "Bu ana makineyi oluşturan OpenBot e-postasıyla oturum açın.",
   "error.team.hostNotConfigured": "Ekip ana makinesi yapılandırılmadı.",
   "error.team.alreadyConfigured": "Ekip sunucusu zaten yapılandırıldı.",
-  "error.team.identityCreateFailed": "Ekip kimliği oluşturulurken bir sorun çıktı.",
   "error.team.accountChangedDuringCreate": "Bu sunucu oluşturulurken oturum açılan hesap değişti.",
-  "error.team.notConfigured": "Bu OpenBot yapılandırılmadı.",
   "error.team.keyRotationMissing": "Bekleyen bir sunucu anahtarı değişikliği yok.",
   "error.team.serverNotActive": "Bu sunucu artık oturum açılan hesap için etkin sunucu değil.",
   "error.team.newServerHasWallet":

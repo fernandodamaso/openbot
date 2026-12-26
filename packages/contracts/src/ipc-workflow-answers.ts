@@ -536,12 +536,8 @@ export function workflowAnswerProblems(
   return graph.nodes.flatMap((node) => answerProblemsOf(graph, node, scope, forward));
 }
 
-export function nodeAnswerProblemsWithoutPaths(
-  graph: WorkflowGraph,
-  node: WorkflowNode,
-  scope: WorkflowAnswerScope = WORKFLOW_HOST_ANSWER_SCOPE,
-): WorkflowAnswerProblem[] {
-  return answerProblemsOf(graph, node, scope, null);
+export function nodeAnswerProblemsWithoutPaths(graph: WorkflowGraph, node: WorkflowNode): WorkflowAnswerProblem[] {
+  return answerProblemsOf(graph, node, WORKFLOW_HOST_ANSWER_SCOPE, null);
 }
 
 function answerProblemsOf(

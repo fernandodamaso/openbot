@@ -4,10 +4,8 @@ import {
   type DecideWorkflowStepInput,
   isCreateWorkflowInput,
   isDecideWorkflowStepInput,
-  isRemoveWorkflowQueuedInput,
   isRenameWorkflowInput,
   isRetryWorkflowStepInput,
-  isRunWorkflowQueuedInput,
   isRunWorkflowStepInput,
   isSaveWorkflowGraphInput,
   isSetWorkflowConcurrencyInput,
@@ -16,14 +14,13 @@ import {
   isWorkflowGitHubLastEventInput,
   isWorkflowGitHubRepositoryInput,
   isWorkflowMediaPriceRequest,
+  isWorkflowQueuedInput,
   isWorkflowQueueInput,
   isWorkflowRunsInput,
   isWorkflowTriggerInput,
   isWorkflowVersionInput,
-  type RemoveWorkflowQueuedInput,
   type RenameWorkflowInput,
   type RetryWorkflowStepInput,
-  type RunWorkflowQueuedInput,
   type RunWorkflowStepInput,
   type SaveWorkflowGraphInput,
   type SetWorkflowConcurrencyInput,
@@ -37,6 +34,7 @@ import {
   type WorkflowNode,
   type WorkflowNodeSize,
   type WorkflowPoint,
+  type WorkflowQueuedInput,
   type WorkflowQueueInput,
   type WorkflowRunsInput,
   type WorkflowTriggerInput,
@@ -148,13 +146,8 @@ export function parseWorkflowQueue(value: unknown): WorkflowQueueInput {
   };
 }
 
-export function parseRunWorkflowQueued(value: unknown): RunWorkflowQueuedInput {
-  if (!isRunWorkflowQueuedInput(value)) throw new Error("Invalid workflow queued event.");
-  return { workflowId: value.workflowId, queueId: value.queueId };
-}
-
-export function parseRemoveWorkflowQueued(value: unknown): RemoveWorkflowQueuedInput {
-  if (!isRemoveWorkflowQueuedInput(value)) throw new Error("Invalid workflow queued event.");
+export function parseWorkflowQueued(value: unknown): WorkflowQueuedInput {
+  if (!isWorkflowQueuedInput(value)) throw new Error("Invalid workflow queued event.");
   return { workflowId: value.workflowId, queueId: value.queueId };
 }
 

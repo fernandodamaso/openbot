@@ -130,7 +130,6 @@ export function SettingsPanelContent(props: { children: JSX.Element }): JSX.Elem
 
 export interface SettingsFieldProps {
   label: JSX.Element;
-  class?: string;
   children: JSX.Element;
 }
 
@@ -138,7 +137,7 @@ export function SettingsField(props: SettingsFieldProps): JSX.Element {
   const controlId = `${createUniqueId()}-control`;
   return (
     <FieldContext value={{ controlId }}>
-      <label class={props.class ? `settings-field ${props.class}` : "settings-field"} for={controlId}>
+      <label class="settings-field" for={controlId}>
         <span>{props.label}</span>
         {props.children}
       </label>

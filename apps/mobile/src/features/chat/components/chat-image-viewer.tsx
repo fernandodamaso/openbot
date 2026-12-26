@@ -61,10 +61,7 @@ export function ChatImageViewerProvider({
     void haptics.impact("soft");
     setViewing({
       pages,
-      index: Math.max(
-        0,
-        pages.findIndex((page) => page.key === attachment.id),
-      ),
+      index: pages.findIndex((page) => page.key === attachment.id),
     });
   }, []);
 

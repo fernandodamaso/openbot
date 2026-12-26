@@ -195,6 +195,21 @@ async function main() {
   };
 
   try {
+    const neverSeen = await tool({ action: "list_machines" });
+    const unknownRequester = await Effect.runPromise(
+      runUserComputerTool(hub, "unknown", AGENT, { action: "list_machines" }),
+    );
+    check(
+      "before any computer is shared, the agent learns that the server has seen none; with no known requester, sharing is not blamed",
+      !neverSeen.success &&
+        text(neverSeen).includes("cannot reach a computer of the person") &&
+        text(neverSeen).includes("has not seen a shared computer of this person") &&
+        !unknownRequester.success &&
+        text(unknownRequester).includes("send the request again in a new message") &&
+        !text(unknownRequester).includes("Share this computer"),
+      { neverSeen, unknownRequester },
+    );
+
     client.reconcile();
     const announced = await until(() => shared() !== null);
     check(
@@ -390,6 +405,22 @@ async function main() {
       { slow, elapsed, pids, ended },
     );
 
+    const waits: string[] = [];
+    const noteWait = (name: string) => waits.push(name);
+    const questionsBeforeWait = asked.length;
+    const unanswered = Effect.runFork(
+      runUserComputerTool(hub, [MEMBER_ID], OTHER_AGENT, { action: "screenshot" }, "chat", false, noteWait),
+    );
+    const askedFirst = await until(() => asked.length === questionsBeforeWait + 1);
+    const quietAtFirst = waits.length === 0;
+    const noted = await until(() => waits.length > 0);
+    await Effect.runPromise(Fiber.interrupt(unanswered));
+    check(
+      "while a question stays open on the computer, the chat is told once which computer to look at, and not at once",
+      askedFirst && quietAtFirst && noted && waits.length === 1 && waits[0] === machine.name,
+      { askedFirst, quietAtFirst, waits },
+    );
+
     const picture = await tool({ action: "screenshot" });
     const opening = await tool({ action: "open", target: "https://example.com/" });
     check(
@@ -486,11 +517,22 @@ async function main() {
     client.reconcile();
     await until(() => shared()?.access === "full");
     const before = asked.length;
-    const fullRun = await tool({ action: "run", command: "echo full" });
+    const fullWaits: string[] = [];
+    const fullRun = await Effect.runPromise(
+      runUserComputerTool(
+        hub,
+        [MEMBER_ID],
+        AGENT,
+        { action: "run", command: "sleep 4; echo full" },
+        "chat",
+        false,
+        (name) => fullWaits.push(name),
+      ),
+    );
     check(
-      "with full access the host sees the mode and no question is shown",
-      fullRun.success && text(fullRun).includes("full") && asked.length === before,
-      { fullRun, questions: asked.length - before },
+      "with full access the host sees the mode, no question is shown and a slow command gives the chat no wait line",
+      fullRun.success && text(fullRun).includes("full") && asked.length === before && fullWaits.length === 0,
+      { fullRun, questions: asked.length - before, fullWaits },
     );
 
     const longRun = tool({ action: "run", command: `sleep 30 & echo $! > "${join(home, "share.pid")}"; wait` });
@@ -545,6 +587,24 @@ async function main() {
       { afterStop },
     );
 
+    const otherMember = await Effect.runPromise(
+      runUserComputerTool(hub, ["member-other"], AGENT, { action: "list_machines" }),
+    );
+    const now = Date.now;
+    Date.now = () => now() + 12 * 60_000;
+    const laterStop = await tool({ action: "list_machines" });
+    Date.now = now;
+    check(
+      "after a computer is lost, its member's agent learns its name, how long ago and to wait after a recent loss; another member learns nothing of it",
+      text(afterStop).includes(`"${machine.name}" less than a minute ago`) &&
+        text(afterStop).includes("try again in about a minute") &&
+        text(laterStop).includes(`"${machine.name}" 12 min ago`) &&
+        !text(laterStop).includes("try again in about a minute") &&
+        !text(otherMember).includes(machine.name) &&
+        text(otherMember).includes("has not seen a shared computer of this person"),
+      { afterStop, laterStop, otherMember },
+    );
+
     const sentHere = await Effect.runPromise(
       runUserComputerTool(hub, [MEMBER_ID], AGENT, { action: "screenshot" }, "chat", true),
     );
@@ -575,6 +635,17 @@ async function main() {
         !namedComputer.success &&
         text(namedComputer) === text(stopped),
       { sentHere, namedComputer },
+    );
+
+    settings.sharing = true;
+    client.reconcile();
+    const cameBack = await until(() => shared() !== null);
+    check(
+      "a computer that comes back is listed and is no longer lost",
+      cameBack &&
+        (await tool({ action: "list_machines" })).success &&
+        !hub.lostComputers(MEMBER_ID).some(({ name }) => name === machine.name),
+      { computers: hub.computers(MEMBER_ID), lost: hub.lostComputers(MEMBER_ID) },
     );
   } finally {
     client.dispose();

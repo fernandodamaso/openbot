@@ -4,7 +4,6 @@ import { Schema } from "effect";
 export type AppsD1Truth = "main" | "apps";
 
 export const APPS_D1_DATABASE = "openbot-apps";
-export const APPS_D1_TEST_DATABASE = "openbot-apps-test";
 
 export const APPS_D1_TRUTH_SQL = "SELECT truth FROM apps_d1_state WHERE id = 1";
 
@@ -22,22 +21,11 @@ export function readAppsD1Truth(input: {
   wrangler: string;
   cwd: string;
   location: "--local" | "--remote";
-  database?: string;
-  extraArgs?: readonly string[];
   env?: NodeJS.ProcessEnv;
 }): AppsD1Truth {
   const result = spawnSync(
     input.wrangler,
-    [
-      "d1",
-      "execute",
-      input.database ?? APPS_D1_DATABASE,
-      input.location,
-      ...(input.extraArgs ?? []),
-      "--json",
-      "--command",
-      APPS_D1_TRUTH_SQL,
-    ],
+    ["d1", "execute", APPS_D1_DATABASE, input.location, "--json", "--command", APPS_D1_TRUTH_SQL],
     { cwd: input.cwd, encoding: "utf8", env: input.env ?? process.env },
   );
   if (result.status !== 0) return "main";

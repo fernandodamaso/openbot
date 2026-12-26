@@ -179,10 +179,8 @@ async function waitFor(name: string, condition: () => boolean | Promise<boolean>
 const waitStatus = (expected: HostLiveStatus) =>
   waitFor(`status ${expected}`, async () => (await status()) === expected);
 
-async function waitLive(): Promise<number> {
-  const before = attempts.length;
+async function waitLive(): Promise<void> {
   await waitFor("live socket", async () => socket !== null && (await status()) === "live");
-  return before;
 }
 
 async function quiet(): Promise<number> {

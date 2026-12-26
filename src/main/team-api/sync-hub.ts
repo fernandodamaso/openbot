@@ -697,12 +697,11 @@ export class SyncHub<Viewer, Client> {
     log: SyncHostLog<Viewer>,
     subscription: LogSubscription<Viewer>,
     viewer: SyncHubViewer<Viewer>,
-    cache: ReadCache | null,
+    cache: ReadCache,
   ): MaybePromise<LogMeta | null> {
     const readMeta = log.meta;
     if (!readMeta) return null;
     const read = () => then(readMeta.call(log, viewer.value, subscription.param), logMeta);
-    if (!cache) return read();
     return cached(cache.metas, `meta\n${subscription.name}\n${cacheViewerKey(viewer, log.sharedMeta)}`, read);
   }
 

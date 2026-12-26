@@ -22,8 +22,6 @@ export class MessagingMemoryStore extends MemoryStore {
     connectionId: string,
     input: { text: string; memoryId?: string; sourceTurnId: string; commandId: string },
   ): MemoryEntry {
-    const memory = this.saveAutomaticEntry(connectionId, input);
-    if (!memory) throw new Error(sourceText("error.backend.memoryGone"));
-    return memory;
+    return this.saveAutomaticEntry(connectionId, input);
   }
 }

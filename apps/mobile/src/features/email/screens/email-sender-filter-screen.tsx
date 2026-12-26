@@ -17,7 +17,7 @@ import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { haptics } from "@/shared/lib/haptics";
 import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
-import { Check, Users } from "@/shared/ui/icons";
+import { Check, UsersRound } from "@/shared/ui/icons";
 
 const PICTURE_SIZE = 30;
 
@@ -91,7 +91,7 @@ export function EmailSenderFilterScreen() {
                 className="items-center justify-center rounded-full bg-control"
                 style={{ width: PICTURE_SIZE, height: PICTURE_SIZE }}
               >
-                <Users size={16} color={String(muted)} />
+                <UsersRound size={16} color={String(muted)} />
               </View>
             }
             trailing={checkmark(sender === null)}

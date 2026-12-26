@@ -6,5 +6,4 @@ export type SourceMessages = typeof en;
 export const sourceText: Translate<SourceMessages> = createTranslate({
   source: en,
   locale: "en",
-  sourceLocale: "en",
 });

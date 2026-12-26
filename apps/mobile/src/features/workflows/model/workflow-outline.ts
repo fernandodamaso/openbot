@@ -44,8 +44,6 @@ const ALL_LISTS: readonly OutlineList[] = [...FLOW_LISTS, "loose"];
 
 export type WorkflowEditMode = "outline" | "fields" | "read-only";
 
-export type OutlineProblem = "prompt-target";
-
 function isOutlineKind(kind: WorkflowNodeKind): kind is OutlineKind {
   return isOneOf(OUTLINE_KINDS, kind);
 }
@@ -167,7 +165,6 @@ export function workflowOutline(graph: WorkflowGraph): WorkflowOutline | null {
   const chain = coreChain(trigger.id, core, kinds, edges);
   if (!chain) return null;
   const lists: Record<FlowList, string[]> = { main: chain.main, yes: chain.yes, no: chain.no, after: chain.after };
-  const listOf = (id: string) => FLOW_LISTS.find((name) => lists[name].includes(id));
 
   const placements = new Map<string, string[]>();
   const place = (key: string, id: string) => placements.set(key, [...(placements.get(key) ?? []), id]);
@@ -213,7 +210,7 @@ export function workflowOutline(graph: WorkflowGraph): WorkflowOutline | null {
       outline.main.push(prompt);
       continue;
     }
-    const name = FLOW_LISTS.find((list) => outline[list].includes(target)) ?? listOf(target);
+    const name = FLOW_LISTS.find((list) => outline[list].includes(target));
     if (!name) return null;
     const items = outline[name];
     items.splice(items.indexOf(target), 0, prompt);
@@ -293,9 +290,9 @@ export function graphWithOutline(graph: WorkflowGraph, outline: WorkflowOutline)
   };
 }
 
-export function outlineProblems(outline: WorkflowOutline, graph: WorkflowGraph): Map<string, OutlineProblem> {
+export function outlineProblems(outline: WorkflowOutline, graph: WorkflowGraph): Set<string> {
   const kinds = new Map(graph.nodes.map((node) => [node.id, node.kind]));
-  const problems = new Map<string, OutlineProblem>();
+  const problems = new Set<string>();
   for (const name of FLOW_LISTS) {
     if (name === "main" && outline.condition) continue;
     const items = outline[name];
@@ -303,7 +300,7 @@ export function outlineProblems(outline: WorkflowOutline, graph: WorkflowGraph):
       const id = items[index];
       const kind = id ? kinds.get(id) : undefined;
       if (!id || !kind || !isFeederKind(kind)) break;
-      problems.set(id, "prompt-target");
+      problems.add(id);
     }
   }
   return problems;

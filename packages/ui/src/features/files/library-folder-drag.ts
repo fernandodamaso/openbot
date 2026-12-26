@@ -416,7 +416,9 @@ export function createLibraryFolderDrag(options: LibraryFolderDragOptions) {
     dropOff(agentId: string | undefined, folderId?: string): "" | undefined {
       const item = state.item;
       if (!item) return undefined;
-      if (agentId === undefined || agentId !== item.agentId) return "";
+      if (agentId === undefined) return "";
+      if (item.kind === "files" && item.anyAgent) return options.organizes(agentId) ? undefined : "";
+      if (agentId !== item.agentId) return "";
       return folderId !== undefined && draggedBranch().has(folderId) ? "" : undefined;
     },
     landed: (agentId: string, folderId: string | null): "" | undefined =>

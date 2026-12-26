@@ -47,6 +47,7 @@ import {
   LogoTile,
   WizardDialog,
 } from "./IntegrationLayout";
+import { channelReconnecting } from "./messaging-reconnect";
 
 export type ChannelAgent = IntegrationAgent & { title: string };
 
@@ -143,7 +144,20 @@ export function messagingChannelState(
     return { status: "attention", label: label.attention, attention, missingAgent };
   if (connections.length === 0)
     return { status: "idle", label: "marketplace.app.notConnected", attention, missingAgent };
+  if (channelReconnecting(connections))
+    return { status: "attention", label: "connector.statusReconnecting", attention, missingAgent };
   return pausedChannelState(connections) ?? { status: "connected", label: label.connected, attention, missingAgent };
+}
+
+export function channelOrchestrator<Agent extends { id: string }>(
+  connections: readonly MessagingConnection[],
+  agents: readonly Agent[],
+): Agent | null {
+  for (const connection of connections) {
+    const agent = agents.find((candidate) => candidate.id === connection.orchestratorAgentId);
+    if (agent) return agent;
+  }
+  return null;
 }
 
 export function ChannelPage(
@@ -246,6 +260,7 @@ export function ChannelConnectionRow(props: {
   note: string;
   busy: boolean;
   canReconnect?: boolean | undefined;
+  offersReconnect?: boolean | undefined;
   action?: JSX.Element;
   onReconnect: () => void;
   onSetEnabled: (enabled: boolean) => void;
@@ -260,17 +275,17 @@ export function ChannelConnectionRow(props: {
     </Button>
   );
   return (
-    <Item class="settings-modal-row" data-status={kind()}>
+    <Item class="settings-modal-row channel-connection-row" data-status={kind()}>
       <ItemMedia>
         <LogoTile>{props.logo}</LogoTile>
       </ItemMedia>
       <ItemContent>
         <ItemTitle>{props.connection.workspaceName}</ItemTitle>
-        <ItemDescription>{props.note}</ItemDescription>
+        <ItemDescription class="channel-connection-note">{props.note}</ItemDescription>
       </ItemContent>
       <ItemActions>
         <Switch>
-          <Match when={kind() === "attention" && props.canReconnect !== false}>
+          <Match when={props.offersReconnect || (kind() === "attention" && props.canReconnect !== false)}>
             {action(t(props.text.reconnect), props.onReconnect)}
           </Match>
           <Match when={kind() === "paused"}>{action(t(props.text.resume), () => props.onSetEnabled(true))}</Match>

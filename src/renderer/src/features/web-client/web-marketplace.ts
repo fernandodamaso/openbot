@@ -55,16 +55,16 @@ export function createWebMarketplaceCalls(
   accountFetch: typeof fetch,
   request: (serverId?: string) => TeamApiRequest,
   supportsSkillLimit: () => boolean,
-  hostSignIn?: WebHostSignIn,
+  hostSignIn: WebHostSignIn,
 ): MarketplaceCalls {
   const catalog = createMarketplaceCatalog(accountFetch);
-  const relay = webMcpRelay(undefined, () => hostSignIn?.hostedReturn() === true);
+  const relay = webMcpRelay(undefined, () => hostSignIn.hostedReturn());
   const hostTabs = new Map<string, string | null>();
   const run = <T>(effect: Effect.Effect<T, { cause: unknown }>) =>
     runTeamEffect(effect.pipe(Effect.mapError((error) => error.cause)));
 
   async function signInOnHostTab(serverId: string, config: McpServerConfig): Promise<McpTestResult> {
-    if (!hostSignIn?.canAdminister()) return { toolCount: 0, error: sourceText("error.mcp.signInPageOnServer") };
+    if (!hostSignIn.canAdminister()) return { toolCount: 0, error: sourceText("error.mcp.signInPageOnServer") };
     if (!hostSignIn.hostTab()) return { toolCount: 0, error: sourceText("error.mcp.signInOnHost") };
     const url = config.url;
     await run(startMcpSignIn(request(serverId), { config }));

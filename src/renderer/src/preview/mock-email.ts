@@ -106,10 +106,9 @@ function folder(
   path: string,
   role: EmailFolderRole | null,
   parentPath: string | null = null,
-  selectable = true,
 ): MockEmailFolder {
   const name = parentPath === null ? path : path.slice(parentPath.length + 1);
-  return { accountId, path, name: path === "INBOX" ? "Inbox" : name, parentPath, role, selectable };
+  return { accountId, path, name: path === "INBOX" ? "Inbox" : name, parentPath, role, selectable: true };
 }
 
 function demoFolders(): MockEmailFolder[] {
@@ -151,9 +150,7 @@ function demoDomainRules(): EmailDomainRule[] {
 
 interface DemoThread {
   id: string;
-  accountId: string;
   folderPath: string;
-  sentPath: string;
   own?: EmailPerson;
   subject: string;
   tagIds?: string[];
@@ -191,9 +188,7 @@ function pdf(name: string, size: number): EmailAttachment {
 const DEMO_THREADS: DemoThread[] = [
   {
     id: "maya-homepage",
-    accountId: NORTHWIND,
     folderPath: "INBOX",
-    sentPath: "Sent",
     subject: "Re: Homepage redesign — round 2 feedback",
     tagIds: ["urgent", "follow-up"],
     unread: true,
@@ -233,9 +228,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "linear-code",
-    accountId: NORTHWIND,
     folderPath: "INBOX",
-    sentPath: "Sent",
     subject: "Your verification code",
     unread: true,
     messages: [
@@ -248,9 +241,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "jonas-partnership",
-    accountId: NORTHWIND,
     folderPath: "INBOX",
-    sentPath: "Sent",
     subject: "Partnership for the Q1 campaign",
     tagIds: ["waiting"],
     unread: true,
@@ -265,9 +256,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "fieldnotes-weekly",
-    accountId: NORTHWIND,
     folderPath: "INBOX",
-    sentPath: "Sent",
     subject: "Fieldnotes Weekly #42: Small studios, big ideas",
     unread: true,
     html: DEMO_NEWSLETTER_HTML,
@@ -282,9 +271,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "figma-invoice",
-    accountId: NORTHWIND,
     folderPath: "Invoices",
-    sentPath: "Sent",
     subject: "Invoice INV-2048",
     attachments: [pdf("INV-2048.pdf", 88_402)],
     messages: [
@@ -297,9 +284,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "tap-booking",
-    accountId: NORTHWIND,
     folderPath: "Travel",
-    sentPath: "Sent",
     subject: "Booking confirmed: Warsaw → Lisbon",
     attachments: [pdf("e-ticket-Q7HX2M.pdf", 214_009)],
     messages: [
@@ -312,9 +297,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "docusign-contract",
-    accountId: NORTHWIND,
     folderPath: "Clients/Lumen",
-    sentPath: "Sent",
     subject: "Please sign: Northwind × Lumen — Contract v3",
     tagIds: ["urgent"],
     unread: true,
@@ -328,9 +311,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "office-keys",
-    accountId: NORTHWIND,
     folderPath: "INBOX",
-    sentPath: "Sent",
     subject: "Re: Office keys",
     messages: [
       [MAREK, 31, "Ola, do you have the spare office keys? The cleaner comes on Friday."],
@@ -339,9 +320,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "stripe-payout",
-    accountId: NORTHWIND,
     folderPath: "INBOX",
-    sentPath: "Sent",
     subject: "Payout of €3,214.60 is on the way",
     messages: [
       [
@@ -353,9 +332,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "podcast-invite",
-    accountId: NORTHWIND,
     folderPath: "INBOX",
-    sentPath: "Sent",
     subject: "Podcast invite: Building Small, episode 41",
     unread: true,
     messages: [
@@ -368,9 +345,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "aws-bill",
-    accountId: NORTHWIND,
     folderPath: "Invoices",
-    sentPath: "Sent",
     subject: "Your AWS bill for November",
     attachments: [pdf("aws-invoice-november.pdf", 64_220)],
     messages: [
@@ -383,9 +358,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "product-hunt",
-    accountId: NORTHWIND,
     folderPath: "INBOX",
-    sentPath: "Sent",
     subject: "The best of the week: 5 tools for small teams",
     messages: [
       [
@@ -397,9 +370,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "linear-issues",
-    accountId: NORTHWIND,
     folderPath: "INBOX",
-    sentPath: "Sent",
     subject: "3 issues were assigned to you",
     tagIds: ["follow-up"],
     messages: [
@@ -412,9 +383,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "lumen-assets",
-    accountId: NORTHWIND,
     folderPath: "Archive",
-    sentPath: "Sent",
     subject: "Lumen brand assets",
     tagIds: ["waiting"],
     messages: [
@@ -428,9 +397,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "trial-ending",
-    accountId: NORTHWIND,
     folderPath: "Trash",
-    sentPath: "Sent",
     subject: "Your free trial ends in 3 days",
     messages: [
       [
@@ -442,9 +409,7 @@ const DEMO_THREADS: DemoThread[] = [
   },
   {
     id: "priya-portfolio",
-    accountId: NORTHWIND,
     folderPath: "INBOX",
-    sentPath: "Sent",
     own: ME_JOBS,
     subject: "Portfolio — senior product designer",
     tagIds: ["follow-up"],
@@ -476,14 +441,14 @@ function demoMessages(now: number): MockEmailMessage[] {
     const account = thread.own ?? ME;
     const outgoing = from.address === account.address;
     const last = index === thread.messages.length - 1;
-    const folderPath = outgoing && thread.folderPath !== "Archive" ? thread.sentPath : thread.folderPath;
+    const folderPath = outgoing && thread.folderPath !== "Archive" ? "Sent" : thread.folderPath;
     const firstIncoming = thread.messages.find(([person]) => person.address !== account.address);
     const counterpart = firstIncoming?.[0] ?? account;
     return {
-      accountId: thread.accountId,
+      accountId: NORTHWIND,
       threadId: thread.id,
       tagIds: [...(thread.tagIds ?? [])],
-      ref: { folderPath, uid: nextUid(thread.accountId, folderPath) },
+      ref: { folderPath, uid: nextUid(NORTHWIND, folderPath) },
       from,
       to: [outgoing ? counterpart : account],
       cc: last && !outgoing ? [...(thread.cc ?? [])] : [],
@@ -591,12 +556,6 @@ function pictureSize(type: EmailPictureType, data: string): Promise<{ width: num
   });
 }
 
-class MockEmailError extends Error {
-  constructor() {
-    super(sourceText("error.email.missing"));
-  }
-}
-
 function isNoReply(address: string): boolean {
   return /^(no-?reply|do-?not-?reply|notifications?)@/iu.test(address);
 }
@@ -693,7 +652,9 @@ export function mockEmail(
 
   const overview = () => ({
     accounts: structuredClone(accounts),
-    defaultAccountId,
+    defaultAccountId: accounts.some((account) => account.id === defaultAccountId)
+      ? defaultAccountId
+      : (accounts[0]?.id ?? null),
     folders: folders.map((entry) => {
       const inFolder = messages.filter(
         (message) => message.accountId === entry.accountId && message.ref.folderPath === entry.path,
@@ -1003,6 +964,7 @@ export function mockEmail(
     removeAccount: async (input) => {
       if (!findAccount(input.accountId)) return failure("missing");
       accounts = accounts.filter((account) => account.id !== input.accountId);
+      if (defaultAccountId === input.accountId) defaultAccountId = null;
       folders = folders.filter((entry) => entry.accountId !== input.accountId);
       messages = messages.filter((message) => message.accountId !== input.accountId);
       rules = rules.filter((rule) => rule.accountId !== input.accountId);
@@ -1012,7 +974,7 @@ export function mockEmail(
     },
     list: async (input) => {
       const listed = findFolder(input.accountId, input.folderPath);
-      if (!listed) throw new MockEmailError();
+      if (!listed) throw new Error(sourceText("error.email.missing"));
       const query = input.query?.trim().toLowerCase() ?? "";
       const inFolder = messages.filter(
         (message) =>
@@ -1043,7 +1005,7 @@ export function mockEmail(
       const selected = matching(input.accountId, input.refs).filter(
         (message) => input.drafts === true || message.draft !== true,
       );
-      if (selected.length === 0) throw new MockEmailError();
+      if (selected.length === 0) throw new Error(sourceText("error.email.missing"));
       return {
         messages: selected
           .sort((left, right) => Date.parse(left.at) - Date.parse(right.at))

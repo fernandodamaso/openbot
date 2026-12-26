@@ -4,10 +4,15 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type QueueDeliveryStatus } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient } from "../src/backend/agent-client";
-import { installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
+import {
+  idleAgentBrowser,
+  installFakeAgent,
+  readJsonl,
+  startThread,
+  stopClients,
+  writeProviderReport,
+} from "./provider-fakes/host";
 
 const out = resolve(import.meta.dirname, "../.openbot-build/acp-provider-exit-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-provider-exit-"));
@@ -25,29 +30,6 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { WORKSPACE_ONLY_HINT } = await import("../src/backend/process-confinement");
 const { requireProviderDriver } = await import("../src/backend/provider-drivers");
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  prepareSecret: unused,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 async function run(
   scenario:
@@ -92,7 +74,7 @@ async function run(
   const agents = new AgentService({
     store,
     mailbox,
-    browser,
+    browser: idleAgentBrowser,
     providerAccounts,
     preferredProvider: provider,
     offProviders: AGENT_PROVIDERS.filter((id) => id !== provider && !(second && id === "grok")),
@@ -186,7 +168,7 @@ async function smallContext() {
     const agents = new AgentService({
       store,
       mailbox,
-      browser,
+      browser: idleAgentBrowser,
       preferredProvider: "hermes",
       offProviders: AGENT_PROVIDERS.filter((id) => id !== "hermes"),
     });
@@ -375,8 +357,7 @@ try {
   assert.ok(denied.message.includes(WORKSPACE_ONLY_HINT.trim()), denied.message);
   report.passed = true;
 } finally {
-  await mkdir(out, { recursive: true });
-  await writeFile(join(out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  await writeProviderReport(out, report);
   await rm(root, { recursive: true, force: true });
 }
 process.exit(0);

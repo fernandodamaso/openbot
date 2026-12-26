@@ -10,7 +10,7 @@ import type { AgentService } from "../backend/agent-service";
 import type { ChannelService } from "../backend/channel-service";
 import type { ChannelStore } from "../backend/channel-store";
 import { runCauseEffect } from "../backend/effect-boundary";
-import { type AgentFolders, isDirectory, isProtectedFolder, realFolder } from "./agent-folders";
+import { type AgentFolders, addedFoldersFound, isDirectory, isProtectedFolder, realFolder } from "./agent-folders";
 import { oneAtATimePerKey } from "./ipc/one-at-a-time";
 
 export interface ChannelFoldersDependencies {
@@ -30,7 +30,7 @@ export function createChannelFolders({ service, userDataPath, browse }: ChannelF
 
   async function list(channel: Channel): Promise<ChannelFolderList> {
     const folders = channel.folders ?? [];
-    const found = await Promise.all(folders.map(isDirectory));
+    const found = await addedFoldersFound(folders);
     return { folders: folders.map((path, index) => ({ path, found: found[index] === true })) };
   }
 

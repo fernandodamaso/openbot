@@ -2206,14 +2206,14 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     return true;
   };
   const changeable = (entry: CanvasGroup) => !frozen() && entry.members.every(groupable);
-  const groupNodes = (ids: readonly string[], name = "") => {
+  const groupNodes = (ids: readonly string[]) => {
     const members = ids.filter((id) => !board.isRemoved(id) && groupable(id));
     if (members.length < 2 || frozen() || selectedGroup()) return;
     const left = nodeGroups().flatMap((entry) => {
       const rest = entry.members.filter((id) => !members.includes(id));
       return rest.length === 1 ? rest.filter(groupable) : [];
     });
-    canvas.patchFields({ ...leavePatch(left), ...joinPatch(members, name) });
+    canvas.patchFields({ ...leavePatch(left), ...joinPatch(members, "") });
     canvas.select(members);
   };
   const ungroup = (ids: readonly string[]) => {
@@ -2394,9 +2394,10 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     if (frozen() || !props.features.uploads) return;
     const files = takenFiles(chosen);
     if (files.length === 0) return;
+    const workflow = openId();
     void uploadAll(files).then((stored) => {
       const [first, ...rest] = stored;
-      if (!first || frozen() || board.isRemoved(id) || !allows("asset")) return;
+      if (!first || openId() !== workflow || frozen() || board.isRemoved(id) || !allows("asset")) return;
       const box = boxOf(id);
       const entry = groupIndex().get(id);
       const start = box ? rowsRightOf(box, rest.length, entry?.id) : undefined;
@@ -3522,9 +3523,6 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
         if (canRun() && !running()) startRun({});
       },
     };
-    const onNodes: Partial<Record<string, (ids: readonly string[]) => void>> = {
-      d: duplicateNodes,
-    };
     const selectsText = () => {
       const active = document.activeElement;
       if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)
@@ -3650,7 +3648,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
         if (mod && !editing && key === "a") return selectAll;
         if (mod && !editing && key === "g" && event.shiftKey && ids.length > 0) return () => ungroup(ids);
         if (mod && !editing && key === "g" && ids.length > 1) return () => groupNodes(ids);
-        if (mod && !editing && ids.length > 0 && onNodes[key]) return () => onNodes[key]?.(ids);
+        if (mod && !editing && ids.length > 0 && key === "d") return () => duplicateNodes(ids);
         if (mod) return withMod[event.key];
         if (event.key === "Escape" && editing && node && !inMenu) return () => node.focus();
         if (editing || event.altKey) return undefined;

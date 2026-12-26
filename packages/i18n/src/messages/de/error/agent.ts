@@ -13,7 +13,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Ungültige Argumente für die Werkzeugsuche. Verwende das deklarierte Schema und einen originalen qualifizierten Werkzeugnamen.",
   "error.agent.mcpTaskToolsOff":
-    "Das Werkzeug wurde nicht ausgeführt. OpenBot-Werkzeuge sind in einer Aufgabe ausgeschaltet, die ein anderer Server oder eine App gesendet hat. Nur die Delegation läuft, wenn der Zugriff des Absenders sie erlaubt. Versuche in dieser Aufgabe keine anderen OpenBot-Werkzeuge. Gib deine Antwort als Text. Wenn ein Werkzeug des Servers, der die Aufgabe gesendet hat, Dateien annimmt, kannst du damit Dateien senden.",
+    "Das Werkzeug wurde nicht ausgeführt. OpenBot-Werkzeuge sind in einer Aufgabe ausgeschaltet, die ein anderer Server oder eine App gesendet hat. Nur die Delegation läuft, wenn der Zugriff des Absenders sie erlaubt. Versuche in dieser Aufgabe keine anderen OpenBot-Werkzeuge. Gib deine Antwort als Text.",
   "error.agent.toolCallArgumentsNotObject":
     "Das Werkzeug wurde nicht ausgeführt. In tool_call muss arguments ein JSON-Objekt sein, kein Text. Sende den Aufruf erneut mit arguments als Objekt.",
   "error.agent.toolCallDiscoveryTool":
@@ -252,6 +252,19 @@ export const messages = {
     "Kein Ersatzmodell kann übernehmen: Unter Windows und Linux laufen die Ersatzmodelle dieses Agenten nicht mit „Nur Arbeitsbereich“. Stelle in den Agenteneinstellungen „Zugriff“ auf „Voller Zugriff“, füge ein Ersatzmodell von Claude oder ChatGPT hinzu, oder warte auf das Zurücksetzen.",
   "error.agent.backupModelsProviderPaused":
     "Kein Ersatzmodell kann jetzt übernehmen: Der Anbieter eines Ersatzmodells ist mehrmals hintereinander nicht gestartet. OpenBot startet ihn erneut. Sobald er läuft, sende deine Nachricht noch einmal. Startet er nicht, aktualisiere die Anbieter oder warte auf das Zurücksetzen.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Jedes ist an seinem Limit oder vor Kurzem fehlgeschlagen. Füge in den Agenteneinstellungen eines von einem anderen Anbieter hinzu.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Ein Ersatzmodell läuft hier nicht mit „Nur Arbeitsbereich“. Füge in den Agenteneinstellungen ein Ersatzmodell von Claude oder ChatGPT hinzu.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Der Anbieter eines Ersatzmodells ist mehrmals hintereinander nicht gestartet. OpenBot startet ihn erneut.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Der Anbieter eines Ersatzmodells wurde noch gestartet. Versuche es gleich noch einmal.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Beim Anbieter eines Ersatzmodells musst du dich anmelden. Melde dich dort an und versuche es dann noch einmal.",
+  "error.agent.backupNoteShort": "{detail}\n\nKein Ersatzmodell war bereit.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Zurzeit ist keines verfügbar. Prüfe „Ersatzmodelle“ in den Agenteneinstellungen.",
   "error.agent.taskLimitLocalOnly":
     "Das Aufgabenlimit lässt sich nur auf dem Computer festlegen, auf dem der Agent läuft.",
   "error.agent.localScriptsOff": "Dieser Agent erlaubt keine lokalen Skripte.",

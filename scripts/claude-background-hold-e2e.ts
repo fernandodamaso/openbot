@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { EventEmitter } from "node:events";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -9,16 +8,16 @@ import { AGENT_PROVIDERS, type AgentEvent, defaultProviderModel } from "@openbot
 import { sourceText } from "@openbot/i18n/source";
 import { teeLogLines } from "@openbot/logging";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin, QuietBackgroundRelease } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
+import type { QuietBackgroundRelease } from "../src/backend/agent-client";
 import { lowMemoryStopText } from "../src/backend/host-memory";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
-import { providerSync } from "../src/backend/provider-client-effects";
-import type { ReadProviderHistory } from "../src/backend/provider-history";
+import type { AppServerNotification } from "../src/backend/protocol";
 import { DesktopMemory } from "../src/main/desktop-memory";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
+import { claudeProgram } from "./provider-fakes/claude-program";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
 import { readTurnMetric } from "./provider-turn-report";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-background-hold-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-background-hold-"));
@@ -44,20 +43,9 @@ const { RoutineFlowStore } = await import("../src/backend/routine-flows/routine-
 const { routineFlowRoutines } = await import("../src/backend/routine-flows/routine-flow-routines");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const STAND_IN_CLAUDE = `#!${process.execPath}
-const fs = require("node:fs");
-const { randomUUID } = require("node:crypto");
-const args = process.argv.slice(2);
-if (args.includes("--version")) {
-  process.stdout.write("2.1.302 (Claude Code)\\n");
-  process.exit(0);
-}
-const option = (name) => {
-  const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
-  if (index < 0) return null;
-  return args[index] === name ? (args[index + 1] ?? null) : args[index].slice(name.length + 1);
-};
-const resume = option("--resume");
+const STAND_IN_CLAUDE = claudeProgram({
+  version: "2.1.302",
+  body: `const resume = option("--resume");
 const sessionId = resume ?? option("--session-id") ?? randomUUID();
 const log = (entry) => fs.appendFileSync(${JSON.stringify(processLog)}, JSON.stringify({ pid: process.pid, ...entry }) + "\\n");
 log({ event: "start", resume, sessionId });
@@ -69,7 +57,6 @@ const exit = (reason) => {
   process.exit(0);
 };
 process.on("SIGTERM", () => exit("SIGTERM"));
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const answer = (text, id = "msg_" + process.pid + "_" + randomUUID()) => {
   write({ type: "assistant", message: { id, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
     content: [{ type: "text", text }], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } },
@@ -79,7 +66,7 @@ const result = (text, modelUsage) =>
   write({ type: "result", subtype: "success", is_error: false, result: text, session_id: sessionId, uuid: randomUUID(),
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
     permission_denials: [], modelUsage });
-const turn = (background) => {
+const work = (background) => {
   const text = background ? "Started." : "Done.";
   answer(text);
   if (background) {
@@ -115,123 +102,44 @@ setInterval(() => {
     log({ event: "answered" });
   }
 }, 25).unref();
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline).trim();
-    buffer = buffer.slice(newline + 1);
-    newline = buffer.indexOf("\\n");
-    if (!line) continue;
-    const message = JSON.parse(line);
-    if (message.type === "control_request")
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "user") {
-      log({ event: "user", line });
-      const recovery = ${JSON.stringify(root)} + "/recovery";
-      if (line.includes("openbot_lost_background_work") && fs.existsSync(recovery)) {
-        const text = fs.readFileSync(recovery, "utf8");
-        answer(text);
-        result(text);
-      } else turn(!line.includes("without background work"));
-    }
-  }
+const turn = (message) => {
+  const line = JSON.stringify(message);
+  log({ event: "user", line });
+  const recovery = ${JSON.stringify(root)} + "/recovery";
+  if (line.includes("openbot_lost_background_work") && fs.existsSync(recovery)) {
+    const text = fs.readFileSync(recovery, "utf8");
+    answer(text);
+    result(text);
+  } else work(!line.includes("without background work"));
+};`,
+  onEnd: 'exit("stdin");',
 });
-process.stdin.on("end", () => exit("stdin"));
-`;
-
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
 
 let quietForMs: number | null = null;
 let quietReleases = 0;
 let wakesLostWork = false;
 
-class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "claude";
-  readonly contextCompaction = "native";
-  readonly #real: InstanceType<typeof ClaudeAgentClient>;
-  readonly readHistory: ReadProviderHistory;
-
-  constructor(cli: ClaudeCliInfo) {
-    super();
-    this.#real = new ClaudeAgentClient(cli);
-    this.readHistory = this.#real.readHistory;
-    this.#real.on("notification", (notification) => this.emit("notification", notification));
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-    this.#real.on("exit", (error) => this.emit("exit", error));
-  }
-
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
-  }
-
-  canReleaseProcess = () => this.#real.canReleaseProcess();
-  turnsWithOpenWork = () => this.#real.turnsWithOpenWork();
-  skipLostWorkWake = (threadId: string) => this.#real.skipLostWorkWake(threadId);
-  wakeAfterLostWork = (threadId: string) => (wakesLostWork ? this.#real.wakeAfterLostWork(threadId) : Effect.void);
+class BackgroundHoldStandIn extends ClaudeStandIn {
+  turnsWithOpenWork = () => this.real.turnsWithOpenWork();
+  skipLostWorkWake = (threadId: string) => this.real.skipLostWorkWake(threadId);
+  wakeAfterLostWork = (threadId: string) => (wakesLostWork ? this.real.wakeAfterLostWork(threadId) : Effect.void);
 
   holdsBackgroundWork(threadId: string) {
-    return this.#real.holdsBackgroundWork(threadId);
+    return this.real.holdsBackgroundWork(threadId);
   }
 
-  releaseThread(externalThreadId: string, resumes?: boolean) {
-    return this.#real.releaseThread(externalThreadId, resumes);
+  override releaseThread(externalThreadId: string, resumes?: boolean) {
+    return this.real.releaseThread(externalThreadId, resumes);
   }
 
   forgetBackgroundStop(externalThreadId: string) {
-    this.#real.forgetBackgroundStop(externalThreadId);
-  }
-
-  releaseIdleThreads() {
-    return this.#real.releaseIdleThreads();
+    this.real.forgetBackgroundStop(externalThreadId);
   }
 
   releaseQuietBackgroundThreads(options?: QuietBackgroundRelease) {
-    return this.#real
+    return this.real
       .releaseQuietBackgroundThreads({ ...options, quietForMs: quietForMs ?? undefined })
       .pipe(Effect.ensuring(Effect.sync(() => quietReleases++)));
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(): void {
-    this.#real.notify();
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
   }
 }
 
@@ -267,42 +175,6 @@ const report: {
   passed: false,
 };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(
-  label: string,
-  read: () => T | null | undefined | false | Promise<T | null | undefined | false>,
-  timeoutMs = 20_000,
-): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 interface ProcessEntry {
   pid: number;
   event: "start" | "exit" | "task-ended" | "answered" | "user";
@@ -311,13 +183,7 @@ interface ProcessEntry {
   sessionId?: string;
 }
 function entries(): ProcessEntry[] {
-  try {
-    return completeLines(readFileSync(processLog, "utf8"))
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
-  } catch {
-    return [];
-  }
+  return readJsonLines(processLog);
 }
 const starts = () => entries().filter((entry) => entry.event === "start");
 function live(): number[] {
@@ -338,7 +204,7 @@ await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-const claudeClients: ClaudeStandIn[] = [];
+const claudeClients: BackgroundHoldStandIn[] = [];
 const lines: string[] = [];
 const stopCapture = teeLogLines(["provider-turn"], (line) => lines.push(line));
 const idleRelease = { checkMs: 50, afterMs: 60 * 60_000 };
@@ -351,7 +217,7 @@ const agents = new AgentService({
   preferredProvider: "claude",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
   clientFactory: (_provider, cli) => {
-    const client = new ClaudeStandIn(cli);
+    const client = new BackgroundHoldStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL);
     claudeClients.push(client);
     return client;
   },

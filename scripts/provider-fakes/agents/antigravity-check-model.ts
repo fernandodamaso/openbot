@@ -1,5 +1,12 @@
 import { readFileSync } from "node:fs";
-import { type AcpHandler, type AcpParams, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import {
+  type AcpHandler,
+  type AcpParams,
+  type AcpRequest,
+  logEntry,
+  mcpRequest,
+  serveFakeAcpAgent,
+} from "../acp-agent";
 
 if (process.argv.includes("--version")) {
   process.stdout.write("1.6.2\n");
@@ -53,16 +60,8 @@ async function listOpenBotTools(servers: NonNullable<AcpParams["mcpServers"]>): 
   };
   for (const server of servers) {
     if (server.type !== "http" || !server.name.startsWith("openbot")) continue;
-    const headers = {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      ...Object.fromEntries((server.headers ?? []).map(({ name, value }) => [name, value])),
-    };
-    for (const [id, method] of ["initialize", "tools/list"].entries()) {
-      const params = method === "initialize" ? initialize : {};
-      const body = JSON.stringify({ jsonrpc: "2.0", id: id + 1, method, params });
-      await (await fetch(server.url ?? "", { method: "POST", headers, body })).text();
-    }
+    await mcpRequest(server, "initialize", initialize, 1);
+    await mcpRequest(server, "tools/list", {}, 2);
   }
 }
 

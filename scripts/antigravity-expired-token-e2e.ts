@@ -8,7 +8,9 @@ import type { AgentClient } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
+import { isProcessAlive } from "./dev-automation/registry-files";
 import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, type TurnResult } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-expired-token-e2e");
 const FAIL_LIMIT_MS = 20_000;
@@ -41,28 +43,11 @@ const clients: AgentClient[] = [];
 process.env.GEMINI_HOME = join(root, "gemini");
 let refusedPid: number | undefined;
 
-function running(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function startError(client: AgentClient, cwd: string): Promise<string> {
   return await startThread(client, { cwd }).then(
     () => "The chat opened.",
     (failure: unknown) => (failure instanceof Error ? failure.message : String(failure)),
   );
-}
-
-async function waitFor(label: string, check: () => boolean): Promise<void> {
-  const deadline = Date.now() + FAIL_LIMIT_MS;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((resolveWait) => setTimeout(resolveWait, 20));
-  }
 }
 
 try {
@@ -146,8 +131,8 @@ try {
   refusedPid = requests.slice(requestsBeforeExpiry).find((request) => request.refused)?.pid;
   assert.ok(refusedPid, "The new chat's process asked for a sign-in.");
   const pid = refusedPid;
-  await waitFor("the process that asked for a sign-in to end", () => !running(pid));
-  report.refusedStart = { error, elapsedMs, processEnded: !running(pid) };
+  await waitFor("the process that asked for a sign-in to end", () => !isProcessAlive(pid), FAIL_LIMIT_MS, 20);
+  report.refusedStart = { error, elapsedMs, processEnded: !isProcessAlive(pid) };
   assert.equal(error, sourceText("error.provider.antigravitySignIn"), "The chat names the Gemini sign-in.");
 
   report.passed = true;
@@ -156,7 +141,7 @@ try {
   process.exitCode = 1;
 } finally {
   await stopClients(clients);
-  if (refusedPid && running(refusedPid)) process.kill(refusedPid);
+  if (refusedPid && isProcessAlive(refusedPid)) process.kill(refusedPid);
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });

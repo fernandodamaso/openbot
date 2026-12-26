@@ -127,9 +127,7 @@ await check("a request names the page, the parts, the choices and the comments",
 });
 
 await mkdir(OUT, { recursive: true });
-const browser = await chromium.launch(
-  process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" },
-);
+const browser = await chromium.launch({ channel: "chrome" });
 try {
   const layout = { source: HTML, appearance: "light", screen: true, top: 0, bottom: 0 };
   const page = await browser.newPage({ viewport: { width: 390, height: 700 } });

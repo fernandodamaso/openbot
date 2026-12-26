@@ -16,10 +16,8 @@ export interface BuilderChangeItem {
 }
 
 export interface BuilderChange {
-  turnId: string;
   before: WorkflowGraph;
   after: WorkflowGraph;
-  items: BuilderChangeItem[];
   undone: boolean;
 }
 

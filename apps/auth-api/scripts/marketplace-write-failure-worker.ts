@@ -20,7 +20,6 @@ type Catalog = "skill" | "agent";
 
 interface VersionRow {
   id: string;
-  owner_id: string;
   status: string;
   file_key: string | null;
 }
@@ -109,7 +108,7 @@ async function probe(label: string, database: D1Database, files: R2Bucket): Prom
     const table = TABLES[catalog];
     const result = await database
       .prepare(
-        `SELECT v.id, v.${table.owner} AS owner_id, v.status, v.${table.file} AS file_key FROM ${table.versions} v
+        `SELECT v.id, v.status, v.${table.file} AS file_key FROM ${table.versions} v
           WHERE v.${table.owner} = ? ORDER BY v.version`,
       )
       .bind(ownerId)
@@ -126,7 +125,7 @@ async function probe(label: string, database: D1Database, files: R2Bucket): Prom
   const rowsWithoutFile = async (catalog: Catalog) => {
     const table = TABLES[catalog];
     const result = await database
-      .prepare(`SELECT id, ${table.owner} AS owner_id, status, ${table.file} AS file_key FROM ${table.versions}`)
+      .prepare(`SELECT id, status, ${table.file} AS file_key FROM ${table.versions}`)
       .all<VersionRow>();
     const missing: string[] = [];
     for (const row of result.results)

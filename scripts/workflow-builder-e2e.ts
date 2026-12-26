@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -29,12 +29,19 @@ import {
 } from "@openbot/contracts/team-protocol/workflow-builder-v1";
 import { WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { WorkflowsHandle } from "../src/backend/workflows/workflows";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import {
+  idleAgentBrowser as agentBrowser,
+  idleTeamBrowser as teamBrowser,
+  unusedInCheck as unused,
+  waitForProvider as waitFor,
+} from "./provider-fakes/host";
+import { createTeamApiCall, login } from "./team-api-test-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-builder-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -53,101 +60,13 @@ process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
 mkdirSync(home, { recursive: true });
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  onMessage:
+    'if (message.method === "turn/start") log({ threadId: message.params.threadId, model: message.params.model ?? null, text: inputText(message) });',
 });
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: ${JSON.stringify(MODEL)}, displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "turn/start": {
-      const turnId = "turn-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || item.path || "").join("\\n");
-      appendFileSync(LOG, JSON.stringify({ threadId: params.threadId, model: params.model ?? null, text }) + "\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      return setTimeout(() => {
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-      }, 20);
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
-});
-`;
 
-plugin({
-  name: "workflow-builder-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("workflow-builder-electron-boundary", HOST_VERSION);
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -164,14 +83,7 @@ const { TeamApiServer } = await import("../src/main/team-api-server");
 const { AGENT_ACCESS_FILE, AgentAccessStore } = await import("../src/main/agent-access-store");
 const { TeamStore } = await import("../src/main/team-store");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[]; error?: string } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[]; error?: string } = {
   passed: false,
   unverified: [
     "WebRTC: the clients use HTTP and the event socket, not a WebRTC data channel.",
@@ -181,39 +93,7 @@ const report: { passed: boolean; unverified: string[]; steps: Step[]; error?: st
   steps: [],
 };
 
-async function step<T>(
-  name: string,
-  run: () => Promise<T>,
-  summarize: (value: T) => unknown = (value) => value,
-): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false): Promise<T> {
-  const deadline = Date.now() + STEP_DEADLINE_MS;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 interface TurnLog {
   threadId: string;
@@ -221,73 +101,10 @@ interface TurnLog {
   text: string;
 }
 
-function turnLogs(): TurnLog[] {
-  let text = "";
-  try {
-    text = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
+const turnLogs = () => readJsonLines<TurnLog>(fakeLog);
 
-const unused = () => Effect.die(new Error("Not used by this check."));
 const notUsed = (): never => {
   throw new Error("Not used by this check.");
-};
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
 };
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
@@ -315,34 +132,9 @@ let server: InstanceType<typeof TeamApiServer> | null = null;
 let port = 0;
 const sockets: WebSocket[] = [];
 
-function headers(token: string | undefined, capabilities: readonly string[]): Record<string, string> {
-  return {
-    Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
-    [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-    ...teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilities),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
-
 const CURRENT = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
 
-async function call(
-  method: "GET" | "POST",
-  path: string,
-  input: { token?: string; body?: unknown; capabilities?: readonly string[] } = {},
-): Promise<{ status: number; body: unknown }> {
-  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
-    method,
-    headers: {
-      ...headers(input.token, input.capabilities ?? CURRENT),
-      ...(input.body === undefined ? {} : { "Content-Type": "application/json" }),
-    },
-    body: input.body === undefined ? null : JSON.stringify(input.body),
-  });
-  const text = await response.text();
-  return { status: response.status, body: text ? JSON.parse(text) : null };
-}
+const call = createTeamApiCall({ port: () => port, version: HOST_VERSION, protocol: TEAM_PROTOCOL_V10 });
 
 async function builder(path: string, token: string, body: unknown): Promise<{ status: number; body: unknown }> {
   const codec = WORKFLOW_BUILDER_CODECS.get(path);
@@ -368,13 +160,6 @@ function sessionTask(session: DynamicRecord): AgentTask | null {
 function asTask(body: unknown): AgentTask {
   assert.ok(isAgentTask(body), `The response is not an agent task: ${JSON.stringify(body)}`);
   return body;
-}
-
-async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
-  assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  assert.ok(isDynamicRecord(response.body) && typeof response.body.sessionToken === "string", "No session token.");
-  return response.body.sessionToken;
 }
 
 interface EventSocket {
@@ -522,7 +307,7 @@ try {
     },
   });
   port = await Effect.runPromise(server.start());
-  const ownerToken = await login(OWNER);
+  const ownerToken = await login(call, OWNER);
 
   const ids = await step("setup: an owner, a member, one agent and two workflows", async () => {
     const invite = await runCauseEffect(team.createInvite("member"));
@@ -535,7 +320,7 @@ try {
     );
     return { helper: helper.id, leads: await hostWorkflow("Lead form"), invoices: await hostWorkflow("Invoices") };
   });
-  const memberToken = await login(MEMBER);
+  const memberToken = await login(call, MEMBER);
   const ownerEvents = await openEvents(ownerToken);
   const memberEvents = await openEvents(memberToken);
 
@@ -663,7 +448,14 @@ try {
       `http://127.0.0.1:${port}${TEAM_API_ROUTES.attachments}?name=brief.txt&mime=text%2Fplain`,
       {
         method: "POST",
-        headers: { ...headers(ownerToken, CURRENT), "Content-Type": "application/octet-stream" },
+        headers: {
+          Accept: "application/json",
+          [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
+          [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
+          ...teamCapabilityHeaders(TEAM_PROTOCOL_V10, CURRENT),
+          Authorization: `Bearer ${ownerToken}`,
+          "Content-Type": "application/octet-stream",
+        },
         body: "Lead form brief",
       },
     );
@@ -750,10 +542,9 @@ try {
   });
 
   await step("peers: other agents and the agent limit do not count the builder", async () => {
-    const shown = server?.hiddenAgentIds(TEAM_PROTOCOL_V10, new Set(CURRENT), "member-user") ?? new Set();
     const count = agentStore.agentCount();
     assert.equal(count, 1, `The agent count is ${count}.`);
-    return { memberHidden: [...shown], agentCount: count };
+    return { agentCount: count };
   });
 
   await step("provider off: a listed agent on ChatGPT blocks the turn-off; the hidden builder does not", async () => {

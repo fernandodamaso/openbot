@@ -1,12 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { MANAGED_RUNTIME_PROVIDERS } from "@openbot/contracts/agent-providers";
 import { createOpenBotLogger } from "@openbot/logging";
 import { z } from "zod";
+import { argument as option } from "../script-arguments";
+import { hostKeys, leaseweb, newestRelease, REINSTALL_IMAGE, runAsRoot } from "./leaseweb-client";
 import {
   abortUpload,
   archiveParts,
@@ -25,11 +26,10 @@ import {
 import { hostingCopy, MACHINE_HOSTING, prepareScript } from "./pool-machine";
 
 const logger = createOpenBotLogger("pool-archive-e2e");
-const LEASEWEB_API = "https://api.leaseweb.com/publicCloud/v1/vps";
 const LEASEWEB_ACCOUNTS = ["NL", "DE", "US", "AU", "SG"];
-const IMAGE = "UBUNTU_26_04_64BIT";
 const AUTH_API = "https://openbot-auth-api-test.internal9671.workers.dev";
 const TEST_REFERENCE = /^pool-test-\d{2}$/u;
+const API_TIMEOUT_MS = 60_000;
 const WAIT_MS = 15 * 60_000;
 const DOWNLOAD_URL_SECONDS = 60 * 60;
 const LEFT_BEHIND = "ls -d /var/tmp/openbot-restore.* /run/openbot-restore-key.* 2>/dev/null | wc -l";
@@ -145,32 +145,12 @@ const vpsSchema = z.object({
   reference: z.string().nullish(),
   ips: z.array(z.object({ ip: z.string(), version: z.number(), mainIp: z.boolean().optional() })),
 });
-const releaseSchema = z.object({
-  tag_name: z.string(),
-  assets: z.array(z.object({ name: z.string(), browser_download_url: z.string(), digest: z.string().nullish() })),
-});
-
-function option(name: string) {
-  const prefix = `--${name}=`;
-  return process.argv
-    .slice(2)
-    .find((argument) => argument.startsWith(prefix))
-    ?.slice(prefix.length);
-}
-
-function leaseweb(key: string, path: string, init: RequestInit = {}) {
-  return fetch(`${LEASEWEB_API}${path}`, {
-    ...init,
-    headers: { "X-LSW-Auth": key, "content-type": "application/json" },
-    signal: AbortSignal.timeout(60_000),
-  });
-}
 
 async function findVps(id: string): Promise<Vps> {
   for (const account of LEASEWEB_ACCOUNTS) {
     const key = process.env[`LEASEWEB_API_KEY_${account}`];
     if (!key) continue;
-    const response = await leaseweb(key, `/${id}`);
+    const response = await leaseweb(key, `/${id}`, {}, API_TIMEOUT_MS);
     if (response.status === 401 || response.status === 403 || response.status === 404) continue;
     if (!response.ok) throw new Error(`Leaseweb answered ${response.status} for VPS ${id}.`);
     const body = vpsSchema.parse(await response.json());
@@ -181,34 +161,8 @@ async function findVps(id: string): Promise<Vps> {
   throw new Error(`No Leaseweb key in the environment has VPS ${id}.`);
 }
 
-function sshArgs(password: boolean) {
-  const args = ["-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=20", "-o", "ConnectionAttempts=3"];
-  args.push("-o", "ServerAliveInterval=15");
-  if (password) args.push("-o", "PreferredAuthentications=password", "-o", "PubkeyAuthentication=no");
-  else args.push("-o", "BatchMode=yes");
-  return args;
-}
-
 function remote(machine: Vps, command: string, options: { input?: string; password?: string; quiet?: boolean } = {}) {
-  const env = { ...process.env };
-  let askpass: string | undefined;
-  if (options.password !== undefined) {
-    askpass = mkdtempSync(join(tmpdir(), "openbot-askpass-"));
-    writeFileSync(join(askpass, "password"), options.password, { mode: 0o600 });
-    writeFileSync(join(askpass, "askpass"), `#!/bin/sh\nexec cat '${join(askpass, "password")}'\n`, { mode: 0o700 });
-    Object.assign(env, { SSH_ASKPASS: join(askpass, "askpass"), SSH_ASKPASS_REQUIRE: "force", DISPLAY: "none" });
-  }
-  try {
-    return execFileSync("ssh", [...sshArgs(options.password !== undefined), `root@${machine.address}`, command], {
-      env,
-      input: options.input,
-      encoding: "utf8",
-      maxBuffer: 1024 * 1024 * 1024,
-      stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", options.quiet ? "ignore" : "inherit"],
-    });
-  } finally {
-    if (askpass) rmSync(askpass, { recursive: true, force: true });
-  }
+  return runAsRoot(machine.address, command, { ...options, capture: true, maxBuffer: 1024 * 1024 * 1024 });
 }
 
 function remoteOrEmpty(machine: Vps, command: string) {
@@ -219,33 +173,23 @@ function remoteOrEmpty(machine: Vps, command: string) {
   }
 }
 
-function hostKeys(machine: Vps) {
-  try {
-    return execFileSync("ssh-keyscan", ["-T", "10", machine.address], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    })
-      .split("\n")
-      .filter((line) => line !== "" && !line.startsWith("#"))
-      .sort()
-      .join("\n");
-  } catch {
-    return "";
-  }
-}
-
 async function reinstall(machine: Vps) {
-  const before = hostKeys(machine);
+  const before = hostKeys(machine.address);
   if (before === "") throw new Error(`VPS ${machine.id} does not answer on SSH.`);
-  const response = await leaseweb(machine.key, `/${machine.id}/reinstall`, {
-    method: "PUT",
-    body: JSON.stringify({ imageId: IMAGE }),
-  });
+  const response = await leaseweb(
+    machine.key,
+    `/${machine.id}/reinstall`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ imageId: REINSTALL_IMAGE }),
+    },
+    API_TIMEOUT_MS,
+  );
   if (!response.ok) throw new Error(`Leaseweb refused the reinstall of VPS ${machine.id}: ${response.status}.`);
   const deadline = Date.now() + WAIT_MS;
   while (Date.now() < deadline) {
     await delay(10_000);
-    const keys = hostKeys(machine);
+    const keys = hostKeys(machine.address);
     if (keys !== "" && keys !== before) {
       execFileSync("ssh-keygen", ["-R", machine.address], { stdio: "ignore" });
       return;
@@ -256,26 +200,16 @@ async function reinstall(machine: Vps) {
 
 async function rootPassword(machine: Vps) {
   for (let attempt = 0; attempt < 30; attempt += 1) {
-    const response = await leaseweb(machine.key, `/${machine.id}/credentials/OPERATING_SYSTEM/root`);
+    const response = await leaseweb(
+      machine.key,
+      `/${machine.id}/credentials/OPERATING_SYSTEM/root`,
+      {},
+      API_TIMEOUT_MS,
+    );
     if (response.ok) return z.object({ password: z.string().min(1) }).parse(await response.json()).password;
     await delay(10_000);
   }
   throw new Error(`Leaseweb gave no root password for VPS ${machine.id}.`);
-}
-
-async function newestRelease() {
-  const body = JSON.parse(
-    execFileSync("gh", ["api", "repos/openbot-hub/openbot/releases/latest"], {
-      encoding: "utf8",
-      maxBuffer: 16 * 1024 * 1024,
-    }),
-  );
-  const release = releaseSchema.parse(body);
-  const version = release.tag_name.replace(/^v/u, "");
-  const asset = release.assets.find((item) => item.name === `OpenBot-${version}-x86_64.AppImage`);
-  const sha256 = asset?.digest?.replace(/^sha256:/u, "") ?? "";
-  if (!asset || !/^[0-9a-f]{64}$/u.test(sha256)) throw new Error(`Release ${version} has no AppImage with a SHA-256.`);
-  return { version, url: asset.browser_download_url, sha256 };
 }
 
 async function restart(machine: Vps) {

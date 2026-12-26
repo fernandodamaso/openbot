@@ -14,8 +14,9 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { openStorePage } from "@/features/app-update/model/app-update";
 import { SIGN_IN_CONTROL_HEIGHT, useSignInColors } from "@/features/auth/components/sign-in-colors";
-import { finishRatingAsk, openStoreReview, openXPost } from "@/features/rating-ask/model/rating-ask";
+import { finishRatingAsk, openXPost } from "@/features/rating-ask/model/rating-ask";
 import { BLOUB_MOVE_MS, BLOUB_RADIUS, useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
 import { useBloubStageRequest } from "@/shared/components/bloub-stage/bloub-stage-context";
 import {
@@ -197,7 +198,7 @@ export function RatingAskScreen() {
     if (opening) return;
     setOpening(true);
     try {
-      if (destination === "store") await openStoreReview();
+      if (destination === "store") await openStorePage({ review: true });
       else await openXPost();
       void haptics.notification("success");
       finishRatingAsk();

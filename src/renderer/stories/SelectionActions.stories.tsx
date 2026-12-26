@@ -3,10 +3,7 @@ import { createSignal, onSettled, Show } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 
-function SelectionActionsDemo(props: {
-  onSend?: (messageId: string, body: string) => Promise<boolean>;
-  width?: string;
-}) {
+function SelectionActionsDemo(props: { width?: string }) {
   const [selection, setSelection] = createSignal<MessageTextSelection | null>(null);
   let text: HTMLSpanElement | undefined;
 
@@ -41,7 +38,7 @@ function SelectionActionsDemo(props: {
             selection={active()}
             fallbackHighlight
             onDismiss={fn()}
-            onSend={props.onSend ?? fn().mockResolvedValue(true)}
+            onSend={fn().mockResolvedValue(true)}
           />
         )}
       </Show>
@@ -62,7 +59,4 @@ export const Default: Story = {};
 
 export const Narrow: Story = {
   args: { width: "280px" },
-  parameters: {
-    viewport: { defaultViewport: "mobile2" },
-  },
 };

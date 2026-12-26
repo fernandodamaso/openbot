@@ -1,4 +1,3 @@
-import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,6 +20,8 @@ import { type StoredWorkflowStep, WorkflowRunStore } from "../src/backend/workfl
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
+import { makeCheck } from "./e2e-report";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-paid-media-e2e");
 const WAIT_MS = 60_000;
@@ -53,10 +54,7 @@ interface Report {
 }
 
 const report: Report = { checks: [], passed: false };
-const check = (name: string, ok: boolean, detail?: unknown) => {
-  assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
-  report.checks.push(name);
-};
+const check = makeCheck(report.checks);
 
 interface FakeJob {
   status: "processing" | "completed" | "failed";
@@ -163,7 +161,6 @@ async function open() {
       sendHandoff: () => Effect.fail({ cause: new Error("No agent step runs in this test.") }),
       stopDelivery: () => Effect.void,
       generateText: () => Effect.fail({ message: "No text step runs in this test." }),
-      chooseTextModel: () => Effect.fail({ message: "No text step runs in this test." }),
       mediaCatalog: () => Effect.succeed({ models: [creditWorkflowModel(MODEL)] }),
       generateMedia: (request) =>
         request.provider === "openbot"
@@ -215,18 +212,8 @@ const stored = (stepId: string): StoredWorkflowStep => {
   return found;
 };
 
-async function until<T>(
-  what: string,
-  read: () => T | null | undefined | false | Promise<T | null | undefined | false>,
-) {
-  const deadline = Date.now() + WAIT_MS;
-  for (;;) {
-    const value = await read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out: ${what}.`);
-    await new Promise((done) => setTimeout(done, 20));
-  }
-}
+const until = <T>(what: string, read: () => T | null | undefined | false | Promise<T | null | undefined | false>) =>
+  waitFor(what, read, WAIT_MS, 20);
 
 async function startPoster(workflows: WorkflowsHandle, workflowId: string, requestId: string) {
   const run = (await runCauseEffect(workflows.startRun({ workflowId, requestId }))).run;

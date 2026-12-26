@@ -27,9 +27,15 @@ export const messages = {
   "routine.summary.weeklySentence": "{weekday} {time}",
   "routine.summary.monthly": "每個月的 {day} 日 {time}",
   "routine.summary.monthlySentence": "在每月 {day} 日的 {time}",
-  "routine.summary.intervalMinutes": "間隔 {amount} 分鐘",
-  "routine.summary.intervalHours": "間隔 {amount} 小時",
-  "routine.summary.intervalDays": "間隔 {amount} 天",
+  "routine.summary.intervalMinutes": {
+    other: "間隔 {count} 分鐘",
+  },
+  "routine.summary.intervalHours": {
+    other: "間隔 {count} 小時",
+  },
+  "routine.summary.intervalDays": {
+    other: "間隔 {count} 天",
+  },
   "routine.summary.advanced": "進階設定的計劃",
   "routine.summary.cron": "Cron {expression}",
   "routine.draftSummary.once": "{date} {time}，僅一次",
@@ -160,7 +166,6 @@ export const messages = {
   "routine.card.timeZone": "{city}當地時間",
   "routine.card.saved": "儲存成功",
   "routine.card.saveFailed": "計劃儲存失敗。",
-  "routine.card.deleted": "此自動化任務已刪除。",
   "routine.card.created": "已建立自動化任務",
   "routine.card.updated": "已更新自動化任務",
   "routine.card.open": "檢視自動化任務 {name}",

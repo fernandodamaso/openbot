@@ -50,7 +50,7 @@ const SecretValue = Schema.Struct({ secretId: Schema.Number, value: Schema.Strin
 const Image = Schema.Struct({ imageId: Schema.String, name: Schema.String });
 const Created = Schema.Struct({ instanceId: Schema.Number });
 
-export interface ContaboCredentials {
+interface ContaboCredentials {
   clientId: string;
   clientSecret: string;
   user: string;

@@ -12,6 +12,7 @@ import { mcpOAuthAccountKey } from "../src/backend/mcp-oauth-provider";
 import { McpServerStore } from "../src/backend/mcp-server-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
+import { mcpServerConfig } from "./mcp-e2e-support";
 
 const OUTPUT = resolve(import.meta.dirname, "../.openbot-build/mcp-own-sign-in-e2e");
 const SHARED = "https://mcp.example.com/mcp";
@@ -23,21 +24,7 @@ interface Check {
   url: string;
 }
 
-function httpRow(name: string, url: string, id = ""): McpServerConfig {
-  return {
-    id,
-    name,
-    transport: "http",
-    enabled: true,
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url,
-    headers: [],
-  };
-}
+const httpRow = (name: string, url: string) => mcpServerConfig({ name, url });
 
 const folder = await mkdtemp(join(tmpdir(), "openbot-mcp-own-sign-in-"));
 const database = new OpenBotDatabase(folder);
@@ -65,7 +52,6 @@ try {
     assert.ok(row, `${name} is saved`);
     return row;
   };
-  const account = (url: string) => mcpOAuthAccountKey(url);
   const record = (name: string) => checks.push({ name, url: named(name).url });
 
   await save(httpRow("work", SHARED));
@@ -77,13 +63,13 @@ try {
   assert.deepEqual(opened.accountConfig(drafted), drafted, "the host keeps the account that the form signed in");
   await save(drafted);
   assert.equal(named("personal").url, drafted.url, "the saved row has the account of the pre-save sign-in");
-  assert.notEqual(account(named("personal").url), account(SHARED));
+  assert.notEqual(mcpOAuthAccountKey(named("personal").url), mcpOAuthAccountKey(SHARED));
   record("personal");
 
   await save(httpRow("released-client", SHARED));
   const released = named("released-client");
   assert.ok(mcpAccountFragment(released.url), "a plain draft from an older client gets its own account");
-  assert.notEqual(account(released.url), account(SHARED));
+  assert.notEqual(mcpOAuthAccountKey(released.url), mcpOAuthAccountKey(SHARED));
   record("released-client");
 
   const probed = opened.accountConfig(httpRow("agent-tool", SHARED));
@@ -99,18 +85,26 @@ try {
   record("work-renamed");
 
   await save(httpRow("copy", named("personal").url));
-  assert.notEqual(account(named("copy").url), account(named("personal").url), "a copy gets its own account");
+  assert.notEqual(
+    mcpOAuthAccountKey(named("copy").url),
+    mcpOAuthAccountKey(named("personal").url),
+    "a copy gets its own account",
+  );
   record("copy");
 
   await save(httpRow("docs-anchor", `${SHARED}#docs`));
   assert.ok(mcpAccountFragment(named("docs-anchor").url), "another fragment becomes an account fragment");
-  assert.notEqual(account(named("docs-anchor").url), account(SHARED));
+  assert.notEqual(mcpOAuthAccountKey(named("docs-anchor").url), mcpOAuthAccountKey(SHARED));
   record("docs-anchor");
 
   await save(httpRow("elsewhere", FREE));
   assert.equal(named("elsewhere").url, FREE, "a free address stays as it is");
   await save({ ...named("elsewhere"), url: SHARED });
-  assert.notEqual(account(named("elsewhere").url), account(SHARED), "a move to a used address gets its own account");
+  assert.notEqual(
+    mcpOAuthAccountKey(named("elsewhere").url),
+    mcpOAuthAccountKey(SHARED),
+    "a move to a used address gets its own account",
+  );
   record("elsewhere");
 
   store.save(httpRow("old-a", OLD_SHARED));
@@ -130,7 +124,7 @@ try {
     `${OLD_SHARED}#account-old-b`,
     "an edit with an account fragment splits a shared row",
   );
-  assert.notEqual(account(named("old-b").url), account(OLD_SHARED));
+  assert.notEqual(mcpOAuthAccountKey(named("old-b").url), mcpOAuthAccountKey(OLD_SHARED));
   record("old-b");
 
   const shown = withOwnMcpAccount(httpRow("free-draft", "https://another.example.com/mcp"), store.list(), "unused");

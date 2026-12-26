@@ -74,6 +74,7 @@ const WATCH_TEXT_KEYS = [
   "mobile.watch.done.stopped",
   "mobile.watch.done.onPhone",
   "mobile.watch.listen.reading",
+  "mobile.chat.liveVoice.speakFailed",
   "mobile.watch.reply.none",
   "mobile.watch.offline.title",
   "mobile.watch.offline.detail",
@@ -398,11 +399,6 @@ function watchAgentReply(text: string): string | null {
 
 export function buildHostWatchSnapshot(input: HostWatchSnapshotInput): WatchSnapshot {
   const { runtime, text } = input;
-  const unreadCounts = new Map(
-    Object.entries(input.reads).flatMap(([agentId, read]) =>
-      read.unreadCount > 0 ? [[agentId, read.unreadCount] as const] : [],
-    ),
-  );
   const pinned = new Set(input.pins.flatMap((pin) => (pin.kind === "agent" ? [pin.id] : [])));
   const listed: WatchAgent[] = [];
   const placed = appOrder(input);
@@ -422,7 +418,7 @@ export function buildHostWatchSnapshot(input: HostWatchSnapshotInput): WatchSnap
       pinned: pinned.has(agent.id),
       ...(folder ? { folder } : {}),
       position,
-      unread: unreadCounts.get(agent.id) ?? 0,
+      unread: input.reads[agent.id]?.unreadCount ?? 0,
       state,
       detail: state === "working" ? null : watchText(markdownPreviewText(agent.preview), 160),
       updated: updatedLabel(agent.updatedAt, text.format, input.now),

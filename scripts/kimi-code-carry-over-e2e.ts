@@ -3,12 +3,12 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentSummary } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
 import runtimeLock from "../native-runtime.lock.json";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { isRecord } from "../src/backend/protocol";
-import { completeLines } from "./complete-lines";
-import { installFakeAgent } from "./provider-fakes/host";
+import { readJsonLines } from "./complete-lines";
+import { type E2eCheck, makeRecord } from "./e2e-report";
+import { idleAgentBrowser, installFakeAgent, waitForProvider } from "./provider-fakes/host";
+import { isIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/kimi-code-carry-over-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-kimi-code-carry-over-"));
@@ -58,45 +58,11 @@ function kimiLogEntry(value: unknown): KimiLogEntry {
   };
 }
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-const report: { passed: boolean; checks: typeof checks; error?: string } = { passed: false, checks };
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
+const report: { passed: boolean; checks: E2eCheck[]; error?: string } = { passed: false, checks };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-function kimiLog(): KimiLogEntry[] {
-  let text = "";
-  try {
-    text = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => kimiLogEntry(JSON.parse(line)));
-}
+const kimiLog = () => readJsonLines<unknown>(fakeLog).map(kimiLogEntry);
 
 function restores(entries: readonly KimiLogEntry[], sessionId: string) {
   return entries.filter(
@@ -109,16 +75,6 @@ function restores(entries: readonly KimiLogEntry[], sessionId: string) {
 
 function newSessions(entries: readonly KimiLogEntry[]) {
   return entries.filter((entry) => entry.event === "request" && entry.method === "session/new");
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
 }
 
 async function useKimi(version: string) {
@@ -142,7 +98,7 @@ const startService = () =>
   new AgentService({
     store,
     mailbox,
-    browser,
+    browser: idleAgentBrowser,
     providerAccounts,
     preferredProvider: "kimi",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "kimi"),
@@ -173,17 +129,11 @@ function activeSession(agentId: string): string | null {
   return sessionRows(agentId).find((row) => row.state === "active")?.externalSessionId ?? null;
 }
 
-function idle(agentId: string): boolean {
-  return !agents
-    .listQueue(agentId)
-    .deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
-}
-
 async function send(agentId: string, text: string) {
   const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
   const deliveryId = receipt.deliveries[0]?.id;
   if (!deliveryId) throw new Error("The message has no delivery.");
-  const status = await waitFor("the message to end", () => {
+  const status = await waitForProvider("the message to end", () => {
     const current = mailbox.getDelivery(deliveryId)?.delivery.status;
     return current === "completed" || current === "failed" || current === "interrupted" ? current : null;
   }).catch(() => null);
@@ -202,7 +152,7 @@ async function createAgent(name: string) {
       model: KIMI_MODEL,
     }),
   );
-  await waitFor(`the first turn of ${name} to end`, () => idle(agent.id) && activeSession(agent.id));
+  await waitForProvider(`the first turn of ${name} to end`, () => isIdle(agents, agent.id) && activeSession(agent.id));
   return agent.id;
 }
 
@@ -240,7 +190,7 @@ try {
 
   const beforeUpgrade = kimiLog().length;
   await restart(runtimeLock.kimi.version);
-  const firstKimiCode = await waitFor("Kimi Code to start", () =>
+  const firstKimiCode = await waitForProvider("Kimi Code to start", () =>
     kimiLog()
       .slice(beforeUpgrade)
       .find((entry) => entry.event === "acp" && entry.version === runtimeLock.kimi.version),
@@ -324,7 +274,11 @@ try {
   const beforeRefused = kimiLog().length;
   const refused = await send(carried, "A message while Kimi Code lists the session but cannot open it.");
   const refusedEntries = kimiLog().slice(beforeRefused);
-  check("6. a listed session that Kimi Code cannot open does not complete", refused.status !== "completed", refused);
+  check(
+    "6. a listed session that Kimi Code cannot open does not complete",
+    refused.status !== null && refused.status !== "completed",
+    refused,
+  );
   check(
     "6. OpenBot confirmed with session/list",
     refusedEntries.some((entry) => entry.method === "session/list"),

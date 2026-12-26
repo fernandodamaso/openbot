@@ -169,8 +169,9 @@ function checked(
     if (problem) throw new ProviderEnvironmentRefused(sourceText(PROBLEM_TEXT[problem], { name }));
     if (variable.value !== null && variable.value.length > PROVIDER_ENVIRONMENT_LIMITS.value)
       throw new ProviderEnvironmentRefused(sourceText("error.provider.environmentValueTooLong", { name }));
-    if (variable.value === null) {
+    if (variable.value === null || (variable.sensitive && variable.value === "")) {
       const kept =
+        variable.value === null &&
         variable.sensitive &&
         previous.some((item) => item.name === name && item.sensitive) &&
         secret(update.provider, name) !== null;

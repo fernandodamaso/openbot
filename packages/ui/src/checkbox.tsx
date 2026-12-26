@@ -17,11 +17,10 @@ function markOn(tint: string): "dark" | "light" {
 }
 
 export function Checkbox(props: CheckboxProps): JSX.Element {
-  const local = props;
   const others = omit(props, "class", "type", "mixed", "tint");
   let root: HTMLSpanElement | undefined;
   createEffect(
-    () => local.mixed === true,
+    () => props.mixed === true,
     (mixed) => {
       const input = root?.querySelector("input");
       if (input) input.indeterminate = mixed;
@@ -30,9 +29,9 @@ export function Checkbox(props: CheckboxProps): JSX.Element {
   return (
     <span
       ref={root}
-      class={cx("ui-checkbox", local.class)}
-      data-tint-mark={local.tint ? markOn(local.tint) : undefined}
-      style={local.tint ? { "--ui-checkbox-tint": local.tint } : undefined}
+      class={cx("ui-checkbox", props.class)}
+      data-tint-mark={props.tint ? markOn(props.tint) : undefined}
+      style={props.tint ? { "--ui-checkbox-tint": props.tint } : undefined}
     >
       <input class="ui-checkbox-input" type="checkbox" data-cuelume-toggle="" {...others} />
       <span class="ui-checkbox-visual" aria-hidden="true">

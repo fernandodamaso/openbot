@@ -92,16 +92,16 @@ export class MessagingHistoryStore {
     );
   }
 
-  message(connectionId: string, platformChannelId: string, messageId: string): ContextEntry | null {
+  message(connectionId: string, platformChannelId: string, messageId: string): AuthoredEntry | null {
     const row = databaseRow(
       this.#database.connection
         .prepare(
-          `SELECT message_id, author_name, text, sent_at, files_json FROM projection_messaging_history
+          `SELECT message_id, author_id, author_name, text, sent_at, files_json FROM projection_messaging_history
            WHERE connection_id = ? AND platform_channel_id = ? AND message_id = ?`,
         )
         .get(connectionId, platformChannelId, messageId),
     );
-    return row ? entry(row) : null;
+    return row ? { ...entry(row), authorId: requiredStringColumn(row, "author_id") } : null;
   }
 
   latest(connectionId: string, platformChannelId: string, limit: number): ThreadedEntry[] {

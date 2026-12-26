@@ -41,7 +41,6 @@ export type BoatFetch = (input: string, init: RequestInit) => Promise<Response>;
 export interface BoatClientOptions {
   apiKey: string;
   fetch?: BoatFetch | undefined;
-  baseUrl?: string;
 }
 
 class BoatTransport extends Context.Service<
@@ -49,7 +48,6 @@ class BoatTransport extends Context.Service<
   {
     fetch: BoatFetch;
     apiKey: string;
-    baseUrl: string;
   }
 >()("@openbot/auth-api/BoatTransport") {}
 
@@ -67,7 +65,7 @@ const boatRequest = Effect.fn("BoatClient.request")(function* (
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   const response = yield* Effect.tryPromise({
     try: (signal) =>
-      transport.fetch(`${transport.baseUrl}${path}`, {
+      transport.fetch(`${BOAT_API_URL}${path}`, {
         method,
         headers,
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
@@ -106,7 +104,6 @@ export class BoatClient {
     this.#transport = Layer.succeed(BoatTransport)({
       apiKey: options.apiKey,
       fetch: options.fetch ?? ((input, init) => fetch(input, init)),
-      baseUrl: options.baseUrl ?? BOAT_API_URL,
     });
   }
 

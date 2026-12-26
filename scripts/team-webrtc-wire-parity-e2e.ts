@@ -466,8 +466,6 @@ async function runCorpus(source: string): Promise<Record<string, Outcome>> {
     "TEAM_PROTOCOL_V2_MAX_FILE_SET_BYTES",
     "TEAM_PROTOCOL_V2_MAX_BINARY_FRAME_BYTES",
     "TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES",
-    "TEAM_PROTOCOL_V2_BUFFERED_AMOUNT_HIGH_WATER",
-    "TEAM_PROTOCOL_V2_BUFFERED_AMOUNT_LOW_WATER",
   ])
     results[`framing.${name}`] = { ok: framing.get(name) };
   for (const [label, frame] of FRAMES) {
@@ -546,7 +544,6 @@ function bodylessMismatches(results: Record<string, Outcome>): string[] {
     if (!match) continue;
     const [, version, direction, method, path, rest] = match;
     if (Number(version) < 4 || !method || !path || !isBodylessRoute(method, path)) continue;
-    if (path.startsWith("/v1/browser/display") || path.includes("/browser/view")) continue;
     const v3 = results[`v3-webrtc-adapter.${direction}TeamProtocolV3WebRtcHttpRequest ${method} ${path} ${rest}`];
     compared += 1;
     if (JSON.stringify(value) !== JSON.stringify(v3)) mismatches.push(key);

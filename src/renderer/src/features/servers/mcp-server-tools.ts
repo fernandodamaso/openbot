@@ -1,3 +1,4 @@
+import type { McpServerConfig, McpSignInState, McpTestResult } from "@openbot/contracts/ipc";
 import { isKnownAppsOnlyMcpUrl } from "@openbot/contracts/known-apps-only-mcp";
 import type { McpSignInPageSource, McpSignInRelaySource } from "@openbot/ui/features/settings/McpSignInPage";
 import { useText } from "@openbot/ui/text";
@@ -8,9 +9,6 @@ import {
   isMcpRegistrationRefused,
   isMcpSignInCancelled,
   isMcpSignInOnHost,
-  type McpServerConfig,
-  type McpSignInState,
-  type McpTestResult,
   type McpTestState,
   mcpConfigChanged,
   mcpFailureKind,

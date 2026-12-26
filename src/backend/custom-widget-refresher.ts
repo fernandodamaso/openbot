@@ -1,9 +1,12 @@
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { changeCustomWidgetValues } from "./agent/custom-widget-checks";
 import type { LoginPathCaller } from "./cli";
 import type { CustomWidgetRefreshResult, CustomWidgetStore, StoredCustomWidget } from "./custom-widget-store";
 import { commandFailure, type DashboardCommandRun, runShellCommand } from "./dashboard-refresher";
+
+const logger = createOpenBotLogger("custom-widget-refresher");
 
 const RUN_TIMEOUT_MS = 30_000;
 const MAX_RUNNING = 2;
@@ -271,7 +274,15 @@ export class CustomWidgetRefresher {
     detail: string,
   ): Promise<CustomWidgetRefreshResult> {
     await Effect.runPromise(
-      this.#sources.store.recordRefresh(widgetId, { at: new Date().toISOString(), failure }).pipe(Effect.ignore),
+      this.#sources.store
+        .recordRefresh(widgetId, { at: new Date().toISOString(), failure })
+        .pipe(
+          Effect.catch(({ cause }) =>
+            Effect.sync(() =>
+              logger.warn("Could not save a widget refresh failure.", { widgetId, error: toLogValue(cause) }),
+            ),
+          ),
+        ),
     );
     return { status: "failed", failure, detail };
   }

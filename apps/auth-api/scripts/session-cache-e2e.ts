@@ -1,34 +1,21 @@
-import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
-import { cp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { cp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Option, Schema } from "effect";
-import { build, type Plugin } from "esbuild";
-import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
+import { bundle, localRateLimiters } from "./scale-step-stack.ts";
+import { ticketKeys, tokenHash } from "./test-keys.ts";
+import { emptyDirectory, startWorkerPair, type WorkerPair } from "./worker-pair.ts";
 
 const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "session-cache-e2e");
 const APP = join(ROOT, "apps", "auth-api");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const BASELINE_REF = process.env.SESSION_CACHE_E2E_BASELINE ?? "origin/main";
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const DAY = 24 * 60 * MINUTE;
-const RATE_LIMITERS = [
-  "MARKETPLACE_INGRESS_RATE_LIMITER",
-  "MARKETPLACE_MUTATION_RATE_LIMITER",
-  "MARKETPLACE_UPLOAD_RATE_LIMITER",
-  "SITE_REPORT_RATE_LIMITER",
-  "GITHUB_TOKEN_RATE_LIMITER",
-  "LIVE_ACTIVITY_RATE_LIMITER",
-  "FEEDBACK_RATE_LIMITER",
-  "WATCH_TICKET_RATE_LIMITER",
-  "NEAR_RELAY_RATE_LIMITER",
-  "NEAR_CREATE_RATE_LIMITER",
-];
 
 const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
 function check(name: string, passed: boolean, detail?: unknown) {
@@ -60,28 +47,9 @@ interface Variant {
   migrations: string;
 }
 
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() => {
-        if (address && typeof address === "object") resolvePort(address.port);
-        else reject(new Error("No free port."));
-      });
-    });
-  });
-}
-
 async function baselineVariant(): Promise<Variant> {
   const root = join(OUT, "baseline");
-  await rm(root, { recursive: true, force: true });
-  await mkdir(root, { recursive: true });
+  await emptyDirectory(root);
   const archive = join(OUT, "baseline.tar");
   await run("git", [
     "-C",
@@ -101,92 +69,15 @@ async function baselineVariant(): Promise<Variant> {
   await rm(archive, { force: true });
   const app = join(root, "apps", "auth-api");
   await mkdir(join(app, "scripts"), { recursive: true });
-  for (const file of ["session-cache-e2e-worker.ts", "session-cache-e2e-route-registry.ts"]) {
+  for (const file of ["session-cache-e2e-worker.ts", "file-route-shim.ts", "session-cache-e2e-routes.ts"]) {
     await cp(join(APP, "scripts", file), join(app, "scripts", file));
   }
-  const routes = await readFile(join(APP, "scripts", "session-cache-e2e-routes.ts"), "utf8");
-  await writeFile(
-    join(app, "scripts", "session-cache-e2e-routes.ts"),
-    routes
-      .split("\n")
-      .filter((line) => !line.includes("access-token"))
-      .join("\n"),
-  );
   await symlink(join(APP, "tsconfig.json"), join(app, "tsconfig.json"));
   return { name: "baseline", app, migrations: join(app, "migrations") };
 }
 
-const ticketKeys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-const TICKET_VARS = {
-  REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({
-    ...(await crypto.subtle.exportKey("jwk", ticketKeys.privateKey)),
-    kid: "session-cache-e2e",
-  }),
-  REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
-    keys: [{ ...(await crypto.subtle.exportKey("jwk", ticketKeys.publicKey)), kid: "session-cache-e2e" }],
-  }),
-  REMOTE_TICKET_KEY_ID: "session-cache-e2e",
-};
-
-const FILE_ROUTE_MODULE = [
-  'import { registerRouteHandler } from "./session-cache-e2e-route-registry.ts";',
-  "export const createFileRoute = (path) => (options) => {",
-  "  for (const [method, handler] of Object.entries(options.server?.handlers ?? {})) {",
-  "    registerRouteHandler(path, method, handler);",
-  "  }",
-  "  return { options };",
-  "};",
-].join("\n");
-
-const harnessPlugins = (scripts: string): Plugin[] => [
-  {
-    name: "raw-text",
-    setup(builder) {
-      builder.onResolve({ filter: /\?raw$/ }, (args) => ({
-        path: resolve(args.resolveDir, args.path.replace(/\?raw$/u, "")),
-        namespace: "raw-text",
-      }));
-      builder.onLoad({ filter: /.*/, namespace: "raw-text" }, async (args) => ({
-        contents: await readFile(args.path, "utf8"),
-        loader: "text",
-      }));
-    },
-  },
-  {
-    name: "file-route",
-    setup(builder) {
-      builder.onResolve({ filter: /^@tanstack\/solid-router$/ }, () => ({
-        path: "file-route",
-        namespace: "file-route",
-      }));
-      builder.onLoad({ filter: /.*/, namespace: "file-route" }, () => ({
-        contents: FILE_ROUTE_MODULE,
-        loader: "js",
-        resolveDir: scripts,
-      }));
-    },
-  },
-];
-
-async function buildWorker(variant: Variant, work: string): Promise<string> {
-  const outfile = join(work, "bundle", "worker.js");
-  await build({
-    entryPoints: [join(variant.app, "scripts", "session-cache-e2e-worker.ts")],
-    bundle: true,
-    format: "esm",
-    platform: "neutral",
-    target: "es2024",
-    conditions: ["workerd", "worker"],
-    mainFields: ["module", "main"],
-    external: ["node:*", "cloudflare:*"],
-    define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
-    loader: { ".webp": "dataurl", ".png": "dataurl", ".jpg": "dataurl", ".svg": "dataurl" },
-    plugins: harnessPlugins(join(variant.app, "scripts")),
-    outfile,
-    logLevel: "silent",
-  });
-  return outfile;
-}
+const TICKET_VARS = await ticketKeys("session-cache-e2e");
+const rateLimiters = await localRateLimiters(9_100);
 
 function workerConfig(variant: Variant, name: string, peer: string | null, main: string) {
   return {
@@ -208,11 +99,7 @@ function workerConfig(variant: Variant, name: string, peer: string | null, main:
       binding,
       bucket_name: `session-cache-e2e-${binding.toLowerCase()}`,
     })),
-    ratelimits: RATE_LIMITERS.map((binding, index) => ({
-      name: binding,
-      namespace_id: String(9_100 + index),
-      simple: { limit: 100_000, period: 60 },
-    })),
+    ratelimits: rateLimiters,
     vars: {
       SITE_REPORT_HASH_SECRET: "session-cache-e2e-secret-not-for-production",
       AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
@@ -222,96 +109,17 @@ function workerConfig(variant: Variant, name: string, peer: string | null, main:
   };
 }
 
-interface Stack {
-  origin: string;
-  stop(): Promise<void>;
-}
-
-async function startStack(variant: Variant, label: string): Promise<Stack> {
+async function startStack(variant: Variant, label: string): Promise<WorkerPair> {
   const work = join(OUT, "work", `${variant.name}-${label}`);
-  await rm(work, { recursive: true, force: true });
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const first = join(work, "a.jsonc");
-  const second = join(work, "b.jsonc");
+  await emptyDirectory(work);
   const secondName = `session-cache-e2e-${variant.name}-${label}-b`;
-  const main = await buildWorker(variant, work);
-  await writeFile(
-    first,
-    JSON.stringify(workerConfig(variant, `session-cache-e2e-${variant.name}-${label}-a`, secondName, main)),
+  const scripts = join(variant.app, "scripts");
+  const main = await bundle(work, join(scripts, "session-cache-e2e-worker.ts"), join(scripts, "file-route-shim.ts"));
+  return startWorkerPair(
+    work,
+    workerConfig(variant, `session-cache-e2e-${variant.name}-${label}-a`, secondName, main),
+    workerConfig(variant, secondName, null, main),
   );
-  await writeFile(second, JSON.stringify(workerConfig(variant, secondName, null, main)));
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false", NO_D1_WARNING: "true" };
-  await applyLocalD1Migrations({ config: first, persistTo: state, database: "openbot-auth" });
-  const port = await freePort();
-  const inspector = await freePort();
-  const child = spawn(
-    WRANGLER,
-    [
-      "dev",
-      "-c",
-      first,
-      "-c",
-      second,
-      "--persist-to",
-      state,
-      "--ip",
-      "127.0.0.1",
-      "--port",
-      String(port),
-      "--inspector-port",
-      String(inspector),
-      "--show-interactive-dev-session=false",
-    ],
-    { cwd: work, env, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  const log: string[] = [];
-  const started = new Promise<void>((ready, failed) => {
-    const deadline = setTimeout(() => failed(new Error("wrangler dev did not start in 120 s.")), 120 * SECOND);
-    const listen = (chunk: Buffer) => {
-      const text = chunk.toString();
-      log.push(text);
-      if (/Ready on/u.test(text)) {
-        clearTimeout(deadline);
-        ready();
-      }
-      if (/\[ERROR\]/u.test(text)) {
-        clearTimeout(deadline);
-        failed(new Error(`wrangler dev failed: ${text.slice(0, 4000)}`));
-      }
-    };
-    child.stdout?.on("data", listen);
-    child.stderr?.on("data", listen);
-    child.once("exit", (code) => {
-      clearTimeout(deadline);
-      failed(new Error(`wrangler dev stopped with ${code}: ${log.join("").slice(-4000)}`));
-    });
-  });
-  try {
-    await started;
-  } catch (error) {
-    await writeFile(join(work, "wrangler-dev.log"), log.join(""));
-    await stopChild(child);
-    throw error;
-  }
-  await writeFile(join(work, "wrangler-dev.log"), log.join(""));
-  child.stdout?.on("data", (chunk: Buffer) => log.push(chunk.toString()));
-  child.stderr?.on("data", (chunk: Buffer) => log.push(chunk.toString()));
-  return {
-    origin: `http://127.0.0.1:${port}`,
-    stop: async () => {
-      await writeFile(join(work, "wrangler-dev.log"), log.join(""));
-      await stopChild(child);
-    },
-  };
-}
-
-function stopChild(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null) return Promise.resolve();
-  return new Promise((stopped) => {
-    child.once("exit", () => stopped());
-    child.kill("SIGTERM");
-  });
 }
 
 class Client {
@@ -342,8 +150,8 @@ class Client {
     await this.call("/__e2e/clock", { method: "POST", body: { offsetMs } });
   }
 
-  async counts(reset = true): Promise<Counts> {
-    const response = await this.call("/__e2e/count", { method: "POST", body: { reset } });
+  async counts(): Promise<Counts> {
+    const response = await this.call("/__e2e/count", { method: "POST" });
     return {
       total: response.json?.total ?? Number.NaN,
       statements: { ...response.json?.statements },

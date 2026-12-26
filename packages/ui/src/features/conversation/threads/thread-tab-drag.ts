@@ -10,10 +10,7 @@ interface ThreadTabCarry {
   y: number;
 }
 
-const [carried, setCarried] = createSignal<ThreadTabCarry | null>(null);
-
-export const carriedThreadTab = carried;
-export const setCarriedThreadTab = setCarried;
+export const [carriedThreadTab, setCarriedThreadTab] = createSignal<ThreadTabCarry | null>(null);
 
 export function sidePanelTabRow(element: Element): HTMLElement | null {
   return element.closest(".conversation-panel")?.querySelector<HTMLElement>(":scope > .side-panel-header") ?? null;

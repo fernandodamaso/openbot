@@ -2,24 +2,23 @@ import type { SupportedAvatarSilhouetteId } from "@openbot/ui/bloub-avatar";
 
 export interface CardPlacement {
   bodyX: number;
-  shadowX: number;
   shadowY: number;
 }
 
 export const CARD_PLACEMENTS: Record<SupportedAvatarSilhouetteId, CardPlacement> = {
-  cercle: { bodyX: 45, shadowX: 175, shadowY: 514 },
-  galet: { bodyX: 48.6, shadowX: 175, shadowY: 514 },
-  squircle: { bodyX: 44.5, shadowX: 175, shadowY: 514 },
-  capsule: { bodyX: 45, shadowX: 175, shadowY: 522 },
-  triangle: { bodyX: 45.5, shadowX: 175, shadowY: 544 },
-  hexagone: { bodyX: 45, shadowX: 175, shadowY: 544 },
-  nuage: { bodyX: 47.5, shadowX: 175, shadowY: 544 },
-  carre: { bodyX: 46, shadowX: 175, shadowY: 544 },
-  losange: { bodyX: 44.5, shadowX: 175, shadowY: 544 },
-  pentagone: { bodyX: 42.5, shadowX: 175, shadowY: 514 },
-  fantome: { bodyX: 44, shadowX: 175, shadowY: 554 },
-  meduse: { bodyX: 45, shadowX: 175, shadowY: 559 },
-  poulpe: { bodyX: 44, shadowX: 175, shadowY: 514 },
+  cercle: { bodyX: 45, shadowY: 514 },
+  galet: { bodyX: 48.6, shadowY: 514 },
+  squircle: { bodyX: 44.5, shadowY: 514 },
+  capsule: { bodyX: 45, shadowY: 522 },
+  triangle: { bodyX: 45.5, shadowY: 544 },
+  hexagone: { bodyX: 45, shadowY: 544 },
+  nuage: { bodyX: 47.5, shadowY: 544 },
+  carre: { bodyX: 46, shadowY: 544 },
+  losange: { bodyX: 44.5, shadowY: 544 },
+  pentagone: { bodyX: 42.5, shadowY: 514 },
+  fantome: { bodyX: 44, shadowY: 554 },
+  meduse: { bodyX: 45, shadowY: 559 },
+  poulpe: { bodyX: 44, shadowY: 514 },
 };
 
 export interface CardArt {

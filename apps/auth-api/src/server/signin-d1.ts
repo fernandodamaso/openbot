@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import { positiveSetting } from "./billing-d1";
+import { positiveSetting } from "./d1-split-mode";
 import type { EmailChallengeDeliveryState, WorkerBindings } from "./types";
 
 export type SigninD1Mode = "off" | "shadow" | "compare" | "write";

@@ -5,7 +5,7 @@ import { Worker } from "node:worker_threads";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Clock, Effect, Option, Schema, Semaphore } from "effect";
 import { openCodeUserConfigSetsModel } from "./opencode-agent-defaults";
-import { openCodeDatabasePath, readOpenCodeDatabase } from "./opencode-usage";
+import { newestCatalogMeta, openCodeDatabasePath, readOpenCodeDatabase } from "./opencode-usage";
 import { OPENCODE_CONFINED_ENV } from "./process-confinement";
 
 const logger = createOpenBotLogger("opencode-model-inputs");
@@ -13,8 +13,6 @@ const logger = createOpenBotLogger("opencode-model-inputs");
 const CATALOG_READ_TIMEOUT_MS = 5_000;
 
 const CATALOG_RETRY_MS = 60_000;
-
-const CATALOG_META_KEY = /^models-dev:v(\d+):catalog:meta$/u;
 
 export const MODEL_EFFORT_VARIANT = /\/(?:none|minimal|low|medium|high|xhigh|max|ultra)$/u;
 
@@ -77,16 +75,9 @@ export function openCodeModelFiles(env: NodeJS.ProcessEnv, home = homedir()): st
 
 function storedCatalogSource(databasePath: string): CatalogSource | null {
   return readOpenCodeDatabase(databasePath, (database) => {
-    const newest = database
-      .prepare("SELECT key, value FROM kv WHERE key GLOB 'models-dev:v*:catalog:meta'")
-      .all()
-      .flatMap(({ key, value }) => {
-        const version = typeof key === "string" ? CATALOG_META_KEY.exec(key)?.[1] : undefined;
-        return version ? [{ version: Number(version), value }] : [];
-      })
-      .sort((left, right) => right.version - left.version)[0];
+    const newest = newestCatalogMeta(database);
     if (!newest) return null;
-    const key = `models-dev:v${newest.version}:catalog`;
+    const { key } = newest;
     const digest = Option.getOrUndefined(decodeCatalogMeta(newest.value))?.digest;
     return { databasePath, key, version: `${databasePath}\n${key}\n${digest ?? String(newest.value)}` };
   });

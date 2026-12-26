@@ -105,7 +105,7 @@ try {
   process.env.CURSOR_DATA_DIR = dataHome;
   await mkdir(agentFolder, { recursive: true });
   const executable = join(root, "bin", "cursor-agent");
-  await installFakeAgent(executable, "cursor-workspace-trust", { FAKE_CURSOR_SESSION_LOG: sessionLog });
+  await installFakeAgent(executable, "cursor-workspace-trust", { FAKE_LOG: sessionLog });
   const cli: AgentCliInfo = { executable, version: "2026.12.14-b001b4d", source: "system" };
   const client = requireProviderDriver("cursor").createClient(cli, 10_000, NO_PROVIDER_CREDENTIALS);
   clients.push(client);

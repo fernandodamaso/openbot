@@ -1,7 +1,12 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpPeer, logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
+
+if (process.argv.includes("--version")) {
+  process.stdout.write("2.3.0\n");
+  process.exit(0);
+}
 
 const MODELS = {
   availableModels: [{ modelId: "opencode/fake-free", name: "Fake Free" }],
@@ -32,14 +37,6 @@ function waitForGo(): Promise<void> {
   });
 }
 let count = 0;
-
-function promptText(blocks: AcpRequest["params"]["prompt"]): string {
-  return (blocks ?? [])
-    .map((block) => block.text ?? "")
-    .join("")
-    .replace(/^[\s\S]*<\/openbot-developer-instructions>/u, "")
-    .trim();
-}
 
 function allowed(reply: unknown): boolean {
   const outcome = isDynamicRecord(reply) ? reply.outcome : undefined;
@@ -149,7 +146,7 @@ serveFakeAcpAgent({
   },
   "session/prompt": async (request, peer) => {
     const sessionId = request.params.sessionId ?? "";
-    const prompt = promptText(request.params.prompt);
+    const prompt = promptText(request);
     logEntry({ event: "prompt", sessionId, text: prompt });
     if (!/(^|>)rewrite$/u.test(prompt)) {
       peer.say(sessionId, "ok");

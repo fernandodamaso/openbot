@@ -13,8 +13,8 @@ export interface UndoCountdown {
   stop(): void;
 }
 
-export function startUndoCountdown(onExpire: () => void, durationMs = AGENT_DELETE_UNDO_MS): UndoCountdown {
-  const [remaining, setRemaining] = createSignal(durationMs);
+export function startUndoCountdown(onExpire: () => void): UndoCountdown {
+  const [remaining, setRemaining] = createSignal(AGENT_DELETE_UNDO_MS);
   const holds = new Set<"pointer" | "focus">();
   let last = performance.now();
   const timer = window.setInterval(() => {
@@ -30,7 +30,7 @@ export function startUndoCountdown(onExpire: () => void, durationMs = AGENT_DELE
     }
   }, TICK_MS);
   return {
-    left: () => remaining() / durationMs,
+    left: () => remaining() / AGENT_DELETE_UNDO_MS,
     hold: (source, held) => {
       if (held) holds.add(source);
       else holds.delete(source);

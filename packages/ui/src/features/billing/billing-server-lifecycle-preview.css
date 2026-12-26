@@ -131,11 +131,6 @@
   z-index: var(--openbot-layer-dialog-host);
 }
 
-.billing-lifecycle-list {
-  display: grid;
-  gap: var(--openbot-space-3);
-}
-
 .billing-lifecycle-price {
   display: grid;
   justify-items: end;
@@ -165,7 +160,7 @@
   background: var(--openbot-bg-surface);
 }
 
-.billing-lifecycle-timing-option[data-focus-visible] {
+.billing-lifecycle-timing-option:has(input:focus-visible) {
   outline: 1px solid var(--openbot-accent);
 }
 

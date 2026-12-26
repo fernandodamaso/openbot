@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { CentralAuthState, HostStatus } from "@openbot/contracts/ipc";
@@ -11,6 +10,7 @@ import { chromium, type Page } from "playwright-core";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { ServerMode, type ServerModeOptions } from "../src/main/server-mode";
 import { ServerSetupPage } from "../src/main/server-setup-page";
+import { freePort } from "./free-port";
 
 const logger = createOpenBotLogger("server-setup-page-e2e");
 const ROOT = resolve(import.meta.dirname, "..");
@@ -345,17 +345,4 @@ async function settledScreenshot(page: Page, path: string): Promise<void> {
     ),
   );
   await page.screenshot({ path });
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const address = probe.address();
-      probe.close(() =>
-        typeof address === "object" && address ? resolvePort(address.port) : reject(new Error("No port.")),
-      );
-    });
-  });
 }

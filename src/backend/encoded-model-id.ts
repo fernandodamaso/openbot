@@ -1,9 +1,5 @@
 import { decodedModelId, ENCODED_MODEL_PREFIX, encodedModelId, isAgentModel } from "@openbot/contracts/ipc";
 
-export { encodedModelId };
-
-export const providerModelValue = decodedModelId;
-
 export function encodedAfterProvider(id: string): string {
   if (id.startsWith(ENCODED_MODEL_PREFIX)) return encodedModelId("", id);
   const start = id.indexOf("/") + 1;
@@ -12,9 +8,9 @@ export function encodedAfterProvider(id: string): string {
 }
 
 export function providerModelValueAfterProvider(model: string): string {
-  if (model.startsWith(ENCODED_MODEL_PREFIX)) return providerModelValue(model);
+  if (model.startsWith(ENCODED_MODEL_PREFIX)) return decodedModelId(model);
   const start = model.indexOf("/") + 1;
-  return `${model.slice(0, start)}${providerModelValue(model.slice(start))}`;
+  return `${model.slice(0, start)}${decodedModelId(model.slice(start))}`;
 }
 
 export function listedModelValue(id: string): string {

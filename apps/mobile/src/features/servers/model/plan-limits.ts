@@ -4,7 +4,6 @@ import {
   agentProviderName,
   showsAccountUsage,
 } from "@openbot/contracts/ipc";
-import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import {
   type PlanLimitListedWindow,
   type PlanLimitRow,
@@ -13,11 +12,13 @@ import {
   type PlanLimitWindow,
   planLimitRows,
   planLimitWindowKind,
+  sharedLoginAccountId,
 } from "@openbot/team-client/plan-limits";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { savedPlanLimits, savePlanLimits } from "@/features/servers/model/plan-limits-file";
+import { providerAccountName } from "@/features/servers/model/provider-account-name";
 import { isProviderKeyAccount } from "@/features/servers/model/provider-admin";
 import {
   useMobileWorkspaceActions,
@@ -83,14 +84,18 @@ export function planLimitName(row: PlanLimitRow, accounts: PlanLimits["accounts"
   if (list.length < 2) return provider;
   const index = row.accountId === null ? 0 : list.findIndex((account) => account.id === row.accountId);
   const account = list[index];
-  if (!account) return provider;
-  const name =
-    account.label ||
-    account.email ||
-    (account.usesApiKey || account.id === CLAUDE_API_KEY_ACCOUNT_ID
-      ? t("mobile.agent.runtime.accountApiKey")
-      : t("mobile.agent.runtime.accountNumbered", { number: index + 1 }));
-  return `${provider} · ${name}`;
+  return account ? `${provider} · ${providerAccountName(t, account, index, list)}` : provider;
+}
+
+export function planLimitSameAccountText(
+  row: PlanLimitRow,
+  accounts: PlanLimits["accounts"],
+  t: Translate,
+): string | null {
+  const list = accounts?.find((entry) => entry.provider === row.provider)?.accounts ?? [];
+  const own = list[0];
+  if (!own || row.accountId === null || sharedLoginAccountId(list) !== row.accountId) return null;
+  return t("mobile.server.planLimits.sameAccount", { name: providerAccountName(t, own, 0, list) });
 }
 
 function sortRemainingPercent(row: PlanLimitRow): number {

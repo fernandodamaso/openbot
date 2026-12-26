@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { ComposedChart } from "../src/ComposedChart";
 import { ChartFrame } from "./ChartFrame";
+import { credits } from "./sample-data";
 import { creditsWithBudget, routineRunsAverage } from "./trend-data";
-
-const credits = (value: number) => `${value.toLocaleString("en-US")} credits`;
 
 const meta = {
   title: "Charts/Composed",
@@ -32,11 +31,10 @@ type Story = StoryObj<typeof meta>;
 
 export const BarsAndLine: Story = {};
 
-export const StackedWithArea: Story = {
+export const BarsAndArea: Story = {
   args: {
     title: "Credits spent and bought per month",
     data: creditsWithBudget,
-    stacked: true,
     curve: "step",
     series: [
       { key: "bought", label: "Credits bought", kind: "area" },
@@ -47,7 +45,7 @@ export const StackedWithArea: Story = {
   },
 };
 
-export const ReferenceAndTrend: Story = {
+export const ReferenceMarks: Story = {
   args: {
     series: [
       { key: "runs", label: "Runs", kind: "bar" },
@@ -55,7 +53,6 @@ export const ReferenceAndTrend: Story = {
     ],
     referenceLines: [{ axis: "value", at: 180, label: "Run limit" }],
     referenceAreas: [{ axis: "x", from: "Jun", to: "Aug", label: "Summer" }],
-    trendLine: ["runs"],
   },
 };
 
