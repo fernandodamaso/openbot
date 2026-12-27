@@ -1,5 +1,5 @@
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
-import { isFreeOpencodeModel } from "@openbot/contracts/ipc";
+import { CUSTOM_PROVIDER_REASONING_EFFORTS, isFreeOpencodeModel } from "@openbot/contracts/ipc";
 import { type SourceMessages, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { CauseCode } from "@openbot/telemetry";
@@ -367,7 +367,7 @@ function isOpenCodeSafetyRefusal(error: unknown): boolean {
   );
 }
 
-function isReasoningEffortRefusal(error: unknown): boolean {
+function isReasoningEffortRefusal(error: unknown): error is RequestError {
   if (!(error instanceof RequestError) || error.code !== -32603) return false;
   return (
     /\b(?:reasoning|thinking)[_ .]?effort\b/iu.test(error.message) &&
@@ -375,6 +375,28 @@ function isReasoningEffortRefusal(error: unknown): boolean {
       error.message,
     )
   );
+}
+
+const ACCEPTED_EFFORT_LIST = new RegExp(
+  `\\b(?:one of|(?:accepted|allowed|supported|valid) (?:efforts|levels|options|types|values)(?: are)?)\\b` +
+    `((?:[ \\t,:|/'"\`\\\\()[]|\\b(?:and|or|off|default|${CUSTOM_PROVIDER_REASONING_EFFORTS.join("|")})\\b)+)` +
+    `(?:$|[\\].;}\\r\\n]|\\b(?:but|got|received)\\b)`,
+  "iu",
+);
+
+function namedEfforts(text: string): readonly string[] {
+  const words = new Set(text.toLowerCase().match(/[\w-]+/gu));
+  return CUSTOM_PROVIDER_REASONING_EFFORTS.filter((effort) => words.has(effort));
+}
+
+function acceptedEfforts(message: string): readonly string[] {
+  const [phrase, list = ""] = ACCEPTED_EFFORT_LIST.exec(message) ?? [];
+  if (!phrase || /\bverbosity\b/iu.test(message)) return [];
+  const accepted = namedEfforts(list);
+  const otherwiseNamed = namedEfforts(message.replace(phrase, " "));
+  const unclear =
+    accepted.every((effort) => effort === "none") || accepted.some((effort) => otherwiseNamed.includes(effort));
+  return unclear ? [] : accepted;
 }
 
 const TOOL_LOOP_REFUSED = /\brecursive JSON schemas are not (?:currently )?supported\b/iu;
@@ -753,7 +775,13 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
     }
     if (endpoint && isReasoningEffortRefusal(error)) {
       logger.warn("A custom endpoint refused the reasoning effort.", { detail });
-      return sourceText("error.provider.customEndpointEffortRefused", { provider: endpoint.name });
+      const levels = acceptedEfforts(error.message);
+      return levels.length > 0
+        ? sourceText("error.provider.customEndpointEffortNeeded", {
+            levels: levels.join(", "),
+            provider: endpoint.name,
+          })
+        : sourceText("error.provider.customEndpointEffortRefused", { provider: endpoint.name });
     }
     return openCodeRequestFailure(error, detail, redact, log, endpoint, contextUse, refusal, offersLowerEffort);
   },

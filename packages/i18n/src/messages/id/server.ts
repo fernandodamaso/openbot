@@ -62,7 +62,7 @@ export const messages = {
   "server.mcp.selectAll": "Pilih semua",
   "server.mcp.agentLimit": "Pilih maksimal {limit} agen untuk kunci ini.",
   "server.mcp.permissions": "Izin",
-  "server.mcp.more": "Opsi lainnya",
+  "server.mcp.more": "Saluran, rutinitas, dan lainnya",
   "server.mcp.less": "Lebih sedikit opsi",
   "server.mcp.resources": "ID sumber daya, pisahkan dengan koma",
   "server.mcp.redirect": "URI pengalihan OAuth (opsional)",

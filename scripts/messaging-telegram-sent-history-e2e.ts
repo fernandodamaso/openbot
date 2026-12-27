@@ -678,6 +678,46 @@ try {
       assert.equal(named.success, false, "A turn of a chat named another chat.");
       return { mine: mine.result, foreign: foreign.result, named: named.contentItems };
     });
+
+    await step("a /start with no link code counts as a message, and a link code stays hidden (#41892)", async () => {
+      const mention = `/start@${BOT_USERNAME}`;
+      const code = "A".repeat(43);
+      const start = (messageId: number, text: string, content: DynamicRecord = {}) =>
+        runCauseEffect(
+          messaging.deliver(
+            FILES_CHAT,
+            update(messageId, {
+              text,
+              entities: [{ type: "bot_command", offset: 0, length: text.split(" ")[0]?.length }],
+              ...content,
+            }),
+          ),
+        );
+      placements.length = 0;
+      await start(21, `${mention} ${code}`);
+      await start(22, "/start");
+      await start(23, mention);
+      await start(24, `${mention} report`);
+      await start(25, "/start", { chat: { id: Number(FILES_CHAT), type: "private" } });
+      const answered = () => placements.map(({ reply }) => Number(reply)).sort((left, right) => left - right);
+      const deadline = Date.now() + 5_000;
+      while (placements.length < 3) {
+        assert.ok(Date.now() < deadline, `The bot answered only the messages [${answered().join(", ")}].`);
+        await new Promise((wake) => setImmediate(wake));
+      }
+      assert.deepEqual(answered(), [23, 24, 25]);
+      const saved = threads.history
+        .recent(filesConnection, FILES_CHAT, null, 50)
+        .filter(({ id }) => Number(id) > 20 && Number(id) < 26)
+        .map(({ id, text }) => ({ id, text }));
+      assert.deepEqual(saved, [
+        { id: "22", text: "/start" },
+        { id: "23", text: "/start" },
+        { id: "24", text: "/start report" },
+        { id: "25", text: "/start" },
+      ]);
+      return { answered: answered(), saved };
+    });
   });
 
   await boot(async (threads) => {

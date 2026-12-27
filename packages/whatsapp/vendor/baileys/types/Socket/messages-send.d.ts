@@ -188,7 +188,7 @@ export declare const makeMessagesSocket: (config: SocketConfig) => {
         nodes: BinaryNode[];
         shouldIncludeDeviceIdentity: boolean;
     }>;
-    getUSyncDevices: (jids: string[], useCache: boolean, ignoreZeroDevices: boolean) => Promise<(JidWithDevice & {
+    getUSyncDevices: (jids: string[], useCache: boolean, ignoreZeroDevices: boolean, recipient?: string) => Promise<(JidWithDevice & {
         jid: string;
     })[]>;
     messageRetryManager: MessageRetryManager | null;

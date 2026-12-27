@@ -20,6 +20,7 @@ import { listenLoopback } from "./listen-loopback";
 import { desktopCall, desktopFailure, desktopSync, type RemoteDesktopOperationError } from "./remote-desktop-effects";
 import type { RemoteDesktopRuntimePaths } from "./remote-desktop-runtime-artifact";
 import { forwardDiagnosticLines, stopRemoteProcess } from "./remote-diagnostics";
+import { windowsAsciiFolder } from "./windows-ascii-folder";
 import { windowsShortPath } from "./windows-short-path";
 
 export class SunshineApiError extends Schema.TaggedError<SunshineApiError>()("SunshineApiError", {
@@ -622,7 +623,7 @@ export class SunshineMoonlightRuntime {
   ): Effect.fn.Return<void, RemoteDesktopOperationError> {
     const basePort = this.#sunshineBasePort;
     if (basePort === null) return yield* desktopFailure(new Error("Sunshine ports have not been allocated yet."));
-    const directory = windowsShortPath(this.#options.stateDirectory);
+    const directory = yield* windowsAsciiFolder(this.#options.stateDirectory);
     this.#softwareEncoder = this.#options.platform === "win32" && (yield* this.#softwareEncoderActiveEffect());
     const values = [
       "sunshine_name = OpenBot Remote Desktop",
@@ -766,8 +767,9 @@ export class SunshineMoonlightRuntime {
     this.#screenCaptureDenied = false;
     this.#windowsCaptureDenied = false;
     const executable = windowsShortPath(this.#options.paths.sunshine);
+    const directory = yield* windowsAsciiFolder(this.#options.stateDirectory);
     this.#sunshine = yield* desktopSync(() =>
-      this.#spawn(executable, [join(windowsShortPath(this.#options.stateDirectory), "sunshine.conf")], {
+      this.#spawn(executable, [join(directory, "sunshine.conf")], {
         cwd: dirname(executable),
         env: {
           ...process.env,

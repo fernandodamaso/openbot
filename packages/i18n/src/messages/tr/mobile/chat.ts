@@ -7,6 +7,8 @@ export const messages = {
     "Mesajı dikte etmek için Ayarlar'da OpenBot'un mikrofonu ve konuşma tanımayı kullanmasına izin verin.",
   "mobile.chat.dictation.stopped": "Dikte durdu",
   "mobile.chat.dictation.tryAgain": "Yeniden deneyin.",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "Mikrofon başlatılamadı. Bir arama veya başka bir uygulama mikrofonu kullanıyor olabilir. Sonlandırıp yeniden deneyin.",
   "mobile.chat.dictation.unavailable": "Dikte şu anda yapılamıyor",
   "mobile.chat.dictation.languageUnsupported": "Ses tanıma, kullandığınız dili desteklemiyor.",
   "mobile.chat.dictation.serviceUnavailable": "Konuşma tanıma kapalı veya bu cihazda kullanılamıyor.",

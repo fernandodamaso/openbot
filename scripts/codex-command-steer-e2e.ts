@@ -7,8 +7,9 @@ import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { readCapturedSteps } from "../src/backend/agent/handoff-tool-steps";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { resolveCodexCli } from "../src/backend/cli";
+import { CODEX_COMMAND_WAIT_MS } from "../src/backend/codex-command-waits";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { getRecord, getString, isRecord } from "../src/backend/protocol";
+import { getRecord, getString, isRecord, type ResponseDecoder } from "../src/backend/protocol";
 import { CODE_MODE_MODEL, MODEL_CATALOG, SEARCH_MODEL } from "./provider-fakes/codex-code-mode-model";
 import { idleAgentBrowser as browser } from "./provider-fakes/host";
 
@@ -16,6 +17,29 @@ const longWait = process.argv.includes("--long-wait");
 const nativeWait = process.argv.includes("--native-wait");
 const blockingWait = 30000;
 const terminalInput = "continue once\n";
+const LIMIT_CASES = ["direct", "tool", "cell"] as const;
+const LIMIT_SPEED = 100;
+let limited: { wait: (typeof LIMIT_CASES)[number]; requests: number; stop: boolean } | undefined;
+const limits: { wait: string; waitedMs: number; keptCommand: boolean; finished: boolean; stopped: boolean }[] = [];
+let limitWaitFrom = 0;
+const wallTimeout = globalThis.setTimeout;
+globalThis.setTimeout = Object.assign(
+  (run: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) =>
+    wallTimeout(run, limited && ms === CODEX_COMMAND_WAIT_MS ? ms / LIMIT_SPEED : ms, ...args),
+  wallTimeout,
+);
+
+function withFastLimits(params: unknown) {
+  const config = getRecord(params, "config");
+  if (!limited || !isRecord(params) || !config) return params;
+  const fast = Object.entries(config).map(([key, value]) =>
+    (key === "background_terminal_max_timeout" || key === "features.code_mode.default_exec_yield_time_ms") &&
+    typeof value === "number"
+      ? [key, value / LIMIT_SPEED]
+      : [key, value],
+  );
+  return { ...params, config: Object.fromEntries(fast) };
+}
 const delayedWorkers = longWait ? ["same-response-left", "reversed-right"] : [];
 const OUT = resolve(
   import.meta.dirname,
@@ -96,6 +120,7 @@ const report = {
   nativeInputWaitMs: 0,
   requestsWhileWaiting: 0,
   pairs,
+  limits,
   passed: false,
 };
 const STEER = "Include Tokyo time.";
@@ -189,6 +214,49 @@ function modelOutput(input: { type?: string; output?: unknown }[]) {
     assert.equal(terminal, processId);
     sessionId = Number(terminal);
     report.nativeWaitMs.push(Date.now() - sentAt);
+  }
+  if (limited) {
+    const step = ++limited.requests;
+    const worker = `limit-${limited.wait}${limited.stop ? "-stop" : ""}`;
+    const cell = limited.wait === "cell";
+    const again = () => {
+      limitWaitFrom = performance.now();
+      if (limited?.wait === "tool") return wait();
+      const args = { session_id: Number(processId), yield_time_ms: CODEX_COMMAND_WAIT_MS };
+      return cell
+        ? execCell(`${worker}-${step}`, `text(await tools.write_stdin(${JSON.stringify(args)}))`)
+        : call("write_stdin", { ...args, chars: "" });
+    };
+    const answer = JSON.stringify(input.filter((item) => item.type?.endsWith("_output")).at(-1) ?? "");
+    const shortCommand = { workdir: root, cmd: `node -e "setTimeout(()=>{},2000)"`, yield_time_ms: 250 };
+    if (step === 1) {
+      limitWaitFrom = performance.now();
+      return cell
+        ? [
+            execCell(
+              worker,
+              limited.stop
+                ? `const runs=[await tools.exec_command(${JSON.stringify(commandArgs(worker, 250))}),await tools.exec_command(${JSON.stringify(shortCommand)})];text(await Promise.all(runs.map((run)=>tools.write_stdin({session_id:run.session_id,yield_time_ms:6e5}))))`
+                : `const run=await tools.exec_command(${JSON.stringify(commandArgs(worker, 250))});text(await tools.write_stdin({session_id:run.session_id,yield_time_ms:6e5}))`,
+            ),
+          ]
+        : [command(worker, 250)];
+    }
+    if (!cell && step === 2) return [again()];
+    if (step === (cell ? 2 : 3)) {
+      assert.match(answer, limited.wait === "tool" ? /still_running/u : /session.id/iu);
+      assert.doesNotMatch(answer, /UTC 11:00/u);
+      limits.push({
+        wait: limited.wait,
+        waitedMs: Math.round(performance.now() - limitWaitFrom),
+        keptCommand: alive(worker),
+        finished: false,
+        stopped: false,
+      });
+      return limited.stop ? [] : [again()];
+    }
+    assert.match(answer, /UTC 11:00/u);
+    return [reply(`The ${worker} command finished.`)];
   }
   requests++;
   if (idleStart !== undefined) return requests === idleStart + 1 ? [command("idle", 250)] : [];
@@ -495,12 +563,28 @@ const timer=setInterval(()=>{
 );
 
 async function waitFor(label: string, ready: () => boolean | Promise<boolean>, timeoutMs = 15000) {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = performance.now() + timeoutMs;
   while (!(await ready())) {
     if (failure) throw failure;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}`);
+    if (performance.now() > deadline) throw new Error(`Timed out waiting for ${label}`);
     await new Promise((done) => setTimeout(done, 25));
   }
+}
+
+async function stretchWaitsInSession(turnId: string) {
+  const threadId = turns.get(turnId)?.threadId;
+  const sessions = join(codexHome, "sessions");
+  const stretched = /(Wall time: |wall_time_seconds\\*":)(6\.\d+)/gu;
+  await waitFor("the end of the wait in the session", async () => {
+    const file = readdirSync(sessions, { recursive: true, encoding: "utf8" }).find((name) =>
+      name.endsWith(`-${threadId}.jsonl`),
+    );
+    const text = file ? readFileSync(join(sessions, file), "utf8") : "";
+    if (!file || !stretched.test(text)) return false;
+    const long = text.replace(stretched, (_, label, seconds) => `${label}${Number(seconds) * LIMIT_SPEED}`);
+    await writeFile(join(sessions, file), long);
+    return true;
+  });
 }
 
 async function checkQuietHour(turnId: string, worker: string) {
@@ -556,6 +640,11 @@ const service = new AgentService({
       undefined,
       info.version,
     );
+    const request = client.request;
+    Object.assign(client, {
+      request: (method: string, params: unknown, ...rest: [ResponseDecoder<unknown>, number?]) =>
+        request.call(client, method, withFastLimits(params), ...rest),
+    });
     client.on("notification", ({ method, params }) => {
       if (method === "turn/started") {
         const id = getString(getRecord(params, "turn"), "id");
@@ -932,6 +1021,44 @@ try {
   await writeFile(join(root, "idle.release"), "");
   await waitFor("the independent result", () => existsSync(join(root, "idle.finished")));
   report.keptIdleCommand = true;
+  for (const wait of LIMIT_CASES) {
+    limited = { wait, requests: 0, stop: false };
+    const worker = `limit-${wait}`;
+    const waiting = await runCauseEffect(
+      service.createAgent({
+        name: `Birch ${wait}`,
+        description: "Checks a silent command.",
+        avatarSeed: worker,
+        avatarHue: null,
+        provider: "codex",
+        model: wait === "cell" ? CODE_MODE_MODEL.slug : SEARCH_MODEL,
+        initialMessage: "Run a command that gives no output.",
+      }),
+    );
+    const read = () => runCauseEffect(service.readConversation(waiting.id));
+    await waitFor(`the end of the ${wait} wait`, () => limits.at(-1)?.wait === wait);
+    const limit = limits.at(-1);
+    assert.ok(limit?.keptCommand && alive(worker), "The wait ends and the command continues.");
+    assert.ok(limit.waitedMs >= CODEX_COMMAND_WAIT_MS / LIMIT_SPEED - 100);
+    assert.ok((await read()).activeTurnId);
+    await writeFile(join(root, `${worker}.release`), "");
+    await waitFor(`the ${wait} result`, async () => !(await read()).activeTurnId);
+    assert.ok((await read()).messages.some((message) => message.text === `The ${worker} command finished.`));
+    limit.finished = true;
+    limited = { wait, requests: 0, stop: true };
+    const shown = limits.length;
+    await runCauseEffect(service.sendMessage({ agentId: waiting.id, text: "Run a silent command again." }));
+    await waitFor(`the ${wait} limit before Stop`, () => limits.length === shown + 1);
+    const stopTurn = (await read()).activeTurnId;
+    assert.ok(stopTurn && alive(`${worker}-stop`));
+    if (wait !== "tool") await stretchWaitsInSession(stopTurn);
+    await runCauseEffect(service.interrupt(waiting.id, stopTurn));
+    await waitFor(`Stop after the ${wait} limit`, () => !alive(`${worker}-stop`));
+    const stopped = limits.at(-1);
+    assert.ok(stopped);
+    stopped.stopped = true;
+  }
+  limited = undefined;
   report.passed = true;
 } finally {
   await runCauseEffect(service.stop());

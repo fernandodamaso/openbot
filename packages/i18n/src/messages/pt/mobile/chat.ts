@@ -7,6 +7,8 @@ export const messages = {
     "Para ditar uma mensagem, permita que o OpenBot use o microfone e o reconhecimento de fala em Ajustes.",
   "mobile.chat.dictation.stopped": "O ditado parou",
   "mobile.chat.dictation.tryAgain": "Tente de novo.",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "Não foi possível iniciar o microfone. Uma ligação ou outro app pode estar usando o microfone. Encerre e tente de novo.",
   "mobile.chat.dictation.unavailable": "O ditado não está disponível",
   "mobile.chat.dictation.languageUnsupported": "O reconhecimento de fala não oferece suporte ao seu idioma.",
   "mobile.chat.dictation.serviceUnavailable":

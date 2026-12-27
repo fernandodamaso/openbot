@@ -42,6 +42,7 @@ import { deleteChatMedia } from "@/features/chat/model/chat-media-folder";
 import { deleteSavedComposerDrafts, openAccountComposerDrafts } from "@/features/chat/model/composer-drafts";
 import { deleteHealthAlwaysAllowed } from "@/features/chat/model/health-always-allowed";
 import { deleteLocationAlwaysAllowed } from "@/features/chat/model/location-always-allowed";
+import { deleteAllQuestionProgress } from "@/features/chat/model/question-progress";
 import { deleteSideQuestions } from "@/features/chat/model/side-questions";
 import { clearSkillSuggestionPresses } from "@/features/chat/model/skill-suggestion-presses";
 import { deleteDashboardViews } from "@/features/dashboard/model/dashboard-selection";
@@ -185,6 +186,7 @@ export function MobileSessionProvider({ children }: PropsWithChildren) {
       queryClient.removeQueries({ queryKey: queryKeys.extensionSignIn() });
       openAccountComposerDrafts(session ? `${session.apiUrl}:${session.user.id}` : null);
       deleteSideQuestions();
+      deleteAllQuestionProgress();
     }
     if (sessionRef.current && !session) deletePhoneCopy();
     mobileAnalytics.setUser(session?.user ?? null);

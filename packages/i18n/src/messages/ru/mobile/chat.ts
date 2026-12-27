@@ -7,6 +7,8 @@ export const messages = {
     "Чтобы диктовать сообщения, разрешите OpenBot использовать микрофон и распознавание речи в Настройках.",
   "mobile.chat.dictation.stopped": "Диктовка прервана",
   "mobile.chat.dictation.tryAgain": "Попробуйте ещё раз.",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "Не удалось включить микрофон. Возможно, его использует звонок или другое приложение. Завершите звонок или закройте приложение и попробуйте ещё раз.",
   "mobile.chat.dictation.unavailable": "Диктовка сейчас недоступна",
   "mobile.chat.dictation.languageUnsupported": "Ваш язык не поддерживается распознаванием речи.",
   "mobile.chat.dictation.serviceUnavailable": "Распознавание речи отключено или недоступно на этом устройстве.",

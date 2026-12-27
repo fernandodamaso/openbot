@@ -361,7 +361,7 @@ export function isMediaUnreadableDiagnostic(message: string): boolean {
   return /\bUnable to process input: the file or media data is empty, corrupted, or malformed\b/iu.test(message);
 }
 
-export const GEMINI_INVALID_ARGUMENT = /\bRequest contains an invalid argument\b/iu;
+export const GEMINI_INVALID_ARGUMENT = /\bRequest contains an invalid argument\b|\bmissing a `?thought_signature\b/iu;
 
 export const GEMINI_UNREADABLE_HISTORY = /\bcontains invalid UTF-8\b|\bdoes not match to a display_name\b/u;
 

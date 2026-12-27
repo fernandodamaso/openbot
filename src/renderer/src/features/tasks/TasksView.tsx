@@ -92,6 +92,7 @@ export interface TasksVoiceControls {
   replaceError: (shown: string | null, next: string | null) => void;
   focus: () => void;
   openTaskId: () => string | null;
+  taskDraft: (taskId: string) => string;
   appendTaskTranscript: (taskId: string, text: string) => void;
   sendTask: (taskId: string) => Promise<void>;
 }
@@ -102,7 +103,8 @@ export interface TaskFiles {
   discard: (id: string, serverId: string) => Promise<void>;
 }
 
-export type TasksVoiceAdapter = TasksVoice & {
+export type TasksVoiceAdapter = Omit<TasksVoice, "stopNotice"> & {
+  stopNoticeFor: (taskId: string | undefined) => string | null;
   submit: () => void;
   taskId: string | undefined;
   startTask: (taskId: string) => void;
@@ -657,6 +659,7 @@ export function TasksView(props: TasksViewProps) {
       const taskId = state.selectedId;
       return taskId && !taskId.startsWith("pending:") ? taskId : null;
     },
+    taskDraft: textOf,
     appendTaskTranscript: (taskId, text) => {
       setText(taskId, appendVoiceTranscript(textOf(taskId), text));
       setState((draft) => {
@@ -696,6 +699,10 @@ export function TasksView(props: TasksViewProps) {
       get modelProgress() {
         return adapter.modelProgress;
       },
+      get stopNotice() {
+        return adapter.stopNoticeFor(undefined);
+      },
+      onDismissStopNotice: adapter.onDismissStopNotice,
       onStart: adapter.onStart,
       onCancel: adapter.onCancel,
       onFinish: adapter.onFinish,
@@ -722,6 +729,10 @@ export function TasksView(props: TasksViewProps) {
       get modelProgress() {
         return adapter.modelProgress;
       },
+      get stopNotice() {
+        return adapter.stopNoticeFor(taskId);
+      },
+      onDismissStopNotice: adapter.onDismissStopNotice,
       onStart: () => adapter.startTask(taskId),
       onCancel: adapter.onCancel,
       onFinish: adapter.onFinish,

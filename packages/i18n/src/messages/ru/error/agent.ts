@@ -55,6 +55,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Не удалось прочитать файл инструкций.",
   "error.agent.instructionsSaveFailed": "Не удалось сохранить файл инструкций.",
   "error.agent.profileGenerationBusy": "Создание профиля уже выполняется. Повторите попытку чуть позже.",
+  "error.agent.routineHiddenText":
+    "В этой регулярной задаче есть части, которые скрипты не видят, например адреса почты или ключи, и это изменение удалило бы их. Отправьте текст с настоящими значениями или измените задачу в OpenBot.",
   "error.agent.instructionsChanged":
     "Агент изменил файл инструкций. Ваше последнее изменение не сохранено. Внесите его ещё раз.",
   "error.agent.initialMessageRequired": "Требуется начальное сообщение.",

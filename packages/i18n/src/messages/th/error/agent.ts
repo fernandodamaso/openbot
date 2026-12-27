@@ -50,6 +50,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "อ่านไฟล์คำสั่งไม่สำเร็จ",
   "error.agent.instructionsSaveFailed": "บันทึกไฟล์คำสั่งไม่สำเร็จ",
   "error.agent.profileGenerationBusy": "การสร้างโปรไฟล์ไม่ว่างอยู่ ลองอีกครั้งในอีกสักครู่",
+  "error.agent.routineHiddenText":
+    "งานประจำนี้มีส่วนที่สคริปต์มองไม่เห็น เช่น ที่อยู่อีเมลหรือคีย์ และการเปลี่ยนแปลงนี้จะลบส่วนเหล่านั้น ส่งข้อความที่มีค่าจริง หรือเปลี่ยนงานประจำใน OpenBot",
   "error.agent.instructionsChanged": "เอเจนต์ได้เปลี่ยนไฟล์คำสั่ง การเปลี่ยนแปลงล่าสุดของคุณไม่ได้ถูกบันทึก ให้เปลี่ยนอีกครั้ง",
   "error.agent.initialMessageRequired": "ต้องมีข้อความเริ่มต้น",
   "error.agent.initialMessageTooLong": "ข้อความเริ่มต้นยาวเกินไป",

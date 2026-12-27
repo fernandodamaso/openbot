@@ -6,6 +6,7 @@ import {
   type EmailEnhanceResult,
   isAgentProvider,
 } from "@openbot/contracts/ipc";
+import { toast } from "@openbot/ui";
 import type {
   EmailCleanupModel,
   EmailCleanupProvider,
@@ -22,8 +23,10 @@ import { composerDraftKey } from "../conversation/conversation-keys";
 import type { ConversationRuntime } from "../conversation/conversation-runtime";
 import type { ComposerDraft } from "../conversation/conversation-types";
 import { createVoiceStore, type VoiceStoreDeps } from "../conversation/stores/voice-store";
+import { announceLostRecording, voiceStopText } from "../conversation/voice-status";
 
 const VOICE_TARGET_AGENT_ID = "email";
+const STOP_NOTICE_TOAST_ID = "email-dictation-stopped";
 const CLEANUP_STORAGE_KEY = "openbot:email-dictation-cleanup:v2";
 
 interface CleanupPreference {
@@ -197,6 +200,10 @@ export function createEmailVoice(
     replaceConversationError: (_target, _shown, next) => showError(next),
     setConversationError: (_target, message) => showError(message),
     viewIsMounted: () => mounted,
+    setVoiceStopNotice: (stop) => {
+      if (stop) toast.warning(voiceStopText(stop), { id: STOP_NOTICE_TOAST_ID, duration: Number.POSITIVE_INFINITY });
+      else toast.dismiss(STOP_NOTICE_TOAST_ID);
+    },
     hooks: {
       saveEdit: async () => false,
       submit: async () => false,
@@ -209,6 +216,8 @@ export function createEmailVoice(
 
   onCleanup(() => {
     mounted = false;
+    toast.dismiss(STOP_NOTICE_TOAST_ID);
+    if (phase() === "recording") announceLostRecording();
     stopCleanup();
     resources.voiceDisposed = true;
     if (resources.voiceRecordingTimer) clearTimeout(resources.voiceRecordingTimer);

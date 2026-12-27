@@ -126,6 +126,11 @@ export const messages = {
     "La registrazione si è fermata al limite di 10 minuti. Quello che hai detto è nel messaggio.",
   "composer.voice.microphoneStopped":
     "Il microfono si è fermato. Quello che hai detto fino a quel momento è nel messaggio.",
+  "composer.voice.leftChat":
+    "La registrazione si è fermata perché hai lasciato il messaggio che stavi dettando. Quello che hai detto è in quel messaggio.",
+  "composer.voice.stopped.limit": "La registrazione si è fermata al limite di 10 minuti.",
+  "composer.voice.stopped.microphone": "Il microfono si è fermato.",
+  "composer.voice.stopped.left": "La registrazione si è fermata perché hai lasciato il messaggio che stavi dettando.",
   "composer.voice.languageNotice":
     "La dettatura riconosce da sola la lingua, tra 25 lingue europee come l’inglese. Per un’altra lingua, o se le tue parole escono nella lingua sbagliata, scegli la tua lingua. La dettatura usa poi un modello più grande ({size}) e il testo appare dopo lo stop.",
   "composer.voice.languageNotice.action": "Parlo un’altra lingua",

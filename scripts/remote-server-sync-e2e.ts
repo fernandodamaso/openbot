@@ -38,6 +38,7 @@ import { AGENT_SESSION_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/
 import { AGENT_THREAD_READS_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_THREAD_UNREAD_ROUTE } from "@openbot/contracts/team-protocol/agent-thread-unread-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
+import { CLIENT_COMPUTER_ROUTES } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { CONTEXT_COMPACT_ROUTES } from "@openbot/contracts/team-protocol/context-compact-v1";
 import { CONTEXT_RESET_ROUTES } from "@openbot/contracts/team-protocol/context-reset-v1";
 import { CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
@@ -93,6 +94,7 @@ import {
 import { addRemotePreviewUrls, parseRemoteAvatarUrl } from "../src/main/remote-server-urls";
 import type { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { SidebarPinStore } from "../src/main/sidebar-pin-store";
+import { isClientUse } from "../src/main/team-api/client-use";
 import { type E2eStep, makeStep } from "./e2e-report";
 import { listenOnLoopback } from "./electron-fixture";
 import { stubElectron } from "./electron-stub";
@@ -506,6 +508,10 @@ try {
     assert.deepEqual(posts, [], "A read POST gets a write scope.");
     assert.equal(classifySyncWriteScope("GET", TEAM_API_ROUTES.agents.all), null);
     assert.equal(classifySyncWriteScope("POST", FOCUS_USE_ROUTES.ping), null);
+    for (const path of Object.values(CLIENT_COMPUTER_ROUTES)) {
+      assert.equal(classifySyncWriteScope("POST", path), null, `Computer sharing gets a write scope: ${path}.`);
+      assert.equal(isClientUse("POST", path), false, `Computer sharing counts as use by a person: ${path}.`);
+    }
     assert.equal(classifySyncWriteScope("POST", AGENT_SESSION_SETTINGS_ROUTES.read), null);
     assert.equal(classifySyncWriteScope("POST", AGENT_THREAD_UNREAD_ROUTE), null, "The unread thread list is a write.");
     assert.equal(classifySyncWriteScope("POST", "/v1/no-such-route"), null, "An unknown POST gets a write scope.");

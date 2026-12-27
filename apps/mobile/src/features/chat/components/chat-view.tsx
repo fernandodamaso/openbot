@@ -47,7 +47,6 @@ import {
 import type { MentionSkill } from "@/features/chat/model/mention-skills";
 import { answerlessTurnSummaries, summarizeTurns, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
-import { useChatBackgroundColor } from "@/features/settings/model/chat-background";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
 import { replyVoiceReady } from "@/features/voice/model/reply-voice";
@@ -118,7 +117,7 @@ import {
   QuestionSecretComposer,
 } from "./browser-secret-card";
 import { ChatAttachmentPanel } from "./chat-attachment-panel";
-import { ChatBackdropLayer, useChatBackdropBase } from "./chat-backdrop-layer";
+import { ChatBackdropLayer, useChatScreenBackground } from "./chat-backdrop-layer";
 import { ChatBackdropUndo } from "./chat-backdrop-undo";
 import type { OutboxRowStatus } from "./chat-outbox-status";
 import { ChatQueueButton } from "./chat-queue-button";
@@ -370,14 +369,13 @@ export function ChatView({
   const server = useMobileWorkspaceSelector((current) => current.servers.find((item) => item.id === target.serverId));
   const insets = useSafeAreaInsets();
   const keyboardOffset = composerKeyboardOffset(insets.bottom);
-  const [foreground, muted, fieldBackground, raised, action, actionForeground, background] = useThemeColor([
+  const [foreground, muted, fieldBackground, raised, action, actionForeground] = useThemeColor([
     "foreground",
     "muted",
     "default",
     "surface-tertiary",
     "accent",
     "accent-foreground",
-    "background",
   ]);
   const [replyTarget, setReplyTarget] = useState<ChatBubbleMessage | null>(null);
   const [selection, setSelection] = useState<{ message: ChatBubbleMessage; selected: string } | null>(null);
@@ -668,10 +666,11 @@ export function ChatView({
   const answersQuestion = Boolean(
     questionForm?.question && !questionForm.question.isSecret && questionForm.replyInChat,
   );
+  const opensAnswerKeyboard = answersQuestion && !questionForm?.replyRestored;
   const [answerFocusVersion, setAnswerFocusVersion] = useState(0);
   useEffect(() => {
-    if (answersQuestion) setAnswerFocusVersion((version) => version + 1);
-  }, [answersQuestion]);
+    if (opensAnswerKeyboard) setAnswerFocusVersion((version) => version + 1);
+  }, [opensAnswerKeyboard]);
   const composerRequest = useComposerRequest((state) => state.request);
   useEffect(() => {
     if (!isFocused || !composerRequest) return;
@@ -867,9 +866,7 @@ export function ChatView({
       ? questionForm
       : undefined;
   const dark = useColorScheme() === "dark";
-  const backdropBase = useChatBackdropBase();
-  const pickedBackground = useChatBackgroundColor();
-  const chatBackground = backdropBase ?? pickedBackground ?? background;
+  const chatBackground = useChatScreenBackground();
   const voiceColors = useMemo(
     () =>
       voiceAgent
@@ -1158,8 +1155,8 @@ export function ChatView({
           message,
           online: serverOnline,
           heldByFailed,
-          heldBy,
-          showStatus: message.state === "failed" || message === lastWaiting,
+          heldBy: message === lastWaiting ? heldBy : null,
+          showStatus: heldByFailed || message.state === "failed" || message === lastWaiting,
           retry: () => outbox.retry(message.clientMessageId),
           retryHeld: () => {
             if (heldBy) outbox.retry(heldBy.clientMessageId);
@@ -1304,7 +1301,7 @@ export function ChatView({
                 />
               ) : null}
               <ChatMessageList
-                bubbleSurface={String(chatBackground)}
+                bubbleSurface={chatBackground}
                 swipeGesture={target.kind === "agent" ? swipeForwardGesture : undefined}
                 pullGesture={endPull.gesture}
                 pullShift={endPull.shift}

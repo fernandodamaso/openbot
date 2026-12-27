@@ -151,7 +151,8 @@ interface ReadCache {
   readonly diffs: Map<string, MaybePromise<LogResult>>;
   readonly windows: Map<string, MaybePromise<SyncLogWindow | null>>;
   readonly changes: Map<string, readonly Outgoing[]>;
-  readonly logChanges: WeakMap<SyncLogDiff, Map<string, readonly Outgoing[]>>;
+  readonly logItems: WeakMap<SyncLogDiff | SyncLogWindow, readonly LogItem[]>;
+  readonly logChanges: WeakMap<SyncLogDiff | SyncLogWindow, Map<string, readonly Outgoing[]>>;
   readonly metas: Map<string, MaybePromise<LogMeta | null>>;
 }
 
@@ -161,6 +162,7 @@ function readCache(): ReadCache {
     diffs: new Map(),
     windows: new Map(),
     changes: new Map(),
+    logItems: new WeakMap(),
     logChanges: new WeakMap(),
     metas: new Map(),
   };
@@ -501,17 +503,19 @@ export class SyncHub<Viewer, Client> {
     state.collections.set(name, subscription);
     const cache = this.#batchCache();
     state.queue.run(() =>
-      this.#guardReady(state, subscription, () =>
-        then(this.#readView(collection, target, cache, state.port.viewer()), (view) => {
+      this.#guardReady(state, subscription, () => {
+        const viewer = state.port.viewer();
+        const viewKey = viewCacheKey(target, cacheViewerKey(viewer, collection.shared));
+        return then(this.#readView(collection, target, cache, viewer), (view) => {
           if (!this.#live(state, subscription)) return;
           if (!view) return this.#unavailable(state, subscription.name);
           const upserts: ReadUpsert[] = [];
           for (const [key, row] of view) if (have.get(key) !== row.version) upserts.push({ key, row });
           const deletes = [...have.keys()].filter((key) => !view.has(key));
           subscription.versions = versionsOf(view);
-          this.#send(state, collectionChunks(name, upserts, deletes));
-        }),
-      ),
+          this.#send(state, sharedChanges(cache, viewKey, name, upserts, deletes));
+        });
+      }),
     );
   }
 
@@ -601,12 +605,7 @@ export class SyncHub<Viewer, Client> {
             if (!this.#live(state, subscription)) return;
             subscription.cursor = result.cursor;
             subscription.metaVersion = meta?.version ?? null;
-            this.#send(
-              state,
-              meta
-                ? logChunks(name, result.rows, result.deletes, result.cursor, false, null, result.references, meta)
-                : sharedLogChanges(cache, name, result),
-            );
+            this.#send(state, sharedLogChanges(cache, name, result, meta));
           });
         });
       }),
@@ -631,19 +630,7 @@ export class SyncHub<Viewer, Client> {
         if (!this.#live(state, subscription)) return;
         subscription.cursor = window.cursor;
         subscription.metaVersion = meta?.version ?? null;
-        this.#send(
-          state,
-          logChunks(
-            subscription.name,
-            window.rows,
-            [],
-            window.cursor,
-            true,
-            window.olderCursor,
-            window.references,
-            meta,
-          ),
-        );
+        this.#send(state, sharedLogWindow(cache, subscription.name, window, meta));
       });
     });
   }
@@ -673,21 +660,8 @@ export class SyncHub<Viewer, Client> {
           if (result.cursor === cursor && result.rows.length === 0 && result.deletes.length === 0 && !changedMeta)
             return;
           subscription.cursor = result.cursor;
-          if (!changedMeta) return this.#send(state, sharedLogChanges(cache, subscription.name, result));
-          subscription.metaVersion = changedMeta.version;
-          this.#send(
-            state,
-            logChunks(
-              subscription.name,
-              result.rows,
-              result.deletes,
-              result.cursor,
-              false,
-              null,
-              result.references,
-              changedMeta,
-            ),
-          );
+          if (changedMeta) subscription.metaVersion = changedMeta.version;
+          this.#send(state, sharedLogChanges(cache, subscription.name, result, changedMeta));
         });
       });
     });
@@ -843,13 +817,51 @@ function sharedChanges(
   return outgoing;
 }
 
-function sharedLogChanges(cache: ReadCache, log: string, diff: SyncLogDiff): readonly Outgoing[] {
-  const byLog = cache.logChanges.get(diff) ?? new Map<string, readonly Outgoing[]>();
-  cache.logChanges.set(diff, byLog);
-  const existing = byLog.get(log);
+function cachedLogItems(
+  cache: ReadCache,
+  source: SyncLogDiff | SyncLogWindow,
+  rows: readonly SyncLogRow[],
+  deletes: readonly string[],
+  references?: readonly SyncLogReference[],
+): readonly LogItem[] {
+  const existing = cache.logItems.get(source);
   if (existing) return existing;
-  const outgoing = logChunks(log, diff.rows, diff.deletes, diff.cursor, false, null, diff.references);
-  byLog.set(log, outgoing);
+  const items = logItems(rows, deletes, references);
+  cache.logItems.set(source, items);
+  return items;
+}
+
+function sharedLogChanges(
+  cache: ReadCache,
+  log: string,
+  diff: SyncLogDiff,
+  meta: LogMeta | null = null,
+): readonly Outgoing[] {
+  const byKey = cache.logChanges.get(diff) ?? new Map<string, readonly Outgoing[]>();
+  cache.logChanges.set(diff, byKey);
+  const key = meta ? `${log}\n${meta.version}` : log;
+  const existing = byKey.get(key);
+  if (existing) return existing;
+  const items = cachedLogItems(cache, diff, diff.rows, diff.deletes, diff.references);
+  const outgoing = logChunksFromItems(log, items, diff.cursor, false, null, meta);
+  byKey.set(key, outgoing);
+  return outgoing;
+}
+
+function sharedLogWindow(
+  cache: ReadCache,
+  log: string,
+  window: SyncLogWindow,
+  meta: LogMeta | null = null,
+): readonly Outgoing[] {
+  const byKey = cache.logChanges.get(window) ?? new Map<string, readonly Outgoing[]>();
+  cache.logChanges.set(window, byKey);
+  const key = meta ? `${log}\n${meta.version}` : log;
+  const existing = byKey.get(key);
+  if (existing) return existing;
+  const items = cachedLogItems(cache, window, window.rows, [], window.references);
+  const outgoing = logChunksFromItems(log, items, window.cursor, true, window.olderCursor, meta);
+  byKey.set(key, outgoing);
   return outgoing;
 }
 
@@ -1013,21 +1025,15 @@ function logGroup(items: readonly LogItem[]): LogGroup {
   };
 }
 
-function logChunks(
+function logChunksFromItems(
   log: string,
-  rows: readonly SyncLogRow[],
-  deletes: readonly string[],
+  items: readonly LogItem[],
   cursor: string,
   reset: boolean,
   olderCursor: string | null,
-  references?: readonly SyncLogReference[],
   meta: LogMeta | null = null,
 ): Outgoing[] {
-  const groups = chunked(
-    logItems(rows, deletes, references),
-    logItemBytes,
-    meta ? meta.bytes + LOG_META_OVERHEAD_BYTES : 0,
-  );
+  const groups = chunked(items, logItemBytes, meta ? meta.bytes + LOG_META_OVERHEAD_BYTES : 0);
   const head = `{"type":"sync-log-changes","log":${JSON.stringify(log)},"rows":`;
   const cursorJson = JSON.stringify(cursor);
   const olderJson = JSON.stringify(olderCursor);

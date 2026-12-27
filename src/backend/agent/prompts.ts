@@ -685,6 +685,13 @@ export const UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE = `${UNANSWERED_ASSUMPTION_N
 
 export const WORKFLOW_STEP_QUESTION_OPEN_NOTE = `The user has not answered yet. ${WORKFLOW_STEP_QUESTION_NOTE} Do not assume the answer. Do the work that does not need it, say in your final reply what still needs the answer, then end your turn.`;
 
+export const ROUTINE_QUESTION_OPEN_NOTE =
+  "The user has not answered yet and can be away for hours. The question stays open in this routine's thread after this run, until the user answers it, writes in the thread, you ask something else in it, this routine runs again, or OpenBot restarts. An answer arrives as the user's next message, which quotes the question, and you continue then. Do not ask it again in this run, and do not assume the answer. Do the work that does not need it, say in your final reply what still waits for the user, then end your turn.";
+
+export const ROUTINE_DECISION_OPEN_NOTE = `${ROUTINE_QUESTION_OPEN_NOTE} No answer is not an approval: do not do the action. When the user chooses a button, follow only what that later message says.`;
+
+export const ROUTINE_CONFIRMED_ACTION_OPEN_NOTE = `${ROUTINE_DECISION_OPEN_NOTE} OpenBot does the action itself when the user chooses its button, and that message arrives after the action is done, so do not do it or ask for it again.`;
+
 export const CONFIRM_CARD_OPEN_NOTE = `The user has not answered yet. ${OPEN_QUESTION_NOTE} The card also stays open when you show another card in this chat, so if you show a changed version of it, act on only one of the two answers. No answer is not an approval: do not do the action. Finish the work that does not need it, tell the user what still waits, then end your turn.`;
 
 export const CONFIRMED_ACTION_OPEN_NOTE = `The user has not answered yet. ${OPEN_QUESTION_NOTE} A new card or question in this chat also closes this card. No answer is not an approval: do not do the action. OpenBot does the action itself when the user chooses its button, and the answer arrives after the action is done, so do not do it or ask for it again. Finish the work that does not need it, tell the user what still waits, then end your turn.`;

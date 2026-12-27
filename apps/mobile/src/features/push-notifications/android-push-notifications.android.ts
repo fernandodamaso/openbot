@@ -1,16 +1,21 @@
 import { ANDROID_PUSH_TOKEN_PATTERN } from "@openbot/contracts/team-protocol/push-notifications-android-v1";
 import { File, Paths } from "expo-file-system";
 import * as Notifications from "expo-notifications";
+import * as SecureStore from "expo-secure-store";
 import type { NotificationPermission } from "@/features/settings/model/push-notifications";
 import { androidChannelId, createAndroidChannels } from "./android-notification-channels";
 import { KEYS_FILE, TAKEN_UNOPENED_FILE, takeUnopened, UNOPENED_FILE, writeKeysFile } from "./push-notification-files";
 import { type PushNotificationsNative, SOUND_PREVIEW_KEY } from "./push-notifications-native.types";
 
+const PROMPTED_KEY = "openbot.mobile.push-notifications-prompted.v1";
+
+let promptClaimed = false;
+
 export const androidPushNotifications: PushNotificationsNative = {
   async permission(asked) {
     await createAndroidChannels();
     const current = await Notifications.getPermissionsAsync();
-    if (current.status !== "undetermined") return permissionOf(current);
+    if (current.granted || !current.canAskAgain || !(await claimPrompt())) return permissionOf(current);
     const answer = permissionOf(await Notifications.requestPermissionsAsync());
     asked?.(answer);
     return answer;
@@ -39,6 +44,18 @@ export const androidPushNotifications: PushNotificationsNative = {
     });
   },
 };
+
+async function claimPrompt(): Promise<boolean> {
+  if (promptClaimed) return false;
+  promptClaimed = true;
+  try {
+    if ((await SecureStore.getItemAsync(PROMPTED_KEY)) !== null) return false;
+    await SecureStore.setItemAsync(PROMPTED_KEY, "true");
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function permissionOf(status: Notifications.NotificationPermissionsStatus): NotificationPermission {
   if (status.granted) return "granted";

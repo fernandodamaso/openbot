@@ -239,11 +239,43 @@ export function ChatQuestionPrompt({
   const pageTitle = formTitleOf(uiBlock, question.question);
   const givenResolution = answeredPromptResolution(questions, answers);
   const givenQuestions = questions.slice(0, index).filter((item) => Object.hasOwn(answers, item.id));
+  const hasPages = questions.length > 1;
+  const titleText = pageTitle ? (
+    <QuestionText question={pageTitle} variant="title" remoteContent={remoteContent} />
+  ) : null;
+  const questionText = (
+    <QuestionText
+      question={question.question}
+      variant={pageTitle ? "body" : "title"}
+      header={question.header}
+      remoteContent={remoteContent}
+    />
+  );
+  const closeButton = (
+    <Button
+      variant="ghost"
+      size="sm"
+      isIconOnly
+      className={hasPages ? undefined : "-my-1.5 ms-auto -me-2"}
+      accessibilityLabel={t("mobile.chat.question.cancelForm")}
+      isDisabled={disabled}
+      onPress={() => void submit({})}
+    >
+      <X color={String(muted)} size={18} />
+    </Button>
+  );
 
   return (
     <View className="w-full gap-2.5" accessibilityLabel={t("mobile.chat.question.form")}>
       <View className={`max-w-[92%] self-start gap-1 rounded-[20px] ${card.fillClass} px-4 py-3`} style={card.style}>
-        {pageTitle ? <QuestionText question={pageTitle} variant="title" remoteContent={remoteContent} /> : null}
+        {hasPages ? (
+          titleText
+        ) : (
+          <View className="flex-row items-start gap-2">
+            <View className="min-w-0 shrink">{titleText ?? questionText}</View>
+            {closeButton}
+          </View>
+        )}
         {givenQuestions.map((item) => (
           <View key={item.id} className="gap-0.5 pb-1">
             <QuestionText
@@ -257,12 +289,7 @@ export function ChatQuestionPrompt({
             </Typography>
           </View>
         ))}
-        <QuestionText
-          question={question.question}
-          variant={pageTitle ? "body" : "title"}
-          header={question.header}
-          remoteContent={remoteContent}
-        />
+        {hasPages || titleText ? questionText : null}
         {question.detail ? <QuestionDetail detail={question.detail} remoteContent={remoteContent} /> : null}
         {described.length ? (
           <View className="gap-2 pt-1">
@@ -283,49 +310,36 @@ export function ChatQuestionPrompt({
             {t("mobile.chat.question.secretBelow")}
           </Typography>
         ) : null}
-        <View className="flex-row items-center gap-1 pt-1">
-          {questions.length > 1 ? (
+        {hasPages ? (
+          <View className="flex-row items-center gap-1 pt-1">
             <Typography type="body-xs" className="min-w-0 shrink text-text-secondary">
               {t("mobile.chat.question.position", { current: index + 1, total: questions.length })}
             </Typography>
-          ) : null}
-          <View className="ms-auto flex-row items-center">
-            {questions.length > 1 ? (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  isIconOnly
-                  accessibilityLabel={t("mobile.chat.question.previous")}
-                  isDisabled={disabled || index === 0}
-                  onPress={() => setIndex(index - 1)}
-                >
-                  <ChevronLeft color={String(muted)} size={18} style={MIRROR_IN_RTL} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  isIconOnly
-                  accessibilityLabel={t("mobile.chat.question.next")}
-                  isDisabled={disabled || !opens(index + 1)}
-                  onPress={() => setIndex(index + 1)}
-                >
-                  <ChevronRight color={String(muted)} size={18} style={MIRROR_IN_RTL} />
-                </Button>
-              </>
-            ) : null}
-            <Button
-              variant="ghost"
-              size="sm"
-              isIconOnly
-              accessibilityLabel={t("mobile.chat.question.cancelForm")}
-              isDisabled={disabled}
-              onPress={() => void submit({})}
-            >
-              <X color={String(muted)} size={18} />
-            </Button>
+            <View className="ms-auto flex-row items-center">
+              <Button
+                variant="ghost"
+                size="sm"
+                isIconOnly
+                accessibilityLabel={t("mobile.chat.question.previous")}
+                isDisabled={disabled || index === 0}
+                onPress={() => setIndex(index - 1)}
+              >
+                <ChevronLeft color={String(muted)} size={18} style={MIRROR_IN_RTL} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                isIconOnly
+                accessibilityLabel={t("mobile.chat.question.next")}
+                isDisabled={disabled || !opens(index + 1)}
+                onPress={() => setIndex(index + 1)}
+              >
+                <ChevronRight color={String(muted)} size={18} style={MIRROR_IN_RTL} />
+              </Button>
+              {closeButton}
+            </View>
           </View>
-        </View>
+        ) : null}
       </View>
 
       <View className="flex-row flex-wrap gap-2">

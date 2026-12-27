@@ -406,10 +406,10 @@ export class MobileConversationStore {
 
   unsettledRowsBeforeLatest(agentId: string): string[] {
     const current = this.#entries.get(agentId);
+    if (!current) return [];
     const firstId = this.#latestPages.get(agentId)?.firstId;
-    const first = current && firstId ? current.messages.findIndex((message) => message.id === firstId) : -1;
-    if (!current || first <= 0) return [];
-    const before = current.messages.slice(0, first);
+    const latestStart = firstId ? current.messages.findIndex((message) => message.id === firstId) : -1;
+    const before = current.detached ? current.messages : current.messages.slice(0, Math.max(latestStart, 0));
     const endedStreaming = before.flatMap((message) =>
       message.status === "streaming" && message.turnId !== current.activeTurnId ? [message.id] : [],
     );

@@ -57,6 +57,8 @@ export const messages = {
   "error.agent.profileGenerationBusy": "Pembuatan profil sedang sibuk. Coba lagi sebentar lagi.",
   "error.agent.instructionsHiddenSecrets":
     "Instruksi berisi rahasia yang tidak dapat dilihat skrip. Ubah instruksi di pengaturan agen di OpenBot.",
+  "error.agent.routineHiddenText":
+    "Rutinitas ini memiliki bagian yang tidak dapat dilihat skrip, seperti alamat email atau kunci, dan perubahan ini akan menghapusnya. Kirim teks dengan nilai aslinya, atau ubah rutinitas di OpenBot.",
   "error.agent.instructionsChanged":
     "Agen mengubah file instruksi. Perubahan terakhir Anda tidak tersimpan. Ulangi perubahan itu.",
   "error.agent.initialMessageRequired": "Masukkan pesan awal.",

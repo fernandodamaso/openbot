@@ -24,6 +24,7 @@ import {
 } from "@/features/chat/components/browser-secret-card";
 import type { ApprovalDecision, ApprovalScope } from "@/features/chat/components/chat-approval-card";
 import { ChatAttachmentPanel } from "@/features/chat/components/chat-attachment-panel";
+import { ChatBackdropLayer, useChatScreenBackground } from "@/features/chat/components/chat-backdrop-layer";
 import { ChatComposer } from "@/features/chat/components/chat-composer";
 import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat-end-pull";
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
@@ -194,12 +195,14 @@ function TaskNote({ note }: { note: string }) {
 
 function ThreadDropFrame({
   background,
+  focused,
   dropEnabled,
   attachments,
   panel,
   children,
 }: {
   background: string;
+  focused: boolean;
   dropEnabled: boolean;
   attachments: ChatAttachments;
   panel: ReactNode;
@@ -207,6 +210,7 @@ function ThreadDropFrame({
 }) {
   return (
     <View className="flex-1" style={{ backgroundColor: background }}>
+      <ChatBackdropLayer variant="chat" active={focused} />
       <ChatDropTarget enabled={dropEnabled} onDropFiles={(dropped) => addPastedFiles(attachments, dropped)}>
         {children}
       </ChatDropTarget>
@@ -483,6 +487,7 @@ function AgentTaskChat({
     [respondToTaskPrompt, serverId],
   );
   const questionForm = useQuestionPrompt(
+    serverId,
     agentId,
     canChat && activePrompt?.kind === "question" ? activePrompt : undefined,
     online,
@@ -528,15 +533,15 @@ function AgentTaskChat({
   const keyboardOffset = composerKeyboardOffset(insets.bottom);
   const reducedTransparency = useReducedTransparency();
   const liquidGlassAvailable = isLiquidGlassAvailable() && !reducedTransparency;
-  const [foreground, muted, fieldBackground, raised, action, actionForeground, background] = useThemeColor([
+  const [foreground, muted, fieldBackground, raised, action, actionForeground] = useThemeColor([
     "foreground",
     "muted",
     "default",
     "surface-tertiary",
     "accent",
     "accent-foreground",
-    "background",
   ]);
+  const chatBackground = useChatScreenBackground();
   const appActive = useAppActive();
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState<string | null>(null);
@@ -891,7 +896,8 @@ function AgentTaskChat({
 
   return (
     <ThreadDropFrame
-      background={background}
+      background={chatBackground}
+      focused={isFocused}
       dropEnabled={isFocused && filesAllowed && canSend && !secretRequest && !secretQuestion && !dictating}
       attachments={attachments}
       panel={
@@ -929,10 +935,11 @@ function AgentTaskChat({
           foreground={foreground}
           liquidGlassAvailable={liquidGlassAvailable}
           topInset={insets.top}
+          chatBackground={chatBackground}
           onBack={leaveTask}
         />
         <ChatMessageList
-          bubbleSurface={String(background)}
+          bubbleSurface={chatBackground}
           pullGesture={endPull.gesture}
           pullShift={endPull.shift}
           setTouchedPress={endPull.setTouchedPress}
@@ -1050,8 +1057,12 @@ function AgentTaskChat({
           {sendError ? (
             <Typography.Paragraph
               accessibilityRole="alert"
-              className="bg-background py-2 text-danger-text"
-              style={{ paddingLeft: insets.left + 16, paddingRight: insets.right + 16 }}
+              className="py-2 text-danger-text"
+              style={{
+                backgroundColor: chatBackground,
+                paddingLeft: insets.left + 16,
+                paddingRight: insets.right + 16,
+              }}
             >
               {sendError}
             </Typography.Paragraph>

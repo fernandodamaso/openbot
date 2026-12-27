@@ -218,10 +218,13 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       ) ?? Promise.resolve()
     );
   }
-  runsBackgroundWork = (): boolean =>
-    [...this.#threads.values()].some(
-      (thread) => thread.backgroundWork || thread.liveSubagents.size > 0 || (thread.museRuns && !thread.turn),
-    ) || [...this.#children.values()].some((child) => child.runsBackgroundWork());
+  runsBackgroundWork = (): boolean => this.backgroundWorkThreads().length > 0;
+  backgroundWorkThreads = (): string[] => [
+    ...[...this.#threads.values()]
+      .filter((thread) => thread.backgroundWork || thread.liveSubagents.size > 0 || (thread.museRuns && !thread.turn))
+      .map((thread) => thread.id),
+    ...[...this.#children].flatMap(([id, child]) => (child.runsBackgroundWork() ? [id] : [])),
+  ];
   modelResponseSignal = (): ModelResponseSignal => ({ method: "openbot/usage", precedesCalls: true });
   notify(): void {}
   respond(id: RequestId, result: unknown): void {

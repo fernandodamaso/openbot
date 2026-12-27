@@ -199,6 +199,12 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     return [...this.#sessionChildren()].some((child) => child.runsBackgroundWork?.() === true);
   }
 
+  backgroundWorkThreads(): string[] {
+    return [...this.#sessions].flatMap(([threadId, { child, sessionId }]) =>
+      child.backgroundWorkThreads?.().includes(sessionId) ? [threadId] : [],
+    );
+  }
+
   readonly readHistory = Effect.fn("CustomAcp.readHistory")(function* (
     this: CustomAcpAgentsClient,
     request: ProviderHistoryRequest,
@@ -411,10 +417,11 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   readonly releaseThread = Effect.fn("CustomAcp.releaseThread")(function* (
     this: CustomAcpAgentsClient,
     externalThreadId: string,
+    resumes = false,
   ) {
     const held = this.#sessions.get(externalThreadId);
     const release = held?.child.releaseThread?.bind(held.child);
-    if (held && release) yield* release(held.sessionId).pipe(toProviderClientOperationError);
+    if (held && release) yield* release(held.sessionId, resumes).pipe(toProviderClientOperationError);
   });
 
   readonly deleteThread = Effect.fn("CustomAcp.deleteThread")(function* (

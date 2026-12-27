@@ -76,4 +76,5 @@ export const messages = {
   "error.voice.server.speechModelUnsupported":
     "لا يستطيع {host} قراءة الردود بصوت عالٍ باستخدام {model}. في الإعدادات ← الصوت، اختر نموذج ردود منطوقة آخر لخادم الصوت.",
   "error.voice.server.noModels": "لا يعرض {host} أي نماذج للإملاء أو للردود المنطوقة. تحقّق من العنوان.",
+  "error.voice.server.httpsRequired": "لا يسمح iOS باتصالات http:// مع {host}. استخدم عنوانًا يبدأ بـ https://.",
 } as const satisfies PartialTranslation<typeof source>;

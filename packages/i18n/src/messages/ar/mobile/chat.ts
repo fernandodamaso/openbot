@@ -7,6 +7,8 @@ export const messages = {
     "لإملاء رسالة، اسمح لـ OpenBot باستخدام الميكروفون والتعرّف على الكلام في الإعدادات.",
   "mobile.chat.dictation.stopped": "توقف الإملاء",
   "mobile.chat.dictation.tryAgain": "حاول مرة أخرى.",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "تعذّر تشغيل الميكروفون. قد تكون هناك مكالمة أو تطبيق آخر يستخدمه. أنهِ ذلك، ثم حاول مرة أخرى.",
   "mobile.chat.dictation.unavailable": "الإملاء غير متاح",
   "mobile.chat.dictation.languageUnsupported": "لا يدعم التعرّف على الكلام لغتك.",
   "mobile.chat.dictation.serviceUnavailable": "التعرّف على الكلام متوقف أو غير متاح على هذا الجهاز.",

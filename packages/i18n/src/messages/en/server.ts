@@ -60,7 +60,7 @@ export const messages = defineMessages("server", {
   "server.mcp.selectAll": "Select all",
   "server.mcp.agentLimit": "Select up to {limit} agents for this key.",
   "server.mcp.permissions": "Permissions",
-  "server.mcp.more": "More options",
+  "server.mcp.more": "Channels, routines and more",
   "server.mcp.less": "Fewer options",
   "server.mcp.resources": "Resource IDs, separated by commas",
   "server.mcp.redirect": "OAuth redirect URI (optional)",

@@ -34,7 +34,7 @@ const report: { turns: number; starts: Start[]; savedIndexCases: string[]; passe
 };
 
 interface TranscriptRecord {
-  type: "user" | "assistant" | "system";
+  type: "user" | "assistant" | "system" | "attachment";
   uuid: string;
   message?: { role: "user" | "assistant"; content: unknown; [field: string]: unknown };
   [field: string]: unknown;
@@ -351,6 +351,35 @@ async function checkSavedIndex(): Promise<void> {
       })}\n${turns("compacted", 2)}`,
     );
     await matchesFreshIndex("compaction");
+
+    const quietTurn: TranscriptRecord[] = [
+      { type: "user", uuid: "u-quiet", message: { role: "user", content: "Prompt quiet" } },
+      {
+        type: "assistant",
+        uuid: "a-quiet",
+        message: {
+          role: "assistant",
+          content: [{ type: "tool_use", id: "toolu_quiet", name: "mcp__openbot__routine_no_update", input: {} }],
+          stop_reason: "tool_use",
+        },
+      },
+      {
+        type: "user",
+        uuid: "r-quiet",
+        message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_quiet", content: "quiet" }] },
+      },
+      { type: "attachment", uuid: "note-quiet", attachment: { type: "hook_additional_context", content: ["Note."] } },
+      { type: "attachment", uuid: "tokens-quiet", attachment: { type: "total_tokens_reminder" } },
+    ];
+    const compacted = (await readFresh("full")).map((fragment) => fragment.turnId);
+    appendFileSync(transcript, quietTurn.map((record) => `${transcriptLine(record)}\n`).join(""));
+    const afterQuietTurn = (await readFresh("full")).map((fragment) => fragment.turnId);
+    assert.deepEqual(
+      new Set(afterQuietTurn),
+      new Set([...compacted, "u-quiet"]),
+      "a quiet turn that ends on hook notes keeps the turns after a compaction",
+    );
+    await matchesFreshIndex("quiet turn that ends on hook notes");
 
     const metadataOnly = await readFresh("none");
     for (let steps = 0; steps < 60; steps += 3) {

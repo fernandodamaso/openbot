@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": ["Update your joined server to 0.96.7 to use the server fixes."],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Agents can read PDFs again. Version 0.96.6 could not read any PDF.",
+          "Spreadsheet cells and App Studio work again. You can edit cells, go back to an earlier version of an app, and open an App Studio starter.",
+          "A new thread in a channel of a joined server opens again. Your first message is sent.",
+          "ChatGPT and Gemini come back by themselves after a long network failure. OpenBot tries again every 5 minutes.",
+          "Agents keep their full conversation when an update brings a new version of Bun. ChatGPT and Kimi agents still continue from a short history.",
+          "A dictation that stops by itself now plays a sound and shows the reason."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.6",
     "date": "2026-12-26",
     "notices": ["Update your joined server to 0.96.6 to use the new server features and fixes."],

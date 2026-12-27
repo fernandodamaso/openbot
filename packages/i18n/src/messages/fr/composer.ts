@@ -128,6 +128,11 @@ export const messages = {
   "composer.voice.limitReached":
     "L’enregistrement s’est arrêté à la limite de 10 minutes. Ce que vous avez dit est dans le message.",
   "composer.voice.microphoneStopped": "Le micro s’est arrêté. Ce que vous avez dit jusque-là est dans le message.",
+  "composer.voice.leftChat":
+    "L’enregistrement s’est arrêté car vous avez quitté le message que vous dictiez. Ce que vous avez dit est dans ce message.",
+  "composer.voice.stopped.limit": "L’enregistrement s’est arrêté à la limite de 10 minutes.",
+  "composer.voice.stopped.microphone": "Le micro s’est arrêté.",
+  "composer.voice.stopped.left": "L’enregistrement s’est arrêté car vous avez quitté le message que vous dictiez.",
   "composer.voice.languageNotice":
     "La dictée détecte seule la langue, parmi 25 langues européennes comme l’anglais. Pour une autre langue, ou si vos mots sortent dans la mauvaise langue, choisissez votre langue. La dictée utilise alors un modèle plus grand ({size}), et le texte s’affiche après l’arrêt.",
   "composer.voice.languageNotice.action": "Je parle une autre langue",

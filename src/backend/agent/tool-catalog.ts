@@ -99,7 +99,7 @@ const CODEX_CATALOG = [
     tool: "wait_for_command",
     name: "openbot.wait_for_command",
     description:
-      "Wait for all commands or a message. In the same response as exec_command, set new_commands to the number started. Otherwise use session_id or session_ids. Use write_stdin only for check_output.",
+      "Wait for all commands, a message or 10 minutes (still_running). In the same response as exec_command, set new_commands to the number started. Otherwise use session_id or session_ids. Use write_stdin only for check_output.",
     inputSchema: advertisedJsonSchema(commandWaitInput),
   },
   {

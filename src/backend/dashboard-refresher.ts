@@ -26,6 +26,11 @@ const START_SPACING_MS = 500;
 
 export type DashboardRefreshOutcome = "ok" | "gone" | DashboardRefreshFailure;
 
+export interface DashboardRefreshRun {
+  outcome: DashboardRefreshOutcome;
+  ignoredFields: readonly string[];
+}
+
 interface DashboardCommandContext {
   cwd: string | undefined;
   env: NodeJS.ProcessEnv;
@@ -51,7 +56,7 @@ interface Slot {
   failures: number;
   refreshed: boolean;
   controller: AbortController | null;
-  running: Promise<DashboardRefreshOutcome> | null;
+  running: Promise<DashboardRefreshRun> | null;
 }
 
 type CommandFailure = Error & { code?: string | number | null; killed?: boolean };
@@ -139,6 +144,15 @@ function withNumberAsText(record: DynamicRecord, key: string): DynamicRecord {
   return typeof value === "number" && Number.isFinite(value) ? { ...record, [key]: String(value) } : record;
 }
 
+function refreshRun(outcome: DashboardRefreshOutcome, ignoredFields: readonly string[] = []): DashboardRefreshRun {
+  return { outcome, ignoredFields };
+}
+
+function ignoredNumbersFields(body: DashboardCardBody, output: string): string[] {
+  if (body.kind !== "numbers") return [];
+  return Object.keys(numberJson(output) ?? {}).filter((field) => field !== "numbers" && field !== "kind");
+}
+
 function numberBodyFromJson(input: DynamicRecord): DashboardCardBody | null {
   const { number, numbers, ...rest } = withNumberAsText(input, "number");
   const items = Array.isArray(numbers)
@@ -146,7 +160,7 @@ function numberBodyFromJson(input: DynamicRecord): DashboardCardBody | null {
     : numbers;
   try {
     return decodeDashboardCardBody(
-      numbers === undefined ? { kind: "stat", value: number, ...rest } : { kind: "numbers", items, ...rest },
+      numbers === undefined ? { kind: "stat", value: number, ...rest } : { kind: "numbers", items },
     );
   } catch {
     return null;
@@ -209,11 +223,11 @@ export class DashboardRefresher {
     this.#sync();
   }
 
-  runNow(cardId: string): Effect.Effect<DashboardRefreshOutcome> {
+  runNow(cardId: string): Effect.Effect<DashboardRefreshRun> {
     return Effect.promise(() => {
       if (!this.#stopListening) this.#sync();
       const slot = this.#slots.get(cardId);
-      if (!slot) return Promise.resolve<DashboardRefreshOutcome>("gone");
+      if (!slot) return Promise.resolve(refreshRun("gone"));
       return slot.running ?? this.#start(cardId, slot, "start");
     });
   }
@@ -298,7 +312,7 @@ export class DashboardRefresher {
     this.#arm();
   }
 
-  #start(cardId: string, slot: Slot, caller: LoginPathCaller): Promise<DashboardRefreshOutcome> {
+  #start(cardId: string, slot: Slot, caller: LoginPathCaller): Promise<DashboardRefreshRun> {
     const controller = new AbortController();
     slot.controller = controller;
     const running = this.#execute(cardId, slot, caller, controller.signal).finally(() => {
@@ -315,16 +329,17 @@ export class DashboardRefresher {
     slot: Slot,
     caller: LoginPathCaller,
     signal: AbortSignal,
-  ): Promise<DashboardRefreshOutcome> {
+  ): Promise<DashboardRefreshRun> {
     const card = this.#sources.store.getSnapshot().cards.find((candidate) => candidate.id === cardId);
-    if (!card || card.refresh?.command !== slot.command) return "gone";
-    const outcome = await this.#outcome(card, slot.command, caller, signal);
-    if (outcome === "gone" || signal.aborted || this.#slots.get(cardId) !== slot) return "gone";
+    if (!card || card.refresh?.command !== slot.command) return refreshRun("gone");
+    const run = await this.#runOnce(card, slot.command, caller, signal);
+    const { outcome } = run;
+    if (outcome === "gone" || signal.aborted || this.#slots.get(cardId) !== slot) return refreshRun("gone");
     slot.refreshed = outcome === "ok";
     if (outcome === "ok") {
       slot.failures = 0;
       slot.nextAt = Date.now() + slot.everySeconds * 1000;
-      return outcome;
+      return run;
     }
     slot.failures += 1;
     slot.nextAt = Date.now() + backoff(slot.everySeconds, slot.failures);
@@ -333,15 +348,15 @@ export class DashboardRefresher {
         .refresh({ type: "refresh-failed", cardId, command: slot.command, failure: outcome })
         .pipe(Effect.ignore),
     );
-    return outcome;
+    return run;
   }
 
-  async #outcome(
+  async #runOnce(
     card: DashboardCard,
     command: string,
     caller: LoginPathCaller,
     signal: AbortSignal,
-  ): Promise<DashboardRefreshOutcome> {
+  ): Promise<DashboardRefreshRun> {
     const run = Effect.gen({ self: this }, function* () {
       if (signal.aborted) return yield* Effect.fail("gone" as const);
       const context = yield* this.#sources.context(card.agentId, caller);
@@ -357,16 +372,16 @@ export class DashboardRefresher {
         Effect.result,
       ),
     );
-    if (signal.aborted) return "gone";
-    if (Result.isFailure(output)) return output.failure;
+    if (signal.aborted) return refreshRun("gone");
+    if (Result.isFailure(output)) return refreshRun(output.failure);
     const body = dashboardBodyFromOutput(card.body, output.success);
-    if (!body) return "output";
+    if (!body) return refreshRun("output");
     const saved = await Effect.runPromise(
       this.#sources.store.refresh({ type: "refreshed", cardId: card.id, command, body }).pipe(
         Effect.as(true),
         Effect.orElseSucceed(() => false),
       ),
     );
-    return saved ? "ok" : "output";
+    return saved ? refreshRun("ok", ignoredNumbersFields(body, output.success)) : refreshRun("output");
   }
 }

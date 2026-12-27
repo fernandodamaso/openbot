@@ -154,7 +154,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
   },
   "voice.dictation-language": {
     title: "Dictation language",
-    place: `${APP} > Voice`,
+    place: `On a computer: ${APP} > Voice. The phone has its own setting: on the phone, open Settings > Voice > Dictation language, in the personal settings, not in Server Settings. When that row is missing, first select Phone recognizer in Settings > Voice > Speech recognition.`,
     about: "The language that dictation listens for.",
     words: "speech language recognition",
   },

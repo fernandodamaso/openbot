@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { NativeSyntheticEvent, ViewProps } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { currentText } from "@/shared/lib/text";
+import type { InlinePrediction } from "../model/composer-prediction";
 import { type ComposerFile, deleteComposerFiles } from "../model/composer-requests";
 import type { ChatAttachments } from "./use-chat-attachments";
 
@@ -18,6 +19,7 @@ interface NativeProps extends ViewProps {
   maxBytes: number;
   onPasteFiles: (event: NativeSyntheticEvent<PastedFiles>) => void;
   onSubmitKey: (event: NativeSyntheticEvent<{ text: string }>) => void;
+  onInlinePrediction: (event: NativeSyntheticEvent<InlinePrediction>) => void;
 }
 
 const nativeModule = requireOptionalNativeModule<{ chatDrop?: boolean }>("OpenBotComposerPaste");
@@ -81,10 +83,12 @@ export function ComposerPasteTarget({
   children,
   onPasteFiles,
   onSubmitKey,
+  onInlinePrediction,
 }: {
   children: ReactNode;
   onPasteFiles: (pasted: PastedFiles) => void;
   onSubmitKey: (text: string) => void;
+  onInlinePrediction: (prediction: InlinePrediction | null) => void;
 }) {
   if (!NativePasteTarget) return children;
   return (
@@ -94,6 +98,7 @@ export function ComposerPasteTarget({
       maxBytes={MOBILE_ATTACHMENT_BYTES}
       onPasteFiles={({ nativeEvent }) => onPasteFiles(nativeEvent)}
       onSubmitKey={({ nativeEvent }) => onSubmitKey(nativeEvent.text)}
+      onInlinePrediction={({ nativeEvent: { start, text } }) => onInlinePrediction(text ? { start, text } : null)}
     >
       {children}
     </NativePasteTarget>

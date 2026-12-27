@@ -15,15 +15,16 @@ import {
   dashboardChartType,
   dashboardNearestSize,
 } from "@openbot/contracts/ipc";
+import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { DashboardRefreshOutcome } from "../dashboard-refresher";
+import type { DashboardRefreshOutcome, DashboardRefreshRun } from "../dashboard-refresher";
 import { DashboardChangeRefused, type DashboardStore } from "../dashboard-store";
 import { StoredStateFailure } from "../stored-state-effects";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
 
 export type AgentDashboard = Pick<DashboardStore, "getSnapshot" | "mutate" | "removeAgent"> & {
-  runRefresh: (cardId: string) => Effect.Effect<DashboardRefreshOutcome>;
+  runRefresh: (cardId: string) => Effect.Effect<DashboardRefreshRun>;
 };
 
 const DASHBOARD_TOOL_ACTIONS = ["list", "add", "update", "move", "resize", "remove"] as const;
@@ -95,6 +96,8 @@ export const dashboardToolSchema = z.strictObject({
 
 type DashboardToolArguments = z.infer<typeof dashboardToolSchema>;
 
+const IGNORED_FIELDS_NAMED = 5;
+const IGNORED_FIELD_LENGTH = 40;
 const SAVE_FAILED = "OpenBot could not save the Dashboard.";
 const REFRESH_NEEDED =
   "Give refresh {command,everySeconds}. The command reads the source once and prints only the full card content, with no model call. With no live source, or when an update needs a model, save the values in a file in your workspace and print that file. A routine can update the file.";
@@ -158,10 +161,16 @@ function refreshFailureText(outcome: Exclude<DashboardRefreshOutcome, "ok">) {
     case "timeout":
       return "The command did not end in 20 seconds.";
     case "output":
-      return 'The command output did not fit the card: a chart needs chart block lines, a number its value on the first line and an optional caption on the second line, or one JSON object with the fields of number or numbers. A text card takes Markdown, not JSON. It needs at least one line and at most 64 KiB, and shows only the first 2,000 characters. When the command read the source and there is nothing to list, print a line that says so, such as "No open tasks" for a task list. Change the command to do this: new text alone stays only until the next update. When it cannot read the source, exit with an error.';
+      return 'The command output did not fit the card: a chart needs chart block lines, a number its value on the first line and an optional caption on the second line, or one JSON object with the fields of number. A numbers card needs one JSON object with numbers: 2 to 4 items, each with only a value and a label. It shows no caption or other field. A text card takes Markdown, not JSON. It needs at least one line and at most 64 KiB, and shows only the first 2,000 characters. When the command read the source and there is nothing to list, print a line that says so, such as "No open tasks" for a task list. Change the command to do this: new text alone stays only until the next update. When it cannot read the source, exit with an error.';
     case "start":
       return "The command could not start.";
   }
+}
+
+function ignoredFieldsText(fields: readonly string[]): string {
+  const names = fields.slice(0, IGNORED_FIELDS_NAMED).map((field) => redactText(field).slice(0, IGNORED_FIELD_LENGTH));
+  const more = fields.length - names.length;
+  return `A numbers card shows only the value and label of each item. The card does not show these fields of the output: ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}. Put needed text in the title or a label.`;
 }
 
 function listDashboard(snapshot: DashboardSnapshot, agentId: string, cardId: string | undefined): OpenBotToolResponse {
@@ -366,17 +375,19 @@ export function runDashboardTool(
   const withFirstRun = (result: ReturnType<typeof sizedCard>) =>
     refreshedCardId === undefined
       ? Effect.succeed(openBotToolResult(withRefreshHint(result)))
-      : dashboard
-          .runRefresh(refreshedCardId)
-          .pipe(
-            Effect.map((outcome) =>
-              openBotToolResult(
-                outcome === "ok"
-                  ? { ...result, firstUpdate: "done" }
-                  : { ...result, firstUpdateFailed: refreshFailureText(outcome) },
-              ),
+      : dashboard.runRefresh(refreshedCardId).pipe(
+          Effect.map(({ outcome, ignoredFields }) =>
+            openBotToolResult(
+              outcome === "ok"
+                ? {
+                    ...result,
+                    firstUpdate: "done",
+                    ...(ignoredFields.length ? { notShown: ignoredFieldsText(ignoredFields) } : {}),
+                  }
+                : { ...result, firstUpdateFailed: refreshFailureText(outcome) },
             ),
-          );
+          ),
+        );
   return dashboard.mutate(change).pipe(
     Effect.map(sizedCard),
     Effect.flatMap(withFirstRun),

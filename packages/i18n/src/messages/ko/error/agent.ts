@@ -53,6 +53,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "지침 파일을 읽지 못했어요.",
   "error.agent.instructionsSaveFailed": "지침 파일을 저장하지 못했어요.",
   "error.agent.profileGenerationBusy": "프로필 생성이 바빠요. 잠시 후 다시 시도해 주세요.",
+  "error.agent.routineHiddenText":
+    "이 루틴에는 이메일 주소나 키처럼 스크립트가 볼 수 없는 부분이 있고, 이대로 변경하면 지워져요. 실제 값을 넣은 텍스트를 보내거나 OpenBot에서 루틴을 변경해 주세요.",
   "error.agent.instructionsChanged":
     "에이전트가 지침 파일을 변경했습니다. 마지막 변경 사항이 저장되지 않았습니다. 다시 변경하세요.",
   "error.agent.initialMessageRequired": "첫 메시지가 필요해요.",

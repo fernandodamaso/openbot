@@ -2,7 +2,7 @@ import { avatarHeadColor, avatarHueSwatch } from "@openbot/brand/bloub-avatar";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { View } from "react-native";
+import { PixelRatio, View } from "react-native";
 import { GestureStateManager, type PanGestureConfig, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   Extrapolation,
@@ -31,7 +31,7 @@ const PULL_DEAD_ZONE = isIOS ? 37 : 56;
 const PULL_DISTANCE = 48;
 const ANDROID_BAND = 320;
 const ANDROID_BAND_FACTOR = 0.95;
-const ANDROID_START = 6;
+const ANDROID_START = PixelRatio.roundToNearestPixel(8);
 const ANDROID_HOLD_MS = 350;
 const ANDROID_MOVE = 2;
 const ANDROID_CANCEL = 12;

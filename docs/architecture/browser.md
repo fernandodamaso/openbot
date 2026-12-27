@@ -1280,7 +1280,10 @@ version (`apps/auth-api/src/server/mobile-features-config.ts`).
 
 Before the first ordinary `request_takeover` on a tab, the host checks for saved logins that
 the agent can use on the current origin. It skips this check if the agent already called
-`list_logins` or `submit_secret` there in this turn. If a login matches, the host tells the
+`list_logins` or `submit_secret` there in this turn. It also skips the check, in later turns
+too, after it filled a saved login in the tab, until the tab closes, changes its owner agent or
+goes to another site. So a code or another step after the password goes to the user at the
+first request. If a login matches, the host tells the
 agent to use `list_logins` and `submit_secret`. The check itself returns no account details
 and fills no fields. The host waits up to 15 seconds or the remaining provider time, whichever
 is shorter. If the check times out, the user can take over. During a login lookup the host

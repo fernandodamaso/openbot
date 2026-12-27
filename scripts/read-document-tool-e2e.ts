@@ -99,7 +99,27 @@ function chinesePdf(pages: string[]): Buffer {
   return pdfBytes(objects);
 }
 
-function pdfBytes(objects: string[]): Buffer {
+function damagedPdf(pageObjects: string[], trailer = ""): Buffer {
+  const kids = pageObjects.map((_, index) => `${4 + index} 0 R`).join(" ");
+  const stream = "BT /F1 10 Tf 20 700 Td (This page of the damaged report still has all of its text) Tj ET";
+  return pdfBytes(
+    [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      `<< /Type /Pages /Kids [${kids}] /Count ${pageObjects.length} >>`,
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+      ...pageObjects.map((page) => page.replace("CONTENT", `${4 + pageObjects.length} 0 R`)),
+      `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    ],
+    trailer,
+  );
+}
+
+const GOOD_PAGE =
+  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents CONTENT >>";
+const BAD_PAGE = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] ) >>";
+const NOT_A_PAGE = "null";
+
+function pdfBytes(objects: string[], trailer = ""): Buffer {
   let body = "%PDF-1.4\n";
   const offsets = objects.map((object, index) => {
     const offset = body.length;
@@ -109,7 +129,7 @@ function pdfBytes(objects: string[]): Buffer {
   const xref = body.length;
   body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
   body += offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
-  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R ${trailer}>>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(body, "latin1");
 }
 
@@ -362,6 +382,46 @@ try {
     "A damaged PDF fails with a plain reason",
     !damaged.success && damaged.output.includes("not a valid PDF"),
     damaged.output,
+  );
+
+  const readDamaged = async (name: string, content: Buffer) => {
+    const file = join(files, `${name.replaceAll(" ", "-")}.pdf`);
+    await writeFile(file, content);
+    return readFromChat(name, reader.id, file, { path: "ATTACHED" });
+  };
+  const goodText = "This page of the damaged report still has all of its text";
+  const oneBadPage = await readDamaged("one bad page", damagedPdf([GOOD_PAGE, BAD_PAGE, GOOD_PAGE]));
+  pass(
+    "A PDF with one bad page gives the other pages and names the bad one",
+    oneBadPage.success &&
+      oneBadPage.output.includes(`--- page 1 ---\n${goodText}`) &&
+      oneBadPage.output.includes(`--- page 3 ---\n${goodText}`) &&
+      oneBadPage.output.includes("could not read these pages, because they can be damaged: 2. Tell the user") &&
+      !oneBadPage.output.includes("such as scans"),
+    oneBadPage.output,
+  );
+  const brokenList = await readDamaged("a broken page list", damagedPdf([GOOD_PAGE, NOT_A_PAGE, GOOD_PAGE]));
+  pass(
+    "A PDF with a broken page list says that later pages can be missing",
+    brokenList.success &&
+      brokenList.output.includes(`--- page 1 ---\n${goodText}`) &&
+      brokenList.output.includes("can have more pages after page 2"),
+    brokenList.output,
+  );
+  const allBad = await readDamaged("only bad pages", damagedPdf([BAD_PAGE]));
+  pass(
+    "A PDF with only bad pages fails with a reason and a next step",
+    !allBad.success && allBad.output.includes("can be damaged: 1.") && allBad.output.includes("new copy"),
+    allBad.output,
+  );
+  const certificate = await readDamaged(
+    "a certificate",
+    damagedPdf([GOOD_PAGE], "/ID [<00> <00>] /Encrypt << /Filter /Adobe.PubSec /V 4 /R 4 >> "),
+  );
+  pass(
+    "A PDF protected with a certificate fails with that reason",
+    !certificate.success && certificate.output.includes("such as a certificate"),
+    certificate.output,
   );
 
   const notes = join(files, "notes.txt");

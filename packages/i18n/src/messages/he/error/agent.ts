@@ -52,6 +52,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "לא ניתן לקרוא את קובץ ההנחיות.",
   "error.agent.instructionsSaveFailed": "לא ניתן לשמור את קובץ ההנחיות.",
   "error.agent.profileGenerationBusy": "יצירת הפרופיל עמוסה. יש לנסות שוב בעוד רגע.",
+  "error.agent.routineHiddenText":
+    "בשגרה הזו יש חלקים שסקריפטים לא יכולים לראות, כמו כתובות אימייל או מפתחות, והעדכון היה מוחק אותם. יש לשלוח את הטקסט עם הערכים האמיתיים, או לשנות את השגרה ב-OpenBot.",
   "error.agent.instructionsChanged": "הסוכן שינה את קובץ ההנחיות. השינוי האחרון שלך לא נשמר. יש לבצע אותו שוב.",
   "error.agent.initialMessageRequired": "נדרשת הודעה ראשונית.",
   "error.agent.initialMessageTooLong": "ההודעה הראשונית ארוכה מדי.",

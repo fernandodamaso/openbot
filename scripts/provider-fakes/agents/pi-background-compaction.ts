@@ -1,8 +1,8 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { answer, log as logPi, type RpcRecord, readPiCommands, runPiCommand, write } from "../pi-agent";
+import { answer, log as logPi, type RpcRecord, readPiCommands, refuse, runPiCommand, write } from "../pi-agent";
 
 if (process.argv.includes("--version")) {
   process.stdout.write("1.1.0\n");
@@ -87,6 +87,13 @@ async function compact(command: RpcRecord): Promise<void> {
   const tokensBefore = contextTokens || TURN_TOKENS;
   if (role === "copy") {
     const kept = entries.at(-2);
+    const failed = join(process.env.FAKE_DIR ?? process.cwd(), "copy-failed");
+    if (process.env.FAKE_FAIL_FIRST_COPY === "1" && !existsSync(failed)) {
+      writeFileSync(failed, "");
+      log({ event: "compact-failed" });
+      refuse(command, "The model did not answer.");
+      return;
+    }
     log({ event: "compact", tokensBefore, args: process.argv.slice(2) });
     answer(command, {
       summary: "Summary prepared on the copy.",

@@ -16,9 +16,11 @@ profile can also read local credentials.
 1. On desktop or web, open **Server Settings → MCP access → New connection** as the owner or an admin.
    Give each client a different name. All eligible agents start selected. Clear **Select all**
    to choose individual agents. If more than 100 agents qualify, select up to 100 manually.
-   Agents added later need separate access. Choose permissions. **More options** shows the
-   other permissions. Selected permissions stay visible when you collapse the list.
-2. Select the workflows, routines, channels, Library folders or dashboard cards to share.
+   Agents added later need separate access. Choose permissions. **Channels, routines and
+   more** shows the other permissions, and the OAuth redirect field when you set up your own HTTPS
+   origin. Selected permissions stay visible when you collapse the list.
+2. Select the workflows, routines, channels, Library folders or dashboard cards to share. Each list
+   shows after you select its permission, such as **Channels**.
    Select all agents that the resource uses. When the resource ID field appears, enter exact IDs,
    separated by commas. Use table names for tables, customer IDs for CRM and member IDs for
    team administration. A blank list gives no access to resources that require an ID.
@@ -192,6 +194,10 @@ body. The stdio helper retries a dropped connection for up to 20 seconds for cal
 a request ID. The host saves request fingerprints and task receipts across restarts. If it
 returns `outcome_unknown`, check the history before starting new work. A completed change
 can return `alreadyApplied` on retry.
+If the agent's provider cannot start, for example because it is signed out, a new task or message returns
+`provider_unavailable` and the reason, with secrets masked. Nothing is saved. Repair the provider on the
+computer that runs the agent, then retry with the same request ID. `operation_failed` means that OpenBot
+has no reason to show; the log on that computer has the details.
 A different grant cannot recover your receipts. Do not retry control actions after new work
 starts. They act on the whole task, including messages a person added in OpenBot.
 

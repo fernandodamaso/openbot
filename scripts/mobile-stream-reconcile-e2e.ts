@@ -794,10 +794,57 @@ async function oldCopyIsNotLive() {
   unsubscribe();
 }
 
+function answeredRequestAtAnOlderMessage() {
+  const store = new MobileConversationStore(createFrames().schedule);
+  const unsubscribe = store.subscribe(AGENT, () => {});
+  const request = (status: "running" | "completed"): ConversationMessage => ({
+    id: "outbox-request-1",
+    author: "system",
+    source: "system",
+    text: "Check the report.",
+    createdAt: CREATED_AT,
+    status: "completed",
+    exchange: {
+      direction: "outgoing",
+      messageId: "request-1",
+      senderAgentId: AGENT,
+      recipientAgentIds: ["teammate-1"],
+      replyToMessageId: null,
+      deliveries: [{ id: "delivery-1", recipientAgentId: "teammate-1", status, position: null, error: null }],
+    },
+  });
+  const older = { ...userMessage, id: "older" };
+  const newest = (revision: number, id: string): ConversationPage => ({
+    ...page(revision, [{ ...userMessage, id }]),
+    pageInfo: { hasOlder: true, olderCursor: id },
+  });
+  const status = () =>
+    store
+      .get(AGENT)
+      ?.messages.flatMap((message) => message.exchange?.deliveries ?? [])
+      .map((delivery) => delivery.status)
+      .join();
+  store.applyPage(newest(10, "newest"));
+  store.applyAround(page(10, [older, request("running")]));
+  check("older message: an open teammate request shows as working", status() === "running", status());
+  store.applyPage(newest(11, "answer"));
+  const reads = store.unsettledRowsBeforeLatest(AGENT);
+  check("older message: a new recent page asks for the open request again", reads.join() === "outbox-request-1", reads);
+  for (const id of reads) store.replaceMessage(page(11, [request("completed")]), id);
+  check("older message: an answered teammate request shows as finished", status() === "completed", status());
+  check(
+    "older message: the reader stays at the older message",
+    store.get(AGENT)?.detached === true && store.get(AGENT)?.messages[0]?.id === older.id,
+  );
+  check("older message: a finished request is not read again", store.unsettledRowsBeforeLatest(AGENT).length === 0);
+  unsubscribe();
+}
+
 async function run() {
   await mkdir(OUT, { recursive: true });
   notificationCopies();
   await refreshSavedHistory();
+  answeredRequestAtAnOlderMessage();
   const failed = await failedLoads();
   await failedLoadReadsLiveAfterAJoin();
   await failedLoadKeepsDeltas();

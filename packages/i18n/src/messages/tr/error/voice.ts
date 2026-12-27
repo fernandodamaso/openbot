@@ -74,4 +74,6 @@ export const messages = {
   "error.voice.server.speechModelUnsupported":
     "{host}, {model} ile yanıtları sesli okuyamıyor. Ayarlar → Ses bölümünde ses sunucusu için başka bir sesli yanıt modeli seçin.",
   "error.voice.server.noModels": "{host} dikte veya sesli yanıtlar için model sunmuyor. Adresi kontrol edin.",
+  "error.voice.server.httpsRequired":
+    "iOS, {host} ile http:// bağlantısına izin vermiyor. Bir https:// adresi kullanın.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -36,6 +36,7 @@ const SPEECH_TIMEOUT_MS = 120_000;
 const LIST_BODY_LIMIT = 1024 * 1024;
 const SPEECH_BODY_LIMIT = 32 * 1024 * 1024;
 const VOICE_SERVER_CAPTURE_RATE = 16_000;
+const IOS_PLAIN_HTTP_REFUSAL = "App Transport Security";
 
 const SERVER_KEY = "openbot.mobile.voice-server.v1";
 const API_KEY_KEY = "openbot.mobile.voice-server-key.v1";
@@ -193,6 +194,8 @@ async function exchange<T extends string | Uint8Array>(
       });
     } catch (error) {
       if (signal?.aborted) throw error;
+      if (error instanceof Error && error.message.includes(IOS_PLAIN_HTTP_REFUSAL))
+        throw new VoiceServerError("address", sourceText("error.voice.server.httpsRequired", { host }));
       throw unreachable();
     }
     const explained = response.ok ? null : (refused?.(response.status) ?? null);

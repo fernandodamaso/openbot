@@ -403,7 +403,7 @@ export class McpGateway {
   #googleMeter(config: McpServerConfig): McpToolMeter | null {
     if (config.transport !== "http" || !this.#proxied(config)) return null;
     const usage = this.#oauth?.googleMcpUsage ?? this.#googleUsage;
-    const account = mcpOAuthAccountKey(config.url) ?? config.url;
+    const account = this.#oauth?.googleUsageAccount(config.url) ?? config.url;
     return usage.meter(config.url, account, this.#oauth?.signInApp(config.url) === null);
   }
 

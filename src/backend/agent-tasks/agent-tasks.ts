@@ -491,16 +491,23 @@ export class AgentTasks implements TaskLanes {
     const task = this.#store.task(taskId);
     if (!task || task.agentId !== agentId || task.closedAt !== null || !this.#unopenedRoutine(task)) return;
     if (this.#store.threadIdsWithUserMessages([task.threadId]).has(task.threadId)) return;
-    if (!this.#finished(task) || this.#mailbox.openRequestsHeldByTask(agentId, taskId).length) {
+    const waitsForUser = this.#hooks.waitsForUser(agentId, task.threadId);
+    if (waitsForUser || !this.#finished(task) || this.#owesTeammate(task)) {
       this.#pendingRoutineArchives.set(taskId, {
         agentId,
         threadId: task.threadId,
-        background: this.#hooks.backgroundWork(agentId, task.threadId),
+        background: waitsForUser || this.#hooks.backgroundWork(agentId, task.threadId),
       });
       return;
     }
     this.close(task);
     this.#hooks.fork(this.#hooks.archived(agentId, [task]));
+  }
+
+  keepOpenForAnswer(agentId: string, taskId: string): void {
+    this.#pendingRoutineArchives.delete(taskId);
+    const task = this.#store.task(taskId);
+    if (task?.agentId === agentId && task.routineId !== null) this.#openWithRoom(agentId, task);
   }
 
   workflowThreadOf(agentId: string, workflowId: string): AgentThreadRecord | null {
@@ -546,7 +553,7 @@ export class AgentTasks implements TaskLanes {
           task.workflowId !== null &&
           this.#finished(task) &&
           !this.#hooks.waitsForUser(task.agentId, task.threadId) &&
-          this.#mailbox.openRequestsHeldByTask(task.agentId, task.taskId).length === 0,
+          !this.#owesTeammate(task),
       )
       .sort((left, right) => left.updatedAt.localeCompare(right.updatedAt))
       .slice(0, placesToFree);
@@ -817,7 +824,7 @@ export class AgentTasks implements TaskLanes {
       return `waits for a reply from ${this.#awaitedTeammates(agentId, taskId)}`;
     if (this.#hooks.backgroundWork(agentId, threadId)) return "has background work that still runs";
     if (!this.#finished(task)) return "still works, or has a message that waits to start";
-    if (this.#mailbox.openRequestsHeldByTask(agentId, taskId).length > 0) return "still owes a teammate an answer";
+    if (this.#owesTeammate(task)) return "still owes a teammate an answer";
     return null;
   }
 
@@ -1366,7 +1373,7 @@ export class AgentTasks implements TaskLanes {
         !this.#hooks.sideSessionActive?.(task.taskId) &&
         this.#finished(task) &&
         !this.#hooks.waitsForUser(task.agentId, task.threadId) &&
-        this.#mailbox.openRequestsHeldByTask(task.agentId, task.taskId).length === 0,
+        !this.#owesTeammate(task),
     );
     const userWrittenThreadIds = this.#store.threadIdsWithUserMessages(idleStartedTasks.map((task) => task.threadId));
     return idleStartedTasks
@@ -1439,10 +1446,20 @@ export class AgentTasks implements TaskLanes {
   }
 
   #requestsLeft(task: AgentThreadRecord): string[] {
-    return this.#mailbox.requestsLeftByTask(task.agentId, task.taskId).filter((requestId) => {
-      const requesterId = this.#mailbox.requestSenderAgentId(requestId);
-      return requesterId !== null && this.#hooks.agent(requesterId) !== undefined;
-    });
+    return this.#mailbox
+      .requestsLeftByTask(task.agentId, task.taskId)
+      .filter((requestId) => this.#requesterExists(requestId));
+  }
+
+  #owesTeammate(task: AgentThreadRecord): boolean {
+    return this.#mailbox
+      .openRequestsHeldByTask(task.agentId, task.taskId)
+      .some((requestId) => this.#requesterExists(requestId));
+  }
+
+  #requesterExists(requestId: string): boolean {
+    const requesterId = this.#mailbox.requestSenderAgentId(requestId);
+    return requesterId !== null && this.#hooks.agent(requesterId) !== undefined;
   }
 
   changed(agentId: string): void {

@@ -1,15 +1,32 @@
 import { type AppTextKey, matchingSourceKeys } from "@openbot/i18n";
+import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { isDigitallySilent } from "@openbot/ui/voice-recording";
 import { normalizeMessage } from "@openbot/user-errors/reference";
 import { currentDevicePlatform } from "../../send-shortcut-preference";
+import { playVoiceStop } from "../../voice-limit-sound";
+import type { ConversationTarget } from "./conversation-types";
 
-export type VoiceStopNotice = "limit" | "microphone";
+export type VoiceStopReason = "limit" | "microphone" | "left";
 
-const VOICE_STOP_NOTICE_TEXT = {
+export interface VoiceStop {
+  target: ConversationTarget;
+  threadKey: string | undefined;
+  reason: VoiceStopReason;
+  saved: boolean;
+}
+
+const VOICE_STOP_TEXT = {
+  limit: "composer.voice.stopped.limit",
+  microphone: "composer.voice.stopped.microphone",
+  left: "composer.voice.stopped.left",
+} as const satisfies Record<VoiceStopReason, AppTextKey>;
+
+const VOICE_STOP_SAVED_TEXT = {
   limit: "composer.voice.limitReached",
   microphone: "composer.voice.microphoneStopped",
-} as const satisfies Record<VoiceStopNotice, AppTextKey>;
+  left: "composer.voice.leftChat",
+} as const satisfies Record<VoiceStopReason, AppTextKey>;
 
 const SILENT_MICROPHONE_HELP_TEXT = {
   darwin: "composer.voice.silentMicrophoneHelp.mac",
@@ -17,8 +34,13 @@ const SILENT_MICROPHONE_HELP_TEXT = {
   linux: "composer.voice.silentMicrophoneHelp.linux",
 } as const satisfies Record<ReturnType<typeof currentDevicePlatform>, AppTextKey>;
 
-export function voiceStopNoticeText(notice: VoiceStopNotice): string {
-  return currentText().t(VOICE_STOP_NOTICE_TEXT[notice]);
+export function voiceStopText({ reason, saved }: Pick<VoiceStop, "reason" | "saved">): string {
+  return currentText().t((saved ? VOICE_STOP_SAVED_TEXT : VOICE_STOP_TEXT)[reason]);
+}
+
+export function announceLostRecording(): void {
+  playVoiceStop();
+  toast.warning(voiceStopText({ reason: "left", saved: false }), { duration: Number.POSITIVE_INFINITY });
 }
 
 export function voiceCaptureError(error: unknown) {

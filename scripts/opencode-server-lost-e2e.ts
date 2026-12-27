@@ -131,6 +131,8 @@ interface Report {
   secondDelivery?: { status: string; error: string | null } | null;
   thirdDelivery?: { status: string; shownError: string | null; startsAfter: number } | null;
   refusedAfterStep?: Record<string, RefusedAfterStep>;
+  agentsInTurn?: { name: string; keptProcess: boolean }[];
+  oldestKeptProcessAfterFourth?: boolean;
   error?: string;
 }
 
@@ -188,6 +190,33 @@ async function refusedAfterStep(agentId: string, word: string): Promise<RefusedA
     sessions: new Set(prompts.map((line) => line.sessionId)).size,
     prompts: prompts.map((line) => ({ continues: line.continues === true, knowsStep: line.knowsStep === true })),
   };
+}
+
+async function promptPid(agentId: string, text: string): Promise<number> {
+  const prompt = await waitFor(`the ${text} message to run`, () =>
+    protocol().find((line) => line.method === "session/prompt" && line.text?.endsWith(text)),
+  );
+  await waitFor(`the ${text} message to end`, () => isIdle(agents, agentId));
+  return prompt.pid;
+}
+
+async function openAgent(name: string): Promise<{ id: string; name: string; pid: number }> {
+  const initialMessage = `Opening of ${name}.`;
+  const { id } = await runCauseEffect(
+    agents.createAgent({
+      name,
+      description: "Answers in turn with other agents.",
+      avatarSeed: name.toLowerCase(),
+      avatarHue: null,
+      initialMessage,
+    }),
+  );
+  return { id, name, pid: await promptPid(id, initialMessage) };
+}
+
+async function keepsProcess(agent: { id: string; pid: number }, text: string): Promise<boolean> {
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+  return (await promptPid(agent.id, text)) === agent.pid;
 }
 
 function continuedOnce(refused: RefusedAfterStep | undefined): boolean {
@@ -268,8 +297,19 @@ try {
   const refused: Record<string, RefusedAfterStep> = {};
   for (const word of Object.keys(REFUSALS)) refused[word] = await refusedAfterStep(agent.id, word);
   report.refusedAfterStep = refused;
+  const opened = [await openAgent("Ada"), await openAgent("Bob"), await openAgent("Cid")] as const;
+  report.agentsInTurn = [];
+  for (const other of opened)
+    report.agentsInTurn.push({
+      name: other.name,
+      keptProcess: await keepsProcess(other, `Next question for ${other.name}.`),
+    });
+  await openAgent("Dot");
+  report.oldestKeptProcessAfterFourth = await keepsProcess(opened[0], "Last question for Ada.");
   report.passed =
     Object.values(refused).every(continuedOnce) &&
+    report.agentsInTurn.every(({ keptProcess }) => keptProcess) &&
+    report.oldestKeptProcessAfterFourth !== COMPUTER_USE &&
     refused.GENERAL?.status === "completed" &&
     refused.REJECTED?.status === "completed" &&
     refused.STUBBORN?.status === "failed" &&

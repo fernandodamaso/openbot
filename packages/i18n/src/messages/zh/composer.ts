@@ -113,6 +113,10 @@ export const messages = {
   "composer.voice.limitSoon": "{seconds} 秒后停止录制。",
   "composer.voice.limitReached": "录音已在 10 分钟上限处停止，你说的内容已放入消息。",
   "composer.voice.microphoneStopped": "麦克风已停止。你在此之前说的内容已放入消息。",
+  "composer.voice.leftChat": "你离开了正在口述的消息，录音已停止。你说的内容已放入该消息。",
+  "composer.voice.stopped.limit": "录音已在 10 分钟上限处停止。",
+  "composer.voice.stopped.microphone": "麦克风已停止。",
+  "composer.voice.stopped.left": "你离开了正在口述的消息，录音已停止。",
   "composer.voice.languageNotice":
     "听写会在英语等 25 种欧洲语言中自动识别语言。如果你说其他语言，或者文字变成了错误的语言，请选择你的语言。听写随后会使用更大的模型（{size}），文字会在你停止后显示。",
   "composer.voice.languageNotice.action": "我说其他语言",

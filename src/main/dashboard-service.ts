@@ -72,7 +72,7 @@ export class DashboardService {
       return target.card;
     });
     if (!card.refresh) return { ok: true, card };
-    return { ok: (yield* this.#sources.refresher.runNow(cardId)) === "ok" };
+    return { ok: (yield* this.#sources.refresher.runNow(cardId)).outcome === "ok" };
   }).bind(this);
 
   removeAgent(agentId: string): Effect.Effect<DashboardSnapshot, StoredStateFailure> {

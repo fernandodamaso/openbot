@@ -58,7 +58,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.incomingMcp.noAgentsMatch": "No agents match.",
   "mobile.server.incomingMcp.next": "Next",
   "mobile.server.incomingMcp.permissions": "Permissions",
-  "mobile.server.incomingMcp.moreOptions": "More options",
+  "mobile.server.incomingMcp.moreOptions": "Channels, routines and more",
   "mobile.server.incomingMcp.fewerOptions": "Fewer options",
   "mobile.server.incomingMcp.resources": "Resources",
   "mobile.server.incomingMcp.resourceIds": "Resource IDs",

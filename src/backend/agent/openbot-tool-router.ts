@@ -377,6 +377,7 @@ import {
   requireReasoningEffort,
   requireRunnableChange,
   requireRunnableProvider,
+  skippedBackupsNote,
   unlistedModelText,
 } from "./model-tools";
 import {
@@ -562,12 +563,14 @@ const PIN_REFUSALS: Record<AgentPinRefusal, string> = {
 const FEEDBACK_URL_LIMIT = 8000;
 const REMEMBERED_THREAD_LIMIT = 4_096;
 const COMMAND_OUTPUT_LIMIT = 32_000;
+const STILL_RUNNING_ADVICE =
+  "The command still runs. Check its progress, such as its output, process and files. If it works, wait again without a message to the user. If it is stuck, stop it before you try another way, or tell the user. Never start it twice.";
 
 function commandResults(results: readonly CommandWaitResult[], multiple: boolean, redact: (text: string) => string) {
   const limit = Math.floor(COMMAND_OUTPUT_LIMIT / results.length);
-  const entries = results.map(({ sessionId, result }) => {
+  const entries = results.map(({ sessionId, result, stillRunning }) => {
     const id = multiple ? { session_id: Number(sessionId) } : {};
-    if (!result) return { ...id, status: "check_output" };
+    if (!result) return { ...id, status: stillRunning ? "still_running" : "check_output" };
     const call = multiple ? { call_id: redactText(redact(result.itemId)) } : {};
     const text = redactText(redact(result.output));
     const truncated = text.length > limit;
@@ -575,7 +578,9 @@ function commandResults(results: readonly CommandWaitResult[], multiple: boolean
     const output = truncated ? `${text.slice(0, side)}\n…\n${text.slice(-side)}` : text;
     return { ...id, ...call, status: "completed", exitCode: result.exitCode, output, truncated };
   });
-  return openBotToolResult(multiple ? { status: "completed", results: entries } : entries[0]);
+  const answer = multiple ? { status: "completed", results: entries } : entries[0];
+  if (!results.some(({ stillRunning }) => stillRunning)) return openBotToolResult(answer);
+  return openBotToolResult({ ...answer, status: "still_running", next: STILL_RUNNING_ADVICE });
 }
 
 export type FeedbackSendResult =
@@ -5891,6 +5896,10 @@ export class OpenBotToolRouter {
       } else if (args.avatarSeed !== undefined) {
         updated = yield* this.#hooks.setAvatar(agentId, null).pipe(toToolOperationFailed);
       }
+      const notes = [
+        requested?.ownRequested ? ownBackupNote(own, returnTo !== undefined) : null,
+        backups !== undefined || access === "workspace" ? skippedBackupsNote(updated) : null,
+      ].filter((note) => note !== null);
       return {
         success: true,
         contentItems: [
@@ -5915,7 +5924,7 @@ export class OpenBotToolRouter {
               access: workspaceAccessEnforced(updated) ? "workspace" : "full",
               computerUse: agentComputerUseEnabled(updated),
               notifications: updated.notifications,
-              ...(requested?.ownRequested ? { note: ownBackupNote(own, returnTo !== undefined) } : {}),
+              ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
             }),
           },
         ],
@@ -5978,7 +5987,7 @@ export class OpenBotToolRouter {
         .map((candidate) => candidate.delivery.id);
       const target = quote
         ? this.#messagePins.findByQuote(threadId, quote, {
-            exclude: new Set(turnMessages),
+            turnMessages: new Set(turnMessages),
             pinned,
           })?.id
         : turnMessages.at(-1);

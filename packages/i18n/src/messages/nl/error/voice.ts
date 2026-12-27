@@ -79,4 +79,5 @@ export const messages = {
     "{host} kan geen antwoorden voorlezen met {model}. Kies in Instellingen een ander model voor gesproken antwoorden voor de spraakserver.",
   "error.voice.server.noModels":
     "{host} heeft geen modellen voor dicteren of gesproken antwoorden. Controleer het adres.",
+  "error.voice.server.httpsRequired": "iOS staat geen http://-verbindingen met {host} toe. Gebruik een https://-adres.",
 } as const satisfies PartialTranslation<typeof source>;

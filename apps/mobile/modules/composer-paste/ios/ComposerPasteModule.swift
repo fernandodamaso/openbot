@@ -6,6 +6,9 @@ import UniformTypeIdentifiers
 private typealias PasteFunction = @convention(c) (AnyObject, Selector, Any?) -> Void
 private typealias CanPerformFunction = @convention(c) (AnyObject, Selector, Selector, Any?) -> Bool
 private typealias KeyCommandsFunction = @convention(c) (AnyObject, Selector) -> NSArray?
+private typealias AttributedMarkFunction = @convention(c) (AnyObject, Selector, NSAttributedString?, NSRange) -> Void
+private typealias MarkFunction = @convention(c) (AnyObject, Selector, NSString?, NSRange) -> Void
+private typealias UnmarkFunction = @convention(c) (AnyObject, Selector) -> Void
 
 /// Wraps the chat composer field. The React Native field pastes text only, so a paste of photos,
 /// videos or other files in it is copied to temporary files and sent to JavaScript.
@@ -13,8 +16,20 @@ private typealias KeyCommandsFunction = @convention(c) (AnyObject, Selector) -> 
 final class ComposerPasteView: ExpoView {
   let onPasteFiles = EventDispatcher()
   let onSubmitKey = EventDispatcher()
+  let onInlinePrediction = EventDispatcher()
+  private var showsInlinePrediction = false
   /// The file extensions that the app attaches. An item in more than one format is copied in one of these.
   var extensions: Set<String> = []
+
+  func reportInlinePrediction(_ text: String?, in field: UITextView) {
+    guard let text, let marked = field.markedTextRange else {
+      if showsInlinePrediction { onInlinePrediction(["start": 0, "text": ""]) }
+      showsInlinePrediction = false
+      return
+    }
+    showsInlinePrediction = true
+    onInlinePrediction(["start": field.offset(from: field.beginningOfDocument, to: marked.start), "text": text])
+  }
 
   /// Copies the files on the pasteboard and sends them. Returns false when there is no file, so the field pastes the text.
   func pasteFiles() -> Bool {
@@ -238,7 +253,46 @@ private enum ComposerPaste {
       }
       method_setImplementation(method, imp_implementationWithBlock(replacement))
     }
+    if #available(iOS 17.0, *) { reportInlinePredictions(field) }
   }()
+
+  private static func reportInlinePredictions(_ field: AnyClass) {
+    let attributedMark = #selector(UITextInput.setAttributedMarkedText(_:selectedRange:))
+    if let method = ownMethod(field, attributedMark) {
+      let original = unsafeBitCast(method_getImplementation(method), to: AttributedMarkFunction.self)
+      let replacement: @convention(block) (UITextView, NSAttributedString?, NSRange) -> Void = { view, text, selection in
+        original(view, attributedMark, text, selection)
+        let prediction = inlinePrediction(text, selection)
+        MainActor.assumeIsolated { view.composerPasteTarget?.reportInlinePrediction(prediction, in: view) }
+      }
+      method_setImplementation(method, imp_implementationWithBlock(replacement))
+    }
+    let mark = #selector(UITextInput.setMarkedText(_:selectedRange:))
+    if let method = ownMethod(field, mark) {
+      let original = unsafeBitCast(method_getImplementation(method), to: MarkFunction.self)
+      let replacement: @convention(block) (UITextView, NSString?, NSRange) -> Void = { view, text, selection in
+        original(view, mark, text, selection)
+        MainActor.assumeIsolated { view.composerPasteTarget?.reportInlinePrediction(nil, in: view) }
+      }
+      method_setImplementation(method, imp_implementationWithBlock(replacement))
+    }
+    let unmark = #selector(UITextInput.unmarkText)
+    if let method = ownMethod(field, unmark) {
+      let original = unsafeBitCast(method_getImplementation(method), to: UnmarkFunction.self)
+      let replacement: @convention(block) (UITextView) -> Void = { view in
+        original(view, unmark)
+        MainActor.assumeIsolated { view.composerPasteTarget?.reportInlinePrediction(nil, in: view) }
+      }
+      method_setImplementation(method, imp_implementationWithBlock(replacement))
+    }
+  }
+
+  private static func inlinePrediction(_ text: NSAttributedString?, _ selection: NSRange) -> String? {
+    guard let text, text.length > 0, selection.location == 0, selection.length == 0,
+      text.attribute(.foregroundColor, at: 0, effectiveRange: nil) != nil
+    else { return nil }
+    return text.string
+  }
 
   /// The selector of the submit key. The field class gets it as a new method.
   private static let submit = NSSelectorFromString("openBotComposerSubmit:")
@@ -274,7 +328,7 @@ public class ComposerPasteModule: Module {
     }
 
     View(ComposerPasteView.self) {
-      Events("onPasteFiles", "onSubmitKey")
+      Events("onPasteFiles", "onSubmitKey", "onInlinePrediction")
 
       Prop("extensions") { (view: ComposerPasteView, extensions: [String]) in
         view.extensions = Set(extensions.map { $0.lowercased() })

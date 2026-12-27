@@ -176,7 +176,10 @@ export class AgentInterruptTool {
       )
       .map((delivery) => delivery.id);
     try {
-      for (const deliveryId of deliveryIds) this.#mailbox.cancelNow(agentId, deliveryId);
+      for (const deliveryId of deliveryIds) {
+        this.#mailbox.cancelNow(agentId, deliveryId);
+        Effect.runFork(this.#drain.relayHeldAnswers(deliveryId));
+      }
     } finally {
       if (deliveryIds.length > 0) this.#mailboxSync.emitQueue(agentId);
     }

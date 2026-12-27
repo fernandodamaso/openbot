@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": ["Aby korzystać z poprawek serwera, zaktualizuj dołączony serwer do wersji 0.96.7."],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Agenci znów mogą czytać pliki PDF. Wersja 0.96.6 nie mogła odczytać żadnego pliku PDF.",
+          "Komórki arkusza i App Studio znów działają. Możesz edytować komórki, wrócić do wcześniejszej wersji aplikacji i otworzyć szablon startowy App Studio.",
+          "Nowy wątek w kanale dołączonego serwera znów się otwiera. Twoja pierwsza wiadomość zostaje wysłana.",
+          "ChatGPT i Gemini wracają same po długiej awarii sieci. OpenBot ponawia próbę co 5 minut.",
+          "Agenci zachowują całą rozmowę, gdy aktualizacja przynosi nową wersję Bun. Agenci ChatGPT i Kimi nadal kontynuują pracę na podstawie krótkiej historii.",
+          "Dyktowanie, które zatrzymało się samo, teraz odtwarza dźwięk i pokazuje powód."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.6",
     "date": "2026-12-26",
     "notices": ["Zaktualizuj dołączony serwer do wersji 0.96.6, aby korzystać z nowych funkcji serwera i poprawek."],

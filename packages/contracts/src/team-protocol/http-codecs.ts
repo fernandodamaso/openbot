@@ -50,6 +50,7 @@ import {
   decodeTeamProtocolV8CurrentHttpResponse,
   encodeTeamProtocolV8CurrentHttpRequest,
   encodeTeamProtocolV8CurrentHttpResponse,
+  encodeTeamProtocolV8CurrentHttpResponseValue,
 } from "./v8-adapter";
 import { decodeTeamProtocolSupportV9, TEAM_PROTOCOL_V9 } from "./v9";
 import { decodeTeamProtocolSupportV10, TEAM_PROTOCOL_V10 } from "./v10";
@@ -96,6 +97,13 @@ export interface TeamHttpCodec {
   encodeRequest(method: string, path: string, value: unknown, options: TeamHttpCodecOptions): string;
   decodeRequest(method: string, path: string, value: unknown, options: TeamHttpCodecOptions): DecodedRequest;
   encodeResponse(method: string, path: string, status: number, value: unknown, options: TeamHttpCodecOptions): string;
+  encodeResponseValue?(
+    method: string,
+    path: string,
+    status: number,
+    value: unknown,
+    options: TeamHttpCodecOptions,
+  ): unknown;
   decodeResponse(method: string, path: string, status: number, value: unknown, queueWelcome?: boolean): DecodedResponse;
 }
 
@@ -138,6 +146,7 @@ const V8_CODEC: TeamHttpCodec = {
   encodeRequest: encodeTeamProtocolV8CurrentHttpRequest,
   decodeRequest: decodeTeamProtocolV8CurrentHttpRequest,
   encodeResponse: encodeTeamProtocolV8CurrentHttpResponse,
+  encodeResponseValue: encodeTeamProtocolV8CurrentHttpResponseValue,
   decodeResponse: decodeTeamProtocolV8CurrentHttpResponse,
 };
 
@@ -158,6 +167,10 @@ const V9_CODEC: TeamHttpCodec = {
     isCompatibilityRead(method, path, status)
       ? JSON.stringify(decodeTeamProtocolSupportV9(value))
       : V8_CODEC.encodeResponse(method, path, status, value, options),
+  encodeResponseValue: (method, path, status, value, options) =>
+    isCompatibilityRead(method, path, status)
+      ? decodeTeamProtocolSupportV9(value)
+      : encodeTeamProtocolV8CurrentHttpResponseValue(method, path, status, value, options),
   decodeResponse: (method, path, status, value) =>
     isCompatibilityRead(method, path, status)
       ? { ...decodeTeamProtocolSupportV9(value) }
@@ -179,6 +192,10 @@ const V10_CODEC: TeamHttpCodec = {
     isCompatibilityRead(method, path, status)
       ? JSON.stringify(decodeTeamProtocolSupportV10(value))
       : V9_CODEC.encodeResponse(method, path, status, value, options),
+  encodeResponseValue: (method, path, status, value, options) =>
+    isCompatibilityRead(method, path, status)
+      ? decodeTeamProtocolSupportV10(value)
+      : encodeTeamProtocolV8CurrentHttpResponseValue(method, path, status, value, options),
   decodeResponse: (method, path, status, value, queueWelcome) => {
     if (isCompatibilityRead(method, path, status)) return { ...decodeTeamProtocolSupportV10(value) };
     const decoded = V9_CODEC.decodeResponse(method, path, status, value);

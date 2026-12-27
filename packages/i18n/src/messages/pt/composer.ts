@@ -124,6 +124,11 @@ export const messages = {
   "composer.voice.limitSoon": "A gravação para em {seconds} segundos.",
   "composer.voice.limitReached": "A gravação parou no limite de 10 minutos. O que você disse está na mensagem.",
   "composer.voice.microphoneStopped": "O microfone parou. O que você disse até aquele momento está na mensagem.",
+  "composer.voice.leftChat":
+    "A gravação parou porque você saiu da mensagem que estava ditando. O que você disse está nessa mensagem.",
+  "composer.voice.stopped.limit": "A gravação parou no limite de 10 minutos.",
+  "composer.voice.stopped.microphone": "O microfone parou.",
+  "composer.voice.stopped.left": "A gravação parou porque você saiu da mensagem que estava ditando.",
   "composer.voice.languageNotice":
     "O ditado detecta sozinho o idioma, entre 25 idiomas europeus como o inglês. Para outro idioma, ou quando suas palavras saem no idioma errado, escolha seu idioma. O ditado então usa um modelo maior ({size}), e o texto aparece depois que você para.",
   "composer.voice.languageNotice.action": "Falo outro idioma",

@@ -77,4 +77,5 @@ export const messages = {
   "error.voice.server.speechModelUnsupported":
     "{host} לא יכול להקריא תשובות עם {model}. יש לבחור מודל אחר לתשובות מוקראות לשרת הקול בהגדרות ← קול.",
   "error.voice.server.noModels": "{host} לא מציג מודלים להכתבה או לתשובות מוקראות. יש לבדוק את הכתובת.",
+  "error.voice.server.httpsRequired": "iOS לא מאפשר חיבורי http:// אל {host}. יש להשתמש בכתובת https://.",
 } as const satisfies PartialTranslation<typeof source>;

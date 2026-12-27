@@ -21,7 +21,7 @@ import {
   type SidebarPinsSnapshot,
   type WorkflowSummary,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_HIDDEN_CAPABILITY, AGENT_HIDDEN_ROUTES } from "@openbot/contracts/team-protocol/agent-hidden-v1";
 import {
@@ -52,7 +52,6 @@ import {
   type SyncCollectionSpec,
   type SyncLogSpec,
   WORKFLOWS_SYNC_COLLECTION,
-  wireSyncBody,
 } from "@openbot/contracts/team-protocol/sync-collections";
 import { SYNC_LOG_META_CAPABILITY } from "@openbot/contracts/team-protocol/sync-log-meta-v1";
 import {
@@ -172,7 +171,16 @@ function decodeAsHttp<Body>(row: HttpRow, decode: (value: unknown) => Body, queu
 }
 
 function withRemotePreviewUrls<Entity>(spec: SyncCollectionSpec<Entity>, serverId: string): SyncCollectionSpec<Entity> {
-  return { ...spec, decode: (row) => addRemotePreviewUrls(spec.decode(row), serverId) };
+  const decodeBatch = spec.decodeBatch;
+  return {
+    ...spec,
+    decode: (row) => addRemotePreviewUrls(spec.decode(row), serverId),
+    ...(decodeBatch
+      ? {
+          decodeBatch: (rows) => addRemotePreviewUrls(decodeBatch(rows), serverId),
+        }
+      : {}),
+  };
 }
 
 function single<Entity>(list: readonly Entity[]): Entity {
@@ -184,20 +192,29 @@ function single<Entity>(list: readonly Entity[]): Entity {
 function listSpec<Entity>(
   base: { readonly name: string; readonly scoped?: boolean },
   key: (entity: Entity) => string,
-  read: (row: unknown) => Entity,
+  readBatch: (rows: readonly unknown[]) => Entity[],
   compare?: (left: Entity, right: Entity) => number,
 ): SyncCollectionSpec<Entity> {
   return {
     name: base.name,
     ...(base.scoped ? { scoped: true } : {}),
     key,
-    decode: read,
+    decode: (row) => single(readBatch([row])),
+    decodeBatch: readBatch,
     ...(compare ? { compare } : {}),
   };
 }
 
-function snapshotSpec<Entity>(base: { readonly name: string }, read: (row: unknown) => Entity) {
-  return listSpec(base, () => SYNC_SNAPSHOT_KEY, read);
+function snapshotSpec<Entity>(
+  base: { readonly name: string; readonly scoped?: boolean },
+  read: (row: unknown) => Entity,
+): SyncCollectionSpec<Entity> {
+  return {
+    name: base.name,
+    ...(base.scoped ? { scoped: true } : {}),
+    key: () => SYNC_SNAPSHOT_KEY,
+    decode: read,
+  };
 }
 
 function compareText(left: string, right: string): number {
@@ -430,8 +447,10 @@ class RemoteSyncedScopes<Entity> implements RemoteSyncRegistration {
 }
 
 interface RemoteSyncedPagesOptions<Row, Meta, Page> {
-  readonly log: SyncLogSpec<Row>;
-  readonly meta: SyncCollectionSpec<Meta>;
+  readonly logName: string;
+  readonly metaName: string;
+  log(serverId: string, param: string): SyncLogSpec<Row>;
+  meta(serverId: string): SyncCollectionSpec<Meta>;
   readonly rows: number;
   readonly maxRows?: number;
   build(param: string, log: SyncLog<Row>, meta: Meta): Page | null;
@@ -451,8 +470,66 @@ interface PagedServer<Page> {
   readonly scopes: Map<string, PageScope<Page>>;
 }
 
-function logEntities<Row>(log: SyncLog<Row>): Row[] {
-  return log.rows().map((row) => row.entity);
+type SyncedLogRow<Entity> =
+  | { readonly ok: true; readonly id: string; readonly entity: Entity }
+  | { readonly ok: false; readonly id: string; readonly error: unknown };
+
+function decodeOneLogRow<Entity>(
+  row: unknown,
+  key: (entity: Entity) => string,
+  decodeBatch: (rows: readonly unknown[]) => Entity[],
+): SyncedLogRow<Entity> {
+  try {
+    const entity = single(decodeBatch([row]));
+    return { ok: true, id: key(entity), entity };
+  } catch (error) {
+    if (!isDynamicRecord(row) || typeof row.id !== "string") throw error;
+    return { ok: false, id: row.id, error };
+  }
+}
+
+function decodeLogRows<Entity>(
+  rows: readonly unknown[],
+  key: (entity: Entity) => string,
+  decodeBatch: (rows: readonly unknown[]) => Entity[],
+): SyncedLogRow<Entity>[] {
+  try {
+    return decodeBatch(rows).map((entity) => ({ ok: true, id: key(entity), entity }));
+  } catch {
+    return rows.map((row) => decodeOneLogRow(row, key, decodeBatch));
+  }
+}
+
+function hasInvalidLogRow<Entity>(log: SyncLog<SyncedLogRow<Entity>>): boolean {
+  for (const row of log.rows()) if (!row.entity.ok) return true;
+  for (const entry of log.references().values()) if (!entry.ok) return true;
+  return false;
+}
+
+function checkedLogEntities<Entity>(log: SyncLog<SyncedLogRow<Entity>>): Entity[] {
+  const entities: Entity[] = [];
+  for (const row of log.rows()) {
+    if (!row.entity.ok) throw row.entity.error;
+    entities.push(row.entity.entity);
+  }
+  return entities;
+}
+
+function checkedLogReferences(
+  messages: readonly ConversationMessage[],
+  references: ReadonlyMap<string, SyncedLogRow<ConversationMessage>>,
+): ReadonlyMap<string, ConversationMessage> {
+  const shown = new Set(messages.map((message) => message.id));
+  const resolved = new Map<string, ConversationMessage>();
+  for (const message of messages) {
+    const target = message.replyToMessageId;
+    if (!target || shown.has(target)) continue;
+    const reference = references.get(target);
+    if (!reference) continue;
+    if (!reference.ok) throw reference.error;
+    resolved.set(target, reference.entity);
+  }
+  return resolved;
 }
 
 class RemoteSyncedPages<Row, Meta, Page> implements RemoteSyncRegistration {
@@ -464,7 +541,7 @@ class RemoteSyncedPages<Row, Meta, Page> implements RemoteSyncRegistration {
   readonly #staleListeners = new Set<(serverId: string, param: string, meta: Meta) => void>();
 
   constructor(capability: TeamCurrentCapability, options: RemoteSyncedPagesOptions<Row, Meta, Page>) {
-    this.name = options.log.name;
+    this.name = options.logName;
     this.capability = capability;
     this.#options = options;
   }
@@ -489,7 +566,7 @@ class RemoteSyncedPages<Row, Meta, Page> implements RemoteSyncRegistration {
 
   latest(serverId: string, param: string): Page | null {
     const server = this.#servers.get(serverId);
-    if (!server || !isSyncName(`${this.name}:${param}`) || !isSyncName(`${this.#options.meta.name}:${param}`))
+    if (!server || !isSyncName(`${this.name}:${param}`) || !isSyncName(`${this.#options.metaName}:${param}`))
       return null;
     const scope = server.scopes.get(param) ?? this.#subscribe(serverId, server, param);
     server.scopes.delete(param);
@@ -520,15 +597,16 @@ class RemoteSyncedPages<Row, Meta, Page> implements RemoteSyncRegistration {
   }
 
   #subscribe(serverId: string, server: PagedServer<Page>, param: string): PageScope<Page> {
-    const meta = server.inlineMeta ? null : server.client.collection(this.#options.meta, param);
+    const metaSpec = this.#options.meta(serverId);
+    const meta = server.inlineMeta ? null : server.client.collection(metaSpec, param);
     const logWindow = {
       limit: this.#options.rows,
       ...(this.#options.maxRows !== undefined ? { maxRows: this.#options.maxRows } : {}),
     };
     const log = server.client.log<Row, Meta>(
-      this.#options.log,
+      this.#options.log(serverId, param),
       param,
-      meta === null ? { ...logWindow, decodeMeta: this.#options.meta.decode } : logWindow,
+      meta === null ? { ...logWindow, decodeMeta: metaSpec.decode } : logWindow,
     );
     const synced = () => log.status() === "synced" && (meta === null || meta.status() === "synced");
     const rebuild = () => {
@@ -540,7 +618,7 @@ class RemoteSyncedPages<Row, Meta, Page> implements RemoteSyncRegistration {
         return;
       }
       const snapshot = synced() ? (meta === null ? log.meta() : meta.get(SYNC_SNAPSHOT_KEY)) : undefined;
-      const page = snapshot === undefined ? null : this.#build(serverId, param, log, snapshot);
+      const page = snapshot === undefined ? null : this.#build(param, log, snapshot);
       if (page === null) {
         if (snapshot === undefined || scope.page === null || !this.#options.stale(log, snapshot)) return;
         scope.page = null;
@@ -566,9 +644,9 @@ class RemoteSyncedPages<Row, Meta, Page> implements RemoteSyncRegistration {
     return scope;
   }
 
-  #build(serverId: string, param: string, log: SyncLog<Row>, meta: Meta): Page | null {
+  #build(param: string, log: SyncLog<Row>, meta: Meta): Page | null {
     try {
-      return addRemotePreviewUrls(this.#options.build(param, log, meta), serverId);
+      return this.#options.build(param, log, meta);
     } catch (error) {
       logger.warn("Remote sync could not rebuild a page:", toLogValue(error));
       return null;
@@ -578,14 +656,26 @@ class RemoteSyncedPages<Row, Meta, Page> implements RemoteSyncRegistration {
   #release(server: PagedServer<Page>, param: string): void {
     server.scopes.delete(param);
     server.client.release(syncName(this.name, param));
-    if (!server.inlineMeta) server.client.release(syncName(this.#options.meta.name, param));
+    if (!server.inlineMeta) server.client.release(syncName(this.#options.metaName, param));
   }
 }
 
-interface WireChannelPageMeta {
-  readonly wire: DynamicRecord;
-  readonly meta: ChannelPageMeta;
-}
+const EMPTY_CHANNEL_PAGE_WIRE = {
+  channel: {
+    id: "channel-row",
+    name: "Channel",
+    title: "",
+    instructions: "",
+    members: [],
+    leadAgentId: null,
+    archived: false,
+    revision: 0,
+    createdAt: "1970-01-01T00:00:00.000Z",
+  },
+  tasks: [],
+  olderCursor: null,
+  throughSequence: 0,
+};
 
 interface ServerSync {
   readonly client: SyncClient;
@@ -604,8 +694,7 @@ export class RemoteServerSync {
       listSpec(
         CHANNELS_SYNC_COLLECTION,
         (channel) => channel.id,
-        (row) =>
-          single(decodeAsHttp({ method: "GET", path: CHANNEL_ROUTES.list, body: [row] }, decodeChannelSummaries)),
+        (rows) => decodeAsHttp({ method: "GET", path: CHANNEL_ROUTES.list, body: rows }, decodeChannelSummaries),
       ),
     ),
   );
@@ -618,10 +707,7 @@ export class RemoteServerSync {
         listSpec(
           AGENTS_SYNC_COLLECTION,
           (agent) => agent.id,
-          (row) =>
-            single(
-              decodeAsHttp({ method: "GET", path: TEAM_API_ROUTES.agents.all, body: [row] }, decodeAgentSummaries),
-            ),
+          (rows) => decodeAsHttp({ method: "GET", path: TEAM_API_ROUTES.agents.all, body: rows }, decodeAgentSummaries),
         ),
       { order: new PrependedOrder() },
     ),
@@ -685,16 +771,24 @@ export class RemoteServerSync {
       listSpec(
         CONVERSATION_READS_SYNC_COLLECTION,
         (entry) => entry.agentId,
-        (row) => {
-          if (!isDynamicRecord(row) || typeof row.agentId !== "string") throw new Error("Invalid sync row.");
-          const { agentId, ...state } = row;
+        (rows) => {
+          const entries = new Map<string, object>();
+          for (const row of rows) {
+            if (!isDynamicRecord(row) || typeof row.agentId !== "string" || entries.has(row.agentId))
+              throw new Error("Invalid sync row.");
+            const { agentId, ...state } = row;
+            entries.set(agentId, state);
+          }
           const reads = decodeAsHttp(
-            { method: "GET", path: TEAM_API_ROUTES.agents.conversationReads, body: { [agentId]: state } },
+            { method: "GET", path: TEAM_API_ROUTES.agents.conversationReads, body: Object.fromEntries(entries) },
             decodeConversationReadStates,
           );
-          const decoded = reads[agentId];
-          if (!decoded || Object.keys(reads).length !== 1) throw new Error("Invalid sync row.");
-          return { agentId, state: decoded };
+          if (Object.keys(reads).length !== entries.size) throw new Error("Invalid sync row.");
+          return [...entries.keys()].map((agentId) => {
+            const decoded = reads[agentId];
+            if (!decoded) throw new Error("Invalid sync row.");
+            return { agentId, state: decoded };
+          });
         },
       ),
     ),
@@ -705,10 +799,8 @@ export class RemoteServerSync {
       listSpec<Routine>(
         ROUTINES_SYNC_COLLECTION,
         (routine) => routine.id,
-        (row) =>
-          single(
-            decodeAsHttp({ method: "GET", path: TEAM_API_ROUTES.agent.routines(agentId), body: [row] }, decodeRoutines),
-          ),
+        (rows) =>
+          decodeAsHttp({ method: "GET", path: TEAM_API_ROUTES.agent.routines(agentId), body: rows }, decodeRoutines),
         newestFirst,
       ),
     ),
@@ -722,12 +814,10 @@ export class RemoteServerSync {
         listSpec<WorkflowSummary>(
           WORKFLOWS_SYNC_COLLECTION,
           (workflow) => workflow.id,
-          (row) =>
-            single(
-              decodeAsHttp(
-                { method: "POST", path: WORKFLOWS_ROUTES.list, body: { workflows: [row] } },
-                decodeRemoteWorkflowList,
-              ),
+          (rows) =>
+            decodeAsHttp(
+              { method: "POST", path: WORKFLOWS_ROUTES.list, body: { workflows: rows } },
+              decodeRemoteWorkflowList,
             ),
           newestFirst,
         ),
@@ -743,13 +833,11 @@ export class RemoteServerSync {
         listSpec(
           CRM_CUSTOMERS_SYNC_COLLECTION,
           (customer) => customer.id,
-          (row) =>
-            single(
-              decodeAsHttp(
-                { method: "POST", path: CRM_ROUTES.customers, body: { customers: [row], next: null } },
-                decodeRemoteCrmCustomerPage,
-              ).customers,
-            ),
+          (rows) =>
+            decodeAsHttp(
+              { method: "POST", path: CRM_ROUTES.customers, body: { customers: rows, next: null } },
+              decodeRemoteCrmCustomerPage,
+            ).customers,
           (left, right) => left.number - right.number,
         ),
       LAZY,
@@ -769,43 +857,91 @@ export class RemoteServerSync {
   );
 
   readonly agentPages = this.#list(
-    new RemoteSyncedPages<ConversationMessage, ConversationPageMeta, ConversationPage>(SYNC_CAPABILITY, {
-      log: AGENT_MESSAGES_SYNC_LOG,
-      meta: CONVERSATION_PAGE_META_SYNC_COLLECTION,
+    new RemoteSyncedPages<SyncedLogRow<ConversationMessage>, ConversationPageMeta, ConversationPage>(SYNC_CAPABILITY, {
+      logName: AGENT_MESSAGES_SYNC_LOG.name,
+      metaName: CONVERSATION_PAGE_META_SYNC_COLLECTION.name,
+      log: (serverId, agentId) => {
+        const path = TEAM_API_ROUTES.agent.conversationPage(agentId);
+        const decodeBatch = (rows: readonly unknown[]): ConversationMessage[] => {
+          const page = decodeAsHttp(
+            {
+              method: "GET",
+              path,
+              body: {
+                botId: agentId,
+                threadId: null,
+                activeTurnId: null,
+                revision: 0,
+                messages: rows,
+                references: {},
+                pageInfo: { hasOlder: false, olderCursor: null },
+              },
+            },
+            decodeConversationPageFromHost,
+          );
+          return addRemotePreviewUrls(page.messages, serverId);
+        };
+        return {
+          name: AGENT_MESSAGES_SYNC_LOG.name,
+          key: (row) => row.id,
+          decode: (row) => decodeOneLogRow(row, AGENT_MESSAGES_SYNC_LOG.key, decodeBatch),
+          decodeBatch: (rows) => decodeLogRows(rows, AGENT_MESSAGES_SYNC_LOG.key, decodeBatch),
+        };
+      },
+      meta: () => CONVERSATION_PAGE_META_SYNC_COLLECTION,
       rows: REMOTE_SYNC_CONVERSATION_ROWS,
       maxRows: REMOTE_SYNC_CONVERSATION_PAGE_ROWS,
-      build: (agentId, log, meta) => {
-        const page = conversationPageFromSync(logEntities(log), meta, log.references(), {
+      build: (_agentId, log, meta) => {
+        const messages = checkedLogEntities(log);
+        const references = checkedLogReferences(messages, log.references());
+        return conversationPageFromSync(messages, meta, references, {
           olderCursor: log.olderCursor(),
           limit: REMOTE_SYNC_CONVERSATION_PAGE_ROWS,
         });
-        if (!page) return null;
-        const path = TEAM_API_ROUTES.agent.conversationPage(agentId);
-        return decodeAsHttp({ method: "GET", path, body: wireSyncBody(path, page) }, decodeConversationPageFromHost);
       },
-      stale: (log, meta) => conversationSyncWindowStale(logEntities(log), meta, { olderCursor: log.olderCursor() }),
+      stale: (log, meta) =>
+        hasInvalidLogRow(log) ||
+        conversationSyncWindowStale(checkedLogEntities(log), meta, { olderCursor: log.olderCursor() }),
     }),
   );
 
   readonly channelPages = this.#list(
-    new RemoteSyncedPages<ChannelMessage, WireChannelPageMeta, ChannelPage>(CHANNEL_CHATS_CAPABILITY, {
-      log: CHANNEL_MESSAGES_SYNC_LOG,
-      meta: snapshotSpec(CHANNEL_PAGE_META_SYNC_COLLECTION, (row) => {
-        const meta = CHANNEL_PAGE_META_SYNC_COLLECTION.decode(row);
-        if (!isDynamicRecord(row)) throw new Error("Invalid sync row.");
-        return { wire: row, meta };
-      }),
+    new RemoteSyncedPages<SyncedLogRow<ChannelMessage>, ChannelPageMeta, ChannelPage>(CHANNEL_CHATS_CAPABILITY, {
+      logName: CHANNEL_MESSAGES_SYNC_LOG.name,
+      metaName: CHANNEL_PAGE_META_SYNC_COLLECTION.name,
+      log: (serverId) => {
+        const decodeBatch = (rows: readonly unknown[]): ChannelMessage[] => {
+          const decoded = rows.map((row) => CHANNEL_MESSAGES_SYNC_LOG.decode(row));
+          const page = decodeAsHttp(
+            { method: "POST", path: CHANNEL_ROUTES.read, body: { ...EMPTY_CHANNEL_PAGE_WIRE, messages: decoded } },
+            decodeChannelPage,
+          );
+          return addRemotePreviewUrls(page.messages, serverId);
+        };
+        return {
+          name: CHANNEL_MESSAGES_SYNC_LOG.name,
+          key: (row) => row.id,
+          decode: (row) => decodeOneLogRow(row, CHANNEL_MESSAGES_SYNC_LOG.key, decodeBatch),
+          decodeBatch: (rows) => decodeLogRows(rows, CHANNEL_MESSAGES_SYNC_LOG.key, decodeBatch),
+        };
+      },
+      meta: (serverId) =>
+        snapshotSpec(CHANNEL_PAGE_META_SYNC_COLLECTION, (row) => {
+          if (!isDynamicRecord(row) || Object.hasOwn(row, "messages")) throw new Error("Invalid sync row.");
+          const { messages: _messages, ...decoded } = addRemotePreviewUrls(
+            decodeAsHttp(
+              { method: "POST", path: CHANNEL_ROUTES.read, body: { ...row, messages: [] } },
+              decodeChannelPage,
+            ),
+            serverId,
+          );
+          return decoded;
+        }),
       rows: REMOTE_SYNC_CHANNEL_ROWS,
       maxRows: REMOTE_SYNC_CHANNEL_PAGE_ROWS,
-      build: (_channelId, log, { wire, meta }) => {
-        const page = channelPageFromSync(logEntities(log), meta, { olderCursor: log.olderCursor() });
-        if (!page) return null;
-        return decodeAsHttp(
-          { method: "POST", path: CHANNEL_ROUTES.read, body: { ...wire, messages: page.messages } },
-          decodeChannelPage,
-        );
-      },
-      stale: (log, { meta }) => channelSyncWindowStale(meta, { olderCursor: log.olderCursor() }),
+      build: (_channelId, log, meta) =>
+        channelPageFromSync(checkedLogEntities(log), meta, { olderCursor: log.olderCursor() }),
+      stale: (log, meta) => hasInvalidLogRow(log) || channelSyncWindowStale(meta, { olderCursor: log.olderCursor() }),
     }),
   );
 

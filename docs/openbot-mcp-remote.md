@@ -101,7 +101,7 @@ and revoke the grant before creating a replacement.
 
 1. Use a client that supports a registered public client ID, a fixed callback,
    authorization code flow with PKCE S256 and MCP resource indicators.
-   On B, select **More options** and enter the app's exact OAuth redirect URI.
+   On B, select **Channels, routines and more** and enter the app's exact OAuth redirect URI.
    Use HTTPS, or HTTP on `127.0.0.1`, `[::1]` or `localhost` for a native app.
    Include the port and path. A different port needs a new registration.
 2. Give the app only the MCP URL and client ID from the configuration. The grant name

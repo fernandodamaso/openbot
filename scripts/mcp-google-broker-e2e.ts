@@ -83,13 +83,13 @@ function startGoogle(port: number): Promise<Server> {
 
 const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const publicJwk = { ...(await exportJWK(publicKey)), kid: "e2e-1", alg: "ES256", use: "sig" };
-async function hostTicket(googleMcpDailyUnits?: number): Promise<string> {
+async function hostTicket(googleMcpDailyUnits?: number, hostId = HOST_ID): Promise<string> {
   const now = Math.floor(Date.now() / 1_000);
   return new SignJWT({
     ...(googleMcpDailyUnits ? { googleMcpDailyUnits } : {}),
     jti: randomUUID(),
     sessionId: `session-${randomUUID()}`,
-    hostId: HOST_ID,
+    hostId,
     userId: "owner-e2e",
     membershipId: "host-google-e2e:host",
     role: "host",
@@ -150,6 +150,22 @@ function expireAccessToken(records: Map<string, McpOAuthRecord>) {
   const stored = records.get(SERVER_URL);
   expect(stored?.tokens !== undefined, "No tokens.");
   records.set(SERVER_URL, { ...stored, obtainedAt: Date.now() - 3_600_000 });
+}
+
+function usageAccount(oauth: McpOAuth): string {
+  const account = oauth.googleUsageAccount(SERVER_URL);
+  if (!account) throw new Error("No usage account.");
+  return account;
+}
+
+function unitsToday(oauth: McpOAuth): number | undefined {
+  return oauth.googleMcpUsage?.report(usageAccount(oauth)).units;
+}
+
+function takeCalls(oauth: McpOAuth, calls: number): boolean {
+  const meter = oauth.googleMcpUsage?.meter(SERVER_URL, usageAccount(oauth), true);
+  if (!meter) throw new Error("No meter.");
+  return Effect.runSync(meter.take(Array(calls).fill("list_events"))) === null;
 }
 
 function oauthWith(
@@ -367,26 +383,66 @@ try {
       const usage = oauth.googleMcpUsage;
       expect(usage !== undefined, "The host has no Google use counter.");
       expect(usage.dailyUnits === GOOGLE_MCP_FREE_DAILY_UNITS, `limit: ${usage.dailyUnits}`);
-      const meter = usage.meter(SERVER_URL, SERVER_URL, true);
-      expect(
-        meter !== null && Effect.runSync(meter.take(Array(21).fill("list_events"))) === null,
-        "The meter refused 21 calls.",
-      );
+      expect(takeCalls(oauth, 21), "The meter refused 21 calls.");
       expireAccessToken(records);
       expect((await runCauseEffect(oauth.accessToken(SERVER_URL))) !== null, "No token after the refresh.");
       const restartedRecords = new Map(records);
       const restarted = oauthWith(restartedRecords, withTicket, []);
       try {
-        expect(restarted.googleMcpUsage?.report(SERVER_URL).units === 0, "A new host started with use.");
+        expect(unitsToday(restarted) === 0, "A new host started with use.");
         expireAccessToken(restartedRecords);
         expect((await runCauseEffect(restarted.accessToken(SERVER_URL))) !== null, "No token after the refresh.");
-        const units = restarted.googleMcpUsage?.report(SERVER_URL).units;
+        const units = unitsToday(restarted);
         expect(units === 21, `units after the restart: ${units}`);
         return `limit ${usage.dailyUnits}; 21 units sent with a refresh; a new host has 21 after its first refresh`;
       } finally {
         await runCauseEffect(restarted.close());
       }
     });
+
+    await check(
+      "A new sign-in on a connection at the daily limit starts a new count, and a refresh keeps the count",
+      async () => {
+        const switchedRecords = new Map(records);
+        const signedIn = switchedRecords.get(SERVER_URL);
+        expect(signedIn?.tokens !== undefined, "No tokens.");
+        const { googleSignInId, ...older } = signedIn;
+        expect(googleSignInId !== undefined, "The sign-in saved no ID.");
+        switchedRecords.set(SERVER_URL, older);
+        const pages: string[] = [];
+        const ownRateLimit: GoogleHost = {
+          prepare: () => Effect.void,
+          ticket: async () => ({ ticket: await hostTicket(undefined, "host-google-switch-e2e"), signalUrl }),
+        };
+        const switched = oauthWith(switchedRecords, ownRateLimit, pages);
+        try {
+          expect(usageAccount(switched) === SERVER_URL, "A record of an older version changed its key.");
+          expect(takeCalls(switched, GOOGLE_MCP_FREE_DAILY_UNITS), "The calls in the limit were refused.");
+          expireAccessToken(switchedRecords);
+          expect((await runCauseEffect(switched.accessToken(SERVER_URL))) !== null, "No token after the refresh.");
+          expect(usageAccount(switched) === SERVER_URL, "A refresh changed the key.");
+          expect(!takeCalls(switched, 1), "A refresh started a new count.");
+          const accounts = [usageAccount(switched)];
+          for (const round of ["first", "second"]) {
+            switchedRecords.set(SERVER_URL, { ...switchedRecords.get(SERVER_URL), tokens: undefined });
+            const { attempt, page } = await openPage(switched, pages);
+            expect(switched.receiveAuthorizationCode(page.searchParams.get("state") ?? "", CODE), "No sign-in waited.");
+            await runCauseEffect(attempt.complete());
+            expect(unitsToday(switched) === 0, `The ${round} new sign-in started with ${unitsToday(switched)} units.`);
+            expect(takeCalls(switched, GOOGLE_MCP_FREE_DAILY_UNITS), `The ${round} new sign-in was refused.`);
+            accounts.push(usageAccount(switched));
+            expireAccessToken(switchedRecords);
+            expect((await runCauseEffect(switched.accessToken(SERVER_URL))) !== null, "No token after the refresh.");
+            expect(usageAccount(switched) === accounts.at(-1), "A refresh changed the ID.");
+            expect(!takeCalls(switched, 1), "A refresh started a new count.");
+          }
+          expect(new Set(accounts).size === 3, "Two sign-ins share a count.");
+          return `${GOOGLE_MCP_FREE_DAILY_UNITS} units used, then two new sign-ins each started at 0; each refresh kept the count`;
+        } finally {
+          await runCauseEffect(switched.close());
+        }
+      },
+    );
 
     await check("A refresh that Signal refuses is not repeated", async () => {
       const refusedRecords = new Map(records);

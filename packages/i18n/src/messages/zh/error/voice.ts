@@ -65,4 +65,5 @@ export const messages = {
   "error.voice.server.speechModelUnsupported":
     "{host} 无法使用 {model} 朗读回复。请在 设置 → 语音 中为语音服务器选择其他朗读回复模型。",
   "error.voice.server.noModels": "{host} 没有可用于听写或朗读回复的模型。请检查地址。",
+  "error.voice.server.httpsRequired": "iOS 不允许通过 http:// 连接 {host}。请使用 https:// 地址。",
 } as const satisfies PartialTranslation<typeof source>;

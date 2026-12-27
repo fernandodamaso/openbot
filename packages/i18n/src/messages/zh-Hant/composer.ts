@@ -114,6 +114,10 @@ export const messages = {
   "composer.voice.limitSoon": "{seconds} 秒後停止錄製。",
   "composer.voice.limitReached": "錄音已在 10 分鐘上限處停止，你說的內容已放入訊息。",
   "composer.voice.microphoneStopped": "麥克風已停止。你在此之前說的內容已放入訊息。",
+  "composer.voice.leftChat": "你離開了正在口述的訊息，錄音已停止。你說的內容已放入該訊息。",
+  "composer.voice.stopped.limit": "錄音已在 10 分鐘上限處停止。",
+  "composer.voice.stopped.microphone": "麥克風已停止。",
+  "composer.voice.stopped.left": "你離開了正在口述的訊息，錄音已停止。",
   "composer.voice.languageNotice":
     "聽寫會在英語等 25 種歐洲語言中自動識別語言。如果你說其他語言，或者文字變成了錯誤的語言，請選擇你的語言。聽寫隨後會使用更大的模型（{size}），文字會在你停止後顯示。",
   "composer.voice.languageNotice.action": "我說其他語言",

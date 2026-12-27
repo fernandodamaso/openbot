@@ -7,7 +7,7 @@ export function playVoiceLimitWarning(): void {
   ]);
 }
 
-export function playVoiceLimitStop(): void {
+export function playVoiceStop(): void {
   void playTones([
     { frequency: 784, at: 0, duration: 0.18, volume: 0.14 },
     { frequency: 523, at: 0.16, duration: 0.32, volume: 0.14 },

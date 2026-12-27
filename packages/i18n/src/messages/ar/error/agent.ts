@@ -51,6 +51,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "تعذّرت قراءة ملف التعليمات.",
   "error.agent.instructionsSaveFailed": "تعذّر حفظ ملف التعليمات.",
   "error.agent.profileGenerationBusy": "إنشاء الملف التعريفي مشغول. أعد المحاولة بعد قليل.",
+  "error.agent.routineHiddenText":
+    "تحتوي هذه المهمة الدورية على أجزاء لا يمكن للنصوص البرمجية رؤيتها، مثل عناوين البريد الإلكتروني أو المفاتيح، وكان هذا التحديث سيمحوها. أرسل النص بالقيم الحقيقية، أو غيّر المهمة الدورية في OpenBot.",
   "error.agent.instructionsChanged": "غيّر الوكيل ملف التعليمات. لم يُحفظ تغييرك الأخير. أجرِه مرة أخرى.",
   "error.agent.initialMessageRequired": "الرسالة الأولى مطلوبة.",
   "error.agent.initialMessageTooLong": "الرسالة الأولى طويلة جدًا.",

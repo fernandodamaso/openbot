@@ -411,6 +411,14 @@ async function agentSetupCommand(rest, flags) {
 }
 
 /**
+ * @param {{ id: string, name: string, active: boolean, hiddenFields?: string[] }} routine
+ */
+function routineLine({ id, name, active, hiddenFields }) {
+  const line = `${id}\t${active ? "on" : "paused"}\t${name}`;
+  return hiddenFields ? `${line}\thas hidden text` : line;
+}
+
+/**
  * @param {string[]} rest
  * @param {Map<string, string | true>} flags
  * @returns {Promise<{ result: any, exitCode: number, text: string }>}
@@ -422,12 +430,12 @@ async function routineCommand(rest, flags) {
     if (rest.length > 2) throw new CliError(USAGE, EXIT.usage);
     const target = await connection();
     const agent = await findAgent(target, reference);
-    /** @type {Array<{ id: string, name: string, active: boolean }>} */
+    /** @type {Array<{ id: string, name: string, active: boolean, hiddenFields?: string[] }>} */
     const routines = await request(target, "GET", `${agentPath(agent)}/routines`);
     return {
       result: { agent, routines },
       exitCode: EXIT.done,
-      text: routines.map((routine) => `${routine.id}\t${routine.active ? "on" : "paused"}\t${routine.name}`).join("\n"),
+      text: routines.map(routineLine).join("\n"),
     };
   }
   if (!second || rest.length > 3) throw new CliError(USAGE, EXIT.usage);

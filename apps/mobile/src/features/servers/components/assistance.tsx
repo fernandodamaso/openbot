@@ -432,7 +432,7 @@ function PrimaryForm({ data, snapshot, agents, serverName, serverId, assistance,
       ) : null}
       <SettingsSection>
         <SettingsRow
-          disabled={disabled || dirty}
+          disabled={disabled}
           onPress={() => router.push({ pathname: "/settings/proactivity-sources", params: { serverId } })}
         >
           <Typography.Paragraph>{t("followUps.sources")}</Typography.Paragraph>

@@ -582,16 +582,13 @@ export function ChatChoicePrompt({
   const { t } = useText();
   const card = useChatCardSurface();
   const [muted, accent] = useThemeColor(["muted", "accent"]);
-  const { disabled, submit } = controller;
-  const [picked, setPicked] = useState<string[]>(() =>
-    spec.options.filter((option) => option.selected).map((option) => option.id),
-  );
+  const { disabled, submit, setChoice } = controller;
+  const picked = controller.choice ?? spec.options.filter((option) => option.selected).map((option) => option.id);
 
   function toggle(id: string): void {
     void haptics.selection();
-    setPicked((current) =>
-      spec.multiple ? (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]) : [id],
-    );
+    if (!spec.multiple) setChoice([id]);
+    else setChoice(picked.includes(id) ? picked.filter((item) => item !== id) : [...picked, id]);
   }
 
   return (

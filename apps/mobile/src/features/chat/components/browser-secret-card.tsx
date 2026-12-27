@@ -426,8 +426,8 @@ function SecureComposerBar({
           placeholder={placeholder ?? label}
           placeholderTextColor={String(muted)}
           {...selectionColorProps(foreground)}
-          className="min-w-0 flex-1 font-sans text-foreground"
-          style={{ fontSize: 16 }}
+          className="min-w-0 flex-1 self-stretch font-sans text-foreground"
+          style={{ fontSize: 16, paddingTop: 0, paddingBottom: 0, textAlignVertical: "center" }}
           secureTextEntry
           autoCorrect={false}
           autoCapitalize="none"

@@ -34,6 +34,8 @@ export const messages = defineMessages("mobile.chat", {
     "To dictate a message, allow OpenBot to use the microphone and speech recognition in Settings.",
   "mobile.chat.dictation.stopped": "Dictation stopped",
   "mobile.chat.dictation.tryAgain": "Try again.",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "The microphone could not start. A call or another app may be using it. End it, then try again.",
   "mobile.chat.dictation.unavailable": "Dictation is not available",
   "mobile.chat.dictation.languageUnsupported": "Speech recognition does not support your language.",
   "mobile.chat.dictation.serviceUnavailable": "Speech recognition is off or not available on this device.",

@@ -73,7 +73,10 @@ class PiStandIn extends AgentStandIn {
 
   prepareCompaction(externalThreadId: string, limitTokens: number) {
     this.#prepareCalls.push(limitTokens);
-    return this.real.prepareCompaction?.(externalThreadId, limitTokens) ?? Effect.succeed(false);
+    return (
+      this.real.prepareCompaction?.(externalThreadId, limitTokens) ??
+      Effect.succeed({ status: "later" as const, reason: null })
+    );
   }
 
   discardPreparedCompaction(externalThreadId: string) {
@@ -82,7 +85,7 @@ class PiStandIn extends AgentStandIn {
 }
 
 interface CaseReport {
-  enabled: boolean;
+  mode: CaseMode;
   prepareCalls: number[];
   copyCompactions: number;
   copyArgs?: string[];
@@ -95,13 +98,20 @@ interface CaseReport {
   failures: string[];
 }
 
-async function runCase(enabled: boolean): Promise<CaseReport> {
-  const dir = join(root, enabled ? "on" : "off");
+type CaseMode = "on" | "failedOnce" | "off";
+
+async function runCase(mode: CaseMode): Promise<CaseReport> {
+  const enabled = mode !== "off";
+  const dir = join(root, mode);
   const userData = join(dir, "user-data");
   const logPath = join(dir, "pi.jsonl");
   mkdirSync(userData, { recursive: true });
-  await installFakeAgent(executable, "pi-background-compaction", { FAKE_LOG: logPath, FAKE_DIR: dir });
-  const result: CaseReport = { enabled, prepareCalls: [], copyCompactions: 0, failures: [] };
+  await installFakeAgent(executable, "pi-background-compaction", {
+    FAKE_LOG: logPath,
+    FAKE_DIR: dir,
+    FAKE_FAIL_FIRST_COPY: mode === "failedOnce" ? "1" : "0",
+  });
+  const result: CaseReport = { mode, prepareCalls: [], copyCompactions: 0, failures: [] };
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -122,7 +132,7 @@ async function runCase(enabled: boolean): Promise<CaseReport> {
     await runCauseEffect(agents.initialize());
     const agent = await runCauseEffect(
       agents.createAgent({
-        name: enabled ? "Pi background on" : "Pi background off",
+        name: `Pi background ${mode}`,
         description: "Checks the background compaction of a Pi session.",
         avatarSeed: "pi-background",
         avatarHue: null,
@@ -135,6 +145,13 @@ async function runCase(enabled: boolean): Promise<CaseReport> {
       "the first turn to end",
       () => isIdle(agents, agent.id) && contextState(agent.id)?.usage?.usedTokens,
     );
+    if (mode === "failedOnce") {
+      await waitForProvider("the first copy to fail and stop", async () => {
+        const failed = (await log()).find((entry) => entry.role === "copy" && entry.event === "compact-failed");
+        return failed && !isProcessAlive(failed.pid);
+      });
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Second message." }));
+    }
     if (enabled) {
       const handOff = await waitForProvider("the prepared compaction to reach the live Pi", async () =>
         (await log()).find((entry) => entry.role === "live" && entry.event === "command" && entry.payload),
@@ -171,7 +188,7 @@ async function runCase(enabled: boolean): Promise<CaseReport> {
   const failures = result.failures;
   if (!result.liveCompaction) failures.push("The live Pi got no compact command.");
   if (enabled) {
-    if (result.prepareCalls.length !== 1)
+    if (result.prepareCalls.length !== (mode === "failedOnce" ? 2 : 1))
       failures.push(`OpenBot asked ${result.prepareCalls.length} times to prepare.`);
     if (result.prepareCalls[0] !== 700_000)
       failures.push(`The prepared compaction limit is ${result.prepareCalls[0]}, not 700000.`);
@@ -197,8 +214,9 @@ async function runCase(enabled: boolean): Promise<CaseReport> {
 const report: { passed: boolean; cases: CaseReport[]; error?: string } = { passed: false, cases: [] };
 
 try {
-  report.cases.push(await runCase(true));
-  report.cases.push(await runCase(false));
+  report.cases.push(await runCase("on"));
+  report.cases.push(await runCase("failedOnce"));
+  report.cases.push(await runCase("off"));
   report.passed = report.cases.every((entry) => entry.failures.length === 0);
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

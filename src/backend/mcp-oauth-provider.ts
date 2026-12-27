@@ -190,6 +190,7 @@ export const mcpOAuthRecordSchema = z.object({
   neededScope: z.string().optional(),
   replacedAppScope: z.string().optional(),
   renewalFailedAt: z.number().optional(),
+  googleSignInId: z.string().optional(),
 });
 
 export type McpOAuthRecord = z.infer<typeof mcpOAuthRecordSchema>;
@@ -300,6 +301,7 @@ export interface McpOAuthAuthority {
   saveSignInApp: (url: string, app: McpOAuthAppInput) => Effect.Effect<boolean, McpOperationError>;
   removeSignInApp: (url: string) => Effect.Effect<boolean, McpOperationError>;
   readonly googleMcpUsage?: GoogleMcpUsage | undefined;
+  googleUsageAccount: (url: string) => string | null;
 }
 
 export class McpOAuth implements McpOAuthAuthority {
@@ -525,9 +527,19 @@ export class McpOAuth implements McpOAuthAuthority {
     );
     if (!googleSignIn) return base;
     return withGoogleTokenBroker(this.#googleDiscovery(key, resource, base), googleSignIn, signal, {
-      account: key,
+      account: this.#googleUsageAccountOf(key),
       resource,
     });
+  }
+
+  googleUsageAccount(url: string): string | null {
+    const key = mcpOAuthAccountKey(url);
+    return key && this.#googleUsageAccountOf(key);
+  }
+
+  #googleUsageAccountOf(key: string): string {
+    const signInId = this.#options.storage.read(key)?.googleSignInId;
+    return signInId ? `${key} ${signInId}` : key;
   }
 
   #googleDiscovery(key: string, resource: string, fetch: FetchLike): FetchLike {
@@ -1643,6 +1655,9 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           signInAskedAt: undefined,
           renewalFailedAt: undefined,
           ...(this.#exchangingCode ? { neededScope: undefined, replacedAppScope: undefined } : {}),
+          ...(this.#exchangingCode && Object.hasOwn(GOOGLE_MCP_SCOPES, this.#options.resource)
+            ? { googleSignInId: randomUUID() }
+            : {}),
         });
         this.#registeredClient = undefined;
       }),

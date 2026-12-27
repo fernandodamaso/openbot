@@ -416,6 +416,7 @@ private final class SpeechCapture {
   private var speechRequest: SFSpeechAudioBufferRecognitionRequest?
   private var speechTask: SFSpeechRecognitionTask?
   private var speechRecognizer: SFSpeechRecognizer?
+  private var speechPhrases = SpeechPhrases()
   private var speechHeard = false
   private var speechFellBack = false
   private var speechTaskId = 0
@@ -487,15 +488,18 @@ private final class SpeechCapture {
     speechTaskId += 1
     let task = speechTaskId
     speechRequest = request
+    speechPhrases = SpeechPhrases()
     speechTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
       guard let self else { return }
       let text = result?.bestTranscription.formattedString
       let final = result?.isFinal == true
+      let phraseEnds = final || result.map(marksPhraseEnd) == true
+      let words = phraseEnds ? result.map { spokenWords($0.bestTranscription) } ?? [] : []
       self.queue.async {
         guard own == self.session, task == self.speechTaskId, self.mode == "speech" else { return }
         if let text {
           if !text.isEmpty { self.speechHeard = true }
-          self.send("onCaptureText", ["text": text, "final": final])
+          self.sendSpeech(text, words: words, phraseEnds: phraseEnds)
         }
         guard final || error != nil else { return }
         let code = error.flatMap(speechErrorCode)
@@ -509,6 +513,15 @@ private final class SpeechCapture {
         self.end(error: code)
       }
     }
+  }
+
+  private func sendSpeech(_ text: String, words: [SpeechWord], phraseEnds: Bool) {
+    guard phraseEnds else {
+      speechPhrases.hear(text)
+      send("onCaptureText", ["text": text, "final": false])
+      return
+    }
+    send("onCaptureText", ["text": speechPhrases.close(text, words: words), "final": true])
   }
 
   private func stopSpeech() {
@@ -906,6 +919,17 @@ private final class SpeechCapture {
       withUnsafeBytes(of: value) { data.append(contentsOf: $0) }
     }
     send("onCaptureAudio", ["pcm": data.base64EncodedString()])
+  }
+}
+
+private func marksPhraseEnd(_ result: SFSpeechRecognitionResult) -> Bool {
+  guard #available(iOS 18.0, *) else { return false }
+  return result.speechRecognitionMetadata != nil
+}
+
+private func spokenWords(_ transcription: SFTranscription) -> [SpeechWord] {
+  transcription.segments.map {
+    SpeechWord(location: $0.substringRange.location, start: $0.timestamp, end: $0.timestamp + $0.duration)
   }
 }
 

@@ -78,13 +78,19 @@ export interface TeamSyncSources {
   response(viewer: TeamSyncViewer, method: string, path: string, value: object): unknown;
 }
 
+const sortedSetKeys = new WeakMap<ReadonlySet<string>, string>();
+
+function sortedSetKey(values: ReadonlySet<string>): string {
+  if (values.size === 0) return "";
+  const cached = sortedSetKeys.get(values);
+  if (cached !== undefined) return cached;
+  const key = [...values].sort().join(",");
+  sortedSetKeys.set(values, key);
+  return key;
+}
+
 export function teamSyncSharedKey(viewer: TeamSyncViewer): string {
-  return [
-    viewer.member.role ?? "",
-    String(viewer.protocol),
-    [...viewer.capabilities].sort().join(","),
-    [...viewer.hiddenAgentIds].sort().join(","),
-  ].join("\n");
+  return `${viewer.member.role ?? ""}\n${viewer.protocol}\n${sortedSetKey(viewer.capabilities)}\n${sortedSetKey(viewer.hiddenAgentIds)}`;
 }
 
 export function teamSyncViewer(viewer: TeamSyncViewer): SyncHubViewer<TeamSyncViewer> {

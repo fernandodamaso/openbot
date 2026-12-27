@@ -73,6 +73,7 @@ export const messages = {
   "error.voice.server.speechModelUnsupported":
     "{host} อ่านคำตอบออกเสียงด้วย {model} ไม่ได้ ใน การตั้งค่า → เสียง ให้เลือกโมเดลคำตอบด้วยเสียงอื่นสำหรับเซิร์ฟเวอร์เสียง",
   "error.voice.server.noModels": "{host} ไม่มีโมเดลสำหรับพิมพ์ด้วยเสียงหรือคำตอบด้วยเสียง ตรวจสอบที่อยู่",
+  "error.voice.server.httpsRequired": "iOS ไม่อนุญาตให้เชื่อมต่อ {host} ด้วย http:// ใช้ที่อยู่ https://",
   "error.voice.host.preparing": "เซิร์ฟเวอร์กำลังดาวน์โหลดโมเดลรู้จำเสียงพูด ลองอีกครั้งในอีกไม่กี่นาที",
   "error.voice.host.notSetUp": "ยังไม่ได้ตั้งค่าการรู้จำเสียงพูดบนเซิร์ฟเวอร์นี้ ขอให้เจ้าของตั้งค่าใน การตั้งค่า → เสียง",
   "error.voice.host.invalidRecording": "การบันทึกไม่ถูกต้อง บันทึกอีกครั้ง",

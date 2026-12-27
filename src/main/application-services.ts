@@ -4058,7 +4058,7 @@ export async function createApplicationServices({
     providerRuntimes.startUpdateChecks();
   }
   providerRuntimes.on("ready", (runtime) => {
-    if (isManagedToolRuntime(runtime)) Effect.runFork(service.refreshAllAgentRuntimes("after-background-work"));
+    if (isManagedToolRuntime(runtime)) Effect.runFork(service.refreshAfterToolRuntimeReady());
   });
   agentEventHandlers.push((event) => {
     if (event.type === "agents-changed" || event.type === "agent-tasks-changed") storageUsage.invalidate();

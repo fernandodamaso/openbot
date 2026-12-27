@@ -38,6 +38,7 @@ export function readFailedUsageLimit(id: string, reason: AccountUsageReadFailedR
 
 export interface ModelAccountUsage extends AccountUsage {
   readonly modelWindowUnknown?: true;
+  readonly kept?: true;
 }
 
 export function normalizeAccountUsage(

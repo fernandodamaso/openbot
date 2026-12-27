@@ -12,6 +12,7 @@ export interface IdleThreadPoolOptions<Thread extends IdleThread, Released> {
   releaseAfterMs: number;
   scope(): Scope.Scope;
   idleLimit: number;
+  separateIdle?: { readonly limit: number; holds(thread: Thread): boolean };
   canRelease(thread: Thread): boolean;
   snapshot(thread: Thread): Released;
   dispose(thread: Thread): Effect.Effect<void, ProviderClientOperationError>;
@@ -121,7 +122,10 @@ export class IdleThreadPool<Thread extends IdleThread, Released> {
   ) {
     thread.idleSince = Date.now();
     this.#arm(thread);
-    yield* this.#releaseIdleOver(this.#options.idleLimit);
+    const { idleLimit, separateIdle } = this.#options;
+    if (!separateIdle) return yield* this.#releaseIdleOver(idleLimit);
+    yield* this.#releaseIdleOver(separateIdle.limit, (idle) => separateIdle.holds(idle));
+    yield* this.#releaseIdleOver(idleLimit, (idle) => !separateIdle.holds(idle));
   });
 
   readonly wake = Effect.fn("IdleThreadPool.wake")(function* (
@@ -185,6 +189,10 @@ export class IdleThreadPool<Thread extends IdleThread, Released> {
     return this.#releaseIdleOver(0);
   }
 
+  releaseExtraIdle(): Effect.Effect<void, ProviderClientOperationError> {
+    return this.#releaseIdleOver(this.#options.idleLimit);
+  }
+
   readonly releaseWhere = Effect.fn("IdleThreadPool.releaseWhere")(function* (
     this: IdleThreadPool<Thread, Released>,
     stale: (thread: Thread) => boolean,
@@ -204,9 +212,10 @@ export class IdleThreadPool<Thread extends IdleThread, Released> {
   readonly #releaseIdleOver = Effect.fn("IdleThreadPool.releaseIdleOver")(function* (
     this: IdleThreadPool<Thread, Released>,
     limit: number,
+    counts: (thread: Thread) => boolean = () => true,
   ) {
     const idle = [...this.#threads.values()]
-      .filter((thread) => thread.idleRelease !== null && thread.idleSince > 0 && this.#isIdle(thread))
+      .filter((thread) => thread.idleRelease !== null && thread.idleSince > 0 && this.#isIdle(thread) && counts(thread))
       .sort((left, right) => left.idleSince - right.idleSince);
     for (const thread of idle.slice(0, Math.max(0, idle.length - limit))) {
       yield* this.#release(thread);

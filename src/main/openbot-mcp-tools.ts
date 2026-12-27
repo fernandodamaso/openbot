@@ -4,16 +4,20 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentSummary, AttachmentSummary, McpServerConfig, QueueDelivery } from "@openbot/contracts/ipc";
 import type { McpLinkIssue } from "@openbot/contracts/openbot-mcp";
-import { containsSecret, redactText, toLogValue } from "@openbot/logging";
-import { Effect, Result } from "effect";
+import { containsSecret, createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
+import { userErrorMessage } from "@openbot/user-errors";
+import { Cause, Effect, Result } from "effect";
 import { z } from "zod";
 import { type McpTaskGrant, permitsMcpTasks } from "../backend/agent/mcp-task-access";
 import { type AgentService, userSendKey } from "../backend/agent-service";
 import type { MailboxStore } from "../backend/mailbox-store";
 import { McpOperationError, mcpCall, mcpSync } from "../backend/mcp-effects";
+import { chatFailureReason } from "../backend/messaging/messaging-types";
 import type { McpPublicAddressOptions } from "./mcp-public-address";
 import { digest, type McpAccess } from "./openbot-mcp-access";
 import { type McpActionHost, registerMcpActions } from "./openbot-mcp-actions";
+
+const logger = createOpenBotLogger("openbot-mcp");
 
 const actionError = z.enum([
   "not_found",
@@ -60,6 +64,8 @@ export interface OpenBotMcpOptions {
     | "isDeletingAgent"
     | "startTask"
     | "sendMessage"
+    | "providerUnavailable"
+    | "failureReasons"
     | "stopTask"
     | "closeTask"
     | "reopenTask"
@@ -117,8 +123,8 @@ function result(value: NonNullable<CallToolResult["structuredContent"]>): CallTo
   return { content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value };
 }
 
-function refused(code: string): CallToolResult {
-  return { isError: true, content: [{ type: "text", text: code }] };
+function refused(code: string, ...details: string[]): CallToolResult {
+  return { isError: true, content: [code, ...details].map((text) => ({ type: "text", text })) };
 }
 
 export function openBotMcpToolServer(
@@ -158,7 +164,7 @@ export function openBotMcpToolServer(
     });
     return Effect.runPromise(
       (write ? access.writes.withPermit(checked) : checked).pipe(
-        Effect.catchCause(() => Effect.succeed(refused("operation_failed"))),
+        Effect.catchCause((cause) => Effect.sync(() => operationFailed(name, Cause.squash(cause)))),
         Effect.tap((response) =>
           access
             .audit(
@@ -172,6 +178,29 @@ export function openBotMcpToolServer(
       signal ? { signal } : undefined,
     );
   };
+  const operationFailed = (name: string, error: unknown) => {
+    logger.warn("An MCP call failed.", { tool: name, reasons: agents.failureReasons(error) });
+    return refused("operation_failed");
+  };
+  const providerRefusal = Effect.fn("OpenBotMcp.providerRefusal")(function* (failure: unknown, recordKey: string) {
+    const unavailable = agents.providerUnavailable(failure);
+    if (!unavailable) return null;
+    const reason = userErrorMessage(chatFailureReason(unavailable.message) ?? unavailable.message, "");
+    logger.warn("An MCP call was refused because the agent's provider cannot start.", {
+      reason: redactText(unavailable.message),
+    });
+    yield* access.forgetPending(recordKey).pipe(Effect.ignore);
+    return refused(
+      "provider_unavailable",
+      [
+        "The provider of this agent cannot start on the computer that runs the agent.",
+        reason,
+        "Nothing was saved. After the repair on that computer, retry with the same requestId.",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+  });
   const register: McpActionContext["register"] = (action, name, description, shape, write, handler) => {
     if (!has(action)) return;
     const schema = z.strictObject(shape);
@@ -207,9 +236,11 @@ export function openBotMcpToolServer(
             const response = yield* Effect.result(handler(args, write ? key : ""));
             if (Result.isFailure(response)) {
               const error = response.failure;
-              if (!(error instanceof McpOperationError)) return refused("operation_failed");
+              const refusal = yield* providerRefusal(error, key);
+              if (refusal) return refusal;
+              if (!(error instanceof McpOperationError)) return operationFailed(name, error);
               const code = actionError.safeParse(error.cause);
-              if (!code.success) return refused("operation_failed");
+              if (!code.success) return operationFailed(name, error);
               if (write && code.data !== "write_failed") yield* access.forgetPending(key);
               return refused(code.data);
             }
@@ -261,7 +292,7 @@ export function openBotMcpToolServer(
         ? mailbox.senderMember(existing.delivery.messageId)?.name.startsWith("MCP ↳ ")
         : "delegated" in request && request.delegated;
       const requester = delegated ? { ...sender, name: `MCP ↳ ${grant.name}` } : sender;
-      yield* Effect.gen(function* () {
+      const sent = yield* Effect.gen(function* () {
         yield* access.record(recordKey, hash, false);
         if (existing)
           yield* agents.sendMessage({ ...input, taskId: existing.taskId }, requester, undefined, false, false);
@@ -270,7 +301,9 @@ export function openBotMcpToolServer(
         Effect.onError(() =>
           Effect.forEach(drafts, (draft) => mailbox.discardDraft(draft.id).pipe(Effect.ignore), { discard: true }),
         ),
+        Effect.result,
       );
+      if (Result.isFailure(sent)) return (yield* providerRefusal(sent.failure, recordKey)) ?? (yield* sent.failure);
     }
     const receipt = old?.id ?? mailbox.deliveryForKey(key)?.delivery.id;
     const item = receipt && owned(receipt);

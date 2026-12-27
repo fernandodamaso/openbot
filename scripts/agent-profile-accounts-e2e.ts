@@ -16,7 +16,7 @@ import { readJsonLines } from "./complete-lines";
 import { isProcessAlive } from "./dev-automation/registry-files";
 import { makePass } from "./e2e-report";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
-import { idleAgentBrowser } from "./provider-fakes/host";
+import { idleAgentBrowser, installFakeAgent } from "./provider-fakes/host";
 import type { ToolLog } from "./provider-fakes/tool-calls";
 import { isIdle, waitFor } from "./wait-for";
 
@@ -32,12 +32,14 @@ const home = join(root, "home");
 const accountsRoot = join(root, "provider-accounts");
 const sharedLoginFile = join(root, "own-login-is-team-b");
 const fakeCodex = join(root, "codex");
+const fakeGrok = join(root, "bin", "grok");
 const fakeLog = join(root, "codex.jsonl");
 const releaseFile = join(root, "release-held-turn");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
+process.env.OPENBOT_GROK_PATH = fakeGrok;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
@@ -54,6 +56,7 @@ const KEY_HOME_MARK = "e2e-api-key-account";
 const MODEL = "gpt-6-luna";
 const OTHER_MODEL = "gpt-6-sol";
 const ACCOUNT_MODEL = "gpt-6.1-sol";
+const GROK_MODEL = "grok-4.6";
 const MEMBER = { id: "member-remote", name: "Sam" };
 const RESETS_AT = Math.floor(Date.now() / 1_000) + 7_200;
 const OWN_LIMITS = {
@@ -188,6 +191,7 @@ const toolLogs = () => readJsonLines<ToolLog>(fakeLog);
 const pass = makePass(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+await installFakeAgent(fakeGrok, "grok-settings-hang", {});
 const accounts = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountsRoot);
 await runCauseEffect(accounts.load());
 const second = await runCauseEffect(accounts.create("codex"));
@@ -204,7 +208,7 @@ const agents = new AgentService({
   browser: idleAgentBrowser,
   providerAccounts: accounts,
   preferredProvider: "codex",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex" && provider !== "grok"),
   credentials: { ...NO_PROVIDER_CREDENTIALS, customProviders: () => [ENDPOINT] },
   hiddenModels: (provider) => (provider === "codex" ? turnedOff : undefined),
   personCanAdminister: (personId) => personId !== MEMBER.id,
@@ -746,6 +750,61 @@ try {
       reset.body.backupModels === null &&
       reset.body.note === undefined,
     reset.text,
+  );
+
+  const confined = await create("Confined");
+  await waitFor("the first turn of the Workspace only agent", () => idle(confined.id));
+  await waitFor("the Grok models", () => agents.agentModels(confined).some((model) => model.id === GROK_MODEL));
+  const grokBackup = { provider: "grok", model: GROK_MODEL } as const;
+  const codexBackup = { provider: "codex", model: OTHER_MODEL } as const;
+  const saveBackups = (name: string, order: { provider: "codex" | "grok"; model: string }[]) =>
+    callTool(name, coordinator.id, "update_profile", {
+      agentId: confined.id,
+      backupModels: { automatic: true, order },
+    });
+  const skippedNote =
+    process.platform === "darwin"
+      ? undefined
+      : `This agent has Workspace only. On this computer, these backup models do not work with Workspace only, so OpenBot skips them: grok ${GROK_MODEL} (account default). Tell the user. To use them, the user must change Permissions to Full access in the agent settings; an agent cannot do that.`;
+  const noneWorksNote =
+    skippedNote && `${skippedNote} To keep Workspace only, add a backup model from Claude or ChatGPT.`;
+  const ownNote = `codex ${MODEL} (account default) is not saved in backupModels: it is this agent's own model. A model cannot be its own backup.`;
+  const fullAccess = await saveBackups("Grok backup with Full access", [grokBackup, codexBackup]);
+  pass(
+    "update_profile gives no note for a Grok backup of an agent with Full access",
+    fullAccess.success && fullAccess.body?.note === undefined,
+    fullAccess.text,
+  );
+  const narrowed = await callTool("set Workspace only", coordinator.id, "update_profile", {
+    agentId: confined.id,
+    access: "workspace",
+  });
+  pass(
+    "update_profile names the saved backups that OpenBot skips when it sets Workspace only",
+    narrowed.success && narrowed.body?.note === skippedNote,
+    narrowed.text,
+  );
+  const skippedSave = await saveBackups("Grok backup with Workspace only", [grokBackup, codexBackup]);
+  pass(
+    "update_profile saves a Grok backup of a Workspace only agent and says that OpenBot skips it",
+    skippedSave.success &&
+      skippedSave.body?.note === skippedNote &&
+      storedAgent(confined.id)
+        .backupModels?.order.map((choice) => choice.provider)
+        .join(",") === "grok,codex",
+    skippedSave.text,
+  );
+  const bothNotes = await saveBackups("own model and Grok backup", [{ provider: "codex", model: MODEL }, grokBackup]);
+  pass(
+    "update_profile keeps the note about the agent's own model beside the note about skipped backups",
+    bothNotes.success && bothNotes.body?.note === [ownNote, noneWorksNote].filter(Boolean).join(" "),
+    bothNotes.text,
+  );
+  const usable = await saveBackups("usable backup with Workspace only", [codexBackup]);
+  pass(
+    "update_profile gives no note when each backup works with Workspace only",
+    usable.success && usable.body?.note === undefined,
+    usable.text,
   );
 
   const byEmail = await callTool("account by email", coordinator.id, "update_profile", {

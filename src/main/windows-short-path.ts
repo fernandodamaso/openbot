@@ -18,7 +18,7 @@ function loadGetShortPathName(): GetShortPathName {
   return getShortPathName;
 }
 
-function isAscii(value: string): boolean {
+export function isAscii(value: string): boolean {
   return !/[^\p{ASCII}]/u.test(value);
 }
 

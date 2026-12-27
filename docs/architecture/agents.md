@@ -1009,6 +1009,14 @@ turns, background work, queued messages and open requests to end. This includes 
 and to channels (`ChannelRequestReturns.awaitsResult`). A channel request that is queued, running or
 waiting keeps the thread open until its result is in the queue of the thread. The request stores the
 turn that sent it (`senderTurnId`), so the answer finds its routine run.
+It also waits for an open question card in that thread.
+When a provider stops the call of a question in a routine thread, as Devin does after 120 s, the card stays open
+after the run (`LateAnswerTarget.untilNextRun`, #41902). It stays until the user answers it, writes in the thread, the
+provider accepts the next run of the routine (`AttentionRegistry.closeQuestionsOfEarlierRuns`), or OpenBot restarts. A
+routine that asks in each run holds an automatic update restart for 24 hours from its first unanswered question. A late answer
+starts a turn in the routine thread. The card holds the automatic continuation of its own thread, not of the other
+chats of the agent. A provider that can wait keeps the question in its call, so the run waits for the answer. Secret
+questions, app forms, and location, health, API key and Vault cards still close when the provider stops the call.
 A delayed answer follows the report setting and destination of its original run. This also applies
 when the agent makes a second request after it receives a reply.
 On restart, the host checks for unfinished work before it archives an unopened thread. If the
@@ -1914,7 +1922,8 @@ to keep one place free for a new thread of the user, a branch or a routine (#208
 qualifies, the new task can take the last place, and at the limit `start_task` fails. When the user starts a
 new thread or a branch, or restores a thread, at the limit, OpenBot archives the oldest open thread that is finished, holds no
 teammate request, has no live side session and waits for no answer, approval or browser takeover of
-the user (`AgentTasks.#archiveOldestToFreeAPlace`, `AgentTasks.restore`, `waitsForUser` hook). Only when no thread qualifies
+the user (`AgentTasks.#archiveOldestToFreeAPlace`, `AgentTasks.restore`, `waitsForUser` hook). In each of these checks, a request
+from a deleted agent does not count (`AgentTasks.#owesTeammate`, #41741). Only when no thread qualifies
 does the start or restore fail. At start and then each hour, the host also archives each such thread with no activity for 14 days (the data retention policy can change this period, see [servers](servers.md))
 (`AgentTasks.archiveIdleThreads`, `IDLE_THREAD_ARCHIVE_MS`); a turn start, a turn end and a restore
 count as activity, reading does not. Routine threads are not part of either. When the user asks, the agent can
@@ -2268,7 +2277,7 @@ When the turn did no work and the agent only acknowledged the request ("Understo
 acknowledgement went back as the result. The agent that asked then waited for nothing and stopped with
 `continuationLimitReached`. Now the request stays open and its turn runs one more time, with a note for this case
 (`acknowledgedRequestContinuationPrompt`). `onlyAcknowledgesRequest` is strict: each part of the text must accept the
-request or announce work, in English or Portuguese. A written answer and `send_message` count the same. The turn gets
+request or announce work, in English, Portuguese or Spanish. A written answer and `send_message` count the same. The turn gets
 no second run after any other tool step, a message to another agent, a started task, background work, an open wait or
 question, or Stop. A request that only asks a question ("What are you working on?") gets none either. Unlike other
 continuations, it runs also when a newer message or a requested new chat waits, because the agent that asked still
@@ -2306,7 +2315,16 @@ does not count. An agent with no turn and no queue that waits for a teammate's r
 status `waiting`, and `waitingForAgents` names the teammates that the caller can reach
 (`MailboxStore.awaitedTeammates`). A chain counts: when Lead asks Middle and Middle asks Worker, Lead
 and Middle wait, also when OpenBot already sent Lead the text of Middle's turn as an automatic
-result. `turnStartedAt` and `lastActivityAt` come from the provider
+result. The finish check uses the same chain (`#handedOnKeys` in `mailbox-store.ts`): Lead does not continue
+while Worker works, or while Middle reads the answer of Worker and has not written to Lead. When the last
+request of the chain has its answer and that turn of Middle ends, OpenBot sends Middle's text to Lead as a
+result (`#relayHandedOnResults`), but not when Middle wrote to Lead in that turn. Nothing else joins that
+turn, so its text answers nobody else. The chain comes from stored messages and turns, never from the text
+of a reply. When Worker fails, Middle gets a blocked note and Lead gets the result of Middle's next turn.
+When that turn of Middle fails, Lead gets the blocked note (`answerFailedRequest`). A Stop or cancel by a
+person ends the wait with no note, so that no agent starts that work again. Lead always gets Middle's texts
+for earlier answers (`relayHeldAnswers`).
+`turnStartedAt` and `lastActivityAt` come from the provider
 notifications that `TurnLifecycle` sees; they are in memory only, so after a restart
 `lastActivityAt` falls back to the newest message for the agent. OpenBot does not record which
 files a turn changed. `openbot.interrupt_agent` (`src/backend/agent/agent-interrupt-tool.ts`)
@@ -2349,7 +2367,8 @@ also stays open when the agent shows another card; the user's next message close
 action OpenBot does itself (an email or an archive) closes when a new card shows, so an old version
 cannot run after a corrected one, and it does not leave its turn while the action runs. These hold
 their turn until the answer: permission approvals, secret questions, app forms, location and health
-cards, and a question in a chat with no route for a late answer.
+cards, a question in a routine thread while the provider can wait, and a question in a chat with no route
+for a late answer.
 
 A question, a choice or a form of a workflow agent step in the main chat expires when its step ends
 (`agentStepEnded`, `expireWorkflowStepQuestions`), because an answer cannot reach a run that
@@ -2610,7 +2629,8 @@ running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT
 A user message does not steer into a turn that runs a request from another agent: it waits with the
 `steer-failed` mark and runs as its own turn, because the agent can answer only the other agent and
 end the turn (#20454). A manual Steer on the queued message still takes it into that turn. The desktop
-shows "Not steered" and the reason for its own agents. The Team API does not send the mark in the main
+shows "Not steered" and the reason for its own agents. A turn that reads an answer for a passed-on request counts as
+such a request: the queue lists that running delivery with `expectsReply: true` (`#listedDelivery`). The Team API does not send the mark in the main
 chat queue, so each client of a joined server finds the reason from the delivery that runs in the active turn
 (`queueWaitCause` in `packages/contracts/src/ipc-queue.ts`): the phone (#38284), and the desktop and the web client
 (#39176). The desktop and the web client show it only when they know that the agent steers. A member who is not
@@ -2790,7 +2810,7 @@ block.
 Codex accepts `turn/steer` during a command but can wait until the tool returns to read the message.
 In code mode, the instructions tell Codex to wait for a long command in one cell. If
 `tools.exec_command` or a terminal write returns a session ID, the cell can call
-`tools.write_stdin` with that ID, no input and `yield_time_ms: 2e9`. The command continues
+`tools.write_stdin` with that ID, no input and `yield_time_ms: 6e5`. The command continues
 in the same terminal. This sends the input once and needs no model request between calls.
 
 Outside code mode, Codex can call `openbot.wait_for_command` through `openbot.tool_call` in the
@@ -2814,18 +2834,23 @@ If a result is missing, `check_output` tells Codex to use `write_stdin` for that
 The commands share a limit of 32,000 output characters.
 For long output, the tool returns the start and end and sets `truncated`.
 
-After the commands start, the OpenBot wait has no timer. It makes no periodic model requests and
-adds no step to the command trace. Stop, the end of the turn, or a provider disconnect cancels
-the pending tool request.
+Each wait ends after 10 minutes (`CODEX_COMMAND_WAIT_MS`), with or without output, and Codex gets
+control back. A command can be alive and do nothing, such as a PowerShell that never starts its
+script, and only the agent can check that. The command keeps running. The OpenBot tool returns
+`still_running` for it, and the results of the commands that finished. The instructions tell Codex
+to check a command with no progress, or to wait again. A long command thus needs about 6 model
+requests each hour. The OpenBot wait adds no step to the command trace. Stop, the end of the turn,
+or a provider disconnect cancels the pending tool request.
 
 Codex CLI 0.178.0 and 0.179.0 limit the initial `exec_command` wait and a `write_stdin` call
 [with input](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/unified_exec/process_manager.rs#L1134-L1143)
 to [30 seconds](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/unified_exec/mod.rs#L63-L70).
 Codex handles command execution, permissions and input. For OpenBot threads
-on Codex CLI 0.178.0 or later, the maximum empty `write_stdin` wait and the default code mode `exec` wait
-are 2,147,483,647 ms. An explicit shorter wait still works. The settings specify when a tool
-returns control to the model. They do not limit how long the shell process can run. A model
-that calls a native tool alone can still get a session ID and make another request.
+on Codex CLI 0.178.0 or later, the maximum empty `write_stdin` wait is 10 minutes and the default code
+mode `exec` wait is 12 minutes, so a wait in a cell ends before its cell. An explicit shorter wait
+still works. The settings specify when a tool returns control to the model. They do not limit how
+long the shell process can run. A model that calls a native tool alone can still get a session ID
+and make another request.
 
 OpenBot ends a Codex turn that sends nothing for 15 minutes. The time starts at the `turn/start`
 reply, because a thread that lost its subscription runs a turn without a `turn/started` event. After
@@ -2859,6 +2884,10 @@ last saved message in each page to keep new replies in order. If Codex read the 
 the interrupt, OpenBot keeps its delivery ID and sends only the command note. A provider
 change counts the whole sequence as one turn and keeps the work steps in order.
 Stop targets the foreground commands and the sessions selected for a wait.
+It also ends a command whose wait reached the 10-minute limit in this turn. For a native wait,
+OpenBot reads the length of the wait and the session ID from its result in the Codex session file.
+A cell must print the result of the wait for this, alone or in a list.
+A shorter wait does not count, so a brief look at an independent terminal leaves it alone.
 It leaves independent background terminals alone.
 
 In code mode, one cell can return control while it still waits for a shell command. A later cell
@@ -2881,6 +2910,10 @@ the first second, a command that starts during another wait, two long outputs, a
 and Stop with two active code cells and a separate background command. The test advances the host
 clock by 61 minutes during a direct terminal wait. It checks that both commands stay alive and
 that Stop ends only the command that Codex is waiting on.
+The last part shortens the 10-minute limit to 6 seconds. It checks a silent command with a direct
+wait, the OpenBot wait and a wait in a cell. Codex gets control back, the command stays alive, and a
+second wait gets its result. It also checks that Stop ends the command while Codex decides what to
+do after the limit.
 
 `bun scripts/stuck-running-deliveries-e2e.ts` checks a restart after a Codex command received an
 update. It checks completed and failed turns, a message read during the interrupt, a partial session
@@ -3095,7 +3128,10 @@ model. It looks in the accounts of `provider`, or of the agent's provider when t
 `provider`. No match, more than one match, both fields, or a model of a different provider is an
 error that changes nothing. It also takes the agent's `backupModels` (`automatic`, an `order` of provider, model,
 account and an optional reasoning effort, and an optional `switchAtPercentLeft`), the same choices that the settings page offers. OpenBot checks each backup model and
-account against the lists before it writes, and the agent service checks the primary account; an
+account against the lists before it writes, and the agent service checks the primary account. A backup
+model that does not work with Workspace only on this computer is saved, because it works after the user sets
+Full access; the result then has a `note` that names each backup that OpenBot skips, also when the call sets
+only `access: "workspace"` (`skippedBackupsNote`). An
 account change, like a provider change, waits until the agent is idle. These changes apply at once,
 as the other profile fields do. `read_agent` and the `update_profile` result return the account,
 the backup models and `usageLimitReturn`, the model that the agent left for a usage limit or a provider error (`cause: "provider-error"`). A spent credit balance

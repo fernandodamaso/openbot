@@ -1,9 +1,10 @@
 import { compareReleases, isVersion } from "@openbot/contracts/cli-version";
 import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
-import { Deferred, Effect } from "effect";
+import { Deferred, Effect, Option } from "effect";
 import type { CommandWaitResult, CommandWaitTarget } from "./agent-client";
 
 const COMMAND_START_GRACE_MS = 3_000;
+export const CODEX_COMMAND_WAIT_MS = 10 * 60_000;
 
 export function codexSupportsNativeWait(version: string | undefined): boolean {
   return !!version && isVersion(version) && compareReleases(version, "0.178.0") >= 0;
@@ -157,14 +158,26 @@ export class CodexCommandWaits {
     });
     if (active.length) {
       if (unreadMessage()) return "message" as const;
-      const signals = yield* Effect.all(active, { concurrency: "unbounded" });
-      if (signals.includes("message")) return "message" as const;
+      const signals = yield* Effect.all(active, { concurrency: "unbounded" }).pipe(
+        Effect.timeoutOption(CODEX_COMMAND_WAIT_MS),
+      );
+      if (Option.isNone(signals)) return this.#resultsAtLimit(sessionIds);
+      if (signals.value.includes("message")) return "message" as const;
     }
-    return sessionIds.map((sessionId): CommandWaitResult => {
-      const command = this.#commands.get(sessionId);
-      if (!command?.result) return { sessionId };
-      this.#commands.delete(sessionId);
-      return { sessionId, result: command.result };
-    });
+    return sessionIds.map((sessionId) => this.#takeResult(sessionId));
   });
+
+  #takeResult(sessionId: string): CommandWaitResult {
+    const command = this.#commands.get(sessionId);
+    if (!command?.result) return { sessionId };
+    this.#commands.delete(sessionId);
+    return { sessionId, result: command.result };
+  }
+
+  #resultsAtLimit(sessionIds: readonly string[]): CommandWaitResult[] {
+    return sessionIds.map((sessionId) => {
+      const command = this.#commands.get(sessionId);
+      return command && !command.result ? { sessionId, stillRunning: true } : this.#takeResult(sessionId);
+    });
+  }
 }

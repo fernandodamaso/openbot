@@ -76,6 +76,7 @@ export const parsedOAuthStorage = (records: Map<string, McpOAuthRecord>): McpOAu
 
 export const signedInMcpOAuth = (overrides: Partial<McpOAuthAuthority> = {}): McpOAuthAuthority => ({
   googleMcpUsage: new GoogleMcpUsage(),
+  googleUsageAccount: (url) => url,
   accessToken: () => Effect.succeed("e2e-access"),
   refreshAccessToken: () => Effect.succeed(null),
   endRefusedSignIn: () => Effect.succeed(false),

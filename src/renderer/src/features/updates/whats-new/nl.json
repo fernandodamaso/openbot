@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": ["Werk je aangesloten server bij naar 0.96.7 om de serveroplossingen te gebruiken."],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Agents kunnen weer PDF’s lezen. Versie 0.96.6 kon geen enkele PDF lezen.",
+          "Spreadsheetcellen en App Studio werken weer. Je kunt cellen bewerken, teruggaan naar een eerdere versie van een app en een startsjabloon van App Studio openen.",
+          "Een nieuwe thread in een kanaal van een aangesloten server opent weer. Je eerste bericht wordt verzonden.",
+          "ChatGPT en Gemini komen na een lange netwerkstoring vanzelf weer terug. OpenBot probeert het elke 5 minuten opnieuw.",
+          "Agents behouden hun volledige gesprek wanneer een update een nieuwe versie van Bun brengt. ChatGPT- en Kimi-agents gaan nog steeds verder vanuit een korte geschiedenis.",
+          "Een dictee dat vanzelf stopt, speelt nu een geluid af en toont de reden."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.6",
     "date": "2026-12-26",
     "notices": ["Werk je aangesloten server bij naar 0.96.6 om de nieuwe serverfuncties en oplossingen te gebruiken."],

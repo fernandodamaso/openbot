@@ -82,6 +82,7 @@ export const messages = {
   "error.voice.server.speechModelUnsupported":
     "{host} tidak dapat membacakan balasan dengan {model}. Di Pengaturan → Suara, pilih model balasan lisan lain untuk server suara.",
   "error.voice.server.noModels": "{host} tidak memiliki model untuk dikte atau balasan lisan. Periksa alamatnya.",
+  "error.voice.server.httpsRequired": "iOS tidak mengizinkan koneksi http:// ke {host}. Gunakan alamat https://.",
   "error.voice.host.preparing": "Server sedang mengunduh model pengenalan ucapannya. Coba lagi dalam beberapa menit.",
   "error.voice.host.notSetUp":
     "Pengenalan ucapan belum disiapkan di server ini. Minta pemiliknya menyiapkannya di Pengaturan → Suara.",

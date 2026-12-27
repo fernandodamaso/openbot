@@ -78,4 +78,6 @@ export const messages = {
     "{host} は {model} で返信を読み上げられません。設定 → 音声 で、音声サーバーの別の読み上げモデルを選んでください。",
   "error.voice.server.noModels":
     "{host} には音声入力や読み上げに使えるモデルがありません。アドレスを確認してください。",
+  "error.voice.server.httpsRequired":
+    "iOS では {host} への http:// 接続が許可されていません。https:// のアドレスを使ってください。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -101,7 +101,7 @@ function VoiceInputComposer(props: { state: VoiceInputState }) {
     if (modelProgress !== undefined) controller.setVoiceModelProgress(modelProgress);
     if (liveText) controller.setVoiceLiveTranscript({ ...target, text: liveText });
     if (error) controller.setConversationErrors({ [composerDraftKey(target)]: error() });
-    if (limitReached) controller.setVoiceStopNotice({ ...target, notice: "limit" });
+    if (limitReached) controller.setVoiceStopNotice({ target, threadKey: undefined, reason: "limit", saved: true });
   });
   return (
     <ConversationViewScopeContext value={scope}>

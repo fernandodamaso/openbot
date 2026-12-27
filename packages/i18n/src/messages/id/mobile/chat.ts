@@ -36,6 +36,8 @@ export const messages = {
     "Untuk mendiktekan pesan, izinkan OpenBot menggunakan mikrofon dan pengenalan ucapan di Pengaturan.",
   "mobile.chat.dictation.stopped": "Dikte berhenti",
   "mobile.chat.dictation.tryAgain": "Coba lagi.",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "Mikrofon tidak dapat dimulai. Panggilan atau aplikasi lain mungkin sedang menggunakannya. Akhiri dulu, lalu coba lagi.",
   "mobile.chat.dictation.unavailable": "Dikte tidak tersedia",
   "mobile.chat.dictation.languageUnsupported": "Pengenalan ucapan tidak mendukung bahasa Anda.",
   "mobile.chat.dictation.serviceUnavailable": "Pengenalan ucapan nonaktif atau tidak tersedia di perangkat ini.",

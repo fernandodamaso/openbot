@@ -79,13 +79,13 @@ export class MessagePins {
   findByQuote(
     threadId: string,
     quote: string,
-    options: { exclude: ReadonlySet<string>; pinned: boolean },
+    options: { turnMessages: ReadonlySet<string>; pinned: boolean },
   ): ConversationMessage | null {
-    return (
-      this.#store.database
-        .threadMessagesContaining(threadId, quote, { limit: QUOTE_MATCH_LIMIT, pinnedOnly: !options.pinned })
-        .find((message) => canPin(message) && !options.exclude.has(message.id)) ?? null
-    );
+    const matches = this.#store.database
+      .threadMessagesContaining(threadId, quote, { limit: QUOTE_MATCH_LIMIT, pinnedOnly: !options.pinned })
+      .filter(canPin);
+    const earlier = matches.find((message) => !options.turnMessages.has(message.id));
+    return earlier ?? (options.pinned ? null : (matches[0] ?? null));
   }
 
   readonly setByAgent = Effect.fn("MessagePins.setByAgent")(function* (

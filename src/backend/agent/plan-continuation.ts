@@ -299,27 +299,104 @@ const WORKS_ON_REQUEST =
 const PROMISES_REQUEST =
   /^(?:(?:i['’]ll|i will|let me)\s+(?:now\s+)?(?:(?:do|handle|take care of|start(?: on| with)?|work on|look into|get on)\s+(?:it|this|that)|start|get (?:started|going|to work|right on it))(?:\s+(?:now|right now|right away|immediately))?|(?:eu\s+)?(?:vou|irei)\s+(?:já\s+)?(?:fazer isso|cuidar disso|tratar disso|resolver isso|trabalhar nisso|ver isso|começar)(?:\s+(?:agora(?: mesmo)?|já|imediatamente))?)$/iu;
 const ASKS_FOR_WORK =
-  /(?:^|[.!:\n])\s*(?:(?:hi|hello|hey|please|olá|oi|por favor)[,\s]+(?:[\p{L}]+,\s*)?)?(?:(?:can|could|would|will) you|(?:você\s+)?(?:pode|poderia|consegue))(?!\p{L})/iu;
+  /(?:^|[.!:\n])\s*(?:(?:hi|hello|hey|please|olá|oi|hola|por favor)[,\s]+(?:[\p{L}]+,\s*)?)?(?:(?:can|could|would|will) you|(?:você\s+)?(?:pode|poderia|consegue)|¿?\s*(?:(?:me|l[oa]s?)\s+)?(?:puedes?|pod[eé]s|podr[ií]as?))(?!\p{L})/iu;
 
 const REPORTS_BACK =
   /\s+(?:and|e)\s+(?:(?:i['’]ll|i will|will|(?:eu\s+)?vou)\s+)?(?:report back|get back to you|te aviso|te avisar|retorno|retornar)(?:\s+(?:soon|when (?:it is|it['’]s|i['’]m|i am) done|quando terminar))?$/iu;
 
+const ES_ACKNOWLEDGES =
+  /^(?:vale|dale|va|venga|sale|[oó]rale|okey|sip|guay|b[aá]rbaro|estupendo|buen[ií]simo|ch[eé]vere|conforme|c[oó]mo\s+no|de\s+una|s[ií]|(?:s[ií]\s+)?claro(?:\s+que\s+s[ií])?|bueno|bien|muy\s+bien|perfecto|genial|listo|de\s+acuerdo|con\s+(?:mucho\s+)?gusto|por\s+supuesto|sin\s+problema|me\s+parece\s+bien|(?:te|le|os|les)\s+(?:aviso|avisar[eé]|informo|informar[eé]|cuento)(?:\s+(?:pronto|luego|(?:cuando|en\s+cuanto)\s+(?:lo\s+)?(?:termine|acabe|tenga|est[eé]\s+listo)))?)$/iu;
+const ES_ACCEPTS_REQUEST =
+  /^(?:recibid[oa](?:\s+(?:tu|su)\s+\p{L}+)?|me\s+lo\s+apunto|comprendid[oa]|anotado|enterad[oa]|o[ií]do(?:\s+cocina)?|a\s+la\s+orden|cuent[ae]\s+conmigo|tomo\s+nota|d[eé]j[ae]melo\s+a\s+m[ií]|(?:ya\s+)?estoy\s+(?:en|con)\s+ello|(?:ahora(?:\s+mismo)?\s+)?lo\s+hago(?:\s+ahora(?:\s+mismo)?)?)$/iu;
+const ES_REPORTS_BACK =
+  /\s+y\s+(?:ya\s+)?(?:te|le|os|les)\s+(?:aviso|avisar[eé]|informo|informar[eé]|cuento|digo|escribo|confirmo)(?:\s+(?:pronto|luego|algo|(?:cuando|en\s+cuanto)\s+(?:lo\s+)?(?:termine|acabe|tenga|est[eé]\s+listo)))?$/iu;
+const ES_FACT =
+  /\d|(?<!\p{L})(?:no|nada|ning[uú]n|que|porque|pues|aunque|pero|sin|est[aá]n?|es|son|era|hay|fue|he|ha|han|fall[ao]n?|falta[n]?|tiene[n]?|\p{L}+(?:ó|aron|ieron))(?!\p{L})/iu;
+
 export function onlyAcknowledgesRequest(answer: string): boolean {
   if (answer.trim().length > NEXT_STEP_ANSWER_MAX || /[?？]/u.test(answer)) return false;
-  const clauses = answerClauses(answer).map((clause) => clause.replace(REPORTS_BACK, ""));
+  const clauses = answerClauses(answer.replaceAll("¡", "")).map((clause) =>
+    clause.replace(REPORTS_BACK, "").replace(ES_REPORTS_BACK, ""),
+  );
   const accepts = (clause: string) =>
     ACCEPTS_REQUEST.test(clause) ||
     WORKS_ON_REQUEST.test(clause) ||
     PROMISES_REQUEST.test(clause) ||
+    ES_ACCEPTS_REQUEST.test(clause) ||
+    promisesSpanishWork(clause) ||
     announcesStep(clause);
   return (
     clauses.some(accepts) &&
-    clauses.every((clause) => ACKNOWLEDGES.test(clause) || onlyRestatesRequest(clause) || accepts(clause))
+    clauses.every(
+      (clause) =>
+        ACKNOWLEDGES.test(clause) || ES_ACKNOWLEDGES.test(clause) || onlyRestatesRequest(clause) || accepts(clause),
+    )
   );
 }
 
 export function asksOnlyForAnswer(request: string): boolean {
   return /[?？]\s*$/u.test(request) && !ASKS_FOR_WORK.test(request);
+}
+
+const PORTUGUESE_WORDS = /(?<!\p{L})(?:não|vou|você|agora|isso|também)(?!\p{L})/iu;
+const ES_START = String.raw`(?:^(?:y\s+)?|[,;:(–—]\s*|\s(?:y|pero|e|así\s+que)\s+)(?:(?:ok(?:ay)?|vale|dale|va|sí|claro|bueno|venga|listo|yo|primero|entonces)[,:]?\s+)*`;
+const ES_NOW = String.raw`(?:ahora(?:\s+mismo)?|(?:ah)?orita(?:\s+mismo)?|en\s*seguida|ya(?:\s+mismo)?|de\s+inmediato|inmediatamente|a\s+continuaci[oó]n|en\s+este\s+momento|en\s+breve|en\s+un\s+momento)`;
+const ES_PRONOUNS = String.raw`(?:(?:me|te|se|le|les|os|lo|la|los|las)\s+){0,2}`;
+const ES_NOT_WORK = String.raw`(?!(?:esper|aguard|qued|estar|ser(?!\p{L}|v)|seguir\s+(?:esperando|pendiente)|par(?:ar|o)(?!\p{L})|deten|necesit|ten(?:er|go|dr)|encuentr|obteng|recib|devuelv|pued|poder|entiend|comprend|recuerd|recorda|quier|uso(?!\p{L})|cre[eo](?!\p{L})|veo(?!\p{L})|sab|record(?:ar|o)|dej(?:o|ar(?:l[oa]s?)?)(?!\p{L})|todo|solo|s[oó]lo|mismo|eso|esto|otro|nuestro|cuando|como|quedo|avis))`;
+const ES_FIRST_PERSON = String.raw`(?:${ES_NOT_WORK}(?!\p{L}*(?:ad|id|ch)o(?!\p{L}))\p{L}{2,}o|voy|doy)(?!\p{L})`;
+const ES_STARTS = String.raw`(?:me\s+(?:pongo|encargo|encargar[eé]|ocupo|ocupar[eé]|lanzo|meto|dispongo|dedico)|(?:empiezo|comienzo|arranco|empezar[eé]|comenzar[eé])(?!\s+cuando)|proced(?:o|er[eé])\s+(?:a|con|de)|inicio\s+(?:(?:ya|ahora)\s+)?(?:la|el|los|las)|voy\s+con\s+(?:el|la|los|las|eso|ello))(?!\p{L})`;
+const ES_INFINITIVE = String.raw`\p{L}*[aeiáéí]r(?:(?:me|te|se|nos|l[oae]s?){1,2})?(?!\p{L})`;
+const ES_GOING_TO = String.raw`(?:voy|vamos)\s+(?:a\s+por\s+\p{L}|a\s+${ES_NOT_WORK}${ES_INFINITIVE}|(?!esperando)\p{L}+ndo(?!\p{L}))`;
+const ES_LET_ME = String.raw`(?:d[eé]j[ae]|perm[ií]t[ae]|d[eé]j[ae]n|perm[ií]t[ae]n)me\s+(?:que\s+)?${ES_NOT_WORK}(?!un\s|decir|saber)\p{L}`;
+const ES_WORKING = String.raw`estoy\s+(?:ya\s+)?(?:(?!esperando|quedando)\p{L}+[aeiy]ndo|(?:por|a\s+punto\s+de)\s+\p{L}+r)(?!\p{L})`;
+const ES_FUTURE = String.raw`(?:(?:me|lo|los|las)\s+${ES_NOT_WORK}\p{L}+[aei]ré(?!\p{L})|${ES_NOT_WORK}\p{L}+[aei]ré\s+(?:el|los|las|una|tu|su|tus|sus)(?!\p{L}))`;
+const ES_PROMISES_WORK = [
+  String.raw`(?<!(?:^|[^\p{L}])(?:no|nunca|tampoco|que|donde|si)\s+${ES_PRONOUNS})(?<!\p{L})(?:${ES_GOING_TO}|${ES_LET_ME})`,
+  String.raw`${ES_START}(?:${ES_NOW}[,:]?\s+)?(?:${ES_STARTS}|${ES_WORKING}|${ES_FUTURE}|ah[ií]\s+voy(?!\p{L}))`,
+  String.raw`${ES_START}${ES_NOW}[,:]?\s+(?:primero\s+)?${ES_PRONOUNS}${ES_FIRST_PERSON}`,
+  String.raw`${ES_START}${ES_PRONOUNS}${ES_FIRST_PERSON}[^,;:]{0,60}\s${ES_NOW}(?=\s*(?:$|[.,;:!…]|(?:y|en|para)\s))`,
+].map((pattern) => new RegExp(pattern, "iu"));
+const ES_ADMITS_WORK_NOT_DONE =
+  /(?<!\p{L})(?:(?:todav[ií]a|a[uú]n)\s+no\s+(?:(?:me|te|se|le|les|lo|la|los|las)\s+){0,2}(?:(?:he|hemos)(?!\p{L})|\p{L}+é(?!\p{L})|(?:est[aá]n?|qued[oó])\s+\p{L}+(?:ad|id)[oa]s?(?!\p{L}))|no\s+(?:(?:me|te|le|les|lo|la|los|las)\s+){0,2}(?:he|hemos)\s+\p{L}+[^,;:]{0,60}\s(?:todav[ií]a|a[uú]n)(?!\p{L})|(?:me\s+|a[uú]n\s+|todav[ií]a\s+)+falta(?:n)?\s+\p{L}+r(?!\p{L}))/iu;
+const ES_LATER =
+  /(?<!\p{L})(?:(?<!(?:para|cada|la|de|por|esta)\s+)ma[nñ]ana|(?:m[aá]s\s+tarde|(?<!(?:para|de)\s+)esta\s+(?:tarde|noche))|(?:a\s+partir\s+de|desde)\s+(?:ahora|hoy)(?!\s+mismo)|(?:ahora|hoy|aqu[ií])\s+en\s+adelante)(?!\p{L})/iu;
+const ES_CONDITION =
+  /(?<!\p{L})(?:si(?!\s+claro)|cuando|en\s+cuanto|una\s+vez\s+que|apenas|hasta\s+que|siempre\s+que|cada\s+vez)\s+\p{L}/iu;
+const ES_WAITS_FOR_CONDITION =
+  /(?<!\p{L})(?:si|cuando|en\s+cuanto|una\s+vez\s+que|apenas|hasta\s+que|solo\s+si)\s+(?:t[uú]|usted|vos|me|nos|te\s+(?:parec|veng|va)|le\s+parec|(?:lo\s+|la\s+)?(?:(?!(?:l[ae]s|(?:tod|amb|est|es|algun|vari|otr|much)as|tres)(?!\p{L}))\p{L}+(?:as|es)|autori[cz]\p{L}+|confirm\p{L}+|apruebe))(?!\p{L})/iu;
+const ES_ASKS_USER =
+  /(?<!\p{L})(?:(?:quedo|estoy|sigo|a)\s+(?:a\s+)?(?:la\s+espera|esperando|pendiente)|(?:espero|esperando|necesito)\s+(?:tu|su|que\s+me)|(?:tu|su)\s+(?:confirmaci|aprobaci|autorizaci)[oó]n|(?:d[ií]|dec[ií]|d[ií]ga|av[ií]sa|av[ií]se|conf[ií]rma|conf[ií]rme|p[aá]sa|env[ií]a|m[aá]nda)(?:me|nos)|(?:t[uú]|usted)\s+(?:decide|dir[aá])s?|visto\s+bueno|luz\s+verde)(?!\p{L})/iu;
+const ES_TALKS_ABOUT_WORK =
+  /(?<!\p{L})(?:voy\s+a|d[eé]j[ae]me|ahora)\s+(?:(?:te|le|lo)\s+)?(?:explic|resum|cont|dec|describ|aclar|mostrar|ser\s)/iu;
+
+function leavesSpanishWorkUndone(sentence: string): boolean {
+  if (ES_LATER.test(sentence) || ES_WAITS_FOR_CONDITION.test(sentence)) return false;
+  if (ES_ADMITS_WORK_NOT_DONE.test(sentence)) return true;
+  return ES_PROMISES_WORK.some((pattern) => {
+    const promise = pattern.exec(sentence);
+    return promise !== null && !ES_CONDITION.test(sentence.slice(0, promise.index));
+  });
+}
+
+const ES_WORK_INFINITIVE =
+  "(?:revisar|corregir|arreglar|buscar|preparar|crear|escribir|redactar|leer|mirar|ver|comprobar|verificar|probar|ejecutar|analizar|investigar|actualizar|editar|instalar|configurar|abrir|descargar|traducir|resumir|ordenar|organizar|limpiar|migrar|implementar|programar|hacer|empezar|comenzar|iniciar|consultar|recopilar|comparar|clasificar|extraer|generar|compilar|refactorizar|depurar|reproducir|completar|renombrar|rellenar|filtrar|echar)(?:l[oae]s?)?";
+const ES_WORK_FIRST_PERSON =
+  "(?:reviso|corrijo|arreglo|busco|preparo|escribo|redacto|leo|miro|compruebo|verifico|pruebo|ejecuto|analizo|investigo|actualizo|edito|instalo|configuro|abro|descargo|traduzco|resumo|ordeno|organizo|migro|implemento|programo|hago|consulto|comparo|clasifico|genero|compilo|depuro|reproduzco|atiendo|checo)";
+const ES_PROMISES_REQUEST = [
+  String.raw`^(?:yo\s+)?(?:${ES_NOW}\s+)?(?:me\s+(?:pongo|encargo|ocupo|lanzo|meto|encargar[eé]|ocupar[eé]|dispongo\s+a)|empiezo|comienzo|arranco|(?:empezar|comenzar|iniciar)[eé]|inicio\s+(?:la|el|los|las)|(?:procedo|proceder[eé]|voy)\s+a\s+${ES_WORK_INFINITIVE}|d[eé]j[ae]me\s+${ES_WORK_INFINITIVE}|${ES_WORK_INFINITIVE}é)(?!\p{L})`,
+  String.raw`^(?:yo\s+)?${ES_NOW}\s+${ES_PRONOUNS}${ES_WORK_FIRST_PERSON}(?!\p{L})`,
+  String.raw`^(?:yo\s+)?${ES_PRONOUNS}${ES_WORK_FIRST_PERSON}(?!\p{L}).{0,60}\s${ES_NOW}$`,
+].map((pattern) => new RegExp(pattern, "iu"));
+
+function promisesSpanishWork(clause: string): boolean {
+  const request = clause.replace(/\s+que\s+(?:me|nos)\s+\p{L}+$/iu, "");
+  return (
+    !PORTUGUESE_WORDS.test(clause) &&
+    !ES_FACT.test(request) &&
+    !ES_LATER.test(request) &&
+    !ES_CONDITION.test(request) &&
+    ES_PROMISES_REQUEST.some((pattern) => pattern.test(request))
+  );
 }
 
 const PROMISES_WORK =
@@ -406,7 +483,7 @@ export function leavesWorkUndone(answer: string | undefined): boolean {
   if (text.length === 0 || text.length > UNDONE_WORK_ANSWER_MAX) return false;
   const plain = text
     .replace(/^(\s*)\*\s+/gmu, "$1- ")
-    .replace(/[*_`>#]/g, "")
+    .replace(/[*_`>#¡]/g, "")
     .replace(FUTURE_CHECK_IN, "")
     .trimEnd()
     .replace(NOTHING_FROM_USER, "");
@@ -419,6 +496,13 @@ export function leavesWorkUndone(answer: string | undefined): boolean {
     !JAPANESE_KANA.test(plain) &&
     !closing.some((sentence) => ZH_ASKS_USER.test(sentence)) &&
     (ZH_STARTS_WITH_WORK.test(plain) || sentences.some(leavesChineseWorkUndone))
+  )
+    return true;
+  if (
+    !PORTUGUESE_WORDS.test(plain) &&
+    !closing.some((sentence) => ES_ASKS_USER.test(sentence)) &&
+    (closing.some(leavesSpanishWorkUndone) ||
+      earlier.some((sentence) => leavesSpanishWorkUndone(sentence) && !ES_TALKS_ABOUT_WORK.test(sentence)))
   )
     return true;
   const admitsOpenWork = (sentence: string) => ADMITS_WORK_NOT_DONE.test(sentence) && STILL_OPEN.test(sentence);

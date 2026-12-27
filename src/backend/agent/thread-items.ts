@@ -665,6 +665,17 @@ export function toolUsage(item: ThreadItem): ToolUsage | null {
   return { kind: "mcp", server: mcp[1], tool: mcp[2], failed };
 }
 
+const MCP_CALL_NOT_ABOUT_CONNECTION =
+  /user (?:rejected|cancelled) MCP tool call|MCP tool call (?:requires approval|blocked by app configuration)|MCP error:? -32602\b/iu;
+
+export function codexMcpCallResult(item: DynamicRecord): { server: string; failed: boolean } | null {
+  const server = getString(item, "server");
+  if (getString(item, "type") !== "mcpToolCall" || !server) return null;
+  const failed = getString(item, "status") === "failed";
+  if (failed && resultParts(item).some((part) => MCP_CALL_NOT_ABOUT_CONNECTION.test(part))) return null;
+  return { server, failed };
+}
+
 const WEB_SEARCH_NAME = /^(?:[a-z]+_)*web[ _-]?search|^search(?:ing|ed)?(?: the)?[ _-]?web\b/iu;
 const APP_SEARCH_NAME = /^[\w.-]*(?:(?<![A-Za-z])[Ss]earch|(?<=[a-z])Search)[\w.-]*$/u;
 const TOOL_DISCOVERY_NAME = /tools?[_-]?search|search[_-]?tool(?![a-z])|search[\w-]*tools(?![a-z])/iu;

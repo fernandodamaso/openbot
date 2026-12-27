@@ -44,6 +44,7 @@ const update = (sessionId, value) => write({ method: "session/update", params: {
 const text = (sessionId, value) => update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: value } });
 const poisoned = new Map();
 const INVALID = "INVALID_ARGUMENT (code 400): Request contains an invalid argument.";
+const SIGNATURE = "INVALID_ARGUMENT (code 400): Function call is missing a thought_signature in functionCall parts. This is required for tools to work correctly, and missing thought_signature may lead to degraded model performance. Additional data, function call default_api:read_file , position 2. Please refer to https://ai.google.dev/gemini-api/docs/thought-signatures for more details.";
 const OVERSIZED = "FAILED_PRECONDITION (code 400): The message size exceeds 30.000MB limit";
 const UNENCODABLE = "Agent execution error: agent executor error: generating and executing: proto: field google.protobuf.Value.string_value contains invalid UTF-8";
 const MEDIA = "INVALID_ARGUMENT (code 400): Unable to process input: the file or media data is empty, corrupted, or malformed";
@@ -74,6 +75,7 @@ function handle(message) {
       return write({ id: message.id, error: { code: -32602, message: "Invalid prompt: prompt[" + bad + "]: image: invalid image/jpeg payload: invalid or corrupt image/jpeg: invalid JPEG format: short Huffman data" } });
     }
     if (prompt.includes("POISON") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, INVALID);
+    if (prompt.includes("SIGNATURE") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, SIGNATURE);
     if (prompt.includes("OVERSIZE") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, OVERSIZED);
     if (prompt.includes("UNENCODABLE") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, UNENCODABLE);
     if (prompt.includes("MEDIA") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, MEDIA);
@@ -408,6 +410,15 @@ try {
     sessionText(pictureTool.prompts[1]?.sessionId).includes('- "/work/broken.png"'),
     "The new session gets the name of the refused image.",
   );
+
+  await runsAgain(
+    agent.id,
+    "SIGNATURE lost in this session.",
+    "A history with an unsigned tool call runs again and answers",
+  );
+
+  const signatureTool = await send(agent.id, "SIGNATURE lost with a TOOL step.");
+  assertContinuedAfterTool(signatureTool, "An unsigned tool call");
 
   await runsAgain(
     agent.id,

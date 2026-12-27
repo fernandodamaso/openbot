@@ -57,6 +57,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Kan het instructiebestand niet lezen.",
   "error.agent.instructionsSaveFailed": "Kan het instructiebestand niet opslaan.",
   "error.agent.profileGenerationBusy": "Er wordt al een profiel gemaakt. Probeer het zo opnieuw.",
+  "error.agent.routineHiddenText":
+    "Deze routine heeft delen die scripts niet kunnen zien, zoals e-mailadressen of sleutels, en de wijziging zou ze wissen. Stuur de tekst met de echte waarden of wijzig de routine in OpenBot.",
   "error.agent.instructionsChanged":
     "De agent heeft het instructiebestand gewijzigd. Je laatste wijziging is niet opgeslagen. Breng deze opnieuw aan.",
   "error.agent.initialMessageRequired": "Een eerste bericht is verplicht.",

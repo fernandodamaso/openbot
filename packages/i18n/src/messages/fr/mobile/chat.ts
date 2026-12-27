@@ -7,6 +7,8 @@ export const messages = {
     "Pour dicter un message, autorisez OpenBot à utiliser le micro et la reconnaissance vocale dans Réglages.",
   "mobile.chat.dictation.stopped": "Dictée arrêtée",
   "mobile.chat.dictation.tryAgain": "Réessayez.",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "Impossible de démarrer le micro. Un appel ou une autre app l’utilise peut-être. Mettez-y fin, puis réessayez.",
   "mobile.chat.dictation.unavailable": "La dictée n’est pas disponible",
   "mobile.chat.dictation.languageUnsupported": "La reconnaissance vocale ne prend pas en charge votre langue.",
   "mobile.chat.dictation.serviceUnavailable":

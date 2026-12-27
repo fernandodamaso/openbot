@@ -12,7 +12,7 @@ import {
   verifyFuses,
   verifyLaunch,
 } from "./package-launch-check";
-import { verifyPackagedLibraries } from "./packaged-archive";
+import { verifyMainCodeFolder, verifyPackagedLibraries } from "./packaged-archive";
 
 const logger = createOpenBotLogger("verify-windows-package");
 
@@ -105,6 +105,7 @@ await Promise.all(["codex", "claude", "grok"].map((name) => assertAbsent(resolve
 await assertAbsent(resolve(resourcesPath, "cloudflared"));
 await assertAbsent(resolve(resourcesPath, "app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64"));
 await verifyPackagedLibraries(resolve(resourcesPath, "app.asar"));
+await verifyMainCodeFolder(resolve(resourcesPath, "app.asar"));
 
 await assertNoVoiceModels(resourcesPath);
 

@@ -55,6 +55,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.profileGenerationBusy": "Profile generation is busy. Try again shortly.",
   "error.agent.instructionsHiddenSecrets":
     "The instructions contain secrets that scripts cannot see. Change them in the agent's settings in OpenBot.",
+  "error.agent.routineHiddenText":
+    "This routine has parts that scripts cannot see, such as email addresses or keys, and the update would erase them. Send the text with the real values, or change the routine in OpenBot.",
   "error.agent.instructionsChanged":
     "The agent changed the instructions file. Your last change was not saved. Make it again.",
   "error.agent.initialMessageRequired": "Initial message is required.",

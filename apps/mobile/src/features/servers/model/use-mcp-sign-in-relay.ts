@@ -5,9 +5,9 @@ import {
   mcpSignInReturnQuery,
 } from "@openbot/contracts/mcp-sign-in-return";
 import { sourceText as hostText, matchingSourceKeys } from "@openbot/i18n/source";
-import { openAuthSessionAsync } from "expo-web-browser";
+import { dismissAuthSession, openAuthSessionAsync } from "expo-web-browser";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { Linking } from "react-native";
+import { Linking, Platform } from "react-native";
 import {
   type LoopbackSignInReturn,
   listenForLoopbackReturn,
@@ -21,11 +21,14 @@ import {
 } from "@/features/servers/model/mcp-sign-in-returns";
 import { relayPage } from "@/features/servers/model/provider-admin";
 import { useRelayStatusRetry } from "@/features/servers/model/use-relay-status-retry";
+import { supportLog } from "@/features/support/model/support-log";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { useText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 
 const RELAY_POLL_MS = 1_000;
+const RETURN_SESSION_OPENING_MS = 1_500;
+const REFUSAL_CODE = /^[A-Z][A-Z0-9_]{0,79}$/u;
 
 export const RELAY_PASTE_PLACEHOLDER = "http://localhost/callback?code=…";
 
@@ -63,6 +66,12 @@ function stopLoopback(loopback: RefObject<LoopbackSignInReturn | null>): void {
   stopLoopbackReturn();
 }
 
+function logPageRefusal(target: "window" | "browser", cause: unknown): void {
+  const code = cause instanceof Error && "code" in cause ? cause.code : null;
+  const reason = typeof code === "string" && REFUSAL_CODE.test(code) ? code : "no code";
+  supportLog.add("warn", "app", `MCP sign-in ${target} not opened: ${reason}`);
+}
+
 export class McpSignInResultError extends Error {
   constructor(
     message: string,
@@ -84,6 +93,7 @@ export function useMcpSignInRelay(serverId: string) {
   const completing = useRef<string | null>(null);
   const stopReturn = useRef<(() => void) | null>(null);
   const loopback = useRef<LoopbackSignInReturn | null>(null);
+  const returnSessionOpenedAt = useRef(0);
   const mounted = useRef(true);
   const foreground = useAppForeground();
   useEffect(() => {
@@ -140,7 +150,18 @@ export function useMcpSignInRelay(serverId: string) {
     }
   }
 
+  async function openInBrowser(url: string): Promise<void> {
+    stopLoopback(loopback);
+    try {
+      await Linking.openURL(url);
+    } catch (cause) {
+      logPageRefusal("browser", cause);
+      if (mounted.current) setError(t("mobile.marketplace.app.openFailed"));
+    }
+  }
+
   function openReturnSession(url: string, pageState: string): void {
+    returnSessionOpenedAt.current = Date.now();
     openAuthSessionAsync(url, MOBILE_MCP_SIGN_IN_RETURN)
       .then((result) => {
         if (result.type !== "success") {
@@ -154,9 +175,14 @@ export function useMcpSignInRelay(serverId: string) {
         }
         deliverMcpSignInReturn(result.url);
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
+        logPageRefusal("window", cause);
+        if (Platform.OS === "ios") dismissAuthSession();
         returnByPaste();
-        if (mounted.current) setError(t("mobile.marketplace.app.openFailed"));
+        if (mounted.current) void openInBrowser(url);
+      })
+      .finally(() => {
+        returnSessionOpenedAt.current = 0;
       });
   }
 
@@ -217,7 +243,7 @@ export function useMcpSignInRelay(serverId: string) {
             returnPending.current = toApp;
             awaitReturn(flowId, page.state, followUp);
             openReturnSession(page.url, page.state);
-          } else await Linking.openURL(page.url).catch(() => setError(t("mobile.marketplace.app.openFailed")));
+          } else await openInBrowser(page.url);
         }
         await pause();
       }
@@ -256,13 +282,13 @@ export function useMcpSignInRelay(serverId: string) {
 
   function reopen() {
     if (state.phase !== "signIn") return;
+    if (Date.now() - returnSessionOpenedAt.current < RETURN_SESSION_OPENING_MS) return;
     setError(null);
     if (state.returnsToApp && state.state !== null) {
       openReturnSession(state.url, state.state);
       return;
     }
-    stopLoopback(loopback);
-    void Linking.openURL(state.url).catch(() => setError(t("mobile.marketplace.app.openFailed")));
+    void openInBrowser(state.url);
   }
 
   return { state, error, setError, mounted, pasting, signIn, paste, reopen };

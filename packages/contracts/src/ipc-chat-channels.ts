@@ -520,13 +520,16 @@ function finishedChannelTask(task: ChannelTask): boolean {
   return task.state === "completed" || task.state === "cancelled";
 }
 
-function linksMessages(messages: readonly ChannelMessage[]): (task: ChannelTask) => boolean {
+function linksMessages(messages: readonly Pick<ChannelMessage, "id" | "taskId">[]): (task: ChannelTask) => boolean {
   const taskIds = new Set(messages.map((item) => item.taskId));
   const messageIds = new Set(messages.map((item) => item.id));
   return (task) => taskIds.has(task.id) || messageIds.has(task.requestMessageId);
 }
 
-export function channelPageTasks(tasks: readonly ChannelTask[], messages: readonly ChannelMessage[]): ChannelTask[] {
+export function channelPageTasks(
+  tasks: readonly ChannelTask[],
+  messages: readonly Pick<ChannelMessage, "id" | "taskId">[],
+): ChannelTask[] {
   const openRuns = new Set(tasks.flatMap((task) => (finishedChannelTask(task) ? [] : [task.rootTaskId])));
   const linked = linksMessages(messages);
   return tasks.filter((task) => openRuns.has(task.rootTaskId) || linked(task));

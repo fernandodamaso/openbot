@@ -7,6 +7,8 @@ export const messages = {
     "כדי להכתיב הודעה, יש לאפשר ל-OpenBot להשתמש במיקרופון ובזיהוי דיבור בהגדרות.",
   "mobile.chat.dictation.stopped": "ההכתבה נעצרה",
   "mobile.chat.dictation.tryAgain": "יש לנסות שוב.",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "לא ניתן היה להפעיל את המיקרופון. ייתכן ששיחה או אפליקציה אחרת משתמשת בו. יש לסיים אותה ולנסות שוב.",
   "mobile.chat.dictation.unavailable": "ההכתבה אינה זמינה",
   "mobile.chat.dictation.languageUnsupported": "זיהוי הדיבור אינו תומך בשפה שלך.",
   "mobile.chat.dictation.serviceUnavailable": "זיהוי הדיבור כבוי או שאינו זמין במכשיר הזה.",

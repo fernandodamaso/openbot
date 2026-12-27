@@ -7,6 +7,8 @@ export const messages = {
     "메시지를 음성으로 입력하려면 설정에서 OpenBot이 마이크와 음성 인식을 사용하도록 허용해 주세요.",
   "mobile.chat.dictation.stopped": "음성 입력이 중지됐어요",
   "mobile.chat.dictation.tryAgain": "다시 시도해 주세요.",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "마이크를 시작하지 못했어요. 통화나 다른 앱에서 마이크를 사용 중일 수 있어요. 종료한 뒤 다시 시도해 주세요.",
   "mobile.chat.dictation.unavailable": "음성 입력을 사용할 수 없어요",
   "mobile.chat.dictation.languageUnsupported": "음성 인식이 사용 중인 언어를 지원하지 않아요.",
   "mobile.chat.dictation.serviceUnavailable": "이 기기에서 음성 인식이 꺼져 있거나 사용할 수 없어요.",

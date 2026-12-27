@@ -1,10 +1,10 @@
 {
-  "version": "0.96.6",
+  "version": "0.96.7",
   "highlights": [
-    "Update your joined server to 0.96.6 to use the new server features and fixes.",
-    "Each server now gets 50,000 free Gmail, Google Calendar and Google Drive calls each month.",
-    "A Claude agent no longer stays at \"working\" after it finishes.",
-    "Your unsent text now comes back after a crash or a forced quit.",
-    "The Computer view of a joined server now opens faster."
+    "Update your joined server to 0.96.7 to use the server fixes.",
+    "Agents can read PDFs again. Version 0.96.6 could not read any PDF.",
+    "Spreadsheet cells, App Studio versions and App Studio starters work again.",
+    "A new thread in a channel of a joined server opens again, and your first message is sent.",
+    "ChatGPT and Gemini come back by themselves after a long network failure."
   ]
 }

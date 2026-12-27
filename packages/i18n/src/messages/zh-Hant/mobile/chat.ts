@@ -7,6 +7,8 @@ export const messages = {
   "mobile.chat.dictation.microphoneOffMessage": "要聽寫訊息，請在設定中允許 OpenBot 使用麥克風和語音識別。",
   "mobile.chat.dictation.stopped": "聽寫已中止",
   "mobile.chat.dictation.tryAgain": "再試一次。",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "無法啟動麥克風。通話或其他應用可能正在使用麥克風。請先結束，然後重試。",
   "mobile.chat.dictation.unavailable": "目前無法使用聽寫",
   "mobile.chat.dictation.languageUnsupported": "語音識別暫不支援你使用的語言。",
   "mobile.chat.dictation.serviceUnavailable": "語音識別已關閉，或在此裝置上不可用。",

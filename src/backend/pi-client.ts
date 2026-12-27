@@ -28,6 +28,7 @@ import { holdsPicture, toolActivity, toolProgressText } from "./agent/thread-ite
 import { TurnContext } from "./agent/turn-context";
 import {
   type AgentClient,
+  type CompactionPreparation,
   type DiagnosticOrigin,
   MissingPiSessionError,
   ProviderTurnActiveError,
@@ -2040,12 +2041,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     this: PiAgentClient,
     id: string,
     limitTokens: number,
-  ) {
+  ): Effect.fn.Return<CompactionPreparation, ProviderClientOperationError> {
     const thread = this.#threads.get(id);
-    if (!thread || thread.closed || thread.preparing || this.options.profileGeneration) return false;
+    if (this.options.profileGeneration) return { status: "unsupported", reason: "This session writes a profile." };
+    if (!thread || thread.closed || thread.preparing) return { status: "later", reason: null };
     const fiber = yield* Effect.forkIn(this.#prepareOnCopy(thread, limitTokens), this.#scope);
     thread.preparing = fiber;
-    return yield* Fiber.join(fiber).pipe(
+    const prepared = yield* Fiber.join(fiber).pipe(
       Effect.onInterrupt(() => Fiber.interrupt(fiber)),
       Effect.ensuring(
         Effect.sync(() => {
@@ -2053,6 +2055,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         }),
       ),
     );
+    return prepared
+      ? { status: "ready" }
+      : { status: "failed", reason: "Pi did not make a compacted copy that fits the session." };
   });
 
   readonly discardPreparedCompaction = Effect.fn("PiAgentClient.discardPreparedCompaction")(function* (

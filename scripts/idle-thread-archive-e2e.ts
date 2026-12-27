@@ -88,6 +88,31 @@ async function newAgent(name: string) {
   );
 }
 
+async function holdRequest(requesterId: string, agentId: string, task: AgentThreadRecord): Promise<void> {
+  const request = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: requesterId },
+      recipientAgentIds: [agentId],
+      text: "Send me the numbers.",
+      replyToMessageId: null,
+    }),
+  );
+  const brief = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId },
+      recipientAgentIds: [agentId],
+      text: "Get the numbers.",
+      taskId: task.taskId,
+      heldRequestIds: [request.messageId],
+      replyToMessageId: null,
+    }),
+  );
+  for (const { id } of [...request.deliveries, ...brief.deliveries]) {
+    await runCauseEffect(mailbox.markStarting(id));
+    await runCauseEffect(mailbox.markTerminal(id, "completed"));
+  }
+}
+
 try {
   await runCauseEffect(store.initialize());
   await runCauseEffect(mailbox.initialize());
@@ -290,6 +315,57 @@ try {
     tasks.close(routine);
     assert.equal(tasks.threadWork(routine.threadId)?.openWork, null, "An archived thread has no open work.");
     return { openWork };
+  });
+
+  await step("A finished thread that owes only a deleted agent an answer is archived (#41741)", async () => {
+    const worker = await newAgent("Worker");
+    const deleted = await newAgent("Deleted");
+    const kept = await newAgent("Kept");
+    const openHeldThreads = async (requesterId: string) => {
+      const swept = tasks.create(worker.id, "Swept", "user");
+      const routine = tasks.routineThread(worker.id, `routine-${requesterId}`, "Routine");
+      const workflow = await Effect.runPromise(tasks.workflowThread(worker.id, `workflow-${requesterId}`, "Workflow"));
+      const started = tasks.create(worker.id, "Started", "agent");
+      assert.ok(routine);
+      const held = { swept, routine, workflow, started };
+      for (const task of Object.values(held)) await holdRequest(requesterId, worker.id, task);
+      return held;
+    };
+    const owedToDeleted = await openHeldThreads(deleted.id);
+    const owedToKept = await openHeldThreads(kept.id);
+    assert.deepEqual(tasks.idleThreads(worker.id, [owedToDeleted.swept.taskId]), [], "The requester still exists.");
+    await runCauseEffect(mailbox.deleteAgentData(deleted.id));
+    await runCauseEffect(store.deleteAgent(deleted.id));
+
+    for (const { swept } of [owedToDeleted, owedToKept]) lastActivity(swept, longAgo);
+    tasks.archiveIdleThreads([worker.id], now);
+    for (const { routine } of [owedToDeleted, owedToKept]) tasks.archiveFinishedRoutine(worker.id, routine.taskId);
+    for (const { workflow, started } of [owedToDeleted, owedToKept])
+      for (const task of [workflow, started]) lastActivity(task, now - (task === owedToKept.workflow ? 2 : 1) * DAY_MS);
+    while (openOrdinary(worker.id) < INPUT_LIMITS.agentTasks)
+      threadsWaitingForUser.add(tasks.create(worker.id, "Waits for the user", "user").threadId);
+    await Effect.runPromise(Effect.exit(tasks.workflowThread(worker.id, "workflow-new", "New workflow")));
+    await Effect.runPromise(
+      tasks.startForTeammate(
+        worker.id,
+        "New job",
+        () => null,
+        () => Effect.void,
+      ),
+    );
+    const open = (held: typeof owedToDeleted) =>
+      Object.entries(held).flatMap(([name, task]) => (isOpen(task) ? [name] : []));
+    const stillOpen = { owedToDeleted: open(owedToDeleted), owedToKept: open(owedToKept) };
+    assert.deepEqual(stillOpen, {
+      owedToDeleted: [],
+      owedToKept: ["swept", "routine", "workflow", "started"],
+    });
+    assert.equal(
+      tasks.whyNotArchivable(worker.id, [owedToKept.swept.taskId]),
+      `${owedToKept.swept.taskId}: still owes a teammate an answer.`,
+    );
+    threadsWaitingForUser.clear();
+    return stillOpen;
   });
 
   await step("The user archives finished threads by age, and Undo opens them again (#21328)", async () => {

@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": ["Aktualisiere deinen verbundenen Server auf 0.96.7, um die Serverkorrekturen zu nutzen."],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Agenten können PDFs wieder lesen. Version 0.96.6 konnte kein einziges PDF lesen.",
+          "Tabellenzellen und App Studio funktionieren wieder. Du kannst Zellen bearbeiten, zu einer früheren Version einer App zurückkehren und eine Startvorlage von App Studio öffnen.",
+          "Ein neuer Thread in einem Kanal eines verbundenen Servers öffnet sich wieder. Deine erste Nachricht wird gesendet.",
+          "ChatGPT und Gemini kommen nach einem langen Netzwerkausfall von selbst zurück. OpenBot versucht es alle 5 Minuten erneut.",
+          "Agenten behalten ihre vollständige Unterhaltung, wenn ein Update eine neue Version von Bun mitbringt. ChatGPT- und Kimi-Agenten machen weiterhin mit einem kurzen Verlauf weiter.",
+          "Ein Diktat, das von selbst stoppt, spielt jetzt einen Ton ab und zeigt den Grund an."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.6",
     "date": "2026-12-26",
     "notices": [

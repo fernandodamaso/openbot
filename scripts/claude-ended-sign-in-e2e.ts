@@ -17,8 +17,10 @@ import { teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current"
 import { PROVIDERS_ADMIN_CAPABILITY, PROVIDERS_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/providers-v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { sourceText } from "@openbot/i18n/source";
+import { teeLogLines } from "@openbot/logging";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
+import { z } from "zod";
 import { completeLines, readJsonLines } from "./complete-lines";
 import { stubElectron } from "./electron-stub";
 import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
@@ -54,6 +56,13 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 const { routeProviders } = await import("../src/main/team-api/route-providers");
+const { callMcpServerTool } = await import("../src/backend/mcp-probe");
+const { NO_MCP_TOOL_RUNTIMES } = await import("../src/backend/mcp-provider-shapes");
+const { mcpTaskSenderId } = await import("../src/backend/agent/mcp-task-access");
+const { digest } = await import("../src/main/openbot-mcp-access");
+const { OpenBotMcpServer } = await import("../src/main/openbot-mcp-server");
+const { mcpServerConfig } = await import("./mcp-e2e-support");
+const { actionFixture, mcpTables } = await import("./openbot-mcp-actions-e2e");
 
 const FAKE_CLAUDE = `#!${process.execPath}
 const fs = require("node:fs");
@@ -340,6 +349,7 @@ async function openService(name: string, startKey: string | null, startVariables
   return {
     agents,
     store,
+    mailbox,
     claude,
     account,
     send,
@@ -513,6 +523,172 @@ async function scriptMessagesWaitForSignIn() {
       { kept, turns },
     );
   } finally {
+    await service.close();
+  }
+}
+
+async function openMcp(service: Service, agentId: string, apiKey?: string) {
+  const { agents, mailbox, store } = service;
+  const tables = mcpTables(store.sharedRoot);
+  const server = new OpenBotMcpServer(store.mcpRoot, {
+    agents,
+    mailbox,
+    turnAnswer: () => null,
+    actions: () => actionFixture(agents, tables),
+  });
+  await Effect.runPromise(server.start());
+  const list = () => Effect.runPromise(server.manage({ action: "list" }));
+  const created = apiKey
+    ? null
+    : await Effect.runPromise(
+        server.manage({
+          action: "create",
+          name: "caller",
+          agentIds: [agentId],
+          actions: ["tasks", "publish", "chats"],
+          resourceIds: [],
+          runsPerHour: 50,
+        }),
+      );
+  const key = apiKey ?? created?.connection?.apiKey;
+  const url = created?.connection?.url ?? (await list()).grants.find((grant) => grant.name === "caller")?.url;
+  assert.ok(key && url, "No MCP key.");
+  const headers = { authorization: `Bearer ${key}`, accept: "application/json, text/event-stream" };
+  const listed = await fetch(url, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+  });
+  const ask = /"name":"(ask_[^"]+)"/u.exec(await listed.text())?.[1];
+  assert.ok(ask, "No named tool for the agent.");
+  const config = mcpServerConfig({
+    id: "caller",
+    name: "caller",
+    url,
+    headers: [{ key: "Authorization", value: headers.authorization }],
+  });
+  return {
+    key,
+    ask,
+    call: async (tool: string, args: Record<string, string>) => {
+      const answer = await runCauseEffect(callMcpServerTool(config, tool, args, NO_MCP_TOOL_RUNTIMES));
+      if ("error" in answer) throw new Error(answer.error);
+      const texts = z
+        .array(z.object({ text: z.string() }))
+        .parse(answer.result.content)
+        .map(({ text }) => text);
+      return { failed: answer.result.isError === true, texts, value: answer.result.structuredContent };
+    },
+    activity: async () => (await list()).activity.map(({ action, outcome }) => `${action}: ${outcome}`),
+    stop: () => Effect.runPromise(server.stop()),
+  };
+}
+
+async function mcpCallsNameTheSignIn() {
+  writeSignIn("rt-mcp");
+  let service = await openService("mcp-calls", null);
+  let mcp: Awaited<ReturnType<typeof openMcp>> | undefined;
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agentId = await service.create("Shared", "SHARED-FIRST");
+    const before = await openMcp(service, agentId);
+    mcp = before;
+    const { key, ask } = before;
+    const started = await before.call("start_task", { agentId, text: "MCP-BEFORE", requestId: "before" });
+    const { taskRef } = z.object({ taskRef: z.string() }).parse(started.value);
+    await waitFor(
+      "the first MCP task to end",
+      () => service.mailbox.getDelivery(taskRef)?.delivery.status === "completed",
+    );
+    await before.stop();
+    await service.close();
+
+    writeSignIn("");
+    service = await openService("mcp-calls", null);
+    await runCauseEffect(service.agents.initialize());
+    const signedOut = await openMcp(service, agentId, key);
+    mcp = signedOut;
+    const calls = [
+      [ask, { text: "MCP-ASK", requestId: "ask" }],
+      ["start_task", { agentId, text: "MCP-START", requestId: "start" }],
+      ["send_task_message", { taskRef, text: "MCP-FOLLOW", requestId: "follow" }],
+      ["send_chat_message", { agentId, text: "MCP-CHAT", requestId: "chat" }],
+    ] as const;
+    const callAll = async () => {
+      const answers = [];
+      for (const [tool, args] of calls) answers.push(await signedOut.call(tool, args));
+      return answers;
+    };
+    const saved = () =>
+      calls.map(
+        ([, { text }]) =>
+          service.mailbox
+            .deliveriesForMember(mcpTaskSenderId(digest(key)))
+            .filter(({ id }) => service.mailbox.getDelivery(id)?.delivery.text === text).length,
+      );
+    const reason = service.claude()?.message ?? "";
+    const refused = [...(await callAll()), ...(await callAll())];
+    const activity = (await signedOut.activity()).slice(0, refused.length);
+    pass(
+      "Each MCP task or message to a signed-out agent, also a repeated one, gets the reason and is not saved",
+      reason.length > 0 &&
+        refused.every(
+          ({ failed, texts }) => failed && texts[0] === "provider_unavailable" && texts[1]?.includes(reason),
+        ) &&
+        activity.every((entry) => entry.endsWith(": provider_unavailable")) &&
+        saved().join() === "0,0,0,0",
+      { reason, refused, activity, saved: saved() },
+    );
+
+    const requests = join(service.store.mcpRoot, "requests");
+    await runCauseEffect(
+      service.agents.saveMcpServer({
+        config: mcpServerConfig({
+          id: "",
+          name: "secret-app",
+          enabled: false,
+          url: "https://secret-app.example.invalid/mcp",
+          headers: [
+            { key: "Authorization", value: reason },
+            { key: "X-Private-Folder", value: requests },
+          ],
+        }),
+      }),
+    );
+    const masked = await signedOut.call("start_task", { agentId, text: "MCP-MASKED", requestId: "masked" });
+    pass(
+      "The reason of a refused MCP task masks a saved secret",
+      masked.texts[0] === "provider_unavailable" && !masked.texts.join().includes(reason),
+      masked,
+    );
+
+    await chmod(requests, 0o500);
+    const logged: string[] = [];
+    const stopTee = teeLogLines(["openbot-mcp"], (line) => logged.push(line));
+    const unknown = await signedOut.call("start_task", { agentId, text: "MCP-UNKNOWN", requestId: "unknown" });
+    stopTee();
+    await chmod(requests, 0o700);
+    pass(
+      "An MCP call that fails for an unknown reason logs the cause and masks a saved secret",
+      unknown.texts.join() === "operation_failed" &&
+        logged.length === 1 &&
+        logged.join().includes("EACCES") &&
+        !logged.join().includes(requests),
+      { unknown, logged },
+    );
+
+    writeSignIn("rt-mcp-back");
+    await runCauseEffect(service.agents.refreshProvider("claude"));
+    const accepted = await callAll();
+    await waitFor("the repeated MCP calls to end", () => calls.every(([, { text }]) => turnsWith(text).length > 0));
+    const again = await callAll();
+    pass(
+      "After the sign-in, the same request IDs run each MCP task or message once",
+      [...accepted, ...again].every(({ failed }) => !failed) && saved().join() === "1,1,1,1",
+      { accepted, again, saved: saved() },
+    );
+  } finally {
+    await mcp?.stop();
     await service.close();
   }
 }
@@ -1386,6 +1562,7 @@ await writeFile(executable, FAKE_CLAUDE, { mode: 0o755 });
 try {
   await endedPlan();
   await scriptMessagesWaitForSignIn();
+  await mcpCallsNameTheSignIn();
   await firstKeyAfterEndedPlan();
   await firstKeyAfterTerminalSignIn();
   await refusedPlan();

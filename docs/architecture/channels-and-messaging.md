@@ -1409,10 +1409,14 @@ is one linked number (`workspace_id` is the number in digits).
   as sent after a slow ack. Before each post, Baileys asks WhatsApp for the devices of the recipient and
   of this number. When no answer comes in 60 seconds, or the answer has no device of the recipient,
   nothing goes out and the send fails with `WhatsAppNoDeviceList` (`no_device_list`). It never goes to
-  only some of the devices. The agent's tool says that nothing was sent, a routine result waits and is
-  tried again, and an answer is tried up to 5 times, with its files after it, before the agent's chat says
-  that the person did not get it. Posts wait up to 5 minutes
-  for the socket, keep at least a second between posts to one chat, and get their message id before
+  only some of the devices. When the answer lists the number of the recipient with an empty device list
+  and no LID, the number has no WhatsApp account, for example because the contact was saved without its
+  country code. The send then fails with `no_account`, as the account check before the post does: it is
+  refused, not tried again, and the agent tells the user to correct the number. For `no_device_list`,
+  the agent's tool says that nothing was sent, a routine result waits and is tried again, and an answer
+  is tried up to 5 times, with its files after it, before the agent's chat says that the person did not
+  get it. Posts wait up to 5 minutes for the socket, keep at least a second between posts to one chat,
+  and get their message id before
   the send, so an echo in the owner's own chat is never read as a request.
 - **Link.** `WhatsAppConnect` pairs a new device in a new store (QR code, or a pairing code for a
   phone number); the page reads the link state about every second. When the device opens, the store

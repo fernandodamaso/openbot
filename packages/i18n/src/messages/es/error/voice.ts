@@ -79,4 +79,5 @@ export const messages = {
     "{host} no puede leer las respuestas en voz alta con {model}. En Ajustes → Voz, elige otro modelo de respuestas habladas para el servidor de voz.",
   "error.voice.server.noModels":
     "{host} no tiene modelos de dictado ni de respuestas habladas. Comprueba la dirección.",
+  "error.voice.server.httpsRequired": "iOS no permite conexiones http:// con {host}. Usa una dirección https://.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -491,6 +491,7 @@ export function MobileChatView({
   const mentionReferences = useAgentMentionReferences(agent.serverId, agent.id);
   const returnUnsentPreview = useCallback((text: string) => appendComposerDraft(target, text), [target]);
   const questionForm = useQuestionPrompt(
+    agent.serverId,
     agent.id,
     activePrompt?.kind === "question" ? activePrompt : undefined,
     showsOnline(server) && !viewOnly,

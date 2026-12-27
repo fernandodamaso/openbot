@@ -32,6 +32,7 @@ import {
   dictationNotice,
   emptyDictationTranscript,
   microphoneOffNotice,
+  microphoneUnavailableNotice,
   noWordsNotice,
   spokenText,
 } from "../model/voice-dictation";
@@ -492,6 +493,8 @@ export function useModelDictation({
           else if (error instanceof GroqError && error.code === "invalid-key") showNotice(groqKeyNotice);
           else if (error instanceof CodedError && error.code === "ERR_CAPTURE_PERMISSION")
             showNotice(microphoneOffNotice);
+          else if (engine !== "speech" && error instanceof Error && "code" in error && error.code === "ERR_CAPTURE")
+            showNotice(microphoneUnavailableNotice, error);
           else showNotice(dictationFailedNotice, error);
         }
       })();

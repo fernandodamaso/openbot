@@ -55,6 +55,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Talimat dosyası okunamadı.",
   "error.agent.instructionsSaveFailed": "Talimat dosyası kaydedilemedi.",
   "error.agent.profileGenerationBusy": "Profil oluşturma meşgul. Birazdan tekrar deneyin.",
+  "error.agent.routineHiddenText":
+    "Bu rutinde e-posta adresleri veya anahtarlar gibi betiklerin göremediği bölümler var ve bu değişiklik onları silerdi. Metni gerçek değerlerle gönderin veya rutini OpenBot'ta değiştirin.",
   "error.agent.instructionsChanged":
     "Ajan talimat dosyasını değiştirdi. Son değişikliğiniz kaydedilmedi. Lütfen tekrar yapın.",
   "error.agent.initialMessageRequired": "İlk mesaj gerekli.",

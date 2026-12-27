@@ -13,7 +13,7 @@ import {
   verifyFuses,
   verifyLaunch,
 } from "./package-launch-check";
-import { verifyPackagedLibraries } from "./packaged-archive";
+import { verifyMainCodeFolder, verifyPackagedLibraries } from "./packaged-archive";
 
 const logger = createOpenBotLogger("verify-macos-package");
 
@@ -125,6 +125,7 @@ await assertAbsent(
   resolve(resourcesPath, `app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-${architecture}`),
 );
 await verifyPackagedLibraries(resolve(resourcesPath, "app.asar"));
+await verifyMainCodeFolder(resolve(resourcesPath, "app.asar"));
 
 const plist = JSON.parse(run("plutil", ["-convert", "json", "-o", "-", plistPath]));
 if (!isDynamicRecord(plist)) throw new Error("Info.plist is not a JSON object.");

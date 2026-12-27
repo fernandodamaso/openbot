@@ -912,6 +912,95 @@ try {
     return answer;
   });
 
+  await step("a routine question stays after its run only when the provider stops the call (#41902)", async () => {
+    const lateAnswers: { taskId?: string | undefined; text: string }[] = [];
+    const routineCards = limitedRegistry(() => null, {
+      routineAnswerTarget: () => ({ taskId: "routine-task", untilNextRun: true }),
+      sendLateAnswer: (_agentId, target, text) => lateAnswers.push({ taskId: target.taskId, text }),
+    });
+    const showQuestion = (turnId: string, isSecret = false) => {
+      const id = nextRequest;
+      void askQuestion(routineCards, turnId, isSecret);
+      return id;
+    };
+    const open = () => routineCards.runtimeAttention().pendingPrompts;
+    const answer = answerOf(await askQuestion(routineCards, "routine-1", false, { answerBeforeMs: DEADLINE_MS }));
+    assert.equal(answer.status, "waiting");
+    assert.match(answer.next ?? "", /this routine runs again/u);
+    assert.doesNotMatch(answer.next ?? "", /choose the best option/u);
+    routineCards.clearForTurn(THREAD, "routine-1", true);
+    assert.equal(open().length, 1, "the end of the run closed the question");
+    assert.equal(routineCards.hasAttentionFor(AGENT), false, "the question holds the other chats of the agent");
+    assert.equal(routineCards.hasAttentionFor(AGENT, "routine-task"), true, "the question does not hold its thread");
+    routineCards.closeQuestionsOfEarlierRuns(AGENT, "other-thread");
+    assert.equal(open().length, 1, "a run in a different thread closed the question");
+    routineCards.closeQuestionsOfEarlierRuns(AGENT, THREAD);
+    assert.equal(open().length, 0, "the next run left the old question open");
+    assert.deepEqual(lateAnswers, []);
+    assert.equal(routineCards.takeClosedQuestions(AGENT, THREAD).length, 1, "the agent does not learn that it closed");
+
+    const day = 24 * 60 * 60_000;
+    const asked = Date.now();
+    await askQuestion(routineCards, "routine-hold", false, { answerBeforeMs: DEADLINE_MS });
+    routineCards.clearForTurn(THREAD, "routine-hold", true);
+    assert.equal(routineCards.hasDetachedQuestionHoldingRestart(asked), true, "the question does not hold a restart");
+    assert.equal(
+      routineCards.hasDetachedQuestionHoldingRestart(asked + day),
+      false,
+      "the question of the next run started a new restart hold",
+    );
+    const holdsAfter = async (turnId: string, act: () => Promise<void> | void) => {
+      await act();
+      const actedAt = Date.now();
+      await askQuestion(routineCards, turnId, false, { answerBeforeMs: DEADLINE_MS });
+      routineCards.clearForTurn(THREAD, turnId, true);
+      return routineCards.hasDetachedQuestionHoldingRestart(actedAt + day);
+    };
+    const answerQuestion = (automatic: boolean) => () => {
+      const requestId = open()[0]?.requestId;
+      assert(requestId !== undefined);
+      return runCauseEffect(
+        routineCards.respondToPrompt(
+          { requestId, answers: { q1: ["Pro"] } },
+          { privileged: true, ...(automatic ? { automatic } : {}) },
+        ),
+      );
+    };
+    const nextRunThenMessage = () => {
+      routineCards.closeQuestionsOfEarlierRuns(AGENT, THREAD);
+      assert.equal(open().length, 0);
+      routineCards.closeDetachedForUserMessage(AGENT, THREAD);
+    };
+    assert.equal(await holdsAfter("routine-automatic", answerQuestion(true)), false, "an automatic answer renewed it");
+    assert.equal(await holdsAfter("routine-follow-up", answerQuestion(false)), true, "an answer did not renew it");
+    assert.equal(await holdsAfter("routine-message", nextRunThenMessage), true, "a message did not renew it");
+    routineCards.closeQuestionsOfEarlierRuns(AGENT, THREAD);
+    routineCards.takeClosedQuestions(AGENT, THREAD);
+    lateAnswers.length = 0;
+
+    const stoppedId = showQuestion("routine-2");
+    routineCards.cancelRequest(client, stoppedId, true);
+    routineCards.clearForTurn(THREAD, "routine-2", true);
+    assert.equal(open().length, 1, "a call that the provider stopped closed the question");
+    await runCauseEffect(routineCards.respondToPrompt({ requestId: stoppedId, answers: { q1: ["Pro"] } }));
+    assert.deepEqual(lateAnswers, [{ taskId: "routine-task", text: "> Which plan?\n\nPro" }]);
+
+    const heldId = showQuestion("routine-3");
+    const chatCards = limitedRegistry(() => ({}));
+    await askQuestion(chatCards, "turn-at-the-limit");
+    chatCards.clearPrompts();
+    assert(!client.answers.has(heldId), "a provider that can wait got an early answer");
+    const secretId = showQuestion("routine-4", true);
+    routineCards.cancelRequest(client, secretId, true);
+    assert.deepEqual(
+      open().map((prompt) => prompt.requestId),
+      [heldId],
+      "a secret question stayed open",
+    );
+    routineCards.clearForTurn(THREAD, "routine-3", true);
+    return { answer, lateAnswers };
+  });
+
   await step("a second call in the same turn does not wait and shows no new card", async () => {
     const answer = answerOf(await callOn(limited, "request_takeover", "turn-limit-1"));
     assert.equal(answer.status, "waiting");
@@ -1774,6 +1863,13 @@ try {
       assert.equal(count("browser-takeover-requested"), shown);
       assert.equal((await handoff(turnId)).status, "waiting");
       assert.equal((await handoff("turn-blocked", "sign-in-blocked")).status, "waiting");
+      assert.equal((await handoff("turn-phone-code")).status, "waiting");
+      page.url = "https://verify.example.test/code";
+      vaultRegistry.cancelTakeoversForMissingTabs([page]);
+      assert.equal((await handoff("turn-other-address")).status, "waiting");
+      page.url = "https://other.test";
+      vaultRegistry.cancelTakeoversForMissingTabs([page]);
+      page.url = origin;
       assert.equal((await handoff("turn-passkey")).success, false);
       assert.equal((await handoff("turn-passkey")).status, "waiting");
       page.httpSignIn = { origin };
@@ -1786,13 +1882,13 @@ try {
       assert.equal(changed.success, false);
       assert.doesNotMatch(changed.next ?? "", /saved logins/u);
       assert.equal((await handoff("turn-changed")).status, "waiting");
-      assert.equal(count("browser-takeover-requested") - shown, 5);
+      assert.equal(count("browser-takeover-requested") - shown, 7);
       page.url = origin;
       const stalled = Promise.withResolvers<void>();
       onRead = () => stalled.promise;
       try {
         assert.equal((await handoff("turn-stalled")).status, "waiting");
-        assert.equal(count("browser-takeover-requested") - shown, 6);
+        assert.equal(count("browser-takeover-requested") - shown, 8);
       } finally {
         stalled.resolve();
       }

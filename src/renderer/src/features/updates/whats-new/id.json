@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.7 untuk menggunakan perbaikan server."],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Agen dapat membaca PDF lagi. Versi 0.96.6 tidak dapat membaca PDF sama sekali.",
+          "Sel spreadsheet dan App Studio berfungsi lagi. Anda dapat mengedit sel, kembali ke versi aplikasi sebelumnya, dan membuka templat awal App Studio.",
+          "Utas baru di kanal server yang Anda ikuti dibuka lagi. Pesan pertama Anda terkirim.",
+          "ChatGPT dan Gemini kembali dengan sendirinya setelah gangguan jaringan yang lama. OpenBot mencoba lagi setiap 5 menit.",
+          "Agen mempertahankan percakapan lengkapnya saat pembaruan membawa versi baru Bun. Agen ChatGPT dan Kimi tetap melanjutkan dari riwayat yang pendek.",
+          "Dikte yang berhenti dengan sendirinya sekarang memutar suara dan menampilkan alasannya."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.6",
     "date": "2026-12-26",
     "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.6 untuk menggunakan fitur dan perbaikan server baru."],

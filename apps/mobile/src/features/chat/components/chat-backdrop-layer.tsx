@@ -14,6 +14,7 @@ import {
   type ChatBackdropChoice,
   useChatBackdrop,
 } from "@/features/settings/model/chat-backdrop";
+import { useChatBackgroundColor } from "@/features/settings/model/chat-background";
 import { tintedReplyColor, useMessageColor } from "@/features/settings/model/message-color";
 import { useLoopingMotion } from "@/shared/lib/motion";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
@@ -29,6 +30,13 @@ export function useChatBackdropBase(): string | null {
   if (choice === "none") return null;
   if (isChatBackdropScene(choice)) return CHAT_BACKDROP_BASE[choice][dark ? "dark" : "light"];
   return background;
+}
+
+export function useChatScreenBackground(): string {
+  const backdropBase = useChatBackdropBase();
+  const pickedBackground = useChatBackgroundColor();
+  const background = String(useThemeColor("background"));
+  return backdropBase ?? pickedBackground ?? background;
 }
 
 function useShownBackdrop(): ChatBackdropChoice {

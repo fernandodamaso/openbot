@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": ["Sunucu düzeltmelerini kullanmak için katıldığınız sunucuyu 0.96.7 sürümüne güncelleyin."],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Ajanlar PDF dosyalarını yeniden okuyabilir. 0.96.6 sürümü hiçbir PDF dosyasını okuyamıyordu.",
+          "Tablo hücreleri ve App Studio yeniden çalışıyor. Hücreleri düzenleyebilir, bir uygulamanın önceki sürümüne dönebilir ve bir App Studio başlangıç şablonunu açabilirsiniz.",
+          "Katıldığınız bir sunucunun kanalındaki yeni mesaj dizisi yeniden açılır. İlk mesajınız gönderilir.",
+          "Uzun bir ağ kesintisinin ardından ChatGPT ve Gemini kendiliğinden geri gelir. OpenBot her 5 dakikada bir yeniden dener.",
+          "Bir güncelleme yeni bir Bun sürümü getirdiğinde ajanlar tüm konuşmalarını korur. ChatGPT ve Kimi ajanları hâlâ kısa bir geçmişten devam eder.",
+          "Kendiliğinden duran dikte artık ses çalar ve nedenini gösterir."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.6",
     "date": "2026-12-26",
     "notices": [

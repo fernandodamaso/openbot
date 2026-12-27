@@ -394,6 +394,7 @@ function ChannelChat({
     [serverId, channelId],
   );
   const questionForm = useQuestionPrompt(
+    serverId,
     promptAgentId,
     activePrompt?.kind === "question" ? activePrompt : undefined,
     showsOnline(server) && canSend,

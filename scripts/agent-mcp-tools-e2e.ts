@@ -1222,6 +1222,7 @@ try {
     signInTimeoutMs: 20_000,
   });
   const pendingChats = new Map<string, number>();
+  let lastCallFailed = false;
   const accountGateway = new McpGateway({
     servers: store,
     credentials: { ...NO_PROVIDER_CREDENTIALS, mcpOAuth: oauth },
@@ -1240,6 +1241,7 @@ try {
     const accountTools = mcpServersFromGateway(accountGateway, undefined, undefined, undefined, {
       pendingSince: (_agentId, threadId) => pendingChats.get(threadId) ?? null,
       waitsForBackground: () => Effect.succeed(false),
+      callsFailUntilReload: () => Effect.succeed(lastCallFailed),
     });
     const pasted = runCauseEffect(accountGateway.signIn({ config: accountApp }));
     const signInPage = await openedPage.promise;
@@ -1266,6 +1268,14 @@ try {
     pendingChats.set("chat-a", performance.now());
     const listedOnLaterReload = await listAccounts("a later reload after an old sign-in");
     assert.equal(listedOnLaterReload.result.next, undefined);
+
+    const testAccounts = (name: string) => call(name, "test_mcp_server", { name: "accounts" }, true, accountTools);
+    const testedAfterWorkingCall = await testAccounts("a passed test after a call that worked");
+    assert.equal(testedAfterWorkingCall.result.next, undefined);
+    lastCallFailed = true;
+    const testedAfterFailedCall = await testAccounts("a passed test after a call that failed");
+    assert.equal(testedAfterFailedCall.result.status, "ready");
+    assert.match(testedAfterFailedCall.result.next ?? "", /new connection from your next turn/u);
   } finally {
     await runCauseEffect(accountGateway.close());
     await runCauseEffect(oauth.close());

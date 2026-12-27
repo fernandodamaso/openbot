@@ -52,6 +52,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "無法讀取指令檔案。",
   "error.agent.instructionsSaveFailed": "無法儲存指令檔案。",
   "error.agent.profileGenerationBusy": "資料生成正忙，請稍後再試。",
+  "error.agent.routineHiddenText":
+    "這個自動化任務包含指令碼看不到的內容，例如電子郵件地址或金鑰，此次更改會將其抹掉。請傳送包含真實值的文字，或在 OpenBot 中更改該任務。",
   "error.agent.instructionsChanged": "智慧體已更改指令檔案。你的最後一次更改未儲存。請重新更改。",
   "error.agent.initialMessageRequired": "需要初始訊息。",
   "error.agent.initialMessageTooLong": "初始訊息太長。",

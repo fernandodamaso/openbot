@@ -54,7 +54,8 @@ run_openbot_cli routine delete "Ada" "$routine_id"
 
 The `instructions` command prints `AGENTS.md`. The `--set` option replaces it with a file or reads
 from standard input if the file name is `-`. For `routine update`, use `--resume` to start a paused
-routine again. Use `--name`, `--instruction` or `--schedule` to change it.
+routine again. Use `--name`, `--instruction` or `--schedule` to change it. `routine list` hides email
+addresses and secrets. OpenBot refuses an update that saves such a mask over the real value.
 
 `list` shows the agents that allow local scripts. With `--json`, it also shows the
 [status](#get-v1agents) of each agent. For `<agent>`, enter the exact ID or a unique
@@ -330,7 +331,10 @@ file, as for `GET`.
 ### `GET /v1/agents/:agentId/routines`
 
 The agent's routines, with all fields: `id`, `name`, `instruction`, `active`, `timezone`,
-`trigger.schedule`, the policies and the times.
+`trigger.schedule`, the policies and the times. The name and the instruction are secret-redacted: a
+mask such as `[redacted]` or `[redacted-email]` stands in place of a secret or an email address. Only
+a routine with such a mask has `hiddenFields`, the list of its masked fields: `name`, `instruction` or
+both. `openbot-cli routine list` shows `has hidden text` at the end of its line.
 
 ### `POST /v1/agents/:agentId/routines`
 
@@ -350,7 +354,11 @@ Send the fields to change: `name`, `instruction`, `active`, `schedule`, `limitPo
 `missedPolicy` or `runIn`. Fields that you leave out keep their values. `{ "active": false }` pauses
 the routine and `{ "active": true }` resumes it. A pause also cancels the runs of the routine that
 did not start. A routine of another agent, or one that is gone,
-gives `400`. A successful response is `200` with the routine.
+gives `400`. A `name` or `instruction` that contains a mask in place of a hidden value gives `409`, and
+the routine does not change. Send the text with the real values, or change the routine in OpenBot. When
+the stored text has the word `[redacted]` itself and also a hidden secret, OpenBot cannot know which one
+a script kept: to remove only the secret, change the routine in OpenBot. The instructions route has the
+same limit. A successful response is `200` with the routine.
 
 ### `POST /v1/agents/:agentId/routines/:routineId/delete`
 

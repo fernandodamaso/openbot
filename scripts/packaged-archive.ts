@@ -38,6 +38,24 @@ export async function verifyPackagedLibraries(archivePath: string): Promise<void
   }
 }
 
+export async function verifyMainCodeFolder(archivePath: string): Promise<void> {
+  const { files } = await readArchive(archivePath);
+  const main = archiveEntry(files, ["out", "main"]);
+  if (!isDynamicRecord(main?.files)) throw new Error(`${archivePath} does not contain out/main.`);
+  const nested = Object.entries(main.files).flatMap(([name, entry]) =>
+    isDynamicRecord(entry) && isDynamicRecord(entry.files)
+      ? Object.keys(entry.files)
+          .filter((file) => file.endsWith(".js"))
+          .map((file) => `${name}/${file}`)
+      : [],
+  );
+  if (nested.length > 0) {
+    throw new Error(
+      `The main process finds its workers and data files beside its own code, but ${archivePath} has code in a folder below out/main: ${nested.slice(0, 3).join(", ")}. Keep "chunkFileNames" in electron.vite.config.ts without a folder.`,
+    );
+  }
+}
+
 export async function readArchivedFile(archivePath: string, name: string): Promise<string> {
   const { bytes, files, contentStart } = await readArchive(archivePath);
   const entry = archiveEntry(files, [name]);

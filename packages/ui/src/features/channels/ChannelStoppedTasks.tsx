@@ -125,8 +125,20 @@ function createRetainedRows(rows: () => readonly TaskRow[]) {
   };
 }
 
+export function stoppedTaskReason(
+  task: Pick<ChannelTask, "error"> & Partial<Pick<ChannelTask, "assignmentCount">>,
+  { t, sourceText }: Pick<ReturnType<typeof useText>, "t" | "sourceText">,
+): string | null {
+  if (!task.error) return null;
+  if (task.error === CHANNEL_ASSIGNMENT_LIMIT_ERROR)
+    return task.assignmentCount ? t("channel.stoppedTask.handoffs", { count: task.assignmentCount }) : null;
+  const reason = sourceText(task.error);
+  return reason === t("error.backend.channelTaskStopped") ? null : reason;
+}
+
 export function ChannelStoppedTasks(props: ChannelStoppedTasksProps) {
-  const { t, format, sourceText } = useText();
+  const text = useText();
+  const { t, format } = text;
   const panelId = `channel-tasks-${createUniqueId()}`;
   const [view, setView] = createSignal<"tasks" | "activity" | null>(null);
   const [cancel, setCancel] = createSignal<Task | null>(null);
@@ -185,10 +197,6 @@ export function ChannelStoppedTasks(props: ChannelStoppedTasksProps) {
   const currentName = (agentId: string) => props.agents.find((agent) => agent.id === agentId)?.name;
   const subject = (task: Task) =>
     markdownPreviewText(withCurrentAgentNames(task.instruction, currentName)) || props.name(task.ownerAgentId);
-  const reason = (task: Task) => {
-    if (task.error !== CHANNEL_ASSIGNMENT_LIMIT_ERROR) return task.error ? sourceText(task.error) : null;
-    return task.assignmentCount ? t("channel.stoppedTask.handoffs", { count: task.assignmentCount }) : null;
-  };
   function announce(
     done: Task[],
     action: "resume" | "cancel" | RetryAction,
@@ -262,8 +270,8 @@ export function ChannelStoppedTasks(props: ChannelStoppedTasksProps) {
     if (task.state === "queued") return t("chat.marker.status.queued");
     if (task.state === "cancelled") return t("chat.marker.status.cancelled");
     if (task.retry?.at != null) return t("channel.retry.in", { time: remaining(task.retry.at) });
-    const message = reason(task);
-    if (message && message !== t("error.backend.channelTaskStopped")) return message;
+    const reason = stoppedTaskReason(task, text);
+    if (reason) return reason;
     return task.state === "paused" ? t("channel.retry.paused") : t("chat.taskList.stopped");
   };
   function Subject(input: { task: Task }) {

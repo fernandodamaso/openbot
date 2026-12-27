@@ -7,6 +7,7 @@ export const messages = {
     "หากต้องการพูดเพื่อพิมพ์ข้อความ ให้อนุญาตให้ OpenBot ใช้ไมโครโฟนและการรู้จำเสียงพูดในการตั้งค่า",
   "mobile.chat.dictation.stopped": "หยุดการพูดเพื่อพิมพ์แล้ว",
   "mobile.chat.dictation.tryAgain": "ลองอีกครั้ง",
+  "mobile.chat.dictation.microphoneUnavailable": "เริ่มใช้ไมโครโฟนไม่ได้ อาจมีสายโทรหรือแอปอื่นใช้ไมโครโฟนอยู่ ปิดก่อน แล้วลองอีกครั้ง",
   "mobile.chat.dictation.unavailable": "การพูดเพื่อพิมพ์ใช้งานไม่ได้",
   "mobile.chat.dictation.languageUnsupported": "การรู้จำเสียงพูดไม่รองรับภาษาของคุณ",
   "mobile.chat.dictation.serviceUnavailable": "การรู้จำเสียงพูดปิดอยู่หรือใช้งานไม่ได้บนอุปกรณ์นี้",

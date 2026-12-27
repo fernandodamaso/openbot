@@ -54,6 +54,7 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { CODEX_PLACEHOLDER_COMMAND, codexMcpServerKey } = await import("../src/backend/mcp-provider-shapes");
 const { CURRENT_MESSAGE_SEPARATOR, HANDOFF_START } = await import("../src/backend/agent/delivery-content");
+const { SESSION_RELOAD_NOTE } = await import("../src/backend/agent/developer-instructions");
 const { localSkillLearner } = await import("../src/main/local-skill-learner");
 const { LocalSkillLibrary } = await import("../src/main/local-skill-library");
 const { SkillMarketplaceService } = await import("../src/main/skill-marketplace-service");
@@ -910,6 +911,53 @@ try {
     assert.deepEqual(sessionRows(sqlite, main), details.sessionRows);
   });
 
+  await runCase("antigravity-tool-runtime-ready", "antigravity", async (profile, details) => {
+    const { agents, store, sqlite } = profile;
+    const agent = await createAgent(agents, "Gemini runtime", "antigravity");
+    const main = store.get(agent.id)?.threadId;
+    assert.ok(main);
+    const toolRuntimeReady = () => runCauseEffect(agents.refreshAfterToolRuntimeReady());
+    const appChanged = () => runCauseEffect(agents.refreshAllAgentRuntimes("now"));
+    const orders = {
+      runtime: { changes: [toolRuntimeReady], newSessions: 0 },
+      "runtime-then-app": { changes: [toolRuntimeReady, appChanged], newSessions: 1 },
+      "app-then-runtime": { changes: [appChanged, toolRuntimeReady], newSessions: 1 },
+    };
+    const sessions: Record<string, string[]> = {};
+    details.sessions = sessions;
+    for (const [name, { changes, newSessions }] of Object.entries(orders)) {
+      await rm(finishSideTurn, { force: true });
+      const side = await runCauseEffect(agents.startTask({ agentId: agent.id, text: `hold-side-turn ${name}` }));
+      const task = () => agents.listTasks(agent.id).tasks.find((candidate) => candidate.id === side.id);
+      await waitFor(`${name}: the side turn to start`, () => task()?.activeTurnId);
+      const before: number = sessionRows(sqlite, main).length;
+      try {
+        for (const change of changes) await change();
+      } finally {
+        writeFileSync(finishSideTurn, "");
+      }
+      await waitFor(`${name}: the side turn to finish`, () => task()?.outcome === "completed");
+      await sendAndWait(profile, agent.id, `main-after-${name}`);
+      await sendAndWait(profile, agent.id, `side-after-${name}`, side.id);
+      const mainRows = sessionRows(sqlite, main);
+      const sideRows = sessionRows(sqlite, side.threadId);
+      sessions[name] = [...mainRows, ...sideRows].map((row) => `${row.session} ${row.state}`);
+      assert.equal(mainRows.length, before + newSessions, `${name}: wrong session count in the main chat.`);
+      assert.equal(sideRows.length, 1 + newSessions, `${name}: wrong session count in the side chat.`);
+      for (const [chat, rows] of Object.entries({ main: mainRows, side: sideRows })) {
+        const prompt = prompts().find((entry) => entry.text.includes(`${chat}-after-${name}`));
+        assert.ok(prompt, `${name}: the ${chat} chat sent no prompt.`);
+        assert.equal(prompt.sessionId, rows.at(-1)?.session);
+        assert.equal(
+          prompt.text.includes(HANDOFF_START),
+          newSessions > 0,
+          `${name}: wrong history in the ${chat} chat.`,
+        );
+        assert.equal(prompt.text.includes(SESSION_RELOAD_NOTE), newSessions === 0, `${name}: wrong restart note.`);
+      }
+    }
+  });
+
   await runCase("antigravity-channel-delta", "antigravity", async (profile, details) => {
     const { agents } = profile;
     const agent = await createAgent(agents, "Gemini reuse", "antigravity");
@@ -982,7 +1030,7 @@ try {
   const stopService = (profile: Profile) => runCauseEffect(profile.agents.stop());
   await runGroupCase("codex-stop-ends-process-group", "codex", stopService);
 
-  report.passed = report.cases.length === 13 && report.cases.every((entry) => entry.passed);
+  report.passed = report.cases.length === 14 && report.cases.every((entry) => entry.passed);
 } finally {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

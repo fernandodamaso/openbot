@@ -19,8 +19,10 @@ import {
   type AgentDockThreadChoice,
   type AgentDockUsageLimit,
   type AgentTask,
+  type ChannelMessage,
   type ChannelPage,
   type ChannelSummary,
+  type ChannelTask,
   isAttachmentSummary,
   LOCAL_SERVER_ID,
 } from "@openbot/contracts/ipc";
@@ -40,6 +42,7 @@ import {
   agentDockSeatKey,
 } from "@openbot/ui/features/agent-dock/AgentDock";
 import { isDockAnswer, isDockMessage } from "@openbot/ui/features/agent-dock/AgentDockChat";
+import { stoppedTaskReason } from "@openbot/ui/features/channels/ChannelStoppedTasks";
 import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
 import { placeFilesBelowAnswers } from "@openbot/ui/features/conversation/file-rows";
 import { markdownPlainText } from "@openbot/ui/features/conversation/MarkdownMessageText";
@@ -73,6 +76,7 @@ import {
   channelWorkingTurns,
   laterSentChannelMessageId,
   sentChannelMessageId,
+  stoppedChannelTasks,
 } from "../channels/channel-conversation-rows";
 import { withThreadRequests } from "../channels/channel-threads";
 import { useChannels } from "../channels/channels-context";
@@ -413,10 +417,14 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     const page = channelId ? channelPage(channelId) : null;
     if (!page) return [];
     return latestDockRows(
-      withStepAnswers(
-        channelConversationRows(page.messages.filter(channelMessageHasContent), page.tasks, sourceText).map(asOwn),
-        new Set(channelWorkingTurns(page, new Set())),
-        (row) => agentList().find((agent) => agent.id === row.senderAgentId)?.provider,
+      withStoppedTasks(
+        withStepAnswers(
+          channelConversationRows(page.messages.filter(channelMessageHasContent), page.tasks, sourceText).map(asOwn),
+          new Set(channelWorkingTurns(page, new Set())),
+          (row) => agentList().find((agent) => agent.id === row.senderAgentId)?.provider,
+        ),
+        page,
+        (task) => stoppedTaskReason(task, { t, sourceText }),
       ),
     );
   });
@@ -1324,6 +1332,54 @@ function latestDockRows(
     .slice(-AGENT_DOCK_LIMITS.notes);
   const kept = new Set([...messages, ...notes]);
   return shown.filter((row) => kept.has(row));
+}
+
+function withStoppedTasks(
+  rows: readonly AgentMessage[],
+  page: ChannelPage,
+  reasonOf: (task: ChannelTask) => string | null,
+): AgentMessage[] {
+  const rowIds = new Set(rows.map((row) => row.id));
+  const reasons = new Map<string, AgentMessage[]>();
+  const stopped = stoppedChannelTasks({ ...page, tasks: page.tasks.filter((task) => holdsWork(task, page.tasks)) });
+  for (const task of stopped) {
+    const reason = reasonOf(task);
+    const newest = page.messages.findLast((entry) => rowIds.has(entry.id) && belongsToTask(entry, task));
+    if (!reason || !newest || coordinatorReported(page, task)) continue;
+    reasons.set(newest.id, [...(reasons.get(newest.id) ?? []), stoppedTaskRow(task, reason)]);
+  }
+  return rows.flatMap((row) => [row, ...(reasons.get(row.id) ?? [])]);
+}
+
+function holdsWork(task: ChannelTask, tasks: readonly ChannelTask[]): boolean {
+  const parent = tasks.find((item) => item.id === task.parentTaskId);
+  if (!parent) return true;
+  return (parent.state === "waiting" || parent.state === "queued") && parent.dependencies.includes(task.id);
+}
+
+function belongsToTask(entry: ChannelMessage, task: ChannelTask): boolean {
+  if (entry.id === task.requestMessageId) return true;
+  return entry.taskId !== null && (entry.taskId === task.id || entry.taskId === task.parentTaskId);
+}
+
+function coordinatorReported(page: ChannelPage, task: ChannelTask): boolean {
+  return page.messages.some(
+    (entry) =>
+      entry.author.kind === "coordinator" &&
+      entry.taskId === task.id &&
+      entry.message.text.trim() === task.error?.trim(),
+  );
+}
+
+function stoppedTaskRow(task: ChannelTask, body: string): AgentMessage {
+  return {
+    id: `${task.id}:stopped`,
+    author: "agent",
+    senderAgentId: task.ownerAgentId ?? undefined,
+    kind: "error",
+    body,
+    time: "",
+  };
 }
 
 function keepNoteIdentity(

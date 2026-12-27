@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": ["Actualiza a 0.96.7 el servidor al que te has unido para usar las correcciones del servidor."],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Los agentes vuelven a poder leer PDF. La versión 0.96.6 no podía leer ningún PDF.",
+          "Las celdas de hojas de cálculo y App Studio vuelven a funcionar. Puedes editar celdas, volver a una versión anterior de una app y abrir una plantilla inicial de App Studio.",
+          "Vuelve a abrirse un nuevo hilo en un canal de un servidor al que te has unido. Tu primer mensaje se envía.",
+          "ChatGPT y Gemini vuelven solos después de un fallo de red largo. OpenBot lo vuelve a intentar cada 5 minutos.",
+          "Los agentes conservan su conversación completa cuando una actualización trae una nueva versión de Bun. Los agentes de ChatGPT y Kimi siguen trabajando desde un historial corto.",
+          "Un dictado que se detiene solo ahora reproduce un sonido y muestra el motivo."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.6",
     "date": "2026-12-26",
     "notices": [

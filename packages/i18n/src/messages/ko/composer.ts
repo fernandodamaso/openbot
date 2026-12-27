@@ -119,6 +119,10 @@ export const messages = {
   "composer.voice.limitSoon": "{seconds}초 후 녹음이 중지돼요.",
   "composer.voice.limitReached": "10분 제한에 도달해 녹음이 중지되었어요. 말한 내용은 메시지에 들어 있어요.",
   "composer.voice.microphoneStopped": "마이크가 멈췄어요. 그때까지 말한 내용은 메시지에 들어 있어요.",
+  "composer.voice.leftChat": "말하고 있던 메시지에서 벗어나 녹음이 중지되었어요. 말한 내용은 그 메시지에 들어 있어요.",
+  "composer.voice.stopped.limit": "10분 제한에 도달해 녹음이 중지되었어요.",
+  "composer.voice.stopped.microphone": "마이크가 멈췄어요.",
+  "composer.voice.stopped.left": "말하고 있던 메시지에서 벗어나 녹음이 중지되었어요.",
   "composer.voice.languageNotice":
     "받아쓰기는 영어 등 25개 유럽 언어 중에서 언어를 스스로 찾아내요. 다른 언어를 쓰거나 말이 다른 언어로 적힌다면 사용하는 언어를 선택해 주세요. 그러면 받아쓰기가 더 큰 모델({size})을 사용하고, 텍스트는 멈춘 뒤에 나타나요.",
   "composer.voice.languageNotice.action": "다른 언어로 말해요",

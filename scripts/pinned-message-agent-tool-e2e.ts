@@ -35,7 +35,44 @@ const DECISION = "We decided: ship on Friday.";
 const QUOTE = "ship on Friday";
 const NEWER_COPIES = 25;
 
-const FAKE_CODEX = fakeCodexProgram({ logPath: fakeLog, callMark: CALL_MARK });
+const TURN_STEPS = `
+const turnSteps = new Map();
+const nextStep = (threadId, turnId) => {
+  const steps = turnSteps.get(turnId) || [];
+  const step = steps.shift();
+  if (!step) return finish(threadId, turnId);
+  const { __tool, ...args } = step;
+  const id = "step-" + turnId + "-" + steps.length;
+  waiting.set(id, { threadId, turnId });
+  write({
+    id,
+    method: "item/tool/call",
+    params: { threadId, turnId, callId: "call-" + id, namespace: "openbot", tool: "tool_call", arguments: { name: "openbot." + __tool, arguments: args } },
+  });
+};
+`;
+const RUN_TURN_STEPS = `
+    const marked = message.method === "turn/start" ? markedCall(inputText(message)) : null;
+    if (Array.isArray(marked)) {
+      const turnId = startTurn(message);
+      turnSteps.set(turnId, marked);
+      nextStep(message.params.threadId, turnId);
+      continue;
+    }
+    if (!message.method && waiting.has(message.id) && turnSteps.has(waiting.get(message.id).turnId)) {
+      const { threadId, turnId } = waiting.get(message.id);
+      waiting.delete(message.id);
+      log({ turnId, result: message.result ?? null, error: message.error ?? null });
+      nextStep(threadId, turnId);
+      continue;
+    }
+`;
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  callMark: CALL_MARK,
+  setup: TURN_STEPS,
+  onMessage: RUN_TURN_STEPS,
+});
 
 interface ToolLog {
   turnId: string;
@@ -73,8 +110,14 @@ const idle = (agentId: string) =>
       agents.listTasks(agentId).tasks.every((task) => task.state !== "running" && task.state !== "queued"),
   );
 
-const callText = (args: { quote?: string; pinned?: boolean }) =>
-  `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: "pin_message", ...args })}ARGS>>`;
+interface PinArgs {
+  quote?: string;
+  pinned?: boolean;
+}
+
+const pinCall = (args: PinArgs) => ({ __tool: "pin_message", ...args });
+const callText = (args: PinArgs) => `${CALL_MARK} <<ARGS${JSON.stringify(pinCall(args))}ARGS>>`;
+const stepsText = (steps: PinArgs[]) => `${CALL_MARK} <<ARGS${JSON.stringify(steps.map(pinCall))}ARGS>>`;
 
 async function say(agentId: string, text: string) {
   await runCauseEffect(agents.sendMessage({ agentId, text }, PERSON));
@@ -93,6 +136,25 @@ async function call(name: string, agentId: string, text: string, where: "chat" |
   };
   report.calls.push({ name, ...result });
   return result;
+}
+
+async function pinThenUnpin(name: string, agentId: string, text: string, quote: string) {
+  const before = readJsonLines<ToolLog>(fakeLog).length;
+  await runCauseEffect(
+    agents.sendMessage({ agentId, text: `${text} ${stepsText([{}, { quote, pinned: false }])}` }, PERSON),
+  );
+  const results = await waitFor(`${name} tool results`, () => {
+    const entries = readJsonLines<ToolLog>(fakeLog).slice(before);
+    return entries.length === 2 ? entries : undefined;
+  });
+  await idle(agentId);
+  const [pinned, unpinned] = results.map((entry) => ({
+    success: entry.result?.success === true,
+    text: entry.result?.contentItems.map((item) => item.text).join("\n") ?? JSON.stringify(entry.error),
+  }));
+  assert.ok(pinned && unpinned);
+  report.calls.push({ name: `${name}: pin`, ...pinned }, { name: `${name}: unpin`, ...unpinned });
+  return { pinned, unpinned };
 }
 
 const pins = (agentId: string) => agents.listPinnedMessages(agentId).pins;
@@ -145,6 +207,24 @@ try {
     "With no quote, the agent pins the current user message",
     current.success && pins(agent.id).some((pin) => pin.text.startsWith("Pin this message.") && pin.author === "user"),
     `${current.text} ${JSON.stringify(pins(agent.id))}`,
+  );
+
+  const sameTurn = await pinThenUnpin("one turn", agent.id, "Draft budget: 40.", "Draft budget");
+  pass(
+    "The agent unpins by quote a message that it pinned in the same turn",
+    sameTurn.pinned.success &&
+      sameTurn.unpinned.success &&
+      !pins(agent.id).some((pin) => pin.text.startsWith("Draft budget")),
+    `${sameTurn.unpinned.text} ${JSON.stringify(pins(agent.id))}`,
+  );
+
+  await call("pin the first plan", agent.id, `Release plan: May. ${callText({})}`);
+  const replaced = await pinThenUnpin("replace a pin", agent.id, "Release plan: June.", "Release plan");
+  const plans = pins(agent.id).filter((pin) => pin.text.startsWith("Release plan"));
+  pass(
+    "An unpin by quote removes the earlier pin and keeps the pin of the same turn",
+    replaced.unpinned.success && plans.length === 1 && plans[0]?.text.startsWith("Release plan: June.") === true,
+    `${replaced.unpinned.text} ${JSON.stringify(plans)}`,
   );
 
   await Effect.runPromise(

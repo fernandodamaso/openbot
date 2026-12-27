@@ -99,7 +99,6 @@ import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
 import type { KeptVoiceRecording } from "./stores/voice-store";
 import { VoiceLanguageChoice } from "./VoiceLanguageChoice";
-import { voiceStopNoticeText } from "./voice-status";
 
 const [dismissedCompactions, setDismissedCompactions] = createSignal<Record<string, string>>({});
 const [dismissedUsageLimits, setDismissedUsageLimits] = createStore<Record<string, Record<string, string>>>({});
@@ -918,7 +917,7 @@ export function ConversationComposer() {
           <ComposerStackCard when={shownVoiceStopNotice()}>
             {(notice) => (
               <ComposerNotice
-                body={voiceStopNoticeText(notice())}
+                body={notice()}
                 onDismiss={() => {
                   dismissVoiceStopNotice();
                   setComposerFocusRequest((current) => current + 1);

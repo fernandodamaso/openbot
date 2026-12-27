@@ -16,6 +16,7 @@ const install = join(root, "antigravity", "1.5.20", "bin");
 const fakeAgy = join(install, "antigravity");
 const logPath = join(root, "agy.jsonl");
 const secondLimited = `${logPath}.second-limited`;
+const secondFull = `${logPath}.second-full`;
 const accountRoot = join(root, "accounts");
 const HELD = "gemini-neon";
 const LOWER = "gemini-flash";
@@ -47,6 +48,7 @@ const FAKE_AGY = `#!/usr/bin/env node
 const LOG = ${JSON.stringify(logPath)};
 const ACCOUNTS = ${JSON.stringify(accountRoot)};
 const SECOND_LIMITED = ${JSON.stringify(secondLimited)};
+const SECOND_FULL = ${JSON.stringify(secondFull)};
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
@@ -63,12 +65,14 @@ const dir = flag("gemini-dir");
 const where = dir && path.resolve(os.homedir(), dir).startsWith(ACCOUNTS) ? "second" : "default";
 const log = (entry) => fs.appendFileSync(LOG, JSON.stringify({ where, ...entry }) + NL);
 if (process.argv[2] === "-p") {
-  const bucket = { id: "gemini-weekly", window: "weekly", remaining_fraction: 0.5, reset_time: "2099-01-01T00:00:00Z" };
+  const full = fs.existsSync(SECOND_FULL);
+  log({ event: "usage", full });
+  const bucket = { id: "gemini-weekly", window: "weekly", remaining_fraction: full ? 0 : 0.5, reset_time: "2099-01-01T00:00:00Z" };
   process.stdout.write(JSON.stringify({ status: "SUCCESS", num_turns: 0, conversation_id: "", command: { name: "usage", data: { groups: [{ name: "Gemini Models", buckets: [bucket] }] } } }) + NL);
   process.exit(0);
 }
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-const MODELS = ["gemini-main-a", "gemini-main-b", "gemini-main-c", "gemini-main-d", "gemini-main-e", "gemini-main-f", "gemini-main-g", ${JSON.stringify(HELD)}, ${JSON.stringify(LOWER)}];
+const MODELS = ["gemini-main-a", "gemini-main-b", "gemini-main-c", "gemini-main-d", "gemini-main-e", "gemini-main-f", "gemini-main-g", "gemini-main-h", "gemini-main-i", ${JSON.stringify(HELD)}, ${JSON.stringify(LOWER)}];
 const current = new Map();
 const setup = (sessionId) => ({ sessionId, models: { availableModels: MODELS.map((modelId) => ({ modelId, name: modelId })), currentModelId: current.get(sessionId) ?? MODELS[0] } });
 const update = (sessionId, value) => write({ method: "session/update", params: { sessionId, update: value } });
@@ -152,6 +156,8 @@ interface CaseReport {
 const report: { cases: CaseReport[]; passed: boolean; error?: string } = { cases: [], passed: false };
 
 const prompts = () => readJsonLines<Prompt>(logPath).filter((entry) => entry.event === "prompt");
+const readFullUsage = () =>
+  readJsonLines<{ event: string; full?: boolean }>(logPath).some((entry) => entry.event === "usage" && entry.full);
 
 const accounts = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountRoot);
 await runCauseEffect(accounts.load());
@@ -333,6 +339,24 @@ try {
     assert.equal(result.nowOn, `default/${LOWER}`);
     result.passed = true;
   }
+
+  const secondSignIn = join(accountRoot, secondId, "antigravity-acp");
+  mkdirSync(secondSignIn, { recursive: true });
+  writeFileSync(join(secondSignIn, "antigravity-oauth-token"), "{}");
+  writeFileSync(secondFull, "");
+  passTime(HELD_TRIAL_MS + 60_000);
+  const reader = await createAgent("Reader", "gemini-main-h");
+  const [lastTry] = await send("a try that fails reads the usage of the held account", [reader.id], "QUOTA-NOW");
+  assert.deepEqual(lastTry?.prompts, ["default/gemini-main-h failed", `second/${HELD} failed`, `default/${LOWER} ok`]);
+  await waitFor("the full usage reading of the held account", readFullUsage);
+  lastTry.passed = true;
+
+  passTime(HELD_TRIAL_MS + 60_000);
+  const spared = await createAgent("Spared", "gemini-main-i");
+  const [noTry] = await send("a full usage reading stops the try", [spared.id], "QUOTA-NOW");
+  assert.deepEqual(noTry?.prompts, ["default/gemini-main-i failed", `default/${LOWER} ok`]);
+  assert.equal(noTry.nowOn, `default/${LOWER}`);
+  noTry.passed = true;
 
   report.passed = true;
 } catch (error) {

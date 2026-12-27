@@ -13,6 +13,7 @@ import {
   creditMediaRequestProblem,
   creditMediaSpendable,
 } from "@openbot/contracts/credit-media";
+import type { ImageSize } from "@openbot/contracts/image-size";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type ImageGenerationAspectRatio,
@@ -46,6 +47,8 @@ export const CREDIT_MEDIA_TOOL_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 export const DEFAULT_MEDIA_APPROVAL_CREDITS = 50;
+
+const FIRST_FRAME_SETS_ASPECT: ReadonlySet<string> = new Set(["seedance-2.6", "seedance-2.5", "seedance-2.5-flash"]);
 
 const UNFINISHED_JOB_MS = 60 * 60_000;
 
@@ -304,6 +307,7 @@ function listedModel(model: CreditMediaModel) {
           firstFrame: model.frames >= 1,
           lastFrame: model.frames >= 2,
           audio: model.audio,
+          ...(FIRST_FRAME_SETS_ASPECT.has(model.id) ? { firstFrameSetsAspect: true } : {}),
         }
       : {}),
     referencePictures: model.references,
@@ -355,11 +359,41 @@ function requestProblemText(model: CreditMediaModel, problem: CreditMediaRequest
   }
 }
 
-function aspectRatioOf(aspect: string | null, fallback: ImageGenerationAspectRatio): ImageGenerationAspectRatio {
+function aspectSize(aspect: string | null): ImageSize | null {
   const match = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(aspect ?? "");
   const width = Number(match?.[1] ?? 0);
   const height = Number(match?.[2] ?? 0);
-  return width > 0 && height > 0 ? imageAspectRatioOf({ width, height }) : fallback;
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
+function aspectRatioOf(aspect: string | null, fallback: ImageGenerationAspectRatio): ImageGenerationAspectRatio {
+  const size = aspectSize(aspect);
+  return size ? imageAspectRatioOf(size) : fallback;
+}
+
+const SAME_SHAPE_TOLERANCE = 1.05;
+
+function isSameShape(one: ImageSize, other: ImageSize): boolean {
+  const change = (one.width * other.height) / (one.height * other.width);
+  return Math.max(change, 1 / change) <= SAME_SHAPE_TOLERANCE;
+}
+
+function firstFrameShapeProblem(
+  { model, job }: PlannedJob,
+  roles: readonly InputRole[],
+  files: readonly Uint8Array[],
+): string | null {
+  if (!FIRST_FRAME_SETS_ASPECT.has(model.id)) return null;
+  const frame = files[roles.findIndex(({ role }) => role === "first")];
+  const picture = frame ? imageSizeOfBytes(frame) : null;
+  const asked = aspectSize(job.aspect);
+  if (!picture || !asked || isSameShape(picture, asked)) return null;
+  return `Nothing was spent. ${model.id} takes the shape of the video from firstFrame, which is ${imagePixelSizeText(picture)}, not ${job.aspect}. Crop or extend that picture to ${job.aspect} and call ${GENERATE_VIDEO_TOOL} again, omit aspect to keep the shape of the picture, or use a model without firstFrameSetsAspect in ${LIST_MEDIA_MODELS_TOOL}.`;
+}
+
+function choseAspect(args: JobArguments, offered: PlannedJob, chosen: PlannedJob): boolean {
+  if (chosen.job.aspect === offered.job.aspect) return args.aspect !== undefined;
+  return chosen.model.id === offered.model.id || chosen.job.aspect !== chosen.model.defaultAspect;
 }
 
 function extensionOf(mimeType: string): string {
@@ -815,6 +849,11 @@ export class CreditMediaTools {
       return openBotToolFailure(read.failure.message);
     }
     const files = read.success;
+    const shapeProblem = args.aspect === undefined ? null : firstFrameShapeProblem(first, roles, files);
+    if (shapeProblem) {
+      run.facts.outcome = "invalid";
+      return openBotToolFailure(shapeProblem);
+    }
     let planned = first;
     if (first.cost > this.#options.approvalCredits()) {
       const name = listedModel(first.model).name;
@@ -840,6 +879,14 @@ export class CreditMediaTools {
           return openBotToolFailure(chosen);
         }
         notePlan(run, chosen);
+        const chosenShapeProblem = choseAspect(args, first, chosen)
+          ? firstFrameShapeProblem(chosen, roles, files)
+          : null;
+        if (chosenShapeProblem) {
+          run.facts.outcome = "invalid";
+          const change = cardChangeText(first, chosen);
+          return openBotToolFailure(change ? `${chosenShapeProblem} ${change}` : chosenShapeProblem);
+        }
         const chosenFunded = yield* this.#funded(paying, chosen);
         if (chosenFunded) {
           run.facts.outcome = "short";

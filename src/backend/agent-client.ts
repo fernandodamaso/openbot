@@ -39,9 +39,15 @@ export interface AppliedCompaction {
   readonly contextTokens: number;
 }
 
+export type CompactionPreparation =
+  | { readonly status: "ready" }
+  | { readonly status: "later"; readonly reason: string | null }
+  | { readonly status: "unsupported" | "failed"; readonly reason: string };
+
 export interface CommandWaitResult {
   readonly sessionId: string;
   readonly result?: { readonly itemId: string; readonly output: string; readonly exitCode: number | null };
+  readonly stillRunning?: boolean;
 }
 
 export type CommandWaitTarget = { readonly newCommands: number } | { readonly sessionIds: readonly string[] };
@@ -117,7 +123,7 @@ export interface AgentClient {
   prepareCompaction?(
     externalThreadId: string,
     limitTokens: number,
-  ): Effect.Effect<boolean | null, ProviderClientOperationError>;
+  ): Effect.Effect<CompactionPreparation, ProviderClientOperationError>;
   discardPreparedCompaction?(externalThreadId: string): Effect.Effect<void>;
   applyPreparedCompaction?(
     externalThreadId: string,
@@ -158,6 +164,7 @@ export interface AgentClient {
   threadProjectId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;
   carriedSessionId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;
   releaseIdleThreads?(): Effect.Effect<void, ProviderClientOperationError>;
+  releaseExtraIdleThreads?(): Effect.Effect<void, ProviderClientOperationError>;
   reloadMcpServers?(): Effect.Effect<void>;
   threadMcpTools?(externalThreadId: string, serverKey: string): Effect.Effect<ThreadMcpTools>;
   releaseFolderProcesses?(folder: string): Effect.Effect<boolean | null>;

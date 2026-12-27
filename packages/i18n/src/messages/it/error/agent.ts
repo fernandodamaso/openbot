@@ -59,6 +59,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Impossibile leggere il file delle istruzioni.",
   "error.agent.instructionsSaveFailed": "Impossibile salvare il file delle istruzioni.",
   "error.agent.profileGenerationBusy": "Il sistema di generazione del profilo è occupato. Riprova a breve.",
+  "error.agent.routineHiddenText":
+    "Questa routine contiene parti che gli script non possono vedere, come indirizzi email o chiavi, e la modifica le cancellerebbe. Invia il testo con i valori reali o modifica la routine in OpenBot.",
   "error.agent.instructionsChanged":
     "L'agente ha modificato il file delle istruzioni. L'ultima modifica non è stata salvata. Ripetila.",
   "error.agent.initialMessageRequired": "Il messaggio iniziale è obbligatorio.",

@@ -117,6 +117,10 @@ export const messages = {
   "composer.voice.limitSoon": "ההקלטה תיעצר בעוד {seconds} שניות.",
   "composer.voice.limitReached": "ההקלטה נעצרה במגבלה של 10 דקות. מה שנאמר נמצא בהודעה.",
   "composer.voice.microphoneStopped": "המיקרופון הפסיק לפעול. מה שנאמר עד אז נמצא בהודעה.",
+  "composer.voice.leftChat": "ההקלטה נעצרה כי יצאת מההודעה שהכתבת. מה שנאמר נמצא באותה הודעה.",
+  "composer.voice.stopped.limit": "ההקלטה נעצרה במגבלה של 10 דקות.",
+  "composer.voice.stopped.microphone": "המיקרופון הפסיק לפעול.",
+  "composer.voice.stopped.left": "ההקלטה נעצרה כי יצאת מההודעה שהכתבת.",
   "composer.voice.languageNotice":
     "ההכתבה מזהה את השפה בעצמה, ב-25 שפות אירופיות כמו אנגלית. לשפה אחרת, או כשהמילים שלך יוצאות בשפה הלא נכונה, יש לבחור את השפה שלך. ההכתבה תשתמש אז במודל גדול יותר ({size}), והטקסט יופיע אחרי שעוצרים.",
   "composer.voice.languageNotice.action": "שפה אחרת",

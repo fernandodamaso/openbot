@@ -49,6 +49,8 @@ export interface TasksVoice {
   onCancel: () => void;
   onFinish: () => void;
   blocked?: boolean | undefined;
+  stopNotice?: string | null | undefined;
+  onDismissStopNotice?: (() => void) | undefined;
 }
 
 interface TasksTook {
@@ -132,6 +134,9 @@ function TasksComposer(props: TasksPageProps) {
               onDismiss={props.onDismissStartError}
             />
           )}
+        </ComposerStackCard>
+        <ComposerStackCard when={props.voice?.stopNotice}>
+          {(body) => <ComposerNotice body={body()} onDismiss={() => props.voice?.onDismissStopNotice?.()} />}
         </ComposerStackCard>
       </div>
       <form

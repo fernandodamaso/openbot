@@ -748,6 +748,7 @@ try {
       scheduleAll: () => {},
       retryWaiting: () => {},
       releaseIdleThreads: () => lowOnMemory.client.releaseIdleThreads?.() ?? Effect.void,
+      releaseExtraIdleThreads: () => lowOnMemory.client.releaseExtraIdleThreads?.() ?? Effect.void,
       releaseQuietBackgroundThreads: () => {
         quietReleases += 1;
         return lowOnMemory.client.releaseQuietBackgroundThreads?.() ?? Effect.void;

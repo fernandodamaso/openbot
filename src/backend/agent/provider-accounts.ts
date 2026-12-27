@@ -1177,8 +1177,8 @@ export class ProviderAccounts {
     const quota = kept && usageQuotaForModel(kept, model);
     const limits = kept && quota ? [{ ...kept, primary: quota.primary, secondary: quota.secondary }] : [];
     return homeSupport(provider)?.modelHasOwnUsageWindow?.(model)
-      ? ({ limits, modelWindowUnknown: true } satisfies ModelAccountUsage)
-      : ({ limits } satisfies ModelAccountUsage);
+      ? ({ limits, kept: true, modelWindowUnknown: true } satisfies ModelAccountUsage)
+      : ({ limits, kept: true } satisfies ModelAccountUsage);
   }).bind(this);
 
   #stoppedUsageFor(

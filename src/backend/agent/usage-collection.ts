@@ -153,6 +153,22 @@ export function collectProviderUsage(
     });
     return;
   }
+  if (session.provider === "hermes") {
+    const previous = getRecord(params, "previousUsage");
+    usage.record({
+      agentId: agent.id,
+      sessionId: session.id,
+      turnId,
+      provider: session.provider,
+      model,
+      counterId: `${session.id}:grok`,
+      baseline: !previous && session.createdAt < usage.collectionStartedAt(),
+      restartedTotals: previous !== null,
+      previousTokens: previous && hermesTokens(previous),
+      tokens: hermesTokens(value),
+    });
+    return;
+  }
   const sessionCost = session.provider === "pi" || isKeyOnlyProvider(session.provider);
   const reportedCost = sessionCost && isDynamicRecord(params) ? cost(params.cost) : null;
   usage.record({
@@ -317,6 +333,13 @@ function acpTokens(value: DynamicRecord): UsageTokens {
     cacheCreation: creation,
     output: count(value.outputTokens),
   };
+}
+
+function hermesTokens(value: DynamicRecord): UsageTokens {
+  const tokens = acpTokens(value);
+  const total = count(value.totalTokens);
+  const apart = (count(value.inputTokens) ?? 0) + (tokens.cachedInput ?? 0) + (tokens.output ?? 0);
+  return total !== null && total >= apart ? { ...tokens, uncachedInput: count(value.inputTokens) } : tokens;
 }
 
 function customAgentTokens(value: DynamicRecord): UsageTokens {

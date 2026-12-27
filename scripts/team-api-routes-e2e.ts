@@ -30737,7 +30737,10 @@ try {
       Effect.runPromise(
         dashboardStore
           .mutate({ type: "update", cardId: "card-ada", patch: { refresh: { command, everySeconds: 3_600 } } })
-          .pipe(Effect.andThen(dashboardRefresher.runNow("card-ada"))),
+          .pipe(
+            Effect.andThen(dashboardRefresher.runNow("card-ada")),
+            Effect.map(({ outcome }) => outcome),
+          ),
       );
     const shownCard = (reply: Reply) =>
       list(field(reply.body, "cards")).find((card) => field(card, "id") === "card-ada");

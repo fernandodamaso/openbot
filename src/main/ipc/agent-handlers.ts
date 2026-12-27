@@ -1194,7 +1194,7 @@ export function agentIpcHandlers({
           if (!remoteServers.supportsCapability(serverId, CHANNEL_THREADS_CAPABILITY))
             throw new Error(sourceText("error.remote.channelsUnsupported"));
           await runCauseEffect(
-            remoteServers.request(serverId, CHANNEL_THREADS_ROUTES.command, decodeVoid, {
+            remoteServers.request(serverId, CHANNEL_THREADS_ROUTES.command, acceptEmpty, {
               method: "POST",
               body: input,
             }),

@@ -1246,6 +1246,15 @@ session when its viewer reloads. When the TCP relay does not connect, the script
 the slow connection after Moonlight's error, or changes the encoder of a Windows host as below when
 neither attempt gave a frame. A slow stream that loses few packets is not restarted.
 
+On Windows, Sunshine reads the paths in its arguments and opens its files with the code page of Windows, but its
+C++ library reads the same paths as UTF-8. So a path with a letter outside ASCII, such as a Korean user name, stops
+Sunshine at the start (#12444, SunshineStream/Sunshine#3464). `windowsAsciiFolder` (`src/main/windows-ascii-folder.ts`)
+gives Sunshine another path to the same state folder: the Windows short name when it is ASCII, or else a junction in
+`%ProgramData%\OpenBot-remote-desktop-<pid>-<random>` (#39551). A short name can be missing, or can itself have such
+letters. `src/backend/windows-link-folder.ts` makes that private folder in the home folder and moves it, as for the
+Gemini CLI, so it keeps the permissions of the home folder. The keys and the pairing data stay in the state folder. When
+the junction cannot be made, OpenBot logs a warning with no path and uses the original path.
+
 A Windows host lets Sunshine pick a hardware encoder, and some hardware encoders
 (AMD AMF on some drivers) pass Sunshine's start probe but never send a frame that the viewer can
 decode (#14210). When no frame came before the stall, the viewer is the only session of a Windows

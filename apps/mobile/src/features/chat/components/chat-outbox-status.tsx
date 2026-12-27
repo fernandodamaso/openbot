@@ -98,11 +98,11 @@ export function ChatOutboxStatus({ status }: { status: OutboxRowStatus }) {
       </View>
     );
   }
-  const text = !online
-    ? t("mobile.chat.outbox.sendsWhenOnline")
-    : heldByFailed
-      ? t("mobile.chat.outbox.waitingForFailed")
-      : t("mobile.chat.outbox.waiting");
+  const text = heldByFailed
+    ? t("mobile.chat.outbox.waitingForFailed")
+    : online
+      ? t("mobile.chat.outbox.waiting")
+      : t("mobile.chat.outbox.sendsWhenOnline");
   const retryHeld = online && status.heldBy !== null && outboxRetrySafe(status.heldBy, Date.now());
   return (
     <View className="max-w-[88%] flex-row flex-wrap items-center justify-end gap-x-3 self-end px-1">

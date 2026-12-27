@@ -309,20 +309,20 @@ export function decodeTeamProtocolV8BaseCurrentHttpRequest(
   );
 }
 
-export function encodeTeamProtocolV8BaseCurrentHttpResponse(
+export function encodeTeamProtocolV8BaseCurrentHttpResponseValue(
   method: string,
   path: string,
   status: number,
   value: unknown,
   options: { preserveSemanticTags?: boolean } = {},
-): string {
+): TeamProtocolV8BaseJsonValue {
   const responseValue: TeamProtocolV8BaseJsonValue = copyJsonValue(value);
   const currentValue =
     status < 400 && isAgentStatusRoute(method, path) ? withProviderDisplayNames(responseValue) : responseValue;
   const wireValue = toWireAgentKeysForRequestPath(path, currentValue);
-  if (status < 400 && isInstalledSkillsRoute(method, path)) return JSON.stringify(wireValue);
+  if (status < 400 && isInstalledSkillsRoute(method, path)) return wireValue;
   const downconvertedValue = options.preserveSemanticTags ? wireValue : downconvertCurrentTags(wireValue);
-  return JSON.stringify(decodeTeamProtocolV8BaseHttpResponse(method, path, status, downconvertedValue));
+  return decodeTeamProtocolV8BaseHttpResponse(method, path, status, downconvertedValue);
 }
 
 function downconvertCurrentTags(value: TeamProtocolV8BaseJsonValue, key = ""): TeamProtocolV8BaseJsonValue {

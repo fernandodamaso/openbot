@@ -7,6 +7,8 @@ export const messages = {
     "Sta OpenBot in Instellingen toe de microfoon en spraakherkenning te gebruiken om een bericht te dicteren.",
   "mobile.chat.dictation.stopped": "Dicteren gestopt",
   "mobile.chat.dictation.tryAgain": "Probeer opnieuw.",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "De microfoon kon niet starten. Mogelijk gebruikt een gesprek of een andere app de microfoon. Beëindig dat en probeer opnieuw.",
   "mobile.chat.dictation.unavailable": "Dicteren is niet beschikbaar",
   "mobile.chat.dictation.languageUnsupported": "Spraakherkenning ondersteunt je taal niet.",
   "mobile.chat.dictation.serviceUnavailable": "Spraakherkenning staat uit of is niet beschikbaar op dit apparaat.",

@@ -137,6 +137,7 @@ const STOPPED_TURN_RECHECK_MS = 5_000;
 const SESSION_RESUME_TIMEOUT_RETRIES = 3;
 const PROVIDER_RESTART_POLL_MS = 100;
 const REPLY_RETRY_AFTER_RESTART_MS = 60 * 60_000;
+const REPLY_NOTE_AFTER_RESTART_MS = 7 * 24 * 60 * 60_000;
 
 interface SessionRetry {
   refusals: number;
@@ -188,6 +189,7 @@ export interface DrainHooks {
   orphanedDeliveryRecovery(agentId: string, laneId: string | null): Effect.Effect<void> | null;
   forgetRequeuedProviderExit(deliveryId: string): void;
   startEnded(agentId: string, deliveryIds: readonly string[]): void;
+  relayHeldAnswers(deliveryId: string, note?: Effect.Effect<void>): Effect.Effect<void>;
   continuationsSettled(agentId: string, deliveryIds: readonly string[]): Effect.Effect<void>;
   turnRestarting(turnId: string): void;
   routineRunOpen(deliveryId: string): boolean;
@@ -204,6 +206,7 @@ export interface DrainHooks {
   signInWait(agentId: string, provider: AgentProvider): void;
   stoppedTurnBlocks(agentId: string): boolean;
   waitsForStoppedTurn(agentId: string): boolean;
+  routineRunStarts(agentId: string, threadId: string): void;
   waitsForPersonInTurn(agentId: string, turnId: string): boolean;
 }
 
@@ -324,6 +327,7 @@ export class DrainScheduler {
   constructor(options: DrainSchedulerOptions) {
     this.#store = options.store;
     this.#mailbox = options.mailbox;
+    this.#mailbox.useReplyRetries((deliveryId) => this.#replyRetry.tried(deliveryId));
     this.#mailboxSync = options.mailboxSync;
     this.#conversation = options.conversation;
     this.#providers = options.providers;
@@ -1575,6 +1579,7 @@ export class DrainScheduler {
       if (startsOwnThreadTurn)
         unreadReplies = this.#mailbox
           .unreadReplies(agent.id, laneId)
+          .filter(({ delivery: reply }) => !this.#keepsOwnRetry(reply.id))
           .filter((reply) => this.#inCurrentChat(reply, this.#conversation.publicThreadId(agent.id, threadId)))
           .slice(0, UNREAD_REPLIES_IN_TURN);
       const stopNoteFor = (providerThreadId: string) => {
@@ -1792,6 +1797,7 @@ export class DrainScheduler {
       if (this.#hooks.turnEndState(response.turn.id) === null) snapshot.activeTurnId = response.turn.id;
       confirmedTurnId = response.turn.id;
       acceptRoutineContext?.();
+      if (routineRun) this.#hooks.routineRunStarts(agent.id, this.#conversation.publicThreadId(agent.id, threadId));
       this.#hooks.clearStopNote(threadId, sentStopNotes.get(threadId));
       if (stoppedPrograms) this.#hooks.stoppedProgramsTold(agent.id, stoppedPrograms);
       this.#clearRefusals(agent.id);
@@ -2181,7 +2187,9 @@ export class DrainScheduler {
               yield* this.#mailbox.restoreQueued(companion.id).pipe(toDeliveryStartFailed);
           }
           this.#mailboxSync.emitQueue(delivery.recipientAgentId);
-          yield* this.#answerFailedRequest(delivery.id, delivery.recipientAgentId, windowsBlock !== null);
+          const reported = this.#replyRetry.tried(delivery.id);
+          if (!this.#scheduleReplyRetry(delivery, error))
+            yield* this.#giveUpStart(delivery.id, delivery.recipientAgentId, windowsBlock !== null);
           const blockedBackups =
             channelDelivery && (modelNotOffered || modelLimited || startTimedOut)
               ? this.#hooks.blockedBackups(delivery.recipientAgentId)
@@ -2200,8 +2208,6 @@ export class DrainScheduler {
             reason: detail,
             ...blockLog,
           });
-          const reported = this.#replyRetry.tried(delivery.id);
-          this.#scheduleReplyRetry(delivery, error);
           if (ref) this.#hooks.reminderFailed(ref);
           else if (!reported)
             this.#hooks.emitError(
@@ -2262,6 +2268,15 @@ export class DrainScheduler {
     );
   }, Effect.uninterruptible);
 
+  relayHeldAnswers(deliveryId: string): Effect.Effect<void> {
+    return this.#hooks.relayHeldAnswers(deliveryId);
+  }
+
+  #giveUpStart(deliveryId: string, agentId: string, temporary = false): Effect.Effect<void> {
+    this.#replyRetry.forget(deliveryId);
+    return this.#hooks.relayHeldAnswers(deliveryId, this.#answerFailedRequest(deliveryId, agentId, temporary));
+  }
+
   #answerFailedRequest(deliveryId: string, agentId: string, temporary = false): Effect.Effect<void> {
     return this.#mailbox
       .answerFailedRequest(
@@ -2274,8 +2289,11 @@ export class DrainScheduler {
       .pipe(
         Effect.match({
           onFailure: (failure) => this.#hooks.emitError("failed_request_answer_failed", failure.cause, agentId),
-          onSuccess: (requesterId) => {
-            if (requesterId) this.#mailboxSync.emitQueue(requesterId);
+          onSuccess: (requesterIds) => {
+            for (const requesterId of requesterIds) {
+              this.#mailboxSync.emitQueue(requesterId);
+              this.scheduleDrain(requesterId);
+            }
           },
         }),
       );
@@ -2293,16 +2311,20 @@ export class DrainScheduler {
     );
   }
 
-  #scheduleReplyRetry(delivery: DeliveryContext["delivery"], error?: unknown): void {
+  #scheduleReplyRetry(delivery: DeliveryContext["delivery"], error?: unknown): boolean {
     const agent = this.#store.get(delivery.recipientAgentId);
-    if (this.#hooks.isStopping() || !agent || !this.#mailbox.unreadReply(delivery.id)) return;
-    if (error instanceof ProviderSignInError || classifyUserError(error) === "auth") return;
-    this.#replyRetry.schedule(delivery.id, agent.id, agent.provider);
+    if (this.#hooks.isStopping() || !agent || !this.#mailbox.unreadReply(delivery.id)) return false;
+    if (error instanceof ProviderSignInError || classifyUserError(error) === "auth") return false;
+    return this.#replyRetry.schedule(delivery.id, agent.id, agent.provider);
   }
 
   retryRecentReplies(): void {
-    const since = new Date(Date.now() - REPLY_RETRY_AFTER_RESTART_MS).toISOString();
-    for (const { delivery } of this.#mailbox.unreadRepliesSince(since)) this.#scheduleReplyRetry(delivery);
+    const since = (ageMs: number) => new Date(Date.now() - ageMs).toISOString();
+    for (const { delivery } of this.#mailbox.unreadRepliesSince(since(REPLY_RETRY_AFTER_RESTART_MS)))
+      this.#scheduleReplyRetry(delivery);
+    for (const { delivery } of this.#mailbox.unreadRepliesSince(since(REPLY_NOTE_AFTER_RESTART_MS)))
+      if (!this.#replyRetry.tried(delivery.id))
+        Effect.runFork(this.#giveUpStart(delivery.id, delivery.recipientAgentId));
   }
 
   readonly #retryReplyStart = Effect.fn("DrainScheduler.retryReplyStart")(
@@ -2315,7 +2337,7 @@ export class DrainScheduler {
       const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
       const threadId = taskId === null ? agent?.threadId : this.#tasks.threadId(taskId);
       if (!reply || !agent || !threadId || !this.#inCurrentChat(reply, threadId)) {
-        this.#replyRetry.forget(deliveryId);
+        yield* this.#giveUpStart(deliveryId, agentId);
         return;
       }
       const available = this.#providers
@@ -2325,7 +2347,8 @@ export class DrainScheduler {
       const chatBusy =
         this.#mailbox.laneActive(agentId, lane) || this.#mailbox.laneQueuedIds(agentId, lane, true).length > 0;
       if (chatBusy || !available) {
-        this.#replyRetry.schedule(deliveryId, agentId, provider, chatBusy || !this.#providers.isReady());
+        if (!this.#replyRetry.schedule(deliveryId, agentId, provider, chatBusy || !this.#providers.isReady()))
+          yield* this.#giveUpStart(deliveryId, agentId);
         return;
       }
       yield* this.#mailbox.requeueUnreadReply(deliveryId);
@@ -2350,6 +2373,10 @@ export class DrainScheduler {
           ),
         ),
       );
+  }
+
+  #keepsOwnRetry(replyId: string): boolean {
+    return this.#replyRetry.tried(replyId) && this.#mailbox.answersHandedOnRequest(replyId);
   }
 
   #inCurrentChat({ delivery }: DeliveryContext, threadId: string): boolean {

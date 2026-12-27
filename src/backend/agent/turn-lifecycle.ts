@@ -234,6 +234,7 @@ import {
 import { fileChangePaths, shellReadPaths, shellWorkFolders, ThreadFileHistory } from "./thread-file-history";
 import {
   cancelledImageRequestFailure,
+  codexMcpCallResult,
   continuesInNewSession,
   isCodexCompactionError,
   isCodexContextOverflow,
@@ -321,8 +322,8 @@ function retryStatus(cause: CauseCode, provider: string, retry: TurnRetryWait | 
 }
 
 const ENDED_TURN_LIMIT = 256;
-const TURN_END_FIRST_RETRY_MS = 2_000;
-const TURN_END_LONGEST_RETRY_MS = 60_000;
+export const TURN_END_FIRST_RETRY_MS = 2_000;
+export const TURN_END_LONGEST_RETRY_MS = 60_000;
 const LOOP_RESTART_WINDOW_MS = 60 * 60_000;
 const SELF_STARTED_ORIGIN_LIMIT = 4096;
 const REQUEST_SEARCH_TURN_LIMIT = 64;
@@ -622,6 +623,8 @@ export interface TurnHooks {
   routineRunFailed?(turnId: string): void;
   startedRoutineRun(deliveryId: string): boolean;
   emitToolUsage(usage: ToolUsageSignal): void;
+  noteMcpCall(externalThreadId: string, server: string, failed: boolean): void;
+  forgetMcpCalls(externalThreadId: string): void;
   turnModel(agentId: string, turnId: string): string | null;
   followProviderModel(agentId: string, from: string, to: string): void;
   turnAccount(agentId: string, turnId: string): RunAccount | undefined;
@@ -651,6 +654,7 @@ export interface TurnHooks {
   isRoutineThread(threadId: string): boolean;
   startedThread(agentId: string, taskId: string): boolean;
   taskOpen(taskId: string): boolean;
+  deliveryThreadId(deliveryId: string): string | null;
   dropClosedTeammateQuestion(deliveryId: string): boolean;
   taskBackgroundLost(taskId: string): void;
   taskReportsLostWork(taskId: string): boolean;
@@ -999,7 +1003,10 @@ export class TurnLifecycle {
     this.#mailbox = options.mailbox;
     this.#mailboxSync = options.mailboxSync;
     this.#conversation = options.conversation;
-    this.#conversation.onThreadReleased((threadId) => this.#forgetCodexSession(threadId));
+    this.#conversation.onThreadReleased((threadId) => {
+      this.#forgetCodexSession(threadId);
+      this.#hooks.forgetMcpCalls(threadId);
+    });
     this.#providers = options.providers;
     this.#memories = options.memories;
     this.#instructions = options.instructions;
@@ -1857,7 +1864,7 @@ export class TurnLifecycle {
         agentId,
         deliveries.map(({ delivery }) => delivery.id),
       ) &&
-      !this.#attention.hasAttentionFor(agentId)
+      !this.#attention.hasAttentionFor(agentId, taskId)
     );
   }
 
@@ -1909,7 +1916,8 @@ export class TurnLifecycle {
     const { messages } = this.#conversation.ensureSnapshot(agentId, null);
     const answer = latestTurnAnswer(messages, turnId);
     const acknowledged = this.#mailbox.hasReplyFrom(agentId, context.delivery.messageId);
-    if (!acknowledged && !(answer && acknowledgesOnly(answer))) return;
+    const handedOn = this.#mailbox.answersHandedOnRequest(deliveryId);
+    if (!handedOn && !acknowledged && !(answer && acknowledgesOnly(answer))) return;
     const note = noResultNote(
       messages,
       turnId,
@@ -1918,7 +1926,9 @@ export class TurnLifecycle {
       (text) => redactText(this.#hooks.redactMcp(text)),
       null,
     );
-    yield* this.#relayAgentResult(agentId, turnId, context, [context], acknowledged ? undefined : answer?.text, note);
+    if (handedOn) yield* this.#relayHandedOnResults(agentId, turnId, [context], messages, answer?.text, note);
+    else
+      yield* this.#relayAgentResult(agentId, turnId, context, [context], acknowledged ? undefined : answer?.text, note);
   });
 
   #onlyRepliesToWaitedRequest(agentId: string, deliveries: readonly DeliveryContext[]): boolean {
@@ -3732,6 +3742,8 @@ export class TurnLifecycle {
         if (notification.method === "item/completed" && source.provider === "codex") {
           this.#noteToolView(source, threadId, turnId, item);
           this.soundFiles.note(agentId, item);
+          const mcpCall = codexMcpCallResult(item);
+          if (mcpCall) this.#hooks.noteMcpCall(threadId, mcpCall.server, mcpCall.failed);
         }
         const workspace = this.#store.get(agentId)?.workspacePath;
         if (notification.method === "item/completed" && item.status === "completed" && workspace) {
@@ -6303,6 +6315,16 @@ export class TurnLifecycle {
             )
               resulted.push(delivery);
           yield* this.#relayTaskResults(agentId, turnId, deliveries, resultText ?? noResult);
+          resulted.push(
+            ...(yield* this.#relayHandedOnResults(
+              agentId,
+              turnId,
+              deliveries,
+              snapshot.messages,
+              resultText,
+              noResult,
+            )),
+          );
         }
         if (resulted.length > 0)
           keepBounded(this.#lastResults, resultsKey, {
@@ -6329,8 +6351,17 @@ export class TurnLifecycle {
             (block
               ? !block.stopsConversation
               : failureCause === "content_blocked" || CONTENT_BLOCKED_REPLY.test(reportedError ?? ""));
-          for (const { delivery } of deliveries)
-            yield* this.#answerFailedRequest(agentId, delivery.id, temporary, evidence, stoppedByUser, blocked);
+          for (const { delivery } of deliveries) {
+            const { id } = delivery;
+            if (failureCause === "empty_answer" && this.#mailbox.answersHandedOnRequest(id)) {
+              const redact = (text: string) => redactText(this.#hooks.redactMcp(text));
+              const noResult = noResultNote(snapshot.messages, turnId, trace, subagents?.subagents, redact, null);
+              yield* this.#relayHandedOnResults(agentId, turnId, deliveries, snapshot.messages, undefined, noResult);
+              continue;
+            }
+            const note = this.#answerFailedRequest(agentId, id, temporary, evidence, stoppedByUser, blocked);
+            yield* this.relayHeldAnswers(id, note);
+          }
           yield* this.#relayTaskResults(
             agentId,
             turnId,
@@ -7203,8 +7234,11 @@ export class TurnLifecycle {
       .pipe(
         Effect.match({
           onFailure: (failure) => this.#hooks.emitError("failed_request_answer_failed", failure.cause, agentId),
-          onSuccess: (requesterId) => {
-            if (requesterId) this.#mailboxSync.emitQueue(requesterId);
+          onSuccess: (requesterIds) => {
+            for (const requesterId of requesterIds) {
+              this.#mailboxSync.emitQueue(requesterId);
+              this.#hooks.scheduleDrain(requesterId);
+            }
           },
         }),
       );
@@ -7309,6 +7343,50 @@ export class TurnLifecycle {
         continue;
       yield* this.#sendResult(agentId, turnId, requestId, requesterId, text);
     }
+  });
+
+  readonly relayHeldAnswers = Effect.fn("TurnLifecycle.relayHeldAnswers")(function* (
+    this: TurnLifecycle,
+    deliveryId: string,
+    note: Effect.Effect<void>,
+  ) {
+    const beforeNote = this.#mailbox.answersHandedOnRequest(deliveryId);
+    if (!beforeNote) yield* note;
+    for (const { agentId, requestId, requesterId, heldTurnIds } of this.#mailbox.heldResultsAfter(deliveryId)) {
+      const turnId = heldTurnIds.at(-1);
+      const request = this.#mailbox.deliveryForMessage(requestId, agentId);
+      if (!turnId || !request || !this.#store.has(requesterId)) continue;
+      const threadId = this.#hooks.deliveryThreadId(request.delivery.id) ?? this.#store.get(agentId)?.threadId ?? null;
+      const answers = writtenAnswers(this.#store.database.readConversation(agentId, threadId).messages, heldTurnIds);
+      if (answers.length > 0) yield* this.#sendResult(agentId, turnId, requestId, requesterId, answers.join("\n\n"));
+    }
+    if (beforeNote) yield* note;
+  });
+
+  readonly #relayHandedOnResults = Effect.fn("TurnLifecycle.relayHandedOnResults")(function* (
+    this: TurnLifecycle,
+    agentId: string,
+    turnId: string,
+    deliveries: readonly DeliveryContext[],
+    messages: readonly ConversationMessage[],
+    text: string | undefined,
+    noResult: string,
+  ) {
+    const messageIds = deliveries.map(({ delivery }) => delivery.messageId);
+    const relayed: DeliveryContext[] = [];
+    for (const { requestId, requesterId, heldTurnIds } of this.#mailbox.handedOnResults(agentId, messageIds)) {
+      if (!this.#store.has(requesterId) || this.#mailbox.wroteTo(agentId, turnId, requesterId)) continue;
+      const earlierTurnIds = heldTurnIds.filter((id) => id !== turnId);
+      const answers = writtenAnswers(messages, earlierTurnIds);
+      if (text && !addsNoResult(text)) answers.push(text);
+      const answered = this.#mailbox.hasReplyFrom(agentId, requestId);
+      const result =
+        answers.join("\n\n") || (answered ? nothingToAddNote(false, "other work for your request") : noResult);
+      yield* this.#sendResult(agentId, turnId, requestId, requesterId, result);
+      const request = this.#mailbox.deliveryForMessage(requestId, agentId);
+      if (request) relayed.push(request);
+    }
+    return relayed;
   });
 
   readonly #sendResult = Effect.fn("TurnLifecycle.sendResult")(function* (
@@ -8090,6 +8168,13 @@ function answeredRequestTurn(
   );
 }
 
+function writtenAnswers(messages: readonly ConversationMessage[], turnIds: readonly string[]): string[] {
+  return turnIds.flatMap((turnId) => {
+    const text = latestTurnAnswer(messages, turnId)?.text;
+    return text && !addsNoResult(text) ? [text] : [];
+  });
+}
+
 function addsNoResult(text: string): boolean {
   return isFillerAnswer(text) || isNoUpdateAnswer(text) || onlyAcknowledgesRequest(text);
 }
@@ -8197,10 +8282,10 @@ const NO_REPLY_NOTE = [
   "Evidence: none",
 ].join("\n");
 
-function nothingToAddNote(stillWorks: boolean): string {
+function nothingToAddNote(stillWorks: boolean, work = "a background job of this teammate"): string {
   return [
     "Status: nothing to add",
-    "Result: OpenBot note, not written by this teammate: a background job of this teammate ended, and the teammate added nothing to its earlier answer.",
+    `Result: OpenBot note, not written by this teammate: ${work} ended, and the teammate added nothing to its earlier answer.`,
     "Evidence: none",
     stillWorks
       ? "Unblock: Other background work of this teammate still runs. Do not send the same request again while it runs. Wait for it, or ask the teammate for its state."

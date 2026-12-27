@@ -127,6 +127,12 @@ export const messages = {
   "composer.voice.limitReached":
     "Die Aufnahme wurde beim Limit von 10 Minuten beendet. Das Gesagte steht in der Nachricht.",
   "composer.voice.microphoneStopped": "Das Mikrofon hat aufgehört. Das bis dahin Gesagte steht in der Nachricht.",
+  "composer.voice.leftChat":
+    "Die Aufnahme wurde beendet, weil du die Nachricht verlassen hast, die du diktiert hast. Das Gesagte steht in dieser Nachricht.",
+  "composer.voice.stopped.limit": "Die Aufnahme wurde beim Limit von 10 Minuten beendet.",
+  "composer.voice.stopped.microphone": "Das Mikrofon hat aufgehört.",
+  "composer.voice.stopped.left":
+    "Die Aufnahme wurde beendet, weil du die Nachricht verlassen hast, die du diktiert hast.",
   "composer.voice.languageNotice":
     "Das Diktat erkennt die Sprache selbst, in 25 europäischen Sprachen wie Englisch. Für eine andere Sprache, oder wenn deine Worte in der falschen Sprache erscheinen, wähle deine Sprache. Das Diktat verwendet dann ein größeres Modell ({size}), und der Text erscheint erst nach dem Stoppen.",
   "composer.voice.languageNotice.action": "Ich spreche eine andere Sprache",

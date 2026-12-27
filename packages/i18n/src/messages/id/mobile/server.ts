@@ -60,7 +60,7 @@ export const messages = {
   "mobile.server.incomingMcp.noAgentsMatch": "Tidak ada agen yang cocok.",
   "mobile.server.incomingMcp.next": "Berikutnya",
   "mobile.server.incomingMcp.permissions": "Izin",
-  "mobile.server.incomingMcp.moreOptions": "Opsi lainnya",
+  "mobile.server.incomingMcp.moreOptions": "Saluran, rutinitas, dan lainnya",
   "mobile.server.incomingMcp.fewerOptions": "Lebih sedikit opsi",
   "mobile.server.incomingMcp.resources": "Sumber daya",
   "mobile.server.incomingMcp.resourceIds": "ID sumber daya",

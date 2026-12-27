@@ -32,6 +32,9 @@ import { ToolOperationFailed, toolStep } from "./tool-operation";
 const APP_READY_NEXT =
   "The app answers. Use these tools when your tool search finds them. Otherwise they reach you from your next turn: ask the user to send the request again.";
 
+const NEW_CONNECTION_NEXT =
+  "The server answers a new connection, but your last call to it in this chat failed. When that error was about your request and not about the connection, correct the request and go on. Otherwise a call in this turn can fail again: this chat gets a new connection from your next turn, or, when a command or an agent of yours still runs in the background, from your first turn after it ends. Finish the work that does not need this server and end your turn. Tell the user in one plain sentence that this chat connects again with their next message, and ask them to send the request again. When background work must end first, say what still runs, and that they can ask you to stop it. In a routine or a task from an agent, put this in your report instead. Do not save, remove or add the server again.";
+
 const MCP_TASK_NEXT =
   "This task has no tools of MCP servers, also when the server works: another server or an app sent the task. This is also true when the user writes in it. A new message, a sign-in, a new connection or another test does not add them here, and it is not an OpenBot fault. Do not search for them. Tell the user in one plain sentence that your apps and other servers are not available in a task from another server or app, and that they can ask in your own chat instead.";
 
@@ -137,11 +140,13 @@ export interface McpToolCaller {
 export interface AgentRuntimeReloads {
   pendingSince(agentId: string, threadId: string): number | null;
   waitsForBackground(agentId: string, threadId: string): Effect.Effect<boolean>;
+  callsFailUntilReload(agentId: string, threadId: string, config: McpServerConfig): Effect.Effect<boolean>;
 }
 
 const NO_RUNTIME_RELOADS: AgentRuntimeReloads = {
   pendingSince: () => null,
   waitsForBackground: () => Effect.succeed(false),
+  callsFailUntilReload: () => Effect.succeed(false),
 };
 
 export interface AgentMcpServers {
@@ -150,6 +155,7 @@ export interface AgentMcpServers {
   signIns(): McpSignInState[];
   signInAwaitsReload(mcpServerId: string, caller: McpToolCaller): boolean;
   reloadWaitsForBackground(caller: McpToolCaller): Effect.Effect<boolean>;
+  callsFailUntilReload(config: McpServerConfig, caller: McpToolCaller): Effect.Effect<boolean>;
   signInFailure(config: McpServerConfig): string | null;
   additionalScopes(config: McpServerConfig): string[] | undefined;
   accountConfig(config: McpServerConfig): McpServerConfig;
@@ -264,6 +270,7 @@ export function mcpServersFromGateway(
       return signedInAt !== null && pendingSince !== null && signedInAt >= pendingSince;
     },
     reloadWaitsForBackground: ({ agentId, threadId }) => reloads.waitsForBackground(agentId, threadId),
+    callsFailUntilReload: (config, { agentId, threadId }) => reloads.callsFailUntilReload(agentId, threadId, config),
     signInFailure: (config) => gateway.signInFailure(config.url),
     additionalScopes: (config) => gateway.additionalScopes(config),
     accountConfig: (config) => gateway.accountConfig(config),
@@ -664,7 +671,9 @@ const report = Effect.fnUntraced(function* (
   const saved = servers.list().find((candidate) => candidate.name === config.name) ?? config;
   const server = describeServer(saved, servers.signIns());
   if (outcome.error === null && (call.inMcpTask || !(yield* awaitsSignIn(servers, saved)))) {
-    const next = outcome.toolCount === 0 ? NO_TOOLS_NEXT : yield* toolsArriveNext(servers, [saved], call, justSignedIn);
+    const arrives = yield* toolsArriveNext(servers, [saved], call, justSignedIn);
+    const reconnects = arrives === null && (yield* servers.callsFailUntilReload(saved, call));
+    const next = outcome.toolCount === 0 ? NO_TOOLS_NEXT : reconnects ? NEW_CONNECTION_NEXT : arrives;
     return openBotToolResult({
       status: "ready",
       server,

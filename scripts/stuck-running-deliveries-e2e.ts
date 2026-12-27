@@ -1105,7 +1105,91 @@ try {
     return null;
   });
 
-  report.passed = report.cases.length === 19 && report.cases.every((entry) => entry.passed);
+  const lostRoutineEnd = async (details: Details, refused: "message" | "chat") => {
+    const live = current;
+    if (!live) return "No instance runs.";
+    const { agents, database, errors, mailbox } = live;
+    await control({ holdTurns: false, turnMs: 100 });
+    const agent = await agentWithRunningTurn(live, `Lost ${refused} end`);
+    const { agentId } = agent;
+    await need("the first chat turn to end", () => status(mailbox, agent.deliveryId) === "completed");
+    const routineId = agents.createRoutine({
+      agentId,
+      name: "Lost checklist",
+      instruction: "Do the daily checklist.",
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "09:00" },
+    }).id;
+    const run = async () => {
+      const { id } = await runCauseEffect(agents.testRoutine({ agentId, routineId }));
+      return () => agents.listRoutineRuns({ agentId, routineId }, true).find((entry) => entry.id === id);
+    };
+    await control({ holdTurns: true, turnMs: 0 });
+    const lostRun = await run();
+    const turnId = await need("the turn of the routine run", () => {
+      const deliveryId = lostRun()?.deliveryId;
+      const delivery = deliveryId ? mailbox.getDelivery(deliveryId)?.delivery : null;
+      return delivery?.status === "running" && delivery.turnId;
+    });
+    const codexPid = Number(/^p(\d+)-/.exec(turnId)?.[1]);
+    const session = getString(requests("turn/start").at(-1), "threadId");
+    if (!codexPid || !session) return "The Codex process of the run is unknown.";
+    await writeFile(`${controlPath}.${session}`, JSON.stringify([{ id: turnId, status: "completed" }]));
+    await control({ holdTurns: false, turnMs: 100 });
+    let refusedSaves = 0;
+    const markTerminal = mailbox.markTerminal;
+    const persistConversationChanges = database.persistConversationChanges.bind(database);
+    mailbox.markTerminal = (id, terminal, error = null) => {
+      if (refused === "message" && refusedSaves < 2 && mailbox.getDelivery(id)?.delivery.turnId === turnId) {
+        refusedSaves += 1;
+        return Effect.fail(new StoredStateFailure({ cause: injected("lost routine message") }));
+      }
+      return markTerminal(id, terminal, error);
+    };
+    database.persistConversationChanges = (input) => {
+      if (
+        refused === "chat" &&
+        refusedSaves < 2 &&
+        input.agentId === agentId &&
+        input.eventType === "turn.reconciled-after-restart"
+      ) {
+        refusedSaves += 1;
+        throw injected("lost routine chat");
+      }
+      return persistConversationChanges(input);
+    };
+    const thread = () => agents.listTasks(agentId).tasks.find((task) => task.routineId === routineId);
+    try {
+      process.kill(codexPid, "SIGKILL");
+      await waitFor(() => lostRun()?.status === "succeeded" && !thread()?.activeTurnId, 20_000);
+    } finally {
+      mailbox.markTerminal = markTerminal;
+      database.persistConversationChanges = persistConversationChanges;
+    }
+    details.refusedSaves = refusedSaves;
+    details.lostRun = lostRun()?.status ?? null;
+    details.activeTurn = thread()?.activeTurnId ?? null;
+    details.reportedErrors = errors.filter(
+      (event) => event.code === "delivery_reconcile_failed" && event.agentId === agentId,
+    ).length;
+    if (refusedSaves !== 2) return "The recovery was not tried again after a failed save.";
+    if (details.lostRun !== "succeeded") return "The routine run did not get the end that Codex saved.";
+    if (details.activeTurn !== null) return "The side thread still shows the lost turn.";
+    if (details.reportedErrors !== 1) return "The failed recovery was not reported exactly once.";
+    const nextRun = await run();
+    await waitFor(() => nextRun()?.status === "succeeded");
+    details.nextRun = nextRun()?.status ?? null;
+    return details.nextRun === "succeeded" ? null : "The next run of the routine did not finish.";
+  };
+  await runCase("a routine run that Codex left, whose message end cannot be saved at first", (details) =>
+    lostRoutineEnd(details, "message"),
+  );
+  await runCase("a routine run that Codex left, whose chat end cannot be saved at first", (details) =>
+    lostRoutineEnd(details, "chat"),
+  );
+
+  report.passed = report.cases.length === 21 && report.cases.every((entry) => entry.passed);
   if (!report.passed) process.exitCode = 1;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

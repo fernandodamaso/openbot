@@ -26,7 +26,7 @@ import { liveSegmentEnd, steadyLiveText } from "@openbot/ui/voice-segments";
 import { onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
 import { unlockCompletionSound } from "../../../completion-sound";
-import { playVoiceLimitStop, playVoiceLimitWarning } from "../../../voice-limit-sound";
+import { playVoiceLimitWarning, playVoiceStop } from "../../../voice-limit-sound";
 import { forgetDictatedMessage, noteDictatedMessage, stopSpokenReply } from "../../speech/speech-replies";
 import { closeVoiceKeyNotice, showDictationKeyNotice, voiceKeyMissing } from "../../speech/voice-key-notice";
 import { EMPTY_DRAFT } from "../composer-draft";
@@ -37,8 +37,10 @@ import {
   microphoneName,
   noSpeechText,
   silentMicrophoneText,
-  type VoiceStopNotice,
+  type VoiceStop,
+  type VoiceStopReason,
   voiceCaptureError,
+  voiceStopText,
   voiceTranscriptionError,
 } from "../voice-status";
 import { conversationOwnerId } from "./composer-store";
@@ -140,7 +142,7 @@ export interface VoiceStoreDeps {
   replaceConversationError: (target: ConversationTarget, shown: string | null, next: string | null) => void;
   setConversationError: (target: ConversationTarget, message: string) => void;
   viewIsMounted: () => boolean;
-  setVoiceStopNotice?: (target: ConversationTarget, notice: VoiceStopNotice | null) => void;
+  setVoiceStopNotice?: (stop: VoiceStop | null) => void;
   offerVoiceLanguageChoice?: (target: ConversationTarget) => void;
   hooks: VoiceSubmitHooks;
   thread?: VoiceThreadHooks;
@@ -151,8 +153,7 @@ interface VoiceThreadHooks {
   besideDraftShown?: (key: string) => boolean;
   appendTranscript: (key: string, text: string) => void;
   send: (key: string) => Promise<void>;
-  reportError: (message: string, retry?: () => void) => void;
-  reportStop: (notice: VoiceStopNotice) => void;
+  reportError: (message: string, options?: { retry?: () => void; lasting?: boolean }) => void;
 }
 
 type OtherLanguageStep =
@@ -180,7 +181,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   const { resources } = deps;
   const keptRecordings = resources.keptVoiceRecordings;
   let preparingModelId: VoiceModelId | null = null;
-  let stopNotice: VoiceStopNotice | null = null;
+  let unrequestedStop: VoiceStop | null = null;
+  let cloudStreamLost = false;
   let usesDefaultParakeet = false;
   let liveSegments = noLiveSegments();
   let downloadEventGeneration = 0;
@@ -202,8 +204,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       (deps.props.server?.id ?? "local") === serverId &&
       (deps.thread?.openDraftKey() === threadKey ||
         (threadKey !== undefined && deps.thread?.besideDraftShown?.(threadKey) === true));
+    deps.setVoiceStopNotice?.(null);
     if (threadKey === undefined) {
-      deps.setVoiceStopNotice?.(target, null);
       forgetKeptRecording(target);
       deps.clearConversationError(target);
       deps.setComposerError(null);
@@ -295,7 +297,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       recorder.addEventListener("stop", () => {
         if (resources.voiceRecorder !== recorder) return;
         if (deps.voicePhase() === "recording" && !resources.voiceDisposed) {
-          stopNotice = "microphone";
+          announceStop("microphone");
           deps.setVoicePhase("transcribing");
         }
         void finishVoiceRecording(recorder);
@@ -304,7 +306,10 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       startVoiceMeter(stream, target, threadKey);
       startVoiceElapsedTimer();
       deps.setVoicePhase("recording");
-      resources.voiceRecordingTimer = setTimeout(stopVoiceRecordingAtLimit, VOICE_AUDIO_LIMITS.maximumSeconds * 1_000);
+      resources.voiceRecordingTimer = setTimeout(
+        () => stopUnrequested("limit"),
+        VOICE_AUDIO_LIMITS.maximumSeconds * 1_000,
+      );
     } catch (error) {
       releaseMicrophone?.();
       if (cloud && resources.voiceCloudStream === cloud) cancelCloudStream();
@@ -390,7 +395,10 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     try {
       await sendCloudAudio(cloud, samples);
     } catch {
-      if (resources.voiceRecorder === recorder) stopVoiceRecording();
+      if (resources.voiceRecorder !== recorder || deps.voicePhase() !== "recording") return;
+      playVoiceStop();
+      cloudStreamLost = true;
+      stopVoiceRecording();
     }
   }
 
@@ -427,10 +435,21 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     stopVoiceRecording();
   }
 
-  function stopVoiceRecordingAtLimit(): void {
+  function announceStop(reason: VoiceStopReason): void {
+    playVoiceStop();
+    if (!resources.voiceAgentId || !resources.voiceServerId) return;
+    unrequestedStop = {
+      target: { agentId: resources.voiceAgentId, serverId: resources.voiceServerId },
+      threadKey: deps.voiceThreadKey(),
+      reason,
+      saved: false,
+    };
+    deps.setVoiceStopNotice?.(unrequestedStop);
+  }
+
+  function stopUnrequested(reason: VoiceStopReason): void {
     if (deps.voicePhase() !== "recording" || !resources.voiceRecorder) return;
-    playVoiceLimitStop();
-    stopNotice = "limit";
+    announceStop(reason);
     stopVoiceRecording();
   }
 
@@ -506,8 +525,10 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     const sendThread = resources.voiceThreadSend;
     const chunks = resources.voiceChunks;
     const submitRequest = resources.voiceSubmitRequest;
-    const notice = stopNotice;
-    stopNotice = null;
+    const stop = unrequestedStop;
+    unrequestedStop = null;
+    const lasting = stop !== null || cloudStreamLost;
+    cloudStreamLost = false;
     const offerLanguageChoice = usesDefaultParakeet;
     usesDefaultParakeet = false;
     const cloud = resources.voiceCloudStream;
@@ -580,7 +601,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       if (resources.voiceDisposed) return;
       if (threadKey !== undefined) {
         deps.thread?.appendTranscript(threadKey, result.text);
-        if (notice) deps.thread?.reportStop(notice);
+        if (stop) deps.setVoiceStopNotice?.({ ...stop, saved: true });
         if (sendThread) await deps.thread?.send(threadKey);
         return;
       }
@@ -614,7 +635,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         if (spokenReply) noteDictatedMessage(recordingTarget, result.text, inChannel(targetAgentId));
         const key = composerDraftKey(recordingTarget);
         deps.setDrafts((current) => ({ ...current, [key]: transcribedDraft }));
-        if (notice) deps.setVoiceStopNotice?.(recordingTarget, notice);
+        if (stop) deps.setVoiceStopNotice?.({ ...stop, saved: true });
         if (
           conversationOwnerId(deps.props) === targetAgentId &&
           (deps.props.server?.id ?? "local") === targetServerId
@@ -630,14 +651,18 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         duration_ms: Math.max(0, Math.round(performance.now() - startedAt)),
         failure_code: "transcription_failed",
       });
-      if (retryable) reportFailure(retryable, error);
-      else if (!resources.voiceDisposed && threadKey !== undefined)
-        deps.thread?.reportError(voiceTranscriptionError(error));
+      const stoppedHere = stop && stop.reason !== "left" ? stop : null;
+      if (stoppedHere && !resources.voiceDisposed) deps.setVoiceStopNotice?.(null);
+      const message = stoppedHere
+        ? `${voiceStopText(stoppedHere)} ${voiceTranscriptionError(error)}`
+        : voiceTranscriptionError(error);
+      if (retryable) reportFailure(retryable, message, lasting);
+      else if (!resources.voiceDisposed && threadKey !== undefined) deps.thread?.reportError(message, { lasting });
       else if (!resources.voiceDisposed) {
         const target = { agentId: targetAgentId, serverId: targetServerId };
         deps.setConversationErrors((current) => ({
           ...current,
-          [composerDraftKey(target)]: voiceTranscriptionError(error),
+          [composerDraftKey(target)]: message,
         }));
       }
     } finally {
@@ -649,12 +674,11 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     }
   }
 
-  function reportFailure(recording: Omit<KeptVoiceRecording, "message">, error: unknown): void {
+  function reportFailure(recording: Omit<KeptVoiceRecording, "message">, message: string, lasting = false): void {
     if (resources.voiceDisposed) return;
-    const message = voiceTranscriptionError(error);
     const kept = { ...recording, message };
     if (recording.threadKey !== undefined) {
-      deps.thread?.reportError(message, () => void retryKeptRecording(kept));
+      deps.thread?.reportError(message, { retry: () => void retryKeptRecording(kept), lasting });
       return;
     }
     if (keptRecordings) {
@@ -773,7 +797,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       return;
     }
     if (deps.voicePhase() !== "idle") {
-      if (kept.threadKey !== undefined) deps.thread?.reportError(kept.message, () => void retryKeptRecording(kept));
+      if (kept.threadKey !== undefined)
+        deps.thread?.reportError(kept.message, { retry: () => void retryKeptRecording(kept) });
       return;
     }
     const { target, threadKey } = kept;
@@ -783,14 +808,14 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     deps.setVoicePhase("transcribing");
     try {
       const rest = await kept.voice.transcribe({ audio: kept.audio }).catch((error: unknown) => {
-        reportFailure({ ...kept, otherLanguage: undefined }, error);
+        reportFailure({ ...kept, otherLanguage: undefined }, voiceTranscriptionError(error));
         return null;
       });
       if (!rest || resources.voiceDisposed) return;
       const text = joinTranscriptText(kept.earlierText, rest.text.trim());
       if (!text.trim()) {
         const otherLanguage = await otherLanguageOffer(kept);
-        reportFailure({ ...kept, otherLanguage }, new Error(currentText().t("composer.voice.noSpeechDetected")));
+        reportFailure({ ...kept, otherLanguage }, currentText().t("composer.voice.noSpeechDetected"));
         return;
       }
       if (threadKey !== undefined) {
@@ -846,6 +871,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     startVoiceRecording,
     stopVoiceRecording,
     stopVoiceRecordingAndSend,
+    stopRecordingOfLeftChat: () => stopUnrequested("left"),
     cancelVoiceRecording,
     dropVoiceStart,
     cancelCloudStream,

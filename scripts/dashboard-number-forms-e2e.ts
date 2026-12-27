@@ -52,6 +52,7 @@ const toolResultSchema = z.object({
   error: z.string().optional(),
   firstUpdate: z.string().optional(),
   firstUpdateFailed: z.string().optional(),
+  notShown: z.string().optional(),
   schemaError: z.array(z.string()).optional(),
   card: listedCardSchema.optional(),
   cards: z.array(listedCardSchema).optional(),
@@ -286,6 +287,58 @@ assert.deepEqual(card(refreshedNumbers.result.cardId).body, {
     { value: "9", label: "Flagged" },
   ],
 });
+
+assert.equal(refreshedNumbers.result.notShown, undefined);
+
+const inboxId = refreshedNumbers.result.cardId;
+const inboxItems = [
+  { value: "131", label: "Unread" },
+  { value: "8", label: "Flagged" },
+];
+const captioned = await call("update numbers and name the fields that the card does not show", {
+  action: "update",
+  cardId: inboxId,
+  refresh: printing({ kind: "numbers", numbers: inboxItems, caption: "Since Monday", updatedAt: 5 }),
+});
+assert.equal(captioned.result.firstUpdate, "done");
+assert.match(captioned.result.notShown ?? "", /does not show these fields of the output: caption, updatedAt\./);
+assert.deepEqual(card(inboxId).body, { kind: "numbers", items: inboxItems });
+assert.equal(card(inboxId).refresh?.failure, undefined);
+const secretField = `sk-proj-${"a1B2".repeat(12)}`;
+const manyFields = await call("mask and limit the fields that the card does not show", {
+  action: "update",
+  cardId: inboxId,
+  refresh: printing({ numbers: inboxItems, [secretField]: 1, ["b".repeat(90)]: 1, c: 1, d: 1, e: 1, f: 1, g: 1 }),
+});
+assert.equal(manyFields.result.firstUpdate, "done");
+assert.ok(!manyFields.result.notShown?.includes("a1B2"));
+assert.ok(!manyFields.result.notShown?.includes("b".repeat(41)));
+assert.match(manyFields.result.notShown ?? "", /, c, d, e and 2 more\./);
+const numbersRule = /numbers: 2 to 4 items, each with only a value and a label\. It shows no caption or other field\./;
+for (const [step, numbers] of [
+  ["one item", inboxItems.slice(0, 1)],
+  ["five items", Array.from({ length: 5 }, () => inboxItems[0])],
+  ["an item with a caption", inboxItems.map((item) => ({ ...item, caption: "Since Monday" }))],
+] satisfies [string, unknown][]) {
+  const unfit = await call(`keep the numbers and give the rule for ${step}`, {
+    action: "update",
+    cardId: inboxId,
+    refresh: printing({ numbers }),
+  });
+  assert.match(unfit.result.firstUpdateFailed ?? "", numbersRule);
+  assert.deepEqual(card(inboxId).body, { kind: "numbers", items: inboxItems });
+  const failedNumbers = await call(`list the failed numbers for ${step}`, { action: "list", cardId: inboxId });
+  assert.match(failedNumbers.result.card?.refresh?.lastRunFailed ?? "", numbersRule);
+}
+await call("show the numbers again", { action: "update", cardId: inboxId, refresh: printing({ numbers: inboxItems }) });
+const misspelled = await call("refuse a misspelled field of a number card", {
+  action: "add",
+  title: "Misspelled",
+  number: "0",
+  refresh: printing({ number: "7", captoin: "Since Monday" }),
+});
+assert.ok(misspelled.result.firstUpdateFailed);
+await call("remove the misspelled card", { action: "remove", cardId: misspelled.result.cardId });
 
 const plainLines = await call("refresh number from plain lines", {
   action: "add",

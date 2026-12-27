@@ -12,7 +12,7 @@ import {
   verifyFuses,
   verifyLaunch,
 } from "./package-launch-check";
-import { readArchivedFile, verifyPackagedLibraries } from "./packaged-archive";
+import { readArchivedFile, verifyMainCodeFolder, verifyPackagedLibraries } from "./packaged-archive";
 
 const logger = createOpenBotLogger("verify-linux-package");
 
@@ -147,6 +147,7 @@ await assertAbsent(
   "The native Claude runtime must not be duplicated",
 );
 await verifyPackagedLibraries(asarPath);
+await verifyMainCodeFolder(asarPath);
 
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 if (!isDynamicRecord(packageJson)) throw new Error("package.json is not a JSON object.");

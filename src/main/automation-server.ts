@@ -309,7 +309,7 @@ export class AutomationServer {
     if (request.method === "GET" && route === "instructions")
       return send(response, 200, await this.#options.readInstructions(agentId));
     if (request.method === "GET" && route === "routines")
-      return send(response, 200, this.#options.listRoutines(agentId));
+      return send(response, 200, this.#options.listRoutines(agentId).map(routineWithHiddenFields));
     if (request.method !== "POST") return send(response, 405, { error: "method not allowed" });
     if (route === "context/clear") return this.#resetConversation(agentId, response);
     const routineId = route.startsWith("routines/") ? decodeRequestId(encodedRequestId) : null;
@@ -337,7 +337,7 @@ export class AutomationServer {
       if (value.expected !== undefined && !isString(value.expected)) throw new HttpError(400, "expected is invalid.");
       const current = (await this.#options.readInstructions(agentId)).text;
       const shown = shownText(current);
-      if (hiddenMasks(current, shown).some((mask) => text.includes(mask)))
+      if (losesHiddenValue(current, text))
         throw new HttpError(409, sourceText("error.agent.instructionsHiddenSecrets"));
       const expected = value.expected === undefined || value.expected === shown ? current : value.expected;
       const file = await this.#options.saveInstructions({ agentId, text, expected });
@@ -352,7 +352,11 @@ export class AutomationServer {
       return send(response, 201, routine);
     }
     if (routineId !== null) {
-      const routine = this.#options.updateRoutine(decodeInput(parseUpdateRoutine, { ...value, agentId, routineId }));
+      const change = decodeInput(parseUpdateRoutine, { ...value, agentId, routineId });
+      const stored = this.#options.listRoutines(agentId).find((routine) => routine.id === routineId);
+      if (stored && ROUTINE_TEXT_FIELDS.some((field) => losesHiddenValue(stored[field], change[field])))
+        throw new HttpError(409, sourceText("error.agent.routineHiddenText"));
+      const routine = this.#options.updateRoutine(change);
       logger.info(`A local script changed routine ${routineId} of agent ${agentId}.`);
       return send(response, 200, routine);
     }
@@ -718,8 +722,33 @@ function shownText(text: string): string {
   return isString(shown) ? shown : "";
 }
 
-function hiddenMasks(current: string, shown: string): string[] {
-  return [...new Set(shown.match(REDACTION_MASK) ?? [])].filter((mask) => !current.includes(mask));
+function hiddenValueCounts(text: string): Map<string, number> {
+  const shown = shownText(text);
+  const masks = new Set(shown.match(REDACTION_MASK) ?? []);
+  return new Map([...masks].map((mask) => [mask, occurrences(shown, mask) - occurrences(text, mask)]));
+}
+
+function occurrences(text: string, part: string): number {
+  return text.split(part).length - 1;
+}
+
+function losesHiddenValue(stored: string, sent: string | undefined): boolean {
+  if (sent === undefined) return false;
+  const kept = hiddenValueCounts(sent);
+  return [...hiddenValueCounts(stored)].some(([mask, hidden]) => {
+    const sentMasks = occurrences(sent, mask);
+    if (hidden <= 0 || sentMasks === 0) return false;
+    return sentMasks > occurrences(stored, mask) || (kept.get(mask) ?? 0) < hidden;
+  });
+}
+
+const ROUTINE_TEXT_FIELDS = ["name", "instruction"] as const;
+
+function routineWithHiddenFields(routine: Routine) {
+  const hiddenFields = ROUTINE_TEXT_FIELDS.filter((field) =>
+    [...hiddenValueCounts(routine[field]).values()].some((hidden) => hidden > 0),
+  );
+  return hiddenFields.length > 0 ? { ...routine, hiddenFields } : routine;
 }
 
 function decodeRequestId(encoded: string | undefined): string {

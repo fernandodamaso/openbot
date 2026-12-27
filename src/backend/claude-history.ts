@@ -122,7 +122,7 @@ const SCHEMA = `
     DELETE FROM history_meta WHERE key = 'derived_key';
   END;
 `;
-const DERIVED_TABLES_VERSION = 1;
+const DERIVED_TABLES_VERSION = 2;
 const MAX_TRANSCRIPT_RECORD_BYTES = 256 * 1024 * 1024;
 const MAX_TURN_FRAGMENT_ITEMS = 50;
 
@@ -541,7 +541,15 @@ async function writeSelectedConversation(database: DatabaseSync, signal: AbortSi
   const leafRaw = database
     .prepare(
       `SELECT e.uuid FROM entries e
-       WHERE NOT EXISTS (SELECT 1 FROM entries child WHERE child.parent_uuid = e.uuid)
+       WHERE NOT EXISTS (
+         WITH RECURSIVE below(uuid, type) AS (
+           SELECT child.uuid, child.type FROM entries child WHERE child.parent_uuid = e.uuid
+           UNION
+           SELECT child.uuid, child.type FROM entries child JOIN below ON child.parent_uuid = below.uuid
+           WHERE below.type = 'attachment'
+         )
+         SELECT 1 FROM below WHERE type <> 'attachment'
+       )
        AND +e.type IN ('user', 'assistant') AND e.is_sidechain = 0 AND e.is_meta = 0 AND e.team_name IS NULL
        ORDER BY e.seq DESC LIMIT 1`,
     )

@@ -126,6 +126,10 @@ export const messages = {
   "composer.voice.limitSoon": "Kayıt {seconds} saniye içinde duracak.",
   "composer.voice.limitReached": "Kayıt 10 dakika sınırında durdu. Söyledikleriniz mesajda.",
   "composer.voice.microphoneStopped": "Mikrofon durdu. O ana kadar söyledikleriniz mesajda.",
+  "composer.voice.leftChat": "Dikte ettiğiniz mesajdan ayrıldığınız için kayıt durdu. Söyledikleriniz o mesajda.",
+  "composer.voice.stopped.limit": "Kayıt 10 dakika sınırında durdu.",
+  "composer.voice.stopped.microphone": "Mikrofon durdu.",
+  "composer.voice.stopped.left": "Dikte ettiğiniz mesajdan ayrıldığınız için kayıt durdu.",
   "composer.voice.languageNotice":
     "Dikte, İngilizce gibi 25 Avrupa dilinde dili kendisi bulur. Başka bir dil için ya da sözleriniz yanlış dilde çıkarsa dilinizi seçin. Dikte o zaman daha büyük bir model ({size}) kullanır ve metin durduktan sonra görünür.",
   "composer.voice.languageNotice.action": "Başka bir dil konuşuyorum",

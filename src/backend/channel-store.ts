@@ -288,15 +288,19 @@ interface StoredChannelMessage {
 
 function readableChannelMessage(
   reported: Set<string>,
+  unreadableChannels: Set<string>,
   channelId: string,
   row: DynamicRecord,
 ): ChannelMessage | undefined {
   const message = listedChannelMessage(row.message_json);
   const messageId = optionalStringColumn(row, "message_id");
-  const key = `${channelId}:${messageId}`;
-  if (!message && !reported.has(key)) {
-    reported.add(key);
-    logger.warn("A stored channel message cannot be read. The channel does not show it.", { channelId, messageId });
+  if (!message) {
+    unreadableChannels.add(channelId);
+    const key = `${channelId}:${messageId}`;
+    if (!reported.has(key)) {
+      reported.add(key);
+      logger.warn("A stored channel message cannot be read. The channel does not show it.", { channelId, messageId });
+    }
   }
   return message;
 }
@@ -379,6 +383,8 @@ export class ChannelStore {
   readonly #turnAssignments = new Map<string, Map<string, ChannelAssignment | null>>();
   readonly #newestTasks = new Map<string, { messages: string; tasks: readonly ChannelTask[] }>();
   readonly #reportedUnreadable = new Set<string>();
+  readonly #unreadableChannels = new Set<string>();
+  readonly #validatedMessages = new Map<string, Map<string, number>>();
   #countsConnection: DatabaseSync | null = null;
   #countsDataVersion: unknown = null;
   #workEpoch = 0;
@@ -453,6 +459,8 @@ export class ChannelStore {
       this.#workRevisions.clear();
       this.#turnAssignments.clear();
       this.#newestTasks.clear();
+      this.#unreadableChannels.clear();
+      this.#validatedMessages.clear();
       this.#workEpoch = nextWorkRevision();
       this.#countsConnection = db;
       this.#countsDataVersion = dataVersion;
@@ -815,7 +823,7 @@ export class ChannelStore {
     );
     return rows.reverse().map((row) => ({
       sequence: requiredNumberColumn(row, "sequence"),
-      message: readableChannelMessage(this.#reportedUnreadable, channelId, row),
+      message: readableChannelMessage(this.#reportedUnreadable, this.#unreadableChannels, channelId, row),
     }));
   }
 
@@ -854,7 +862,7 @@ export class ChannelStore {
 
   #readableMessages(channelId: string, rows: readonly DynamicRecord[]): ChannelMessage[] {
     return rows.flatMap((row) => {
-      const message = readableChannelMessage(this.#reportedUnreadable, channelId, row);
+      const message = readableChannelMessage(this.#reportedUnreadable, this.#unreadableChannels, channelId, row);
       return message ? [message] : [];
     });
   }
@@ -878,7 +886,9 @@ export class ChannelStore {
         `SELECT message_id, message_json FROM projection_channel_messages WHERE channel_id = ? AND message_id = ? AND ${SHOWN_MESSAGE_SQL}`,
       ).get(channelId, messageId),
     );
-    return row ? (readableChannelMessage(this.#reportedUnreadable, channelId, row) ?? null) : null;
+    return row
+      ? (readableChannelMessage(this.#reportedUnreadable, this.#unreadableChannels, channelId, row) ?? null)
+      : null;
   }
 
   alreadyStored(channelId: string, message: ChannelMessage): boolean {
@@ -1108,6 +1118,106 @@ export class ChannelStore {
 
   pageWithoutExtent(channelId: string, before?: number, limit = 100): ChannelPage {
     return { ...this.pageWithoutTasks(channelId, before, limit), tasks: this.tasks(channelId) };
+  }
+
+  latestMetaWindow(
+    channelId: string,
+    limit = 100,
+    hiddenAgentIds: ReadonlySet<string> = new Set(),
+  ): {
+    channel: Channel;
+    tasks: ChannelTask[];
+    olderCursor: number | null;
+    throughSequence: number;
+    messageBytes: number;
+    messageRefs: readonly { id: string; taskId: string | null }[];
+  } | null {
+    if (!this.#keepsCounts() || this.#unreadableChannels.has(channelId)) return null;
+    const rows = databaseRows(
+      cachedStatement(
+        this.database.connection,
+        `SELECT m.message_id, m.sequence,
+                LENGTH(CAST(m.message_json AS BLOB)) AS bytes,
+                json_extract(m.message_json, '$.taskId') AS task_id,
+                json_extract(m.message_json, '$.author.kind') AS author_kind,
+                json_extract(m.message_json, '$.author.id') AS author_id,
+                COALESCE(c.sequence, 0) AS change_sequence
+         FROM projection_channel_messages AS m
+         LEFT JOIN sync_message_changes AS c
+           ON c.scope = 'channel' AND c.owner_id = m.channel_id AND c.message_id = m.message_id
+         WHERE m.channel_id = ? AND ${SHOWN_MESSAGE_SQL.replaceAll("message_json", "m.message_json")}
+         ORDER BY m.sequence DESC, m.message_id DESC
+         LIMIT ?`,
+      ).all(channelId, limit + 1),
+    );
+    let validated = this.#validatedMessages.get(channelId);
+    if (!validated) {
+      validated = new Map();
+      this.#validatedMessages.set(channelId, validated);
+    }
+    const unvalidatedIds: string[] = [];
+    const expectedChanges = new Map<string, number>();
+    for (const row of rows) {
+      const messageId = requiredStringColumn(row, "message_id");
+      const changeSequence = requiredNumberColumn(row, "change_sequence");
+      if (validated.get(messageId) !== changeSequence) {
+        unvalidatedIds.push(messageId);
+        expectedChanges.set(messageId, changeSequence);
+      }
+    }
+    if (unvalidatedIds.length > 0) {
+      const checkRows = databaseRows(
+        cachedStatement(
+          this.database.connection,
+          `SELECT message_id, message_json
+           FROM projection_channel_messages
+           WHERE channel_id = ? AND message_id IN (SELECT value FROM json_each(?))`,
+        ).all(channelId, JSON.stringify(unvalidatedIds)),
+      );
+      if (checkRows.length !== unvalidatedIds.length) return null;
+      for (const row of checkRows) {
+        if (!readableChannelMessage(this.#reportedUnreadable, this.#unreadableChannels, channelId, row)) return null;
+        const messageId = requiredStringColumn(row, "message_id");
+        const changeSequence = expectedChanges.get(messageId);
+        if (changeSequence !== undefined) validated.set(messageId, changeSequence);
+      }
+    }
+    if (validated.size > limit * 4) {
+      const active = new Map<string, number>();
+      for (const row of rows) {
+        const messageId = requiredStringColumn(row, "message_id");
+        const changeSequence = validated.get(messageId);
+        if (changeSequence !== undefined) active.set(messageId, changeSequence);
+      }
+      this.#validatedMessages.set(channelId, active);
+    }
+    const hasOlder = rows.length > limit;
+    const kept = hasOlder ? rows.slice(0, limit) : rows;
+    let messageBytes = 0;
+    const messageRefs: { id: string; taskId: string | null }[] = [];
+    for (const row of kept) {
+      if (
+        hiddenAgentIds.size > 0 &&
+        optionalStringColumn(row, "author_kind") === "agent" &&
+        hiddenAgentIds.has(optionalStringColumn(row, "author_id") ?? "")
+      )
+        continue;
+      messageBytes += requiredNumberColumn(row, "bytes");
+      messageRefs.push({
+        id: requiredStringColumn(row, "message_id"),
+        taskId: optionalStringColumn(row, "task_id"),
+      });
+    }
+    const oldest = kept[kept.length - 1];
+    const newest = kept[0];
+    return {
+      channel: this.get(channelId),
+      tasks: this.tasks(channelId),
+      olderCursor: hasOlder && oldest ? requiredNumberColumn(oldest, "sequence") : null,
+      throughSequence: newest ? requiredNumberColumn(newest, "sequence") : 0,
+      messageBytes,
+      messageRefs,
+    };
   }
 
   pageWithoutTasks(channelId: string, before?: number, limit = 100): Omit<ChannelPage, "tasks"> {
@@ -1713,6 +1823,8 @@ export class ChannelStore {
       (db) => {
         this.#forgetCounts(channelId);
         this.#forgetWork(channelId);
+        this.#unreadableChannels.delete(channelId);
+        this.#validatedMessages.delete(channelId);
         this.#replaceMemberFolders(db, channelId, null);
         const memoryIds = databaseRows(
           db.prepare("SELECT memory_id FROM projection_channel_memories WHERE channel_id = ?").all(channelId),
@@ -1899,6 +2011,8 @@ export class ChannelStore {
     const db = this.database.connection;
     this.#forgetCounts(channelId);
     this.#forgetWork(channelId);
+    this.#unreadableChannels.delete(channelId);
+    this.#validatedMessages.delete(channelId);
     withTransaction(db, () => {
       const events = databaseRows(
         db

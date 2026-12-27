@@ -516,11 +516,12 @@ try {
   ];
   const appUpdateQuery = "install updates automatically";
   const providerUpdateQuery = "update Claude on the server";
+  const phoneDictationQuery = "phone dictation language";
   await runCauseEffect(
     agents.sendMessage(
       {
         agentId: agent.id,
-        text: `${CALL_MARK} ${[...serverUpdateQueries, appUpdateQuery, providerUpdateQuery]
+        text: `${CALL_MARK} ${[...serverUpdateQueries, appUpdateQuery, providerUpdateQuery, phoneDictationQuery]
           .map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`)
           .join(" ")}`,
       },
@@ -549,6 +550,14 @@ try {
   pass(
     "A question about a provider on a server still finds Providers",
     providerUpdate.serverPlaces.some((place: { title: string }) => place.title === "Providers"),
+  );
+  const phoneDictation = JSON.parse(
+    (await logged(phoneDictationQuery, placeStart + serverUpdateQueries.length + 2)).text,
+  );
+  pass(
+    "A question about the dictation language of the phone finds its own place in the phone app",
+    phoneDictation.matches[0]?.id === "voice.dictation-language" &&
+      phoneDictation.matches[0].place.includes("on the phone, open Settings > Voice > Dictation language"),
   );
   const updated = await runCauseEffect(agents.readConversationFor(agent.id, PERSON.id));
   const cards = updated.messages.filter((message) => settingLinkEvent(message)?.settingId === "proactivity.enabled");

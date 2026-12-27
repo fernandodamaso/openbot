@@ -167,8 +167,9 @@ released clients, so do not change it.
   when there is one, so it does not send `SELECT` again.
 - SMTP uses a pool of one connection for each account. It closes after 60 s without a send, and it
   never sends a message again after a failure. A send returns when the server accepts the message.
-  The Sent copy and `\Answered` on the replied message run after that, and then `email-changed` goes
-  out.
+  The Sent copy, `\Answered` on the replied message and then the delete of the sent draft run after
+  that, and then `email-changed` goes out. Until the draft is deleted, the host leaves it out of the
+  lists and threads, so that nobody sends it again.
 - `EmailSendInput.from` sets the From header and the envelope sender. It must be the primary address
   or an alias of the account, or, with `catchAll`, an address on the primary domain
   (`canSendFromEmailAddress`); else the send fails with `missing`. The display name is the account
@@ -375,7 +376,7 @@ Drafts stay in the IMAP Drafts folder of the account. OpenBot keeps no copy in S
 
 | Topic | Rule |
 | --- | --- |
-| Sent mail | The service APPENDs the sent message to the Sent folder with `\Seen`, unless the server has `X-GM-EXT-1` (Gmail saves sent mail itself): `EmailAccount.savesSent`. |
+| Sent mail | The service APPENDs the sent message to the Sent folder with `\Seen`, unless the server has `X-GM-EXT-1` (Gmail saves sent mail itself): `EmailAccount.savesSent`. Some other servers, such as Zoho, also save SMTP mail themselves. So the service first looks for the Message-ID in the 16 newest messages of Sent, at 0, 1, 2 and 4 s after the send, and does the APPEND only when no copy is there or the look fails. When a server saved no copy, the next sends of this run look one time only, until a look finds an email two times in Sent. An email with Bcc always gets the APPEND, because the server copy can lack the Bcc names. When the app closes during the wait, the APPEND and the delete of the draft run at once. |
 | Archive | The folder with the `\Archive` role. Gmail: `\All`. Else an `Archive` folder that the service makes once. |
 | Replies in a thread | A thread also reads the messages in the Sent folder whose `In-Reply-To` or `References` name the thread (the 10 newest IDs), and in Drafts for the thread view. Sent and Drafts are searched in parallel, on their own pooled clients, and a folder with no messages in the folder list is not searched. When the list gave the message IDs of all thread refs, the search starts with the read of the thread; it is done again only when the read gives other IDs. |
 

@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": ["Aggiorna alla versione 0.96.7 il server a cui ti sei unito per usare le correzioni del server."],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Gli agenti possono di nuovo leggere i PDF. La versione 0.96.6 non riusciva a leggere nessun PDF.",
+          "Le celle dei fogli di calcolo e App Studio funzionano di nuovo. Puoi modificare le celle, tornare a una versione precedente di un’app e aprire un modello iniziale di App Studio.",
+          "Un nuovo thread in un canale di un server a cui ti sei unito si apre di nuovo. Il tuo primo messaggio viene inviato.",
+          "ChatGPT e Gemini tornano da soli dopo un lungo guasto di rete. OpenBot riprova ogni 5 minuti.",
+          "Gli agenti conservano l’intera conversazione quando un aggiornamento porta una nuova versione di Bun. Gli agenti ChatGPT e Kimi continuano comunque da una cronologia breve.",
+          "Una dettatura che si interrompe da sola ora riproduce un suono e mostra il motivo."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.6",
     "date": "2026-12-26",
     "notices": [

@@ -58,6 +58,14 @@ message and keeps the turn open. Do not use a Stop hook for this: with one, newe
 `stop_hook_summary` row, and the history reader then lost the turns after a compaction.
 When the agent still writes nothing, OpenBot shows its no-answer notice.
 
+After an accepted call of these quiet tools, a `PostToolUse` hook adds a short note (`noteAfterQuietCall`,
+#41921). Without it, the tool result is the last row of a turn that ends with no text. When OpenBot
+resumes such a session, the CLI then adds "No response requested." as an answer of the agent
+(anthropics/claude-code#109781), and the agent reads it as its own mistake. The note does not end the
+turn, so a later text still shows. A failed call gets no note. Claude Code saves the note as an
+`attachment` row, so the history reader takes the last message that has only attachment rows after it
+as the end of the conversation.
+
 `tool_search` uses local keyword matching. Exact names come first, then word matches, with stable
 catalog order for ties. It returns five results by default and at most ten. It accepts `queries`, or
 one `query` string, because models often send one string. Up to three strong results, an exact name or
@@ -446,6 +454,12 @@ native session or restarting its query. Standing instruction or access changes r
 refresh path. No-op profile saves do not unload sessions. Logs count provider-session starts by
 reason and Claude configuration restarts, without conversation text.
 
+When a new Bun is ready, `refreshAfterToolRuntimeReady` closes the idle sessions and keeps them. The
+next message resumes the same session with the current MCP servers (#41968). A session with running
+background work stays open, and the refresh waits for the work to end. An app, skill or access
+change that waits for the same chat wins, in both orders, and starts a new session. Codex always
+starts a new session. Kimi does so when its saved MCP set differs, because the set has the Bun folder.
+
 Memory refresh behavior remains unchanged. The Codex fake-provider test proves that updated
 instructions are sent on resume; it does not prove native model adoption. Claude prompt snapshots
 stay off so they cannot freeze changed profile or memory text.
@@ -676,6 +690,11 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   (`SESSION_RELOAD_NOTE`): no server restarted, and the agent's teammates and OpenBot tasks still run.
   Antigravity puts its notice after this note and asks the agent to check the status, so the note also
   says not to ask the teammates for their status because of the notice (#40339).
+- An ACP client keeps one idle session open for 5 minutes. An OpenCode chat with Computer Use has its own
+  process, so with one idle session, two agents in turn started OpenCode again at each message
+  (#41841). The OpenCode client counts these chats apart and keeps the last 3 open for the same
+  5 minutes (`ACP_IDLE_COMPUTER_USE_PROCESS_LIMIT`). When the memory of a server is low,
+  `releaseExtraIdleThreads` closes all but the newest idle session.
 - One Codex app server holds every thread of its account, and stops the MCP servers of a thread only
   when it unloads that thread. `CodexIdleSessions` (`src/backend/agent/codex-idle-sessions.ts`)
   releases an agent session 5 minutes after its last turn ends. When a turn ends, it releases at once
@@ -867,6 +886,15 @@ reaches 0.65 of the compaction point, through the optional `AgentClient.prepareC
 compaction, a provider, model or effort change, a session rotate, the thread's end, or the switch
 going off drops it through `discardPreparedCompaction`. The state is in memory only: a restart loses
 it, and the thread then compacts as before.
+
+A failed preparation, or a ready Claude copy that was discarded, is tried again after the next turn
+ends, with at most 2 failures until the thread compacts (#41928). A new model or effort, or the switch
+going off, starts the count again. A preparation that a provider stop interrupts is not a failure. A
+provider answers `later` while it cannot prepare yet, for example while Claude still has background
+work. That does not count as a failure. `unsupported` is not tried again. The log has one line for each
+failure, and one line for each reason why OpenBot did not prepare a copy or did not use a ready Claude
+copy. A chat with background work at the end of each turn, or one long turn that passes the limit,
+still compacts in the turn.
 
 - Pi copies the session file and runs `compact` in a second Pi on a `--fork` of the copy. It gives the
   summary to the live Pi's extension (`/openbot-prepared-compaction`). Pi's next compaction takes it in
@@ -1834,6 +1862,13 @@ An earlier version, or a job that the version does not send, still uses the poll
 The watch is in memory. A background task that ends while OpenBot is closed, or after OpenBot
 loaded the session again, shows only in OpenCode's own store.
 
+Kimi Code sends these turns itself with a message ID since 2.11.0 (`backgroundTurnsSentSince` of
+`KIMI_ACP_FLAVOR` and of the custom `kimi` agent), so OpenBot uses the live updates. The replay cannot be
+used for these versions: live text has the ID `msg_<turn>_<step>` and replayed text has
+`replay_msg_<n>`, so each reply showed two times (#41850). An earlier version sends no message ID and
+keeps the poll, which compares the text. A stop with `session/close` also ends the other background
+commands of a Kimi session. Kimi reports them to the model as `task.killed` with the next message.
+
 #### Model retries and the stall limit
 
 OpenCode 2.2.7 waits 300 s for a model's response headers (`headerTimeout`; 30 minutes for a custom
@@ -1984,7 +2019,8 @@ program file, and refuses a path that contains `!`: `failed to format agentapi s
 (checked with 1.5.31, 1.6.1 and 1.6.4). The CLI is in the user folder, so on Windows a user name with `!` stopped
 each command (#38880). `!` in the workspace or in `~/.gemini` does no harm. For such a path,
 `prepareAntigravityLaunchPath` (`src/backend/antigravity-launch-path.ts`) makes a hard link to the program file in
-`%ProgramData%\OpenBot-gemini-<pid>-<random>`, and the ACP clients start that link. The folder is made empty
+`%ProgramData%\OpenBot-gemini-<pid>-<random>`, and the ACP clients start that link. The folder
+(`src/backend/windows-link-folder.ts`) is made empty
 in the user's home folder and then moved, because a move on one volume keeps the permissions of the home folder:
 a folder made in `%ProgramData%` lets other users of the computer add files. It is a hard link and not a junction,
 because a program that starts through a junction can see the target path (it does under Wine). When the link cannot be
@@ -2084,7 +2120,12 @@ verification keeps its sign-in. Both texts stay after the start limit (`keepsSta
 
 With the network text, the start fails with `ProviderUnreachableError`, and OpenBot starts Gemini again after
 5, 10 and 20 s, as it does for ChatGPT. The text then says that OpenBot tries again. These failures do not count
-toward the limit of 3 failed starts. After the last retry, the next message or a refresh starts Gemini (#35704).
+toward the limit of 3 failed starts (#35704). After these quick retries, OpenBot starts Gemini or ChatGPT again
+every 5 minutes until its service answers (`UNREACHABLE_RETRY_MS`, #39631). These background retries show no
+error message and do not count as restart activity or as active work, so they do not delay an update of the
+server. A start that times out during such a failure also gets the next retry.
+`restartPending` does not include the wait for one, so OpenBot settles the answers that the lost process left
+open. A message or a refresh starts the provider at once.
 A start retry waits while a sign-in of that provider is open, so it does not end the sign-in.
 `scripts/antigravity-start-e2e.ts` checks this, and that a refused account gets no retry.
 
@@ -3020,6 +3061,8 @@ skips their executable version checks. Turning a provider on checks it again.
 
 `AgentService` uses the model-assignment lock when it turns a provider off. It refuses
 the change while an agent uses the provider. New model assignments use the same lock.
+One lock covers the checks and the save of each on/off change. The start of a provider that is turned on
+runs after that lock is free, so a slow start does not hold the switches of the other providers.
 The switch is local IPC only; released Team API adapters stay unchanged. Remote
 clients receive the host's filtered model list.
 
@@ -3239,6 +3282,13 @@ the try only when no other member is ready. A try that works ends the hold throu
 `UsageLimitGate.completed`. A try that fails adds no `ModelRecovery` strike and keeps the hold end;
 the agent goes on down the backup order. A spent balance, a refused sign-in, a model that the
 provider does not offer, a missing license and a usage reading of a full window get no try.
+
+The gate reads the usage when such a hold starts and every 15 minutes after a full reading, also when
+the provider stated a reset time (#41624). The newest reading decides (`UsageLimitGate.#fullWindows`):
+a full window stops the tries until its reset, and room permits them again. A failed, missing or kept
+reading changes nothing, so a provider with no usage reading keeps the try after 5 minutes. A full
+reading counts for one hour at most. Thus a provider that gives no newer reading, such as Gemini after
+its idle stop, gets one try each hour and not no try until the stated reset.
 
 A turn that wrote text or ran a tool continues on the backup after a usage limit, a
 `CONTINUE_CAUSES` error (`turn-lifecycle.ts`) or OpenCode's `output-limit` error (`continuesAfterWork`,

@@ -68,7 +68,7 @@ export default defineConfig({
           "spreadsheet-cell-worker": resolve("src/main/spreadsheet-cell-worker.ts"),
           "pdf-text-worker": resolve("src/backend/agent/pdf-text-worker.ts"),
         },
-        output: { charset: "ascii" },
+        output: { charset: "ascii", chunkFileNames: "[name]-[hash].js" },
       },
     },
   },

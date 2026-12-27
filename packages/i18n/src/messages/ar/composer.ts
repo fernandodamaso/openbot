@@ -117,6 +117,10 @@ export const messages = {
   "composer.voice.limitSoon": "يتوقف التسجيل خلال {seconds} ثانية.",
   "composer.voice.limitReached": "توقف التسجيل عند حد 10 دقائق. ما قلته موجود في الرسالة.",
   "composer.voice.microphoneStopped": "توقف الميكروفون. ما قلته حتى تلك اللحظة موجود في الرسالة.",
+  "composer.voice.leftChat": "توقف التسجيل لأنك غادرت الرسالة التي كنت تمليها. ما قلته موجود في تلك الرسالة.",
+  "composer.voice.stopped.limit": "توقف التسجيل عند حد 10 دقائق.",
+  "composer.voice.stopped.microphone": "توقف الميكروفون.",
+  "composer.voice.stopped.left": "توقف التسجيل لأنك غادرت الرسالة التي كنت تمليها.",
   "composer.voice.languageNotice":
     "يتعرّف الإملاء الصوتي على اللغة بنفسه، في 25 لغة أوروبية مثل الإنجليزية. للغة أخرى، أو عندما يظهر كلامك بلغة خاطئة، اختر لغتك. يستخدم الإملاء بعد ذلك نموذجًا أكبر ({size})، ويظهر النص عندما تتوقف.",
   "composer.voice.languageNotice.action": "أتحدث لغة أخرى",

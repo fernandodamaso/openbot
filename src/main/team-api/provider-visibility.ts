@@ -1,6 +1,7 @@
 import { isAgentProvider } from "@openbot/contracts/agent-providers";
 import { isStudioProject } from "@openbot/contracts/game-studio";
 import type { AgentSummary } from "@openbot/contracts/ipc";
+import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
 import type { TeamProtocolV1JsonObject, TeamProtocolV1JsonValue } from "@openbot/contracts/team-protocol/v1";
 
@@ -26,7 +27,7 @@ export function isPeerHiddenProvider(value: unknown, protocol: number): boolean 
   return known !== undefined && isAgentProvider(value) && !known.includes(value);
 }
 
-function isPeerHiddenId(value: TeamProtocolV1JsonObject, protocol: number, listKey: string): boolean {
+function isPeerHiddenId(value: DynamicRecord, protocol: number, listKey: string): boolean {
   if (value.id === "opencode" || value.id === "antigravity") return isPeerHiddenProvider(value.id, protocol);
   const statusRow = listKey === "providers" && typeof value.state === "string";
   return statusRow && isPeerHiddenProvider(value.id, protocol);
@@ -50,8 +51,7 @@ export function clientHiddenAgentIds(
 }
 
 export function legacyProviderView(value: unknown, hiddenIds: ReadonlySet<string>): TeamProtocolV1JsonValue {
-  const json: TeamProtocolV1JsonValue = JSON.parse(JSON.stringify(value));
-  return project(json, hiddenIds, 1);
+  return projectUnknown(value, hiddenIds, 1);
 }
 
 export function hiddenAgentView(
@@ -59,27 +59,53 @@ export function hiddenAgentView(
   hiddenIds: ReadonlySet<string>,
   protocol: 4 | 5 | 6 | 7 | 8,
 ): TeamProtocolV1JsonValue {
-  const json: TeamProtocolV1JsonValue = JSON.parse(JSON.stringify(value));
-  return project(json, hiddenIds, protocol);
+  return projectUnknown(value, hiddenIds, protocol);
 }
 
 const nullableAgentReferences: ReadonlySet<string> = new Set(["typingAgentId", "leadAgentId"]);
 
-function project(
-  value: TeamProtocolV1JsonValue,
+function projectUnknown(
+  raw: unknown,
   hiddenIds: ReadonlySet<string>,
   protocol: number,
   key = "",
   listKey = "",
+  unwrapped = false,
 ): TeamProtocolV1JsonValue {
+  const value =
+    !unwrapped && typeof raw === "object" && raw !== null && "toJSON" in raw && typeof raw.toJSON === "function"
+      ? raw.toJSON()
+      : raw;
+  if (typeof value === "bigint") throw new TypeError("Do not know how to serialize a BigInt");
+  if (value === null || value === undefined || typeof value === "function" || typeof value === "symbol") return null;
+  if (typeof value === "boolean" || typeof value === "string") return value;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (Array.isArray(value)) {
-    return value.flatMap((item) => {
-      if ((key === "agentOrder" || key === "agentIds") && typeof item === "string" && hiddenIds.has(item)) return [];
-      const visible = project(item, hiddenIds, protocol, "", key);
-      return visible === null && item !== null ? [] : [visible];
-    });
+    const projected: TeamProtocolV1JsonValue[] = [];
+    for (const item of value) {
+      if ((key === "agentOrder" || key === "agentIds") && typeof item === "string" && hiddenIds.has(item)) continue;
+      const itemValue =
+        typeof item === "object" && item !== null && "toJSON" in item && typeof item.toJSON === "function"
+          ? item.toJSON()
+          : item;
+      if (typeof itemValue === "bigint") throw new TypeError("Do not know how to serialize a BigInt");
+      if (
+        itemValue === null ||
+        itemValue === undefined ||
+        typeof itemValue === "function" ||
+        typeof itemValue === "symbol" ||
+        (typeof itemValue === "number" && !Number.isFinite(itemValue))
+      ) {
+        projected.push(null);
+        continue;
+      }
+      const visible = projectUnknown(itemValue, hiddenIds, protocol, "", key, true);
+      if (visible === null) continue;
+      projected.push(visible);
+    }
+    return projected;
   }
-  if (value === null || typeof value !== "object") return value;
+  if (!isDynamicRecord(value)) return null;
   if (
     isPeerHiddenProvider(value.provider, protocol) ||
     isPeerHiddenId(value, protocol, listKey) ||
@@ -88,14 +114,16 @@ function project(
   )
     return null;
   if (key === "auth" && isPeerHiddenProvider(value.kind, protocol)) return { kind: "unknown" };
+  const rawAuth = value.auth;
+  const auth =
+    typeof rawAuth === "object" && rawAuth !== null && "toJSON" in rawAuth && typeof rawAuth.toJSON === "function"
+      ? rawAuth.toJSON()
+      : rawAuth;
   const hiddenStatusProvider =
-    "cliVersion" in value &&
-    typeof value.auth === "object" &&
-    value.auth !== null &&
-    !Array.isArray(value.auth) &&
-    isPeerHiddenProvider(value.auth.kind, protocol);
+    "cliVersion" in value && isDynamicRecord(auth) && isPeerHiddenProvider(auth.kind, protocol);
   const result: TeamProtocolV1JsonObject = {};
   for (const [field, child] of Object.entries(value)) {
+    if (child === undefined || typeof child === "function" || typeof child === "symbol") continue;
     if ((key === "agentAssignments" || key === "agents") && hiddenIds.has(field)) continue;
     if (hiddenStatusProvider && (field === "cliVersion" || field === "message")) {
       result[field] = null;
@@ -105,8 +133,16 @@ function project(
       result[field] = null;
       continue;
     }
-    const visible = project(child, hiddenIds, protocol, field);
-    if (visible === null && child !== null && ["snapshot", "page", "approval", "request"].includes(field)) return null;
+    const childValue =
+      field === "auth"
+        ? auth
+        : typeof child === "object" && child !== null && "toJSON" in child && typeof child.toJSON === "function"
+          ? child.toJSON()
+          : child;
+    if (childValue === undefined || typeof childValue === "function" || typeof childValue === "symbol") continue;
+    const visible = projectUnknown(childValue, hiddenIds, protocol, field, "", true);
+    if (visible === null && childValue !== null && ["snapshot", "page", "approval", "request"].includes(field))
+      return null;
     result[field] = visible;
   }
   return result;
