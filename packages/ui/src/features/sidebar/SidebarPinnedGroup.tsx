@@ -196,33 +196,11 @@ export function SidebarPinnedGroup() {
                         <Switch>
                           <Match when={item.chat.kind === "agent" ? item.chat.agent : undefined}>
                             {(agent) => (
-<<<<<<< HEAD
-                              <>
-                                <SidebarPinnedAvatar
-                                  agent={agent()}
-                                  mood={props.agentMoods[agent().id] ?? "idle"}
-                                  agentState={agentState}
-                                />
-                                <span class="agent-row-copy sidebar-pinned-copy">
-                                  <strong class="sidebar-pinned-name" title={name()}>
-                                    {name()}
-                                  </strong>
-                                  <Show when={agent().title.trim()}>
-                                    {(label) => (
-                                      <Badge class="sidebar-pinned-title" title={label()}>
-                                        <span>{label()}</span>
-                                      </Badge>
-                                    )}
-                                  </Show>
-                                </span>
-                              </>
-=======
                               <SidebarPinnedAvatar
                                 agent={agent()}
                                 mood={props.agentMoods[agent().id] ?? "idle"}
-                                agentState={() => props.agentStates[agent().id]}
+                                agentState={agentState}
                               />
->>>>>>> v0.96.9
                             )}
                           </Match>
                           <Match when={item.chat.kind === "channel" ? item.chat.channel : undefined}>

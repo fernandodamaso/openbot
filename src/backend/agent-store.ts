@@ -17,7 +17,6 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { NEW_AGENT_PREVIEW } from "@openbot/contracts/agent-welcome";
-<<<<<<< HEAD
 import {
   AVATAR_STATE_SLOTS,
   type AvatarStateSlot,
@@ -27,9 +26,6 @@ import {
   isAvatarStateSlot,
   isValidAvatarImage,
 } from "@openbot/contracts/avatar-images";
-=======
-import { avatarFileExtension, isValidAvatarImage } from "@openbot/contracts/avatar-images";
->>>>>>> v0.96.9
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentProfileDraft } from "@openbot/contracts/ipc";
 import {
@@ -1194,16 +1190,10 @@ export class AgentStore {
     slot?: AvatarStateSlot,
   ): { path: string; mimeType: AvatarImageInput["mimeType"]; version: string } | null {
     const agent = this.#requireAgent(agentId);
-<<<<<<< HEAD
     const rawUrl = slot === undefined ? agent.avatarUrl : agent.avatarStateUrls?.[slot];
     if (!rawUrl) return null;
     const parsed = parseAgentAvatarUrl(rawUrl, agent.id);
     if (!parsed || parsed.slot !== slot) return null;
-=======
-    if (!agent.avatarUrl) return null;
-    const parsed = parseAvatarImageUrl(agent.avatarUrl, "agent", agent.id);
-    if (!parsed) return null;
->>>>>>> v0.96.9
     const extension = avatarFileExtension(parsed.mimeType);
     return {
       path: join(
@@ -2471,15 +2461,11 @@ function normalizeStoredAgent(agent: PersistedStoredAgent): StoredAgent {
     access: agent.access ?? DEFAULT_AGENT_ACCESS,
     computerUse: agent.computerUse ?? true,
     avatarUrl:
-<<<<<<< HEAD
       isString(agent.avatarUrl) && parseAgentAvatarUrl(agent.avatarUrl, agent.id)?.slot === undefined
         ? agent.avatarUrl
         : null,
     ...(avatarStateUrls === undefined ? {} : { avatarStateUrls }),
     ...(agent.avatarFrame === "square" ? { avatarFrame: "square" as const } : {}),
-=======
-      isString(agent.avatarUrl) && parseAvatarImageUrl(agent.avatarUrl, "agent", agent.id) ? agent.avatarUrl : null,
->>>>>>> v0.96.9
     ...(agent.marketplaceSource === undefined
       ? {}
       : { marketplaceSource: normalizeMarketplaceSource(agent.marketplaceSource) }),
@@ -2517,7 +2503,6 @@ function stringList(value: unknown): string[] {
   if (!Array.isArray(value) || !value.every(isString)) throw new Error("The stored marketplace source is invalid.");
   return [...value];
 }
-<<<<<<< HEAD
 
 function agentAvatarUrl(agentId: string, version: string, mimeType: string, slot?: AvatarStateSlot): string {
   const url = new URL(`openbot-avatar://agent/${encodeURIComponent(agentId)}`);
@@ -2553,5 +2538,3 @@ function parseAgentAvatarUrl(
     return null;
   }
 }
-=======
->>>>>>> v0.96.9

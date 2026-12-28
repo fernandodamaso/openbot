@@ -35,11 +35,8 @@
     "./checkbox": "./src/checkbox.tsx",
     "./select": "./src/select.tsx",
     "./avatar-image": "./src/avatar-image.ts",
-<<<<<<< HEAD
     "./avatar-crop": "./src/avatar-crop.ts",
-=======
     "./blob-data-url": "./src/blob-data-url.ts",
->>>>>>> v0.96.9
     "./bloub-avatar": "./src/bloub-avatar.tsx",
     "./components/ProviderModelPicker": "./src/components/ProviderModelPicker.tsx",
     "./components/provider-accounts": "./src/components/provider-accounts.ts",

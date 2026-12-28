@@ -3469,9 +3469,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         emitAgentEvent({ type: "agents-changed", agents });
       },
       setAvatar: async (input) => {
-<<<<<<< HEAD
-        const current = agents.find((agent) => agent.id === input.agentId);
-        if (!current) throw new Error("Agent not found");
+        const current = requireMockAgent(input.agentId);
         const version = crypto.randomUUID();
         let updated: ClientAgentSummary;
         if (input.slot === undefined) {
@@ -3495,15 +3493,6 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
             },
           };
         }
-=======
-        const current = requireMockAgent(input.agentId);
-        const avatarUrl = input.image
-          ? URL.createObjectURL(new Blob([new Uint8Array(input.image.bytes)], { type: input.image.mimeType }))
-          : null;
-        releaseAvatar(input.agentId);
-        if (avatarUrl) avatarUrls.set(input.agentId, avatarUrl);
-        const updated = { ...current, avatarUrl };
->>>>>>> v0.96.9
         agents = agents.map((agent) => (agent.id === updated.id ? updated : agent));
         emitAgentEvent({ type: "agents-changed", agents });
         return clone(updated);

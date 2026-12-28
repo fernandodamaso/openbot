@@ -781,18 +781,13 @@ export function MessageBody(props: {
       </Show>
       <div class="message-content-resize" ref={(element) => (messageContentResize = element)}>
         <div class="message-content-blocks" ref={(element) => (messageContent = element)}>
-<<<<<<< HEAD
-          <StreamingRevealContext value={streamingBody.trail}>
+          <StreamingRevealContext value={revealTrail}>
             <Show
               when={
                 (props.message.author === "agent" ? streamedBody() : props.message.body) &&
                 !(replyFoldable() && replyFolded())
               }
             >
-=======
-          <StreamingRevealContext value={revealTrail}>
-            <Show when={props.message.author === "agent" ? streamedBody() : props.message.body}>
->>>>>>> v0.96.9
               <div
                 class={`message-copy message-markdown${animatesTail() ? " t-stream" : ""}`}
                 data-selection-message-id={props.message.streaming !== true ? props.message.id : undefined}

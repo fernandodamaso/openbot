@@ -8032,13 +8032,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     image: AvatarImageInput | null,
     slot?: AvatarStateSlot,
   ) {
-<<<<<<< HEAD
-    const agent = yield* this.#store
-      .setAvatar(agentId, image, slot)
-      .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "set avatar", cause: failure.cause })));
-=======
-    const agent = yield* this.#store.setAvatar(agentId, image).pipe(toLifecycleFailed("set avatar"));
->>>>>>> v0.96.9
+    const agent = yield* this.#store.setAvatar(agentId, image, slot).pipe(toLifecycleFailed("set avatar"));
     this.#emit({ type: "agents-changed", agents: this.listAgents() });
     return agent;
   }).bind(this);
