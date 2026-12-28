@@ -5,6 +5,7 @@ import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import type { LatestPageState } from "../../workspace/model/conversation-store";
 import { isTurnThought, type TurnStepLine, type TurnStepLines } from "../../workspace/model/turn-step-lines";
 import { messageTime } from "./message-time";
+import { NO_CHANGED_INDEX, oneChangedIndex } from "./one-changed-index";
 
 export type TurnThinkingStep =
   | { id: string; kind: "thought"; text: string; createdAt: string; streaming: boolean }
@@ -182,6 +183,39 @@ function turnSeconds(turn: TurnTally): number | null {
   return start === undefined ? null : Math.round((Math.max(start, turn.endedAt ?? 0) - start) / 1000);
 }
 
+interface TurnSummaryCacheEntry {
+  messages: readonly ConversationMessage[];
+  activeTurnId: string | null;
+  withLiveAnswer: boolean;
+  lines: TurnStepLines;
+  bubbles: ReadonlySet<string>;
+  result: ReadonlyMap<string, TurnStepsSummary>;
+}
+
+const RECENT_TURN_SUMMARIES = 4;
+const recentTurnSummaries: TurnSummaryCacheEntry[] = [];
+
+function rememberTurnSummaries(entry: TurnSummaryCacheEntry): void {
+  const known = recentTurnSummaries.findIndex((item) => item.messages === entry.messages);
+  if (known >= 0) recentTurnSummaries.splice(known, 1);
+  recentTurnSummaries.unshift(entry);
+  recentTurnSummaries.length = Math.min(recentTurnSummaries.length, RECENT_TURN_SUMMARIES);
+}
+
+function sameTurnTallyMessage(before: ConversationMessage, after: ConversationMessage): boolean {
+  return (
+    before.id === after.id &&
+    before.turnId === after.turnId &&
+    before.createdAt === after.createdAt &&
+    before.turnStartedAt === after.turnStartedAt &&
+    before.status === after.status &&
+    isTurnThought(before) === isTurnThought(after) &&
+    isAgentAnswer(before) === isAgentAnswer(after) &&
+    Boolean(chatVisualReply(before)) === Boolean(chatVisualReply(after)) &&
+    silentAnswer(before) === silentAnswer(after)
+  );
+}
+
 export function summarizeTurns(
   messages: readonly ConversationMessage[],
   activeTurnId: string | null,
@@ -190,6 +224,27 @@ export function summarizeTurns(
   bubbles: ReadonlySet<string>,
   previous?: ReadonlyMap<string, TurnStepsSummary>,
 ): ReadonlyMap<string, TurnStepsSummary> {
+  for (const entry of recentTurnSummaries) {
+    if (
+      entry.activeTurnId !== activeTurnId ||
+      entry.withLiveAnswer !== withLiveAnswer ||
+      entry.lines !== lines ||
+      entry.bubbles !== bubbles
+    )
+      continue;
+    const index = oneChangedIndex(entry.messages, messages);
+    if (index === null) continue;
+    if (index === NO_CHANGED_INDEX)
+      return entry.result === previous ? entry.result : keptSummaries(entry.result, previous);
+    const before = entry.messages[index];
+    const after = messages[index];
+    if (before && after && sameTurnTallyMessage(before, after)) {
+      const kept = entry.result === previous ? entry.result : keptSummaries(entry.result, previous);
+      rememberTurnSummaries({ ...entry, messages, result: kept });
+      return kept;
+    }
+    break;
+  }
   const turns = tallyTurns(messages, bubbles, (message) =>
     !withLiveAnswer && message.turnId === activeTurnId ? null : { rowId: message.id, message },
   );
@@ -204,7 +259,9 @@ export function summarizeTurns(
     const rowId = turn.answerId ?? (turn.thoughts > 0 && !turn.silent ? thinkingRowId(turnId) : null);
     if (rowId) summaries.set(rowId, { turnId, steps, seconds: turnSeconds(turn) });
   }
-  return keptSummaries(summaries, previous);
+  const kept = keptSummaries(summaries, previous);
+  rememberTurnSummaries({ messages, activeTurnId, withLiveAnswer, lines, bubbles, result: kept });
+  return kept;
 }
 
 export function answerlessTurnSummaries(

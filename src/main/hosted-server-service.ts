@@ -1,8 +1,4 @@
-import {
-  type CustomServerCheckout,
-  type CustomServerCheckoutRequest,
-  parseCustomServerCheckout,
-} from "@openbot/contracts/custom-server-plans";
+import { type CustomServerCheckoutRequest, parseCustomServerCheckout } from "@openbot/contracts/custom-server-plans";
 import {
   type CreateHostedServerInput,
   type DeleteHostedServerInput,
@@ -11,7 +7,6 @@ import {
   type HostedServerCheckout,
   type HostedServerLifecycleInput,
   type HostedServerList,
-  type HostedServerStatus,
   type HostedServerSummary,
   parseHostedServerCatalog,
   parseHostedServerCheckout,
@@ -22,7 +17,6 @@ import {
   type ServerClaim,
 } from "@openbot/contracts/hosted-servers";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
 import {
   createHostedServerStatusCheck,
   createHostedServerWake,
@@ -35,6 +29,7 @@ import {
   type AccountRequestClient,
   type AccountServiceFailure,
   AccountServicePlatform,
+  decodeWith,
 } from "./account-service-platform";
 
 const RUNNING_REFRESH_INTERVAL_MS = 15_000;
@@ -340,44 +335,10 @@ function respond<E extends { cause: unknown }>(
   );
 }
 
-function decodeList(value: unknown): HostedServerList {
-  const list = parseHostedServerList(value);
-  if (!list) throw new Error(sourceText("error.auth.invalidHostedServer"));
-  return list;
-}
-
-function decodeSummary(value: unknown): HostedServerSummary {
-  const summary = parseHostedServerSummary(value);
-  if (!summary) throw new Error(sourceText("error.auth.invalidHostedServer"));
-  return summary;
-}
-
-function decodeStatus(value: unknown): HostedServerStatus {
-  const status = parseHostedServerStatus(value);
-  if (!status) throw new Error(sourceText("error.auth.invalidHostedServer"));
-  return status;
-}
-
-function decodeCustomCheckout(value: unknown): CustomServerCheckout {
-  const checkout = parseCustomServerCheckout(value);
-  if (!checkout) throw new Error(sourceText("error.billing.invalidResponse"));
-  return checkout;
-}
-
-function decodeCheckout(value: unknown): HostedServerCheckout {
-  const checkout = parseHostedServerCheckout(value);
-  if (!checkout) throw new Error(sourceText("error.auth.invalidHostedServer"));
-  return checkout;
-}
-
-function decodeCatalog(value: unknown): HostedServerCatalog {
-  const catalog = parseHostedServerCatalog(value);
-  if (!catalog) throw new Error(sourceText("error.auth.invalidHostedServer"));
-  return catalog;
-}
-
-function decodeServerClaim(value: unknown): ServerClaim {
-  const claim = parseServerClaim(value);
-  if (!claim) throw new Error(sourceText("error.auth.invalidServerClaim"));
-  return claim;
-}
+const decodeList = decodeWith(parseHostedServerList, "error.auth.invalidHostedServer");
+const decodeSummary = decodeWith(parseHostedServerSummary, "error.auth.invalidHostedServer");
+const decodeStatus = decodeWith(parseHostedServerStatus, "error.auth.invalidHostedServer");
+const decodeCustomCheckout = decodeWith(parseCustomServerCheckout, "error.billing.invalidResponse");
+const decodeCheckout = decodeWith(parseHostedServerCheckout, "error.auth.invalidHostedServer");
+const decodeCatalog = decodeWith(parseHostedServerCatalog, "error.auth.invalidHostedServer");
+const decodeServerClaim = decodeWith(parseServerClaim, "error.auth.invalidServerClaim");

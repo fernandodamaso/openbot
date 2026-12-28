@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { isAccountBookmark } from "@openbot/contracts/account-bookmark";
+import { ACCOUNT_HOST_BOOKMARK_HEADER, isAccountBookmark } from "@openbot/contracts/account-bookmark";
 import type { IngressRoute } from "@openbot/contracts/signal-protocol/ingress-queue";
 import { Effect, Schema } from "effect";
 import type { AccountLive } from "../src/server/account-live-object";
@@ -13,7 +13,8 @@ import { HOST_STATE_RECHECK_MS, type HostStateStore } from "../src/server/host-s
 import type { HostStateFill, HostStateSnapshot } from "../src/server/host-state-object";
 import type { HostTruthStore } from "../src/server/host-truth";
 import type { HostTruthSourceStore } from "../src/server/host-truth-source";
-import { sampledD1, setReplicaRoute } from "../src/server/observed-d1";
+import type { HostReadStart, MembershipTruth } from "../src/server/membership-truth";
+import { primaryD1, sampledD1, setReplicaRoute } from "../src/server/observed-d1";
 import { RemoteControlPlane, type RemoteResumeClaims } from "../src/server/remote-control-plane";
 import { createChecks, reportChecks } from "./e2e-checks";
 import { type Attempt, attempt, emptyHostTables, hostKeyHandover, insertUser, testUser } from "./host-d1-fixtures";
@@ -150,11 +151,13 @@ function recordedHostState(invalidated: string[]): HostStateStore {
 
 interface PlaneOptions {
   readonly write?: boolean;
+  readonly forcedPrimary?: boolean;
   readonly cuts?: string;
   readonly copiedHosts?: boolean;
   readonly hostState?: HostStateStore;
   readonly hostTruth?: HostTruthStore;
   readonly truthSource?: HostTruthSourceStore;
+  readonly membershipTruth?: MembershipTruth;
 }
 
 interface World {
@@ -216,11 +219,12 @@ function world(bookmarked = false): World {
         {
           now: () => clock.now,
           fetch: async () => new Response(null, { status: 204 }),
-          ...(options.write ? { hostTruthDatabase: hostTruth } : {}),
+          ...(options.write ? { hostTruthDatabase: options.forcedPrimary ? primaryD1(hostTruth) : hostTruth } : {}),
           ...(options.copiedHosts ? { hostState: copiedHostState } : {}),
           ...(options.hostState ? { hostState: options.hostState } : {}),
           ...(options.hostTruth ? { hostTruth: options.hostTruth } : {}),
           ...(options.truthSource ? { truthSource: options.truthSource } : {}),
+          ...(options.membershipTruth ? { membershipTruth: options.membershipTruth } : {}),
         },
       ),
   };
@@ -1039,6 +1043,77 @@ async function hostCopyBookmarksStaySeparate() {
   );
 }
 
+function ownerTruth(hostReadStart: HostReadStart): MembershipTruth {
+  return {
+    mode: "read",
+    compare: () => Effect.void,
+    read: () =>
+      Effect.succeed({
+        state: "valid",
+        membership: { membership_id: "membership-owner", role: "owner" },
+        hostReadStart,
+      }),
+    members: () => Effect.succeed({ state: "unavailable" }),
+  };
+}
+
+async function memberListStartsAtTheObjectBookmark() {
+  const { target } = await hostOnly(true);
+  const older = `${HOST_BOOKMARK_RANGE}-00000100`;
+  const newer = `${HOST_BOOKMARK_RANGE}-00000200`;
+  const cases = [
+    { name: "no client bookmark", client: null, object: older, expected: older },
+    { name: "an older client bookmark", client: older, object: newer, expected: newer },
+    { name: "a newer client bookmark", client: newer, object: older, expected: newer },
+    { name: "no object bookmark", client: newer, object: null, expected: null },
+    { name: "an unchanged object", client: null, object: "first-unconstrained", expected: "first-unconstrained" },
+    {
+      name: "an unchanged object and a client bookmark",
+      client: newer,
+      object: "first-unconstrained",
+      expected: newer,
+    },
+  ] as const;
+  const listed = async (client: string | null, options: PlaneOptions) => {
+    const mainBefore = target.mainBookmarks?.opened.length ?? 0;
+    const hostBefore = target.hostBookmarks?.opened.length ?? 0;
+    const hostSqlBefore = target.hostSql.length;
+    const emails: string[] = [];
+    await withD1RequestSession(
+      new Request("https://account.test/v2/remote/hosts/host-1/members/", {
+        headers: client ? { [ACCOUNT_HOST_BOOKMARK_HEADER]: client } : {},
+      }),
+      target.mainD1,
+      async () => {
+        const members = await runOperation(target.plane(options).listMembers(OWNER.id, HOST));
+        emails.push(...members.map(({ email }) => email));
+        return new Response("{}");
+      },
+      target.hostD1,
+    );
+    return {
+      emails,
+      hostReads: hostTableReads(target.hostSql.slice(hostSqlBefore)).length,
+      mainOpened: target.mainBookmarks?.opened.slice(mainBefore) ?? [],
+      hostOpened: target.hostBookmarks?.opened.slice(hostBefore) ?? [],
+    };
+  };
+  for (const { name, client, object, expected } of cases) {
+    const list = await listed(client, { write: true, forcedPrimary: true, membershipTruth: ownerTruth(object) });
+    check(
+      `listMembers with ${name}: the read uses ${expected ? `a HOST_DB replica at ${expected}` : "the HOST_DB primary"}`,
+      list.emails.includes(OWNER.email) && list.hostReads === 1 && list.hostOpened.join() === (expected ?? ""),
+      list,
+    );
+  }
+  const mainTruth = await listed(null, { membershipTruth: ownerTruth(older) });
+  check(
+    "listMembers with the main D1 as the host truth: the HOST_DB bookmark of the object is not used",
+    mainTruth.hostReads === 0 && mainTruth.hostOpened.length === 0 && mainTruth.mainOpened.length === 0,
+    mainTruth,
+  );
+}
+
 async function credentialCopyReadsHostReplica() {
   const { target } = await hostOnly(true);
   const hostState = keptHostState();
@@ -1266,6 +1341,7 @@ const readScenarios: [string, (prepared: Prepared) => Promise<void>][] = [
 
 const separateScenarios: [string, () => Promise<void>][] = [
   ["host copy bookmarks (write mode)", hostCopyBookmarksStaySeparate],
+  ["listMembers (object bookmark)", memberListStartsAtTheObjectBookmark],
   ["host credential copy replica read (write mode)", credentialCopyReadsHostReplica],
   ["host credential copy in a batch (write mode)", credentialCopyKeepsBatchAccountReplica],
 ];

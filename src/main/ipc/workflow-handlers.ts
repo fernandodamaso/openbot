@@ -13,6 +13,7 @@ import {
   type WorkflowMediaCredits,
   type WorkflowMediaProviders,
 } from "@openbot/contracts/ipc";
+import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import {
   WORKFLOW_BUILDER_CAPABILITY,
   WORKFLOW_BUILDER_ROUTES,
@@ -157,26 +158,7 @@ import {
 } from "./workflow-inputs";
 
 interface WorkflowRemoteServers {
-  supportsCapability(
-    serverId: string,
-    capability:
-      | typeof WORKFLOWS_CAPABILITY
-      | typeof WORKFLOWS_GITHUB_CAPABILITY
-      | typeof WORKFLOWS_MEDIA_CAPABILITY
-      | typeof WORKFLOWS_SUNRA_CAPABILITY
-      | typeof WORKFLOWS_HIGGSFIELD_CAPABILITY
-      | typeof WORKFLOWS_MEDIA_CATALOG_CAPABILITY
-      | typeof WORKFLOWS_MEDIA_CATALOG_V2_CAPABILITY
-      | typeof WORKFLOWS_CREDIT_MEDIA_CAPABILITY
-      | typeof WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY
-      | typeof WORKFLOWS_MEDIA_SERVICE_ACCOUNT_CAPABILITY
-      | typeof WORKFLOWS_STEP_SETTINGS_CAPABILITY
-      | typeof WORKFLOWS_PAUSE_CAPABILITY
-      | typeof WORKFLOWS_CONCURRENCY_CAPABILITY
-      | typeof WORKFLOWS_PORTABLE_CAPABILITY
-      | typeof WORKFLOW_FOLDERS_CAPABILITY
-      | typeof WORKFLOW_BUILDER_CAPABILITY,
-  ): boolean;
+  supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
   request<T>(
     serverId: string,
     path: string,
@@ -230,26 +212,16 @@ export function workflowIpcHandlers({
       throw new Error(sourceText("error.workflow.serverTooOld"));
     return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body }));
   }
-  function remoteGitHub<T>(serverId: string, path: string, decoder: ResponseDecoder<T>, body: unknown): Promise<T> {
-    if (!remoteServers.supportsCapability(serverId, WORKFLOWS_GITHUB_CAPABILITY))
-      throw new Error(sourceText("error.workflow.serverTooOld"));
-    return remote(serverId, path, decoder, body);
-  }
-  function remoteConcurrency<T>(
-    serverId: string,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    body: unknown,
-  ): Promise<T> {
-    if (!remoteServers.supportsCapability(serverId, WORKFLOWS_CONCURRENCY_CAPABILITY))
-      throw new Error(sourceText("error.workflow.serverTooOld"));
-    return remote(serverId, path, decoder, body);
-  }
-  function remoteBuilder<T>(serverId: string, path: string, decoder: ResponseDecoder<T>, body: unknown): Promise<T> {
-    if (!remoteServers.supportsCapability(serverId, WORKFLOW_BUILDER_CAPABILITY))
-      throw new Error(sourceText("error.workflow.serverTooOld"));
-    return remote(serverId, path, decoder, body);
-  }
+  const remoteWith =
+    (capability: TeamCurrentCapability) =>
+    <T>(serverId: string, path: string, decoder: ResponseDecoder<T>, body: unknown): Promise<T> => {
+      if (!remoteServers.supportsCapability(serverId, capability))
+        throw new Error(sourceText("error.workflow.serverTooOld"));
+      return remote(serverId, path, decoder, body);
+    };
+  const remoteGitHub = remoteWith(WORKFLOWS_GITHUB_CAPABILITY);
+  const remoteConcurrency = remoteWith(WORKFLOWS_CONCURRENCY_CAPABILITY);
+  const remoteBuilder = remoteWith(WORKFLOW_BUILDER_CAPABILITY);
   function remoteFolders(serverId: string, path: string, body: unknown) {
     if (!remoteServers.supportsCapability(serverId, WORKFLOW_FOLDERS_CAPABILITY))
       throw new Error(sourceText("error.team.workflowFoldersUnsupported"));

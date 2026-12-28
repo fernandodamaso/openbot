@@ -1,3 +1,4 @@
+import { concatBytes } from "@openbot/contracts/bytes";
 import {
   CREDIT_MEDIA_OUTPUT_PREFIX_BYTES,
   type CreditMediaGenerationKind,
@@ -270,16 +271,6 @@ export interface PeekedMediaOutput {
   body: ReadableStream<Uint8Array>;
 }
 
-function joined(chunks: readonly Uint8Array[]): Uint8Array {
-  const bytes = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.byteLength, 0));
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
-}
-
 async function peekBody(source: ReadableStream<Uint8Array>): Promise<PeekedMediaOutput> {
   const reader = source.getReader();
   const chunks: Uint8Array[] = [];
@@ -312,7 +303,7 @@ async function peekBody(source: ReadableStream<Uint8Array>): Promise<PeekedMedia
       return reader.cancel(reason);
     },
   });
-  return { prefix: joined(chunks), body };
+  return { prefix: concatBytes(chunks), body };
 }
 
 export function peekMediaOutput(response: Response): Effect.Effect<PeekedMediaOutput, MediaGatewayError> {

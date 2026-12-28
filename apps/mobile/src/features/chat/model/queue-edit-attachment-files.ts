@@ -1,9 +1,9 @@
 import { MOBILE_ATTACHMENT_BYTES } from "@openbot/team-client/remote-peer";
-import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
 import { currentText } from "@/shared/lib/text";
 import type { ChatAttachment } from "../components/use-chat-attachments";
 import type { StoredQueueAttachment } from "./queue-edit-draft";
+import { randomFileName } from "./random-file-name";
 
 function directory(editId: string): string {
   if (!/^[a-zA-Z0-9_-]+$/u.test(editId)) throw new Error("Invalid queue edit identity.");
@@ -26,12 +26,7 @@ export function restoredQueueAttachments(editId: string, files: StoredQueueAttac
 export async function writeQueueAttachment(editId: string, file: ChatAttachment): Promise<StoredQueueAttachment> {
   const root = directory(editId);
   await FileSystem.makeDirectoryAsync(root, { intermediates: true });
-  const fileName = `${Crypto.randomUUID()}.${
-    file.name
-      .split(".")
-      .at(-1)
-      ?.replace(/[^a-zA-Z0-9]/gu, "") || "bin"
-  }`;
+  const fileName = randomFileName(file.name, "bin");
   try {
     if (file.file) await FileSystem.copyAsync({ from: file.file.ref, to: `${root}${fileName}` });
     else

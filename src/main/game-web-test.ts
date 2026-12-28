@@ -8,6 +8,7 @@ import {
   type GameInput,
   type GameObservation,
   GamePlaytestFailed,
+  NO_GODOT_ON_THIS_HOST,
   type WebPlaytest,
   type WebPlaytestResult,
 } from "../backend/agent/game-playtest";
@@ -285,7 +286,8 @@ export class GameWebTest {
   }
 
   readonly run = Effect.fn("GameStudio.webTest")(function* (this: GameWebTest, test: WebPlaytest) {
-    const engine = !!this.engine && !!gamePageSource(test.html);
+    const engine = !!gamePageSource(test.html);
+    if (engine && !this.engine) return yield* failure(NO_GODOT_ON_THIS_HOST);
     if (engine && this.engine)
       yield* this.engine.prepare().pipe(Effect.mapError(() => failure("OpenBot could not get the game engine.")));
     const three = isThreeGamePage(test.html);

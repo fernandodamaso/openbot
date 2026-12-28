@@ -842,7 +842,7 @@ export const messages = {
     "Pesan dalam obrolan ini dihapus dan agen melupakannya. Konfigurasinya tetap sama.",
   "mobile.agent.deleteHistory.confirmTitle": "Hapus riwayat obrolan dengan {name}?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Semua pesan dan file obrolan ini dihapus dari OpenBot dan agen melupakannya. Tindakan ini tidak dapat diurungkan. Utas samping, instruksi, model, alat, memori, ruang kerja, dan browser tidak berubah.",
+    "Semua pesan dan file obrolan ini dihapus dari OpenBot dan agen melupakannya. Tindakan ini tidak dapat diurungkan. Utas samping, instruksi, model, alat, memori, ruang kerja, dan browser tidak berubah. OpenBot juga menghapus riwayat yang disimpan oleh penyedia CLI. Sebagian bisa tetap ada: Codex hanya mengarsipkan obrolannya, beberapa penyedia tidak dapat menghapus riwayatnya, dan server dengan versi lama tetap menyimpannya.",
   "mobile.agent.deleteHistory.confirm": "Hapus riwayat",
   "mobile.agent.deleteHistory.failed": "Gagal menghapus riwayat",
   "mobile.agent.deleteHistory.failedBody": "Host gagal menghapus riwayat.",

@@ -13,9 +13,10 @@ import type { AppTextKey } from "@openbot/i18n";
 import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createMemo, createStore, untrack } from "solid-js";
+import { createEffect, createMemo, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
+import { joinConsecutiveDeltas, onNextFrame } from "../../delta-frame";
 import { isQuietSteerRefusal } from "../../quiet-steer-refusal";
 import { createScopeGuard } from "../../scope-lifetime";
 import type { AgentTasksPort } from "./agent-tasks-port";
@@ -388,6 +389,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       before === newestMessages.get(taskId);
     setState((current) => {
       const held = current.conversations[taskId];
+      if (held && snapshot.revision < held.revision) return;
       const history = current.history[taskId];
       if (held && history?.hasNewer) {
         const joined = withOlderMessages(held, snapshot);
@@ -427,6 +429,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   async function readPartAgain(agentId: string, taskId: string): Promise<void> {
+    flushDeltas();
     const read = port().readTaskAround;
     const messages = state.conversations[taskId]?.messages ?? [];
     if (messages.length === 0) return;
@@ -501,6 +504,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   async function loadLatest(agentId: string, taskId: string): Promise<void> {
+    flushDeltas();
     const history = state.history[taskId];
     if (!history?.hasNewer || history.loadingLatest) return;
     const request = (readRequests.get(taskId) ?? 0) + 1;
@@ -529,30 +533,69 @@ export function createAgentTasks(options: AgentTasksOptions) {
     }
   }
 
+  const queuedDeltas: Extract<AgentTaskEvent, { type: "agent-task-conversation-delta" }>[] = [];
+  let stopDeltaFrame: (() => void) | null = null;
+  function cancelDeltaFrame(): void {
+    stopDeltaFrame?.();
+    stopDeltaFrame = null;
+  }
+  function scheduleDeltaFlush(): void {
+    stopDeltaFrame ??= onNextFrame(flushDeltas);
+  }
+  onCleanup(() => {
+    cancelDeltaFrame();
+    queuedDeltas.length = 0;
+  });
+
+  function flushDeltas(): void {
+    cancelDeltaFrame();
+    if (!scopeIsCurrent() || queuedDeltas.length === 0) {
+      queuedDeltas.length = 0;
+      return;
+    }
+    const batch = queuedDeltas.splice(0);
+    const merged = joinConsecutiveDeltas(
+      batch,
+      (event) => {
+        const stored = state.conversations[event.taskId];
+        return Boolean(stored && event.revision > stored.revision && !state.history[event.taskId]?.hasNewer);
+      },
+      (event) => event.taskId,
+      (previous, event) =>
+        previous.taskId === event.taskId && previous.turnId === event.turnId && previous.messageId === event.messageId,
+    );
+    if (merged.length === 0) return;
+    setState((current) => {
+      for (const event of merged) {
+        const conversation = current.conversations[event.taskId];
+        if (!conversation || event.revision <= conversation.revision || current.history[event.taskId]?.hasNewer)
+          continue;
+        conversation.revision = event.revision;
+        const existing = conversation.messages.find((message) => message.id === event.messageId);
+        if (existing) {
+          existing.text += event.delta;
+          existing.status = "streaming";
+          if (event.itemType !== undefined && existing.itemType === undefined) existing.itemType = event.itemType;
+          continue;
+        }
+        conversation.messages.push({
+          id: event.messageId,
+          turnId: event.turnId,
+          author: "assistant",
+          text: event.delta,
+          createdAt: event.createdAt,
+          status: "streaming",
+          ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
+        });
+      }
+    });
+  }
+
   function applyDelta(event: Extract<AgentTaskEvent, { type: "agent-task-conversation-delta" }>): void {
     const stored = state.conversations[event.taskId];
     if (!stored || event.revision <= stored.revision || state.history[event.taskId]?.hasNewer) return;
-    setState((current) => {
-      const conversation = current.conversations[event.taskId];
-      if (!conversation) return;
-      conversation.revision = event.revision;
-      const existing = conversation.messages.find((message) => message.id === event.messageId);
-      if (existing) {
-        existing.text += event.delta;
-        existing.status = "streaming";
-        if (event.itemType !== undefined && existing.itemType === undefined) existing.itemType = event.itemType;
-        return;
-      }
-      conversation.messages.push({
-        id: event.messageId,
-        turnId: event.turnId,
-        author: "assistant",
-        text: event.delta,
-        createdAt: event.createdAt,
-        status: "streaming",
-        ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
-      });
-    });
+    queuedDeltas.push(event);
+    scheduleDeltaFlush();
   }
 
   function applyTasksChanged(snapshot: AgentTasksSnapshot): void {
@@ -624,8 +667,10 @@ export function createAgentTasks(options: AgentTasksOptions) {
     if (event.type === "agent-tasks-changed") applyTasksChanged(event.snapshot);
     else if (event.type === "agent-thread-reads-changed") loadUnread(event.agentId);
     else if (event.type === "agent-thread-requests-changed") applyRequestsChanged(event.requests);
-    else if (event.type === "agent-task-conversation") applyConversation(event.taskId, event.snapshot);
-    else applyDelta(event);
+    else if (event.type === "agent-task-conversation") {
+      flushDeltas();
+      applyConversation(event.taskId, event.snapshot);
+    } else applyDelta(event);
   }
 
   function loadTasks(agentId: string): Promise<boolean> {
@@ -735,6 +780,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   });
 
   function openTask(agentId: string, taskId: string, openingChat = true): void {
+    flushDeltas();
     if (!openingChat) {
       if (readingPreviews.has(taskId)) return;
       readingPreviews.add(taskId);
@@ -1075,6 +1121,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   const aroundRequests = new Map<string, number>();
   async function loadMessage(agentId: string, taskId: string, messageId: string): Promise<boolean> {
+    flushDeltas();
     const has = (messages: readonly { id: string }[]) => messages.some((message) => message.id === messageId);
     const loaded = () => has(state.conversations[taskId]?.messages ?? []);
     if (loaded()) return true;

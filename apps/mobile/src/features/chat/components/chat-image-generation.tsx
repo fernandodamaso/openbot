@@ -18,7 +18,7 @@ import { useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
 import { X } from "@/shared/ui/icons";
 import type { ImageDimensions } from "../model/image-dimensions";
-import { useAttachmentFile } from "./attachment-preview";
+import { PLACEHOLDER_IMAGE, useAttachmentFile } from "./attachment-preview";
 import { isViewableImage, useChatImageSource } from "./chat-image-viewer";
 import { ImageGenerationCanvas } from "./image-generation-canvas";
 
@@ -67,7 +67,11 @@ export function ChatImageGeneration({
   const [revealed, setRevealed] = useState(false);
   const [watched, setWatched] = useState(status === "generating");
   if (status === "generating" && !watched) setWatched(true);
-  const file = useAttachmentFile(serverId, attachment ?? PLACEHOLDER, status === "completed" && Boolean(attachment));
+  const file = useAttachmentFile(
+    serverId,
+    attachment ?? PLACEHOLDER_IMAGE,
+    status === "completed" && Boolean(attachment),
+  );
   const unavailable = status === "completed" && !attachment;
   const downloadFailed = Boolean(file.query.error) || previewError;
   const failed = status === "failed" || status === "interrupted" || unavailable || downloadFailed;
@@ -216,16 +220,6 @@ export function ChatImageGeneration({
     </View>
   );
 }
-
-const PLACEHOLDER: AttachmentSummary = {
-  id: "image-generation-placeholder",
-  name: "Generated image",
-  size: 0,
-  kind: "image",
-  mimeType: "image/png",
-  previewKind: "image",
-  previewUrl: null,
-};
 
 function GeneratedImageReveal({
   uri,

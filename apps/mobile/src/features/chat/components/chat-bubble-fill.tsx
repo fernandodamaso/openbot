@@ -1,6 +1,7 @@
 import { createContext, type PropsWithChildren, useContext } from "react";
 import { useCSSVariable } from "uniwind";
-import { mixColor, PLAIN_BUBBLE_SHARE } from "@/features/settings/model/message-color";
+import { PLAIN_BUBBLE_SHARE } from "@/features/settings/model/message-color";
+import { mixColor } from "@/shared/lib/mix-color";
 
 const SolidSurfaceContext = createContext<string | undefined>(undefined);
 

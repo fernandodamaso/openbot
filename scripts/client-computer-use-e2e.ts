@@ -18,12 +18,13 @@ import {
 import { ClientComputerHub } from "../src/main/client-computer-hub";
 import { RemoteComputerUse, remoteComputerUseId } from "../src/main/client-computer-use";
 import { computerUseTrayItems } from "../src/main/computer-use-tray-menu";
+import { shippedCuaDriverPath } from "../src/main/cua-driver-artifact";
 import { CuaDriverDaemonClient } from "../src/main/cua-driver-daemon-client";
 import { CuaDriverRuntime } from "../src/main/cua-driver-runtime";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "client-computer-use-e2e");
-const DRIVER = join(ROOT, "build", "cua-driver", process.platform, process.arch, "cua-driver");
+const DRIVER = shippedCuaDriverPath(join(ROOT, "build", "cua-driver"), process.platform, process.arch);
 const SERVER_ID = "server-vps";
 const MEMBER_ID = "member-bob";
 const SESSION_ID = "session-bob-desktop";

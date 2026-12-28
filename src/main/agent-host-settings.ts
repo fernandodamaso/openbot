@@ -123,10 +123,7 @@ export function createAgentHostSettings({
     agentId,
     ...changes
   }: UpdateAgentHostSettingsInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const agent = yield* agents.updateAgent({ agentId, ...changes }).pipe(toAgentHostSettingsFailure);
     return settings(agent);
   });
@@ -138,10 +135,7 @@ export function createAgentHostSettings({
     agentId,
     backupModels: next,
   }: UpdateAgentBackupModelsInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const agent = yield* agents.updateAgent({ agentId, backupModels: next }).pipe(toAgentHostSettingsFailure);
     return backupModels(agent);
   });
@@ -150,10 +144,7 @@ export function createAgentHostSettings({
     agentId,
     taskLimit: next,
   }: UpdateAgentTaskLimitInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const agent = yield* agents.updateAgent({ agentId, taskLimit: next }).pipe(toAgentHostSettingsFailure);
     return taskLimit(agent);
   });
@@ -164,10 +155,7 @@ export function createAgentHostSettings({
     agentId,
     allowNewChat,
   }: UpdateAgentNewChatInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const agent = yield* agents.updateAgent({ agentId, allowNewChat }).pipe(toAgentHostSettingsFailure);
     return newChat(agent);
   });
@@ -178,19 +166,13 @@ export function createAgentHostSettings({
     agentId,
     quickAcknowledgement,
   }: UpdateAgentPlanCardInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const agent = yield* agents.updateAgent({ agentId, quickAcknowledgement }).pipe(toAgentHostSettingsFailure);
     return planCard(agent);
   });
   const toEmailFailure = Effect.mapError((cause: unknown) => new AgentHostSettingsFailure({ cause }));
   const readEmailSend = Effect.fn("AgentHostSettings.readEmailSend")(function* (agentId: string) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const { enabled } = yield* email.settings().pipe(toEmailFailure);
     if (!enabled) return { emailEnabled: false, sendWithoutAsking: false } satisfies AgentEmailSendSettings;
     const sendWithoutAsking = yield* email.sendsWithoutAsking(agentId).pipe(toEmailFailure);
@@ -200,10 +182,7 @@ export function createAgentHostSettings({
     agentId,
     sendWithoutAsking,
   }: UpdateAgentEmailSendInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     yield* email.setSendsWithoutAsking(agentId, sendWithoutAsking).pipe(toEmailFailure);
     return yield* readEmailSend(agentId);
   });
@@ -214,10 +193,7 @@ export function createAgentHostSettings({
     agentId,
     memory,
   }: UpdateAgentBuiltinMemoryInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const before = requireAgent(agentId).memorySource;
     const agent = yield* agents.updateAgent({ agentId, memory, memorySource: null }).pipe(toAgentHostSettingsFailure);
     yield* removeOldMemoryApp(agentId, before, null);
@@ -282,10 +258,7 @@ export function createAgentHostSettings({
     mcpServerId,
     bankId,
   }: UpdateAgentMemorySourceInput) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     const before = requireAgent(agentId).memorySource;
     if (!isAgentMemoryApp(memory)) {
       const agent = yield* agents
@@ -294,10 +267,7 @@ export function createAgentHostSettings({
       yield* removeOldMemoryApp(agentId, before, null);
       return memorySource(agent);
     }
-    const id = yield* Effect.try({
-      try: () => requireMemoryApp(agentId, memory, mcpServerId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    const id = yield* sync(() => requireMemoryApp(agentId, memory, mcpServerId));
     yield* keepAppFromAgents(id);
     const agent = yield* agents
       .updateAgent({
@@ -315,10 +285,7 @@ export function createAgentHostSettings({
     next: boolean,
     ultrafast: boolean,
   ) {
-    yield* Effect.try({
-      try: () => requireAgent(agentId),
-      catch: (cause) => new AgentHostSettingsFailure({ cause }),
-    });
+    yield* sync(() => requireAgent(agentId));
     return yield* agents
       .updateAgent({ agentId, fastMode: next, ...(next && ultrafast ? { ultrafast: true } : {}) })
       .pipe(toAgentHostSettingsFailure);
@@ -387,4 +354,4 @@ class AgentHostSettingsFailure extends Schema.TaggedError<AgentHostSettingsFailu
   cause: Schema.Defect(),
 }) {}
 
-const { rewrap: toAgentHostSettingsFailure } = causeHelpers(AgentHostSettingsFailure);
+const { rewrap: toAgentHostSettingsFailure, sync } = causeHelpers(AgentHostSettingsFailure);

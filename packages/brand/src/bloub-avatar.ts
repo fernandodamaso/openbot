@@ -244,6 +244,21 @@ export function avatarDefaultSeed(agentId: string, style: AvatarStyle): string {
   return avatarSeedForFace(agentId, { shape: face.shape, expression: face.expression }, style);
 }
 
+export function randomAvatarFace(current: { shape: SupportedAvatarSilhouetteId; expression: ExpressionId }): {
+  shape: SupportedAvatarSilhouetteId;
+  expression: ExpressionId;
+} {
+  return {
+    shape: randomOther(SUPPORTED_AVATAR_SILHOUETTES, current.shape),
+    expression: randomOther(AVATAR_EXPRESSIONS, current.expression),
+  };
+}
+
+function randomOther<T>(items: readonly T[], current: T): T {
+  const others = items.filter((item) => item !== current);
+  return others[Math.floor(Math.random() * others.length)] ?? current;
+}
+
 export function avatarSeedForFace(
   agentId: string,
   face: { shape: SupportedAvatarSilhouetteId; expression: ExpressionId },

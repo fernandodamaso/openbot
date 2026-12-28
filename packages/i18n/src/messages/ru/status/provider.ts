@@ -55,4 +55,10 @@ export const messages = {
     "Этот аккаунт {provider} подключён и в другой строке ({account}), поэтому обе строки используют одни и те же лимиты тарифа. Чтобы использовать здесь другой аккаунт, выберите «Отключить», выйдите из chatgpt.com в браузере, затем выберите «Войти снова».",
   "status.provider.accountRemovesAfterTurn":
     "OpenBot удалит этот аккаунт, когда закончатся текущие ходы. Затем его агенты будут использовать другие аккаунты.",
+  "status.provider.usageNoConnection":
+    "Нет подключения к {provider}. Проверьте подключение к интернету и VPN на компьютере, где работает OpenBot.",
+  "status.provider.usageRateLimited":
+    "{provider} ограничивает частоту чтения данных об использовании. OpenBot повторит попытку позже.",
+  "status.provider.usageRefused":
+    "{provider} не разрешает получить данные об использовании. OpenBot повторит попытку позже.",
 } as const satisfies PartialTranslation<typeof source>;

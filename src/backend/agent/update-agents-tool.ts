@@ -13,10 +13,12 @@ import type { DynamicToolCallParams } from "../protocol";
 import {
   agentReasoningEffort,
   type HiddenModels,
+  recheckRequestedProviders,
   requestedRuntime,
   requestedToolModel,
   requireRunnableChange,
 } from "./model-tools";
+import { type OpenBotToolResponse, openBotToolResult } from "./openbot-tool-result";
 import type { OpenBotToolRouterHooks } from "./openbot-tool-router";
 import {
   profileToolErrorMessage,
@@ -24,7 +26,6 @@ import {
   updateAgentsToolSchema,
   widensAgentSettings,
 } from "./profile-tools";
-import { type OpenBotToolResponse, openBotToolResult } from "./routine-tools";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 import { unknownAgentMessage } from "./unknown-agent";
 
@@ -60,6 +61,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
       | "poolModel"
       | "providerAccounts"
       | "providerStatuses"
+      | "recheckMissingProviders"
       | "customEndpoints"
       | "updateAgent"
       | "redactMcp"
@@ -75,6 +77,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
     if (!hooks.listAgents().some((agent) => agent.id === senderAgentId)) {
       throw new Error("The calling agent no longer exists.");
     }
+    yield* recheckRequestedProviders([runtimeRequest], hooks);
     if (provider !== undefined || model !== undefined) {
       const accountOnly = AGENT_PROVIDERS.flatMap((id) =>
         (hooks.providerAccounts(id) ?? []).flatMap((account) => account.models ?? []),

@@ -21,6 +21,8 @@ export const messages = {
   "error.provider.acpStopUnfinished": "{provider} ไม่จบรอบที่หยุดไว้ OpenBot จึงปิดโปรเซส",
   "error.provider.acpSettingsTimedOut": "{provider} ไม่ตอบกลับภายในเวลาที่กำหนด ลองอีกครั้งในอีกสักครู่",
   "error.provider.acpPlanUsedUp": "{provider} แจ้งว่าแพ็กเกจของคุณใช้หมดแล้ว เลือกโมเดลอื่น หรืออัปเกรดแพ็กเกจ {provider}",
+  "error.provider.acpPaymentNeeded":
+    "{provider} ขอวิธีชำระเงินเพื่อดำเนินการต่อ ตรวจสอบการใช้งานและการตั้งค่าการชำระเงินของบัญชี {provider} หรือเลือกโมเดลอื่น",
   "error.provider.acpMcpNotLoaded":
     "{provider} ไม่ได้โหลดเครื่องมือของ OpenBot เอเจนต์นี้จึงใช้เครื่องมือเหล่านั้นหรือติดต่อเพื่อนร่วมทีมไม่ได้ นโยบายทีมของ {provider} อาจบล็อกเซิร์ฟเวอร์ MCP ภายในเครื่อง ขอให้ผู้ดูแลทีมอนุญาต แล้วลองอีกครั้ง",
   "error.provider.acpToolsNotLoaded":

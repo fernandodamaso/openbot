@@ -8,7 +8,7 @@ import { parseServerSharedInstructions } from "../server-shared-instructions-pre
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin } from "./request-helpers";
 
 export async function routeHostSharedInstructions(
   context: TeamApiRequestContext,
@@ -27,14 +27,6 @@ export async function routeHostSharedInstructions(
   requireAdmin(member);
   const body = await readJson(request);
   if (url.pathname === HOST_SHARED_INSTRUCTIONS_ROUTES.settings) return json(200, sharedInstructions.get());
-  let change: ReturnType<typeof parseServerSharedInstructions>;
-  try {
-    change = parseServerSharedInstructions(body);
-  } catch (error) {
-    throw new HttpError(
-      400,
-      error instanceof Error ? error.message : sourceText("error.host.sharedInstructionsInvalid"),
-    );
-  }
+  const change = parsedInput(parseServerSharedInstructions, body, sourceText("error.host.sharedInstructionsInvalid"));
   return json(200, await runCauseEffect(sharedInstructions.set(change)));
 }

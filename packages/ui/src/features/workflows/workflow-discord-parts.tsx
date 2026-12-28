@@ -9,12 +9,12 @@ import {
   type WorkflowDiscordEvent,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import { AtSign, CirclePlus, Hash, Megaphone, MessageSquare, MessageSquareReply, Zap } from "@openbot/ui";
-import type { JSX } from "@solidjs/web";
+import { AtSign, Hash, MessageSquare, Zap } from "@openbot/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 import { DiscordMark } from "../settings/brand-marks";
 import { useBoard } from "./workflow-board";
+import { ACTION_ICONS, EMOJI_LABEL } from "./workflow-channel-parts";
 import type { WorkflowDiscordServer } from "./workflow-model";
 import { asString, type Choice, oneOf, useField, useTextField } from "./workflow-node-parts";
 import { InputRow, SettingListRow, SettingRow, StaticRow, useListField } from "./workflow-setting-rows";
@@ -32,19 +32,6 @@ const ACTION_LABEL = {
   post: "workflow.discord.action.post",
   react: "workflow.discord.action.react",
 } as const satisfies Record<WorkflowDiscordAction, AppTextKey>;
-
-const ACTION_ICONS: Record<WorkflowDiscordAction, () => JSX.Element> = {
-  reply: () => <MessageSquareReply aria-hidden="true" />,
-  post: () => <Megaphone aria-hidden="true" />,
-  react: () => <CirclePlus aria-hidden="true" />,
-};
-
-const EMOJI_LABEL = {
-  "✅": "workflow.discord.emoji.check",
-  "👀": "workflow.discord.emoji.eyes",
-  "🎉": "workflow.discord.emoji.party",
-  "❌": "workflow.discord.emoji.cross",
-} as const satisfies Record<WorkflowDiscordEmoji, AppTextKey>;
 
 function useServers() {
   const board = useBoard();

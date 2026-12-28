@@ -164,6 +164,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "메시지 입력란에 답변을 입력한 후 보내 주세요.",
   "mobile.chat.question.replyInChatHint": "메시지 입력란에 직접 답변을 써 주세요.",
   "mobile.chat.question.secretBelow": "아래 비공개 칸에 입력하세요.",
+  "mobile.chat.question.apiKeyBelow": "화면 하단의 비공개 칸에 키를 입력하세요.",
   "mobile.chat.question.skip": "건너뛰기",
   "mobile.chat.question.privatePlaceholder": "비공개 답변 입력",
   "mobile.chat.question.answerPlaceholder": "답변 입력",

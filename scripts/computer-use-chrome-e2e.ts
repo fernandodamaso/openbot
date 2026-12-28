@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { type DynamicRecord, isDynamicRecord, isValueArray } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { shippedCuaDriverPath } from "../src/main/cua-driver-artifact";
 import { CuaDriverDaemonClient } from "../src/main/cua-driver-daemon-client";
 import { CuaDriverRuntime } from "../src/main/cua-driver-runtime";
 
@@ -21,7 +22,7 @@ const SESSION = "profile-check";
 
 function runtime(directory: string) {
   return new CuaDriverRuntime({
-    executable: join(ROOT, "build/cua-driver", process.platform, process.arch, "cua-driver"),
+    executable: shippedCuaDriverPath(join(ROOT, "build/cua-driver"), process.platform, process.arch),
     endpoint: { kind: "unix-socket", directory: join(directory, "socket") },
     stateDirectory: join(directory, "driver"),
     platform: process.platform,

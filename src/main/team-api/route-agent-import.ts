@@ -19,7 +19,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgentImport } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { pathIdentifier, readBinary, readJson, stringField } from "./request-helpers";
+import { parsedInput, pathIdentifier, readBinary, readJson, stringField } from "./request-helpers";
 
 export async function routeAgentImport(
   context: TeamApiRequestContext,
@@ -83,12 +83,7 @@ export async function routeAgentImport(
   }
   const body = await readJson(request);
   if (newAgentHidden()) throw new HttpError(400, sourceText("error.team.newAgentProviderLocalOnly"));
-  let input: ReturnType<typeof parseApplyAgentImportInput>;
-  try {
-    input = parseApplyAgentImportInput(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid agent import.");
-  }
+  const input = parsedInput(parseApplyAgentImportInput, body, "Invalid agent import.");
   const result = await answer(
     () =>
       runCauseEffect(

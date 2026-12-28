@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect } from "effect";
 import { cliSpawnTarget } from "../backend/cli";
-import { stopWindowsProcessTree } from "../backend/windows-process-tree";
+import { endProcessGroup, stopWindowsProcessTree } from "../backend/windows-process-tree";
 import { ProviderRuntimeFailure, runtimeSync, toProviderRuntimeFailure } from "./provider-runtime-effects";
 
 export const runRegistryInstaller = Effect.fn("AcpRegistry.runInstaller")(function* (
@@ -56,25 +56,8 @@ export const runRegistryInstaller = Effect.fn("AcpRegistry.runInstaller")(functi
         }),
       ),
     (child) =>
-      Effect.gen(function* () {
-        if (process.platform === "win32") {
-          yield* stopWindowsProcessTree(child).pipe(toProviderRuntimeFailure, Effect.orDie);
-          return;
-        }
-        const signal = (value: NodeJS.Signals) =>
-          Effect.sync(() => {
-            try {
-              if (child.pid) process.kill(-child.pid, value);
-            } catch {}
-          });
-        yield* signal("SIGTERM");
-        yield* Deferred.await(closed).pipe(
-          Effect.timeoutOrElse({
-            duration: 2_000,
-            orElse: () => signal("SIGKILL").pipe(Effect.andThen(Deferred.await(closed))),
-          }),
-        );
-        yield* signal("SIGKILL");
-      }),
+      process.platform === "win32"
+        ? stopWindowsProcessTree(child).pipe(toProviderRuntimeFailure, Effect.orDie)
+        : endProcessGroup(child, closed),
   );
 });

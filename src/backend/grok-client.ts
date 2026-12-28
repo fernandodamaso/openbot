@@ -12,7 +12,7 @@ import { AcpAgentClient, type AcpHistoryPersistence } from "./acp-client";
 import { isMethodNotFound } from "./acp-configuration";
 import { GROK_ACP_FLAVOR } from "./acp-flavor";
 import type { ImageFitter } from "./agent/image-reader";
-import type { GrokCliInfo } from "./cli";
+import type { AgentCliInfo } from "./cli";
 import { isMissingFileError } from "./file-errors";
 import { MCP_STDIO_PROBE_TIMEOUT_MS } from "./mcp-probe";
 import type { McpDropReporter, McpEndpointSource, McpServerSource, McpToolRuntimeSource } from "./mcp-provider-shapes";
@@ -31,7 +31,7 @@ const logger = createOpenBotLogger("grok-client");
 
 export class GrokAgentClient extends AcpAgentClient {
   constructor(
-    cli: GrokCliInfo,
+    cli: AgentCliInfo,
     requestTimeoutMs = 30_000,
     profileGeneration: boolean | "media" = false,
     mcpServers: McpServerSource = () => [],

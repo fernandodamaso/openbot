@@ -679,16 +679,28 @@ export class CreditMediaService {
   }
 
   job(payer: CreditMediaPayer, jobId: string): Effect.Effect<CreditMediaJob, Failure> {
-    return this.#audited("media_job", payer, (trace) => this.#job(payer, jobId, trace), { reference: jobId });
+    return this.#audited(
+      "media_job",
+      payer,
+      (trace) =>
+        this.#spending
+          .find(jobId)
+          .pipe(Effect.flatMap((hold) => (hold ? this.#heldJob(payer, hold, trace) : Effect.succeed(null)))),
+      { reference: jobId },
+    ).pipe(Effect.flatMap((job) => (job ? Effect.succeed(job) : Effect.fail(notFound()))));
   }
 
-  readonly #job = Effect.fn("CreditMedia.job")(function* (
+  #job(payer: CreditMediaPayer, jobId: string, trace: CreditAuditTrace): Effect.Effect<CreditMediaJob, Failure> {
+    return this.#owned(payer, jobId).pipe(Effect.flatMap((hold) => this.#heldJob(payer, hold, trace)));
+  }
+
+  readonly #heldJob = Effect.fn("CreditMedia.job")(function* (
     this: CreditMediaService,
     payer: CreditMediaPayer,
-    jobId: string,
+    hold: CreditHold,
     trace: CreditAuditTrace,
   ): Effect.fn.Return<CreditMediaJob, Failure> {
-    const hold = yield* this.#owned(payer, jobId);
+    if (!owns(payer, hold)) return yield* notFound();
     if (hold.status === "released") return this.#releasedView(hold);
     const gateway = yield* this.#gatewayOrFail();
     const upstream = hold.upstream ?? LEGACY_MEDIA_UPSTREAM;

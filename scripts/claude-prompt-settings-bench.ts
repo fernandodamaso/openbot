@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Options, Settings } from "@anthropic-ai/claude-agent-sdk";
 import { CLAUDE_UNFIT_SKILLS } from "../src/backend/claude-client";
-import { type ClaudeCliInfo, resolveClaudeCli } from "../src/backend/cli";
+import { type AgentCliInfo, resolveClaudeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { makeGitWorkspace, messageNames, observedQuery, removeRun, startClaudeAgent } from "./claude-agent-harness";
 
@@ -98,7 +98,7 @@ const setups = onlySetup ? [onlySetup === "on"] : [false, true];
 const root = await realpath(await mkdtemp(join(tmpdir(), "openbot-claude-prompt-bench-")));
 const cli = await runCauseEffect(resolveClaudeCli());
 const report: {
-  cli: Pick<ClaudeCliInfo, "executable" | "version" | "source">;
+  cli: Pick<AgentCliInfo, "executable" | "version" | "source">;
   model: string;
   runs: RunReport[];
 } = {

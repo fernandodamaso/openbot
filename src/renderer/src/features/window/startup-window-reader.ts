@@ -1,3 +1,4 @@
+import { blobDataUrl } from "@openbot/ui/blob-data-url";
 import {
   type DrawingBox,
   type DrawingSheet,
@@ -249,15 +250,7 @@ function inlineAddress(address: string): Promise<string> {
       if (!response.ok) throw new Error("The picture did not load.");
       return response.blob();
     })
-    .then(
-      (blob) =>
-        new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onerror = () => reject(reader.error);
-          reader.onload = () => resolve(String(reader.result));
-          reader.readAsDataURL(blob);
-        }),
-    )
+    .then(blobDataUrl)
     .catch((error: unknown) => {
       inlined.delete(address);
       throw error;

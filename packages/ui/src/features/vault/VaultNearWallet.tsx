@@ -31,6 +31,7 @@ import {
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js";
 import { useText } from "../../text";
+import { AgentStack } from "../marketplace/MarketplaceAgentsDialog";
 import { chainName } from "./near-deposit-coins";
 import {
   NearAddFundsDialog,
@@ -40,7 +41,6 @@ import {
   NearSetupDialog,
 } from "./near-wallet-dialogs";
 import {
-  AgentStack,
   agentNames,
   backupText,
   createNearRun,
@@ -483,7 +483,7 @@ export function VaultNearWalletPage(props: VaultNearWalletProps & { menuMount?: 
           <Item class="settings-modal-row">
             <Show when={payingIds().length > 0}>
               <ItemMedia>
-                <AgentStack agents={props.agents} ids={payingIds()} />
+                <AgentStack agents={props.agents.filter((agent) => payingIds().includes(agent.id))} />
               </ItemMedia>
             </Show>
             <ItemContent>

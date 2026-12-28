@@ -78,7 +78,7 @@ const QUEUE_MARK_WIDTH = 8;
 const ROW_BODY_BUDGET = Math.floor(SYNC_LIMITS.rowBytes * 0.75);
 const THREAD_ORDER_COLUMNS = "group_start, group_first, group_id, turn_rank, created_at, ordinal";
 
-export type TeamSyncLogBody = ConversationPage | ChannelPage;
+type TeamSyncLogBody = ConversationPage | ChannelPage;
 
 export function teamSyncLogs(sources: TeamSyncLogSources): SyncHostLog<TeamSyncViewer>[] {
   return [agentMessagesLog(sources), channelMessagesLog(sources)];

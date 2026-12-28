@@ -1,3 +1,5 @@
+import type { VoiceHostProcess } from "./voice-host-process";
+
 export type VoiceTranscriptionEngine =
   | "nemo-transducer"
   | "whisper"
@@ -39,9 +41,4 @@ export type VoiceTranscriptionResponse =
   | { id: number; speech: boolean }
   | { id: number; error: VoiceTranscriptionFailure; detail?: string };
 
-export interface VoiceTranscriptionHostProcess {
-  send(request: VoiceHostRequest): void;
-  onResponse(listener: (response: VoiceTranscriptionResponse) => void): void;
-  onExit(listener: () => void): void;
-  kill(): void;
-}
+export type VoiceTranscriptionHostProcess = VoiceHostProcess<VoiceHostRequest, VoiceTranscriptionResponse>;

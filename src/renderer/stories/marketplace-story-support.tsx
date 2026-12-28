@@ -32,6 +32,10 @@ import {
   X_APP_ID,
 } from "@openbot/ui/features/marketplace/marketplace-model";
 import {
+  STORY_MARKETPLACE_AGENTS,
+  STORY_MARKETPLACE_SKILLS,
+} from "@openbot/ui/features/marketplace/marketplace-story-fixtures";
+import {
   createMarketplaceNavigation,
   type MarketplaceNavigation,
 } from "@openbot/ui/features/marketplace/marketplace-view";
@@ -49,10 +53,8 @@ import { MARKETPLACE_PLUGINS } from "../src/features/settings/marketplace-plugin
 import {
   STORY_AGENT_SUMMARIES,
   STORY_MARKETPLACE_AGENT_DETAILS,
-  STORY_MARKETPLACE_AGENTS,
   STORY_MARKETPLACE_PLUGINS,
   STORY_MARKETPLACE_SKILL_DETAILS,
-  STORY_MARKETPLACE_SKILLS,
   STORY_MCP_SERVERS,
 } from "../src/preview/fixtures";
 import { CONNECTED_CONNECTOR_DETAILS, STORY_CONNECTOR_DETAILS, storyConnectorSet } from "./connector-fixtures";

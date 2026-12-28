@@ -2,7 +2,7 @@ import type { McpSignInState } from "@openbot/contracts/ipc";
 import { MCP_SIGN_IN_CAPABILITY, MCP_SIGN_IN_ROUTES } from "@openbot/contracts/team-protocol/mcp-sign-in-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
-import { parseCancelMcpSignIn, parseRemoveMcpServer, parseTestMcpServer } from "../ipc/mcp-inputs";
+import { parseCancelMcpSignIn, parseMcpServerConfigInput, parseMcpServerIdInput } from "../ipc/mcp-inputs";
 import type { TeamApiMcpServerOwners, TeamApiMcpServers, TeamApiMcpSignIns } from "./dependencies";
 import { HttpError } from "./http-error";
 import {
@@ -42,7 +42,7 @@ export async function routeMcpSignIn(
   const body = await readJson(request);
   switch (url.pathname) {
     case MCP_SIGN_IN_ROUTES.start: {
-      const input = parseTestMcpServer(body);
+      const input = parseMcpServerConfigInput(body);
       requireOwnMcpAddress(access, servers(), input.config.url);
       await runCauseEffect(signIns.start(input));
       return json(200, {});
@@ -59,7 +59,7 @@ export async function routeMcpSignIn(
       return json(200, {});
     }
     case MCP_SIGN_IN_ROUTES.signOut: {
-      const input = parseRemoveMcpServer(body);
+      const input = parseMcpServerIdInput(body);
       requireOwnMcpSignIn(access, servers(), input.mcpServerId);
       requireMcpListFits(capabilities, signIns.list().length);
       return json(200, visible(await runCauseEffect(signIns.signOut(input))));

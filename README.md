@@ -738,6 +738,7 @@ list of documents, text, data, and source files.
 - `~/OpenBot/Shared` — files intentionally shared between agents.
 - `~/OpenBot/Shared/Transfers` — managed message snapshots and generated files. Each transfer has
   an `.openbot-transfer.json` manifest with ownership, recipients, size, and SHA-256 metadata.
+- `~/OpenBot/Opened` — copies of chat files that were opened in another app, with the saved changes.
 - `~/OpenBot/Downloads` — embedded-browser downloads.
 - Electron `userData/openbot.db` — the canonical OpenBot event log and projections for agents,
   conversations, provider session bindings, queues, reactions, and attachment indexes.

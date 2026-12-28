@@ -196,9 +196,26 @@ serveFakeAcpAgent({
       peer.reply(request, { stopReason: "end_turn" });
       return;
     }
-    const [, reply, words = ""] = /(SAY|REFUSE):([\s\S]+)/u.exec(text) ?? [];
+    const [, errorType, message = "", followUp] = /COPILOT (\w+):(.+?)(?:THEN:(.+))?$/u.exec(text) ?? [];
+    if (errorType) {
+      peer.notify("github.com/copilot/sessionEvent", {
+        sessionId,
+        type: "session.error",
+        data: { errorType, message },
+      });
+      peer.say(sessionId, `Error: ${message}`);
+      if (followUp) peer.say(sessionId, followUp);
+      peer.reply(request, { stopReason: "end_turn" });
+      return;
+    }
+    const [, reply, words = ""] = /(SAY|CHUNK|REFUSE):([\s\S]+)/u.exec(text) ?? [];
     if (reply === "REFUSE") {
       peer.fail(request, { code: -32603, message: "Internal error", data: { message: words } });
+      return;
+    }
+    if (reply === "CHUNK") {
+      peer.say(sessionId, `\n\n${words}`);
+      peer.reply(request, { stopReason: "end_turn" });
       return;
     }
     if (reply === "SAY") {

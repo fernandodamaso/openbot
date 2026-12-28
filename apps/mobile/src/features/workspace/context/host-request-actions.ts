@@ -5,6 +5,7 @@ import {
   type ArchivedAgentTasksCursor,
   type ArchivedAgentTasksPage,
   type AvatarColor,
+  agentBackupModelFields,
   agentSpeed,
   assertStorageUsageScope,
   CHANNEL_CHATS_CAPABILITY,
@@ -368,7 +369,7 @@ import {
 } from "@openbot/contracts/team-protocol/workspace-path-find-v1";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { sourceText } from "@openbot/i18n/source";
-import { readHostAnalytics } from "@openbot/team-client";
+import { readHostAnalytics, runTeamRequest } from "@openbot/team-client";
 import {
   requestAssistance,
   requestFollowUpControls,
@@ -641,7 +642,6 @@ import {
   type ServerCapabilities,
 } from "@/features/workspace/model/server-capabilities";
 import { loadNewestAgentTasks } from "@/features/workspace/model/task-cache";
-import { runTeamRequest } from "@/features/workspace/model/team-request";
 import { decodeAgentSummaries, ignoreResponse } from "@/features/workspace/model/workspace-records";
 import type {
   MobileWorkspaceActions,
@@ -2125,18 +2125,7 @@ export function createHostRequestActions({
         : null,
     updateAgentBackupModels: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_BACKUP_MODELS_CAPABILITY, "mobile.agent.host.unsupported");
-      const backupModels = input.backupModels && {
-        automatic: input.backupModels.automatic,
-        order: input.backupModels.order.map(({ provider, model, providerAccountId, reasoningEffort }) => ({
-          provider,
-          model,
-          ...(providerAccountId === undefined ? {} : { providerAccountId }),
-          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-        })),
-        ...(input.backupModels.switchAtPercentLeft === undefined
-          ? {}
-          : { switchAtPercentLeft: input.backupModels.switchAtPercentLeft }),
-      };
+      const backupModels = input.backupModels && agentBackupModelFields(input.backupModels);
       return request(
         "POST",
         AGENT_BACKUP_MODELS_ROUTES.update,
@@ -2377,7 +2366,13 @@ export function createHostRequestActions({
     },
     deleteAgentHistory: async (agentId, serverId) => {
       requireCapability(capabilities, serverId, CHAT_HISTORY_CAPABILITY, "error.team.historyDeleteUnsupported");
-      await request("POST", CHAT_HISTORY_ROUTES.agentDelete, ignoreResponse, { agentId }, serverId);
+      await request(
+        "POST",
+        CHAT_HISTORY_ROUTES.agentDelete,
+        ignoreResponse,
+        { agentId, deleteProviderHistory: true },
+        serverId,
+      );
     },
     listSharedTables: async (serverId) => runTeamRequest(listSharedTables(sharedTablesAdmin(serverId))),
     deleteSharedTable: async (name, serverId) => runTeamRequest(deleteSharedTable(sharedTablesAdmin(serverId), name)),

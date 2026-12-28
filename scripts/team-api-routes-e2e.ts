@@ -536,6 +536,7 @@ import {
   EMAIL_ORDER_CAPABILITY,
   EMAIL_LINK_ROUTES,
   EMAIL_LINKS_CAPABILITY,
+  EMAIL_SENT_FROM_ROUTE,
   EMAIL_ROUTES,
   EMAIL_SIGNATURE_CARD_ROUTES,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
@@ -1124,7 +1125,7 @@ import {
 import { BitwardenConnectorStore } from "../src/main/bitwarden-connector-store";
 import { createBrowserProfileService } from "../src/main/browser-profile-service";
 import { BrowsingMemoryPreferenceStore } from "../src/main/browsing-memory-preference-store";
-import { BusyMessageModePreferenceStore } from "../src/main/busy-message-mode-preference-store";
+import { createBusyMessageModePreferenceStore } from "../src/main/busy-message-mode-preference-store";
 import { appStudioControl, createAppStudioPreferenceStore } from "../src/main/app-studio-preference-store";
 import {
   backgroundCompactionControl,
@@ -1179,7 +1180,7 @@ import {
 } from "../src/main/media-approval-credits-preference-store";
 import { createAgentSkillLimitPreferenceStore } from "../src/main/agent-skill-limit-preference-store";
 import { createNewAgentSkillsStore } from "../src/main/new-agent-skills-store";
-import { MemoryReviewPreferenceStore } from "../src/main/memory-review-preference-store";
+import { createMemoryReviewPreferenceStore } from "../src/main/memory-review-preference-store";
 import { openRouterToolOnlyModels } from "../src/backend/openrouter-tool-only-models";
 import { ModelReleaseCatalog, ModelVisibility } from "../src/main/model-visibility";
 import { NearOperationError } from "../src/main/near-wallet-effects";
@@ -1311,7 +1312,7 @@ mkdirSync(OUT, { recursive: true });
 const root = mkdtempSync(join(tmpdir(), "openbot-team-api-routes-"));
 const agentDefaultsPath = join(root, "agent-defaults.json");
 const agentDefaultsPreferences = createAgentDefaultsPreferenceStore(agentDefaultsPath);
-const busyMessageModePreferences = new BusyMessageModePreferenceStore(join(root, "busy-message-mode.json"));
+const busyMessageModePreferences = createBusyMessageModePreferenceStore(join(root, "busy-message-mode.json"));
 const hostTurnLimitsPath = join(root, "host-turn-limits.json");
 const hostTurnLimits = new HostTurnLimitsPreferenceStore(hostTurnLimitsPath, () => 8);
 await runCauseEffect(hostTurnLimits.load());
@@ -1867,6 +1868,7 @@ const FREE_ACCOUNT_USAGE: AccountUsageLimit = {
   secondary: null,
   readFailed: true,
   readFailedReason: "accountVerification",
+  readFailedCause: "rateLimited",
 };
 const PROVIDER_ACCOUNT_USAGE_LIMITS: AccountUsageLimit[] = [
   DEFAULT_ACCOUNT_USAGE,
@@ -2272,6 +2274,7 @@ function linkedFailureRun(routineId: string, linkedAgentId: string) {
     status: "succeeded" as const,
     error: null,
     linkedFailure: { agentId: linkedAgentId, agentName: "Mail", error: "The mail server is down." },
+    linkedSkip: { agentId: linkedAgentId, agentName: "Publisher", error: null, more: 1 },
     createdAt: "2026-12-21T08:00:00.000Z",
     updatedAt: "2026-12-21T08:01:00.000Z",
     deliveryId: "delivery-linked",
@@ -2942,8 +2945,8 @@ const fakeAgents: TeamApiAgents = {
     return Effect.void;
   },
   clearAgentContext: unused("clearAgentContext"),
-  deleteAgentHistory: (agentId) => {
-    record("deleteAgentHistory", agentId);
+  deleteAgentHistory: (agentId, providerHistory) => {
+    record("deleteAgentHistory", agentId, providerHistory);
     if (agentId === "agent-oc")
       return agentFailure(
         "delete agent history",
@@ -4214,7 +4217,7 @@ const memoryReviewFile = join(root, "memory-review.json");
 const ROTATED_HOST_KEY = "-----BEGIN PUBLIC KEY-----\nrotated-e2e\n-----END PUBLIC KEY-----\n";
 let refuseHostKeyRotation = false;
 const localServerList: { serverId: string; name: string; published: boolean }[] = [];
-const memoryReview = new MemoryReviewPreferenceStore(memoryReviewFile);
+const memoryReview = createMemoryReviewPreferenceStore(memoryReviewFile);
 const skillLimitFile = join(root, "agent-skill-limit.json");
 const skillLimit = createAgentSkillLimitPreferenceStore(skillLimitFile);
 const newAgentSkillsFile = join(root, "new-agent-skills.json");
@@ -7945,6 +7948,25 @@ try {
         ...links,
       }),
     ]);
+    const [memberSender, noEmailSender, invalidSender, signedOutSender] = await Promise.all([
+      call("POST", EMAIL_SENT_FROM_ROUTE, { token: bobToken, json: locateRequest, ...email }),
+      call("POST", EMAIL_SENT_FROM_ROUTE, {
+        token: bobToken,
+        json: locateRequest,
+        capabilities: [],
+        protocol: TEAM_PROTOCOL_V10,
+      }),
+      call("POST", EMAIL_SENT_FROM_ROUTE, { token: bobToken, json: { ...locateRequest, extra: true }, ...email }),
+      call("POST", EMAIL_SENT_FROM_ROUTE, { json: locateRequest, ...email }),
+    ]);
+    check(
+      "a member asks the host for the sender of a sent email; a client without email and a request that is not valid are refused",
+      memberSender.status === 404 &&
+        errorIs(noEmailSender, 400, sourceText("error.email.serverTooOld")) &&
+        invalidSender.status === 400 &&
+        signedOutSender.status === 401,
+      [memberSender, noEmailSender, invalidSender, signedOutSender].map(summary),
+    );
     const signedOutLinks = await Promise.all([
       call("POST", EMAIL_LINK_ROUTES.messageLink, { json: linkRequest, ...links }),
       call("POST", EMAIL_LINK_ROUTES.locate, { json: locateRequest, ...links }),
@@ -8961,13 +8983,11 @@ try {
       if (isDynamicRecord(limit)) limit[key] = value;
     };
     const newerReason: Json = JSON.parse(withUsage.text);
-    set(
-      2,
-      "readFailedReason",
-      "newerReason",
-    )(isDynamicRecord(newerReason) && Array.isArray(newerReason.limits) ? newerReason.limits : []);
+    const newerLimits = isDynamicRecord(newerReason) && Array.isArray(newerReason.limits) ? newerReason.limits : [];
+    set(2, "readFailedReason", "newerReason")(newerLimits);
+    set(2, "readFailedCause", "newerCause")(newerLimits);
     check(
-      "a client keeps an account read failure and drops a read failure reason it does not know",
+      "a client keeps an account read failure and drops a read failure reason and cause it does not know",
       withUsage.status === 200 &&
         isDeepStrictEqual(
           decodeHostProviderAccountUsage(codec?.response(route, 200, newerReason, { providerAccountUsage: "receive" }))
@@ -11388,8 +11408,8 @@ try {
       capabilities: historyCapabilities,
     });
     check(
-      "a member who manages the agent deletes the history of its chat, with an empty answer",
-      deleted.status === 200 && isDeepStrictEqual(deleted.body, {}) && isDeepStrictEqual(deletes(), [["agent-ada"]]),
+      "a member who manages the agent deletes the history of its chat, with an empty answer; a released client sends no deleteProviderHistory, so the host keeps the provider history",
+      deleted.status === 200 && isDeepStrictEqual(deleted.body, {}) && isDeepStrictEqual(deletes(), [["agent-ada", "keep"]]),
       summary(deleted),
     );
     const busy = await call("POST", CHAT_HISTORY_ROUTES.agentDelete, {
@@ -11410,15 +11430,19 @@ try {
     });
     const admin = await call("POST", CHAT_HISTORY_ROUTES.agentDelete, {
       token: adaToken,
-      json: { agentId: "agent-ada" },
+      json: { agentId: "agent-ada", deleteProviderHistory: true },
       capabilities: historyCapabilities,
     });
     accessLevels = { revision: 2, everyone: {}, roles: [] };
     check(
-      "with chat on the agent, a member gets 403 agentManageDenied; an admin deletes the history",
+      "with chat on the agent, a member gets 403 agentManageDenied; an admin deletes the history, and the provider history with deleteProviderHistory",
       errorIs(chatOnly, 403, sourceText("error.team.agentManageDenied")) &&
         admin.status === 200 &&
-        isDeepStrictEqual(deletes(), [["agent-ada"], ["agent-oc"], ["agent-ada"]]),
+        isDeepStrictEqual(deletes(), [
+          ["agent-ada", "keep"],
+          ["agent-oc", "keep"],
+          ["agent-ada", "delete"],
+        ]),
       [summary(chatOnly), summary(admin)],
     );
     const missing = await call("POST", CHAT_HISTORY_ROUTES.agentDelete, {
@@ -12065,7 +12089,7 @@ try {
       json: { interval: 0 },
       capabilities,
     });
-    const reloaded = new MemoryReviewPreferenceStore(memoryReviewFile);
+    const reloaded = createMemoryReviewPreferenceStore(memoryReviewFile);
     await runCauseEffect(reloaded.load());
     check(
       "an admin turns the memory review off; the host saves it and a restart reads it",
@@ -13715,6 +13739,7 @@ try {
       secondary: null,
       readFailed: true,
       readFailedReason: "accountVerification",
+      readFailedCause: "connection",
     };
     readFailedUsageLimit = failed;
     const read = (capabilities: readonly string[]) =>
@@ -13742,7 +13767,7 @@ try {
     );
     const decodedEvent = eventWith ? decodeTeamProtocolV8BaseCurrentEvent(JSON.parse(eventWith)) : null;
     check(
-      "a client with usage-read-failed-reason-v1 reads why the usage read failed, in the route and in the event",
+      "a client with usage-read-failed-reason-v1 reads the reason and the cause of the failed read, in the route and in the event",
       withReason.status === 200 &&
         isAccountUsage(decoded) &&
         isDeepStrictEqual(grokLimit(decoded), failed) &&
@@ -23637,6 +23662,13 @@ try {
         !list(field(olderPeer.body, "capabilities")).includes(ROUTINE_LINKED_FAILURES_CAPABILITY),
       [summary(linked), summary(older)],
     );
+    check(
+      "the run history names a linked agent that did not start only to a client with routine-linked-failures-v1",
+      isDeepStrictEqual(linkedRun?.linkedSkip, linkedFailureRun("routine-ada", "agent-grace").linkedSkip) &&
+        unlinkedRun !== undefined &&
+        !("linkedSkip" in unlinkedRun),
+      [summary(linked), summary(older)],
+    );
     linkedRunAgents = ["agent-pi"];
     const memberRuns = await call(
       "GET",
@@ -23654,6 +23686,7 @@ try {
       memberRuns.status === 200 &&
         field(memberRun, "status") === "succeeded" &&
         field(memberRun, "linkedFailure") === undefined &&
+        field(memberRun, "linkedSkip") === undefined &&
         !JSON.stringify(memberRuns.body).includes("Mail"),
       summary(memberRuns),
     );

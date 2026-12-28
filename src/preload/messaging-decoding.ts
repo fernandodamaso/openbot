@@ -1,8 +1,4 @@
 import {
-  type AddMessagingOrchestratorResult,
-  type ConnectWhatsAppAgentResult,
-  type DiscordAccess,
-  type DiscordRoleList,
   decodeMessagingStatusSettings,
   isAddMessagingOrchestratorResult,
   isConnectWhatsAppAgentResult,
@@ -14,36 +10,23 @@ import {
   isWhatsAppGroupList,
   isWhatsAppLinkState,
   isWhatsAppOverview,
-  type MessagingOverview,
   messagingPage,
-  type WhatsAppGroupList,
-  type WhatsAppLinkState,
-  type WhatsAppOverview,
 } from "@openbot/contracts/ipc";
+import { guardedDecoder } from "@openbot/contracts/ipc-decoding";
+import { isBoolean } from "@openbot/contracts/runtime-values";
 
-export function decodeAddOrchestratorReply(value: unknown): AddMessagingOrchestratorResult {
-  if (!isAddMessagingOrchestratorResult(value)) throw new Error("Invalid messaging orchestrator response.");
-  return value;
-}
+export const decodeAddOrchestratorReply = guardedDecoder(
+  isAddMessagingOrchestratorResult,
+  "messaging orchestrator response",
+);
 
 export function decodeHostStatusMessagesReply(value: unknown) {
   return value === null ? null : decodeMessagingStatusSettings(value);
 }
 
-export function decodeMessagingInstallFinishedReply(value: unknown): boolean {
-  if (typeof value !== "boolean") throw new Error("Invalid messaging install response.");
-  return value;
-}
-
-export function decodeMessagingOverviewReply(value: unknown): MessagingOverview {
-  if (!isMessagingOverview(value)) throw new Error("Invalid messaging overview response.");
-  return value;
-}
-
-export function decodeTelegramOverviewReply(value: unknown): MessagingOverview {
-  if (!isTelegramOverview(value)) throw new Error("Invalid Telegram overview response.");
-  return value;
-}
+export const decodeMessagingInstallFinishedReply = guardedDecoder(isBoolean, "messaging install response");
+export const decodeMessagingOverviewReply = guardedDecoder(isMessagingOverview, "messaging overview response");
+export const decodeTelegramOverviewReply = guardedDecoder(isTelegramOverview, "Telegram overview response");
 
 export function decodeTelegramLinkReply(value: unknown): string | null {
   if (value === null) return null;
@@ -52,37 +35,10 @@ export function decodeTelegramLinkReply(value: unknown): string | null {
   return address;
 }
 
-export function decodeDiscordAccessReply(value: unknown): DiscordAccess {
-  if (!isDiscordAccess(value)) throw new Error("Invalid Discord access response.");
-  return value;
-}
-
-export function decodeDiscordRolesReply(value: unknown): DiscordRoleList {
-  if (!isDiscordRoleList(value)) throw new Error("Invalid Discord roles response.");
-  return value;
-}
-
-export function decodeWhatsAppOverviewReply(value: unknown): WhatsAppOverview {
-  if (!isWhatsAppOverview(value)) throw new Error("Invalid WhatsApp overview response.");
-  return value;
-}
-
-export function decodeWhatsAppLinkStateReply(value: unknown): WhatsAppLinkState {
-  if (!isWhatsAppLinkState(value)) throw new Error("Invalid WhatsApp link response.");
-  return value;
-}
-
-export function decodeWhatsAppGroupsReply(value: unknown): WhatsAppGroupList {
-  if (!isWhatsAppGroupList(value)) throw new Error("Invalid WhatsApp groups response.");
-  return value;
-}
-
-export function decodeWhatsAppAgentOverviewReply(value: unknown): MessagingOverview {
-  if (!isWhatsAppAgentOverview(value)) throw new Error("Invalid WhatsApp overview response.");
-  return value;
-}
-
-export function decodeConnectWhatsAppAgentReply(value: unknown): ConnectWhatsAppAgentResult {
-  if (!isConnectWhatsAppAgentResult(value)) throw new Error("Invalid WhatsApp response.");
-  return value;
-}
+export const decodeDiscordAccessReply = guardedDecoder(isDiscordAccess, "Discord access response");
+export const decodeDiscordRolesReply = guardedDecoder(isDiscordRoleList, "Discord roles response");
+export const decodeWhatsAppOverviewReply = guardedDecoder(isWhatsAppOverview, "WhatsApp overview response");
+export const decodeWhatsAppLinkStateReply = guardedDecoder(isWhatsAppLinkState, "WhatsApp link response");
+export const decodeWhatsAppGroupsReply = guardedDecoder(isWhatsAppGroupList, "WhatsApp groups response");
+export const decodeWhatsAppAgentOverviewReply = guardedDecoder(isWhatsAppAgentOverview, "WhatsApp overview response");
+export const decodeConnectWhatsAppAgentReply = guardedDecoder(isConnectWhatsAppAgentResult, "WhatsApp response");

@@ -1,11 +1,8 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { useNavigation } from "expo-router";
-import { StackActions } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, View } from "react-native";
 import { useCSSVariable } from "uniwind";
-import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { LARGE_TEXT_LENGTH, useChatAttachments } from "@/features/chat/components/use-chat-attachments";
 import { useOutbox } from "@/features/chat/context/outbox-context";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
@@ -21,23 +18,17 @@ import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { ChevronDown, ChevronRight } from "@/shared/ui/icons";
 import { ShareChoiceRow, ShareContentSection } from "../components/share-sheet-parts";
-import { useShareChannels } from "../components/use-share-channels";
+import { useShareTargets } from "../components/use-share-targets";
 import { discardIncomingShare, type IncomingShare, takeIncomingShare } from "../model/incoming-share";
-import { type ShareTarget, saveLastShareTarget, useLastShareTarget } from "../model/last-share-target";
-import { serverAgentMaps, serverShareChoices, shareChoice } from "../model/share-choice";
+import { serverShareChoices } from "../model/share-choice";
 import { endShareSheetRequest, openShareSheet, setOpenShareSheet } from "../model/share-sheet-opener";
-
-const CHAT_ROUTE = "chat/[agentId]";
-const CHANNEL_ROUTE = "channel/[channelId]";
 
 export function ShareScreen() {
   const { t } = useText();
-  const { session } = useMobileSession();
-  const { agents, servers, attachmentSupport, channelStore } = useMobileWorkspace();
+  const { attachmentSupport } = useMobileWorkspace();
   const { store: outbox } = useOutbox();
-  const sheetStack = useNavigation().getParent();
+  const { agents, servers, channels, members, lastUsed, selected, selectedKey, choose, openTarget } = useShareTargets();
   const [share, setShare] = useState<IncomingShare | null | undefined>(undefined);
-  const [chosen, setChosen] = useState<ShareTarget | null>(null);
   const [message, setMessage] = useState("");
   const [folds, setFolds] = useState<Readonly<Record<string, boolean>>>({});
   const [sending, setSending] = useState(false);
@@ -87,22 +78,10 @@ export function ShareScreen() {
     };
   }, [takeShare]);
 
-  const apiUrl = session?.apiUrl;
-  const userId = session?.user.id;
-  const lastTarget = useLastShareTarget(apiUrl, userId);
-  const channels = useShareChannels(
-    channelStore,
-    servers.map((server) => server.id),
-  );
-  const members = useMemo(() => serverAgentMaps(agents), [agents]);
-
-  const lastUsed = shareChoice(lastTarget, agents, channels);
-  const selected = chosen ? shareChoice(chosen, agents, channels) : lastUsed;
-  const selectedKey = chosen ?? lastTarget;
   const inlineTextLength = share?.text && share.text.length <= LARGE_TEXT_LENGTH ? share.text.length + 2 : 0;
 
   async function send(): Promise<void> {
-    if (!sheetStack || !share || !selected || sendingRef.current) return;
+    if (!openTarget || !share || !selected || sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
     Keyboard.dismiss();
@@ -135,12 +114,7 @@ export function ShareScreen() {
     if ("agentId" in target) outbox.add({ kind: "agent", ...target }, content);
     else outbox.add({ kind: "channel", ...target, recipientAgentId: null }, content);
     discardIncomingShare(share);
-    if (apiUrl && userId) void saveLastShareTarget(apiUrl, userId, target);
-    sheetStack.dispatch(
-      "agentId" in target
-        ? StackActions.replace(CHAT_ROUTE, { agentId: target.agentId })
-        : StackActions.replace(CHANNEL_ROUTE, { channelId: target.channelId, serverId: target.serverId }),
-    );
+    openTarget(target);
   }
 
   const isOpen = (server: MobileServer, index: number) =>
@@ -197,7 +171,7 @@ export function ShareScreen() {
                 members={members.get(lastUsed.target.serverId)}
                 selected={selectedKey}
                 disabled={sending}
-                onSelect={setChosen}
+                onSelect={choose}
               />
             </SettingsSection>
           ) : null}
@@ -222,7 +196,7 @@ export function ShareScreen() {
                         members={members.get(server.id)}
                         selected={selectedKey}
                         disabled={sending}
-                        onSelect={setChosen}
+                        onSelect={choose}
                       />
                     ))
                   : null}

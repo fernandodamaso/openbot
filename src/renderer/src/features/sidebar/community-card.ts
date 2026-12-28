@@ -1,24 +1,15 @@
 import { createSignal } from "solid-js";
+import { readStored, writeStored } from "../../stored-value";
 
-const COMMUNITY_CARD_DISMISSED_STORAGE_KEY = "openbot:community-card-dismissed";
-
-function readDismissed(): boolean {
-  try {
-    return window.localStorage.getItem(COMMUNITY_CARD_DISMISSED_STORAGE_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
-
-export function createCommunityCardVisibility() {
-  const [dismissed, setDismissed] = createSignal(readDismissed());
+export function createCardVisibility(storageKey: string) {
+  const [dismissed, setDismissed] = createSignal(readStored(storageKey) === "true");
   return {
     dismissed,
     dismiss: () => {
       setDismissed(true);
-      try {
-        window.localStorage.setItem(COMMUNITY_CARD_DISMISSED_STORAGE_KEY, "true");
-      } catch {}
+      writeStored(storageKey, "true");
     },
   };
 }
+
+export const createCommunityCardVisibility = () => createCardVisibility("openbot:community-card-dismissed");

@@ -5,13 +5,14 @@ import { REFERRAL_SHARE_PERCENT } from "@openbot/contracts/referral";
 import type { TranslatedLocale } from "@openbot/i18n";
 import { createFormat } from "@openbot/i18n/format";
 import { formatMinorMoney, yearlyDiscountPercent } from "@openbot/ui/features/billing/money";
-import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import { landingAnalytics } from "../../lib/analytics";
 import type { PricingOffer } from "../../lib/pricing-page";
 import type { ReferralInvite } from "../../lib/referral-landing";
 import type { ReferralPageText } from "../../lib/referral-page-text";
 import { slotted } from "../../lib/text-slots";
 import { ButtonLink } from "../ui/button";
+import { createCopied } from "../ui/createCopied";
 import { LandingFooter } from "./LandingFooter";
 import { LandingGlow } from "./LandingGlow";
 import { LandingIcon, type LandingIconName } from "./LandingIcon";
@@ -28,8 +29,6 @@ const SPARKLES = [
   { x: "-3%", y: "97%", size: "14px", delay: "0.6s" },
   { x: "54%", y: "-10%", size: "12px", delay: "1.7s" },
 ] as const;
-
-const COPIED_FOR_MS = 1600;
 
 const TILT_PROPERTIES = ["--referral-card-mx", "--referral-card-my", "--referral-card-rx", "--referral-card-ry"];
 
@@ -188,19 +187,7 @@ function Sparkles() {
 }
 
 function CopyButton(props: { code: string; text: ReferralPageText["card"] }) {
-  const [copied, setCopied] = createSignal(false);
-  let reset: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(reset));
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(props.code);
-    } catch {
-      return;
-    }
-    setCopied(true);
-    clearTimeout(reset);
-    reset = setTimeout(() => setCopied(false), COPIED_FOR_MS);
-  };
+  const { copied, copy } = createCopied(() => navigator.clipboard.writeText(props.code));
   return (
     <button type="button" class="referral-card-copy" data-copied={`${copied()}`} onClick={copy}>
       <Show when={copied()} fallback={<LandingIcon name="copy" />}>

@@ -42,11 +42,3 @@ export function decodeWebNearSignature(value: unknown): WebNearSignature | null 
     ? { nonce: value.nonce, data: value.data }
     : null;
 }
-
-export function webNearSignatureReceipt(nonce: string): { received: string } {
-  return { received: nonce };
-}
-
-export function decodeWebNearSignatureReceipt(value: unknown): string | null {
-  return isDynamicRecord(value) && isBoundedString(value.received, NONCE_LIMIT) ? value.received : null;
-}

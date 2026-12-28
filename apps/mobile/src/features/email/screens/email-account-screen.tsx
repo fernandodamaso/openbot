@@ -5,6 +5,7 @@ import {
   emailDomainOf,
   isEmailAddress,
 } from "@openbot/contracts/ipc";
+import { EMAIL_ERROR_KEYS } from "@openbot/user-errors/email";
 import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
@@ -12,7 +13,6 @@ import { useRef, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { EMAIL_ERROR_KEYS } from "@/features/email/accounts/email-account-text";
 import { EmailAccountsNote, FormError, useBackWhenFinished } from "@/features/email/accounts/email-accounts-parts";
 import { useEmailToast } from "@/features/email/accounts/email-library";
 import { useEmailAccess } from "@/features/email/hooks/use-email-access";

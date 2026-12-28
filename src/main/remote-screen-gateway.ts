@@ -34,7 +34,7 @@ import {
 } from "./remote-desktop-runtime-artifact";
 import { remoteDesktopStreamWatchScript } from "./remote-desktop-stream-watch";
 import { MAX_PENDING_STREAM_BYTES, RemoteScreenStream, streamSettingsSchema } from "./remote-screen-stream";
-import { RemoteWorkflowError, remoteCall } from "./remote-service-effects";
+import { RemoteWorkflowError, remoteCall, toRemoteWorkflowError } from "./remote-service-effects";
 import { remoteViewerPage, VIEWER_PAGE_POLICY } from "./remote-viewer-page";
 import { refuseViewerRequest } from "./remote-viewer-refusal";
 import {
@@ -279,14 +279,7 @@ export class RemoteScreenGateway {
               return;
             }
             const attempt1 = yield* Effect.gen({ self: this }, function* () {
-              Object.assign(
-                result,
-                yield* checkSetup
-                  .call(runtime)
-                  .pipe(
-                    Effect.mapError(({ cause }: RemoteDesktopOperationError) => new RemoteWorkflowError({ cause })),
-                  ),
-              );
+              Object.assign(result, yield* checkSetup.call(runtime).pipe(toRemoteWorkflowError));
               this.#reportScreenRecordingDenied(result.screenRecording === "blocked");
             }).pipe(Effect.result);
             if (Result.isFailure(attempt1)) {
@@ -342,7 +335,7 @@ export class RemoteScreenGateway {
         this.#testSessionId = sessionId;
         const attempt2 = yield* Effect.gen({ self: this }, function* () {
           const permissions = yield* (this.#runtime?.checkSetup?.() ?? Effect.succeed(undefined)).pipe(
-            Effect.mapError(({ cause }: RemoteDesktopOperationError) => new RemoteWorkflowError({ cause })),
+            toRemoteWorkflowError,
           );
           if (
             permissions?.screenRecording !== "allowed" ||
@@ -360,7 +353,7 @@ export class RemoteScreenGateway {
             });
           }
           const status = yield* (this.#runtime?.test?.("start") ?? Effect.succeed(undefined)).pipe(
-            Effect.mapError(({ cause }: RemoteDesktopOperationError) => new RemoteWorkflowError({ cause })),
+            toRemoteWorkflowError,
           );
           if (!status)
             return yield* new RemoteWorkflowError({
@@ -371,9 +364,7 @@ export class RemoteScreenGateway {
               cause: new RemoteScreenError(503, "host_unavailable", sourceText("error.remote.testPanelFailed")),
             });
           if (!this.#sessions.has(sessionId)) {
-            yield* (this.#runtime?.test?.("stop") ?? Effect.succeed(undefined)).pipe(
-              Effect.mapError(({ cause }: RemoteDesktopOperationError) => new RemoteWorkflowError({ cause })),
-            );
+            yield* (this.#runtime?.test?.("stop") ?? Effect.succeed(undefined)).pipe(toRemoteWorkflowError);
             this.#testSessionId = null;
             return yield* new RemoteWorkflowError({
               cause: new RemoteScreenError(404, "session_expired", sourceText("error.remote.controlSessionEnded")),
@@ -383,23 +374,19 @@ export class RemoteScreenGateway {
         }).pipe(Effect.result);
         if (Result.isFailure(attempt2)) {
           const error = attempt2.failure.cause;
-          yield* (this.#runtime?.test?.("stop") ?? Effect.succeed(undefined))
-            .pipe(Effect.mapError(({ cause }: RemoteDesktopOperationError) => new RemoteWorkflowError({ cause })))
-            .pipe(
-              Effect.tap(() =>
-                Effect.sync(() => {
-                  this.#testSessionId = null;
-                }),
-              ),
-            );
+          yield* (this.#runtime?.test?.("stop") ?? Effect.succeed(undefined)).pipe(toRemoteWorkflowError).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                this.#testSessionId = null;
+              }),
+            ),
+          );
           return yield* new RemoteWorkflowError({ cause: error });
         }
         return attempt2.success;
       }
       if (this.#testSessionId !== sessionId) return { active: false, mouse: false, keyboard: false, code: "" };
-      const result = yield* test
-        .call(runtime, action)
-        .pipe(Effect.mapError(({ cause }: RemoteDesktopOperationError) => new RemoteWorkflowError({ cause })));
+      const result = yield* test.call(runtime, action).pipe(toRemoteWorkflowError);
       if (action === "stop") this.#testSessionId = null;
       return result;
     },
@@ -709,9 +696,7 @@ export class RemoteScreenGateway {
           session.snapshot.phase = "connecting";
           session.snapshot.message = sourceText("status.remote.switchingMonitor");
         }
-        yield* (this.#runtime?.selectDisplay(displayId) ?? Effect.void).pipe(
-          Effect.mapError(({ cause }: RemoteDesktopOperationError) => new RemoteWorkflowError({ cause })),
-        );
+        yield* (this.#runtime?.selectDisplay(displayId) ?? Effect.void).pipe(toRemoteWorkflowError);
         this.#selectedDisplayId = displayId;
         for (const session of this.#sessions.values()) {
           session.snapshot.selectedDisplayId = displayId;
@@ -1065,13 +1050,9 @@ export class RemoteScreenGateway {
     this.#runtimeState = null;
     this.#testSessionId = null;
     if (!runtime) return;
-    const fiber = yield* Effect.forkIn(
-      runtime
-        .stop()
-        .pipe(Effect.mapError(({ cause }: RemoteDesktopOperationError) => new RemoteWorkflowError({ cause }))),
-      this.#scope,
-      { startImmediately: false },
-    );
+    const fiber = yield* Effect.forkIn(runtime.stop().pipe(toRemoteWorkflowError), this.#scope, {
+      startImmediately: false,
+    });
     this.#runtimeStopping = fiber;
     fiber.addObserver(() => {
       if (this.#runtimeStopping === fiber) this.#runtimeStopping = null;
@@ -1126,9 +1107,7 @@ export class RemoteScreenGateway {
       this.#runtime = runtime;
     }
     const runtime = this.#runtime;
-    this.#runtimeState = yield* runtime
-      .start()
-      .pipe(Effect.mapError(({ cause }: RemoteDesktopOperationError) => new RemoteWorkflowError({ cause })));
+    this.#runtimeState = yield* runtime.start().pipe(toRemoteWorkflowError);
     this.#selectedDisplayId = this.#runtimeState.selectedDisplayId;
     return this.#runtimeState;
   });

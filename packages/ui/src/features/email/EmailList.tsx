@@ -33,8 +33,9 @@ import {
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { AliasDialog } from "./EmailAliases";
-import { FolderMark, MenuMark, RowTags, SenderMark, TagMark, useEmailTime } from "./EmailParts";
+import { FolderMark, RowTags, SenderMark, TagMark, useEmailTime } from "./EmailParts";
 import { RenameDialog } from "./EmailRename";
 import { EMAIL_FILTER_NAMES, EMAIL_FILTERS, type EmailListItem, senderName } from "./email-model";
 import type { EmailViewState } from "./email-state";

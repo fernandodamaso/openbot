@@ -11,7 +11,7 @@ import {
   type RoutineRunPlace,
   type RoutineSchedule,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isBoolean, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { isRecord } from "../protocol";
@@ -37,6 +37,28 @@ export function routineToolString(value: unknown, field: string, limit: number, 
   return value;
 }
 
+export function routineToolId(args: DynamicRecord): string {
+  return routineToolString(args.routineId, "routineId", INPUT_LIMITS.identifier, "routineId is required.");
+}
+
+export function routineToolName(args: DynamicRecord): string {
+  return routineToolString(args.name, "name", INPUT_LIMITS.routineName, "A routine name is required.");
+}
+
+export function routineToolInstruction(args: DynamicRecord): string {
+  return routineToolString(
+    args.instruction,
+    "instruction",
+    INPUT_LIMITS.routineInstruction,
+    "A routine instruction is required.",
+  );
+}
+
+export function routineToolActive(value: unknown): boolean {
+  if (!isBoolean(value)) throw new RoutineInputError("active must be a boolean.");
+  return value;
+}
+
 export function routineToolPolicies(args: DynamicRecord): {
   limitPolicy?: RoutineLimitPolicy;
   missedPolicy?: RoutineMissedPolicy;
@@ -57,13 +79,19 @@ export function routineToolPolicies(args: DynamicRecord): {
 const ONE_TIME_LIMIT_POLICY_NOTE =
   'limitPolicy "skip" was not saved. A one-time routine always uses "wait", so a usage limit does not skip it. Tell the user.';
 
+const ONE_TIME_END_TIME_NOTE =
+  "endsAt was not saved. A one-time routine runs one time and then pauses, so it has no end time. If it starts late, it can still run after that time. Tell the user.";
+
 export function routineSavedByTool<Saved extends { trigger: { schedule: RoutineSchedule } }>(
   routine: Saved,
   args: DynamicRecord,
-): Saved & { limitPolicyNote?: string } {
-  return routine.trigger.schedule.kind === "once" && args.limitPolicy === "skip"
-    ? { ...routine, limitPolicyNote: ONE_TIME_LIMIT_POLICY_NOTE }
-    : routine;
+): Saved & { limitPolicyNote?: string; endsAtNote?: string } {
+  if (routine.trigger.schedule.kind !== "once") return routine;
+  return {
+    ...routine,
+    ...(args.limitPolicy === "skip" ? { limitPolicyNote: ONE_TIME_LIMIT_POLICY_NOTE } : {}),
+    ...(args.endsAt ? { endsAtNote: ONE_TIME_END_TIME_NOTE } : {}),
+  };
 }
 
 export function routineToolRunPlace(args: DynamicRecord): { runIn?: RoutineRunPlace } {
@@ -200,11 +228,6 @@ export function localTimezone(): string {
   }
 }
 
-export interface OpenBotToolResponse {
-  success: boolean;
-  contentItems: Array<{ type: "inputText"; text: string }>;
-}
-
 const ROUTINE_LIST_INSTRUCTION_LIMIT = 1_000;
 
 export const ROUTINE_LIST_OMITTED_NOTE =
@@ -214,21 +237,4 @@ export function routineListInstruction(instruction: string) {
   return instruction.length <= ROUTINE_LIST_INSTRUCTION_LIMIT
     ? { instruction }
     : { instructionLength: instruction.length };
-}
-
-export function openBotToolResult(value: unknown): OpenBotToolResponse {
-  return {
-    success: true,
-    contentItems: [{ type: "inputText", text: JSON.stringify(value) }],
-  };
-}
-
-export function openBotToolFailure(
-  message: string,
-  details?: Readonly<Record<string, number | boolean>>,
-): OpenBotToolResponse {
-  return {
-    success: false,
-    contentItems: [{ type: "inputText", text: JSON.stringify({ ...details, error: message }) }],
-  };
 }

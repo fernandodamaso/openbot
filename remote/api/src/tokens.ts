@@ -231,6 +231,8 @@ export class RemoteTokenService {
     string,
     { expiresAt: number; hostId: string; sessionId: string; authEpoch: number }
   >();
+  readonly #trustedResumeTokensByHost = new Map<string, Set<string>>();
+  readonly #trustedResumeTokensBySession = new Map<string, Set<string>>();
   #trusted: ((entry: TrustedResumeTokenEntry) => void) | null = null;
   #trustedResumeTokensPrunedAt = Number.NEGATIVE_INFINITY;
   #trustedResumeTokenOrder: MapIterator<string> | null = null;
@@ -569,19 +571,22 @@ export class RemoteTokenService {
   );
 
   revokeHost(hostId: string, authEpoch: number): void {
-    for (const [jti, token] of this.#trustedResumeTokens) {
-      if (token.hostId === hostId && token.authEpoch < authEpoch) this.#trustedResumeTokens.delete(jti);
+    const byHost = this.#trustedResumeTokensByHost.get(hostId);
+    if (!byHost) return;
+    for (const jti of [...byHost]) {
+      const token = this.#trustedResumeTokens.get(jti);
+      if (token && token.authEpoch < authEpoch) this.#deleteTrustedResumeToken(jti);
     }
   }
 
   revokeSession(sessionId: string): void {
-    for (const [jti, token] of this.#trustedResumeTokens) {
-      if (token.sessionId === sessionId) this.#trustedResumeTokens.delete(jti);
-    }
+    const bySession = this.#trustedResumeTokensBySession.get(sessionId);
+    if (!bySession) return;
+    for (const jti of [...bySession]) this.#deleteTrustedResumeToken(jti);
   }
 
   revokeRefusedTrust(refused: (token: TrustedResumeTokenEntry[1]) => boolean): void {
-    for (const [jti, token] of this.#trustedResumeTokens) if (refused(token)) this.#trustedResumeTokens.delete(jti);
+    for (const [jti, token] of this.#trustedResumeTokens) if (refused(token)) this.#deleteTrustedResumeToken(jti);
   }
 
   #trustResumeToken(claims: RemoteTicketClaims): void {
@@ -600,9 +605,47 @@ export class RemoteTokenService {
     while (this.#trustedResumeTokens.size >= MAXIMUM_TRUSTED_RESUME_TOKENS) {
       const oldest = this.#oldestTrustedResumeToken();
       if (!oldest) break;
-      this.#trustedResumeTokens.delete(oldest);
+      this.#deleteTrustedResumeToken(oldest);
     }
+    this.#addTrustedResumeToken(jti, token);
+  }
+
+  #addTrustedResumeToken(jti: string, token: TrustedResumeTokenEntry[1]): void {
+    const existing = this.#trustedResumeTokens.get(jti);
+    if (existing) this.#unindexTrustedResumeToken(jti, existing);
     this.#trustedResumeTokens.set(jti, token);
+    let byHost = this.#trustedResumeTokensByHost.get(token.hostId);
+    if (!byHost) {
+      byHost = new Set();
+      this.#trustedResumeTokensByHost.set(token.hostId, byHost);
+    }
+    byHost.add(jti);
+    let bySession = this.#trustedResumeTokensBySession.get(token.sessionId);
+    if (!bySession) {
+      bySession = new Set();
+      this.#trustedResumeTokensBySession.set(token.sessionId, bySession);
+    }
+    bySession.add(jti);
+  }
+
+  #deleteTrustedResumeToken(jti: string): void {
+    const existing = this.#trustedResumeTokens.get(jti);
+    if (!existing) return;
+    this.#trustedResumeTokens.delete(jti);
+    this.#unindexTrustedResumeToken(jti, existing);
+  }
+
+  #unindexTrustedResumeToken(jti: string, token: TrustedResumeTokenEntry[1]): void {
+    const byHost = this.#trustedResumeTokensByHost.get(token.hostId);
+    if (byHost) {
+      byHost.delete(jti);
+      if (byHost.size === 0) this.#trustedResumeTokensByHost.delete(token.hostId);
+    }
+    const bySession = this.#trustedResumeTokensBySession.get(token.sessionId);
+    if (bySession) {
+      bySession.delete(jti);
+      if (bySession.size === 0) this.#trustedResumeTokensBySession.delete(token.sessionId);
+    }
   }
 
   #oldestTrustedResumeToken(): string | undefined {
@@ -649,7 +692,7 @@ export class RemoteTokenService {
   #pruneTrustedResumeTokens(nowSeconds = Math.floor(Date.now() / 1_000)): void {
     this.#trustedResumeTokensPrunedAt = nowSeconds;
     for (const [jti, token] of this.#trustedResumeTokens) {
-      if (token.expiresAt <= nowSeconds) this.#trustedResumeTokens.delete(jti);
+      if (token.expiresAt <= nowSeconds) this.#deleteTrustedResumeToken(jti);
     }
   }
 

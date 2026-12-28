@@ -166,6 +166,8 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "OpenBot 沒有權限刪除此助手資料夾中的部分檔案。請讓執行此助手的電腦的管理員刪除這些檔案，然後再次刪除此助手。",
   "error.agent.deletedFolderHeld": "另一個程式仍在使用已刪除助手的資料夾。請關閉該程式，OpenBot 會自動刪除該資料夾。",
+  "error.agent.deletedFolderRefused":
+    "Windows 拒絕刪除已刪除助手的部分檔案。請關閉該助手啟動的程式，或重新啟動執行過它的電腦，OpenBot 會自動刪除這些檔案。如果 OpenBot 的 Agents 資料夾中仍有檔案，請讓管理員刪除它們。",
   "error.agent.deleteWhenFolderFree":
     "OpenBot 中的其他工作仍在使用此助手的資料夾。該工作結束後，OpenBot 會刪除此助手。如果 OpenBot 在此之前關閉或重新啟動，請再次刪除此助手。",
   "error.agent.duplicationBusy": "該智慧體正在複製中。",

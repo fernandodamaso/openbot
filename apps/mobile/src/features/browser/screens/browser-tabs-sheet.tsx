@@ -1,3 +1,4 @@
+import { browserAddressUrl } from "@openbot/contracts/browser-address";
 import * as Clipboard from "expo-clipboard";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { Button, Typography } from "heroui-native";
@@ -29,7 +30,7 @@ import {
 } from "@/shared/ui/icons";
 import { useBrowserLandscape } from "../components/use-browser-landscape";
 import { latestBrowserSheetControls, useBrowserSheetControls } from "../model/browser-sheet-bridge";
-import { browserAddressUrl, browserTabHost, browserTabTitle } from "../model/browser-tabs";
+import { browserTabHost, browserTabTitle } from "../model/browser-tabs";
 
 const COPIED_MS = 1_500;
 

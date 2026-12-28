@@ -3,7 +3,7 @@ import type { AgentEvent, AgentWait, AgentWaitsSnapshot, RoutineRun } from "@ope
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { z } from "zod";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import type { RunWaits } from "../agent-routine-store";
 import type { MailboxStore } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";

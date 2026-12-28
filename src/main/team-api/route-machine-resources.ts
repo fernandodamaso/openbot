@@ -8,7 +8,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiMachine } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 export async function routeMachineResources(
   context: TeamApiRequestContext,
@@ -29,12 +29,7 @@ export async function routeMachineResources(
   const body = await readJson(request);
   if (path === MACHINE_RESOURCES_ROUTES.metrics) return json(200, await runCauseEffect(machine.metrics()));
   if (path === MACHINE_RESOURCES_ROUTES.alerts) return json(200, machine.alerts());
-  let settings: ReturnType<typeof decodeMachineAlertSettings>;
-  try {
-    settings = decodeMachineAlertSettings(body);
-  } catch {
-    throw new HttpError(400, "Machine alert settings are invalid.");
-  }
+  const settings = validInput(decodeMachineAlertSettings, body, "Machine alert settings are invalid.");
   if (!machine.canBeResponsible(settings.responsibleMemberId))
     throw new HttpError(400, sourceText("error.team.machineAlertMemberInvalid"));
   return json(200, await runCauseEffect(machine.setAlerts(settings)));

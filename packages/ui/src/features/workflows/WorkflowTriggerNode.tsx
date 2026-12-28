@@ -5,7 +5,7 @@ import {
   routineScheduleFromDraft,
   routineScheduleToDraft,
 } from "@openbot/team-client/routine-schedule-draft";
-import { Button, CopyButton, Play, toast, Zap } from "@openbot/ui";
+import { Button, CopyButton, toast, Zap } from "@openbot/ui";
 import { createSignal, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { RoutineSchedulePicker } from "../conversation/RoutineSchedulePicker";
@@ -16,7 +16,7 @@ import { DiscordTriggerRows } from "./workflow-discord-parts";
 import { EmailTriggerRows, emailTriggerDefaults } from "./workflow-email-parts";
 import { GitHubTriggerRows, useGitHubTriggerReady } from "./workflow-github-parts";
 import { knownTimeZone, localTimeZone, newTriggerSchedule, stableJson } from "./workflow-history";
-import { NodeShell, NodeToolbar, oneOf, useField, useLocked, useStepRun } from "./workflow-node-parts";
+import { NodeRunButton, NodeShell, NodeToolbar, oneOf, useField, useLocked, useStepRun } from "./workflow-node-parts";
 import { HOST_TYPES, TRIGGER_CHOICES, TRIGGER_DEFAULTS, TRIGGER_TYPES, triggerOffered } from "./workflow-node-types";
 import { PlaceRow, SettingRow, SettingRows, SettingsFoot, StaticRow } from "./workflow-setting-rows";
 import { SlackTriggerRows } from "./workflow-slack-parts";
@@ -97,17 +97,11 @@ export function TriggerNode(props: { id: string; webhookUrl?: string | undefined
   return (
     <NodeShell
       action={
-        <Button
-          class="wfn-run"
-          fullWidth
-          loading={run.running()}
-          loadingLabel={t("workflow.node.running")}
+        <NodeRunButton
+          run={{ running: run.running, start }}
           disabled={locked() || board.running() || (isGitHub() && !githubReady())}
-          onClick={start}
-        >
-          {runLabel()}
-          <Play aria-hidden="true" />
-        </Button>
+          label={runLabel()}
+        />
       }
       id={props.id}
       label={t("workflow.trigger.title")}

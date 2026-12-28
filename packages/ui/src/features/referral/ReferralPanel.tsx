@@ -10,11 +10,6 @@ import {
 } from "@openbot/contracts/referral";
 import type { AppTextKey } from "@openbot/i18n";
 import {
-  Alert,
-  AlertActions,
-  AlertContent,
-  AlertDescription,
-  AlertIcon,
   Badge,
   Button,
   ChevronLeft,
@@ -34,13 +29,13 @@ import {
   SlidingTabs,
   Spinner,
   Text,
-  TriangleAlert,
   toast,
   UserRound,
 } from "@openbot/ui";
 import { PlushMascot } from "@openbot/ui/plush-loader";
 import type { JSX } from "@solidjs/web";
 import { For, Match, Show, Switch } from "solid-js";
+import { LoadErrorAlert } from "../../components/LoadErrorAlert";
 import { useText } from "../../text";
 import { formatMinorMoney } from "../billing/money";
 import type { ReferralStore } from "./referral-store";
@@ -86,7 +81,13 @@ export function ReferralPanel(props: ReferralPanelProps): JSX.Element {
             <>
               <ReferralSplit />
               <Show when={props.store.state.error}>
-                {(message) => <ReferralError message={message()} store={props.store} />}
+                {(message) => (
+                  <LoadErrorAlert
+                    message={message()}
+                    loading={props.store.state.loading}
+                    onRetry={() => void props.store.load()}
+                  />
+                )}
               </Show>
               <LinkAndCredit state={state()} />
               <FriendList state={state()} store={props.store} />
@@ -94,7 +95,13 @@ export function ReferralPanel(props: ReferralPanelProps): JSX.Element {
           )}
         </Match>
         <Match when={props.store.state.error}>
-          {(message) => <ReferralError message={message()} store={props.store} />}
+          {(message) => (
+            <LoadErrorAlert
+              message={message()}
+              loading={props.store.state.loading}
+              onRetry={() => void props.store.load()}
+            />
+          )}
         </Match>
         <Match when>
           <div class="billing-loading">
@@ -413,30 +420,5 @@ function FriendList(props: { state: ReferralState; store: ReferralStore }): JSX.
         </SettingsSection>
       </SlidingTabs.Root>
     </Show>
-  );
-}
-
-function ReferralError(props: { message: string; store: ReferralStore }): JSX.Element {
-  const { t } = useText();
-  return (
-    <Alert tone="danger" role="alert">
-      <AlertIcon>
-        <TriangleAlert aria-hidden="true" />
-      </AlertIcon>
-      <AlertContent>
-        <AlertDescription>{props.message}</AlertDescription>
-      </AlertContent>
-      <AlertActions>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={props.store.state.loading}
-          onClick={() => void props.store.load()}
-        >
-          {t("common.retry")}
-        </Button>
-      </AlertActions>
-    </Alert>
   );
 }

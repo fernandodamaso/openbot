@@ -97,6 +97,7 @@ const open = Effect.fn("ServerSafeMode.open")(function* (options: ServerSafeMode
           developmentUrl: developmentUrl ?? null,
           iceTransportPolicy:
             developmentUrl && process.env.OPENBOT_DEV_ICE_TRANSPORT_POLICY === "relay" ? "relay" : "all",
+          hostedAppVersion: process.env.OPENBOT_HOSTED_SERVER === "1" ? options.reason.appVersion : undefined,
         }),
     ),
     (value) => value.stop().pipe(Effect.ignore),

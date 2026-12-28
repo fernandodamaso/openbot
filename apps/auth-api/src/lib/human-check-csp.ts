@@ -1,12 +1,12 @@
+import { PRIVATE_PAGE_HEADERS } from "./private-page";
+
 export const HUMAN_CHECK_PATH = "/human-check";
 export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 
 export function humanCheckHeaders(nonce: string | undefined): Record<string, string> {
   const scripts = nonce ? `'self' 'nonce-${nonce}' ${TURNSTILE_ORIGIN}` : `'self' ${TURNSTILE_ORIGIN}`;
   return {
-    "Cache-Control": "no-store",
-    "Referrer-Policy": "no-referrer",
-    "X-Robots-Tag": "noindex, nofollow, noarchive",
+    ...PRIVATE_PAGE_HEADERS,
     "Content-Security-Policy": [
       "default-src 'none'",
       `script-src ${scripts}`,

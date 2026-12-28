@@ -1,3 +1,4 @@
+import type { RemoteSessionTicket, WatchSessionGrant } from "@openbot/contracts/remote-control-plane";
 import {
   verifyWatchProof,
   WATCH_SESSION_TTL_MS,
@@ -22,18 +23,6 @@ export class WatchSessionStoreError extends Schema.TaggedError<WatchSessionStore
   {},
 ) {}
 
-interface CreatedWatchSession {
-  watchSessionId: string;
-  token: string;
-  expiresAt: number;
-}
-
-interface IssuedWatchTicket {
-  ticket: string;
-  expiresAt: number;
-  signalUrl: string;
-}
-
 export interface WatchSessionDependencies {
   database: D1Database;
   now: () => number;
@@ -43,7 +32,7 @@ export interface WatchSessionDependencies {
     hostId: string;
     clientPublicKey: string;
     sessionExpiresAt: number;
-  }) => Effect.Effect<IssuedWatchTicket, RemoteFailure>;
+  }) => Effect.Effect<RemoteSessionTicket, RemoteFailure>;
   allowTicket: ((watchSessionId: string) => Effect.Effect<boolean, WatchSessionStoreError>) | null;
   sessionTruth?: SessionTruth | null;
 }
@@ -155,7 +144,7 @@ export class WatchSessions {
       return yield* new RemoteControlPlaneError(401, "auth_session_revoked", "The account session has ended.");
     }
     yield* this.#truthChanged([input.userId], now);
-    const created: CreatedWatchSession = { watchSessionId, token, expiresAt };
+    const created: WatchSessionGrant = { watchSessionId, token, expiresAt };
     return created;
   }).bind(this);
 

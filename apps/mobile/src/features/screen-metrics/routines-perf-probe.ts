@@ -6,41 +6,10 @@ import { forgetRoutineReads } from "@/features/workspace/model/routine-read-cach
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 import { queryClient } from "@/shared/lib/query-client";
 import { type RoutinePerfState, setRoutinePerfSink } from "./perf-marks";
-import { type ControlHandler, workloadProbe } from "./workload-probe";
+import { afterFrames, type ControlHandler, watchFrames, workloadProbe } from "./workload-probe";
 
 const WAIT_MS = 180_000;
 const SETTLE_FRAMES = 20;
-const FRAME_BUDGET_MS = 1000 / 60;
-
-function afterFrames(count: number): Promise<number> {
-  return new Promise((resolve) => {
-    const step = (left: number) =>
-      requestAnimationFrame(() => (left <= 1 ? resolve(performance.now()) : step(left - 1)));
-    step(count);
-  });
-}
-
-function watchFrames() {
-  let last = performance.now();
-  let longest = 0;
-  let blocked = 0;
-  let frames = 0;
-  let watching = true;
-  const tick = (now: number) => {
-    if (!watching) return;
-    const gap = now - last;
-    last = now;
-    frames += 1;
-    longest = Math.max(longest, gap);
-    blocked += Math.max(0, gap - FRAME_BUDGET_MS * 1.5);
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-  return () => {
-    watching = false;
-    return { frames, longestFrameMs: Math.round(longest), blockedMs: Math.round(blocked) };
-  };
-}
 
 function createRoutinesPerfProbe() {
   let workspace: (() => MobileWorkspaceContextValue) | null = null;
@@ -141,7 +110,9 @@ function createRoutinesPerfProbe() {
         0,
       ),
       routines: Math.max(0, ...calendars.map(([, data]) => data?.total ?? data?.routines?.length ?? 0)),
-      ...frames,
+      frames: frames.frames,
+      longestFrameMs: Math.round(frames.longestMs),
+      blockedMs: Math.round(frames.blockedMs),
     };
   };
 

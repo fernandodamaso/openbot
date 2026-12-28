@@ -141,6 +141,10 @@ export type WidgetHexColor = string;
 export type WidgetColor = WidgetHexColor | { light: WidgetHexColor; dark: WidgetHexColor } | WidgetSemanticColor;
 export const WIDGET_SEMANTIC_COLORS = ["primary", "secondary", "tertiary"] as const;
 export type WidgetSemanticColor = (typeof WIDGET_SEMANTIC_COLORS)[number];
+export const WIDGET_SEMANTIC_SHADES: Record<"light" | "dark", Record<WidgetSemanticColor, string>> = {
+  light: { primary: "#000000", secondary: "#3C3C4399", tertiary: "#3C3C434D" },
+  dark: { primary: "#FFFFFF", secondary: "#EBEBF599", tertiary: "#EBEBF54D" },
+};
 
 export interface WidgetGradient {
   gradient: WidgetHexColor[];
@@ -661,15 +665,19 @@ export function widgetContrast(foreground: string, background: string): number {
   return (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05);
 }
 
-export function mixWidgetColors(values: readonly string[]): string {
-  const count = Math.max(values.length, 1);
-  const average = (at: number) => values.reduce((sum, value) => sum + channel(value, at), 0) / count;
-  return `#${[0, 2, 4]
-    .map((at) =>
-      Math.round(average(at) * 255)
+export function widgetHexColor(red: number, green: number, blue: number): string {
+  return `#${[red, green, blue]
+    .map((part) =>
+      Math.round(Math.min(255, Math.max(0, part)))
         .toString(16)
         .padStart(2, "0"),
     )
     .join("")
     .toUpperCase()}`;
+}
+
+export function mixWidgetColors(values: readonly string[]): string {
+  const count = Math.max(values.length, 1);
+  const average = (at: number) => values.reduce((sum, value) => sum + channel(value, at), 0) / count;
+  return widgetHexColor(average(0) * 255, average(2) * 255, average(4) * 255);
 }

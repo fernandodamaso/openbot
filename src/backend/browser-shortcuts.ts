@@ -1,3 +1,5 @@
+import { decodeURIComponentSafely } from "@openbot/contracts/runtime-values";
+
 interface BrowserShortcutInput {
   type: string;
   key: string;
@@ -114,14 +116,6 @@ function addressList(value: string): string[] {
   return parts.map((part) => (ANGLE_ADDRESS.exec(part)?.[1] ?? part).trim()).filter(Boolean);
 }
 
-function decoded(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
-
 function mailtoAddress(link: string): string | null {
   let url: URL;
   try {
@@ -134,8 +128,8 @@ function mailtoAddress(link: string): string | null {
     .slice(1)
     .split("&")
     .filter((pair) => pair.toLowerCase().startsWith("to="))
-    .map((pair) => decoded(pair.slice(3)));
-  const addresses = [decoded(url.pathname), ...toFields].flatMap(addressList);
+    .map((pair) => decodeURIComponentSafely(pair.slice(3)));
+  const addresses = [decodeURIComponentSafely(url.pathname), ...toFields].flatMap(addressList);
   return addresses.length > 0 ? addresses.join(", ") : null;
 }
 

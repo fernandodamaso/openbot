@@ -1,22 +1,19 @@
-import type { AttachmentSummary, ClientAgentSummary } from "@openbot/contracts/ipc";
+import type { ClientAgentSummary } from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import { ArrowLeft, Button, Check, ChevronDown, Plus, Settings } from "@openbot/ui";
 import { QuestionPromptBubble } from "@openbot/ui/components/QuestionPromptBubble";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { AgentActivityIndicator, nextAgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
-import { AttachmentCards } from "@openbot/ui/features/conversation/AttachmentCards";
 import { ApprovalCard } from "@openbot/ui/features/conversation/ConversationPrompts";
-import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
-import { safeBrowserUrl } from "@openbot/ui/features/conversation/RichMessageText";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { avatarAgent, bubbleColors, composerAgents, lookProfile } from "./agent-look";
 import { ChatComposer } from "./ChatComposer";
+import { ChatMessageBody, openLink } from "./ChatMessageBody";
 import { conversationKey } from "./chat-drafts";
 import { createMenuPresence } from "./menu-presence";
 import { type BottomStick, stickToBottom } from "./stick-to-bottom";
-import { UserMessageText } from "./UserMessageText";
 import { isChatMessage, type OpenChat, queuedMessageAction, queuedUserDelivery, type Workspace } from "./workspace";
 
 export const SLIDE_MS = 340;
@@ -96,15 +93,6 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
     return null;
   });
   const mentionAgents = createMemo(() => composerAgents(state().agents, state()));
-  function openLink(url: string) {
-    const safe = safeBrowserUrl(url);
-    if (safe) window.open(safe, "_blank", "noopener");
-  }
-  function openAttachment(attachment: AttachmentSummary) {
-    const url = props.workspace.media.url(attachment.id);
-    if (url) window.open(url, "_blank", "noopener");
-    else void props.workspace.saveChatFile(attachment);
-  }
 
   createEffect(
     () => conversationKey(props.chat),
@@ -255,47 +243,15 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
           <For each={shownMessages()} keyed={(message) => message.id}>
             {(message) => (
               <>
-                <Show when={message().attachments?.length ? message().attachments : undefined}>
-                  {(files) => (
-                    <div class={message().author === "user" ? "ch-files ch-files-user" : "ch-files"}>
-                      <AttachmentCards
-                        attachments={files()}
-                        mediaSource={props.workspace.media}
-                        onPreview={openAttachment}
-                        onAction={(attachment) => void props.workspace.saveChatFile(attachment)}
-                      />
-                    </div>
-                  )}
-                </Show>
-                <Show when={message().text.trim()}>
-                  <Show
-                    when={message().author !== "user"}
-                    fallback={
-                      <div class="ch-bubble ch-user">
-                        <UserMessageText
-                          body={message().text}
-                          agents={mentionAgents()}
-                          attachments={message().attachments}
-                          onSelectAgent={(agentId) => props.onOpen(agentId, null)}
-                          onOpenLink={openLink}
-                          onOpenAttachment={openAttachment}
-                        />
-                      </div>
-                    }
-                  >
-                    <div class="ch-bubble ch-agent message-markdown">
-                      <MarkdownMessageText
-                        body={message().text}
-                        agentText
-                        streaming={message().status === "streaming"}
-                        agents={mentionAgents()}
-                        attachments={message().attachments}
-                        onSelectAgent={(agentId) => props.onOpen(agentId, null)}
-                        onOpenLink={openLink}
-                      />
-                    </div>
-                  </Show>
-                </Show>
+                <ChatMessageBody
+                  message={message()}
+                  own={message().author === "user"}
+                  agentText
+                  agents={mentionAgents()}
+                  media={props.workspace.media}
+                  onSelectAgent={(agentId) => props.onOpen(agentId, null)}
+                  onSave={(attachment) => void props.workspace.saveChatFile(attachment)}
+                />
                 <Show when={queuedUserDelivery(props.chat, message())}>
                   {(delivery) => (
                     <div class="ch-queued">

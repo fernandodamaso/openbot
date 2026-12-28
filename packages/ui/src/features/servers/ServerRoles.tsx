@@ -9,11 +9,9 @@ import {
   type SidebarLayoutSnapshot,
   sidebarFolderParents,
 } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
 import {
   Button,
   buttonVariants,
-  Check,
   ChevronDown,
   ConfirmDialog,
   Dialog,
@@ -44,11 +42,13 @@ import {
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
-import { AgentAvatar } from "../agents/AgentAvatar";
+import { AgentFace } from "../agents/AgentFace";
 import { AgentSearchList } from "../marketplace/MarketplaceAgentsDialog";
 import { sidebarSectionResolver, sortByLayoutOrder } from "../sidebar/sidebar-agent-order";
+import { AGENT_ACCESS_LEVEL_LABELS, SERVER_ROLE_LABELS } from "./server-role-labels";
 
 export type RoleAgent = Pick<AgentProfile, "id" | "name" | "title" | "avatarSeed" | "avatarHue" | "avatarUrl">;
 
@@ -56,13 +56,6 @@ export type ServerRolePage =
   | { kind: "list" }
   | { kind: "everyone" }
   | { kind: "role"; roleId: string; rename?: boolean };
-
-const LEVEL_LABELS = {
-  none: "server.agentAccess.level.none",
-  view: "server.agentAccess.level.view",
-  chat: "server.agentAccess.level.chat",
-  manage: "server.agentAccess.level.manage",
-} as const satisfies Record<AgentAccessLevel, AppTextKey>;
 
 const LEVEL_OPTIONS: AgentAccessLevel[] = [...AGENT_ACCESS_LEVELS];
 const DEFAULT_LEVEL: AgentAccessLevel = "manage";
@@ -127,14 +120,6 @@ function folderTree(agents: readonly RoleAgent[], layout: SidebarLayoutSnapshot,
     .filter((folder) => folder.total > 0);
 }
 
-function AgentFace(props: { agent: RoleAgent }) {
-  return (
-    <span class="integrations-agent-face" data-size="sm">
-      <AgentAvatar agent={props.agent} motion="idle" />
-    </span>
-  );
-}
-
 interface RoleScope {
   title: string;
   role: AgentAccessRole | null;
@@ -159,13 +144,13 @@ function AgentLevelRow(props: {
   const note = () => (props.scope.role && props.everyone !== "none" ? props.everyone : undefined);
   return (
     <div class="server-roles-agent">
-      <AgentFace agent={props.agent} />
+      <AgentFace agent={props.agent} size="sm" />
       <span class="server-roles-agent-text">
         <span class="server-roles-agent-name">{props.agent.name}</span>
         <Show when={note()}>
           {(level) => (
             <span class="server-roles-agent-note">
-              {t("server.roles.everyoneLevel", { level: t(LEVEL_LABELS[level()]) })}
+              {t("server.roles.everyoneLevel", { level: t(AGENT_ACCESS_LEVEL_LABELS[level()]) })}
             </span>
           )}
         </Show>
@@ -181,14 +166,18 @@ function AgentLevelRow(props: {
           onChange={(level) => {
             if (level && level !== props.scope.level(props.agent.id)) props.scope.set([props.agent.id], level);
           }}
-          itemComponent={(item) => <SelectItem item={item.item}>{t(LEVEL_LABELS[item.item.rawValue])}</SelectItem>}
+          itemComponent={(item) => (
+            <SelectItem item={item.item}>{t(AGENT_ACCESS_LEVEL_LABELS[item.item.rawValue])}</SelectItem>
+          )}
         >
           <SelectTrigger
             size="sm"
             class="server-roles-level server-roles-row-level"
             aria-label={t("server.roles.agentLevel", { role: props.scope.title, agent: props.agent.name })}
           >
-            <SelectValue<AgentAccessLevel>>{(state) => t(LEVEL_LABELS[state.selectedOption()])}</SelectValue>
+            <SelectValue<AgentAccessLevel>>
+              {(state) => t(AGENT_ACCESS_LEVEL_LABELS[state.selectedOption()])}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent mount={props.menuMount} class="server-roles-level-menu" />
         </Select>
@@ -336,7 +325,7 @@ function AddAgentsDialog(props: {
                 note={(agent) =>
                   props.scope.role
                     ? t("server.roles.everyoneLevel", {
-                        level: t(LEVEL_LABELS[everyoneLevel(props.everyone, agent.id)]),
+                        level: t(AGENT_ACCESS_LEVEL_LABELS[everyoneLevel(props.everyone, agent.id)]),
                       })
                     : undefined
                 }
@@ -356,11 +345,13 @@ function AddAgentsDialog(props: {
                   if (next && next !== level()) setLevel(next);
                 }}
                 itemComponent={(item) => (
-                  <SelectItem item={item.item}>{t(LEVEL_LABELS[item.item.rawValue])}</SelectItem>
+                  <SelectItem item={item.item}>{t(AGENT_ACCESS_LEVEL_LABELS[item.item.rawValue])}</SelectItem>
                 )}
               >
                 <SelectTrigger class="server-roles-add-level" aria-label={t("server.roles.levelToGive")}>
-                  <SelectValue<AgentAccessLevel>>{(state) => t(LEVEL_LABELS[state.selectedOption()])}</SelectValue>
+                  <SelectValue<AgentAccessLevel>>
+                    {(state) => t(AGENT_ACCESS_LEVEL_LABELS[state.selectedOption()])}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent mount={mount()} class="server-roles-level-menu" />
               </Select>
@@ -695,7 +686,7 @@ export function ServerRolesPanel(props: ServerRolesPanelProps) {
               </ItemContent>
               <ItemActions>
                 <Text variant="label-sm" tone="muted">
-                  {t(LEVEL_LABELS[DEFAULT_LEVEL])}
+                  {t(AGENT_ACCESS_LEVEL_LABELS[DEFAULT_LEVEL])}
                 </Text>
               </ItemActions>
             </Item>
@@ -798,21 +789,6 @@ export function ServerRolesPanel(props: ServerRolesPanelProps) {
     </div>
   );
 }
-
-function MenuMark(props: { on: boolean }) {
-  return (
-    <span class="ui-menu-check" data-checked={props.on ? "" : undefined}>
-      <Show when={props.on}>
-        <Check aria-hidden="true" />
-      </Show>
-    </span>
-  );
-}
-
-const SERVER_ROLE_LABELS = {
-  admin: "server.role.admin",
-  member: "server.role.member",
-} as const satisfies Record<"admin" | "member", AppTextKey>;
 
 export interface MemberRoleMenuProps {
   memberName: string;

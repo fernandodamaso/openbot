@@ -8,7 +8,7 @@ import { parseMessagingStatusInput } from "../ipc/messaging-inputs";
 import type { TeamApiConnectors } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 export async function routeMessagingStatus(
   context: TeamApiRequestContext,
@@ -20,11 +20,6 @@ export async function routeMessagingStatus(
     throw new HttpError(400, sourceText("error.team.connectorsUnsupported"));
   requireAdmin(member);
   const body = await readJson(request);
-  let input: ReturnType<typeof parseMessagingStatusInput>;
-  try {
-    input = parseMessagingStatusInput(body);
-  } catch {
-    throw new HttpError(400, "Invalid messaging status request.");
-  }
+  const input = validInput(parseMessagingStatusInput, body, "Invalid messaging status request.");
   return json(200, await runCauseEffect(connectors.messaging.statusMessages(input)));
 }

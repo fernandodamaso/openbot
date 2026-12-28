@@ -1,4 +1,4 @@
-import { workflowGitHubTriggerRepositoryFields } from "@openbot/contracts/ipc";
+import { withChosenValues, workflowGitHubTriggerRepositoryFields } from "@openbot/contracts/ipc";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useState } from "react";
@@ -25,11 +25,6 @@ import { useText } from "@/shared/lib/text";
 import { Check } from "@/shared/ui/icons";
 
 const FIELDS: readonly GitHubPickField[] = ["repository", "labels", "person"];
-
-const withValues = (options: readonly string[], values: readonly string[]) => [
-  ...values.filter((value) => !options.includes(value)),
-  ...options,
-];
 
 export function WorkflowGitHubPickScreen() {
   const { t } = useText();
@@ -79,7 +74,7 @@ export function WorkflowGitHubPickScreen() {
     const current = trigger.repositories;
     const chosen = new Set(current.map((name) => name.toLowerCase()));
     const names = access.catalog?.repositories.map((repository) => repository.fullName) ?? [];
-    const list = withValues(
+    const list = withChosenValues(
       names,
       current.filter((name) => !names.some((known) => known.toLowerCase() === name.toLowerCase())),
     );
@@ -126,7 +121,7 @@ export function WorkflowGitHubPickScreen() {
     ];
   } else if (field === "person") {
     const current = output?.person ?? "";
-    const people = withValues(options.data?.people ?? [], current && current !== AGENT_CHOOSES ? [current] : []);
+    const people = withChosenValues(options.data?.people ?? [], current && current !== AGENT_CHOOSES ? [current] : []);
     loading = options.isPending && access.admin;
     rows = [
       ...(!query
@@ -148,7 +143,7 @@ export function WorkflowGitHubPickScreen() {
     ];
   } else {
     const current = output?.labels ?? trigger?.labels ?? [];
-    const labels = withValues(options.data?.labels.map((label) => label.name) ?? [], current);
+    const labels = withChosenValues(options.data?.labels.map((label) => label.name) ?? [], current);
     loading = options.isPending && access.admin;
     rows = matches(labels).map((name) => {
       const checked = current.includes(name);

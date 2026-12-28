@@ -265,7 +265,7 @@ export async function checkInterruptedCall(root: string, browser: BrowserHost) {
   const fileId = crypto.randomUUID();
   const reply = "I counted 287 lines.";
   const attachment = await runCauseEffect(
-    files.stageGeneratedBytes({
+    files.stageGenerated({
       bytes: Buffer.from(reply),
       name: "Notes.txt",
       mimeType: "text/plain",

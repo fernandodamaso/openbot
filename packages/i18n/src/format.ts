@@ -127,3 +127,16 @@ export function createFormat(locale: TranslatedLocale, intlLocale: string | null
   if (translation) formats.set(cacheKey, format);
   return format;
 }
+
+export function formatUpdatedAt(value: string | null, format: AppFormat, now: number): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const today = new Date(now);
+  if (date.toDateString() === today.toDateString()) {
+    return format.date(date, { hour: "2-digit", minute: "2-digit" });
+  }
+  return date.getFullYear() === today.getFullYear()
+    ? format.date(date, { month: "short", day: "numeric" })
+    : format.date(date, { month: "short", day: "numeric", year: "numeric" });
+}

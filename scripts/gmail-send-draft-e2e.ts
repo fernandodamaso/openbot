@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { resolve } from "node:path";
-import type { AgentEvent, ConversationSnapshot } from "@openbot/contracts/ipc";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { AGENT_PROVIDERS, type AgentEvent, type ConversationSnapshot } from "@openbot/contracts/ipc";
 import { type UiBlockSpec, uiBlockActionIsPrivileged, uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
@@ -11,6 +12,7 @@ import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import {
   findGmailDraft,
+  GMAIL_MCP_URL,
   GMAIL_SEND_ACTION_ID,
   type GmailAccountToken,
   type GmailApi,
@@ -22,8 +24,13 @@ import {
 } from "../src/backend/gmail-drafts";
 import { sendGmailDraftToolSchema } from "../src/backend/openbot-tools";
 import type { RequestId } from "../src/backend/protocol";
+import { readJsonLines } from "./complete-lines";
 import { makeResultStep, type ResultStep } from "./e2e-report";
-import { idleAttentionOptions, refusalOf } from "./provider-fakes/host";
+import { mcpServerConfig, redirectFetch, signedInMcpOAuth } from "./mcp-e2e-support";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser, idleAttentionOptions, refusalOf } from "./provider-fakes/host";
+import { type ToolLog, toolCallHarness } from "./provider-fakes/tool-calls";
+import { waitFor, waitForIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/gmail-send-draft-e2e");
 const AGENT = "agent-1";
@@ -32,6 +39,8 @@ const FIRST: GmailAccountToken = { name: "gmail", token: "ya29.e2e-first-account
 const SECOND: GmailAccountToken = { name: "gmail work", token: "ya29.e2e-second-account-9c4d" };
 const DRAFT = "r-e2e-draft-1";
 const HTML_DRAFT = "r-e2e-draft-html";
+const ACCESS_DRAFT = "r-e2e-draft-access";
+const LOST_ACCESS_DRAFT = "r-e2e-draft-lost-access";
 const REFUSED_DRAFT = "r-e2e-draft-refused";
 const AUTO_DRAFT = "r-e2e-draft-auto";
 const SAME_DRAFT = "r-e2e-draft-same";
@@ -62,7 +71,18 @@ const ADMIN: PromptResponder = { sender: { id: "admin-1", name: "Ada" }, privile
 
 const b64 = (value: string) => Buffer.from(value, "utf8").toString("base64url");
 
+const plainDraft = (messageId: string) => ({
+  messageId,
+  payload: {
+    mimeType: "text/plain",
+    headers: [{ name: "To", value: "team@example.com" }],
+    body: { data: b64("Private plan.") },
+  },
+});
+
 const drafts = new Map<string, { messageId: string; payload: unknown; refuse?: boolean }>([
+  [ACCESS_DRAFT, plainDraft("m-access")],
+  [LOST_ACCESS_DRAFT, plainDraft("m-lost-access")],
   [
     DRAFT,
     {
@@ -414,6 +434,119 @@ function press(requestId: number, spec: UiBlockSpec, actionId: string, responder
   );
 }
 
+async function checkAgentAccess(): Promise<{ refused: string; afterAccessEnded: string }> {
+  const root = await mkdtemp(join(tmpdir(), "openbot-gmail-access-"));
+  const home = join(root, "home");
+  const codex = join(root, "codex");
+  const logPath = join(root, "codex.jsonl");
+  await mkdir(home, { recursive: true });
+  Object.assign(process.env, { HOME: home, CODEX_HOME: join(home, ".codex"), OPENBOT_CODEX_PATH: codex });
+  await writeFile(codex, fakeCodexProgram({ logPath, callMark: "GMAIL-CALL" }), { mode: 0o755 });
+  const { AgentService } = await import("../src/backend/agent-service");
+  const { AgentStore } = await import("../src/backend/agent-store");
+  const { MailboxStore } = await import("../src/backend/mailbox-store");
+  const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+  const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
+  const gmailOrigin = new URL(api.apiUrl ?? "").origin;
+  const restoreFetch = redirectFetch((url) =>
+    url.hostname.endsWith("googleapis.com") ? new URL(`${url.pathname}${url.search}`, gmailOrigin) : null,
+  );
+  const database = new OpenBotDatabase(join(root, "user-data"));
+  const store = new AgentStore(join(root, "user-data"), home, database);
+  const allowed = new Set<string | null>();
+  const agents = new AgentService({
+    store,
+    mailbox: new MailboxStore(join(root, "user-data"), store.sharedRoot, store.database),
+    browser: idleAgentBrowser,
+    preferredProvider: "codex",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+    mcpAgentAccess: (_mcpServerId, agentId) => allowed.has(agentId),
+    credentials: {
+      ...NO_PROVIDER_CREDENTIALS,
+      mcpOAuth: signedInMcpOAuth({ accessToken: () => Effect.succeed(live.second) }),
+    },
+  });
+  const cards: { agentId: string; requestId: RequestId }[] = [];
+  agents.on("event", (event) => {
+    if (event.type === "prompt") cards.push({ agentId: event.agentId, requestId: event.requestId });
+  });
+  const { callFromChat } = toolCallHarness({
+    agents,
+    calls: [],
+    toolLogs: () => readJsonLines<ToolLog>(logPath),
+  });
+  const create = async (name: string): Promise<string> => {
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name,
+        description: `${name} writes email.`,
+        avatarSeed: name.toLowerCase(),
+        avatarHue: null,
+        initialMessage: "Hello.",
+      }),
+    );
+    await waitForIdle(agents, agent.id);
+    return agent.id;
+  };
+  const send = (agentId: string, draftId: string) =>
+    callFromChat(
+      "send_gmail_draft",
+      agentId,
+      `GMAIL-CALL <<ARGS${JSON.stringify({ __tool: "send_gmail_draft", draftId })}ARGS>>`,
+      { id: "local", name: "Alex" },
+    );
+  const shownCard = (agentId: string) =>
+    waitFor("the Send card", () => cards.findLast((shown) => shown.agentId === agentId));
+  const pressSend = async (requestId: RequestId, draftId: string): Promise<void> => {
+    const draft = await Effect.runPromise(findGmailDraft(currentAccounts(), draftId, api));
+    const spec = draft && gmailSendCardSpec(draft);
+    assert.ok(spec);
+    await runCauseEffect(
+      agents.respondToPrompt({
+        requestId,
+        answers: uiBlockAnswersFromResponse(spec, { actionId: GMAIL_SEND_ACTION_ID }),
+      }),
+    );
+  };
+  try {
+    await runCauseEffect(agents.initialize());
+    await runCauseEffect(agents.saveMcpServer({ config: mcpServerConfig({ name: "gmail work", url: GMAIL_MCP_URL }) }));
+    const writer = await create("Writer");
+    const reader = await create("Reader");
+    allowed.add(writer);
+
+    const before = requests.length;
+    const refused = await send(reader, ACCESS_DRAFT);
+    assert.equal(refused.success, false, refused.text);
+    assert.match(refused.text, /No signed-in Gmail account is available to this agent/u);
+    assert.deepEqual(cards, [], "an agent with no access showed a Send card");
+    assert.deepEqual(requests.slice(before), [], "Gmail was asked for an agent with no access");
+
+    const sending = send(writer, ACCESS_DRAFT);
+    await pressSend((await shownCard(writer)).requestId, ACCESS_DRAFT);
+    const done = await sending;
+    assert.equal(done.success, true, done.text);
+    assert.equal(sent.at(-1)?.id, ACCESS_DRAFT);
+
+    cards.length = 0;
+    const waiting = send(writer, LOST_ACCESS_DRAFT);
+    const { requestId } = await shownCard(writer);
+    allowed.delete(writer);
+    const afterAccessEnded = await refusalOf(pressSend(requestId, LOST_ACCESS_DRAFT));
+    assert.ok(!sent.some(({ id }) => id === LOST_ACCESS_DRAFT), "the draft was sent after the access ended");
+    allowed.add(writer);
+    await pressSend(requestId, LOST_ACCESS_DRAFT);
+    assert.equal((await waiting).success, true);
+    assert.equal(sent.at(-1)?.id, LOST_ACCESS_DRAFT);
+    return { refused: refused.text, afterAccessEnded };
+  } finally {
+    await runCauseEffect(agents.stop()).catch(() => undefined);
+    database.close();
+    restoreFetch();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
 const steps: ResultStep[] = [];
 const step = makeResultStep(steps);
 
@@ -747,6 +880,8 @@ try {
     await press(card.id, card.spec, "cancel");
     assert.equal(agentAnswer(client.answers.get(card.id)).note, undefined);
   });
+
+  await step("only an agent with access to the Gmail account can show and send its draft", checkAgentAccess);
 
   await step("no token is in an agent answer, an event or a stored message", () => {
     const seen = JSON.stringify({ answers: [...client.answers.values()], events, messages: snapshot.messages });

@@ -1,6 +1,6 @@
 export const CONTACT_ROUTE = "/contact";
 
-export const CONTACT_SOCIAL_IMAGE_PATH = "/social/contact.jpg";
+export const CONTACT_PAGE = { path: CONTACT_ROUTE, imagePath: "/social/contact.jpg" } as const;
 
 export const CONTACT_EMAIL = "hello@openbot.run";
 

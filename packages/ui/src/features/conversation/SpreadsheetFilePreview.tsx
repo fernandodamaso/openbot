@@ -1,4 +1,3 @@
-import type { SpreadsheetCellValue } from "@openbot/contracts/ipc";
 import { OfficePreviewTooLargeError } from "@openbot/contracts/office-zip";
 import {
   parseSpreadsheet,
@@ -11,20 +10,14 @@ import { Button, Input } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, flush, onCleanup, Show, untrack } from "solid-js";
-import { type OpenSpreadsheetCanvas, SpreadsheetCanvasView } from "./SpreadsheetCanvasView";
+import {
+  type OpenSpreadsheetCanvas,
+  SpreadsheetCanvasView,
+  type SpreadsheetCellEditing,
+  type SpreadsheetCellRef,
+} from "./SpreadsheetCanvasView";
 
-export type { OpenSpreadsheetCanvas };
-
-export interface SpreadsheetCellRef {
-  sheet: string;
-  row: number;
-  column: number;
-}
-
-export interface SpreadsheetCellEditing {
-  read: (cell: SpreadsheetCellRef) => Promise<SpreadsheetCellValue>;
-  save: (cell: SpreadsheetCellRef, input: string) => Promise<void>;
-}
+export type { OpenSpreadsheetCanvas, SpreadsheetCellEditing };
 
 export interface SpreadsheetFilePreviewProps {
   bytes: Uint8Array | null;

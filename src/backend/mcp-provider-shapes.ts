@@ -731,7 +731,7 @@ export function mcpFingerprintValues(configs: readonly McpServerConfig[]): strin
       [
         config.name,
         config.transport,
-        config.command,
+        fingerprintCommand(config),
         config.args.join("\u0000"),
         config.envPassthrough.join("\u0000"),
         config.env.map((pair) => pair.key).join("\u0000"),
@@ -742,6 +742,11 @@ export function mcpFingerprintValues(configs: readonly McpServerConfig[]): strin
       ].join("\u0001"),
     )
     .sort();
+}
+
+function fingerprintCommand(config: McpServerConfig): string {
+  if (config.id !== COMPUTER_USE_MCP_SERVER_ID) return config.command;
+  return config.command.replace("/CuaDriver.app/Contents/MacOS/", "/");
 }
 
 function secretDigest(config: McpServerConfig): string {

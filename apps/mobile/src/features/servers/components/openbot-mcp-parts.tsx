@@ -1,7 +1,6 @@
 import { serverPlushHex } from "@openbot/brand/bloub-avatar";
 import type { McpManagementState } from "@openbot/contracts/openbot-mcp";
 import * as Clipboard from "expo-clipboard";
-import { Stack } from "expo-router";
 import { Typography } from "heroui-native";
 import { useEffect, useId } from "react";
 import { View } from "react-native";
@@ -24,10 +23,8 @@ import { SettingsRow } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
-import { AndroidHeaderButton } from "@/shared/components/android-header-button";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
-import { isAndroid } from "@/shared/lib/platform";
 import { currentText, useText } from "@/shared/lib/text";
 import type { OpenBotIcon } from "@/shared/ui/icons";
 
@@ -60,39 +57,6 @@ export function ActionRow({
         {label}
       </Typography.Paragraph>
     </SettingsRow>
-  );
-}
-
-export function HeaderTextAction({
-  label,
-  disabled = false,
-  onPress,
-}: {
-  label: string;
-  disabled?: boolean;
-  onPress: () => void;
-}) {
-  const press = () => {
-    if (disabled) return;
-    void haptics.impact("light");
-    onPress();
-  };
-  if (isAndroid)
-    return (
-      <AndroidHeaderButton
-        placement="right"
-        text={label}
-        disabled={disabled}
-        accessibilityLabel={label}
-        onPress={press}
-      />
-    );
-  return (
-    <Stack.Toolbar placement="right">
-      <Stack.Toolbar.Button disabled={disabled} accessibilityLabel={label} onPress={press}>
-        {label}
-      </Stack.Toolbar.Button>
-    </Stack.Toolbar>
   );
 }
 

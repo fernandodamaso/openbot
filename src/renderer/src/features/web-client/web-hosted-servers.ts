@@ -9,11 +9,11 @@ import {
   parseServerClaim,
 } from "@openbot/contracts/hosted-servers";
 import type { HostedServersDesktopApi } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { measureRegionalLatency } from "@openbot/ui/features/billing/custom-server";
 import { currentText } from "@openbot/ui/text";
 import type { AddServerResume } from "../servers/AddServerOverlay";
 import { savedPromotionCode } from "./web-billing";
+import { errorMessage } from "./web-request-error";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const SERVER_CLAIMS_PATH = "v2/server-claims";
@@ -99,12 +99,6 @@ export function createWebHostedServerCalls(accountFetch: typeof fetch): HostedSe
       });
     },
   };
-}
-
-function errorMessage(value: unknown): string {
-  if (isDynamicRecord(value) && isDynamicRecord(value.error) && isString(value.error.message))
-    return value.error.message;
-  return currentText().t("webClient.error.requestFailed");
 }
 
 const WEB_APP_HOSTING_PARAM = "hosting";

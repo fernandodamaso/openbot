@@ -859,7 +859,7 @@ export const messages = {
     "Los mensajes de este chat se eliminan y el agente los olvida. Su configuración se mantiene.",
   "mobile.agent.deleteHistory.confirmTitle": "¿Eliminar el historial del chat con {name}?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Todos los mensajes y archivos de este chat se eliminan de OpenBot y el agente los olvida. No se puede deshacer. Los hilos secundarios, las instrucciones, el modelo, las herramientas, las memorias, el espacio de trabajo y el navegador no cambian.",
+    "Todos los mensajes y archivos de este chat se eliminan de OpenBot y el agente los olvida. No se puede deshacer. Los hilos secundarios, las instrucciones, el modelo, las herramientas, las memorias, el espacio de trabajo y el navegador no cambian. OpenBot también elimina el historial que guarda el proveedor CLI. Una parte puede quedar: Codex solo archiva sus chats, algunos proveedores no pueden eliminar el suyo y un servidor con una versión anterior lo conserva.",
   "mobile.agent.deleteHistory.confirm": "Eliminar historial",
   "mobile.agent.deleteHistory.failed": "No se pudo eliminar el historial",
   "mobile.agent.deleteHistory.failedBody": "El host no pudo eliminar el historial.",

@@ -13,7 +13,7 @@ const bookmarks: Record<BookmarkHeader, Map<string, string>> = {
   [ACCOUNT_HOST_BOOKMARK_HEADER]: new Map(),
 };
 
-function accountOrigin(url: string | URL): string | null {
+export function accountOrigin(url: string | URL): string | null {
   try {
     return new URL(url).origin;
   } catch {

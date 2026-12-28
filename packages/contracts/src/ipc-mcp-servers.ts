@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "./input-limits";
-import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString, parseHttpUrl } from "./runtime-values";
 
 export const MCP_SERVERS_CAPABILITY = "mcp-servers-v1";
 
@@ -395,11 +395,5 @@ function isErrorText(value: unknown): value is string | null {
 
 function isHttpUrl(value: string): boolean {
   const trimmed = value.trim();
-  if (!trimmed || trimmed.length > INPUT_LIMITS.mcpUrl) return false;
-  try {
-    const { protocol } = new URL(trimmed);
-    return protocol === "http:" || protocol === "https:";
-  } catch {
-    return false;
-  }
+  return trimmed.length <= INPUT_LIMITS.mcpUrl && parseHttpUrl(trimmed) !== null;
 }

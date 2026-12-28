@@ -1,3 +1,4 @@
+import type { EmailSender } from "@openbot/team-client/email-senders";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -5,15 +6,14 @@ import { useState } from "react";
 import { View } from "react-native";
 import { SenderAvatar } from "@/features/email/components/email-marks";
 import { useEmailMailbox, useMailboxState } from "@/features/email/hooks/use-email-mailbox";
-import { type EmailSender, folderLabel, folderOf } from "@/features/email/model/email-model";
+import { folderLabel, folderOf } from "@/features/email/model/email-model";
 import {
   SettingsContent,
   SettingsNote,
   SettingsRow,
   SettingsSection,
 } from "@/features/settings/components/settings-content";
-import { SheetFormField } from "@/shared/components/sheet-form-field";
-import { isIOS } from "@/shared/lib/platform";
+import { ScreenSearchField } from "@/shared/components/screen-search-field";
 import { useText } from "@/shared/lib/text";
 import { Check } from "@/shared/ui/icons";
 
@@ -49,28 +49,7 @@ export function EmailSendersScreen() {
         }}
       />
       {access.available && folder && all.length > 0 ? (
-        isIOS ? (
-          <Stack.SearchBar
-            placeholder={placeholder}
-            autoCapitalize="none"
-            hideWhenScrolling={false}
-            hideNavigationBar={false}
-            obscureBackground={false}
-            onChangeText={(event) => setSearch(event.nativeEvent.text)}
-            onCancelButtonPress={() => setSearch("")}
-          />
-        ) : (
-          <SheetFormField
-            label={placeholder}
-            hideLabel
-            appearance="soft"
-            placeholder={placeholder}
-            autoCapitalize="none"
-            autoCorrect={false}
-            value={search}
-            onChangeText={setSearch}
-          />
-        )
+        <ScreenSearchField placeholder={placeholder} value={search} onChange={setSearch} obscureBackground={false} />
       ) : null}
       {!access.available || !folder ? (
         <Typography.Paragraph className="px-4 text-muted">

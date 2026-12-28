@@ -147,6 +147,20 @@ export function EditAgentScreen({ page = "info" }: { page?: AgentPage }) {
   );
 }
 
+type AgentInfoPage =
+  | "advanced"
+  | "appearance"
+  | "files"
+  | "instructions"
+  | "memories"
+  | "permissions"
+  | "publish"
+  | "routines"
+  | "runtime"
+  | "skills"
+  | "tables"
+  | "usage";
+
 function AgentForm({
   agent,
   host,
@@ -161,6 +175,11 @@ function AgentForm({
   const { t, errorMessage } = useText();
   const workspace = useMobileWorkspace();
   const { updateAgent, setAgentAvatar } = workspace;
+  const openPage = (name: AgentInfoPage) =>
+    router.push({
+      pathname: `/agent-info/[agentId]/${name}`,
+      params: { agentId: agent.id, serverId: agent.serverId },
+    });
   const {
     canStartNewChat,
     canDeleteChatHistory,
@@ -414,10 +433,7 @@ function AgentForm({
               accessibilityLabel={t("mobile.agent.edit.appearance")}
               onPress={() => {
                 void haptics.impact("soft");
-                router.push({
-                  pathname: "/agent-info/[agentId]/appearance",
-                  params: { agentId: agent.id, serverId: agent.serverId },
-                });
+                openPage("appearance");
               }}
             >
               <BloubAvatarPreview
@@ -619,12 +635,7 @@ function AgentForm({
               leading={<RowIcon icon={Cpu} />}
               supportingText={savedModel}
               disabled={!available}
-              onPress={() =>
-                router.push({
-                  pathname: "/agent-info/[agentId]/runtime",
-                  params: { agentId: agent.id, serverId: agent.serverId },
-                })
-              }
+              onPress={() => openPage("runtime")}
             >
               <Typography.Paragraph>{t("mobile.agent.runtime.model")}</Typography.Paragraph>
             </SettingsRow>
@@ -636,12 +647,7 @@ function AgentForm({
               <SettingsRow
                 leading={<RowIcon icon={FileText} />}
                 disabled={!available}
-                onPress={() =>
-                  router.push({
-                    pathname: "/agent-info/[agentId]/instructions",
-                    params: { agentId: agent.id, serverId: agent.serverId },
-                  })
-                }
+                onPress={() => openPage("instructions")}
               >
                 <Typography.Paragraph>{t("mobile.agent.instructionsFile.title")}</Typography.Paragraph>
               </SettingsRow>
@@ -649,50 +655,18 @@ function AgentForm({
             <SettingsRow
               leading={<RowIcon icon={BookBookmark} />}
               disabled={!available}
-              onPress={() =>
-                router.push({
-                  pathname: "/agent-info/[agentId]/memories",
-                  params: { agentId: agent.id, serverId: agent.serverId },
-                })
-              }
+              onPress={() => openPage("memories")}
             >
               <Typography.Paragraph>{t("mobile.agent.info.memories.title")}</Typography.Paragraph>
             </SettingsRow>
-            <SettingsRow
-              leading={<RowIcon icon={Puzzle} />}
-              disabled={!available}
-              onPress={() =>
-                router.push({
-                  pathname: "/agent-info/[agentId]/skills",
-                  params: { agentId: agent.id, serverId: agent.serverId },
-                })
-              }
-            >
+            <SettingsRow leading={<RowIcon icon={Puzzle} />} disabled={!available} onPress={() => openPage("skills")}>
               <Typography.Paragraph>{t("mobile.agent.info.skills.title")}</Typography.Paragraph>
             </SettingsRow>
-            <SettingsRow
-              leading={<RowIcon icon={Folder} />}
-              disabled={!available}
-              onPress={() =>
-                router.push({
-                  pathname: "/agent-info/[agentId]/files",
-                  params: { agentId: agent.id, serverId: agent.serverId },
-                })
-              }
-            >
+            <SettingsRow leading={<RowIcon icon={Folder} />} disabled={!available} onPress={() => openPage("files")}>
               <Typography.Paragraph>{t("mobile.agent.info.files.title")}</Typography.Paragraph>
             </SettingsRow>
             {canManageSharedTables(agent.serverId) ? (
-              <SettingsRow
-                leading={<RowIcon icon={Table2} />}
-                disabled={!available}
-                onPress={() =>
-                  router.push({
-                    pathname: "/agent-info/[agentId]/tables",
-                    params: { agentId: agent.id, serverId: agent.serverId },
-                  })
-                }
-              >
+              <SettingsRow leading={<RowIcon icon={Table2} />} disabled={!available} onPress={() => openPage("tables")}>
                 <Typography.Paragraph>{t("mobile.agent.tables.title")}</Typography.Paragraph>
               </SettingsRow>
             ) : null}
@@ -702,37 +676,18 @@ function AgentForm({
             <SettingsRow
               leading={<RowIcon icon={CalendarClock} />}
               disabled={!available}
-              onPress={() =>
-                router.push({
-                  pathname: "/agent-info/[agentId]/routines",
-                  params: { agentId: agent.id, serverId: agent.serverId },
-                })
-              }
+              onPress={() => openPage("routines")}
             >
               <Typography.Paragraph>{t("mobile.agent.info.routines.title")}</Typography.Paragraph>
             </SettingsRow>
-            <SettingsRow
-              leading={<RowIcon icon={Gauge} />}
-              disabled={!available}
-              onPress={() =>
-                router.push({
-                  pathname: "/agent-info/[agentId]/usage",
-                  params: { agentId: agent.id, serverId: agent.serverId },
-                })
-              }
-            >
+            <SettingsRow leading={<RowIcon icon={Gauge} />} disabled={!available} onPress={() => openPage("usage")}>
               <Typography.Paragraph>{t("mobile.agent.info.usage.title")}</Typography.Paragraph>
             </SettingsRow>
             {canPublishAgent(agent.serverId) ? (
               <SettingsRow
                 leading={<RowIcon icon={Upload} />}
                 disabled={!available}
-                onPress={() =>
-                  router.push({
-                    pathname: "/agent-info/[agentId]/publish",
-                    params: { agentId: agent.id, serverId: agent.serverId },
-                  })
-                }
+                onPress={() => openPage("publish")}
               >
                 <Typography.Paragraph>{t("mobile.agent.publish.title")}</Typography.Paragraph>
               </SettingsRow>
@@ -751,12 +706,7 @@ function AgentForm({
                   leading={<RowIcon icon={ShieldCheck} />}
                   supportingText={adminSettings ? t(PERMISSION_LABEL[agentPermissionLevel(adminSettings)]) : undefined}
                   disabled={!available}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/agent-info/[agentId]/permissions",
-                      params: { agentId: agent.id, serverId: agent.serverId },
-                    })
-                  }
+                  onPress={() => openPage("permissions")}
                 >
                   <Typography.Paragraph>{t("mobile.agent.permissions.title")}</Typography.Paragraph>
                 </SettingsRow>
@@ -767,12 +717,7 @@ function AgentForm({
                 <SettingsRow
                   leading={<RowIcon icon={SlidersHorizontal} />}
                   disabled={!available}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/agent-info/[agentId]/advanced",
-                      params: { agentId: agent.id, serverId: agent.serverId },
-                    })
-                  }
+                  onPress={() => openPage("advanced")}
                 >
                   <Typography.Paragraph>{t("mobile.agent.advanced.title")}</Typography.Paragraph>
                 </SettingsRow>

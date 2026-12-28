@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createPickerStore } from "@/shared/lib/picker-store";
 
 export interface VaultAgentPickerRequest {
   serverId: string;
@@ -6,10 +6,4 @@ export interface VaultAgentPickerRequest {
   onChange: (agents: string[] | null) => void;
 }
 
-export const useVaultAgentPicker = create<{
-  request: VaultAgentPickerRequest | null;
-  open: (request: VaultAgentPickerRequest) => void;
-}>((set) => ({
-  request: null,
-  open: (request) => set({ request }),
-}));
+export const useVaultAgentPicker = createPickerStore<VaultAgentPickerRequest>();

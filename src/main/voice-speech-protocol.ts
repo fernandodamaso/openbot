@@ -1,3 +1,5 @@
+import type { VoiceHostProcess } from "./voice-host-process";
+
 export interface VoiceSpeechRequest {
   id: number;
   addonPath: string;
@@ -22,9 +24,4 @@ export type VoiceSpeechResponse =
     }
   | { id: number; error: VoiceSpeechFailure };
 
-export interface VoiceSpeechHostProcess {
-  send(request: VoiceSpeechRequest): void;
-  onResponse(listener: (response: VoiceSpeechResponse) => void): void;
-  onExit(listener: () => void): void;
-  kill(): void;
-}
+export type VoiceSpeechHostProcess = VoiceHostProcess<VoiceSpeechRequest, VoiceSpeechResponse>;

@@ -4,6 +4,7 @@ import {
   type PasswordManagerId,
   type PasswordManagerStatus,
 } from "@openbot/contracts/ipc";
+import { createMockStatus } from "./mock-support";
 
 type PasswordManagersApi = OpenBotDesktopApi["passwordManagers"];
 
@@ -25,43 +26,32 @@ function connected(manager: PasswordManagerId): PasswordManagerStatus {
 
 export function createMockPasswordManagers(): PasswordManagersApi {
   const manager: PasswordManagerId = "protonpass";
-  let status = disconnectedPasswordManager(manager, ["browser", "key"]);
+  const status = createMockStatus(disconnectedPasswordManager(manager, ["browser", "key"]));
   let attempt = 0;
-  const listeners = new Set<(status: PasswordManagerStatus) => void>();
-  const set = (next: PasswordManagerStatus): PasswordManagerStatus => {
-    status = next;
-    for (const listener of listeners) listener({ ...status });
-    return { ...status };
-  };
   const later = (current: number, ms: number, next: () => PasswordManagerStatus) => {
     setTimeout(() => {
-      if (current === attempt) set(next());
+      if (current === attempt) status.set(next());
     }, ms);
   };
   const reset = () => {
     attempt += 1;
-    return set(disconnectedPasswordManager(manager, ["browser", "key"]));
+    return status.set(disconnectedPasswordManager(manager, ["browser", "key"]));
   };
   const api = {
-    list: async () => [{ ...status }],
+    list: async () => [status.get()],
     connect: async ({ method }) => {
       attempt += 1;
       const current = attempt;
-      if (method.kind === "key") return set(connected(manager));
+      if (method.kind === "key") return status.set(connected(manager));
       const signingIn = { ...disconnectedPasswordManager(manager, ["browser", "key"]), state: "signing-in" as const };
       later(current, MOCK_SIGN_IN_MS, () => ({ ...signingIn, step: "setup" }));
       later(current, MOCK_SIGN_IN_MS + MOCK_SETUP_MS, () => connected(manager));
-      return set({ ...signingIn, step: "browser", signInUrl: SIGN_IN_URL });
+      return status.set({ ...signingIn, step: "browser", signInUrl: SIGN_IN_URL });
     },
     cancel: async () => reset(),
     disconnect: async () => reset(),
     openSignIn: async () => undefined,
-    onChanged: (listener: (status: PasswordManagerStatus) => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    onChanged: status.onChanged,
   } satisfies Omit<PasswordManagersApi, `host${string}`>;
   return {
     ...api,

@@ -1019,24 +1019,13 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
   );
   const exception = recordValue(collection.exceptionDetails);
   if (exception) return yield* browserFailure(new Error(exceptionDescription(exception)));
-  const collectionId = stringValue(recordValue(collection.result)?.objectId);
-  if (!collectionId) return results;
-  const objectIds: string[] = [];
+  const objectIds = yield* collectionElements(
+    send,
+    stringValue(recordValue(collection.result)?.objectId),
+    capture.sessionId,
+    MAX_SNAPSHOT_CANDIDATES,
+  );
   yield* Effect.gen(function* () {
-    const properties = yield* send(
-      "Runtime.getProperties",
-      { objectId: collectionId, ownProperties: true },
-      capture.sessionId,
-    );
-    const descriptors = Array.isArray(properties.result) ? properties.result.filter(isDynamicRecord) : [];
-    objectIds.push(
-      ...descriptors
-        .filter((descriptor) => /^\d+$/.test(stringValue(descriptor.name)))
-        .sort((left, right) => Number(left.name) - Number(right.name))
-        .map((descriptor) => stringValue(recordValue(descriptor.value)?.objectId))
-        .filter(Boolean)
-        .slice(0, MAX_SNAPSHOT_CANDIDATES),
-    );
     for (let offset = 0; offset < objectIds.length && pageElementCount < limit; offset += MAX_SNAPSHOT_ELEMENTS) {
       const batch = objectIds.slice(offset, offset + MAX_SNAPSHOT_ELEMENTS);
       const resolved = yield* Effect.all(
@@ -1092,10 +1081,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
     Effect.ensuring(
       Effect.gen(function* () {
         yield* Effect.all(
-          [
-            ...objectIds.map((objectId) => send("Runtime.releaseObject", { objectId }, capture.sessionId)),
-            send("Runtime.releaseObject", { objectId: collectionId }, capture.sessionId),
-          ].map((operation) => Effect.exit(operation)),
+          objectIds.map((objectId) => Effect.exit(send("Runtime.releaseObject", { objectId }, capture.sessionId))),
           { concurrency: "unbounded" },
         );
       }).pipe(Effect.orDie),

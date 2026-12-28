@@ -14,6 +14,12 @@ export interface RemoteSessionTicket {
   signalUrl: string;
 }
 
+export interface WatchSessionGrant {
+  watchSessionId: string;
+  token: string;
+  expiresAt: number;
+}
+
 export const INGRESS_TICKET_ROUTES = ["slack", "discord", "telegram", "webhook"] as const;
 
 export type IngressTicketRoute = (typeof INGRESS_TICKET_ROUTES)[number];

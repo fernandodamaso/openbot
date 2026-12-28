@@ -1,21 +1,10 @@
 import { INPUT_LIMITS } from "./input-limits";
-import { isBoundedString, isFiniteNumber, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
+import { isBoundedString, isFiniteNumber, isIdentifier, isIdList, isNullableBoundedString } from "./ipc-bounded-values";
 import { isBoolean, isDynamicRecord, isOneOf } from "./runtime-values";
 
-export type NearWalletState = "signed-out" | "no-wallet" | "ready" | "frozen";
-export const NEAR_WALLET_STATES = ["signed-out", "no-wallet", "ready", "frozen"] as const satisfies NearWalletState[];
+export const NEAR_WALLET_STATES = ["signed-out", "no-wallet", "ready", "frozen"] as const;
+export type NearWalletState = (typeof NEAR_WALLET_STATES)[number];
 
-export type NearOwnerAction =
-  | "register"
-  | "create"
-  | "grant"
-  | "budget"
-  | "freeze"
-  | "unfreeze"
-  | "auto-pay"
-  | "manual-pay"
-  | "approve-payment"
-  | "check-backup";
 export const NEAR_OWNER_ACTIONS = [
   "register",
   "create",
@@ -27,13 +16,14 @@ export const NEAR_OWNER_ACTIONS = [
   "manual-pay",
   "approve-payment",
   "check-backup",
-] as const satisfies NearOwnerAction[];
+] as const;
+export type NearOwnerAction = (typeof NEAR_OWNER_ACTIONS)[number];
 
-export type NearPasskeyBackup = "synced" | "notSynced" | "deviceOnly";
-export const NEAR_PASSKEY_BACKUPS = ["synced", "notSynced", "deviceOnly"] as const satisfies NearPasskeyBackup[];
+export const NEAR_PASSKEY_BACKUPS = ["synced", "notSynced", "deviceOnly"] as const;
+export type NearPasskeyBackup = (typeof NEAR_PASSKEY_BACKUPS)[number];
 
-export type NearPasskeyChoice = "keep" | "replace";
-export const NEAR_PASSKEY_CHOICES = ["keep", "replace"] as const satisfies NearPasskeyChoice[];
+export const NEAR_PASSKEY_CHOICES = ["keep", "replace"] as const;
+export type NearPasskeyChoice = (typeof NEAR_PASSKEY_CHOICES)[number];
 
 export interface NearOwnerBackup {
   state: NearPasskeyBackup | null;
@@ -84,14 +74,8 @@ export interface NearPendingPayment {
 
 export const NEAR_PAYMENT_ITEM_TYPE = "near_payment";
 
-export type NearPaymentState = "sending" | "paid" | "rejected" | "failed" | "uncertain";
-export const NEAR_PAYMENT_STATES = [
-  "sending",
-  "paid",
-  "rejected",
-  "failed",
-  "uncertain",
-] as const satisfies NearPaymentState[];
+export const NEAR_PAYMENT_STATES = ["sending", "paid", "rejected", "failed", "uncertain"] as const;
+export type NearPaymentState = (typeof NEAR_PAYMENT_STATES)[number];
 
 export interface ConversationNearPayment {
   domain: string;
@@ -225,15 +209,6 @@ export function isNearRecipient(value: unknown): value is string {
   return isBoundedString(value, NEAR_WALLET_LIMITS.recipient) && /^[A-Za-z0-9._:-]+$/.test(value);
 }
 
-function isIdList(value: unknown): value is string[] {
-  return (
-    Array.isArray(value) &&
-    value.length <= INPUT_LIMITS.hostAgents &&
-    value.every(isIdentifier) &&
-    new Set(value).size === value.length
-  );
-}
-
 export function parseNearWalletCreateInput(value: unknown): NearWalletCreateInput | null {
   if (
     !isDynamicRecord(value) ||
@@ -253,7 +228,9 @@ export function parseNearBudgetInput(value: unknown): { dailyBudgetUsd: string }
 }
 
 export function parseNearAgentsInput(value: unknown): NearAgentsInput | null {
-  return isDynamicRecord(value) && typeof value.allAgents === "boolean" && isIdList(value.agentIds)
+  return isDynamicRecord(value) &&
+    typeof value.allAgents === "boolean" &&
+    isIdList(value.agentIds, INPUT_LIMITS.hostAgents)
     ? { allAgents: value.allAgents, agentIds: [...value.agentIds] }
     : null;
 }
@@ -379,7 +356,7 @@ export function parseNearWalletStatus(value: unknown): NearWalletStatus | null {
     !listOf(value.balances, NEAR_WALLET_LIMITS.assets, isNearBalance) ||
     !listOf(value.depositAssets, NEAR_WALLET_LIMITS.assets, isNearDepositAsset) ||
     typeof value.allAgents !== "boolean" ||
-    !isIdList(value.agentIds) ||
+    !isIdList(value.agentIds, INPUT_LIMITS.hostAgents) ||
     !listOf(value.rules, NEAR_WALLET_LIMITS.rules, isNearPayRule) ||
     !listOf(value.payments, NEAR_WALLET_LIMITS.rules, isNearPendingPayment) ||
     !(value.signing === null || isNearSigning(value.signing)) ||

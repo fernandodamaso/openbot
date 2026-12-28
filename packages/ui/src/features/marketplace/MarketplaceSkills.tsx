@@ -29,9 +29,10 @@ import { SkillGradient } from "@openbot/ui/skill-gradient";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createStore, For, Match, onCleanup, Show, Switch, untrack } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { DialogAgents, type DialogSkill } from "./MarketplaceAgentsDialog";
 import { useInstalls } from "./MarketplaceCards";
-import { ListingPanel, MenuCheck, MissingNotice, SkillMark } from "./MarketplaceParts";
+import { LibraryRow, ListingPanel, MissingNotice, SkillMark, VerifiedMark } from "./MarketplaceParts";
 import { libraryEntry, UnusedLibrarySkills } from "./MarketplaceSkillLibrary";
 import { createGithubRead, GithubTrustNote, githubLinkOf, githubListings } from "./marketplace-github";
 import { CATEGORY_LABELS, createMarketplaceListing } from "./marketplace-listing";
@@ -204,51 +205,6 @@ function UpdateButton(props: { model: MarketplaceModel; skill: DialogSkill; vers
         <RefreshCw aria-hidden="true" />
       </IconButton>
     </Show>
-  );
-}
-
-export function VerifiedMark(props: { on: boolean }) {
-  const { t } = useText();
-  return (
-    <Show when={props.on}>
-      <ShieldCheck class="marketplace-skill-verified" aria-hidden="true" />
-      <span class="marketplace-visually-hidden">{t("marketplace.skills.source.verified")}</span>
-    </Show>
-  );
-}
-
-function LibraryRow(props: {
-  name: string;
-  iconUrl: string | null | undefined;
-  verified: boolean;
-  line: string | undefined;
-  fallback: string;
-  onOpen: () => void;
-  children: JSX.Element;
-}) {
-  const { t } = useText();
-  const mark = () => ({ iconUrl: props.iconUrl ?? null });
-  return (
-    <li class="marketplace-app-row marketplace-skill-row">
-      <Button
-        type="button"
-        variant="ghost"
-        class="marketplace-app-row-hit"
-        aria-label={t("marketplace.open", { name: props.name })}
-        onClick={props.onOpen}
-      />
-      <SkillMark skill={mark()} size="md" />
-      <span class="marketplace-app-row-copy">
-        <span class="marketplace-skill-name">
-          <span class="marketplace-app-row-name">{props.name}</span>
-          <VerifiedMark on={props.verified} />
-        </span>
-        <span class={{ "marketplace-app-row-tagline": true, "marketplace-skill-attention": props.line !== undefined }}>
-          {props.line ?? props.fallback}
-        </span>
-      </span>
-      <span class="marketplace-app-row-status marketplace-skill-row-actions">{props.children}</span>
-    </li>
   );
 }
 
@@ -642,7 +598,7 @@ function SortMenu(props: { value: MarketplaceSkillSort; onChange: (value: Market
             <For each={SORTS}>
               {(sort) => (
                 <DropdownMenu.RadioItem value={sort} closeOnSelect>
-                  <MenuCheck on={props.value === sort} />
+                  <MenuMark on={props.value === sort} />
                   {t(SORT_LABEL[sort])}
                 </DropdownMenu.RadioItem>
               )}

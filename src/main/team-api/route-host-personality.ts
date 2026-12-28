@@ -8,7 +8,7 @@ import { parseServerPersonality } from "../server-personality-preference-store";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin } from "./request-helpers";
 
 export async function routeHostPersonality(
   context: TeamApiRequestContext,
@@ -26,11 +26,6 @@ export async function routeHostPersonality(
   const body = await readJson(request);
   if (url.pathname === HOST_PERSONALITY_ROUTES.settings) return json(200, personality.get());
   requireAdmin(member);
-  let change: ReturnType<typeof parseServerPersonality>;
-  try {
-    change = parseServerPersonality(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : sourceText("error.host.personalityInvalid"));
-  }
+  const change = parsedInput(parseServerPersonality, body, sourceText("error.host.personalityInvalid"));
   return json(200, await runCauseEffect(personality.set(change)));
 }

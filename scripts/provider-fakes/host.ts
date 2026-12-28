@@ -86,14 +86,14 @@ export const waitForEntry = (
 
 type QueryFactory = NonNullable<ConstructorParameters<typeof ClaudeAgentClient>[1]>;
 
-export function claudeUsageQuery<T>(read: () => T): QueryFactory {
+export function claudeUsageQuery<T>(read: (debugFile: string | undefined) => T): QueryFactory {
   const acknowledge = async () => undefined;
   async function* initialize() {
     yield { subtype: "init", type: "system" };
   }
-  return () => ({
+  return ({ options }) => ({
     [Symbol.asyncIterator]: initialize,
-    usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => read(),
+    usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => read(options?.debugFile),
     supportedModels: async () => [],
     applyFlagSettings: acknowledge,
     interrupt: acknowledge,

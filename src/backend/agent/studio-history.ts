@@ -19,7 +19,7 @@ import { z } from "zod";
 import { isMissingFileError } from "../file-errors";
 import { isPathInside } from "../path-containment";
 import { storedIO } from "../stored-state-effects";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 
 const logger = createOpenBotLogger("studio-history");
 const workers = Semaphore.makeUnsafe(2);

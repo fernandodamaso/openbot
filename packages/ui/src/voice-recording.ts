@@ -1,4 +1,5 @@
 import { VOICE_AUDIO_LIMITS } from "@openbot/contracts/ipc";
+import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 
 export function appendVoiceTranscript(draft: string, transcript: string): string {
   const text = transcript.trim();
@@ -12,7 +13,7 @@ export async function recordingToWav(recording: Blob): Promise<Uint8Array> {
 }
 
 export function samplesToWav(samples: Float32Array): Uint8Array {
-  return encodePcmWav(samples, VOICE_AUDIO_LIMITS.sampleRate);
+  return encodeVoiceServerWav(encodePcm16(samples), VOICE_AUDIO_LIMITS.sampleRate);
 }
 
 export async function recordingToSamples(recording: Blob): Promise<Float32Array> {
@@ -25,26 +26,6 @@ export async function recordingToSamples(recording: Blob): Promise<Float32Array>
   } finally {
     await context.close();
   }
-}
-
-function encodePcmWav(samples: Float32Array, sampleRate: number): Uint8Array {
-  const output = new Uint8Array(44 + samples.length * 2);
-  const view = new DataView(output.buffer);
-  writeAscii(output, 0, "RIFF");
-  view.setUint32(4, output.byteLength - 8, true);
-  writeAscii(output, 8, "WAVE");
-  writeAscii(output, 12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeAscii(output, 36, "data");
-  view.setUint32(40, samples.length * 2, true);
-  output.set(encodePcm16(samples), 44);
-  return output;
 }
 
 export function encodePcm16(samples: Float32Array): Uint8Array {
@@ -81,10 +62,6 @@ function resample(input: Float32Array, sourceRate: number, targetRate: number): 
   return output;
 }
 
-function writeAscii(output: Uint8Array, offset: number, value: string): void {
-  for (let index = 0; index < value.length; index += 1) output[offset + index] = value.charCodeAt(index);
-}
-
 export const VOICE_LEVEL_COUNT = 24;
 const VOICE_LEVEL_INTERVAL_MS = 80;
 const VOICE_DIGITAL_SILENCE_DB = -90;
@@ -95,10 +72,13 @@ const VOICE_MIN_RANGE_DB = 12;
 const VOICE_DIGITAL_SILENCE_PEAK = 10 ** (VOICE_DIGITAL_SILENCE_DB / 20);
 const VOICE_SILENT_MICROPHONE_MS = 8_000;
 
+export function samplesAreSilent(samples: Float32Array): boolean {
+  return samples.length > 0 && samples.every((sample) => Math.abs(sample) <= VOICE_DIGITAL_SILENCE_PEAK);
+}
+
 export async function isDigitallySilent(recording: Blob): Promise<boolean> {
   try {
-    const samples = await recordingToSamples(recording);
-    return samples.length > 0 && samples.every((sample) => Math.abs(sample) <= VOICE_DIGITAL_SILENCE_PEAK);
+    return samplesAreSilent(await recordingToSamples(recording));
   } catch {
     return false;
   }

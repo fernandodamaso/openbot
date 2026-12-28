@@ -153,7 +153,7 @@ async function verify() {
         (skipRows[0]?.missed?.count ?? 0) >= 4 &&
         skipNext > restoredAt,
     );
-    const due = routines.due(new Date()).map((entry) => entry.routine.id);
+    const due = routines.due(new Date()).map((routine) => routine.id);
     check(
       "after Restore only the run-once routine is due, once",
       { due },

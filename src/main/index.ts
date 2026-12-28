@@ -360,7 +360,8 @@ if (
   ))
 )
   process.exit(0);
-const startedOnXWayland = takeXWaylandRestartMarker(process.env, process.argv);
+const xwaylandRestart = takeXWaylandRestartMarker(process.env, process.argv);
+const startedOnXWayland = xwaylandRestart?.reason ?? null;
 const movedForSoftwareRendering = startedOnXWayland === "software-rendering";
 if (
   app.isPackaged &&
@@ -438,6 +439,8 @@ if (hasSingleInstanceLock) {
     logger.warn("The Wayland session had no monitor, so OpenBot uses XWayland until the next start.");
   if (startedOnXWayland === "above-apps")
     logger.info("The agent dock or the Dynamic Island shows above other apps, so OpenBot uses XWayland.");
+  if (xwaylandRestart?.scale)
+    logger.info(`GDK_SCALE is larger than the monitor scale, so OpenBot uses the scale ${xwaylandRestart.scale}.`);
 }
 watchGpuInfo();
 const linuxGpuMode = configureLinuxGpu({
@@ -2250,17 +2253,19 @@ if (!hasSingleInstanceLock) {
             else reopenMainWindow();
           }
         : null;
-      configureApplicationMenu(
-        service,
-        updater,
-        interfaceSize,
-        language.translate,
-        () => windowHolder.current,
-        workingAgents,
-        quitGuard,
-        quitFor,
-        askScreen,
-      );
+      const applyMenu = () =>
+        configureApplicationMenu(
+          service,
+          updater,
+          interfaceSize,
+          language.translate,
+          () => windowHolder.current,
+          workingAgents,
+          quitGuard,
+          quitFor,
+          askScreen,
+        );
+      applyMenu();
       backgroundTray = createBackgroundTray({
         icon: appIconColorImage ?? nativeImage.createFromPath(appIconPath),
         menuBar:
@@ -2333,17 +2338,7 @@ if (!hasSingleInstanceLock) {
         tray.destroy();
       });
       language.subscribe((preference) => {
-        configureApplicationMenu(
-          service,
-          updater,
-          interfaceSize,
-          language.translate,
-          () => windowHolder.current,
-          workingAgents,
-          quitGuard,
-          quitFor,
-          askScreen,
-        );
+        applyMenu();
         tray.relabel();
         for (const window of BrowserWindow.getAllWindows()) {
           sendToRenderer(window, IPC_ENDPOINTS.app.appLanguagePreference, preference);

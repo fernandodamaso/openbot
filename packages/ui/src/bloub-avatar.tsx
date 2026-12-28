@@ -21,6 +21,7 @@ export {
   type BloubAvatarProfile,
   bloubAvatarProfile,
   isAvatarColorChoice,
+  randomAvatarFace,
   SUPPORTED_AVATAR_SILHOUETTES,
   type SupportedAvatarSilhouetteId,
 } from "@openbot/brand/bloub-avatar";

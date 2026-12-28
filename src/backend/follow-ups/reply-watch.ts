@@ -25,7 +25,7 @@ const normalize = (text: string) =>
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
 
-function includesTerm(text: string, value: string) {
+export function includesTerm(text: string, value: string) {
   const term = normalize(value);
   if (!term) return false;
   return /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Hangul}]/u.test(term)

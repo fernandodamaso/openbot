@@ -16,17 +16,7 @@ export interface RemoteServerConnectionsOptions {
   onReconnectSuspended: (serverId: string) => void;
 }
 
-interface MutableStatus {
-  state: ServerSummary["state"];
-  compatibility: ServerCompatibility | null;
-  issue: ServerConnectionIssue | null;
-  connectionSequence: number;
-  capabilitiesPending: boolean;
-  hostRestart: ServerSummary["hostRestart"];
-  hostedSleep: HostedSleep;
-  hostedIssue: ServerSummary["hostedIssue"];
-  hostedStart: ServerSummary["hostedStart"];
-}
+type MutableStatus = Omit<RemoteServerConnectionStatus, "hostedSleep"> & { hostedSleep: HostedSleep };
 
 type HostedSleep = NonNullable<ServerSummary["hostedSleep"]> | null;
 

@@ -4,55 +4,19 @@ import {
   isAgentMemoryLimit,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { Effect, Result, Semaphore } from "effect";
-import { isMissingFileError } from "../backend/file-errors";
-import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
+import { Effect } from "effect";
+import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
-export class AgentMemoryLimitPreferenceStore {
-  readonly #path: string;
-  #preference: AgentMemoryLimitPreference = { limit: DEFAULT_AGENT_MEMORY_LIMIT };
-  #writes = Semaphore.makeUnsafe(1);
+type AgentMemoryLimitPreferenceStore = PreferenceStore<AgentMemoryLimitPreference>;
 
-  constructor(path: string) {
-    this.#path = path;
-  }
-
-  load(): Effect.Effect<void, PreferenceFileFailure> {
-    return Effect.gen({ self: this }, function* () {
-      const loaded = yield* Effect.result(
-        readPreferenceFile(this.#path, (parsed): AgentMemoryLimitPreference | null =>
-          isDynamicRecord(parsed) && parsed.version === 1 && isAgentMemoryLimit(parsed.limit)
-            ? { limit: parsed.limit }
-            : null,
-        ),
-      );
-      if (Result.isSuccess(loaded)) {
-        if (loaded.success) this.#preference = loaded.success;
-      } else if (!isMissingFileError(loaded.failure.cause) && !(loaded.failure.cause instanceof SyntaxError))
-        return yield* loaded.failure;
-    });
-  }
-
-  get(): AgentMemoryLimitPreference {
-    return { ...this.#preference };
-  }
-
-  readonly set = Effect.fn("AgentMemoryLimitPreference.set")(function* (
-    this: AgentMemoryLimitPreferenceStore,
-    { limit }: AgentMemoryLimitPreference,
-  ) {
-    yield* this.#writes.withPermit(
-      Effect.uninterruptible(
-        writePreferenceFile(this.#path, { version: 1, limit }).pipe(
-          Effect.tap(() =>
-            Effect.sync(() => {
-              this.#preference = { limit };
-            }),
-          ),
-        ),
-      ),
-    );
-    return this.get();
+export function createAgentMemoryLimitPreferenceStore(path: string): AgentMemoryLimitPreferenceStore {
+  return new PreferenceStore({
+    path,
+    defaultValue: { limit: DEFAULT_AGENT_MEMORY_LIMIT },
+    decode: (parsed) =>
+      isDynamicRecord(parsed) && parsed.version === 1 && isAgentMemoryLimit(parsed.limit)
+        ? { limit: parsed.limit }
+        : null,
   });
 }
 

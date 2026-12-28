@@ -2,20 +2,16 @@ import {
   HOST_AGENT_LIMIT_MAX,
   HOST_AGENT_TASK_LIMIT_MAX,
   HOST_TURN_LIMIT_MAX,
-  type HostAgentLimit,
   type HostTurnLimit,
   type HostTurnLimits,
   type HostTurnLimitsInput,
 } from "@openbot/contracts/ipc";
 import { AGENT_LIST_LIMIT_WITHOUT_LARGE_LISTS } from "@openbot/contracts/team-protocol/large-agent-lists-v1";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { choicesWithSaved, HostChoicePage, HostSettingLinkRow } from "@/features/servers/components/host-setting-pages";
+import { useHostSetting } from "@/features/servers/model/use-host-setting";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { haptics } from "@/shared/lib/haptics";
-import type { SaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 import { Gauge, Layers, UsersRound } from "@/shared/ui/icons";
 
@@ -65,20 +61,15 @@ const AGENT_LIMIT_CHOICES: readonly AgentLimitChoice[] = [
 ];
 
 function useServerTurnLimits(serverId: string) {
-  const { t, errorMessage, format } = useText();
+  const { t, format } = useText();
   const { loadServerTurnLimits, setServerTurnLimits } = useMobileWorkspaceActions();
-  const queryClient = useQueryClient();
-  const queryKey = queryKeys.serverTurnLimits(useQueryScope(), serverId);
-  const query = useQuery({
-    queryKey,
-    retry: false,
-    staleTime: 0,
-    gcTime: 0,
-    queryFn: () => loadServerTurnLimits(serverId),
-  });
-  const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState<SaveFailure | null>(null);
-  const current = query.data;
+  const setting = useHostSetting(
+    queryKeys.serverTurnLimits(useQueryScope(), serverId),
+    () => loadServerTurnLimits(serverId),
+    t("mobile.server.settings.turnLimitsLoadFailed"),
+    t("mobile.server.settings.turnLimitsSaveFailed"),
+  );
+  const current = setting.value;
 
   function save(limits: HostTurnLimits, change: Partial<HostTurnLimitsInput>) {
     const input: HostTurnLimitsInput = {
@@ -86,21 +77,8 @@ function useServerTurnLimits(serverId: string) {
       agentTaskLimit: limits.agentTaskLimit,
       ...change,
     };
-    if (saving || (input.turnLimit === limits.turnLimit && input.agentTaskLimit === limits.agentTaskLimit)) return;
-    void haptics.selection();
-    setSaving(true);
-    setFailure(null);
-    setServerTurnLimits(input, serverId)
-      .then(async (saved) => {
-        await queryClient.cancelQueries({ queryKey, exact: true });
-        queryClient.setQueryData(queryKey, saved);
-        void haptics.notification("success");
-      })
-      .catch((cause: unknown) => {
-        void haptics.notification("error");
-        setFailure({ message: errorMessage(cause, t("mobile.server.settings.turnLimitsSaveFailed")), cause });
-      })
-      .finally(() => setSaving(false));
+    if (input.turnLimit === limits.turnLimit && input.agentTaskLimit === limits.agentTaskLimit) return;
+    setting.save(() => setServerTurnLimits(input, serverId));
   }
 
   const turnLimitLabel = (choice: TurnLimitChoice) => {
@@ -122,10 +100,7 @@ function useServerTurnLimits(serverId: string) {
       ? t("mobile.server.settings.agentTaskLimitDefault", { count: current?.defaultAgentTaskLimit ?? 0 })
       : format.number(choice);
   return {
-    query,
-    saving,
-    failure,
-    loadFailed: t("mobile.server.settings.turnLimitsLoadFailed"),
+    ...setting,
     turnLimit,
     agentTaskLimit,
     turnLimitLabel,
@@ -205,38 +180,15 @@ export function ServerAgentTaskLimitPage({ serverId }: { serverId: string }) {
 }
 
 function useServerAgentLimit(serverId: string) {
-  const { t, errorMessage, format } = useText();
+  const { t, format } = useText();
   const { loadServerAgentLimit, setServerAgentLimit } = useMobileWorkspaceActions();
-  const queryClient = useQueryClient();
-  const queryKey = queryKeys.serverAgentLimit(useQueryScope(), serverId);
-  const query = useQuery({
-    queryKey,
-    retry: false,
-    staleTime: 0,
-    gcTime: 0,
-    queryFn: () => loadServerAgentLimit(serverId),
-  });
-  const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState<SaveFailure | null>(null);
-  const current = query.data;
-
-  function save(settings: HostAgentLimit, limit: number | null) {
-    if (saving || settings.limit === limit) return;
-    void haptics.selection();
-    setSaving(true);
-    setFailure(null);
-    setServerAgentLimit({ limit }, serverId)
-      .then(async (saved) => {
-        await queryClient.cancelQueries({ queryKey, exact: true });
-        queryClient.setQueryData(queryKey, saved);
-        void haptics.notification("success");
-      })
-      .catch((cause: unknown) => {
-        void haptics.notification("error");
-        setFailure({ message: errorMessage(cause, t("mobile.server.settings.agentLimitSaveFailed")), cause });
-      })
-      .finally(() => setSaving(false));
-  }
+  const setting = useHostSetting(
+    queryKeys.serverAgentLimit(useQueryScope(), serverId),
+    () => loadServerAgentLimit(serverId),
+    t("mobile.server.settings.agentLimitLoadFailed"),
+    t("mobile.server.settings.agentLimitSaveFailed"),
+  );
+  const current = setting.value;
 
   const selected: AgentLimitChoice | undefined = current ? (current.limit ?? "default") : undefined;
   const label = (choice: AgentLimitChoice) =>
@@ -249,15 +201,13 @@ function useServerAgentLimit(serverId: string) {
     return `${count}\n${t("mobile.server.settings.agentLimitOldApps", { count: AGENT_LIST_LIMIT_WITHOUT_LARGE_LISTS })}`;
   };
   return {
-    query,
-    saving,
-    failure,
-    loadFailed: t("mobile.server.settings.agentLimitLoadFailed"),
+    ...setting,
     selected,
     label,
     description,
     choose: (choice: AgentLimitChoice) => {
-      if (current) save(current, choice === "default" ? null : choice);
+      const limit = choice === "default" ? null : choice;
+      if (current && current.limit !== limit) setting.save(() => setServerAgentLimit({ limit }, serverId));
     },
   };
 }

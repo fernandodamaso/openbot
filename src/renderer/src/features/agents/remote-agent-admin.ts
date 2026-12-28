@@ -22,6 +22,7 @@ import { AGENT_HOST_SETTINGS_CAPABILITY } from "@openbot/contracts/team-protocol
 import { AGENT_NEW_CHAT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-new-chat-v1";
 import { AGENT_PLAN_CARD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
+import type { AgentProfile } from "@openbot/ui/data";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { serverCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
@@ -423,6 +424,33 @@ export async function updateRemoteAgent(
 }
 
 export type RemoteAgentAdmin = ReturnType<typeof createRemoteAgentAdmin>;
+
+export function agentWithAdminSettings(agent: AgentProfile, admin: RemoteAgentAdmin): AgentProfile {
+  const settings = admin.settings();
+  const allowAutomation = admin.automation();
+  const busyMessageMode = admin.busyMessageMode();
+  const backupModels = admin.backupModels();
+  const usageLimitReturn = admin.usageLimitReturn();
+  const quickAcknowledgement = admin.quickAcknowledgement();
+  const memory = admin.memory();
+  const fastMode = admin.fastMode();
+  const ultrafast = admin.ultrafast();
+  const computerUse = admin.computerUse();
+  const allowNewChat = admin.allowNewChat();
+  return {
+    ...agent,
+    ...(settings ? { access: settings.access } : {}),
+    ...(allowAutomation === undefined ? {} : { allowAutomation }),
+    ...(busyMessageMode ? { busyMessageMode } : {}),
+    ...(backupModels ? { backupModels } : {}),
+    ...(usageLimitReturn ? { usageLimitReturn } : {}),
+    ...(quickAcknowledgement === undefined ? {} : { quickAcknowledgement }),
+    ...(memory === undefined ? {} : { memory }),
+    ...(typeof fastMode === "boolean" ? { fastMode, ultrafast } : {}),
+    ...(computerUse === undefined ? {} : { computerUse }),
+    ...(allowNewChat === undefined ? {} : { allowNewChat }),
+  };
+}
 
 function serverHasFastMode(server: Parameters<typeof serverSupportsCapability>[0]): boolean {
   return (

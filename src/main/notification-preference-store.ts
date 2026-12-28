@@ -1,77 +1,52 @@
 import type { NotificationPreference } from "@openbot/contracts/ipc";
 import { isBoolean, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { Effect, Result, Semaphore } from "effect";
-import { isMissingFileError } from "../backend/file-errors";
-import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
-
-const DEFAULT_PREFERENCE: NotificationPreference = { desktopNotifications: true, messagePreview: true };
+import { Effect } from "effect";
+import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
 interface StoredNotificationPreference extends NotificationPreference {
   permissionRequested: boolean;
 }
 
 export class NotificationPreferenceStore {
-  readonly #path: string;
-  #stored: StoredNotificationPreference = { ...DEFAULT_PREFERENCE, permissionRequested: false };
-  #writes = Semaphore.makeUnsafe(1);
+  readonly #store: PreferenceStore<StoredNotificationPreference>;
 
   constructor(path: string) {
-    this.#path = path;
-  }
-
-  load(): Effect.Effect<void, PreferenceFileFailure> {
-    return Effect.gen({ self: this }, function* () {
-      const loaded = yield* Effect.result(
-        readPreferenceFile(this.#path, (parsed): StoredNotificationPreference | null => {
-          if (isDynamicRecord(parsed) && parsed.version === 1 && isBoolean(parsed.desktopNotifications))
-            return {
+    this.#store = new PreferenceStore<StoredNotificationPreference>({
+      path,
+      defaultValue: { desktopNotifications: true, messagePreview: true, permissionRequested: false },
+      decode: (parsed) =>
+        isDynamicRecord(parsed) && parsed.version === 1 && isBoolean(parsed.desktopNotifications)
+          ? {
               desktopNotifications: parsed.desktopNotifications,
               messagePreview: parsed.messagePreview !== false,
               permissionRequested: parsed.permissionRequested === true,
-            };
-          return null;
-        }),
-      );
-      if (Result.isSuccess(loaded)) {
-        if (loaded.success) this.#stored = loaded.success;
-      } else if (!isMissingFileError(loaded.failure.cause) && !(loaded.failure.cause instanceof SyntaxError))
-        return yield* loaded.failure;
+            }
+          : null,
     });
   }
 
+  load(): Effect.Effect<void, PreferenceFileFailure> {
+    return this.#store.load();
+  }
+
   get(): NotificationPreference {
-    return { desktopNotifications: this.#stored.desktopNotifications, messagePreview: this.#stored.messagePreview };
+    const { desktopNotifications, messagePreview } = this.#store.get();
+    return { desktopNotifications, messagePreview };
   }
 
   permissionRequested(): boolean {
-    return this.#stored.permissionRequested;
+    return this.#store.get().permissionRequested;
   }
 
   readonly set = Effect.fn("NotificationPreference.set")(function* (
     this: NotificationPreferenceStore,
     { desktopNotifications, messagePreview }: NotificationPreference,
   ) {
-    yield* this.#write((stored) => ({ ...stored, desktopNotifications, messagePreview }));
+    yield* this.#store.update((stored) => ({ ...stored, desktopNotifications, messagePreview }));
     return this.get();
   });
 
   markPermissionRequested(): Effect.Effect<void, PreferenceFileFailure> {
-    return this.#write((stored) => ({ ...stored, permissionRequested: true }));
-  }
-
-  #write(
-    change: (stored: StoredNotificationPreference) => StoredNotificationPreference,
-  ): Effect.Effect<void, PreferenceFileFailure> {
-    return this.#writes.withPermit(Effect.uninterruptible(Effect.suspend(() => this.#replace(change(this.#stored)))));
-  }
-
-  #replace(stored: StoredNotificationPreference): Effect.Effect<void, PreferenceFileFailure> {
-    return writePreferenceFile(this.#path, { version: 1, ...stored }).pipe(
-      Effect.tap(() =>
-        Effect.sync(() => {
-          this.#stored = stored;
-        }),
-      ),
-    );
+    return this.#store.update((stored) => ({ ...stored, permissionRequested: true })).pipe(Effect.asVoid);
   }
 }

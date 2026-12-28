@@ -144,6 +144,14 @@ export const messages = {
   "routine.history.nothingNew": "אין חדש",
   "routine.history.linkedFailed": "הסוכן {name} נכשל: {reason}",
   "routine.history.linkedUnfinished": "הסוכן {name} לא סיים.",
+  "routine.history.linkedNotStarted": "הסוכן {name} לא התחיל",
+  "routine.history.linkedNotStartedMore": {
+    one: "הסוכן {name} ועוד סוכן אחד לא התחילו",
+    two: "הסוכן {name} ועוד שני סוכנים לא התחילו",
+    other: "הסוכן {name} ועוד {count} סוכנים לא התחילו",
+  },
+  "routine.history.notStarted.noReport": "הסוכן הקודם סיים בלי דוח",
+  "routine.history.notStarted.notFinished": "הסוכן הקודם לא סיים",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "לא ניתן לטעון את בקשות ה-Webhook.",
 

@@ -145,6 +145,22 @@ const server = createServer((request, response) => {
     );
     return;
   }
+  if (url.pathname === "/full-width-page") {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(`<style>body{margin:0;overflow:hidden}canvas{display:block}</style><canvas></canvas><script>
+      const canvas = document.querySelector("canvas");
+      const draw = () => {
+        canvas.width = innerWidth;
+        canvas.height = innerHeight;
+        const context = canvas.getContext("2d");
+        context.fillStyle = "#f00";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+      };
+      addEventListener("resize", draw);
+      draw();
+      </script>`);
+    return;
+  }
   if (url.pathname === "/popup-parent") {
     response.setHeader("content-type", "text/html; charset=utf-8");
     response.end(`<style>
@@ -526,6 +542,16 @@ const server = createServer((request, response) => {
        <input aria-label="Frame field" oninput="document.querySelector('output').textContent='Frame input:' + this.value + ':' + event.isTrusted" onkeydown="if (event.key === 'Enter') document.querySelector('output').textContent += '|Frame key:' + event.isTrusted" />
        <input type="file" aria-label="${frameFileLabel}" />
        <output>Frame ready</output>`,
+    );
+    return;
+  }
+  if (url.pathname === "/same-site-controls") {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(
+      `<body><button onclick="document.body.dataset.clicks = Number(document.body.dataset.clicks ?? 0) + 1">Send</button>
+       <select aria-label="Mode" onchange="document.body.dataset.mode = this.value"><option value="a">Alpha</option><option value="b">Beta</option></select>
+       <input type="file" aria-label="Report" onchange="document.body.dataset.files = (document.body.dataset.files ?? '') + this.files[0].name + ';'" />
+       <button onclick="document.querySelector('[type=file]').click()">Choose file</button>`,
     );
     return;
   }
@@ -2832,6 +2858,7 @@ const typingSurfaces = [
   "closed shadow",
   "same-origin frame",
   "cross-origin frame",
+  "same-site frame",
   "closed-shadow cross-origin frame",
   "contenteditable",
 ] as const;
@@ -2910,6 +2937,7 @@ async function typingDocument(contents: WebContents, surface: TypingSurface, ori
   if (!surface.endsWith("frame")) return contents.mainFrame;
   const url = new URL("/frame?typing-focus", origin);
   if (surface.includes("cross-origin")) url.hostname = "localhost";
+  if (surface === "same-site frame") url.hostname = "b.app.localhost";
   await contents.executeJavaScript(
     `new Promise(done => {
     const mount = document.createElement('section');
@@ -3261,12 +3289,14 @@ async function runTypingAtFocusScenario(browser: BrowserHost, origin: string): P
 }
 
 async function runTypingFocusScenario(browser: BrowserHost, origin: string): Promise<void> {
-  const { tab, contents } = await openTabWithContents(browser, new URL("/blocking-frame?typing-focus", origin).href);
+  const pageUrl = new URL("/blocking-frame?typing-focus", origin);
+  pageUrl.hostname = "a.app.localhost";
+  const { tab, contents } = await openTabWithContents(browser, pageUrl.href);
   const cases = [];
   try {
     await waitForKeyInput(browser, tab.id, contents);
     for (const surface of typingSurfaces) {
-      const frame = await typingDocument(contents, surface, origin);
+      const frame = await typingDocument(contents, surface, pageUrl.origin);
       for (const trial of typingTrials(surface)) {
         const name = `${surface}: ${trial.name}`;
         const transfer = trial.change === "sibling" || trial.change === "parent";
@@ -3312,7 +3342,7 @@ async function runTypingFocusScenario(browser: BrowserHost, origin: string): Pro
     const failures = cases.filter(({ safe }) => !safe);
     const report = { status: failures.length ? "issues_found" : "passed", versions: process.versions, cases };
     await writeJsonReport(".openbot-build/browser-typing-focus.json", report);
-    assert.equal(cases.length, 53);
+    assert.equal(cases.length, 59);
     assert.deepEqual(failures, []);
   } finally {
     await runCauseEffect(browser.close(tab.id));
@@ -3457,6 +3487,53 @@ async function readNewTabFocus(
   };
 }
 
+async function readRaisesAfterLeavingApp(
+  browser: BrowserHost,
+  origin: string,
+  tabId: string,
+  window: BrowserWindow,
+): Promise<string[]> {
+  const raises: string[] = [];
+  const earlierTabIds = new Set(browser.listTabs().map((tab) => tab.id));
+  const leaveApp = async () => {
+    window.blur();
+    await waitFor(async () => BrowserWindow.getFocusedWindow() === null, "another app in front");
+  };
+  const leaveWhileLoading = async (load: () => Promise<unknown>) => {
+    const loading = load();
+    await leaveApp();
+    await loading;
+  };
+  const slowPage = `${origin}/slow-document`;
+  const steps = {
+    agentOpen: () => leaveWhileLoading(() => runCauseEffect(browser.open(slowPage, "smoke-thread", "smoke-bot"))),
+    personOpen: () =>
+      leaveWhileLoading(() => runCauseEffect(browser.open(slowPage, "smoke-thread", "smoke-bot", true))),
+    personAddress: () => leaveWhileLoading(() => runCauseEffect(browser.loadUrl(tabId, slowPage))),
+    agentNewTab: async () => {
+      await runCauseEffect(browser.loadUrl(tabId, `${origin}/focus-navigation`));
+      await focusAppWindow(window);
+      await leaveApp();
+      const result = await callBrowserTool(browser, "click", {
+        tabId,
+        target: { kind: "role", role: "link", name: "New tab", exact: true },
+      });
+      if (!result.success) throw new Error(`The new tab click behind another app failed: ${toolError(result)}`);
+      await waitFor(async () => browser.activeTabId !== tabId, "new tab shown behind another app");
+    },
+  };
+  for (const [name, step] of Object.entries(steps)) {
+    await runCauseEffect(browser.activate(tabId));
+    await focusAppWindow(window);
+    await step();
+    await new Promise((resolve) => setImmediate(resolve));
+    if (BrowserWindow.getFocusedWindow() !== null) raises.push(name);
+    for (const tab of browser.listTabs()) if (!earlierTabIds.has(tab.id)) await runCauseEffect(browser.close(tab.id));
+  }
+  await focusAppWindow(window);
+  return raises;
+}
+
 async function runFocusScenario(browser: BrowserHost, origin: string, window: BrowserWindow): Promise<void> {
   await focusAppWindow(window);
   const { tab: sameWindowTab, contents: sameWindowContents } = await openTabWithContents(browser, origin);
@@ -3511,6 +3588,7 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
   if (!afterFragment.success) throw new Error(`The navigation after a fragment failed: ${toolError(afterFragment)}`);
   sameWindowFocus.afterFragment = webContents.getFocusedWebContents() === window.webContents;
   const newTabFocus = await readNewTabFocus(browser, sameWindowTab.id, sameWindowContents, window);
+  const raisesAfterLeavingApp = await readRaisesAfterLeavingApp(browser, origin, sameWindowTab.id, window);
   await runCauseEffect(browser.close(sameWindowTab.id));
   window.webContents.focus();
   await waitFor(async () => webContents.getFocusedWebContents() === window.webContents, "app window focus for open");
@@ -3528,6 +3606,7 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
     sameWindowFocus,
     appWindowBlurs,
     newTabFocus,
+    raisesAfterLeavingApp,
     hiddenAddressKeptAppFocus,
     addressFocusedTab,
     openedFocusedTab,
@@ -3541,6 +3620,8 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
     throw new Error("A new tab from an agent click took the focus from the app window until its page loaded.");
   if (!newTabFocus.personClickFocusedNewTab)
     throw new Error("A new tab from a click of the person did not have focus when its page loaded.");
+  if (raisesAfterLeavingApp.length > 0)
+    throw new Error(`The app window came in front of another app: ${raisesAfterLeavingApp.join(", ")}.`);
   if (!hiddenAddressKeptAppFocus)
     throw new Error("A page that loaded in a hidden view took focus from the app window.");
   if (!addressFocusedTab)
@@ -4604,9 +4685,77 @@ async function runFileInputPagesScenario(browser: BrowserHost, origin: string, t
   report.sameRefUploadsTwice = (await contents.executeJavaScript("document.body.dataset.uploads", true)) === "2";
   await runCauseEffect(browser.close(tab.id));
   Object.assign(report, await pointUploadReport(browser, new URL(origin).port, path));
+  Object.assign(report, await sameSiteFrameReport(browser, new URL(origin).port, path));
   await writeJsonReport(".openbot-build/browser-file-input-pages.json", report);
   if (Object.values(report).includes(false))
     throw new Error(`A file input changed how a page is read: ${JSON.stringify(report)}`);
+}
+
+async function sameSiteFrameReport(browser: BrowserHost, port: string, path: string): Promise<Record<string, boolean>> {
+  const page = `http://a.app.localhost:${port}`;
+  const frameUrl = `http://b.app.localhost:${port}/same-site-controls`;
+  const { tab, contents } = await openTabWithContents(browser, `${page}/child`);
+  await contents.executeJavaScript(
+    `new Promise((done) => {
+      document.body.innerHTML = '<iframe id="controls" style="border:0;width:600px;height:300px"></iframe>';
+      const frame = document.querySelector('#controls');
+      frame.onload = () => done(true);
+      frame.src = ${JSON.stringify(frameUrl)};
+    })`,
+    true,
+  );
+  await waitForPresentedFrame(contents);
+  const frame = contents.mainFrame.framesInSubtree.find(({ url }) => url === frameUrl);
+  assert.ok(frame);
+  const act = async (tool: string, name: string, input: { values?: string[]; paths?: string[] } = {}) => {
+    const { elements, revision } = await runCauseEffect(browser.snapshot(tab.id));
+    const target = { kind: "ref", ref: elements.find((element) => element.name === name)?.ref, revision };
+    return callBrowserTool(browser, tool, { tabId: tab.id, target, ...input });
+  };
+  const state = async () => String(await frame.executeJavaScript("JSON.stringify(document.body.dataset)", true));
+  const documents: Array<ReadonlySet<string>> = [];
+  const stopWatching = browser.onDocumentChanged((tabId, ids) => {
+    if (tabId === tab.id) documents.push(ids);
+  });
+  const changedDocuments = async (script: string) => {
+    documents.length = 0;
+    await contents.executeJavaScript(script, true);
+    await waitFor(async () => documents.length > 0, "the documents of the page after a frame change");
+    return documents.at(-1)?.size;
+  };
+  try {
+    const clicked = await act("click", "Send");
+    const selected = await act("select_option", "Mode", { values: ["b"] });
+    const uploaded = await act("upload_files", "Report", { paths: [path] });
+    const chosen = await act("upload_files", "Choose file", { paths: [path] });
+    const observed = await state();
+    const kept = await changedDocuments(
+      "document.body.append(Object.assign(document.createElement('iframe'), { src: '/child' }))",
+    );
+    const left = await changedDocuments("document.querySelector('#controls').src = '/child'");
+    await contents.executeJavaScript(`document.querySelector("#controls").src = ${JSON.stringify(frameUrl)}`, true);
+    await waitFor(
+      async () => (await runCauseEffect(browser.snapshot(tab.id))).elements.some(({ name }) => name === "Send"),
+      "the same-site frame",
+    );
+    await contents.executeJavaScript(
+      "document.body.insertAdjacentHTML('beforeend', '<div style=\"position:fixed;inset:0\"></div>')",
+      true,
+    );
+    await waitForPresentedFrame(contents);
+    const covered = await act("click", "Send");
+    return {
+      sameSiteFrameInPageProcess: frame.processId === contents.mainFrame.processId,
+      sameSiteFrameActions: clicked.success && selected.success && uploaded.success && chosen.success,
+      sameSiteFrameState: observed === '{"clicks":"1","mode":"b","files":"report.txt;report.txt;"}',
+      sameSiteFrameUploadKept: kept === 1,
+      sameSiteFrameUploadLeft: left === 0,
+      sameSiteFrameCoveredClickRefused: !covered.success && toolError(covered).includes("covered by div"),
+    };
+  } finally {
+    stopWatching();
+    await runCauseEffect(browser.close(tab.id));
+  }
 }
 
 async function pointUploadReport(browser: BrowserHost, port: string, path: string): Promise<Record<string, boolean>> {
@@ -5784,6 +5933,40 @@ async function runScreenshotFormatScenario(browser: BrowserHost, origin: string,
     pngBytes: saved.bytes.length,
   });
   process.stdout.write("BrowserHost: photo pages gave JPEG images; text and saved screenshots stayed PNG.\n");
+  await checkFullWidthPage(browser, origin);
+}
+
+async function checkFullWidthPage(browser: BrowserHost, origin: string): Promise<void> {
+  const { tab, contents } = await openTabWithContents(browser, `${origin}/full-width-page`);
+  try {
+    const sizes: { viewport: number; page: number; rightEdge: number[] }[] = [];
+    for (const size of [{ preset: "fill" }, { preset: "custom", width: 402, height: 874, deviceScaleFactor: 1 }]) {
+      const environment = await callBrowserTool(browser, "set_environment", { tabId: tab.id, ...size });
+      if (!environment.success) throw new Error(`Full-width page size failed: ${toolError(environment)}`);
+      await waitForPresentedFrame(contents);
+      const [viewport = 0, page = 0] = z
+        .array(z.number())
+        .parse(
+          await contents.executeJavaScript("[innerWidth, document.documentElement.getBoundingClientRect().width]"),
+        );
+      const shot = await callBrowserTool(browser, "screenshot", { tabId: tab.id });
+      const picture = shot.contentItems.find((item) => item.type === "inputImage");
+      if (!shot.success || !picture) throw new Error(`No full-width screenshot: ${toolError(shot)}`);
+      const image = nativeImage.createFromDataURL(picture.imageUrl);
+      const { width, height } = image.getSize();
+      const offset = (Math.floor(height / 2) * width + width - 3) * 4;
+      sizes.push({ viewport, page, rightEdge: [...image.toBitmap().subarray(offset, offset + 3)] });
+    }
+    await writeJsonReport(".openbot-build/browser-full-width-page.json", { sizes });
+    for (const { viewport, page, rightEdge } of sizes) {
+      assert.equal(page, viewport, "A page that does not scroll lost width to a scrollbar.");
+      assert.deepEqual(rightEdge, [0, 0, 255], "The screenshot lost the right edge of a full-width page.");
+    }
+    assert.equal(sizes.at(-1)?.viewport, 402);
+  } finally {
+    await runCauseEffect(browser.close(tab.id));
+  }
+  process.stdout.write("BrowserHost: a page that does not scroll used the full width.\n");
 }
 
 async function runStyledRadioScenario(browser: BrowserHost, origin: string): Promise<void> {

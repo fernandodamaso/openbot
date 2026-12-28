@@ -1,6 +1,5 @@
 import type { AgentTemplatePreview } from "@openbot/contracts/ipc";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Stack } from "expo-router";
 import { Typography } from "heroui-native";
 import { useState } from "react";
 import { Share, View } from "react-native";
@@ -10,10 +9,10 @@ import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { type MobileAgent, useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { AndroidHeaderButton } from "@/shared/components/android-header-button";
+import { HeaderTextAction } from "@/shared/components/header-text-action";
 import { LoadFailedView } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
-import { isAndroid, isIOS } from "@/shared/lib/platform";
+import { isIOS } from "@/shared/lib/platform";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, type MobileText, useText } from "@/shared/lib/text";
 
@@ -181,7 +180,7 @@ export function AgentPublish({ agent, available }: { agent: MobileAgent; availab
           </SettingsSection>
         </>
       ) : null}
-      <PublishAction
+      <HeaderTextAction
         disabled={blocked}
         label={t(
           pending === "publish"
@@ -195,31 +194,6 @@ export function AgentPublish({ agent, available }: { agent: MobileAgent; availab
         onPress={publish}
       />
     </View>
-  );
-}
-
-function PublishAction({ disabled, label, onPress }: { disabled: boolean; label: string; onPress: () => void }) {
-  const press = () => {
-    if (disabled) return;
-    void haptics.impact("light");
-    onPress();
-  };
-  if (isAndroid)
-    return (
-      <AndroidHeaderButton
-        placement="right"
-        text={label}
-        disabled={disabled}
-        accessibilityLabel={label}
-        onPress={press}
-      />
-    );
-  return (
-    <Stack.Toolbar placement="right">
-      <Stack.Toolbar.Button disabled={disabled} accessibilityLabel={label} onPress={press}>
-        {label}
-      </Stack.Toolbar.Button>
-    </Stack.Toolbar>
   );
 }
 

@@ -16,10 +16,14 @@ const CONNECTS_AT_ONCE = 40;
 const CONNECT_TIMEOUT_MS = 8_000;
 const SSH_PORT = 22;
 const HOSTS_PER_REQUEST = 1_000;
-const FAILURES_BEFORE_ALERT = { server: 2, signal: 2, unused: 10, list: 15 };
+const FAILURES_BEFORE_ALERT = { server: 2, restart: 10, signal: 2, unused: 10, list: 15 };
+const RESTARTS_AT_ONCE = { minimum: 10, share: 0.03 };
 const ALERT_LINES = 10;
 const OPEN_LINES = 8;
 const FIXED_LINES = 5;
+const VERSIONS_SHOWN = 6;
+const BAR_LENGTH = 10;
+const CARD_COLORS = { ok: 0x2ecc71, problem: 0xe74c3c };
 const DAILY_HOUR = 9;
 const DAILY_ZONE = "Europe/Warsaw";
 
@@ -41,7 +45,7 @@ type Row = z.infer<typeof rowSchema>;
 const failureSchema = z.object({
   label: z.string(),
   reason: z.string(),
-  group: z.enum(["server", "signal", "unused", "list"]),
+  group: z.enum(["server", "restart", "signal", "unused", "list"]),
   runs: z.number(),
   since: z.number(),
   alerted: z.boolean(),
@@ -80,13 +84,21 @@ interface Problem {
   group: Failure["group"];
 }
 
-const connectedHostsSchema = z.object({ connected: z.array(z.string()), single: z.boolean() });
+type Fault = Omit<Problem, "label">;
+
+const SILENT_MACHINE: Fault = { reason: "the machine does not answer", group: "server" };
+
+const connectedHostsSchema = z.object({
+  connected: z.array(z.string()),
+  versions: z.record(z.string(), z.string()).default({}),
+  single: z.boolean(),
+});
 
 interface SignalHome {
   ready: boolean;
   listed: boolean;
   complete: boolean;
-  connected: string[];
+  connected: Map<string, string | null>;
 }
 
 const SERVER_GROUPS = ["Hosted servers", "Custom and internal servers"] as const;
@@ -103,11 +115,20 @@ interface Check {
   problems: Map<string, Problem>;
   members: Map<string, Member>;
   neverUp: string[];
+  versions: (string | null)[];
 }
 
 interface Message {
   text: string;
   keys: string[];
+}
+
+interface Card {
+  title: string;
+  color: number;
+  description: string;
+  fields: { name: string; value: string }[];
+  footer?: { text: string };
 }
 
 function kindOf(reference: string): Kind {
@@ -184,7 +205,7 @@ async function signalReady(host: string): Promise<boolean> {
 }
 
 async function connectedHosts(host: string, token: string, hostIds: readonly string[]) {
-  const connected: string[] = [];
+  const connected: SignalHome["connected"] = new Map();
   let single = true;
   for (let offset = 0; offset < hostIds.length; offset += HOSTS_PER_REQUEST) {
     const response = await fetch(`https://${host}/internal/connected-hosts`, {
@@ -195,7 +216,7 @@ async function connectedHosts(host: string, token: string, hostIds: readonly str
     });
     if (!response.ok) throw new Error(`Signal answered ${response.status}.`);
     const answer = connectedHostsSchema.parse(await response.json());
-    connected.push(...answer.connected);
+    for (const hostId of answer.connected) connected.set(hostId, answer.versions[hostId] ?? null);
     single &&= answer.single;
   }
   return { connected, single };
@@ -209,7 +230,12 @@ async function readSignalHome(host: string, token: string, hostIds: readonly str
       return null;
     }),
   ]);
-  return { ready, listed: answer !== null, complete: answer?.single ?? false, connected: answer?.connected ?? [] };
+  return {
+    ready,
+    listed: answer !== null,
+    complete: answer?.single ?? false,
+    connected: answer?.connected ?? new Map(),
+  };
 }
 
 function machineAnswers(address: string): Promise<boolean> {
@@ -237,6 +263,7 @@ async function machinesThatAnswer(machines: readonly Machine[]): Promise<Set<str
   return answering;
 }
 
+const serverKey = (row: Row) => `server:${row.server_id}`;
 const serverLabel = (row: Row) => `${row.plan} server · ${row.server_id.slice(0, 8)} · ${row.operator_host ?? "boat"}`;
 
 async function checkFleet(state: State, environment: NodeJS.ProcessEnv): Promise<Check> {
@@ -274,7 +301,7 @@ async function checkFleet(state: State, environment: NodeJS.ProcessEnv): Promise
   const running = state.rows.filter((row) => row.desired_state === "running");
   const homes = signalHomes();
   const lists = providerLists(environment);
-  const connected = new Set<string>();
+  const connected: SignalHome["connected"] = new Map();
   let signalIsComplete = true;
   let signalAnswers = false;
   const [listsAreNew] = await Promise.all([
@@ -291,7 +318,7 @@ async function checkFleet(state: State, environment: NodeJS.ProcessEnv): Promise
         token,
         running.map((row) => row.server_id),
       );
-      for (const hostId of home.connected) connected.add(hostId);
+      for (const [hostId, version] of home.connected) connected.set(hostId, version ?? connected.get(hostId) ?? null);
       signalIsComplete &&= home.complete;
       signalAnswers ||= home.ready;
       const label = `Signal · ${host}`;
@@ -321,50 +348,58 @@ async function checkFleet(state: State, environment: NodeJS.ProcessEnv): Promise
 
   const seen = new Set(state.seen);
   const neverUp: string[] = [];
-  const recordServer = (key: string, group: Member["group"], label: string, reason: string | null) => {
-    if (reason === null) seen.add(key);
+  const recordServer = (key: string, group: Member["group"], label: string, fault: Fault | null) => {
+    if (fault === null) seen.add(key);
     members.set(key, { group, state: seen.has(key) ? "checked" : "never connected" });
     if (seen.has(key)) {
-      record(key, reason === null ? null : { label, reason, group: "server" });
+      record(key, fault && { label, ...fault });
     } else {
       known.add(key);
-      neverUp.push(`${label} · ${reason}`);
+      neverUp.push(`${label} · ${fault?.reason}`);
     }
   };
-  const disconnectedReason = (host: string | null) => {
-    if (host === null) return "OpenBot is not connected to Signal";
-    if (!machineOf.has(host) && listsAreNew.every(Boolean)) return "the provider does not list the machine";
-    if (machineOf.has(host) && !answering.has(host)) return "the machine does not answer";
-    return "OpenBot is not connected to Signal";
+  const lost = disconnected.filter((row) => seen.has(serverKey(row)));
+  const restartsAtOnce = Math.max(RESTARTS_AT_ONCE.minimum, running.length * RESTARTS_AT_ONCE.share);
+  const notConnected: Fault = {
+    reason: "OpenBot is not connected to Signal",
+    group: lost.length > restartsAtOnce ? "server" : "restart",
+  };
+  const disconnectedFault = (host: string | null): Fault => {
+    if (host === null) return notConnected;
+    if (!machineOf.has(host) && listsAreNew.every(Boolean)) {
+      return { reason: "the provider does not list the machine", group: "server" };
+    }
+    if (machineOf.has(host) && !answering.has(host)) return SILENT_MACHINE;
+    return notConnected;
   };
 
   for (const row of running) {
-    const key = `server:${row.server_id}`;
+    const key = serverKey(row);
     if (connected.has(row.server_id)) {
       recordServer(key, "Hosted servers", serverLabel(row), null);
     } else if (unclear(row)) {
       members.set(key, { group: "Hosted servers", state: "unchecked" });
       known.add(key);
     } else {
-      recordServer(key, "Hosted servers", serverLabel(row), disconnectedReason(row.operator_host));
+      recordServer(key, "Hosted servers", serverLabel(row), disconnectedFault(row.operator_host));
     }
   }
   for (const { host, kind } of unused) {
     const key = `machine:${host}`;
-    const reason = answering.has(host) ? null : "the machine does not answer";
+    const fault = answering.has(host) ? null : SILENT_MACHINE;
     if (kind === "custom" || kind === "internal") {
-      recordServer(key, "Custom and internal servers", `${kind} server · ${host}`, reason);
+      recordServer(key, "Custom and internal servers", `${kind} server · ${host}`, fault);
       continue;
     }
     members.set(key, { group: kind === "pool" ? "Free pool machines" : "Machines without a server", state: "checked" });
     const label = `${kind === "pool" ? "free pool machine" : "machine"} · ${host}`;
-    record(key, reason === null ? null : { label, reason, group: "unused" });
+    record(key, fault && { label, reason: fault.reason, group: "unused" });
   }
   state.seen = [...seen].filter((key) => known.has(key));
-  return { known, checked, problems, members, neverUp };
+  return { known, checked, problems, members, neverUp, versions: [...connected.values()] };
 }
 
-const confirmed = ({ group, runs }: Failure) => runs >= FAILURES_BEFORE_ALERT[group];
+const confirmed = ({ group, runs, alerted }: Failure) => alerted || runs >= FAILURES_BEFORE_ALERT[group];
 
 function updateFailures(state: State, check: Check, now: number) {
   for (const [key, failure] of Object.entries(state.failures)) {
@@ -427,12 +462,36 @@ function groupLine(group: Member["group"], check: Check, open: ReadonlySet<strin
   if (members.length === 0) return [];
   const count = (state: Member["state"]) => members.filter(([, member]) => member.state === state).length;
   const down = members.filter(([key, { state }]) => state === "checked" && open.has(key)).length;
-  const parts = [`${group}: ${count("checked") - down} of ${members.length} up`];
-  if (down > 0) parts.push(`${down} down`);
+  const up = count("checked") - down;
+  const icon = down > 0 ? "🔴" : up > 0 ? "🟢" : "⚪";
+  const parts = [`${icon} **${group}** · ${up} of ${members.length} up`];
+  if (down > 0) parts.push(`**${down} down**`);
   for (const state of ["unchecked", "never connected"] as const) {
     if (count(state) > 0) parts.push(`${count(state)} ${state === "unchecked" ? "not checked" : state}`);
   }
   return [parts.join(" · ")];
+}
+
+function versionField({ versions }: Check): Card["fields"] {
+  const counts = new Map<string, number>();
+  for (const version of versions) if (version !== null) counts.set(version, (counts.get(version) ?? 0) + 1);
+  if (counts.size === 0) return [];
+  const newestFirst = [...counts].sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true }));
+  const older = newestFirst.slice(VERSIONS_SHOWN).reduce((sum, [, count]) => sum + count, 0);
+  const unknown = versions.filter((version) => version === null).length;
+  const rows = [
+    ...newestFirst.slice(0, VERSIONS_SHOWN),
+    ...(older > 0 ? [["older", older] as const] : []),
+    ...(unknown > 0 ? [["not known", unknown] as const] : []),
+  ];
+  const nameWidth = Math.max(...rows.map(([name]) => name.length));
+  const countWidth = Math.max(...rows.map(([, count]) => String(count).length));
+  const table = rows.map(([name, count]) => {
+    const filled = Math.max(1, Math.round((count / versions.length) * BAR_LENGTH));
+    const bar = "█".repeat(filled) + "░".repeat(BAR_LENGTH - filled);
+    return `${name.padEnd(nameWidth)}  ${bar}  ${String(count).padStart(countWidth)}`;
+  });
+  return [{ name: `OpenBot versions · ${versions.length} connected`, value: ["```", ...table, "```"].join("\n") }];
 }
 
 function changeLine(state: State, check: Check): string[] {
@@ -441,28 +500,37 @@ function changeLine(state: State, check: Check): string[] {
   const current = new Set(serverKeys(check));
   const added = [...current].filter((key) => !before.has(key)).length;
   const removed = [...before].filter((key) => !current.has(key)).length;
-  return added + removed > 0 ? [`Server list: +${added} −${removed} since the last status`] : [];
+  return added + removed > 0 ? [`-# Server list: +${added} −${removed} since the last status`] : [];
 }
 
-function dailyText(state: State, check: Check, now: number): string {
+function dailyCard(state: State, check: Check, now: number): Card {
   const open = Object.entries(state.failures).filter(([key, failure]) => check.known.has(key) && confirmed(failure));
   const openKeys = new Set(open.map(([key]) => key));
-  const lines = [...GROUPS.flatMap((group) => groupLine(group, check, openKeys)), ...changeLine(state, check)];
-  const title =
-    open.length === 0 ? "🟢 **Daily server status** · all OK" : `🔴 **Daily server status** · ${open.length} open`;
-  const sections = [`${title}\n${listed(lines, lines.length)}`];
-  if (open.length > 0) {
-    const openLines = open.map(([, { label, reason, since }]) => `${label} · ${reason} · ${duration(now - since)}`);
-    sections.push(`**Open issues** · ${open.length}\n${listed(openLines, OPEN_LINES)}`);
-  }
-  if (state.fixed.length > 0) {
-    const fixedLines = state.fixed.map(
-      ({ label, reason, since, until }) => `${label} · ${reason} · ${duration(until - since)}`,
-    );
-    sections.push(`**Fixed since the last status** · ${fixedLines.length}\n${listed(fixedLines, FIXED_LINES)}`);
-  }
-  if (sections.length === 1) sections.push("No issues since the last status.");
-  return sections.join("\n\n");
+  const openLines = open.map(([, { label, reason, since }]) => `${label} · ${reason} · **${duration(now - since)}**`);
+  const fixedLines = state.fixed.map(
+    ({ label, reason, since, until }) => `${label} · ${reason} · **${duration(until - since)}**`,
+  );
+  const issues = (name: string, lines: readonly string[], max: number) =>
+    lines.length > 0 ? [{ name: `${name} · ${lines.length}`, value: listed(lines, max) }] : [];
+  const quiet = openLines.length + fixedLines.length === 0;
+  return {
+    title: open.length === 0 ? "🟢 Daily server status · all OK" : `🔴 Daily server status · ${open.length} open`,
+    color: open.length === 0 ? CARD_COLORS.ok : CARD_COLORS.problem,
+    description: [...GROUPS.flatMap((group) => groupLine(group, check, openKeys)), ...changeLine(state, check)].join(
+      "\n",
+    ),
+    fields: [
+      ...issues("Open issues", openLines, OPEN_LINES),
+      ...versionField(check),
+      ...issues("Fixed since the last status", fixedLines, FIXED_LINES),
+    ],
+    ...(quiet ? { footer: { text: "No issues since the last status." } } : {}),
+  };
+}
+
+function cardText({ title, description, fields, footer }: Card): string {
+  const sections = fields.map(({ name, value }) => `${name}\n${value}`);
+  return [`${title}\n${description}`, ...sections, ...(footer ? [footer.text] : [])].join("\n\n");
 }
 
 function localTime(now: number) {
@@ -478,14 +546,14 @@ function localTime(now: number) {
   return { date: `${value("year")}-${value("month")}-${value("day")}`, hour: Number(value("hour")) };
 }
 
-async function post(webhook: string, text: string, tagTeam: boolean) {
+async function post(webhook: string, message: { content: string } | { embeds: Card[] }, tagTeam: boolean) {
   const url = URL.parse(webhook);
   if (url?.protocol !== "https:") throw new Error("HOSTED_POOL_ALERT_WEBHOOK_URL is not an HTTPS URL.");
   const status = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      content: tagTeam ? `<@&${BACKEND_TEAM_ROLE_ID}> ${text}` : text,
+      ...message,
       allowed_mentions: tagTeam ? { parse: [], roles: [BACKEND_TEAM_ROLE_ID] } : { parse: [] },
     }),
     signal: AbortSignal.timeout(10_000),
@@ -529,14 +597,14 @@ async function watch(environment: NodeJS.ProcessEnv, now: number) {
   const { date, hour } = localTime(now);
   try {
     for (const { text, keys } of problemMessages(state)) {
-      await post(webhook, text, true);
+      await post(webhook, { content: `<@&${BACKEND_TEAM_ROLE_ID}> ${text}` }, true);
       for (const key of keys) {
         const failure = state.failures[key];
         if (failure) failure.alerted = true;
       }
     }
     if (state.checked && hour >= DAILY_HOUR && state.daily?.date !== date) {
-      await post(webhook, dailyText(state, check, now), false);
+      await post(webhook, { embeds: [dailyCard(state, check, now)] }, false);
       state.daily = { date, servers: serverKeys(check) };
       state.fixed = [];
     }
@@ -555,7 +623,7 @@ async function dryRun(environment: NodeJS.ProcessEnv, now: number) {
   for (const failure of Object.values(state.failures)) failure.runs = FAILURES_BEFORE_ALERT[failure.group];
   const messages = problemMessages(state).map(({ text }) => text);
   const neverUp = check.neverUp.map((line) => `Never connected · ${line}`);
-  process.stdout.write(`${[dailyText(state, check, now), ...messages, ...neverUp].join("\n\n")}\n`);
+  process.stdout.write(`${[cardText(dailyCard(state, check, now)), ...messages, ...neverUp].join("\n\n")}\n`);
 }
 
 async function main(args: string[]) {

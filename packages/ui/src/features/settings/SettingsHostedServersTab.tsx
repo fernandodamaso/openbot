@@ -26,6 +26,7 @@ import { For, Show } from "solid-js";
 import { useText } from "../../text";
 import { BillingCountryPrompt } from "../billing/BillingCountryPrompt";
 import { configuredServerDescription } from "../billing/custom-server";
+import { HOSTED_SERVER_STATE_LABELS } from "./hosted-server-state-labels";
 import type { SettingsHostedServersStore } from "./stores/hosted-servers-store";
 
 interface SettingsHostedServersTabProps {
@@ -38,18 +39,6 @@ const PLAN_NAMES = {
   standard: "settings.hostedServers.plan.standard.name",
   pro: "settings.hostedServers.plan.pro.name",
 } as const satisfies Record<BillingPlanId, AppTextKey>;
-
-const STATE_LABELS = {
-  awaiting_payment: "settings.hostedServers.state.awaitingPayment",
-  creating: "settings.hostedServers.state.creating",
-  starting: "settings.hostedServers.state.starting",
-  running: "settings.hostedServers.state.running",
-  stopping: "settings.hostedServers.state.stopping",
-  stopped: "settings.hostedServers.state.stopped",
-  waking: "settings.hostedServers.state.waking",
-  error: "settings.hostedServers.state.error",
-  deleted: "settings.hostedServers.state.deleted",
-} as const satisfies Record<HostedServerState, AppTextKey>;
 
 const STATE_VARIANTS: Record<
   HostedServerState,
@@ -132,7 +121,7 @@ export function SettingsHostedServersTab(props: SettingsHostedServersTabProps) {
                             : t(
                                 server.restoring
                                   ? "settings.hostedServers.state.restoring"
-                                  : STATE_LABELS[server.state],
+                                  : HOSTED_SERVER_STATE_LABELS[server.state],
                               )}
                         </Badge>
                       }

@@ -6,6 +6,7 @@ import {
   type RoutineCalendarOwner,
   type RoutineCalendarRoutine,
   type RoutineCalendarRun,
+  type RoutineCalendarRunStatus,
   type RoutineCalendarWorkflow,
   type RoutineFields,
   type RoutineRunFields,
@@ -37,6 +38,25 @@ export interface RoutineCalendarSource<E> {
   owners(): Effect.Effect<RoutineCalendarOwner[], E>;
   routines(owner: RoutineCalendarOwner): Effect.Effect<RoutineFields[], E>;
   runs(owner: RoutineCalendarOwner, routineId: string, limit: number): Effect.Effect<RoutineRunFields[], E>;
+}
+
+export type RoutineRunOutcome = "active" | "paused" | "failed" | "completed";
+
+export function routineRunOutcome(status: RoutineCalendarRunStatus, routineActive: boolean): RoutineRunOutcome {
+  switch (status) {
+    case "scheduled":
+      return routineActive ? "active" : "paused";
+    case "queued":
+    case "running":
+      return "active";
+    case "succeeded":
+    case "cancelled":
+      return "completed";
+    case "failed":
+    case "interrupted":
+    case "needs-attention":
+      return "failed";
+  }
 }
 
 export const visitRoutineCalendar = Effect.fn("RoutineCalendar.visit")(function* <E>(

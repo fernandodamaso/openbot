@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -207,6 +208,121 @@ try {
     !agents.listAgents().some((agent) => agent.id === olderClient.id),
   );
   pass("a delete that keeps the provider history leaves the Claude transcript", existsSync(files.keptClaude));
+
+  const chatty = await profile("Chatty");
+  const chattyThread = store.ensureThreadIdNow(chatty.id);
+  extraThread(chatty.id, "chatty-side-thread");
+  const chatIds = Array.from({ length: 7 }, (_, index) => `7777777${index}-7777-4777-8777-777777777777`);
+  const [
+    oldClaude = "",
+    activeClaude = "",
+    sideClaude = "",
+    keptChat = "",
+    channelClaude = "",
+    unreadClaude = "",
+    newClaude = "",
+  ] = chatIds;
+  const chatFile = (id: string) => claudeFile("-agents-chatty", id);
+  const chatFiles = {
+    old: chatFile(oldClaude),
+    active: chatFile(activeClaude),
+    side: chatFile(sideClaude),
+    kept: chatFile(keptChat),
+    channel: chatFile(channelClaude),
+  };
+  bind(chattyThread, "claude", oldClaude);
+  bind("chatty-side-thread", "claude", sideClaude);
+  bind(chattyThread, "claude", activeClaude);
+  const stage = (threadId: string) => {
+    const session = store.database.listProviderSessions(threadId).at(-1);
+    assert.ok(session, "The thread has no session.");
+    store.database.ensureProviderHistoryImport({
+      sessionId: session.id,
+      threadId,
+      provider: session.provider,
+      externalSessionId: session.externalSessionId,
+    });
+    store.database.stageProviderHistoryFragment({
+      sessionId: session.id,
+      fragment: {
+        turnId: `turn-${threadId}`,
+        items: [{ id: "item-1", type: "agentMessage", text: "SECRET" }],
+        complete: false,
+      },
+    });
+    return () => ({
+      items: store.database.stagedProviderHistoryItems({ sessionId: session.id, turnId: `turn-${threadId}` }).length,
+      state: store.database.providerHistoryImport(session.id)?.state,
+    });
+  };
+  const chatImport = stage(chattyThread);
+  pass("the test stages one provider item of the chat", chatImport().items === 1);
+  await runCauseEffect(agents.deleteAgentHistory(chatty.id));
+  pass("Delete history of a chat deletes its active Claude transcript", !existsSync(chatFiles.active));
+  pass("Delete history of a chat deletes the transcript of its earlier session", !existsSync(chatFiles.old));
+  pass("Delete history of a chat keeps the transcript of a side thread", existsSync(chatFiles.side));
+  pass(
+    "Delete history of a chat deletes the staged provider items and closes the import",
+    chatImport().items === 0 && chatImport().state === "complete",
+  );
+  pass(
+    "Delete history of a chat keeps the agent and its session records inactive",
+    agents.listAgents().some((agent) => agent.id === chatty.id) &&
+      store.database.listProviderSessions(chattyThread).every((session) => session.state === "inactive"),
+  );
+  bind(chattyThread, "claude", keptChat);
+  const keptImport = stage(chattyThread);
+  await runCauseEffect(agents.deleteAgentHistory(chatty.id, "keep"));
+  pass("Delete history for an older client keeps the Claude transcript", existsSync(chatFiles.kept));
+  pass("Delete history for an older client deletes the staged provider items", keptImport().items === 0);
+
+  bind(chattyThread, "claude", unreadClaude);
+  chatFile(unreadClaude);
+  const newTurnFile = chatFile(newClaude);
+  const deactivate = store.database.deactivateProviderSessions.bind(store.database);
+  store.database.deactivateProviderSessions = (threadId) => {
+    deactivate(threadId);
+    if (threadId === chattyThread) bind(chattyThread, "claude", newClaude);
+  };
+  await runCauseEffect(agents.deleteAgentHistory(chatty.id));
+  store.database.deactivateProviderSessions = deactivate;
+  const [unreadSession, newSession] = store.database.listProviderSessions(chattyThread).slice(-2);
+  assert.ok(unreadSession && newSession, "The chat has no two last sessions.");
+  pass(
+    "a session without an import record is closed, so the next start does not read it again",
+    store.database.providerHistoryImport(unreadSession.id)?.state === "complete",
+  );
+  pass(
+    "a session that starts while the old one closes stays active, with its transcript",
+    newSession.externalSessionId === newClaude && newSession.state === "active" && existsSync(newTurnFile),
+  );
+
+  const channelId = randomUUID();
+  const person = { id: "local", name: "Alex" };
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name: "team",
+          title: "",
+          instructions: "",
+          members: [{ agentId: chatty.id }],
+          leadAgentId: chatty.id,
+        },
+      },
+      person,
+    ),
+  );
+  const channelThread = agents.channels.store.context(channelId, chatty.id).threadId;
+  bind(channelThread, "claude", channelClaude);
+  const channelImport = stage(channelThread);
+  await runCauseEffect(agents.deleteChannelHistory(channelId));
+  pass("Delete history of a channel deletes the member's Claude transcript", !existsSync(chatFiles.channel));
+  pass("Delete history of a channel deletes the staged provider items", channelImport().items === 0);
+  pass("Delete history of a channel keeps the transcript of the member's side thread", existsSync(chatFiles.side));
 
   lockedFolder = resolve(files.lockedClaude, "..");
   await chmod(lockedFolder, 0o500);

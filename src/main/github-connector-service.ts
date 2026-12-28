@@ -264,7 +264,7 @@ export class GitHubConnectorService {
       const hadRecord = this.#store.read().length > 0;
       yield* this.#serialize(() =>
         Effect.gen({ self: this }, function* () {
-          yield* this.#store.clear();
+          yield* this.#store.write([]);
           for (const runtime of this.#runtimes.values()) runtime.botTokens.clear();
           this.#runtimes.clear();
           this.#expired.clear();

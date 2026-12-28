@@ -21,21 +21,7 @@ import {
   creditTier,
 } from "@openbot/contracts/credits";
 import type { AppTextKey } from "@openbot/i18n";
-import {
-  Alert,
-  AlertActions,
-  AlertContent,
-  AlertDescription,
-  AlertIcon,
-  ArrowLeftRight,
-  Button,
-  Check,
-  Confetti,
-  Gift,
-  SliderField,
-  Text,
-  TriangleAlert,
-} from "@openbot/ui";
+import { ArrowLeftRight, Button, Check, Confetti, Gift, SliderField, Text } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import {
   createEffect,
@@ -49,6 +35,7 @@ import {
   Switch,
   untrack,
 } from "solid-js";
+import { LoadErrorAlert } from "../../components/LoadErrorAlert";
 import { RollingPrice } from "../../rolling-price";
 import { useText } from "../../text";
 import type { BillingDetailsCalls } from "../billing/BillingDetailsFields";
@@ -473,25 +460,6 @@ function AmountAndPacks(props: { purchase: Purchase; index: number; onIndex: (in
   );
 }
 
-function CreditsLoadError(props: { store: CreditsStore; message: string }) {
-  const { t } = useText();
-  return (
-    <Alert tone="danger" role="alert">
-      <AlertIcon>
-        <TriangleAlert aria-hidden="true" />
-      </AlertIcon>
-      <AlertContent>
-        <AlertDescription>{props.message}</AlertDescription>
-      </AlertContent>
-      <AlertActions>
-        <Button type="button" size="sm" variant="outline" onClick={() => void props.store.load()}>
-          {t("common.retry")}
-        </Button>
-      </AlertActions>
-    </Alert>
-  );
-}
-
 export function BuyCreditsPage(props: BuyCreditsPageProps): JSX.Element {
   const { t } = useText();
   const [serverId, setServerId] = createSignal<string | null>(untrack(() => props.initialServerId ?? null));
@@ -669,10 +637,10 @@ export function BuyCreditsPage(props: BuyCreditsPageProps): JSX.Element {
               <Text tone="muted">{t("billing.credits.unavailable")}</Text>
             </Match>
             <Match when={props.store.state.error}>
-              {(message) => <CreditsLoadError store={props.store} message={message()} />}
+              {(message) => <LoadErrorAlert message={message()} onRetry={() => void props.store.load()} />}
             </Match>
             <Match when={credits()?.available && !target() && !props.store.state.loading}>
-              <CreditsLoadError store={props.store} message={t("server.settings.unavailable")} />
+              <LoadErrorAlert message={t("server.settings.unavailable")} onRetry={() => void props.store.load()} />
             </Match>
           </Switch>
         </div>

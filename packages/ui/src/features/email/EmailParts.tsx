@@ -2,7 +2,6 @@ import type { EmailPerson, EmailTag } from "@openbot/contracts/ipc";
 import {
   AtSign,
   buttonVariants,
-  Check,
   ContextMenu,
   Copy,
   DropdownMenu,
@@ -106,16 +105,6 @@ export function RowTags(props: { tags: EmailTag[] }) {
         </Show>
       </span>
     </Show>
-  );
-}
-
-export function MenuMark(props: { on: boolean }) {
-  return (
-    <span class="ui-menu-check" data-checked={props.on ? "" : undefined} aria-hidden="true">
-      <Show when={props.on}>
-        <Check />
-      </Show>
-    </span>
   );
 }
 

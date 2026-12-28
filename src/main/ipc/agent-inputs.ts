@@ -7,6 +7,7 @@ import {
   type AgentMemorySelectionChange,
   type AgentTaskInput,
   type ArchiveAgentTasksInput,
+  agentBackupModelFields,
   agentThreadTitle,
   type BranchAgentTaskInput,
   type CancelAgentWaitInput,
@@ -323,21 +324,18 @@ export function parseUpdateAgentMemory(value: unknown): UpdateAgentMemoryInput {
   };
 }
 
-export function parseDeleteAgentMemory(value: unknown): DeleteAgentMemoryInput {
-  if (!isObject(value)) throw new Error("Invalid memory deletion request.");
-  return {
-    agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
-    memoryId: requireString(value.memoryId, "memoryId", INPUT_LIMITS.identifier),
+function memoryRefParser(message: string) {
+  return (value: unknown): DeleteAgentMemoryInput & AgentMemoryArchiveInput => {
+    if (!isObject(value)) throw new Error(message);
+    return {
+      agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
+      memoryId: requireString(value.memoryId, "memoryId", INPUT_LIMITS.identifier),
+    };
   };
 }
 
-export function parseAgentMemoryArchive(value: unknown): AgentMemoryArchiveInput {
-  if (!isObject(value)) throw new Error("Invalid memory archive request.");
-  return {
-    agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
-    memoryId: requireString(value.memoryId, "memoryId", INPUT_LIMITS.identifier),
-  };
-}
+export const parseDeleteAgentMemory = memoryRefParser("Invalid memory deletion request.");
+export const parseAgentMemoryArchive = memoryRefParser("Invalid memory archive request.");
 
 export function parseCreateRoutine(value: unknown): CreateRoutineInput {
   return routineCreation(value, false);
@@ -939,18 +937,7 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
   if (value.backupModels !== undefined) {
     if (value.backupModels !== null && !isAgentBackupModels(value.backupModels))
       throw new Error("Invalid backup models.");
-    result.backupModels = value.backupModels && {
-      automatic: value.backupModels.automatic,
-      order: value.backupModels.order.map(({ provider, model, providerAccountId, reasoningEffort }) => ({
-        provider,
-        model,
-        ...(providerAccountId === undefined ? {} : { providerAccountId }),
-        ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-      })),
-      ...(value.backupModels.switchAtPercentLeft === undefined
-        ? {}
-        : { switchAtPercentLeft: value.backupModels.switchAtPercentLeft }),
-    };
+    result.backupModels = value.backupModels && agentBackupModelFields(value.backupModels);
   }
   if (value.leaveUsageLimit !== undefined) {
     if (!isBoolean(value.leaveUsageLimit)) throw new Error("Invalid usage limit switch.");

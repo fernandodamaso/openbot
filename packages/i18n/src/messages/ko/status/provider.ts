@@ -55,4 +55,9 @@ export const messages = {
     "이 {provider} 계정은 다른 행({account})에도 연결되어 있어 두 행이 같은 요금제 한도를 사용합니다. 여기에서 다른 계정을 사용하려면 '연결 해제'를 선택하고 브라우저에서 chatgpt.com에서 로그아웃한 다음 '다시 로그인'을 선택하세요.",
   "status.provider.accountRemovesAfterTurn":
     "진행 중인 턴이 끝나면 OpenBot이 이 계정을 제거해요. 그다음 에이전트는 다른 계정을 써요.",
+  "status.provider.usageNoConnection":
+    "{provider}에 연결할 수 없습니다. OpenBot을 실행하는 컴퓨터의 인터넷 연결과 VPN을 확인하세요.",
+  "status.provider.usageRateLimited":
+    "{provider}에서 사용량을 읽을 수 있는 횟수를 제한합니다. OpenBot이 나중에 다시 시도합니다.",
+  "status.provider.usageRefused": "{provider}에서 사용량 전송을 거부했습니다. OpenBot이 나중에 다시 시도합니다.",
 } as const satisfies PartialTranslation<typeof source>;

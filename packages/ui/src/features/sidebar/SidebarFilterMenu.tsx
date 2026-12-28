@@ -1,5 +1,7 @@
-import { ArrowDownWideNarrow, Badge, Check, ChevronRight, DropdownMenu, Filter, Folder, Minus, X } from "@openbot/ui";
+import { SIDEBAR_CHAT_ORDERS } from "@openbot/contracts/ipc";
+import { ArrowDownWideNarrow, Badge, ChevronRight, DropdownMenu, Filter, Folder, X } from "@openbot/ui";
 import { For, Show } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { useText } from "../../text";
 import {
   SIDEBAR_LIST_SHOW_LABEL,
@@ -13,17 +15,7 @@ import {
   sidebarToggleFolder,
 } from "./sidebar-list-filter";
 import { useSidebarScope } from "./sidebar-scope";
-import { SIDEBAR_CHAT_ORDER_LABEL, SIDEBAR_CHAT_ORDERS } from "./sidebar-types";
-
-export function MenuMark(props: { on: boolean; mixed?: boolean }) {
-  return (
-    <span class="ui-menu-check" data-checked={props.on || props.mixed ? "" : undefined} aria-hidden="true">
-      <Show when={props.mixed} fallback={<Show when={props.on}>{<Check />}</Show>}>
-        <Minus />
-      </Show>
-    </span>
-  );
-}
+import { SIDEBAR_CHAT_ORDER_LABEL } from "./sidebar-types";
 
 function FolderCheck(props: { node: SidebarFolderNode }) {
   const { filterFolders, listFilter, listFilterCount, setListFilter } = useSidebarScope();

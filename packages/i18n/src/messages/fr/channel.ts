@@ -113,7 +113,7 @@ export const messages = {
   "channel.settings.deleteHistory.button": "Supprimer",
   "channel.settings.deleteHistory.confirmTitle": "Supprimer l’historique de {name} ?",
   "channel.settings.deleteHistory.confirmDescription":
-    "Tous les messages et fichiers de ce canal sont supprimés d’OpenBot et les membres les oublient. Cette action est irréversible. Les membres, les instructions, les mémoires, les routines et les tâches ne changent pas.",
+    "Tous les messages et fichiers de ce canal sont supprimés d’OpenBot et les membres les oublient. Cette action est irréversible. Les membres, les instructions, les mémoires, les routines et les tâches ne changent pas. OpenBot supprime aussi l’historique conservé par le fournisseur CLI. Une partie peut rester : Codex archive seulement ses discussions, certains fournisseurs ne peuvent pas supprimer le leur, et un serveur avec une version plus ancienne le conserve.",
   "channel.settings.deleteHistory.confirm": "Supprimer l’historique",
   "channel.settings.deleteHistory.failed": "Impossible de supprimer l’historique.",
   "channel.settings.routines": "Routines",

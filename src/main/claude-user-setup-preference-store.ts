@@ -1,17 +1,11 @@
 import { type ClaudeUserSetupSetting, DEFAULT_CLAUDE_USER_SETUP } from "@openbot/contracts/ipc";
-import { isBoolean, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
-import { PreferenceStore } from "./preference-file";
+import { createEnabledPreferenceStore, type PreferenceStore } from "./preference-file";
 
 export type ClaudeUserSetupPreferenceStore = PreferenceStore<ClaudeUserSetupSetting>;
 
 export function createClaudeUserSetupPreferenceStore(path: string): ClaudeUserSetupPreferenceStore {
-  return new PreferenceStore({
-    path,
-    defaultValue: DEFAULT_CLAUDE_USER_SETUP,
-    decode: (parsed) =>
-      isDynamicRecord(parsed) && parsed.version === 1 && isBoolean(parsed.enabled) ? { enabled: parsed.enabled } : null,
-  });
+  return createEnabledPreferenceStore(path, DEFAULT_CLAUDE_USER_SETUP);
 }
 
 export type ClaudeUserSetupControl = ReturnType<typeof claudeUserSetupControl>;

@@ -1,6 +1,7 @@
 import { fileReferenceBadge, fileReferenceName, fileReferenceTone } from "@openbot/brand/file-reference";
 import { type ChatChartSpec, chatChartHeading, chatChartSource } from "@openbot/contracts/chat-chart";
 import { chatMathStart } from "@openbot/contracts/chat-math";
+import type { MathToken } from "@openbot/contracts/chat-math-marked";
 import { isChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
 import { chatPreviewKind } from "@openbot/contracts/chat-preview";
 import { chatTagReferences } from "@openbot/contracts/chat-tag-references";
@@ -108,12 +109,6 @@ interface MarkdownTokenByType {
   image: Tokens.Image;
   blockMath: MathToken;
   inlineMath: MathToken;
-}
-
-interface MathToken extends Tokens.Generic {
-  type: "blockMath" | "inlineMath";
-  text: string;
-  display: boolean;
 }
 
 const NO_BREAK_SPACE = "\u00a0";

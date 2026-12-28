@@ -4,6 +4,7 @@ import {
   type ClientAgentSummary,
   type HostAnalytics,
 } from "@openbot/contracts/ipc";
+import type { AppFormat } from "@openbot/i18n";
 
 const DAY_MS = 86_400_000;
 
@@ -145,5 +146,25 @@ export function profileStats<Agent extends { id: string }>(
         return agent && analyticsTokens(row) > 0 ? [{ agent, tokens: analyticsTokens(row) }] : [];
       })
       .sort((a, b) => b.tokens - a.tokens),
+  };
+}
+
+function reportDate(date: string): number {
+  return Date.parse(`${date}T00:00:00Z`);
+}
+
+export function profileDates(format: AppFormat, rangeText: (range: { start: string; end: string }) => string) {
+  const long = (date: string) =>
+    format.date(reportDate(date), { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const short = (date: string) => format.date(reportDate(date), { month: "short", day: "numeric", timeZone: "UTC" });
+  return {
+    long,
+    short,
+    month: (date: string) => format.date(reportDate(date), { month: "short", timeZone: "UTC" }),
+    range: (start: string, end: string) =>
+      start === end
+        ? long(end)
+        : rangeText({ start: start.slice(0, 4) === end.slice(0, 4) ? short(start) : long(start), end: long(end) }),
+    weekday: (weekday: number) => format.date(Date.UTC(2023, 0, 1 + weekday), { weekday: "long", timeZone: "UTC" }),
   };
 }

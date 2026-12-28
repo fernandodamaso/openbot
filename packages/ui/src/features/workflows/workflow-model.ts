@@ -16,11 +16,7 @@ import {
   WORKFLOW_ASSET_CLIPS_FORMAT,
   WORKFLOW_NODE_KINDS,
   type WorkflowFileMediaKind,
-  type WorkflowMediaAspect,
-  type WorkflowMediaInput,
-  type WorkflowMediaKind,
-  type WorkflowMediaMode,
-  type WorkflowMediaOption,
+  type WorkflowMediaModel,
   type WorkflowMediaPrice,
   type WorkflowMediaPriceRequest,
   type WorkflowMediaUnavailableModel,
@@ -95,25 +91,10 @@ export interface WorkflowChannel {
   name: string;
 }
 
-export interface WorkflowImageModel {
-  id: string;
-  name: string;
+export interface WorkflowImageModel extends Omit<WorkflowMediaModel, "provider" | "providerModel" | "voices"> {
   provider: ProviderLogoVariant;
-  maker: string;
-  subscription: string;
   apiKey?: boolean;
-  credits?: boolean;
-  kinds: readonly WorkflowMediaKind[];
   voices?: boolean;
-  aspects?: readonly WorkflowMediaAspect[];
-  durations?: readonly number[];
-  defaultDuration?: number;
-  frameCount?: number;
-  resolutions?: readonly string[];
-  transparent?: boolean;
-  options?: readonly WorkflowMediaOption[];
-  inputs?: readonly WorkflowMediaInput[];
-  modes?: readonly WorkflowMediaMode[];
   accounts?: readonly ProviderAccountStatus[];
 }
 

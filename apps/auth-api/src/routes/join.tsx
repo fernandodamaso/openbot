@@ -2,7 +2,9 @@ import { createFileRoute } from "@tanstack/solid-router";
 import { JoinPage } from "../components/landing/JoinPage";
 import { joinPageText } from "../components/transactional/page-text";
 import { loadPageText } from "../lib/page-text";
-import { OPENBOT_X_HANDLE, type PageSocialImage, pageSocialImageMeta } from "../lib/site-metadata";
+import { PRIVATE_PAGE_HEADERS, PRIVATE_PAGE_META } from "../lib/private-page";
+import type { PageSocialImage } from "../lib/site-metadata";
+import { englishPageHead } from "../lib/site-page-head";
 
 const JOIN_SOCIAL_IMAGE: PageSocialImage = {
   path: "/social/join.jpg",
@@ -12,43 +14,18 @@ const JOIN_SOCIAL_IMAGE: PageSocialImage = {
 export const Route = createFileRoute("/join")({
   loader: ({ context }) => loadPageText(context.locale, joinPageText),
   head: ({ match, loaderData }) => {
-    const url = new URL("/join", match.context.siteUrl).toString();
     const text = loaderData?.text;
-    if (!text) {
-      return {
-        meta: [
-          { name: "robots", content: "noindex, nofollow, noarchive" },
-          { name: "referrer", content: "no-referrer" },
-        ],
-      };
-    }
-    const image = pageSocialImageMeta(JOIN_SOCIAL_IMAGE, match.context.siteUrl);
-    return {
-      meta: [
-        { title: text.title },
-        { name: "robots", content: "noindex, nofollow, noarchive" },
-        { name: "referrer", content: "no-referrer" },
-        { name: "description", content: text.description },
-        { property: "og:type", content: "website" },
-        { property: "og:site_name", content: "OpenBot" },
-        { property: "og:locale", content: "en_US" },
-        { property: "og:url", content: url },
-        { property: "og:title", content: text.title },
-        { property: "og:description", content: text.description },
-        ...image.openGraph,
-        { name: "twitter:card", content: "summary_large_image" },
-        { name: "twitter:site", content: OPENBOT_X_HANDLE },
-        { name: "twitter:title", content: text.title },
-        { name: "twitter:description", content: text.description },
-        ...image.twitter,
-      ],
-    };
+    if (!text) return { meta: [...PRIVATE_PAGE_META] };
+    const { title, description } = text;
+    const page = englishPageHead(match.context.siteUrl, {
+      path: "/join",
+      title,
+      description,
+      image: JOIN_SOCIAL_IMAGE,
+    });
+    return { meta: [...page.meta, ...PRIVATE_PAGE_META] };
   },
-  headers: () => ({
-    "Cache-Control": "no-store",
-    "Referrer-Policy": "no-referrer",
-    "X-Robots-Tag": "noindex, nofollow, noarchive",
-  }),
+  headers: () => PRIVATE_PAGE_HEADERS,
   component: Join,
 });
 

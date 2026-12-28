@@ -13,7 +13,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useMemo, useState } from "react";
 import { showFailureAlert, showWarningAlert } from "@/features/analytics/failure-reports";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { TwoStepRowCode, useCopyTwoStepCode } from "@/features/servers/components/vault-two-step-code";
 import { useServerUnavailableCause } from "@/features/servers/model/server-unavailable-cause";
@@ -84,16 +84,11 @@ export function ServerVaultScreen() {
   if (!state)
     return (
       <SettingsContent>
-        {query.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.vault.loadFailed")}
-            error={query.error}
-            retrying={query.isFetching}
-            onRetry={() => void query.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.vault.loading")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.vault.loadFailed")}
+          loading={t("mobile.server.vault.loading")}
+          query={query}
+        />
       </SettingsContent>
     );
   if (state.status !== "ready")

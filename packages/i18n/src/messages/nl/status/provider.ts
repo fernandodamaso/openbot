@@ -59,4 +59,9 @@ export const messages = {
     "Dit {provider}-account is ook in een andere rij verbonden ({account}), dus beide rijen gebruiken dezelfde abonnementslimieten. Om hier een ander account te gebruiken, verbreek je de verbinding van dit account, meld je je in je browser af bij chatgpt.com en kies je daarna Opnieuw inloggen.",
   "status.provider.accountRemovesAfterTurn":
     "OpenBot verwijdert dit account als de lopende beurten eindigen. De agents gebruiken dan andere accounts.",
+  "status.provider.usageNoConnection":
+    "Geen verbinding met {provider}. Controleer de internetverbinding en de VPN van de computer waarop OpenBot draait.",
+  "status.provider.usageRateLimited":
+    "{provider} beperkt hoe vaak het gebruik kan worden gelezen. OpenBot probeert het later opnieuw.",
+  "status.provider.usageRefused": "{provider} weigerde je gebruik te sturen. OpenBot probeert het later opnieuw.",
 } as const satisfies PartialTranslation<typeof source>;

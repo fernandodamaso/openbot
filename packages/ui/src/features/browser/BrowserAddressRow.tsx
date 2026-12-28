@@ -1,3 +1,4 @@
+import { browserAddressUrl } from "@openbot/contracts/browser-address";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   Button,
@@ -30,7 +31,6 @@ import { type BrowserFullViewProps, browserTabProfileLabel, browserTabStoppable 
 import { useBrowserPageCover } from "./browser-page-cover";
 import {
   type BrowserSuggestion,
-  browserAddressUrl,
   browserCompletion,
   browserDisplayUrl,
   browserSuggestions,

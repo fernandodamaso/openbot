@@ -39,6 +39,15 @@ export const messages = {
   "status.agent.modelSwitchCauseContextFull": "הצ׳אט הזה מילא את חלון ההקשר של המודל, ולכן לא נשאר למודל מקום לענות.",
   "status.agent.modelSwitchCauseStalled": "{provider} הפסיק להגיב.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} איבד את החיבור שלו.",
+  "status.agent.modelSwitchCauseGeminiLimit": "Gemini דחה את הבקשה כי הושגה מגבלת קצב או מכסת התוכנית.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini דחה את הבקשה כי מפתח ה-API השמור של Gemini הגיע למגבלת קצב או למכסה שלו.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "ל-Google לא הייתה קיבולת פנויה למודל הקודם.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini לא הצליח להשתמש במודל הקודם.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "השירות Gemini של Google לא השלים את הבקשה.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "Google לא קיבלה את ההתחברות ל-Gemini עבור הבקשה הזו.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini דחה את מפתח ה-API השמור.",
+  "status.agent.modelSwitchCauseGeminiVerification": "נדרש אימות של החשבון שלך ב-Google לפני ש-Gemini יוכל לענות.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} סיים את התור בלי תשובה. עבר אל {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "ל-{previous} לא נשארו קרדיטים. עבר ל-{model}. כדי להשתמש בו שוב, הוסף קרדיטים ואז בחר בו.",
@@ -260,6 +269,15 @@ export const messages = {
   "status.agent.planContinues": "בתוכנית יש שלבים פתוחים. הסוכן ממשיך ({current} מתוך {limit}).",
   "status.agent.planStopped": "הסוכן עצר כשבתוכנית שלו יש שלבים פתוחים. שלחו הודעה כדי להמשיך.",
   "status.agent.turnStopped": "הסוכן עצר.",
+  "status.agent.turnStoppedVideo":
+    "הסוכן עצר, אבל הסרטון שהוא התחיל לא נעצר. הוא עולה {credits} קרדיטים ויופיע בצ׳אט הזה כשיהיה מוכן.",
+  "status.agent.turnStoppedImage":
+    "הסוכן עצר, אבל התמונה שהוא התחיל לא נעצרת. היא עולה {credits} קרדיטים ותופיע בצ׳אט הזה כשתהיה מוכנה.",
+  "status.agent.turnStoppedMedia":
+    "הסוכן עצר, אבל {files} הסרטונים והתמונות שהוא התחיל לא נעצרים. הם עולים {credits} קרדיטים ויופיעו בצ׳אט הזה כשיהיו מוכנים.",
+  "status.agent.turnStoppedMediaNotMade": "הסוכן עצר. סרטון או תמונה שהוא התחיל לא נוצרו ולא נוצלו קרדיטים.",
+  "status.agent.turnStoppedMediaMissing": "הסוכן עצר. OpenBot לא הצליח לקבל סרטון או תמונה שהוא התחיל. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot לא קיבל סרטון נוסף או תמונה נוספת שהוא התחיל.",
   "status.agent.restartStopped": "OpenBot הופעל מחדש לפני שהסוכן סיים. שלחו הודעה כדי להמשיך.",
   "status.agent.restartContinues": "OpenBot הופעל מחדש לפני שהסוכן סיים. הסוכן ממשיך.",
   "status.agent.continuationLimitReached":

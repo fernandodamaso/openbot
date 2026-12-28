@@ -1,4 +1,4 @@
-import { router, Stack } from "expo-router";
+import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useState } from "react";
@@ -14,9 +14,8 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
-import { SheetFormField } from "@/shared/components/sheet-form-field";
+import { ScreenSearchField } from "@/shared/components/screen-search-field";
 import { haptics } from "@/shared/lib/haptics";
-import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { AudioWaveform, Check } from "@/shared/ui/icons";
 import { saveShortcutAgent, useShortcutAgent } from "../model/shortcut-agent";
@@ -65,28 +64,7 @@ export function ShortcutAgentPickerScreen() {
 
   return (
     <SettingsContent>
-      {isIOS ? (
-        <Stack.SearchBar
-          placeholder={placeholder}
-          autoCapitalize="none"
-          hideWhenScrolling={false}
-          hideNavigationBar={false}
-          onChangeText={(event) => setSearch(event.nativeEvent.text)}
-          onCancelButtonPress={() => setSearch("")}
-        />
-      ) : (
-        <SheetFormField
-          label={placeholder}
-          hideLabel
-          appearance="soft"
-          placeholder={placeholder}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          value={search}
-          onChangeText={setSearch}
-        />
-      )}
+      <ScreenSearchField placeholder={placeholder} value={search} onChange={setSearch} returnKeyType="search" />
       {words.length === 0 ? (
         <SettingsSection>
           <SettingsRow

@@ -164,6 +164,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "在訊息欄中輸入你的回答，然後傳送。",
   "mobile.chat.question.replyInChatHint": "在訊息欄中寫下你自己的回答。",
   "mobile.chat.question.secretBelow": "請在下方的私密輸入框中輸入。",
+  "mobile.chat.question.apiKeyBelow": "請在螢幕底部的私密輸入框中輸入金鑰。",
   "mobile.chat.question.skip": "略過",
   "mobile.chat.question.privatePlaceholder": "填寫私密回答",
   "mobile.chat.question.answerPlaceholder": "輸入你的回答",

@@ -13,7 +13,7 @@ import { createGameStudioDrafts } from "../game-studio/game-studio-draft";
 import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 
-type HostPaneView =
+export type HostPaneView =
   | "usage"
   | "schedule"
   | "tasks"

@@ -92,3 +92,61 @@ index 452e93f819eaeb5e6532a831255adc70d854df4b..3668b66b0c4fdc6765837e35cf6d3934
  exports.AppImageUpdater = AppImageUpdater;
  //# sourceMappingURL=AppImageUpdater.js.map
 \ No newline at end of file
+diff --git a/out/differentialDownloader/DifferentialDownloader.js b/out/differentialDownloader/DifferentialDownloader.js
+index c6e948a79d1bb85122b21d8ddd61a5a842ca2e8d..ffb24867fe027993d826869650d83cb9e87694cb 100644
+--- a/out/differentialDownloader/DifferentialDownloader.js
++++ b/out/differentialDownloader/DifferentialDownloader.js
+@@ -192,8 +192,10 @@ class DifferentialDownloader {
+                         reject(new Error("response has been aborted by the server"));
+                     });
+                     // Electron net handles redirects automatically, our NodeJS test server doesn't use redirects - so, we don't check 3xx codes.
+-                    if (response.statusCode >= 400) {
+-                        reject((0, builder_util_runtime_1.createHttpError)(response));
++                    if (!isRequestedRange(response, range)) {
++                        reject(unexpectedRangeError(response, range));
++                        request.abort();
++                        return;
+                     }
+                     response.pipe(firstStream, {
+                         end: false,
+@@ -241,13 +243,16 @@ class DifferentialDownloader {
+     request(requestOptions, dataHandler) {
+         return new Promise((resolve, reject) => {
+             const request = this.httpExecutor.createRequest(requestOptions, response => {
+-                if (!(0, multipleRangeDownloader_1.checkIsRangesSupported)(response, reject)) {
+-                    return;
+-                }
+                 response.on("error", reject);
+                 response.on("aborted", () => {
+                     reject(new Error("response has been aborted by the server"));
+                 });
++                const { range } = requestOptions.headers;
++                if (!isRequestedRange(response, range)) {
++                    reject(unexpectedRangeError(response, range));
++                    request.abort();
++                    return;
++                }
+                 response.on("data", dataHandler);
+                 response.on("end", () => resolve());
+             });
+@@ -257,6 +262,20 @@ class DifferentialDownloader {
+     }
+ }
+ exports.DifferentialDownloader = DifferentialDownloader;
++function isRequestedRange(response, range) {
++    if (response.statusCode !== 206) {
++        return false;
++    }
++    const contentRange = (0, builder_util_runtime_1.safeGetHeader)(response, "content-range");
++    return contentRange == null || contentRange.toLowerCase().startsWith(`${range.replace("=", " ")}/`);
++}
++function unexpectedRangeError(response, range) {
++    if (response.statusCode >= 400) {
++        return (0, builder_util_runtime_1.createHttpError)(response);
++    }
++    const contentRange = (0, builder_util_runtime_1.safeGetHeader)(response, "content-range");
++    return new Error(`Server did not send only the requested part ${range} (status ${response.statusCode}, Content-Range ${contentRange})`);
++}
+ function formatBytes(value, symbol = " KB") {
+     return new Intl.NumberFormat("en").format((value / 1024).toFixed(2)) + symbol;
+ }

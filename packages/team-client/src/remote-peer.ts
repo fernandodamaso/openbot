@@ -59,13 +59,21 @@ import { FRAME_DEFLATE_CAPABILITY } from "@openbot/contracts/team-protocol/frame
 import { readInlineFileBody } from "@openbot/contracts/team-protocol/inline-file-bodies-v1";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { addNearPayments } from "@openbot/contracts/team-protocol/near-payment-v1";
-import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
+import {
+  eventSkipsMessageExtensions,
+  optionalTeamEvent,
+  optionalTeamEventToCurrent,
+} from "@openbot/contracts/team-protocol/optional-events";
 import { addPromptAnsweringAgents } from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
 import { addPromptCloseReasons } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
 import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import { QUEUE_WELCOME_CAPABILITY, withQueueEventWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import { addReplySteps } from "@openbot/contracts/team-protocol/reply-steps-v1";
-import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
+import {
+  TEAM_SIDE_ROUTE_RESPONSE_OPTIONS,
+  TEAM_SIDE_ROUTE_WRITE_OPTIONS,
+  teamSideRouteCodec,
+} from "@openbot/contracts/team-protocol/side-routes";
 import { addSkillSuggestionNames } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import {
   decodeSyncServerMessage,
@@ -2226,32 +2234,7 @@ export function createRemoteTeamPeer(
               ? yield* peerDecode(() =>
                   withWireBlockExtensions(
                     state,
-                    sideRoute.response(pending.path, status, body, {
-                      historyExtent: true,
-                      channelAttention: true,
-                      routineCards: true,
-                      agentTaskUiBlocks: true,
-                      promptMultiSelect: true,
-                      channelIsolation: true,
-                      channelPicture: true,
-                      channelBrowser: true,
-                      channelTaskRetry: true,
-                      channelParallelLimit: true,
-                      channelAssignmentLimit: true,
-                      channelSeenSubtasks: true,
-                      channelTaskWaits: true,
-                      channelTaskWaitsV2: true,
-                      channelTaskWaitsV3: true,
-                      channelTaskStarts: true,
-                      channelStoppedWork: true,
-                      mcpManyServers: true,
-                      providerManyAccounts: true,
-                      providerManyAccountsV2: true,
-                      providerAccountUsage: "receive",
-                      routineResultsWhatsApp: true,
-                      storageWorkflowFiles: true,
-                      storageShared: true,
-                    }),
+                    sideRoute.response(pending.path, status, body, TEAM_SIDE_ROUTE_RESPONSE_OPTIONS),
                     body,
                   ),
                 )
@@ -2330,23 +2313,8 @@ export function createRemoteTeamPeer(
         return yield* new RemotePeerError({ message: sourceText("error.remote.malformedEvent") });
       state.lastEventSequence = frame.sequence;
       if (decoded.status === "known") {
-        if (sendsBlockExtensions(state)) {
-          addUiBlockAutoAnswers(decoded.event, frame.payload);
-          addUiBlockVaultRequests(decoded.event, frame.payload);
-          addUiBlockLocationRequests(decoded.event, frame.payload);
-          addUiBlockHealthRequests(decoded.event, frame.payload);
-          addUiBlockAdminActions(decoded.event, frame.payload);
-          addUiBlockArchiveThreads(decoded.event, frame.payload);
-          addReplySteps(decoded.event, frame.payload);
-          addNearPayments(decoded.event, frame.payload);
-          addSkillSuggestionNames(decoded.event, frame.payload);
-          addPromptQuestionDetails(decoded.event, frame.payload);
-          addPromptCloseReasons(decoded.event, frame.payload);
-          addPromptAnsweringAgents(decoded.event, frame.payload);
-          addRecipientThreads(decoded.event, frame.payload);
-        }
-        addVoiceRecordings(decoded.event, frame.payload);
-        addAttachmentDimensions(decoded.event, frame.payload);
+        if (!eventSkipsMessageExtensions(decoded.event.type))
+          withWireBlockExtensions(state, decoded.event, frame.payload);
         const event = state.hostCapabilities.includes(QUEUE_WELCOME_CAPABILITY)
           ? yield* peerDecode(() => withQueueEventWelcome(decoded.event, frame.payload))
           : decoded.event;
@@ -2582,18 +2550,7 @@ export function createRemoteTeamPeer(
         const payloadBody = upload
           ? null
           : sideRoute
-            ? yield* peerDecode(() =>
-                sideRoute.request(path, body, {
-                  channelIsolation: true,
-                  channelPicture: true,
-                  channelBrowser: true,
-                  channelTaskRetry: true,
-                  channelParallelLimit: true,
-                  channelAssignmentLimit: true,
-                  providerManyAccounts: true,
-                  providerManyAccountsV2: true,
-                }),
-              )
+            ? yield* peerDecode(() => sideRoute.request(path, body, TEAM_SIDE_ROUTE_WRITE_OPTIONS))
             : yield* peerDecode(() =>
                 encodeTeamProtocolV10WebRtcHttpRequest(method, path, body, {
                   preserveSemanticTags: true,

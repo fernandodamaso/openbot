@@ -1,33 +1,12 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import {
-  ROUTINE_LIMIT_POLICIES,
-  ROUTINE_MISSED_POLICIES,
-  type RoutineLimitPolicy,
-  type RoutineMissedPolicy,
-  type RoutineRunPlace,
-  type RoutineSchedule,
-} from "@openbot/contracts/ipc";
+import type { RoutineLimitPolicy, RoutineMissedPolicy, RoutineRunPlace, RoutineSchedule } from "@openbot/contracts/ipc";
 import { type CalendarDay, calendarDayDate } from "@openbot/team-client/routine-calendar-dates";
-import {
-  Button,
-  IconButton,
-  Input,
-  Popover,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  SwitchField,
-  Text,
-  Textarea,
-  toast,
-  X,
-} from "@openbot/ui";
+import { Button, IconButton, Input, Popover, SwitchField, Text, Textarea, toast, X } from "@openbot/ui";
 import { createEffect, createStore, createUniqueId, onSettled, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import type { AgentPickerAgent } from "../agents/AgentPicker";
 import { AgentSearchSelect, agentOf } from "../agents/AgentSearchSelect";
+import { RoutineLimitPolicyField, RoutineMissedPolicyField } from "./RoutinePolicyFields";
 import { RoutineSchedulePicker } from "./RoutineSchedulePicker";
 import { ROUTINE_DRAFT_KINDS, type RoutineScheduleDraft } from "./routine-schedule-draft";
 import { ROUTINE_SAVED_DRAFT_KINDS, routineDraftProblem, routineScheduleFromDraft } from "./routine-schedule-saved";
@@ -74,16 +53,6 @@ interface CardDraft {
   saving: boolean;
   error: string | null;
 }
-
-const LIMIT_LABELS = {
-  wait: "routine.settings.limitPolicy.wait",
-  skip: "routine.settings.limitPolicy.skip",
-} as const;
-
-const MISSED_LABELS = {
-  skip: "routine.settings.missedPolicy.skip",
-  "run-once": "routine.settings.missedPolicy.runOnce",
-} as const;
 
 function slotSchedule(slot: RoutineCalendarSlot, once: boolean): RoutineScheduleDraft {
   return once
@@ -328,50 +297,24 @@ export function RoutineCalendarCreateCard(props: {
             </Show>
           </div>
           <Show when={props.create.fields.limitPolicy && draft.schedule.kind !== "once"}>
-            <div class="settings-field">
-              <span id={`${id}-limit`}>{t("routine.settings.limitPolicy")}</span>
-              <Select<RoutineLimitPolicy>
-                options={[...ROUTINE_LIMIT_POLICIES]}
-                value={draft.limitPolicy}
-                onChange={(limitPolicy) => {
-                  if (limitPolicy)
-                    setDraft((value) => {
-                      value.limitPolicy = limitPolicy;
-                    });
-                }}
-                itemComponent={(item) => (
-                  <SelectItem item={item.item}>{t(LIMIT_LABELS[item.item.rawValue])}</SelectItem>
-                )}
-              >
-                <SelectTrigger aria-labelledby={`${id}-limit`}>
-                  <SelectValue<RoutineLimitPolicy>>{(state) => t(LIMIT_LABELS[state.selectedOption()])}</SelectValue>
-                </SelectTrigger>
-                <SelectContent />
-              </Select>
-            </div>
+            <RoutineLimitPolicyField
+              value={draft.limitPolicy}
+              onChange={(limitPolicy) =>
+                setDraft((value) => {
+                  value.limitPolicy = limitPolicy;
+                })
+              }
+            />
           </Show>
           <Show when={props.create.fields.missedPolicy}>
-            <div class="settings-field">
-              <span id={`${id}-missed`}>{t("routine.settings.missedPolicy")}</span>
-              <Select<RoutineMissedPolicy>
-                options={[...ROUTINE_MISSED_POLICIES]}
-                value={draft.missedPolicy}
-                onChange={(missedPolicy) => {
-                  if (missedPolicy)
-                    setDraft((value) => {
-                      value.missedPolicy = missedPolicy;
-                    });
-                }}
-                itemComponent={(item) => (
-                  <SelectItem item={item.item}>{t(MISSED_LABELS[item.item.rawValue])}</SelectItem>
-                )}
-              >
-                <SelectTrigger aria-labelledby={`${id}-missed`}>
-                  <SelectValue<RoutineMissedPolicy>>{(state) => t(MISSED_LABELS[state.selectedOption()])}</SelectValue>
-                </SelectTrigger>
-                <SelectContent />
-              </Select>
-            </div>
+            <RoutineMissedPolicyField
+              value={draft.missedPolicy}
+              onChange={(missedPolicy) =>
+                setDraft((value) => {
+                  value.missedPolicy = missedPolicy;
+                })
+              }
+            />
           </Show>
           <Show when={props.create.fields.runIn}>
             <div class="settings-field">

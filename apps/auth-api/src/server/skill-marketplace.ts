@@ -734,38 +734,23 @@ export class SkillMarketplace {
   }
 
   setFeatured(skillId: string, featured: boolean) {
-    return Effect.fn("SkillMarketplace.setFeatured")(() =>
-      Effect.gen({ self: this }, function* () {
-        const bindings = yield* MarketplaceStorage;
-
-        const result = yield* marketplaceCall(() =>
-          bindings.DB.prepare(
-            "UPDATE marketplace_skills SET featured = ? WHERE id = ? AND approved_version_id IS NOT NULL RETURNING 1 AS changed",
-          )
-            .bind(featured ? 1 : 0, skillId)
-            .all(),
-        );
-        if (result.results.length !== 1)
-          return yield* Effect.fail(
-            marketplaceError(new SkillMarketplaceError(404, "skill_not_found", "The skill was not found.")),
-          );
-      }),
-    )().pipe(
-      Effect.provide(MarketplaceStorage.layer(this.bindings)),
-      Effect.ensuring(purgeCatalog(this.cache, "skills")),
-    );
+    return this.setFlag(skillId, "featured", featured);
   }
 
   setVerified(skillId: string, verified: boolean) {
-    return Effect.fn("SkillMarketplace.setVerified")(() =>
+    return this.setFlag(skillId, "verified", verified);
+  }
+
+  private setFlag(skillId: string, column: "featured" | "verified", value: boolean) {
+    return Effect.fn(`SkillMarketplace.set${column === "featured" ? "Featured" : "Verified"}`)(() =>
       Effect.gen({ self: this }, function* () {
         const bindings = yield* MarketplaceStorage;
 
         const result = yield* marketplaceCall(() =>
           bindings.DB.prepare(
-            "UPDATE marketplace_skills SET verified = ? WHERE id = ? AND approved_version_id IS NOT NULL RETURNING 1 AS changed",
+            `UPDATE marketplace_skills SET ${column} = ? WHERE id = ? AND approved_version_id IS NOT NULL RETURNING 1 AS changed`,
           )
-            .bind(verified ? 1 : 0, skillId)
+            .bind(value ? 1 : 0, skillId)
             .all(),
         );
         if (result.results.length !== 1)

@@ -28,6 +28,7 @@ import {
   type WAVersion,
 } from "@openbot/whatsapp/baileys";
 import { Effect } from "effect";
+import { rememberNewestEntry } from "../../remember-newest";
 import {
   MessagingAdapterError,
   WhatsAppFailureSend,
@@ -681,7 +682,7 @@ export class WhatsAppSession {
         if (typeof result === "object" && result.error)
           throw attempt > 1 ? new Error("not_confirmed") : new WhatsAppRefusedError(result.error);
         if (sent.message) this.#store.putOutbound(sent.key.id, sent.message);
-        if (isPnUser(jid)) remember(this.#postChats, messageId, address);
+        if (isPnUser(jid)) rememberNewestEntry(this.#postChats, messageId, address, CHAT_MEMORY_LIMIT);
         if (result === "timeout" && needsConfirmation) throw new WhatsAppPostUnconfirmed(sent.key.id);
         return sent;
       } catch (error) {
@@ -715,7 +716,7 @@ export class WhatsAppSession {
       }),
     ]).finally(() => clearTimeout(timer));
     if (lid) return lid;
-    if (lid === null) remember(this.#noLid, jid, this.#now());
+    if (lid === null) rememberNewestEntry(this.#noLid, jid, this.#now(), CHAT_MEMORY_LIMIT);
     else logger.warn("WhatsApp: no LID for a contact in time; the post goes to the phone number.");
     return jid;
   }
@@ -780,13 +781,6 @@ function onAddress(content: AnyMessageContent, jid: string, address: string): An
   if ("react" in content && content.react.key)
     return { ...content, react: { ...content.react, key: onKey(content.react.key, jid, address) } };
   return content;
-}
-
-function remember<V>(memory: Map<string, V>, key: string, value: V): void {
-  memory.delete(key);
-  memory.set(key, value);
-  const oldest = memory.size > CHAT_MEMORY_LIMIT ? memory.keys().next().value : undefined;
-  if (oldest !== undefined) memory.delete(oldest);
 }
 
 function onKey<K extends WAMessageKey>(key: K, jid: string, address: string): K {

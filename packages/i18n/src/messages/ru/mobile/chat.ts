@@ -230,6 +230,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "Напишите ответ в поле сообщения и отправьте его.",
   "mobile.chat.question.replyInChatHint": "Свой ответ можно написать в поле сообщения.",
   "mobile.chat.question.secretBelow": "Введите его ниже, в личном поле.",
+  "mobile.chat.question.apiKeyBelow": "Введите ключ в личное поле внизу экрана.",
   "mobile.chat.question.skip": "Пропустить",
   "mobile.chat.question.privatePlaceholder": "Введите приватный ответ",
   "mobile.chat.question.answerPlaceholder": "Напишите ответ",

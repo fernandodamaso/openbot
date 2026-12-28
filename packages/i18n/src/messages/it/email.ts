@@ -219,6 +219,9 @@ export const messages = {
   "email.compose.send": "Invia",
   "email.compose.sent": "Inviata",
   "email.compose.saveFailed": "Bozza non salvata",
+  "email.compose.senderReplaced": "Inviata da {address}",
+  "email.compose.senderReplacedHint":
+    "Gmail non ha usato {alias}. In Gmail, controlla che sia aggiunto e verificato in Impostazioni > Account > Invia messaggio come.",
   "email.compose.failed": "Impossibile inviare l'email.",
   "email.compose.tooManyRecipients": "Usa al massimo {limit} indirizzi in A, Cc e Ccn.",
   "email.compose.invalidRecipients": "Correggi gli indirizzi in rosso.",

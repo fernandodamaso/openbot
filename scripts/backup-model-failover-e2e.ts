@@ -24,7 +24,7 @@ import { PARTIAL_LIST_RECHECK_MS } from "../src/backend/acp-flavor";
 import type { StoredProviderAccountPool } from "../src/backend/agent/provider-account-store";
 import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
 import type { AgentClient } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
+import type { AgentCliInfo } from "../src/backend/cli";
 import type { RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
@@ -380,6 +380,15 @@ const turn = (message) => {
     refuse("model_not_found", ${JSON.stringify(MODEL_NOT_OFFERED)});
     return;
   }
+  if (input.includes("old-address") && !process.env.ANTHROPIC_BASE_URL) {
+    const refuseOldAddress = () => {
+      if (input.includes("late-refusal") && !fs.existsSync(${JSON.stringify(heldTurnFile)})) return setTimeout(refuseOldAddress, 25);
+      write({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "seven_day", resetsAt: Math.floor(clock() / 1000) + 220_000 },
+        session_id: sessionId, uuid: randomUUID() });
+      refuse("rate_limit", "You've hit your weekly limit");
+    };
+    return refuseOldAddress();
+  }
   if (input.includes("held-answer")) {
     const release = () => {
       if (!fs.existsSync(${JSON.stringify(heldTurnFile)})) return setTimeout(release, 25);
@@ -728,21 +737,19 @@ class ClaudeStandIn extends EventEmitter<AgentClientEvents> implements AgentClie
   readonly toolAnswers = new Map<RequestId, unknown>();
   readonly #started = new Set<string>();
 
-  constructor(cli: ClaudeCliInfo, accountEnvironment?: Readonly<Record<string, string>>) {
+  constructor(cli: AgentCliInfo, accountEnvironment?: Readonly<Record<string, string>>) {
     super();
-    this.#real = accountEnvironment
-      ? new ClaudeAgentClient(
-          cli,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          () => accountEnvironment,
-        )
-      : new ClaudeAgentClient(cli);
+    this.#real = new ClaudeAgentClient(
+      cli,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => ({ ...accountEnvironment, ...claudeVariables }),
+    );
     this.readHistory = this.#real.readHistory;
     this.#real.on("notification", (notification) => {
       if (notification.method === "turn/started" && isDynamicRecord(notification.params)) {
@@ -794,9 +801,10 @@ class ClaudeStandIn extends EventEmitter<AgentClientEvents> implements AgentClie
     if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
     switch (method) {
       case "account/read":
-        return providerSync(() =>
-          decoder({ account: claudeSignedOut ? null : { type: "claude", email: "claude@example.com" } }),
-        );
+        return providerSync(() => {
+          if (claudeDoesNotStart) throw new Error("Claude did not start.");
+          return decoder({ account: claudeSignedOut ? null : { type: "claude", email: "claude@example.com" } });
+        });
       case "account/rateLimits/read":
         return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
       case "model/list":
@@ -978,6 +986,9 @@ const events: AgentEvent[] = [];
 
 let codexRequestTimeoutMs = CODEX_REQUEST_TIMEOUT_MS;
 let claudeSignedOut = false;
+let claudeDoesNotStart = false;
+let claudeVariables: Readonly<Record<string, string>> = {};
+let idleRelease: { checkMs: number; afterMs: number } | null = null;
 let museSideClients = 0;
 const signInNotices: string[] = [];
 
@@ -1057,6 +1068,7 @@ function startService(
     browser: idleAgentBrowser,
     ...(providerAccounts ? { providerAccounts } : {}),
     preferredProvider: "claude",
+    ...(idleRelease ? { providerIdleRelease: idleRelease } : {}),
     offProviders: AGENT_PROVIDERS.filter((provider) => !providers.includes(provider)),
     ...(customAgent ? { credentials: customAgentCredentials } : {}),
     clientFactory: (provider, cli, _confinement, accountEnvironment) => {
@@ -5592,6 +5604,63 @@ try {
       }
     });
 
+  await check("a message that waits for a model change behind a side thread tells the sender why", async () => {
+    failing([]);
+    await deleteAgentsWithWaitingWork();
+    await restart();
+    await rm(heldTurnFile, { force: true });
+    try {
+      await createCodex("Model Change Lead");
+      const callTool = codexTools;
+      assert.ok(callTool, "The Codex agent ran a turn.");
+      const agent = await createReady("ModelChanger");
+      const listed = async () => (await callTool("list_agents", {})).agents.find(({ id }) => id === agent.id);
+      const before = turns().length;
+      const thread = await runCauseEffect(service.startTask({ agentId: agent.id, text: "held-answer" }));
+      await waitFor("the side thread to start", () =>
+        turns()
+          .slice(before)
+          .some((turn) => turn.input.includes("held-answer")),
+      );
+      await runCauseEffect(service.updateAgent({ agentId: agent.id, provider: "codex", model: CODEX_MODEL }));
+      assert.equal(agentOf(agent.id).pendingRuntime?.provider, "codex", "The change waits for the side thread.");
+      const idleQueue = await listed();
+      assert.equal(idleQueue?.status, "working");
+      assert.equal(idleQueue?.queuedBecause, undefined, "No message waits, so there is no reason.");
+
+      const second = await runCauseEffect(service.startTask({ agentId: agent.id, text: "second thread" }));
+      const onlyThread = await listed();
+      assert.equal(onlyThread?.queuedBecause, "model-change", "A message that waits in a thread gives the reason.");
+
+      const { deliveries } = await callTool("send_message", {
+        recipientAgentIds: [agent.id],
+        text: "work behind the change",
+        expectsReply: false,
+      });
+      const receipt = deliveries[0];
+      assert.ok(receipt, "The message has a delivery.");
+      assert.equal(receipt.queuedBecause, "model-change");
+      assert.ok(receipt.note?.includes("do not send it again"), "The note tells the sender not to send it again.");
+      const row = await listed();
+      assert.equal(row?.status, "working");
+      assert.equal(row?.queuedBecause, "model-change");
+
+      writeFileSync(heldTurnFile, "release");
+      await waitFor("the message to run after the change", () => {
+        return mailbox.getDelivery(receipt.id)?.delivery.status === "completed";
+      });
+      await waitFor("the second thread to end", () => service.readTask(agent.id, second.id).activeTurnId === null);
+      assert.equal(service.readTask(agent.id, thread.id).activeTurnId, null, "The first thread ended.");
+      assert.equal(agentOf(agent.id).provider, "codex", "The change applied.");
+      assert.equal((await listed())?.queuedBecause, undefined, "No reason stays.");
+      return { note: receipt.note };
+    } finally {
+      writeFileSync(heldTurnFile, "release");
+      await deleteAgentsWithWaitingWork();
+      await restart();
+    }
+  });
+
   failing([]);
   const idleAgents = service
     .listAgents()
@@ -5820,6 +5889,123 @@ try {
         }
       },
     );
+
+  await check("a saved provider variable ends the usage-limit hold of each account after the restart", () =>
+    withSecondAccount(false, async (accountId) => {
+      const own = await createReady("OldAddressOwn");
+      const added = await createReady("OldAddressAdded");
+      const late = await createReady("OldAddressLate");
+      const sender = await createReady("OldAddressSender");
+      await runCauseEffect(service.updateAgent({ agentId: added.id, providerAccountId: accountId }));
+      await runCauseEffect(service.updateAgent({ agentId: late.id, model: BACKUP }));
+      await runCauseEffect(service.updateAgent({ agentId: sender.id, model: BACKUP }));
+      const statusOf = (id: string) => mailbox.getDelivery(id)?.delivery.status;
+      const requests = (text: string) => turns().filter((turn) => turn.input.includes(text)).length;
+      const isHeld = (id: string, text: string, count: number) => () =>
+        requests(text) === count && statusOf(id) === "queued";
+      const ownWork = await submit(own.id, "old-address own");
+      const addedWork = await submit(added.id, "old-address added");
+      await waitFor("the own account to be held", isHeld(ownWork, "old-address own", 1));
+      await waitFor("the added account to be held", isHeld(addedWork, "old-address added", 1));
+
+      await runCauseEffect(service.restartProvider("claude"));
+      assert.equal((await send(sender.id, "after the restart")).status, "completed");
+      assert.equal(requests("old-address own"), 1, "A restart with no changed variable keeps the hold.");
+
+      claudeVariables = { OTHER_VARIABLE: "1" };
+      await runCauseEffect(service.providerSpawnSettingsChanged("claude"));
+      await waitFor("the own account to be held again", isHeld(ownWork, "old-address own", 2));
+      await waitFor("the added account to be held again", isHeld(addedWork, "old-address added", 2));
+
+      assert.equal((await send(sender.id, "before the teammate message")).status, "completed");
+      const sent = await callTool("send_message", {
+        recipientAgentIds: [own.id],
+        text: "old-address teammate",
+        expectsReply: false,
+      });
+      const teammateWork = teammateToolResult.parse(JSON.parse(sent.text)).deliveries[0]?.id;
+      assert.ok(teammateWork, "The teammate message has a delivery.");
+      assert.equal(statusOf(teammateWork), "queued", "The teammate message waits at the limit.");
+
+      await rm(heldTurnFile, { force: true });
+      const lateWork = await submit(late.id, "old-address late-refusal");
+      await waitFor("the late turn to run", () => requests("late-refusal") === 1);
+      claudeVariables = { ANTHROPIC_BASE_URL: "http://127.0.0.1:9", ANTHROPIC_AUTH_TOKEN: "e2e-gateway" };
+      await runCauseEffect(service.providerSpawnSettingsChanged("claude"));
+      await settle();
+      assert.equal(requests("old-address own"), 2, "No held message starts while the old process still works.");
+      writeFileSync(heldTurnFile, "");
+      const work = [ownWork, addedWork, teammateWork, lateWork];
+      await waitFor("all held messages to run at the new address", () =>
+        work.every((id) => statusOf(id) === "completed"),
+      );
+      return { own: requests("old-address own"), added: requests("old-address added"), late: requests("late-refusal") };
+    }).finally(() => {
+      claudeVariables = {};
+    }),
+  );
+
+  const saveVariablesDuringTurn = async (accountId: string, name: string, stopRestart: () => void) => {
+    const own = await createReady(`${name}Own`);
+    const added = await createReady(`${name}Added`);
+    const busy = await createReady(`${name}Busy`);
+    await runCauseEffect(service.updateAgent({ agentId: added.id, providerAccountId: accountId }));
+    await runCauseEffect(service.updateAgent({ agentId: busy.id, model: BACKUP }));
+    const work = [await submit(own.id, `old-address ${name}`), await submit(added.id, `old-address ${name}`)];
+    const requests = () => turns().filter((turn) => turn.input.includes(`old-address ${name}`)).length;
+    const all = (status: string) => work.every((id) => mailbox.getDelivery(id)?.delivery.status === status);
+    await waitFor("both accounts to be held", () => requests() === 2 && all("queued"));
+    await rm(heldTurnFile, { force: true });
+    const running = await submit(busy.id, `held-answer ${name}`);
+    await waitFor("the other turn to run", () => turns().some((turn) => turn.input.includes(`held-answer ${name}`)));
+    claudeVariables = { ANTHROPIC_BASE_URL: "http://127.0.0.1:9", ANTHROPIC_AUTH_TOKEN: "e2e-gateway" };
+    await runCauseEffect(service.providerSpawnSettingsChanged("claude"));
+    stopRestart();
+    writeFileSync(heldTurnFile, "");
+    await waitFor("the other turn to end", () => mailbox.getDelivery(running)?.delivery.status !== "running");
+    return { busy, requests, all };
+  };
+
+  await check("saved variables end the hold when an idle process starts again after a cancelled restart", () => {
+    const release = { checkMs: 100, afterMs: 30 * 60_000 };
+    idleRelease = release;
+    return withSecondAccount(false, async (accountId) => {
+      const { busy, requests, all } = await saveVariablesDuringTurn(accountId, "IdleWake", () => {
+        service.cancelProviderRestart("claude");
+      });
+      assert.ok(requests() === 2 && all("queued"), "A cancelled restart keeps the hold.");
+      const started = clients.length;
+      release.afterMs = 0;
+      await waitFor("the idle process to stop", () => clients.slice(0, started).every((client) => !client.running));
+      release.afterMs = 30 * 60_000;
+      assert.equal((await send(busy.id, "wake the provider")).status, "completed");
+      await waitFor("both held messages to run", () => all("completed"));
+      return { requests: requests() };
+    }).finally(() => {
+      idleRelease = null;
+      claudeVariables = {};
+    });
+  });
+
+  await check("saved variables end the hold of each account when the provider stops before the restart", () =>
+    withSecondAccount(false, async (accountId) => {
+      const { requests, all } = await saveVariablesDuringTurn(accountId, "EarlyExit", () => {
+        claudeDoesNotStart = true;
+        for (const client of clients) if (client.running) client.emit("exit", new Error("The process stopped."));
+      });
+      await waitFor("the waiting restart to end with no process", () => {
+        const row = service.getStatus().providers?.find(({ id }) => id === "claude");
+        return row?.state !== "available" && !row?.restartPending;
+      });
+      claudeDoesNotStart = false;
+      await setClaudeSignedOut(false);
+      await waitFor("both held messages to run", () => all("completed"));
+      return { requests: requests() };
+    }).finally(() => {
+      claudeDoesNotStart = false;
+      claudeVariables = {};
+    }),
+  );
 
   report.passed = true;
 } catch (error) {

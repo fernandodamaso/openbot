@@ -10,6 +10,7 @@ import {
   type ConversationMessage,
   isAgentEvent,
   isAgentTasksSnapshot,
+  parseRoutineRunConversationEventItemType,
   routineCardMessageId,
   routineReportMessageId,
   routineRunConversationEventItemType,
@@ -749,6 +750,126 @@ try {
     return { waits: waits.list(owner.id).waits.length };
   });
 
+  await step("A run that names a side-thread wait keeps its status in that thread (#42424)", async () => {
+    const owner = await runCauseEffect(
+      store.createAgent({ name: "Status", description: "Shows runs", avatarSeed: "wait-status", avatarHue: null }),
+    );
+    const thread = tasks.create(owner.id, "Follow the import", "user");
+    const event = createIdleRoutine(owner.id, "Import ended", "Check the import.");
+    const ref = { agentId: owner.id, routineId: event.id };
+    const mainThreadId = owner.threadId ?? "";
+    const stored = (threadId: string) =>
+      conversation.ensureSnapshot(owner.id, threadId).messages.filter((message) => message.routine || message.itemType);
+    const statusRows = (runId: string) =>
+      stored(thread.threadId).flatMap((message) => {
+        const line = parseRoutineRunConversationEventItemType(message.itemType);
+        return line?.runId === runId ? [line.status] : [];
+      });
+    const start = async () => {
+      const request = await requestInTurn(owner.id, "Tell me when the import ends.", thread.taskId);
+      const waitId = String(awaitEvent(owner.id, thread.threadId, request, "Import runs").value.waitId);
+      const run = await runCauseEffect(
+        scheduler.runWithPayload({ ...ref, payload: "exit 0", source: "script", waitId }),
+      );
+      assert.ok(run.deliveryId);
+      assert.equal(deliveryTask(run.deliveryId), thread.taskId);
+      assert.deepEqual(statusRows(run.id), [], "While the run waits, the routine message shows the queue.");
+      const turnId = `status-turn-${++turn}`;
+      await runCauseEffect(mailbox.markStarting(run.deliveryId));
+      await runCauseEffect(mailbox.markRunning(run.deliveryId, turnId));
+      const delivery = mailbox.getDelivery(run.deliveryId)?.delivery;
+      assert.ok(delivery);
+      scheduler.reconcileDeliveries(owner.id, [delivery]);
+      assert.deepEqual(statusRows(run.id), ["running"]);
+      assert.equal(scheduler.cards.route(run), null, "The run has no card of a routine thread.");
+      return { run, deliveryId: run.deliveryId, turnId };
+    };
+    const history = (runId: string) => scheduler.listRuns(ref).find((run) => run.id === runId)?.status;
+    const answer = (turnId: string) =>
+      conversation.withThreadTransaction(owner.id, thread.threadId, ({ threadId, snapshot }) => {
+        const message: ConversationMessage = {
+          id: `answer-${turnId}`,
+          turnId,
+          author: "assistant",
+          text: "The import ended.",
+          status: "completed",
+          createdAt: new Date().toISOString(),
+          itemType: "final_answer",
+        };
+        snapshot.messages.push(message);
+        snapshot.revision = database.persistConversationChanges({
+          agentId: owner.id,
+          threadId,
+          activeTurnId: turnId,
+          changedMessages: [message],
+          eventType: "e2e.answer",
+          detail: {},
+        });
+        return { result: undefined, snapshot };
+      });
+
+    const reported = await start();
+    answer(reported.turnId);
+    await endRun(owner.id, reported.deliveryId, "completed");
+    assert.deepEqual([statusRows(reported.run.id), history(reported.run.id)], [["succeeded"], "succeeded"]);
+
+    const failed = await start();
+    scheduler = createScheduler();
+    await endRun(owner.id, failed.deliveryId, "failed", "The provider stopped.");
+    assert.deepEqual([statusRows(failed.run.id), history(failed.run.id)], [["failed"], "failed"]);
+
+    const quiet = await start();
+    await endRun(owner.id, quiet.deliveryId, "completed");
+    assert.deepEqual(
+      [statusRows(quiet.run.id), history(quiet.run.id)],
+      [[], "succeeded"],
+      "A quiet run leaves no line.",
+    );
+
+    const stopped = await start();
+    await runCauseEffect(scheduler.stopRun({ ...ref, runId: stopped.run.id }));
+    assert.deepEqual([statusRows(stopped.run.id), history(stopped.run.id)], [["cancelled"], "cancelled"]);
+
+    const deleted = await start();
+    await runCauseEffect(scheduler.delete(ref));
+    assert.deepEqual(statusRows(deleted.run.id), ["cancelled"], "A deleted routine ends its line in the thread.");
+    assert.ok(
+      !stored(mainThreadId).some((message) => parseRoutineRunConversationEventItemType(message.itemType)),
+      "The main chat gets no line of these runs.",
+    );
+    return { rows: stored(thread.threadId).length };
+  });
+
+  await step("A run that names a wait of a workflow thread keeps its status in that thread (#42424)", async () => {
+    const owner = await runCauseEffect(
+      store.createAgent({ name: "Flow", description: "Builds workflows", avatarSeed: "flow-status", avatarHue: null }),
+    );
+    const thread = threads.create({
+      agentId: owner.id,
+      origin: "user",
+      title: "Release workflow",
+      titleSource: "agent",
+      workflowId: "workflow-status",
+    });
+    const event = createIdleRoutine(owner.id, "Build ended", "Check the build.");
+    const request = await requestInTurn(owner.id, "Tell me when the build ends.", thread.taskId);
+    const waitId = String(awaitEvent(owner.id, thread.threadId, request, "Build runs").value.waitId);
+    const run = await runCauseEffect(
+      scheduler.runWithPayload({ agentId: owner.id, routineId: event.id, payload: "exit 1", source: "script", waitId }),
+    );
+    assert.ok(run.deliveryId);
+    assert.equal(deliveryTask(run.deliveryId), thread.taskId);
+    await runCauseEffect(mailbox.markStarting(run.deliveryId));
+    await runCauseEffect(mailbox.markRunning(run.deliveryId, `workflow-status-turn-${++turn}`));
+    await endRun(owner.id, run.deliveryId, "failed", "The provider stopped.");
+    const statuses = (threadId: string) =>
+      conversation
+        .ensureSnapshot(owner.id, threadId)
+        .messages.flatMap((message) => parseRoutineRunConversationEventItemType(message.itemType)?.status ?? []);
+    assert.deepEqual([statuses(thread.threadId), statuses(owner.threadId ?? "")], [["failed"], []]);
+    return { status: "failed" };
+  });
+
   await step("The second step of a workflow run for one agent keeps its own state", async () => {
     const step = (id: string, second: number, status: "completed" | "failed"): ConversationMessage => ({
       id,
@@ -803,6 +924,11 @@ try {
     );
     const desktop = messages.map((message) => toAgentMessage(message));
     assert.equal(classicThreadRows(desktop, "codex").length, 2, "A thread shows each step.");
+    assert.deepEqual(
+      desktop.map((row) => row.actionMarker?.status),
+      ["succeeded", "failed"],
+      "A routine message shows how its turn ended.",
+    );
     assert.equal(routineRunTurnMessages(desktop, [{ body: "Step 2 failed.", turnId: "step-2-turn" }]).size, 1);
     return { markers: markers.length };
   });

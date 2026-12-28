@@ -1,6 +1,7 @@
 import { AppLogo } from "@openbot/brand";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
+  AgentPromptQuestion,
   AppVariant,
   DynamicIslandAction,
   DynamicIslandAgentIdentity,
@@ -8,7 +9,6 @@ import type {
   DynamicIslandFailureItem,
   DynamicIslandPresentation,
   DynamicIslandPromptItem,
-  DynamicIslandQuestionItem,
   DynamicIslandTakeoverItem,
 } from "@openbot/contracts/ipc";
 import {
@@ -1348,7 +1348,7 @@ function QuestionContent(props: {
     return optionRows + (question?.detail ? 1 : 0) < ROWS_THAT_FILL_THE_QUESTION_CARD;
   };
   const choosingSeveral = () => directAnswerAvailable() && currentQuestion()?.multiSelect === true;
-  const pickedLabels = (question: DynamicIslandQuestionItem): string[] => {
+  const pickedLabels = (question: AgentPromptQuestion): string[] => {
     const picked = picks()[question.id] ?? [];
     return (question.options ?? []).map((option) => option.label).filter((label) => picked.includes(label));
   };
@@ -1391,7 +1391,7 @@ function QuestionContent(props: {
     return labels.length > 0 ? submitAnswer(question, labels) : false;
   }
 
-  async function submitAnswer(question: DynamicIslandQuestionItem, answer: string[]): Promise<boolean> {
+  async function submitAnswer(question: AgentPromptQuestion, answer: string[]): Promise<boolean> {
     if (!(directAnswerAvailable() || typedAnswerAvailable()) || pendingAnswer) return false;
     const submission = Symbol();
     pendingAnswer = submission;

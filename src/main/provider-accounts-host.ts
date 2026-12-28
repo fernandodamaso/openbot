@@ -15,10 +15,11 @@ import {
 } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
 import { PROVIDER_ACCOUNTS_MESSAGE_LIMIT } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { Cause, Effect, Exit, Option, Semaphore } from "effect";
+import { Effect, Semaphore } from "effect";
 import { AgentLifecycleFailed, type AgentService } from "../backend/agent-service";
 import type { BrowserHost } from "../backend/browser-host";
 import { type HostSignInPageMode, HostSignInPages } from "./host-sign-in-pages";
+import { hostSignInEndedText, hostSignInResult } from "./provider-host-sign-ins";
 
 export interface ProviderAccountsHostDependencies {
   service: Pick<
@@ -145,7 +146,7 @@ export class ProviderAccountsHost {
         this.#pages.start(
           provider,
           (openPage) => this.#dependencies.service.signInProviderAccountOnHost(provider, accountId, openPage, atHost),
-          (exit) => resultOf(provider, exit),
+          (exit) => hostSignInResult(provider, exit, PROVIDER_ACCOUNTS_MESSAGE_LIMIT),
           mode,
         ),
       ),
@@ -162,7 +163,7 @@ export class ProviderAccountsHost {
   }
 
   signInStatus(provider: AgentProviderId) {
-    return this.#pages.status(provider) ?? { tabId: null, result: { error: endedText(provider) } };
+    return this.#pages.status(provider) ?? { tabId: null, result: { error: hostSignInEndedText(provider) } };
   }
 
   connectKey(provider: AgentProviderId, accountId: string | null, key: string) {
@@ -332,17 +333,4 @@ function accountPoolStrategies(status: AgentStatus) {
     row.accounts && row.accountPool ? [{ provider: row.id, strategy: row.accountPool.strategy ?? "fillFirst" }] : [],
   );
   return { strategies };
-}
-
-function endedText(provider: AgentProviderId): string {
-  return sourceText("error.provider.hostSignInEnded", { provider: agentProviderName(provider) });
-}
-
-function resultOf(provider: AgentProviderId, exit: Exit.Exit<void, { cause: unknown }>): { error: string | null } {
-  if (Exit.isSuccess(exit)) return { error: null };
-  const failure = Cause.findErrorOption(exit.cause);
-  const cause = Option.isSome(failure) ? failure.value.cause : undefined;
-  return {
-    error: (cause instanceof Error ? cause.message : endedText(provider)).slice(0, PROVIDER_ACCOUNTS_MESSAGE_LIMIT),
-  };
 }

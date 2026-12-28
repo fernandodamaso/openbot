@@ -4,7 +4,7 @@ import { isRawP256PublicKey } from "@openbot/contracts/host-grant";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Effect, Schema } from "effect";
 import type { AuthEventOutbox } from "./auth-event-push";
-import { hmacSha256 } from "./crypto";
+import { decodeBase64Url, encodeBase64Url, hmacSha256 } from "./crypto";
 import type { RemoteFailure } from "./remote-control-plane";
 import { authEventStatement } from "./remote-control-plane";
 import { purgeSignalRoutes, routeCacheKey, type SignalRouteCache, signalRouteCache } from "./signal-route-cache";
@@ -219,7 +219,7 @@ export class DiscordAppService {
     this: DiscordAppService,
     payload: StatePayload,
   ): Effect.fn.Return<string, DiscordAppError | DiscordOperationError> {
-    const body = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+    const body = encodeBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
     return `${body}.${yield* hmacSha256(this.#stateSecret, body).pipe(Effect.mapError(() => new DiscordOperationError({})))}`;
   });
 
@@ -240,14 +240,14 @@ export class DiscordAppService {
         ),
       catch: invalidState,
     });
-    const bytes = yield* Effect.try({ try: () => fromBase64Url(signature), catch: invalidState });
+    const bytes = yield* Effect.try({ try: () => decodeBase64Url(signature), catch: invalidState });
     const valid = yield* Effect.tryPromise({
       try: () => crypto.subtle.verify("HMAC", key, bytes, new TextEncoder().encode(body)),
       catch: invalidState,
     });
     if (!valid) return yield* invalidState();
     const payload = yield* Effect.try({
-      try: (): unknown => JSON.parse(new TextDecoder().decode(fromBase64Url(body))),
+      try: (): unknown => JSON.parse(new TextDecoder().decode(decodeBase64Url(body))),
       catch: invalidState,
     });
     const decoded = yield* Schema.decodeUnknownEffect(StatePayload)(payload).pipe(Effect.mapError(invalidState));
@@ -258,18 +258,4 @@ export class DiscordAppService {
 
 function invalidState(): DiscordAppError {
   return new DiscordAppError(400, "discord_state_invalid", "The Discord sign-in expired. Start it again.");
-}
-
-function toBase64Url(value: Uint8Array): string {
-  let binary = "";
-  for (const byte of value) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
-}
-
-function fromBase64Url(value: string): Uint8Array<ArrayBuffer> {
-  const padded = value
-    .replaceAll("-", "+")
-    .replaceAll("_", "/")
-    .padEnd(Math.ceil(value.length / 4) * 4, "=");
-  return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
 }

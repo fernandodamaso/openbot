@@ -112,7 +112,7 @@ export const messages = {
   "channel.settings.deleteHistory.button": "Wissen",
   "channel.settings.deleteHistory.confirmTitle": "Geschiedenis van {name} wissen?",
   "channel.settings.deleteHistory.confirmDescription":
-    "Alle berichten en bestanden van dit kanaal worden uit OpenBot gewist en de leden vergeten ze. Dit kun je niet ongedaan maken. Leden, instructies, herinneringen, routines en taken veranderen niet.",
+    "Alle berichten en bestanden van dit kanaal worden uit OpenBot gewist en de leden vergeten ze. Dit kun je niet ongedaan maken. Leden, instructies, herinneringen, routines en taken veranderen niet. OpenBot verwijdert ook de geschiedenis die de CLI-aanbieder bewaart. Een deel kan blijven: Codex archiveert zijn chats alleen, sommige aanbieders kunnen hun geschiedenis niet verwijderen, en een server met een oudere versie bewaart de geschiedenis.",
   "channel.settings.deleteHistory.confirm": "Geschiedenis wissen",
   "channel.settings.deleteHistory.failed": "Kan de geschiedenis niet wissen.",
   "channel.settings.routines": "Routines",

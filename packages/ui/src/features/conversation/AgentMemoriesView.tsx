@@ -212,24 +212,7 @@ export function AgentMemoriesView(props: AgentMemoriesViewProps) {
                     }
                   >
                     <Show when={props.memories.length > 0}>
-                      <div class="agent-memories-search">
-                        <Search class="agent-memories-search-icon" aria-hidden="true" />
-                        <Input
-                          type="search"
-                          size="sm"
-                          class="agent-memories-search-input"
-                          placeholder={t("memory.search")}
-                          aria-label={t("memory.search")}
-                          value={query()}
-                          onValueChange={setQuery}
-                          onKeyDown={(event: KeyboardEvent) => {
-                            if (event.key !== "Escape" || !query()) return;
-                            event.preventDefault();
-                            event.stopPropagation();
-                            setQuery("");
-                          }}
-                        />
-                      </div>
+                      <MemorySearch label={t("memory.search")} value={query()} onChange={setQuery} />
                     </Show>
                     <Show
                       when={adding()}
@@ -414,24 +397,7 @@ export function AgentMemoriesView(props: AgentMemoriesViewProps) {
   function archiveList() {
     return (
       <>
-        <div class="agent-memories-search">
-          <Search class="agent-memories-search-icon" aria-hidden="true" />
-          <Input
-            type="search"
-            size="sm"
-            class="agent-memories-search-input"
-            placeholder={t("memory.archive.search")}
-            aria-label={t("memory.archive.search")}
-            value={archiveQuery()}
-            onValueChange={setArchiveQuery}
-            onKeyDown={(event: KeyboardEvent) => {
-              if (event.key !== "Escape" || !archiveQuery()) return;
-              event.preventDefault();
-              event.stopPropagation();
-              setArchiveQuery("");
-            }}
-          />
-        </div>
+        <MemorySearch label={t("memory.archive.search")} value={archiveQuery()} onChange={setArchiveQuery} />
         <Show
           when={archiveMatches().length > 0}
           fallback={
@@ -530,4 +496,27 @@ function matching<T extends MemoryEntry>(memories: readonly T[], query: string):
     const text = `${memory.text} ${memory.site ?? ""}`.toLocaleLowerCase();
     return words.every((word) => text.includes(word));
   });
+}
+
+function MemorySearch(props: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <div class="agent-memories-search">
+      <Search class="agent-memories-search-icon" aria-hidden="true" />
+      <Input
+        type="search"
+        size="sm"
+        class="agent-memories-search-input"
+        placeholder={props.label}
+        aria-label={props.label}
+        value={props.value}
+        onValueChange={props.onChange}
+        onKeyDown={(event: KeyboardEvent) => {
+          if (event.key !== "Escape" || !props.value) return;
+          event.preventDefault();
+          event.stopPropagation();
+          props.onChange("");
+        }}
+      />
+    </div>
+  );
 }

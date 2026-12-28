@@ -2,7 +2,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
-import { openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
+import { openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import { ToolOperationFailed, toolStep } from "../agent/tool-operation";
 import { RoutineFlowError } from "./routine-flow-store";
 import type { RoutineFlowsShape } from "./routine-flows";

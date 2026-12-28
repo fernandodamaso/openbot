@@ -13,6 +13,7 @@ import {
   type WorkflowFoldersSnapshot,
   type WorkflowGraph,
   type WorkflowNodeKind,
+  type WorkflowNodeSize,
   type WorkflowQueuePage,
   type WorkflowRun,
   type WorkflowStep,
@@ -153,7 +154,6 @@ import {
   type WfnPoint,
   type WfnPortType,
   type WfnRunStatus,
-  type WfnSize,
   type WfnStretch,
   type WorkflowAgentProgress,
 } from "./workflow-board";
@@ -649,7 +649,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
   const initial = untrack(() => snapshotFromGraph(props.workflow.graph));
   const [nodes, setNodes] = createSignal<readonly CanvasItem[]>(initial.nodes);
   const [positions, setPositions] = createStore<Record<string, WfnPoint>>(initial.positions);
-  const [sizes, setSizes] = createStore<Record<string, WfnSize>>(initial.sizes);
+  const [sizes, setSizes] = createStore<Record<string, WorkflowNodeSize>>(initial.sizes);
   const [slotSizes, setSlotSizes] = createStore<Record<string, { width: number; height: number }>>({});
   const slotResize = new ResizeObserver((entries) =>
     setSlotSizes((draft) => {

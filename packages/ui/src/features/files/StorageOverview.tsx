@@ -1,6 +1,10 @@
 import { agentProviderDescriptor, type ManagedProviderId } from "@openbot/contracts/agent-providers";
 import { isStudioProject } from "@openbot/contracts/game-studio";
-import { CLEARABLE_STORAGE_CATEGORIES, type ClearableStorageCategory } from "@openbot/contracts/ipc";
+import {
+  CLEARABLE_STORAGE_CATEGORIES,
+  type ClearableStorageCategory,
+  storageSharePercent,
+} from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
 import type { AppFormat, AppTextKey, AppTranslate } from "@openbot/i18n";
 import {
@@ -27,7 +31,6 @@ import {
   type StorageBreakdown,
   type StoredFileAction,
   type StoredFileRow,
-  sharePercent,
   sharePercentLabel,
   storageGroupTotals,
   storageTotal,
@@ -360,7 +363,7 @@ function AgentRows(props: {
                   <span class="storage-row-size">
                     {format.fileSize(row.bytes)}
                     <span class="storage-row-percent">
-                      {sharePercentLabel(sharePercent(row.bytes, props.total), format)}
+                      {sharePercentLabel(storageSharePercent(row.bytes, props.total), format)}
                     </span>
                   </span>
                 </StorageRow>

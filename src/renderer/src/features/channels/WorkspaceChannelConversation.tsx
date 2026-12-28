@@ -2,20 +2,19 @@ import type { AgentStatus, BrowserTakeoverRequest, CentralAuthUser } from "@open
 import { createMemo, Show, untrack } from "solid-js";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
-import { quitShortcutHintShown } from "../../quit-shortcut-hint";
 import { useTurns } from "../../turns";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
 import { useBrowserTabs } from "../browser/browser-context";
 import { useConnectors } from "../connectors/connectors-context";
 import { Conversation } from "../conversation/Conversation";
+import { useConversationAppLinks } from "../conversation/conversation-app-links";
 import type { ConversationThreads } from "../conversation/conversation-types";
 import { creditsHoldControls } from "../conversation/credits-hold-controls";
 import { desktopMediaApprovalDefault } from "../conversation/media-approval-default";
 import { trackUsageLimitShown, useUsageLimitAsk } from "../conversation/usage-limit-ask";
 import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import {
-  remoteMcpSignIn,
   remoteRoutineRecovery,
   serverCanAdminister,
   serverSendsWebhookTests,
@@ -25,9 +24,7 @@ import {
 } from "../servers/server-capabilities";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServerScope } from "../servers/server-scope";
-import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
-import { appSettingRowOpener } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
 import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
@@ -139,21 +136,11 @@ function DesktopChannelConversation(props: {
   const device = () => platform.appInfo()?.platform;
   const scope = useServerScope();
   const connectors = useConnectors();
-  const { selectAgent, messageFocusRequest, globalSearchOpen } = useNavigation();
+  const { selectAgent, messageFocusRequest } = useNavigation();
   const { teamPresence } = usePresence();
-  const { activeServer, activeServerId, activeServerSupportsCapability, joinServerOpen } = useServers();
-  const { serverSettingsOpen } = useServerSettings();
-  const {
-    appSettingsOpen,
-    skillsMarketplaceOpen,
-    setSkillsMarketplaceOpen,
-    setPendingMcpSignIn,
-    mcpSignIns,
-    refreshMcpSignIns,
-    openMarketplaceApp,
-    generalSettings,
-    openAppSettingRow,
-  } = useSettings();
+  const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+  const appLinks = useConversationAppLinks();
+  const { skillsMarketplaceOpen, openMarketplaceApp, generalSettings } = useSettings();
   const { agentStatus, agentList, updateAgent, setAgentAvatar } = useAgents();
   const { usageLimits } = useTurns();
   const {
@@ -200,14 +187,7 @@ function DesktopChannelConversation(props: {
       platform={device()}
       connectors={connectors.active}
       onOpenMarketplaceApp={openMarketplaceApp}
-      appSettingOpener={appSettingRowOpener(
-        () => ({
-          platform: device(),
-          chatWindow: platform.secondaryWindow,
-          proactivity: activeServerSupportsCapability("follow-ups-v1"),
-        }),
-        openAppSettingRow,
-      )}
+      appSettingOpener={appLinks.appSettingOpener}
       agentStatus={shownAgentStatus()}
       agent={undefined}
       agents={agentList()}
@@ -242,14 +222,7 @@ function DesktopChannelConversation(props: {
       browserTakeover={view.browserTakeover()}
       activeTurnId={view.activeTurnId()}
       skillsMarketplaceOpen={skillsMarketplaceOpen()}
-      globalOverlayOpen={
-        globalSearchOpen() ||
-        joinServerOpen() ||
-        serverSettingsOpen() ||
-        appSettingsOpen() ||
-        skillsMarketplaceOpen() ||
-        quitShortcutHintShown()
-      }
+      globalOverlayOpen={appLinks.overlayOpen()}
       settingsRequest={view.settingsRequest()}
       messageFocusRequest={messageFocusRequest()}
       onSelectAgent={selectAgent}
@@ -284,20 +257,9 @@ function DesktopChannelConversation(props: {
       onStop={view.onStop}
       onDeleteMessage={view.deleteMessageAction()}
       canDeleteMessage={view.canDeleteMessage}
-      onOpenMcpSignIn={(() => {
-        const server = activeServer();
-        if (!server || (server.kind === "remote" && !remoteMcpSignIn(server))) return undefined;
-        return (mcpServerId: string) => {
-          setPendingMcpSignIn(mcpServerId);
-          setSkillsMarketplaceOpen(true);
-        };
-      })()}
-      mcpSignedIn={(mcpServerId) => {
-        const known = mcpSignIns();
-        if (!known || known.serverId !== activeServer()?.id) return undefined;
-        return known.states[mcpServerId]?.signedIn === true;
-      }}
-      refreshMcpSignIns={() => refreshMcpSignIns(activeServer()?.id)}
+      onOpenMcpSignIn={appLinks.openMcpSignIn()}
+      mcpSignedIn={appLinks.mcpSignedIn}
+      refreshMcpSignIns={appLinks.refreshMcpSignIns}
     />
   );
 }

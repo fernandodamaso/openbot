@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { chmod, copyFile, mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, delimiter, isAbsolute, join, relative, resolve } from "node:path";
 import type { AcpRegistryDistribution } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
@@ -51,6 +51,27 @@ function registryRelativePath(value: string): string {
   return path;
 }
 
+type RegistryDownloadKind = "zip" | "gzip" | "bzip2" | "unsupported" | "program";
+
+function registryDownloadKind(url: string): RegistryDownloadKind {
+  const pathname = new URL(url).pathname.toLowerCase();
+  if (pathname.endsWith(".zip")) return "zip";
+  if (/\.(?:tar\.gz|tgz)$/u.test(pathname)) return "gzip";
+  if (/\.(?:tar\.bz2|tbz2)$/u.test(pathname)) return "bzip2";
+  return /\.(?:tar|gz|bz2|xz|txz|zst|tzst|7z)$/u.test(pathname) ? "unsupported" : "program";
+}
+
+function missingTool(tool: string): ProviderRuntimeFailure {
+  return new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.registryPrerequisite", { tool })) });
+}
+
+const assertBzip2ForLinuxTar = Effect.fn("AcpRegistry.assertBzip2ForLinuxTar")(function* () {
+  if (process.platform !== "linux") return;
+  const searchPath = (process.env.PATH ?? "").split(delimiter);
+  const executable = yield* resolveAgentCommand("bzip2", { searchPath }).pipe(toProviderRuntimeFailure);
+  if (!executable) return yield* missingTool("bzip2");
+});
+
 const packageCommand = Effect.fn("AcpRegistry.packageCommand")(function* (
   command: string,
   args: string[],
@@ -59,12 +80,7 @@ const packageCommand = Effect.fn("AcpRegistry.packageCommand")(function* (
   launchPath: string | null,
 ) {
   const executable = yield* resolveAgentCommand(command).pipe(toProviderRuntimeFailure);
-  if (!executable)
-    return yield* new ProviderRuntimeFailure({
-      cause: new Error(
-        sourceText("error.provider.registryPrerequisite", { tool: command === "npm" ? "Node.js (npm)" : command }),
-      ),
-    });
+  if (!executable) return yield* missingTool(command === "npm" ? "Node.js (npm)" : command);
   yield* runRegistryInstaller(executable, args, cwd, { ...(launchPath ? { PATH: launchPath } : {}), ...env });
 });
 
@@ -82,22 +98,26 @@ export const prepareRegistryAgent = Effect.fn("AcpRegistry.prepare")(function* (
     if (!target)
       return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.registryMissing")) });
     const commandPath = yield* runtimeSync(() => registryRelativePath(target.cmd));
+    const kind = registryDownloadKind(target.archive);
+    if (kind === "unsupported")
+      return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.archiveUnreadable")) });
+    if (kind === "bzip2") yield* assertBzip2ForLinuxTar();
     const bytes = yield* registryDownload(target.archive, 512 * 1024 * 1024);
     if (target.sha256 && createHash("sha256").update(bytes).digest("hex") !== target.sha256.toLowerCase())
       return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.nativeChecksum")) });
     const archive = join(folder, "download");
     yield* runtimeIO(() => writeFile(archive, bytes, { mode: 0o600 }));
-    const pathname = new URL(target.archive).pathname;
-    if (pathname.endsWith(".zip"))
-      yield* extractZipTree(archive, payload, "", sourceText("error.provider.nativeArchiveInvalid"));
-    else if (pathname.endsWith(".tar.gz") || pathname.endsWith(".tgz")) {
-      const listing = yield* listArchive(archive);
+    if (kind === "zip") yield* extractZipTree(archive, payload, "", sourceText("error.provider.nativeArchiveInvalid"));
+    else if (kind === "gzip" || kind === "bzip2") {
+      const listing = yield* listArchive(archive, kind);
       const roots = listing
         .split(/\r?\n/u)
         .filter(Boolean)
         .map((name) => archiveEntryName(name).split("/")[0] ?? "");
-      yield* assertSafeArchive(archive, roots, sourceText("error.provider.nativeArchiveInvalid"));
-      yield* extractArchive(archive, payload);
+      yield* assertSafeArchive(archive, roots, sourceText("error.provider.nativeArchiveInvalid"), {
+        compression: kind,
+      });
+      yield* extractArchive(archive, payload, kind);
     } else {
       const command = join(payload, commandPath);
       yield* runtimeIO(() => mkdir(resolve(command, ".."), { recursive: true }));

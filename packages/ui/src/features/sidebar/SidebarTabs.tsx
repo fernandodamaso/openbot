@@ -1,8 +1,8 @@
 import { Badge, DropdownMenu, Folder, Inbox, SlidersHorizontal, SlidingTabs } from "@openbot/ui";
 import { createEffect, createSignal, For, type ParentProps, Show } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
-import { MenuMark } from "./SidebarFilterMenu";
 import { SIDEBAR_NO_LIST_FILTER, sidebarFolderTreeIds } from "./sidebar-list-filter";
 import { useSidebarScope } from "./sidebar-scope";
 import { SIDEBAR_ALL_TAB_ID, SIDEBAR_UNREAD_TAB_ID, type SidebarTab, sidebarFolderTabId } from "./sidebar-tabs";

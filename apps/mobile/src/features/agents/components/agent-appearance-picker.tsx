@@ -11,6 +11,7 @@ import {
   avatarStyleForSeed,
   bloubAvatarProfile,
   isAvatarColorChoice,
+  randomAvatarFace,
   SUPPORTED_AVATAR_SILHOUETTES,
   type SupportedAvatarSilhouetteId,
 } from "@openbot/brand/bloub-avatar";
@@ -23,7 +24,7 @@ import { Pressable, View } from "react-native";
 import { AgentColorGlow } from "@/features/agents/components/agent-color-glow";
 import { AvatarThumbnail, BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
 import { UsageSegments } from "@/features/agents/components/usage-segments";
-import { type AvatarFace, avatarSeedForStyledFace, randomAvatarFace } from "@/features/agents/model/avatar-candidates";
+import { type AvatarFace, avatarSeedForStyledFace } from "@/features/agents/model/avatar-candidates";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";

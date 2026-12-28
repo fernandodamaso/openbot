@@ -4,27 +4,20 @@ import type {
   CompleteMcpSignInRelayInput,
   McpKeyValue,
   McpServerConfig,
-  McpSignInAppInput,
   RemoveMcpServerInput,
   SaveMcpServerInput,
   SaveMcpSignInAppInput,
   SetMcpServerEnabledInput,
-  TestMcpServerInput,
 } from "@openbot/contracts/ipc";
 import { isBoolean, isString } from "@openbot/contracts/runtime-values";
 import { isObject, requireString } from "./validation";
 
-export function parseSaveMcpServer(value: unknown): SaveMcpServerInput {
+export function parseMcpServerConfigInput(value: unknown): SaveMcpServerInput {
   if (!isObject(value)) throw new Error("An MCP server is required.");
   return { config: parseMcpServerConfig(value.config) };
 }
 
-export function parseTestMcpServer(value: unknown): TestMcpServerInput {
-  if (!isObject(value)) throw new Error("An MCP server is required.");
-  return { config: parseMcpServerConfig(value.config) };
-}
-
-export function parseRemoveMcpServer(value: unknown): RemoveMcpServerInput {
+export function parseMcpServerIdInput(value: unknown): RemoveMcpServerInput {
   if (!isObject(value)) throw new Error("An MCP server is required.");
   return { mcpServerId: requireString(value.mcpServerId, "MCP server") };
 }
@@ -40,11 +33,6 @@ export function parseCompleteMcpSignInRelay(value: unknown): CompleteMcpSignInRe
     url: requireString(value.url, "Address", INPUT_LIMITS.mcpUrl),
     address: requireString(value.address, "Address", INPUT_LIMITS.signInRelayAddress),
   };
-}
-
-export function parseMcpSignInApp(value: unknown): McpSignInAppInput {
-  if (!isObject(value)) throw new Error("An MCP server is required.");
-  return { mcpServerId: requireString(value.mcpServerId, "MCP server") };
 }
 
 export function parseSaveMcpSignInApp(value: unknown): SaveMcpSignInAppInput {

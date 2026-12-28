@@ -9,12 +9,13 @@ import {
   type EmailTemplateInput,
   isEmailTemplateColor,
 } from "@openbot/contracts/ipc";
+import { EMAIL_ERROR_KEYS } from "@openbot/user-errors/email";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { useUniwind } from "uniwind";
-import { EMAIL_DESIGN_KEYS, EMAIL_ERROR_KEYS } from "@/features/email/accounts/email-account-text";
+import { EMAIL_DESIGN_KEYS } from "@/features/email/accounts/email-account-text";
 import { EmailAccountsNote, FormError, useBackWhenFinished } from "@/features/email/accounts/email-accounts-parts";
 import { limitName, useLibraryActions, withTemplate } from "@/features/email/accounts/email-library";
 import {

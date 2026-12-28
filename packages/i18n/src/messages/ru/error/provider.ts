@@ -27,6 +27,8 @@ export const messages = {
   "error.provider.acpSettingsTimedOut": "{provider} не ответил вовремя. Повторите попытку чуть позже.",
   "error.provider.acpPlanUsedUp":
     "{provider} сообщает, что лимит вашего тарифа исчерпан. Выберите другую модель или перейдите на более высокий тариф {provider}.",
+  "error.provider.acpPaymentNeeded":
+    "{provider} просит указать способ оплаты, чтобы продолжить. Проверьте использование и настройки оплаты в своей учётной записи {provider} или выберите другую модель.",
   "error.provider.acpMcpNotLoaded":
     "{provider} не загрузил инструменты OpenBot, поэтому этот агент не может ими пользоваться и связываться с коллегами. Политика команды {provider} может блокировать локальные MCP-серверы. Попросите администратора команды разрешить их и повторите попытку.",
   "error.provider.acpToolsNotLoaded":

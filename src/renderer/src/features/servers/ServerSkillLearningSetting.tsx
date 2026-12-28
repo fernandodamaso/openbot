@@ -1,18 +1,6 @@
 import { type HostSkillLearning, isSkillLearningMode, type OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
-import { Show } from "solid-js";
+import { ServerChoiceSetting } from "./ServerChoiceSetting";
 import { defineServerSettingStore, type RunServerSettingAction } from "./server-setting-store";
 
 export type HostSkillLearningCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getSkillLearning" | "setSkillLearning">;
@@ -40,48 +28,28 @@ export function ServerSkillLearningSetting(
     run: (key, action) => props.run(key, action),
   });
 
-  function label(mode: string | null): string {
-    if (mode === null) return "";
+  function label(mode: string): string {
     if (!isSkillLearningMode(mode)) return mode;
     if (mode === "automatic") return t("server.settings.skillLearningAutomatic");
     if (mode === "ask") return t("server.settings.skillLearningAsk");
     return t("server.settings.skillLearningOff");
   }
 
-  function choose(mode: string | null): void {
+  const choice = () => {
     const current = settings();
-    if (mode === null || !current || mode === current.mode) return;
-    save("skillLearning", (serverId) => calls().setSkillLearning(mode, serverId));
-  }
+    return current && { value: current.mode, choices: current.choices };
+  };
 
   return (
-    <Item>
-      <ItemContent>
-        <ItemTitle id="server-settings-skill-learning-label">{t("server.settings.skillLearning")}</ItemTitle>
-        <ItemDescription>{loadError() ?? t("server.settings.skillLearningDescription")}</ItemDescription>
-      </ItemContent>
-      <Show when={settings()}>
-        {(current) => (
-          <ItemActions>
-            <Select<string>
-              class="settings-modal-select"
-              options={
-                current().choices.includes(current().mode) ? current().choices : [current().mode, ...current().choices]
-              }
-              value={current().mode}
-              disabled={props.disabled}
-              placement="bottom-end"
-              onChange={choose}
-              itemComponent={(item) => <SelectItem item={item.item}>{label(item.item.rawValue)}</SelectItem>}
-            >
-              <SelectTrigger size="sm" aria-labelledby="server-settings-skill-learning-label">
-                <SelectValue<string>>{(state) => label(state.selectedOption() ?? null)}</SelectValue>
-              </SelectTrigger>
-              <SelectContent mount={props.menuMount} />
-            </Select>
-          </ItemActions>
-        )}
-      </Show>
-    </Item>
+    <ServerChoiceSetting
+      labelId="server-settings-skill-learning-label"
+      title={t("server.settings.skillLearning")}
+      description={loadError() ?? t("server.settings.skillLearningDescription")}
+      setting={choice()}
+      label={label}
+      disabled={props.disabled}
+      menuMount={props.menuMount}
+      onChoose={(mode) => save("skillLearning", (serverId) => calls().setSkillLearning(mode, serverId))}
+    />
   );
 }

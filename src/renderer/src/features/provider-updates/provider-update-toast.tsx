@@ -132,9 +132,7 @@ function samePresentation(a: ProviderUpdatePresentation, b: ProviderUpdatePresen
 }
 
 interface LiveProviderUpdateToast {
-  present: (update: ProviderUpdate) => void;
-  setAct: (act: () => void) => void;
-  setOffer: (version: string | null) => void;
+  present: (update: ProviderUpdate, act: () => void) => void;
 }
 
 const liveToasts = new Map<AgentProviderId, LiveProviderUpdateToast>();
@@ -170,17 +168,13 @@ function liveToast(provider: AgentProviderId, update: ProviderUpdate): LiveProvi
       let offered: string | null = null;
 
       const live: LiveProviderUpdateToast = {
-        present: (nextUpdate) => {
+        present: (nextUpdate, nextAct) => {
           const previous = untrack(current);
           const next = presentProviderUpdate(nextUpdate);
           setLatest(nextUpdate);
           if (!next.failed || next.detail !== previous.detail) setExpanded(false);
-        },
-        setAct: (next) => {
-          act = next;
-        },
-        setOffer: (version) => {
-          offered = version;
+          act = nextAct;
+          offered = next.updatable ? nextUpdate.availableVersion : null;
         },
       };
       liveToasts.set(provider, live);
@@ -237,11 +231,7 @@ export function showProviderUpdateToast(update: ProviderUpdate, onUpdate: () => 
   const timer = dismissTimers.get(update.provider);
   if (timer !== undefined) window.clearTimeout(timer);
   dismissTimers.delete(update.provider);
-  const presentation = presentProviderUpdate(update);
-  const live = liveToast(update.provider, update);
-  live.present(update);
-  live.setAct(onUpdate);
-  live.setOffer(presentation.updatable ? update.availableVersion : null);
+  liveToast(update.provider, update).present(update, onUpdate);
 }
 
 export function providerUpdateOfferClosed(provider: AgentProviderId, availableVersion: string | null): boolean {
@@ -257,9 +247,7 @@ export function reportProviderUpdateToast(update: ProviderUpdate, onRetry: () =>
   const live = liveToasts.get(update.provider);
   if (!live) return;
   const presentation = presentProviderUpdate(update);
-  live.present(update);
-  live.setAct(onRetry);
-  live.setOffer(presentation.updatable ? update.availableVersion : null);
+  live.present(update, onRetry);
 
   const timer = dismissTimers.get(update.provider);
   if (timer !== undefined) window.clearTimeout(timer);

@@ -130,7 +130,7 @@ export function emptyTransferAgents(exported: readonly AgentSummary[]): Transfer
         },
       },
       mailbox: {
-        stageGeneratedCopy: (_input) => Effect.die(unexpected("mailbox.stageGeneratedCopy")),
+        stageGenerated: (_input) => Effect.die(unexpected("mailbox.stageGenerated")),
         persistGeneratedAttachmentsWith: (_ids, _eventType, _write) => {
           throw unexpected("mailbox.persistGeneratedAttachmentsWith");
         },

@@ -1,3 +1,4 @@
+import { handoffReceipt } from "@openbot/contracts/handoff-receipt";
 import { type ConnectorMessagingPlatform, type MessagingInstallFinished, messagingPage } from "@openbot/contracts/ipc";
 import { DISCORD_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/discord-access-v1";
 import { MESSAGING_STATUS_CAPABILITY } from "@openbot/contracts/team-protocol/messaging-status-v1";
@@ -10,7 +11,6 @@ import {
   WEB_MESSAGING_INSTALL_TTL_MS,
   type WebMessagingInstallPlatform,
   webMessagingInstallKey,
-  webMessagingInstallReceipt,
 } from "@openbot/contracts/web-messaging-install";
 import { sourceText } from "@openbot/i18n/source";
 import { runTeamEffect } from "@openbot/team-client";
@@ -101,7 +101,7 @@ export function webHostMessaging(
       return;
     }
     forget(install.nonce);
-    channel?.postMessage(webMessagingInstallReceipt(install.nonce));
+    channel?.postMessage(handoffReceipt(install.nonce));
     void runTeamEffect(messagingConnectorComplete(target, install).pipe(Effect.mapError((error) => error.cause))).then(
       (accepted) => reportFinished(install, waiting.serverId, accepted),
       (error: unknown) => {

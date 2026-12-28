@@ -5,6 +5,7 @@ import type {
   VaultState,
   VaultTwoStepCodes,
 } from "@openbot/contracts/ipc";
+import { onServerReconnect } from "../../server-reconnect";
 
 export interface VaultCalls {
   list(): Promise<VaultState>;
@@ -83,12 +84,7 @@ export function hostVaultCalls(serverId: string, importable: boolean): VaultCall
       const unsubscribe = window.openbot.agent.onScopedEvent((scoped) => {
         if (scoped.serverId === serverId && scoped.event.type === "vault-changed") read();
       });
-      let online = true;
-      const reconnect = window.openbot.servers.onEvent((servers) => {
-        const now = servers.some((server) => server.id === serverId && server.state === "online");
-        if (now && !online) read();
-        online = now;
-      });
+      const reconnect = onServerReconnect(serverId, read);
       return () => {
         unsubscribe();
         reconnect();

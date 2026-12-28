@@ -11,7 +11,7 @@ import { parseProviderUseInput } from "../ipc/provider-handlers";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 export async function routeProviderUse(
   context: TeamApiRequestContext,
@@ -26,12 +26,7 @@ export async function routeProviderUse(
   requireAdmin(member);
   const body = await readJson(request);
   if (path === PROVIDER_USE_ROUTES.list) return json(200, { off: offProviders(service.getStatus()) });
-  let input: ReturnType<typeof parseProviderUseInput>;
-  try {
-    input = parseProviderUseInput(body);
-  } catch {
-    throw new HttpError(400, sourceText("error.team.providerUseInvalid"));
-  }
+  const input = validInput(parseProviderUseInput, body, sourceText("error.team.providerUseInvalid"));
   try {
     return json(200, { off: offProviders(await runCauseEffect(service.setProviderOn(input.provider, input.on))) });
   } catch (error) {

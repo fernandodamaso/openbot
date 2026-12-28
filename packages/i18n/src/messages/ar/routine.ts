@@ -187,6 +187,17 @@ export const messages = {
   "routine.history.nothingNew": "لا جديد",
   "routine.history.linkedFailed": "فشل {name}: {reason}",
   "routine.history.linkedUnfinished": "لم يُكمل {name} عمله.",
+  "routine.history.linkedNotStarted": "لم يبدأ {name}",
+  "routine.history.linkedNotStartedMore": {
+    zero: "لم يبدأ {name}",
+    one: "لم يبدأ {name} ووكيل آخر",
+    two: "لم يبدأ {name} ووكيلان آخران",
+    few: "لم يبدأ {name} و{count} وكلاء آخرين",
+    many: "لم يبدأ {name} و{count} وكيلًا آخر",
+    other: "لم يبدأ {name} و{count} وكيل آخر",
+  },
+  "routine.history.notStarted.noReport": "انتهى الوكيل السابق دون تقرير",
+  "routine.history.notStarted.notFinished": "لم يُنهِ الوكيل السابق عمله",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "تعذّر تحميل طلبات webhook.",
 

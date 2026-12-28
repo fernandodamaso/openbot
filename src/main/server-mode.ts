@@ -1,6 +1,5 @@
 import { chmod, lstat, unlink } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { Socket } from "node:net";
 import { dirname, isAbsolute, join } from "node:path";
 import { parseHostedServerName } from "@openbot/contracts/hosted-servers";
 import type { CentralAuthState } from "@openbot/contracts/ipc";
@@ -82,7 +81,6 @@ export interface ServerModeAnswer {
 
 export class ServerMode {
   readonly #options: ServerModeOptions;
-  readonly #sockets = new Set<Socket>();
   #server: Server | null = null;
   #pendingName: string | null = null;
   #publishError: string | null = null;
@@ -113,10 +111,6 @@ export class ServerMode {
     if (existing) yield* remoteCall(() => unlink(path));
 
     const server = createServer((request, response) => void this.#handle(request, response));
-    server.on("connection", (socket) => {
-      this.#sockets.add(socket);
-      socket.on("close", () => this.#sockets.delete(socket));
-    });
     yield* remoteCall(
       () =>
         new Promise<void>((resolve, reject) => {
@@ -135,10 +129,9 @@ export class ServerMode {
     const server = this.#server;
     this.#server = null;
     if (!server) return;
-    for (const socket of this.#sockets) socket.destroy();
-    this.#sockets.clear();
     yield* Effect.callback<void>((resume) => {
       server.close(() => resume(Effect.void));
+      server.closeAllConnections();
     });
   }).bind(this);
 
@@ -396,12 +389,12 @@ export class ServerMode {
   });
 }
 
-async function readBody(request: IncomingMessage): Promise<URLSearchParams | null> {
+export async function readBody(request: IncomingMessage): Promise<URLSearchParams | null> {
   const body = await readBodyWithin(request, MAX_BODY_BYTES);
   return body === null ? null : new URLSearchParams(body.toString("utf8"));
 }
 
-function failure(status: number, error: string, message: string | null = null): ServerModeAnswer {
+export function failure(status: number, error: string, message: string | null = null): ServerModeAnswer {
   return { status, lines: { error, message } };
 }
 

@@ -202,9 +202,9 @@ async function measureReplyHeap() {
     collect();
     const before = process.memoryUsage().heapUsed;
     for (let index = 0; index < chunks; index += 1) {
-      const shown = mask.append(owner, message.id, message.text, chunk);
-      assert.ok(shown.startsWith(message.text));
-      streamChunk(stack, message, shown.slice(message.text.length), shown);
+      const next = mask.appendDelta(owner, message.id, message.text, chunk);
+      assert.equal(next.rewritten, false);
+      streamChunk(stack, message, next.delta, next.text);
     }
     collect();
     const retainedBytes = process.memoryUsage().heapUsed - before;

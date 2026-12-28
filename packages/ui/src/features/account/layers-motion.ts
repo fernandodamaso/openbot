@@ -259,14 +259,6 @@ function showLoaded(pictures: ReadonlyMap<string, LayersPicture>, time: number, 
   }
 }
 
-function moment(): { reached: Promise<void>; reach: () => void } {
-  let reach = (): void => {};
-  const reached = new Promise<void>((resolve) => {
-    reach = resolve;
-  });
-  return { reached, reach };
-}
-
 export function startLayers({ root, room, canvas }: LayersStage, seat: LayersSeat, startsStill: boolean): LayersMotion {
   const { drawing, pictures } = seat;
   const plan = PLANS[seat.look];
@@ -288,8 +280,8 @@ export function startLayers({ root, room, canvas }: LayersStage, seat: LayersSea
         ]),
       );
   const pace = startPace();
-  const risen = moment();
-  const landed = moment();
+  const risen = Promise.withResolvers<void>();
+  const landed = Promise.withResolvers<void>();
   let inks = readInks(root);
   let landing: Landing | undefined;
   let wanted: WantedLanding | undefined;
@@ -365,9 +357,9 @@ export function startLayers({ root, room, canvas }: LayersStage, seat: LayersSea
       room.style.opacity = String(easeOut(clamp(time / APPEAR_MS)));
       if (landing) root.style.opacity = String(1 - easeSmooth(gone));
     }
-    if (time >= RISE_MS) risen.reach();
+    if (time >= RISE_MS) risen.resolve();
     if (gone === 1) {
-      landed.reach();
+      landed.resolve();
       return;
     }
     request = requestAnimationFrame(run);
@@ -380,7 +372,7 @@ export function startLayers({ root, room, canvas }: LayersStage, seat: LayersSea
     pace.stop();
     room.style.opacity = "1";
     paint(stillAt);
-    risen.reach();
+    risen.resolve();
   }
 
   function goTo(block: Block, found: FoundWindow, origin: Spot): void {
@@ -407,7 +399,7 @@ export function startLayers({ root, room, canvas }: LayersStage, seat: LayersSea
   function land(found: FoundWindow): Promise<void> {
     if (still) return Promise.resolve();
     wanted = { found, since: performance.now() };
-    return landed.reached;
+    return landed.promise;
   }
 
   const theme = new MutationObserver(() => {
@@ -421,8 +413,8 @@ export function startLayers({ root, room, canvas }: LayersStage, seat: LayersSea
     cancelAnimationFrame(request);
     pace.stop();
     theme.disconnect();
-    risen.reach();
-    landed.reach();
+    risen.resolve();
+    landed.resolve();
   }
 
   const loaded = loadPictures(
@@ -436,5 +428,5 @@ export function startLayers({ root, room, canvas }: LayersStage, seat: LayersSea
     if (still && !stopped) paint(stillAt);
   });
   root.dataset.shown = "";
-  return { still: () => still, risen: () => risen.reached, land, stop };
+  return { still: () => still, risen: () => risen.promise, land, stop };
 }

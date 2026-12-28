@@ -143,6 +143,37 @@ export function createMentionToken(agent: ComposerAgent, t: AppTranslate): HTMLS
   return token;
 }
 
+function fillToken(
+  token: HTMLSpanElement,
+  {
+    kind,
+    name,
+    label,
+    icon,
+  }: { kind: string; name: string; label: string; icon: Parameters<typeof createStaticIcon>[0] },
+): void {
+  token.className = `composer-mention-token ${referenceChipClasses.root}`;
+  token.dataset.kind = kind;
+  token.title = name;
+  token.contentEditable = "false";
+  token.setAttribute("aria-label", label);
+  const iconWrap = document.createElement("span");
+  iconWrap.className = referenceChipClasses.icon;
+  iconWrap.setAttribute("aria-hidden", "true");
+  iconWrap.append(createStaticIcon(icon));
+  const nameElement = document.createElement("span");
+  nameElement.className = referenceChipClasses.name;
+  nameElement.textContent = name;
+  token.replaceChildren(iconWrap, nameElement);
+}
+
+function fillUnavailableToken(token: HTMLSpanElement, name: string, label: string): void {
+  token.className = "composer-mention-token composer-tag-unavailable";
+  token.contentEditable = "false";
+  token.setAttribute("aria-label", label);
+  token.textContent = name;
+}
+
 export function createSkillToken(skill: ComposerSkill, t: AppTranslate): HTMLSpanElement {
   const token = document.createElement("span");
   updateSkillToken(token, skill, t);
@@ -150,21 +181,14 @@ export function createSkillToken(skill: ComposerSkill, t: AppTranslate): HTMLSpa
 }
 
 function updateSkillToken(token: HTMLSpanElement, skill: ComposerSkill, t: AppTranslate): void {
-  token.className = `composer-mention-token ${referenceChipClasses.root}`;
-  token.dataset.kind = "skill";
-  token.title = skill.name;
-  token.contentEditable = "false";
+  fillToken(token, {
+    kind: "skill",
+    name: skill.name,
+    label: t("composer.token.skill", { name: skill.name }),
+    icon: "puzzle",
+  });
   token.dataset.skillId = skill.skillId;
   token.dataset.skillName = skill.name;
-  token.setAttribute("aria-label", t("composer.token.skill", { name: skill.name }));
-  const iconWrap = document.createElement("span");
-  iconWrap.className = referenceChipClasses.icon;
-  iconWrap.setAttribute("aria-hidden", "true");
-  iconWrap.append(createStaticIcon("puzzle"));
-  const name = document.createElement("span");
-  name.className = referenceChipClasses.name;
-  name.textContent = skill.name;
-  token.replaceChildren(iconWrap, name);
 }
 
 export function createMcpToken(server: ComposerMcpServer, t: AppTranslate): HTMLSpanElement {
@@ -174,40 +198,21 @@ export function createMcpToken(server: ComposerMcpServer, t: AppTranslate): HTML
 }
 
 function updateMcpToken(token: HTMLSpanElement, server: ComposerMcpServer, t: AppTranslate): void {
-  token.className = `composer-mention-token ${referenceChipClasses.root}`;
-  token.dataset.kind = "mcp";
-  token.title = server.name;
-  token.contentEditable = "false";
+  fillToken(token, {
+    kind: "mcp",
+    name: server.name,
+    label: t("composer.token.mcp", { name: server.name }),
+    icon: "blocks",
+  });
   token.dataset.mcpId = server.id;
   token.dataset.mcpName = server.name;
-  token.setAttribute("aria-label", t("composer.token.mcp", { name: server.name }));
-  const iconWrap = document.createElement("span");
-  iconWrap.className = referenceChipClasses.icon;
-  iconWrap.setAttribute("aria-hidden", "true");
-  iconWrap.append(createStaticIcon("blocks"));
-  const name = document.createElement("span");
-  name.className = referenceChipClasses.name;
-  name.textContent = server.name;
-  token.replaceChildren(iconWrap, name);
 }
 
 export function createQuoteToken(messageId: string, text: string, t: AppTranslate): HTMLSpanElement {
   const token = document.createElement("span");
-  token.className = `composer-mention-token ${referenceChipClasses.root}`;
-  token.dataset.kind = "quote";
-  token.title = text;
-  token.contentEditable = "false";
+  fillToken(token, { kind: "quote", name: text, label: t("composer.token.quote", { name: text }), icon: "text-quote" });
   token.dataset.quoteMessageId = messageId;
   token.dataset.quoteText = text;
-  token.setAttribute("aria-label", t("composer.token.quote", { name: text }));
-  const iconWrap = document.createElement("span");
-  iconWrap.className = referenceChipClasses.icon;
-  iconWrap.setAttribute("aria-hidden", "true");
-  iconWrap.append(createStaticIcon("text-quote"));
-  const name = document.createElement("span");
-  name.className = referenceChipClasses.name;
-  name.textContent = text;
-  token.append(iconWrap, name);
   return token;
 }
 
@@ -231,12 +236,6 @@ function updateReferenceToken(
   available: boolean,
   t: AppTranslate,
 ): void {
-  token.className = available
-    ? `composer-mention-token ${referenceChipClasses.root}`
-    : "composer-mention-token composer-tag-unavailable";
-  token.dataset.kind = kind;
-  token.title = name;
-  token.contentEditable = "false";
   if (kind === "tab") {
     token.dataset.tabId = id;
     token.dataset.tabName = name;
@@ -248,19 +247,13 @@ function updateReferenceToken(
     kind === "tab"
       ? t(available ? "composer.token.tab" : "composer.token.unavailableTab", { name })
       : t(available ? "composer.token.thread" : "composer.token.unavailableThread", { name });
-  token.setAttribute("aria-label", label);
-  if (!available) {
-    token.textContent = name;
+  if (available) {
+    fillToken(token, { kind, name, label, icon: kind === "tab" ? "app-window" : "split" });
     return;
   }
-  const iconWrap = document.createElement("span");
-  iconWrap.className = referenceChipClasses.icon;
-  iconWrap.setAttribute("aria-hidden", "true");
-  iconWrap.append(createStaticIcon(kind === "tab" ? "app-window" : "split"));
-  const nameElement = document.createElement("span");
-  nameElement.className = referenceChipClasses.name;
-  nameElement.textContent = name;
-  token.replaceChildren(iconWrap, nameElement);
+  fillUnavailableToken(token, name, label);
+  token.dataset.kind = kind;
+  token.title = name;
 }
 
 interface EditorReferences {
@@ -298,31 +291,22 @@ function createUnavailableTagToken(
     updateUnavailableMcpToken(token, id, name, t);
     return token;
   }
-  token.className = "composer-mention-token composer-tag-unavailable";
-  token.contentEditable = "false";
+  fillUnavailableToken(token, name, t("composer.token.unavailableAgent", { name }));
   token.dataset.mentionId = id;
   token.dataset.mentionName = name;
-  token.setAttribute("aria-label", t("composer.token.unavailableAgent", { name }));
-  token.textContent = name;
   return token;
 }
 
 function updateUnavailableSkillToken(token: HTMLSpanElement, id: string, name: string, t: AppTranslate): void {
-  token.className = "composer-mention-token composer-tag-unavailable";
-  token.contentEditable = "false";
+  fillUnavailableToken(token, name, t("composer.token.unavailableSkill", { name }));
   token.dataset.skillId = id;
   token.dataset.skillName = name;
-  token.setAttribute("aria-label", t("composer.token.unavailableSkill", { name }));
-  token.textContent = name;
 }
 
 function updateUnavailableMcpToken(token: HTMLSpanElement, id: string, name: string, t: AppTranslate): void {
-  token.className = "composer-mention-token composer-tag-unavailable";
-  token.contentEditable = "false";
+  fillUnavailableToken(token, name, t("composer.token.unavailableMcp", { name }));
   token.dataset.mcpId = id;
   token.dataset.mcpName = name;
-  token.setAttribute("aria-label", t("composer.token.unavailableMcp", { name }));
-  token.textContent = name;
 }
 
 export function syncMcpTokens(editor: HTMLDivElement, servers: ComposerMcpServer[], t: AppTranslate): void {

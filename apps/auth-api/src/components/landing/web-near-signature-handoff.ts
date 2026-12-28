@@ -1,6 +1,6 @@
+import { isHandoffReceipt } from "@openbot/contracts/handoff-receipt";
 import {
   decodeWebNearSignature,
-  decodeWebNearSignatureReceipt,
   isLiveWebNearSignatureMark,
   WEB_NEAR_SIGNATURE_CHANNEL,
   webNearSignatureKey,
@@ -28,7 +28,7 @@ export function handOffNearSignature(fragment: URLSearchParams): Promise<boolean
     };
     const timer = setTimeout(() => done(false), RECEIPT_TIMEOUT_MS);
     channel.onmessage = (event) => {
-      if (decodeWebNearSignatureReceipt(event.data) === signature.nonce) done(true);
+      if (isHandoffReceipt(event.data, signature.nonce)) done(true);
     };
     channel.postMessage(signature);
   });

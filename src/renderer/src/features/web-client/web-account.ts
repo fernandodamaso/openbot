@@ -14,6 +14,7 @@ import type { AccountSession, AvatarColor, AvatarImageInput } from "@openbot/con
 import { isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import type { AccountDeletionCalls } from "@openbot/ui/features/settings/AccountDeletionRow";
 import { currentText } from "@openbot/ui/text";
+import { errorMessage } from "./web-request-error";
 
 export interface WebAccountCalls {
   updateName: (name: string) => Promise<void>;
@@ -150,12 +151,6 @@ export function createWebAccountCalls(
 
 function extensionSignInPath(id: string, action: "answer" | "deny"): string {
   return `${EXTENSION_SIGN_IN_BROWSER_PATH}/requests/${encodeURIComponent(id)}/${action}`;
-}
-
-function errorMessage(value: unknown): string {
-  if (isDynamicRecord(value) && isDynamicRecord(value.error) && isString(value.error.message))
-    return value.error.message;
-  return currentText().t("webClient.error.requestFailed");
 }
 
 function decodeSession(value: unknown): AccountSession {

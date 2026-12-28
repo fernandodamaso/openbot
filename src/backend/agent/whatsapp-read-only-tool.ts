@@ -6,7 +6,7 @@ import type { MessagingAllowedSender, MessagingStore } from "../messaging/messag
 import { whatsAppNumberForms } from "../messaging/whatsapp/whatsapp-senders";
 import type { DynamicToolCallParams } from "../protocol";
 import type { ToolApprovalDecision } from "./attention-registry";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import { ToolOperationFailed } from "./tool-operation";
 
 const READ_ONLY_ACTION = "read_only";

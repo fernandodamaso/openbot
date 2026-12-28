@@ -26,6 +26,7 @@ type PreviewView = "preview" | "code";
 
 export function CodePreview(props: {
   block: MessageCodeBlock;
+  copyText?: (() => string) | undefined;
   document?: boolean | undefined;
   kind: CodePreviewKind;
   streaming?: boolean;
@@ -223,6 +224,7 @@ export function CodePreview(props: {
     >
       <CodeBlock
         block={props.block}
+        copyText={props.copyText}
         document={props.document}
         streaming={props.streaming}
         canWrap={!previewable() || view() === "code"}

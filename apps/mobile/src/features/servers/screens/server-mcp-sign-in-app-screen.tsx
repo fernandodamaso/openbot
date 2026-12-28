@@ -7,7 +7,7 @@ import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { copyValue } from "@/features/servers/components/openbot-mcp-parts";
 import { PasteButton } from "@/features/servers/components/paste-button";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { useLockedMutation } from "@/features/servers/model/use-locked-action";
 import { useMcpSignInApp } from "@/features/servers/model/use-mcp-sign-in-app";
@@ -42,16 +42,11 @@ export function ServerMcpSignInAppScreen() {
   if (!loaded.data)
     return (
       <SettingsContent>
-        {loaded.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.mcp.signInApp.loadFailed")}
-            error={loaded.error}
-            retrying={loaded.isFetching}
-            onRetry={() => void loaded.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("common.loading")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.mcp.signInApp.loadFailed")}
+          loading={t("common.loading")}
+          query={loaded}
+        />
       </SettingsContent>
     );
   return <SignInAppForm serverId={serverId} mcpServerId={mcpServerId} stored={loaded.data} onChanged={setChanged} />;

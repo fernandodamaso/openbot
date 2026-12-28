@@ -464,6 +464,7 @@ import type {
   EmailSaveResult,
   EmailSendInput,
   EmailSendResult,
+  EmailSentFromResult,
   EmailSettings,
   EmailSignatureCardInput,
   EmailSignatureCardList,
@@ -2254,6 +2255,7 @@ export const IPC_ENDPOINTS = {
     suggest: scopedRequest<EmailSuggestInput, EmailSuggestResult>()("email:suggest"),
     messageLink: scopedRequest<EmailMessageLinkInput, EmailMessageLinkResult>()("email:message-link"),
     locate: scopedRequest<EmailLocateInput, EmailLocateResult>()("email:locate"),
+    sentFrom: scopedRequest<EmailLocateInput, EmailSentFromResult>()("email:sent-from"),
   },
   routineModels: {
     list: scopedRequest<ListRoutineModelsInput, RoutineModelEntry[], "required">()("routine-models:list"),

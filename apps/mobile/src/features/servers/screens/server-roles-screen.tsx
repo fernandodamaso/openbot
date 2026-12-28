@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { type LayoutChangeEvent, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { HeaderAddAction } from "@/features/servers/components/header-add-action";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { SortableServerList } from "@/features/servers/components/sortable-server-list";
 import { everyoneLevel, roleLevel, useServerRoles } from "@/features/servers/model/use-server-roles";
@@ -56,16 +56,11 @@ export function ServerRolesScreen() {
   if (!everyone || !list)
     return (
       <SettingsContent>
-        {roles.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.roles.loadFailed")}
-            error={roles.error}
-            retrying={roles.isFetching}
-            onRetry={() => void roles.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.roles.loading")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.roles.loadFailed")}
+          loading={t("mobile.server.roles.loading")}
+          query={roles}
+        />
       </SettingsContent>
     );
 

@@ -2,6 +2,7 @@ import {
   type AdminDecoder,
   adminRoute,
   boolean,
+  count,
   fields,
   identifier,
   list,
@@ -52,6 +53,11 @@ const routine = fields(
   },
   { limitPolicy, missedPolicy },
 );
+const linkedAgent = {
+  agentId: identifier,
+  agentName: string(256),
+  error: nullable(string(ROUTINE_FLOW_STEP_TEXT_LIMIT)),
+};
 const run = fields(
   {
     id: identifier,
@@ -70,11 +76,8 @@ const run = fields(
     source: oneOf("test", "script", "webhook"),
     missed: fields({ count: missedCount, until: nullable(timestamp) }),
     quiet: boolean,
-    linkedFailure: fields({
-      agentId: identifier,
-      agentName: string(256),
-      error: nullable(string(ROUTINE_FLOW_STEP_TEXT_LIMIT)),
-    }),
+    linkedFailure: fields(linkedAgent),
+    linkedSkip: fields({ ...linkedAgent, more: count }),
     deliveryId: nullable(identifier),
     requestMessageId: nullable(identifier),
   },

@@ -51,6 +51,31 @@ export function ServerStoragePanel(
     calls,
   );
 
+  function readAfterScan<Source, Value>(
+    source: () => Source | undefined,
+    read: (source: Source, scan: string) => Promise<Value>,
+    show: (value: Value) => void,
+    fallback: Value,
+  ): void {
+    createEffect(
+      () => [storage.state.usage?.scannedAt, source()] as const,
+      ([scan, port]) => {
+        if (!scan || !port) return;
+        let current = true;
+        read(port, scan)
+          .then((value) => {
+            if (current) show(value);
+          })
+          .catch(() => {
+            if (current) show(fallback);
+          });
+        return () => {
+          current = false;
+        };
+      },
+    );
+  }
+
   const runtimes = () => {
     const { getRemovableRuntimes, removeRemovableRuntimes } = calls().storage;
     return props.serverId === LOCAL_SERVER_ID && getRemovableRuntimes && removeRemovableRuntimes
@@ -59,24 +84,7 @@ export function ServerStoragePanel(
   };
   const noRuntimes: RemovableRuntimes = { bytes: 0, providers: [] };
   const [removableRuntimes, setRemovableRuntimes] = createSignal<RemovableRuntimes>(noRuntimes);
-  createEffect(
-    () => [storage.state.usage?.scannedAt, runtimes()] as const,
-    ([scan, port]) => {
-      if (!scan || !port) return;
-      let current = true;
-      port
-        .getRemovableRuntimes()
-        .then((removable) => {
-          if (current) setRemovableRuntimes(removable);
-        })
-        .catch(() => {
-          if (current) setRemovableRuntimes(noRuntimes);
-        });
-      return () => {
-        current = false;
-      };
-    },
-  );
+  readAfterScan(runtimes, (port) => port.getRemovableRuntimes(), setRemovableRuntimes, noRuntimes);
 
   async function removeRuntimes(): Promise<void> {
     const port = runtimes();
@@ -95,24 +103,7 @@ export function ServerStoragePanel(
       : undefined;
   };
   const [gameEngineBytes, setGameEngineBytes] = createSignal(0);
-  createEffect(
-    () => [storage.state.usage?.scannedAt, gameEngine()] as const,
-    ([scan, port]) => {
-      if (!scan || !port) return;
-      let current = true;
-      port
-        .getGameEngineBytes()
-        .then((bytes) => {
-          if (current) setGameEngineBytes(bytes);
-        })
-        .catch(() => {
-          if (current) setGameEngineBytes(0);
-        });
-      return () => {
-        current = false;
-      };
-    },
-  );
+  readAfterScan(gameEngine, (port) => port.getGameEngineBytes(), setGameEngineBytes, 0);
 
   async function removeEngine(): Promise<void> {
     const port = gameEngine();
@@ -125,22 +116,14 @@ export function ServerStoragePanel(
   }
 
   const [disk, setDisk] = createSignal<{ scan: string; disk: StorageDisk } | null>(null);
-  createEffect(
-    () => [storage.state.usage?.scannedAt, props.storageGb, calls().storage.getDisk] as const,
-    ([scan, storageGb, getDisk]) => {
-      if (!scan || !storageGb || !getDisk) return;
-      let current = true;
-      getDisk(props.serverId)
-        .then((answer) => {
-          if (current) setDisk(answer ? { scan, disk: answer } : null);
-        })
-        .catch(() => {
-          if (current) setDisk(null);
-        });
-      return () => {
-        current = false;
-      };
+  readAfterScan(
+    () => (props.storageGb ? calls().storage.getDisk : undefined),
+    async (getDisk, scan) => {
+      const answer = await getDisk(props.serverId);
+      return answer ? { scan, disk: answer } : null;
     },
+    setDisk,
+    null,
   );
   const freeBytes = () => {
     const scan = storage.state.usage;

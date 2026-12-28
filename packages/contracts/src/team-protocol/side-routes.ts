@@ -66,6 +66,37 @@ export interface TeamSideRouteOptions {
   storageShared?: boolean;
 }
 
+export const TEAM_SIDE_ROUTE_WRITE_OPTIONS: TeamSideRouteOptions = {
+  channelIsolation: true,
+  channelPicture: true,
+  channelBrowser: true,
+  channelTaskRetry: true,
+  channelParallelLimit: true,
+  channelAssignmentLimit: true,
+  providerManyAccounts: true,
+  providerManyAccountsV2: true,
+};
+
+export const TEAM_SIDE_ROUTE_RESPONSE_OPTIONS: TeamSideRouteOptions = {
+  ...TEAM_SIDE_ROUTE_WRITE_OPTIONS,
+  historyExtent: true,
+  channelAttention: true,
+  routineCards: true,
+  agentTaskUiBlocks: true,
+  promptMultiSelect: true,
+  channelSeenSubtasks: true,
+  channelTaskWaits: true,
+  channelTaskWaitsV2: true,
+  channelTaskWaitsV3: true,
+  channelTaskStarts: true,
+  channelStoppedWork: true,
+  mcpManyServers: true,
+  providerAccountUsage: "receive",
+  routineResultsWhatsApp: true,
+  storageWorkflowFiles: true,
+  storageShared: true,
+};
+
 export interface TeamSideRouteCodec {
   request(path: string, value: unknown, options?: TeamSideRouteOptions): TeamProtocolV2Json;
   response(path: string, status: number, value: unknown, options?: TeamSideRouteOptions): TeamProtocolV2Json;

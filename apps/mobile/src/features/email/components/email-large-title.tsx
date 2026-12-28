@@ -2,39 +2,13 @@ import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import Animated, { Extrapolation, interpolate, useAnimatedStyle } from "react-native-reanimated";
-import type { LargeTitleScroll } from "@/shared/components/large-title";
+import Animated from "react-native-reanimated";
+import { type LargeTitleScroll, TITLE_BOTTOM_PADDING, useLargeTitleStyle } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
-import { useReducedMotion } from "@/shared/lib/motion";
-import { isAndroid, isIOS } from "@/shared/lib/platform";
+import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 import { ChevronDown } from "@/shared/ui/icons";
-
-export const TITLE_BOTTOM_PADDING = isAndroid ? 16 : 10;
-const TITLE_FADE = 24;
-
-function useTitleFade(scroll: LargeTitleScroll) {
-  const reduced = useReducedMotion();
-  const { scrolled, titleHeight } = scroll;
-  return useAnimatedStyle(() => {
-    const height = titleHeight.get();
-    const opacity =
-      height > 0
-        ? interpolate(
-            scrolled.get(),
-            [height - TITLE_BOTTOM_PADDING - TITLE_FADE, height - TITLE_BOTTOM_PADDING],
-            [1, 0],
-            Extrapolation.CLAMP,
-          )
-        : 1;
-    if (!isIOS || reduced) return { opacity, transform: [{ scale: 1 }] };
-    return {
-      opacity,
-      transform: [{ scale: interpolate(scrolled.get(), [-160, 0], [1.08, 1], Extrapolation.CLAMP) }],
-    };
-  });
-}
 
 export function EmailPlaceTitle({
   scroll,
@@ -53,7 +27,7 @@ export function EmailPlaceTitle({
 }) {
   const { t } = useText();
   const accent = String(useThemeColor("accent"));
-  const titleStyle = useTitleFade(scroll);
+  const titleStyle = useLargeTitleStyle(scroll);
   const heading = (
     <View className="min-w-0 flex-row items-center gap-1.5">
       <Typography.Heading
@@ -114,7 +88,7 @@ export function EmailThreadHeading({
   title: string;
   children?: ReactNode;
 }) {
-  const titleStyle = useTitleFade(scroll);
+  const titleStyle = useLargeTitleStyle(scroll);
   return (
     <View
       className={isAndroid ? "gap-2 px-5 pt-2" : "gap-2 px-5"}

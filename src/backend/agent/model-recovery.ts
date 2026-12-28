@@ -130,6 +130,10 @@ export class ModelRecovery {
     return state.check !== null;
   }
 
+  limits(): RecoveryKey[] {
+    return [...this.#states.values()].map(({ limit }) => limit);
+  }
+
   forgetAccount(account: string): RecoveryKey[] {
     const checked: RecoveryKey[] = [];
     for (const [key, state] of [...this.#states]) {

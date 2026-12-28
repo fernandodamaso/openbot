@@ -117,6 +117,12 @@ export const messages = {
   "routine.history.nothingNew": "Tidak ada yang baru",
   "routine.history.linkedFailed": "{name} gagal: {reason}",
   "routine.history.linkedUnfinished": "{name} tidak selesai.",
+  "routine.history.linkedNotStarted": "{name} tidak dimulai",
+  "routine.history.linkedNotStartedMore": {
+    other: "{name} dan {count} agen lain tidak dimulai",
+  },
+  "routine.history.notStarted.noReport": "agen sebelumnya selesai tanpa laporan",
+  "routine.history.notStarted.notFinished": "agen sebelumnya tidak selesai",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Gagal memuat permintaan webhook.",
   "routine.card.running": { other: "Menjalankan {count} rutinitas" },

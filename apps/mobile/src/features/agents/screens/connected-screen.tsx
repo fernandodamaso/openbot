@@ -1,6 +1,12 @@
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import type { ChannelSummary, SidebarLayoutSnapshot } from "@openbot/contracts/ipc";
+import {
+  type ChannelSummary,
+  SIDEBAR_CHAT_ORDERS,
+  type SidebarChatOrder,
+  type SidebarLayoutSnapshot,
+  sidebarChatOrderSortsSections,
+} from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { GlassView } from "expo-glass-effect";
 import { type Href, router, Stack, useIsFocused } from "expo-router";
@@ -37,7 +43,7 @@ import {
 } from "@/features/agents/components/agent-list-reveal";
 import { AgentListRow } from "@/features/agents/components/agent-list-row";
 import { chatRowSlideIn, chatRowSlideOut, usePinMotion } from "@/features/agents/components/agent-pin-motion";
-import { AgentUnreadGroupHeader, AgentWaitingGroupHeader } from "@/features/agents/components/agent-wait-badge";
+import { AgentGroupHeader } from "@/features/agents/components/agent-wait-badge";
 import {
   AgentThreadReplies,
   AttentionQueueSection,
@@ -123,10 +129,7 @@ import type { DropChange } from "@/features/workspace/model/chat-drag";
 import { sameAgentsApartFromMessage, sameAgentsApartFromPreview } from "@/features/workspace/model/directory-agents";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import {
-  MOBILE_CHAT_ORDERS,
-  type MobileChatOrder,
   type MobileSidebarItem,
-  mobileChatOrderSortsSections,
   mobileSidebarItems,
   mobileUnreadItems,
   mobileWaitingItems,
@@ -309,9 +312,9 @@ const CHAT_ORDER_LABEL = {
   recent: "mobile.agent.home.sort.recent",
   "unread-group": "mobile.agent.home.sort.unreadGroup",
   "unread-first": "mobile.agent.home.sort.unreadFirst",
-} as const satisfies Record<MobileChatOrder, MobileTextKey>;
+} as const satisfies Record<SidebarChatOrder, MobileTextKey>;
 
-function changeChatOrder(order: MobileChatOrder): void {
+function changeChatOrder(order: SidebarChatOrder): void {
   if (order === useChatOrderPreference.getState().order) return;
   void haptics.selection();
   void saveChatOrderPreference(order).catch(() => undefined);
@@ -753,11 +756,11 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       const { item } = row;
       return item.kind === "waiting" ? (
         <AgentListRowReveal index={index + rowOffset} reveal={listReveal}>
-          <AgentWaitingGroupHeader count={item.count} />
+          <AgentGroupHeader kind="waiting" count={item.count} />
         </AgentListRowReveal>
       ) : item.kind === "unread" ? (
         <AgentListRowReveal index={index + rowOffset} reveal={listReveal}>
-          <AgentUnreadGroupHeader count={item.count} />
+          <AgentGroupHeader kind="unread" count={item.count} />
         </AgentListRowReveal>
       ) : item.kind === "section" ? (
         <CollapsingRow collapsed={row.hidden}>
@@ -848,7 +851,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
         ...pinnedChannels.map((channel) => ({ kind: "channel" as const, id: channel.id })),
       ],
       collapsedSectionIds,
-      drops: editableLayout === null ? "none" : mobileChatOrderSortsSections(chatOrder) ? "folders" : "positions",
+      drops: editableLayout === null ? "none" : sidebarChatOrderSortsSections(chatOrder) ? "folders" : "positions",
       canPin: canAddChatPin(pinCount),
       scrollInsets: { top: headerHeight, bottom: insets.bottom + HOME_SEARCH_HEIGHT },
       beginScroll: () => {
@@ -893,7 +896,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
               id: "sort",
               title: t("mobile.agent.home.sort.title"),
               image: "arrow.up.arrow.down",
-              subactions: MOBILE_CHAT_ORDERS.map(
+              subactions: SIDEBAR_CHAT_ORDERS.map(
                 (order): MenuAction => ({
                   id: `sort:${order}`,
                   title: t(CHAT_ORDER_LABEL[order]),
@@ -957,7 +960,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     if (event === "hidden-chats") router.push("/hidden-chats");
     if (event === "deleted-chats") router.push({ pathname: "/deleted-chats", params: { serverId: activeServer.id } });
     if (event === "mark-all-read") markAllChatsRead();
-    const order = MOBILE_CHAT_ORDERS.find((candidate) => event === `sort:${candidate}`);
+    const order = SIDEBAR_CHAT_ORDERS.find((candidate) => event === `sort:${candidate}`);
     if (order) changeChatOrder(order);
   };
   const openServersButton = (
@@ -971,26 +974,23 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       <ConnectionHeaderStatus server={hasSelectedServer ? activeServer : undefined} fill={pane} />
     </View>
   );
+  const planLimitsButton = (
+    <PlanLimitsHeaderButton
+      serverId={activeServer.id}
+      rows={planLimits.rows}
+      accounts={planLimits.accounts}
+      disabled={!planLimits.online}
+      androidGlass={buttonGlass}
+    />
+  );
   const headerTrailing = (
     <View className="shrink-0 flex-row items-center gap-1">
       {showsPlanLimits ? (
         isAndroid ? (
-          <PlanLimitsHeaderButton
-            serverId={activeServer.id}
-            rows={planLimits.rows}
-            accounts={planLimits.accounts}
-            disabled={!planLimits.online}
-            androidGlass={buttonGlass}
-          />
+          planLimitsButton
         ) : (
           <HeaderGlass glass={buttonGlass} capsule>
-            <PlanLimitsHeaderButton
-              serverId={activeServer.id}
-              rows={planLimits.rows}
-              accounts={planLimits.accounts}
-              disabled={!planLimits.online}
-              androidGlass={buttonGlass}
-            />
+            {planLimitsButton}
           </HeaderGlass>
         )
       ) : null}
@@ -1289,15 +1289,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
             </Stack.Toolbar.View>
           </Stack.Toolbar>
           <Stack.Toolbar placement="right">
-            <Stack.Toolbar.View hidden={search.open || !showsPlanLimits}>
-              <PlanLimitsHeaderButton
-                serverId={activeServer.id}
-                rows={planLimits.rows}
-                accounts={planLimits.accounts}
-                disabled={!planLimits.online}
-                androidGlass={buttonGlass}
-              />
-            </Stack.Toolbar.View>
+            <Stack.Toolbar.View hidden={search.open || !showsPlanLimits}>{planLimitsButton}</Stack.Toolbar.View>
             <Stack.Toolbar.Menu
               icon="ellipsis"
               accessibilityLabel={t("mobile.agent.home.chatOptions")}
@@ -1329,7 +1321,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                 <Stack.Toolbar.Menu inline>
                   {hasSelectedServer ? (
                     <Stack.Toolbar.Menu icon="arrow.up.arrow.down" title={t("mobile.agent.home.sort.title")}>
-                      {MOBILE_CHAT_ORDERS.map((order) => (
+                      {SIDEBAR_CHAT_ORDERS.map((order) => (
                         <Stack.Toolbar.MenuAction
                           key={order}
                           isOn={order === chatOrder}

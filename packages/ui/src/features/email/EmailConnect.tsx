@@ -3,9 +3,16 @@ import {
   EMAIL_SECURITY,
   type EmailDetectResult,
   type EmailSecurity,
-  type EmailServer,
   isEmailAddress,
 } from "@openbot/contracts/ipc";
+import {
+  DEFAULT_IMAP_DRAFT,
+  DEFAULT_SMTP_DRAFT,
+  EMAIL_PROVIDER_NAMES,
+  type EmailServerDraft,
+  emailServerDraft,
+  emailServerOf,
+} from "@openbot/team-client/email-server-draft";
 import {
   Button,
   ChevronDown,
@@ -19,14 +26,9 @@ import {
   SelectValue,
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
+import { EMAIL_ERROR_KEYS } from "@openbot/user-errors/email";
 import { createEffect, createSignal, createStore, createUniqueId, Show, untrack } from "solid-js";
-import {
-  EMAIL_ERROR_KEYS,
-  EMAIL_PROVIDER_NAMES,
-  type EmailConnectDraft,
-  type EmailModel,
-  type EmailServerDraft,
-} from "./email-model";
+import type { EmailConnectDraft, EmailModel } from "./email-model";
 
 interface ConnectDraft {
   address: string;
@@ -38,19 +40,6 @@ interface ConnectDraft {
 
 const CONNECT_ERROR_KEYS = { ...EMAIL_ERROR_KEYS, "app-password": "error.email.appPasswordRefused" } as const;
 const SECURITY_OPTIONS: EmailSecurity[] = [...EMAIL_SECURITY];
-const DEFAULT_IMAP: EmailServerDraft = { host: "", port: "993", security: "tls" };
-const DEFAULT_SMTP: EmailServerDraft = { host: "", port: "465", security: "tls" };
-
-function serverDraft(server: EmailServer): EmailServerDraft {
-  return { host: server.host, port: String(server.port), security: server.security };
-}
-
-function serverOf(draft: EmailServerDraft): EmailServer | null {
-  const host = draft.host.trim();
-  const port = Number(draft.port.trim());
-  if (host === "" || !Number.isInteger(port) || port < 1 || port > EMAIL_LIMITS.port) return null;
-  return { host, port, security: draft.security };
-}
 
 function sameServer(left: EmailServerDraft, right: EmailServerDraft): boolean {
   return left.host.trim() === right.host && left.port === right.port && left.security === right.security;
@@ -140,8 +129,8 @@ export function ConnectAccount(props: {
     address: kept?.address ?? "",
     password: "",
     username: kept?.username ?? "",
-    imap: { ...(kept?.imap ?? DEFAULT_IMAP) },
-    smtp: { ...(kept?.smtp ?? DEFAULT_SMTP) },
+    imap: { ...(kept?.imap ?? DEFAULT_IMAP_DRAFT) },
+    smtp: { ...(kept?.smtp ?? DEFAULT_SMTP_DRAFT) },
   });
   const [detected, setDetected] = createSignal<EmailDetectResult | null>(kept?.detected ?? null);
   const [detectedFor, setDetectedFor] = createSignal(kept?.detectedFor ?? "");
@@ -154,8 +143,8 @@ export function ConnectAccount(props: {
   const ready = () => detectedFor() !== "" && detectedFor() === address() && !detecting();
   const oauthOnly = () => ready() && detected()?.auth === "oauth-only";
   const appPassword = () => ready() && detected()?.auth === "app-password";
-  const imap = () => serverOf(draft.imap);
-  const smtp = () => serverOf(draft.smtp);
+  const imap = () => emailServerOf(draft.imap);
+  const smtp = () => emailServerOf(draft.smtp);
   const canConnect = () =>
     ready() && !oauthOnly() && draft.password !== "" && imap() !== null && smtp() !== null && !checking();
   const found = () => {
@@ -168,7 +157,9 @@ export function ConnectAccount(props: {
   const canDetectAgain = () => {
     const result = detected();
     return (
-      (!result?.imap || !result.smtp) && sameServer(draft.imap, DEFAULT_IMAP) && sameServer(draft.smtp, DEFAULT_SMTP)
+      (!result?.imap || !result.smtp) &&
+      sameServer(draft.imap, DEFAULT_IMAP_DRAFT) &&
+      sameServer(draft.smtp, DEFAULT_SMTP_DRAFT)
     );
   };
 
@@ -199,8 +190,8 @@ export function ConnectAccount(props: {
     setDetecting(false);
     setDetected(result);
     setDraft((current) => {
-      current.imap = result?.imap ? serverDraft(result.imap) : { ...DEFAULT_IMAP };
-      current.smtp = result?.smtp ? serverDraft(result.smtp) : { ...DEFAULT_SMTP };
+      current.imap = result?.imap ? emailServerDraft(result.imap) : { ...DEFAULT_IMAP_DRAFT };
+      current.smtp = result?.smtp ? emailServerDraft(result.smtp) : { ...DEFAULT_SMTP_DRAFT };
     });
     if (!result?.imap || !result.smtp) setServers(true);
   };

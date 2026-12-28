@@ -113,6 +113,18 @@ function objectCall<A>(operation: () => Promise<A>, limit: Duration.Input): Effe
   );
 }
 
+function readObject(namespace: DurableObjectNamespace<AccountLive>, userId: string, now: number) {
+  return objectCall(
+    () =>
+      copyObject(namespace, userId).billingCopyRead({
+        now,
+        maxAgeMs: BILLING_COPY_MAX_AGE_MS,
+        changedAt: changes.get(userId) ?? null,
+      }),
+    READ_CALL_LIMIT,
+  ).pipe(Effect.option);
+}
+
 function countNow(bindings: BillingCopyBindings, now: number, kinds: readonly string[]): Effect.Effect<void> {
   const counts: Record<string, number> = {};
   for (const kind of kinds) counts[kind] = (counts[kind] ?? 0) + 1;
@@ -302,15 +314,7 @@ const compareCopy = Effect.fn("BillingCopy.compare")(function* (
   const truth = yield* readTruth(bindings, userId).pipe(Effect.option);
   if (Option.isNone(truth)) return yield* countLater(bindings, Date.now(), "billing.compare.truth_failed");
   const now = Date.now();
-  const copy = yield* objectCall(
-    () =>
-      copyObject(namespace, userId).billingCopyRead({
-        now,
-        maxAgeMs: BILLING_COPY_MAX_AGE_MS,
-        changedAt: changes.get(userId) ?? null,
-      }),
-    READ_CALL_LIMIT,
-  ).pipe(Effect.option);
+  const copy = yield* readObject(namespace, userId, now);
   if (Option.isNone(copy)) return yield* countNow(bindings, now, ["billing.compare.object_failed"]);
   const answer: BillingCopyRead = copy.value;
   if (answer.state !== "valid" || answer.wallet === null || answer.readAt === null) {
@@ -322,15 +326,7 @@ const compareCopy = Effect.fn("BillingCopy.compare")(function* (
   if (fields.length === 0) return yield* countLater(bindings, now, "billing.compare.same");
   yield* Effect.sleep(RACE_RECHECK);
   const recheckAt = Date.now();
-  const again = yield* objectCall(
-    () =>
-      copyObject(namespace, userId).billingCopyRead({
-        now: recheckAt,
-        maxAgeMs: BILLING_COPY_MAX_AGE_MS,
-        changedAt: changes.get(userId) ?? null,
-      }),
-    READ_CALL_LIMIT,
-  ).pipe(Effect.option);
+  const again = yield* readObject(namespace, userId, recheckAt);
   if (Option.isNone(again)) {
     yield* countNow(bindings, now, ["billing.compare.unchecked"]);
     return yield* syncCopy(bindings, namespace, userId, truth.value).pipe(Effect.ignore);
@@ -372,15 +368,7 @@ const readCopy = Effect.fn("BillingCopy.read")(function* (
   userId: string,
   now: number,
 ) {
-  const answered = yield* objectCall(
-    () =>
-      copyObject(namespace, userId).billingCopyRead({
-        now,
-        maxAgeMs: BILLING_COPY_MAX_AGE_MS,
-        changedAt: changes.get(userId) ?? null,
-      }),
-    READ_CALL_LIMIT,
-  ).pipe(Effect.option);
+  const answered = yield* readObject(namespace, userId, now);
   if (Option.isNone(answered)) {
     yield* countLater(bindings, now, "billing.read.object_failed");
     return yield* cachedAnswer(bindings, userId, now);

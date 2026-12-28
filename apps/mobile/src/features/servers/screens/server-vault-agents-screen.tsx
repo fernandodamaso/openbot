@@ -4,9 +4,8 @@ import { AgentChoiceRow, AgentSelectAllMenu } from "@/features/agents/components
 import { useVaultAgentPicker } from "@/features/servers/model/vault-agent-picker";
 import { SettingsContent, SettingsNote, SettingsSection } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
-import { SheetFormField } from "@/shared/components/sheet-form-field";
+import { ScreenSearchField } from "@/shared/components/screen-search-field";
 import { haptics } from "@/shared/lib/haptics";
-import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 
 export function ServerVaultAgentsScreen() {
@@ -57,28 +56,12 @@ export function ServerVaultAgentsScreen() {
           onDeselectAll={() => setAll(toDeselect, false)}
         />
       ) : null}
-      {isIOS ? (
-        <Stack.SearchBar
-          placeholder={t("mobile.server.vault.searchAgents")}
-          autoCapitalize="none"
-          hideWhenScrolling={false}
-          hideNavigationBar={false}
-          onChangeText={(event) => setSearch(event.nativeEvent.text)}
-          onCancelButtonPress={() => setSearch("")}
-        />
-      ) : (
-        <SheetFormField
-          label={t("mobile.server.vault.searchAgents")}
-          hideLabel
-          appearance="soft"
-          placeholder={t("mobile.server.vault.searchAgents")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          value={search}
-          onChangeText={setSearch}
-        />
-      )}
+      <ScreenSearchField
+        placeholder={t("mobile.server.vault.searchAgents")}
+        value={search}
+        onChange={setSearch}
+        returnKeyType="search"
+      />
       {!request ? null : agents.length === 0 ? (
         <SettingsNote>{t("mobile.server.roles.noAgents")}</SettingsNote>
       ) : matches.length === 0 ? (

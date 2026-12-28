@@ -1,11 +1,11 @@
-import { parseStudioShareInput, type StudioShareInput } from "@openbot/contracts/game-studio";
+import { parseStudioShareInput } from "@openbot/contracts/game-studio";
 import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAgentLevel } from "./request-helpers";
+import { readJson, requireAgentLevel, validInput } from "./request-helpers";
 
 export async function routeStudioShare(
   context: TeamApiRequestContext,
@@ -17,12 +17,7 @@ export async function routeStudioShare(
   if (!capabilities.has(STUDIO_SHARE_CAPABILITY) || !agents.studioShare)
     throw new HttpError(400, sourceText("error.team.requestFailed"));
   const body = await readJson(request);
-  let input: StudioShareInput;
-  try {
-    input = parseStudioShareInput(body);
-  } catch {
-    throw new HttpError(400, sourceText("error.team.requestFailed"));
-  }
+  const input = validInput(parseStudioShareInput, body, sourceText("error.team.requestFailed"));
   const { agentId } = input;
   if (hiddenAgentIds.has(agentId) || !agents.listAgents().some((agent) => agent.id === agentId))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));

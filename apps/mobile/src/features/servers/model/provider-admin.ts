@@ -134,6 +134,7 @@ import {
 import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
 import { SIGN_IN_RELAY_PROVIDERS } from "@openbot/contracts/team-protocol/sign-in-relay-v1";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
+import { runTeamRequest } from "@openbot/team-client";
 import {
   cancelProviderAccountCodeLogin,
   cancelProviderCodeLogin,
@@ -195,7 +196,6 @@ import {
   updateCustomProvider,
 } from "@openbot/team-client/team-admin-requests";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
-import { runTeamRequest } from "@/features/workspace/model/team-request";
 import { currentText } from "@/shared/lib/text";
 
 const V1_RUNTIME_PROVIDERS = ["codex", "claude", "grok", "opencode"] as const;

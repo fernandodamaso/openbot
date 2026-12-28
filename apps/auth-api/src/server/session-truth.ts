@@ -21,6 +21,7 @@ import {
 import {
   countTruthLater,
   flushTruthCounts,
+  repairClaims,
   type TruthCounterBindings,
   truthCounterDay,
   truthCounterStatement,
@@ -267,7 +268,7 @@ interface ProgressRow {
   completed_at: number | null;
 }
 
-const repairs = new Map<string, number>();
+const claimRepair = repairClaims(SESSION_TRUTH_REPAIR_GAP_MS, SESSION_TRUTH_REPAIRS_KEPT);
 const activityUses = new Map<string, number>();
 const objectRepairs = new Map<string, number>();
 
@@ -622,14 +623,6 @@ function markStale(
       return addCounts(database, now, counts);
     }),
   );
-}
-
-function claimRepair(userId: string, now: number): boolean {
-  const last = repairs.get(userId);
-  if (last !== undefined && now - last < SESSION_TRUTH_REPAIR_GAP_MS) return false;
-  if (repairs.size >= SESSION_TRUTH_REPAIRS_KEPT) repairs.clear();
-  repairs.set(userId, now);
-  return true;
 }
 
 function repairWanted(userId: string, createdAt: number | null): boolean {

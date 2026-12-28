@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent, defaultProviderModel } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
-import type { ClaudeCliInfo } from "../src/backend/cli";
+import type { AgentCliInfo } from "../src/backend/cli";
 import { isRecord } from "../src/backend/protocol";
 import { completeLines } from "./complete-lines";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
@@ -97,7 +97,7 @@ class SuggestingStandIn extends ClaudeStandIn {
   }
 }
 
-function suggestingClient(cli: ClaudeCliInfo) {
+function suggestingClient(cli: AgentCliInfo) {
   return new ClaudeAgentClient(
     cli,
     undefined,

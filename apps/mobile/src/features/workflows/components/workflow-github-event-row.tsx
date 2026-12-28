@@ -1,15 +1,15 @@
-import type { WorkflowGitHubDelivery, WorkflowGitHubHistory, WorkflowRun } from "@openbot/contracts/ipc";
+import {
+  sameWorkflowGitHubItem,
+  type WorkflowGitHubDelivery,
+  type WorkflowGitHubHistory,
+  type WorkflowRun,
+  workflowGitHubItemUrl,
+} from "@openbot/contracts/ipc";
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { Typography } from "heroui-native";
 import { Linking } from "react-native";
 import { SettingsRow } from "@/features/settings/components/settings-content";
-import {
-  GITHUB_EVENT_LABEL,
-  GITHUB_SKIP_LABEL,
-  githubItemLabel,
-  githubItemUrl,
-  sameGitHubItem,
-} from "@/features/workflows/model/workflow-github";
+import { GITHUB_EVENT_LABEL, GITHUB_SKIP_LABEL, githubItemLabel } from "@/features/workflows/model/workflow-github";
 import { isActiveRun } from "@/features/workflows/model/workflow-steps";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -19,7 +19,7 @@ function waitsFor(delivery: WorkflowGitHubDelivery, history: WorkflowGitHubHisto
   if (!item) return undefined;
   for (const entry of history.runs) {
     const run = runs.find((candidate) => candidate.id === entry.runId);
-    if (run && sameGitHubItem(entry.item, item) && isActiveRun(run.status)) return run;
+    if (run && sameWorkflowGitHubItem(entry.item, item) && isActiveRun(run.status)) return run;
   }
   return undefined;
 }
@@ -73,7 +73,7 @@ export function WorkflowGitHubEventRow({
   const onPress = runId
     ? () => onOpenRun(runId)
     : item
-      ? () => void Linking.openURL(githubItemUrl(item)).catch(() => undefined)
+      ? () => void Linking.openURL(workflowGitHubItemUrl(item)).catch(() => undefined)
       : undefined;
   const time = format.date(new Date(delivery.receivedAt), {
     day: "numeric",

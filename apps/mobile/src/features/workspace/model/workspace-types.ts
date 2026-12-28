@@ -288,7 +288,12 @@ import type { RoutineCalendarPage } from "@openbot/contracts/team-protocol/routi
 import type { CompactRoutineCalendar } from "@openbot/contracts/team-protocol/routine-calendar-v1";
 import type { RoutineCheckScriptEntry } from "@openbot/contracts/team-protocol/routine-check-scripts-v1";
 import type { RoutineEndTimeEntry } from "@openbot/contracts/team-protocol/routine-end-times-v1";
-import type { RemoteConnectionFailure, RemoteRecoveryStatus, RemoteTeamDirectoryClient } from "@openbot/team-client";
+import type {
+  RemoteConnectionFailure,
+  RemoteRecoveryStatus,
+  RemoteTeamDirectoryClient,
+  RemoteWorkspacePreferences,
+} from "@openbot/team-client";
 import type { PlanLimits } from "@openbot/team-client/plan-limits";
 import type { RemoteDownloadWatch, RemoteFileUpload, RemoteLargeDownload } from "@openbot/team-client/remote-peer";
 import type {
@@ -390,6 +395,13 @@ type ToggleAgentPinResult = "pinned" | "unpinned" | "error";
 
 interface AddRemoteServerInput {
   inviteUrl: string;
+}
+
+export interface WorkspaceSyncProps {
+  servers: readonly MobileServer[];
+  serversReady: boolean;
+  agents: readonly MobileAgent[];
+  preferences: Readonly<Record<string, RemoteWorkspacePreferences>>;
 }
 
 export interface MobileBrowserViewSupport {

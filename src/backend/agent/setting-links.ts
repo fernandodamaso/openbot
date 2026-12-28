@@ -1,4 +1,9 @@
-import { AGENT_PROVIDERS, agentProviderName, PICKER_PROVIDERS } from "@openbot/contracts/agent-providers";
+import {
+  AGENT_PROVIDERS,
+  agentProviderName,
+  PICKER_PROVIDERS,
+  PROMPT_SUGGESTION_PROVIDERS,
+} from "@openbot/contracts/agent-providers";
 import {
   AGENT_PERMISSION_LEVELS,
   type AgentPermissionLevel,
@@ -548,6 +553,10 @@ const UPDATES_SECTION: NameKeys = {
   computer: "server.settings.updatesTitle",
   phone: "mobile.server.settings.updates",
 };
+const BROWSER_PROFILES_SECTION: NameKeys = {
+  computer: "browser.profiles.title",
+  phone: "mobile.server.route.browserProfiles",
+};
 
 interface ServerPlaceEntry extends SettingLinkEntry {
   section?: NameKeys;
@@ -593,6 +602,17 @@ const REMOTE_DESKTOP_TOOLS = ["sunshine", "moonlight", "vnc", "rdp"];
 const REMOTE_DESKTOP_ACTIONS = ["control", "screen"];
 const UPDATE_WORDS = ["update", "updating", "upgrade", "version", "latest", "newest", "outdated"];
 const UPDATED_ON_SERVER_WORDS = ["openbot", "model", "models"];
+const PROXY_WORDS = ["proxy", "proxies", "socks", "socks5", "residential"];
+const BROWSER_NETWORK_WORDS = ["network", "vpn", "ip", "country", "region"];
+const OTHER_SUGGESTION_WORDS = ["skill", "skills", "learning", "memory", "proactivity", "proactive"];
+const TYPING_HELP_WORDS = ["autocomplete", "autocompletion", "ghost"];
+
+function asksAboutNextMessage(query: readonly string[]): boolean {
+  if (query.some((term) => TYPING_HELP_WORDS.includes(term))) return true;
+  return (
+    query.some((term) => term.startsWith("suggest")) && !query.some((term) => OTHER_SUGGESTION_WORDS.includes(term))
+  );
+}
 
 const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   {
@@ -707,6 +727,15 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     foundWithoutServerWord: ["claude"],
   },
   {
+    title: "Suggest the next message",
+    section: PROVIDERS_SECTION,
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Providers > the provider, such as Claude or ChatGPT > Suggestions > Suggest the next message. On the phone app: Server settings > Providers > the provider > Suggest the next message.`,
+    about: `Only the owner or an admin; a member asks the owner. On, the default: after an agent replies in its main chat, the empty message field can show a suggested next message in gray. Tab puts it in the field on a computer, and a space on the phone. A suggestion does not show after each reply. Each suggestion uses one more short model request. It is one switch for the whole server: the user changes it once, on the page of any of these providers, and it applies to all of them: ${PROMPT_SUGGESTION_PROVIDERS.map(agentProviderName).join(", ")}.`,
+    words: ["suggest reply prompt composer gray grey text tab", ...TYPING_HELP_WORDS].join(" "),
+    matchesQuery: asksAboutNextMessage,
+    shownBesideOthers: true,
+  },
+  {
     title: "Email",
     place:
       "On a computer, in the OpenBot app (also in a browser at openbot.run/app): the Email page. It is in More (the button after the page buttons at the top of the narrow bar on the left) > Email, and in that bar when it is pinned. With no mailbox, an owner or an admin sees Connect an email account on that page; with a mailbox, the mailbox menu at the top of the Mailboxes column has Add account. When Email is not there, an owner or an admin turns on Server settings > General > Email first. The phone app has no Email page.",
@@ -772,6 +801,18 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     shownBesideOthers: true,
   },
   {
+    title: "Browser proxy",
+    section: BROWSER_PROFILES_SECTION,
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Browser profiles. Type a Profile name and select Add. Then, in the menu of that profile: Proxy > New proxy…, and type the address, such as http://127.0.0.1:8080 or socks5://user:password@host:1080. On the phone app: the server's Server settings > Browser profiles > Add profile, then open the profile > Proxy. Last, select that profile in the agent's settings > Advanced > Browser profile, or move the agent with set_browser_profile when the user asks.`,
+    about:
+      "Only the owner or an admin; a member asks them. The OpenBot browser opens the pages of that profile through the proxy, also when the proxy of the computer is off. The Shared profile and Only this agent cannot have a proxy of their own: they use the proxy settings of the computer that runs OpenBot. HTTPS_PROXY in the variables of a provider applies only to that provider and the commands of its agents, not to the browser. A new profile has no sign-ins, so the user signs in to sites again. 127.0.0.1 is the computer that runs OpenBot.",
+    words: ["browser profile", ...PROXY_WORDS, ...BROWSER_NETWORK_WORDS].join(" "),
+    matchesQuery: (query) =>
+      query.some((term) => PROXY_WORDS.includes(term)) ||
+      (query.includes("browser") && query.some((term) => BROWSER_NETWORK_WORDS.includes(term))),
+    shownBesideOthers: true,
+  },
+  {
     title: "Switch server",
     place: `On a computer: ${SERVER_BUTTON}. It shows the picture of the open server. Click it, then click a server in Servers. Ctrl+1 to Ctrl+9 (Command+1 to Command+9 on a Mac) open the servers in that order. In that menu, Server layout > Server rail shows all servers as a list on the left instead.`,
     about: "Each server has its own agents, chats and settings. The desktop app shows one server at a time.",
@@ -803,7 +844,22 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   },
 ];
 
-const CHAT_PLACES: readonly SettingLinkEntry[] = [
+interface FilteredPlaceEntry extends SettingLinkEntry {
+  matchesQuery?: (query: readonly string[]) => boolean;
+}
+
+const HANDOFF_WORDS = ["handoff", "handoffs", "handover", "handovers"];
+const DELEGATION_WORDS = ["assignment", "assignments", "delegation", "delegations"];
+const LIMIT_WORDS = ["limit", "limits", "maximum", "max"];
+
+function asksAboutChannelHandoffs(query: readonly string[]): boolean {
+  const names = (words: readonly string[]) => query.some((term) => words.includes(term));
+  if (names(HANDOFF_WORDS) || /\b(hand (off|over)|per request)\b/u.test(query.join(" "))) return true;
+  if (names(DELEGATION_WORDS)) return names([...LIMIT_WORDS, "automatic", "channel"]);
+  return names(["channel", "channels"]) && names([...LIMIT_WORDS, "setting", "settings"]);
+}
+
+const CHAT_PLACES: readonly FilteredPlaceEntry[] = [
   {
     title: "Threads",
     place:
@@ -821,11 +877,16 @@ const CHAT_PLACES: readonly SettingLinkEntry[] = [
     words:
       "talk talking speak spoken live realtime continuous handsfree hands call microphone listen hang hangup goodbye bye end",
   },
+  {
+    title: "Handoffs per request",
+    place:
+      "On a computer (also in a browser at openbot.run/app): open the channel, click its name at the top to open Channel settings, then Handoffs per request. On the phone app: open the channel, tap its name at the top, then Handoffs per request, then Save channel. An archived channel does not have the row. If another channel does not have it, update OpenBot on that computer or phone.",
+    about:
+      "For one channel: how many times its agents can hand work to each other for one request before the task stops and waits for the user. The choices are 8 (default), 16, 32 and 64. Only a person who can chat with every member of the channel can change it. A new limit does not start a stopped task again: on a computer, Continue for longer on the card of the stopped task sets a higher limit and continues the task.",
+    words: ["channel limits automatic hand over", ...HANDOFF_WORDS, ...DELEGATION_WORDS].join(" "),
+    matchesQuery: asksAboutChannelHandoffs,
+  },
 ];
-
-interface PhonePlaceEntry extends SettingLinkEntry {
-  matchesQuery?: (query: readonly string[]) => boolean;
-}
 
 const CAR_WORDS = ["carplay", "car", "cars", "driving"];
 const ONE_SPEAKER_WORDS = [
@@ -843,7 +904,7 @@ const ONE_SPEAKER_WORDS = [
   "people",
 ];
 
-const PHONE_PLACES: readonly PhonePlaceEntry[] = [
+const PHONE_PLACES: readonly FilteredPlaceEntry[] = [
   {
     title: "Shortcuts",
     place:
@@ -881,14 +942,18 @@ function rankPlaces(entries: readonly SettingLinkEntry[], queryTerms: readonly s
   }));
 }
 
-export function searchPhonePlaces(query: string): ServerPlace[] {
+function searchFilteredPlaces(entries: readonly FilteredPlaceEntry[], query: string, limit: number): ServerPlace[] {
   const queryTerms = terms(query);
-  const places = PHONE_PLACES.filter(({ matchesQuery }) => !matchesQuery || matchesQuery(queryTerms));
-  return rankPlaces(places, queryTerms, 2);
+  const places = entries.filter(({ matchesQuery }) => !matchesQuery || matchesQuery(queryTerms));
+  return rankPlaces(places, queryTerms, limit);
+}
+
+export function searchPhonePlaces(query: string): ServerPlace[] {
+  return searchFilteredPlaces(PHONE_PLACES, query, 2);
 }
 
 export function searchChatPlaces(query: string): ServerPlace[] {
-  return rankPlaces(CHAT_PLACES, terms(query), 1);
+  return searchFilteredPlaces(CHAT_PLACES, query, 1);
 }
 
 export function searchServerPlaces(query: string): ServerPlace[] {

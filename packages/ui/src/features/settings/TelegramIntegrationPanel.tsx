@@ -1,4 +1,5 @@
 import type { ConnectTelegramChatInput, MessagingConnection } from "@openbot/contracts/ipc";
+import { sharedOrchestrator } from "@openbot/contracts/messaging-connections";
 import { TELEGRAM_LINK_CODE_TTL_SECONDS } from "@openbot/contracts/signal-protocol/telegram-route";
 import { TELEGRAM_ORCHESTRATOR_AVATAR } from "@openbot/contracts/telegram-app";
 import type { AppTextKey } from "@openbot/i18n";
@@ -18,7 +19,6 @@ import {
   ChannelPage,
   type ChannelState,
   type ChannelText,
-  channelOrchestrator,
   messagingChannelState,
 } from "./ChannelParts";
 import { type IntegrationPageSlots, Stepper, UNKNOWN_STATUS, WizardDialog, type WizardLink } from "./IntegrationLayout";
@@ -101,7 +101,7 @@ export function telegramIntegrationState(
   loadError?: string | null,
 ): ChannelState {
   if (messagingStateUnknown({ connections, loadError })) return { ...UNKNOWN_STATUS, attention: 0, missingAgent: 0 };
-  return messagingChannelState(connections, channelOrchestrator(connections, agents) ? 0 : connections.length, {
+  return messagingChannelState(connections, sharedOrchestrator(connections, agents) ? 0 : connections.length, {
     attention: "connector.telegram.statusAttention",
     connected: "connector.telegram.statusConnected",
   });
@@ -111,7 +111,7 @@ type DialogStart = "chat" | "agent";
 
 export function TelegramIntegrationPanel(props: TelegramIntegrationPanelProps) {
   const { t, format } = useText();
-  const orchestrator = () => channelOrchestrator(props.connections, props.agents);
+  const orchestrator = () => sharedOrchestrator(props.connections, props.agents);
   const addsAgent = untrack(() => props.setup === true && props.connections.length > 0 && orchestrator() === null);
   const linksChat = untrack(
     () =>
@@ -298,7 +298,7 @@ export function TelegramConnectDialog(props: {
   const current = () => linked() ?? (props.start === "agent" ? (props.connections[0] ?? null) : null);
   const step = (): ConnectStep => {
     if (!current()) return 0;
-    return channelOrchestrator(props.connections, props.agents) ? 2 : 1;
+    return sharedOrchestrator(props.connections, props.agents) ? 2 : 1;
   };
   createEffect(step, (current) => {
     if (current !== 0) forgetLink();

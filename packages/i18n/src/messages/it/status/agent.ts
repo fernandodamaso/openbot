@@ -45,6 +45,19 @@ export const messages = {
     "Questa chat ha riempito la finestra di contesto del modello, quindi il modello non aveva più spazio per rispondere.",
   "status.agent.modelSwitchCauseStalled": "{provider} ha smesso di rispondere.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} ha perso la connessione.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini ha rifiutato la richiesta perché è stato raggiunto un limite di frequenza o la quota del piano.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini ha rifiutato la richiesta perché la chiave API di Gemini salvata ha raggiunto un limite di richieste o la sua quota.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google non aveva capacità libera per il modello precedente.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini non ha potuto usare il modello precedente.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure":
+    "Il servizio Gemini di Google non ha portato a termine la richiesta.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused":
+    "Google non ha accettato l'accesso a Gemini per questa richiesta.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini ha rifiutato la chiave API salvata.",
+  "status.agent.modelSwitchCauseGeminiVerification":
+    "Google deve verificare il tuo account prima che Gemini possa rispondere.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} ha terminato il turno senza risposta. Passato a {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} non ha più crediti. Passaggio a {model}. Per usarlo di nuovo, aggiungi crediti e poi selezionalo.",
@@ -249,6 +262,18 @@ export const messages = {
   "status.agent.planContinues": "Il piano ha passaggi aperti. L'agente continua ({current} di {limit}).",
   "status.agent.planStopped": "L'agente si è fermato con passaggi aperti nel piano. Invia un messaggio per continuare.",
   "status.agent.turnStopped": "L'agente si è fermato.",
+  "status.agent.turnStoppedVideo":
+    "L'agente si è fermato, ma il video che ha avviato non si ferma. Costa {credits} crediti e apparirà in questa chat quando sarà pronto.",
+  "status.agent.turnStoppedImage":
+    "L'agente si è fermato, ma l'immagine che ha avviato non si ferma. Costa {credits} crediti e apparirà in questa chat quando sarà pronta.",
+  "status.agent.turnStoppedMedia":
+    "L'agente si è fermato, ma i {files} video e immagini che ha avviato non si fermano. Costano {credits} crediti e appariranno in questa chat quando saranno pronti.",
+  "status.agent.turnStoppedMediaNotMade":
+    "L'agente si è fermato. Un video o un'immagine che ha avviato non è stato creato e non ha usato crediti.",
+  "status.agent.turnStoppedMediaMissing":
+    "L'agente si è fermato. OpenBot non è riuscito a ottenere un video o un'immagine che ha avviato. {reason}",
+  "status.agent.turnStoppedMediaPart":
+    "{detail} OpenBot non ha ricevuto un altro video o un'altra immagine che ha avviato.",
   "status.agent.restartStopped":
     "OpenBot si è riavviato prima che l'agente finisse. Invia un messaggio per continuare.",
   "status.agent.restartContinues": "OpenBot si è riavviato prima che l'agente finisse. L'agente continua.",

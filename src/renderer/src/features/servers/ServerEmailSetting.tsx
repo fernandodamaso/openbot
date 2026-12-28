@@ -12,8 +12,9 @@ import {
   SelectValue,
   Switch,
 } from "@openbot/ui";
-import { EMAIL_ERROR_KEYS, senderName } from "@openbot/ui/features/email/email-model";
+import { senderName } from "@openbot/ui/features/email/email-model";
 import { useText } from "@openbot/ui/text";
+import { EMAIL_ERROR_KEYS } from "@openbot/user-errors/email";
 import { createEffect, createSignal, Show } from "solid-js";
 import { createHostSwitch } from "../../host-switch";
 import type { EmailHost } from "../email/email-port";

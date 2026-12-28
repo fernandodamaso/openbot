@@ -1,4 +1,9 @@
-import type { AgentAccessLevel, ServerAuditChange, ServerAuditEntry } from "@openbot/contracts/ipc";
+import {
+  type AgentAccessLevel,
+  type ServerAuditChange,
+  type ServerAuditEntry,
+  serverAuditCategory,
+} from "@openbot/contracts/ipc";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -6,7 +11,7 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import {
   AUDIT_FILTER_KEYS,
@@ -14,7 +19,6 @@ import {
   type AuditFilter,
   type AuditPart,
   auditActor,
-  auditCategory,
   auditLine,
   auditLineText,
   useServerAudit,
@@ -123,7 +127,7 @@ export function ServerAuditScreen() {
   const shown = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     return rows.filter((row) => {
-      if (filter !== "all" && auditCategory(row.entry.change) !== filter) return false;
+      if (filter !== "all" && serverAuditCategory(row.entry.change) !== filter) return false;
       return !query || [row.line, row.actor].some((value) => value.toLocaleLowerCase().includes(query));
     });
   }, [rows, filter, search]);
@@ -133,16 +137,11 @@ export function ServerAuditScreen() {
   if (!log.data)
     return (
       <SettingsContent>
-        {log.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.audit.loadFailed")}
-            error={log.error}
-            retrying={log.isFetching}
-            onRetry={() => void log.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.audit.loading")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.audit.loadFailed")}
+          loading={t("mobile.server.audit.loading")}
+          query={log}
+        />
       </SettingsContent>
     );
 

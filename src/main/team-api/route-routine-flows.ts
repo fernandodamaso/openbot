@@ -28,7 +28,7 @@ import {
 import type { TeamApiAgents, TeamApiRoutineFlows } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAgentLevel, stringField, WEBRTC_FRAME_BODY_BUDGET } from "./request-helpers";
+import { parsedInput, readJson, requireAgentLevel, stringField, WEBRTC_FRAME_BODY_BUDGET } from "./request-helpers";
 
 const ROUTINE_FLOW_PATHS = new Set<string>([
   ...Object.values(ROUTINE_FLOWS_ROUTES),
@@ -40,11 +40,7 @@ function agentNotFound(): never {
 }
 
 function parse<A>(decode: (value: unknown) => A, body: unknown): A {
-  try {
-    return decode(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid routine flow request.");
-  }
+  return parsedInput(decode, body, "Invalid routine flow request.");
 }
 
 async function run<A>(operation: Effect.Effect<A, { readonly cause: unknown }>): Promise<A> {

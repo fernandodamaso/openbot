@@ -7,6 +7,7 @@ import {
   LOCAL_SERVER_ID,
   type MessageReaction,
 } from "@openbot/contracts/ipc";
+import { decodeURIComponentSafely } from "@openbot/contracts/runtime-values";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
 import { FEEDBACK_WITHDRAW_CAPABILITY } from "@openbot/contracts/team-protocol/feedback-withdraw-v1";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";
@@ -43,6 +44,7 @@ import {
   timeMarkerLabel,
 } from "@openbot/ui/features/conversation/chat-grouping";
 import { answersAbovePlacedFiles } from "@openbot/ui/features/conversation/file-rows";
+import { createHeldApproval } from "@openbot/ui/features/conversation/held-approval";
 import {
   type MessageImageFile,
   type MessagePages,
@@ -135,7 +137,7 @@ import { MarketplaceSuggestionChatCard, marketplaceSuggestionKnown } from "./Mar
 import { McpSignInChatCard } from "./McpSignInChatCard";
 import { conversationMacAppsUnavailable } from "./marketplace-app-state";
 import { useMessageBackdropAction, watchAgentBackdrops } from "./message-backdrop";
-import { createMessageImageFiles, decodedPath } from "./message-image-files";
+import { createMessageImageFiles } from "./message-image-files";
 import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
 import { ownChatColor } from "./own-chat-color";
 import { RoutineChatCard } from "./RoutineChatCard";
@@ -155,7 +157,7 @@ function markerOnlyMessage(message: AgentMessage): boolean {
 }
 
 function linkedFileName(path: string): string {
-  const name = decodedPath(path.replace(/#.*$/u, "")).split(/[/\\]/u).pop() ?? "";
+  const name = decodeURIComponentSafely(path.replace(/#.*$/u, "")).split(/[/\\]/u).pop() ?? "";
   return name.replace(/:\d+(?::\d+)?$/u, "");
 }
 
@@ -541,16 +543,8 @@ export function ConversationTimeline() {
     if (props.messages.length !== held.rows || props.activeTurnId !== held.turnId) return undefined;
     return held.approval;
   });
-  const [answeredApproval, setAnsweredApproval] = createSignal<AgentApproval | null>(null);
-  const holdAnswered = (approval: AgentApproval) => (held: boolean) => {
-    if (held) setAnsweredApproval(approval);
-    else if (untrack(answeredApproval) === approval) setAnsweredApproval(null);
-  };
-  createEffect(
+  const { held: answeredApproval, hold: holdAnswered } = createHeldApproval<AgentApproval>(
     () => `${props.server?.id ?? ""}/${props.agent?.id ?? ""}`,
-    () => {
-      setAnsweredApproval(null);
-    },
   );
   const heldPayment = <T,>(approval: AgentApproval, find: (approval: AgentApproval) => T | undefined) => {
     let last: T | undefined;
@@ -1304,7 +1298,8 @@ export function ConversationTimeline() {
                   );
                 };
                 const loadImageFile = (file: MessageImageFile) =>
-                  turnAttachmentsNamed(decodedPath(file.path)).length > 0 || attachedElsewhereInTurn(file.path)
+                  turnAttachmentsNamed(decodeURIComponentSafely(file.path)).length > 0 ||
+                  attachedElsewhereInTurn(file.path)
                     ? Promise.resolve(null)
                     : (messageImageFiles?.load(file, imageScope()) ?? Promise.resolve(null));
                 const writtenFile = (asWritten: string | undefined, path: string) => {

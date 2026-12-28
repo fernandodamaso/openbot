@@ -1,4 +1,4 @@
-import { type VaultItemKind, type VaultSaveInput, vaultExpiryText } from "@openbot/contracts/ipc";
+import { type VaultItemKind, type VaultSaveInput, vaultFormValues } from "@openbot/contracts/ipc";
 import {
   type ConversationUiBlock,
   isSecretFormField,
@@ -39,27 +39,6 @@ export interface UiBlockPromptProps extends Pick<ConversationProps, "agents"> {
   onUnsavedKeyChange?: ((save: (() => Promise<boolean>) | undefined) => void) | undefined;
   onAnswered?: (() => void) | undefined;
   elementRef?: ((element: HTMLElement | undefined) => void) | undefined;
-}
-
-function vaultFormValues(input: VaultSaveInput): Record<string, string> {
-  switch (input.kind) {
-    case "login":
-      return { website: input.website, username: input.username, password: input.password ?? "" };
-    case "card":
-      return {
-        label: input.label,
-        nameOnCard: input.nameOnCard,
-        number: input.number ?? "",
-        expiry: vaultExpiryText(input.expMonth, input.expYear),
-        securityCode: input.securityCode ?? "",
-      };
-    case "contact": {
-      const { kind: _kind, id: _id, agents: _agents, ...fields } = input;
-      return fields;
-    }
-    case "apiKey":
-      return {};
-  }
 }
 
 interface ApiKeyRequest {

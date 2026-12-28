@@ -49,7 +49,7 @@ function CardRefresh({ card, title, actions }: { card: DashboardCard; title: str
     return () => clearTimeout(timer);
   }, [state]);
   const failed = card.refresh?.failure !== undefined;
-  const status = t(failed ? "mobile.server.dashboard.autoUpdateFailed" : "mobile.server.dashboard.autoUpdate");
+  const status = t(failed ? "dashboard.card.autoUpdateFailed" : "dashboard.card.autoUpdate");
   const icon = failed ? (
     <TriangleAlert color={danger} size={MARK_SIZE} />
   ) : (
@@ -104,14 +104,14 @@ function CardMenu({ card, actions }: { card: DashboardCard; actions: DashboardCa
   const menu = useMemo<MenuAction[]>(() => {
     const remove: MenuAction = {
       id: "remove",
-      title: t("mobile.server.dashboard.remove"),
+      title: t("dashboard.card.remove"),
       image: "trash",
       attributes: { destructive: true },
     };
     if (!actions.agentName) return [remove];
     const askUpdate: MenuAction = {
       id: "askUpdate",
-      title: t("mobile.server.dashboard.askUpdate", { agent: actions.agentName }),
+      title: t("dashboard.card.askUpdate", { agent: actions.agentName }),
       image: "arrow.clockwise",
     };
     return [askUpdate, remove];
@@ -129,7 +129,7 @@ function CardMenu({ card, actions }: { card: DashboardCard; actions: DashboardCa
       <View
         accessible
         accessibilityRole="button"
-        accessibilityLabel={t("mobile.server.dashboard.options", { title: card.title })}
+        accessibilityLabel={t("dashboard.card.options", { title: card.title })}
         className="items-center justify-center"
         style={{ width: MENU_BUTTON_SIZE, height: MENU_BUTTON_SIZE }}
       >

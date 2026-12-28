@@ -14,7 +14,7 @@ import { requireString } from "../ipc/validation";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin, requireVisibleBodyAgent } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin, requireVisibleBodyAgent } from "./request-helpers";
 
 export async function routeAgentPublish(
   context: TeamApiRequestContext,
@@ -50,11 +50,7 @@ function routeName(pathname: string): keyof typeof AGENT_PUBLISH_ROUTES | null {
 }
 
 function agentId(body: DynamicRecord): string {
-  try {
-    return requireString(body.agentId, "agentId");
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid agent publication.");
-  }
+  return parsedInput((value: unknown) => requireString(value, "agentId"), body.agentId, "Invalid agent publication.");
 }
 
 function publishInput(body: DynamicRecord) {

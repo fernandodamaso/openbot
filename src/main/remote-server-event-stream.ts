@@ -67,7 +67,7 @@ import { REMOTE_WAKE_PROBE_TIMEOUT_MS } from "@openbot/team-client/remote-recove
 import { referenceFrom } from "@openbot/user-errors";
 import { Effect, Exit, Result, Scope } from "effect";
 import { RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
-import { requestJson } from "./remote-server-http";
+import { requestJson, toRemoteFailure } from "./remote-server-http";
 import type { RemoteServerDirectory, StoredRemoteServerView } from "./remote-server-store";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 
@@ -385,12 +385,8 @@ export class RemoteEventStream {
       this.#startingHosts.delete(serverId);
       return;
     }
+    this.#cancelPendingReconnect(serverId);
     this.#startingHosts.add(serverId);
-    this.#offlineHosts.delete(serverId);
-    this.#presenceOfflineHosts.delete(serverId);
-    const reconnectTimer = this.#reconnectTimers.get(serverId);
-    if (reconnectTimer) clearTimeout(reconnectTimer);
-    this.#reconnectTimers.delete(serverId);
     this.scheduleReconnect(serverId);
   }
 
@@ -508,18 +504,9 @@ export class RemoteEventStream {
   forget(serverId: string): void {
     this.#controllers.get(serverId)?.abort();
     this.#controllers.delete(serverId);
-    const reconnectTimer = this.#reconnectTimers.get(serverId);
-    if (reconnectTimer) clearTimeout(reconnectTimer);
-    this.#reconnectTimers.delete(serverId);
-    this.#reconnectAttempts.delete(serverId);
-    this.#offlineHosts.delete(serverId);
-    this.#presenceOfflineHosts.delete(serverId);
+    this.clearReconnectBackoff(serverId);
     this.#seenOnlineAt.delete(serverId);
     this.#transportConnectedAt.delete(serverId);
-    this.#transportDrops.delete(serverId);
-    this.#liveDrops.delete(serverId);
-    this.#liveDropRetried.delete(serverId);
-    this.#startingHosts.delete(serverId);
     this.#authenticationPaused.delete(serverId);
     this.#sockets.delete(serverId);
     this.#snapshotRequests.delete(serverId);
@@ -910,14 +897,7 @@ export class RemoteEventStream {
       yield* requestJson(server.apiUrl, TEAM_API_ROUTES.me, (value) => decodeRecord(value, "team member"), {
         token: this.#servers.token(server),
         ...this.#client.requestProtocol(compatibility),
-      }).pipe(
-        Effect.mapError(
-          (error) =>
-            new RemoteWorkflowError({
-              cause: error instanceof RemoteRequestError || error instanceof RemoteProtocolError ? error : error.cause,
-            }),
-        ),
-      );
+      }).pipe(Effect.mapError(toRemoteFailure));
       return null;
     }).pipe(Effect.catch(({ cause: error }) => Effect.succeed(error instanceof RemoteRequestError ? error : null)));
   });

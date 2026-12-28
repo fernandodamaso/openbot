@@ -3,8 +3,6 @@ import {
   Button,
   ConfirmDialog,
   Dialog,
-  Heading,
-  IconButton,
   Item,
   ItemActions,
   ItemContent,
@@ -14,11 +12,11 @@ import {
   SlidersHorizontal,
   Text,
   Trash2,
-  X,
 } from "@openbot/ui";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { createScrollFades } from "../../components/createScrollFades";
 import { useText } from "../../text";
+import { CustomProviderHeader } from "./CustomProviderHeader";
 
 interface CustomProviderListDialogProps {
   open: boolean;
@@ -51,27 +49,12 @@ export function CustomProviderListDialog(props: CustomProviderListDialogProps) {
               <Dialog.Title class="sr-only">{t("customProvider.list.title")}</Dialog.Title>
               <Dialog.Description class="sr-only">{t("customProvider.list.description")}</Dialog.Description>
 
-              <header class="custom-provider-header">
-                <span class="custom-provider-mark" aria-hidden="true">
-                  <SlidersHorizontal />
-                </span>
-                <div class="custom-provider-title">
-                  <Heading as="h2" size="md">
-                    {t("customProvider.list.title")}
-                  </Heading>
-                  <Text tone="muted" variant="caption">
-                    {t("customProvider.list.subtitle")}
-                  </Text>
-                </div>
-                <IconButton
-                  class="custom-provider-close"
-                  label={t("common.close")}
-                  variant="ghost"
-                  onClick={props.onClose}
-                >
-                  <X />
-                </IconButton>
-              </header>
+              <CustomProviderHeader
+                icon={<SlidersHorizontal />}
+                title={t("customProvider.list.title")}
+                subtitle={t("customProvider.list.subtitle")}
+                onClose={props.onClose}
+              />
 
               <div class="custom-provider-body">
                 <div class={["custom-provider-list", fades.classes()]} ref={fades.bind} onScroll={fades.measure}>

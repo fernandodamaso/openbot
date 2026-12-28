@@ -17,15 +17,18 @@ import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import { LineTooLongError } from "../jsonl";
 import type { DeliveryContext, MailboxStore } from "../mailbox-store";
 import type { ProviderSession } from "../openbot-database";
+import { codexHomeDirectory } from "../process-confinement";
 import { providerSync } from "../provider-client-effects";
 import type { ReadProviderHistory } from "../provider-history";
 import {
   compactImportedProviderHistory,
+  deleteRetiredProviderHistory,
   importProviderHistory,
   retiredSessionNeedsHistoryRead,
 } from "../provider-history-import";
 import { shortenDiagnostic } from "../stderr-diagnostics";
 import { compactThreadEvents } from "../thread-event-compaction-run";
+import { readCodexSessionFiles } from "./codex-session-files";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { conversationContentSignature } from "./delivery-content";
 import { markIncompleteMediaGeneration } from "./image-generation";
@@ -44,6 +47,16 @@ type UnresolvedDelivery = DeliveryContext["delivery"];
 export interface DeliveryLane {
   agentId: string;
   laneId: string | null;
+}
+
+interface SessionHistoryRead {
+  agent: ReturnType<BootRecovery["threads"]>[number];
+  session: ProviderSession;
+}
+
+interface CodexSessionOwners {
+  readAt: string;
+  accountOf(externalSessionId: string): string | null | undefined;
 }
 
 interface UnclosedChat {
@@ -476,7 +489,7 @@ export class BootRecovery {
         return { agent, client, session, threadId };
       });
       if (agent && session && client) {
-        const historyKey = `${session.provider}:${session.externalSessionId}`;
+        const historyKey = historyKeyOf(session);
         if (this.#unreadableHistory.has(historyKey)) return interrupted;
         if (!client.readHistory) return interrupted;
         let recovered: { turnId: string; status?: string } | undefined;
@@ -838,6 +851,8 @@ export class BootRecovery {
   }
 
   readonly backfillProviderHistory = Effect.fn("BootRecovery.backfillProviderHistory")(function* (this: BootRecovery) {
+    const addedAccountReads = new Map<string, SessionHistoryRead[]>();
+    let codexOwners: CodexSessionOwners | null = null;
     for (const agent of yield* recoveryStep(() => this.threads())) {
       const publicThreadId = agent.threadId;
       if (!publicThreadId) continue;
@@ -848,63 +863,136 @@ export class BootRecovery {
           !retiredSessionNeedsHistoryRead(this.#store.database.providerHistoryImport(session.id), session.updatedAt)
         )
           continue;
-        const client =
-          session.externalSessionId === active?.externalSessionId
-            ? this.#providers.historyClientForAgent(agent)
-            : this.#providers.clientFor(session.provider);
-        if (!client || this.#slowCodexClients.has(client)) continue;
-        const historyKey = `${session.provider}:${session.externalSessionId}`;
-        if (this.#unreadableHistory.has(historyKey)) continue;
-        yield* Effect.gen({ self: this }, function* () {
-          const params =
-            session.externalSessionId === active?.externalSessionId
-              ? yield* this.#threads.threadParams(agent, client, session.externalSessionId).pipe(toBootRecoveryFailed)
-              : { threadId: session.externalSessionId };
-          const readHistory = client.readHistory?.bind(client);
-          if (!readHistory) return;
-          yield* this.#importSession(
-            agent.id,
-            session,
-            (request, consume) => readHistory({ ...request, background: true }, consume),
-            typeof params.cwd === "string" ? params.cwd : agent.workspacePath,
-          );
-          yield* recoveryStep(() => this.refreshBackfilledConversation(agent.id, publicThreadId));
-        }).pipe(
-          Effect.catch((failure) =>
-            Effect.sync(() => {
-              if (session.state === "inactive" || unreadableHistory(failure)) this.#unreadableHistory.add(historyKey);
-              try {
-                this.refreshBackfilledConversation(agent.id, publicThreadId);
-              } catch (refreshFailure) {
-                this.#hooks.emitError("provider_history_backfill_pending", refreshFailure, agent.id);
-              }
-              if (containsCause(failure, (cause) => cause instanceof RequestTimeoutError)) {
-                logger.warn("A provider history read timed out.", { provider: session.provider, agentId: agent.id });
-                if (client.provider === "codex") this.#slowCodexClients.add(client);
-                return;
-              }
-              if (client.provider === "codex" && !client.running) {
-                logger.warn("Codex stopped during a history read.", { agentId: agent.id });
-                return;
-              }
-              if (containsCause(failure, (cause) => missingHistory(cause) || isCodexRolloutPending(cause))) return;
-              if (session.state === "inactive") {
-                logger.warn("A retired provider history read failed.", {
-                  provider: session.provider,
-                  agentId: agent.id,
-                  message: shortenDiagnostic(
-                    this.#hooks.redact(failure.cause instanceof Error ? failure.cause.message : String(failure.cause)),
-                  ),
-                });
-                return;
-              }
-              this.#hooks.emitError("provider_history_backfill_pending", failure.cause, agent.id);
-            }),
-          ),
-        );
+        const current = session.externalSessionId === active?.externalSessionId;
+        const client = current
+          ? this.#providers.historyClientForAgent(agent)
+          : this.#providers.clientFor(session.provider);
+        if (!client || this.#unreadableHistory.has(historyKeyOf(session))) continue;
+        if (!current && session.provider === "codex") {
+          codexOwners ??= yield* this.#codexSessionOwners();
+          const owner = codexOwners.accountOf(session.externalSessionId);
+          if (owner === undefined) {
+            if (session.updatedAt < codexOwners.readAt) this.#unreadableHistory.add(historyKeyOf(session));
+            continue;
+          }
+          if (owner !== null) {
+            addedAccountReads.set(owner, [...(addedAccountReads.get(owner) ?? []), { agent, session }]);
+            continue;
+          }
+        }
+        yield* this.#readSessionHistory({ agent, session }, client, current);
       }
     }
+    for (const [accountId, reads] of addedAccountReads) yield* this.#readAddedAccountHistory(accountId, reads);
   });
+
+  readonly #codexSessionOwners = Effect.fn("BootRecovery.codexSessionOwners")(function* (this: BootRecovery) {
+    const readAt = new Date().toISOString();
+    const accounts = yield* Effect.forEach(this.#providers.sessionHistoryAccounts("codex"), (account) =>
+      readCodexSessionFiles(codexHomeDirectory(account.environment)).pipe(
+        Effect.map((files) => ({ accountId: account.accountId, ...files })),
+      ),
+    );
+    const accountOf = (externalSessionId: string): string | null | undefined => {
+      const owners = accounts.filter(({ sessionIds }) => sessionIds.has(externalSessionId));
+      if (owners.some(({ accountId }) => accountId === null)) return null;
+      if (owners.length > 0) return owners.length === 1 ? owners[0]?.accountId : undefined;
+      return accounts.some(({ accountId, complete }) => accountId === null && !complete) ? null : undefined;
+    };
+    return { readAt, accountOf } satisfies CodexSessionOwners;
+  });
+
+  readonly #readAddedAccountHistory = Effect.fn("BootRecovery.readAddedAccountHistory")(function* (
+    this: BootRecovery,
+    accountId: string,
+    reads: readonly SessionHistoryRead[],
+  ) {
+    yield* this.#providers
+      .withAccountHistoryClient("codex", accountId, (client) =>
+        Effect.forEach(
+          reads,
+          (read) =>
+            Effect.suspend(() => {
+              const kept = this.#store.database
+                .listProviderSessions(read.session.threadId)
+                .some(({ id }) => id === read.session.id);
+              return kept && client.running && !this.#slowCodexClients.has(client)
+                ? this.#readSessionHistory(read, client, false)
+                : Effect.void;
+            }),
+          { discard: true },
+        ),
+      )
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => {
+            for (const { session } of reads) this.#unreadableHistory.add(historyKeyOf(session));
+            logger.warn("An added account did not start for a history read.", {
+              provider: "codex",
+              sessions: reads.length,
+              message: this.#failureText(failure.cause),
+            });
+          }),
+        ),
+      );
+  });
+
+  #failureText(cause: unknown): string {
+    return shortenDiagnostic(this.#hooks.redact(cause instanceof Error ? cause.message : String(cause)));
+  }
+
+  #readSessionHistory(
+    { agent, session }: SessionHistoryRead,
+    client: AgentClient,
+    current: boolean,
+  ): Effect.Effect<void> {
+    if (this.#slowCodexClients.has(client)) return Effect.void;
+    return Effect.gen({ self: this }, function* () {
+      const params = current
+        ? yield* this.#threads.threadParams(agent, client, session.externalSessionId).pipe(toBootRecoveryFailed)
+        : { threadId: session.externalSessionId };
+      const readHistory = client.readHistory?.bind(client);
+      if (!readHistory) return;
+      yield* this.#importSession(
+        agent.id,
+        session,
+        (request, consume) => readHistory({ ...request, background: true }, consume),
+        "cwd" in params && typeof params.cwd === "string" ? params.cwd : agent.workspacePath,
+      );
+      yield* recoveryStep(() => this.refreshBackfilledConversation(agent.id, session.threadId));
+    }).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          if (session.state === "inactive" || unreadableHistory(failure))
+            this.#unreadableHistory.add(historyKeyOf(session));
+          try {
+            this.refreshBackfilledConversation(agent.id, session.threadId);
+          } catch (refreshFailure) {
+            this.#hooks.emitError("provider_history_backfill_pending", refreshFailure, agent.id);
+          }
+          if (containsCause(failure, (cause) => cause instanceof RequestTimeoutError)) {
+            logger.warn("A provider history read timed out.", { provider: session.provider, agentId: agent.id });
+            if (client.provider === "codex") this.#slowCodexClients.add(client);
+            return;
+          }
+          if (client.provider === "codex" && !client.running) {
+            logger.warn("Codex stopped during a history read.", { agentId: agent.id });
+            return;
+          }
+          if (containsCause(failure, (cause) => missingHistory(cause) || isCodexRolloutPending(cause))) return;
+          if (session.state === "inactive") {
+            logger.warn("A retired provider history read failed.", {
+              provider: session.provider,
+              agentId: agent.id,
+              message: this.#failureText(failure.cause),
+            });
+            return;
+          }
+          this.#hooks.emitError("provider_history_backfill_pending", failure.cause, agent.id);
+        }),
+      ),
+    );
+  }
 
   readonly compactImportedHistory = Effect.fn("BootRecovery.compactImportedHistory")(function* (this: BootRecovery) {
     if (this.#historyCompacted) return;
@@ -1023,7 +1111,30 @@ export class BootRecovery {
       eventLogger.info("Pruned old database retention records.", toLogValue(pruned));
   });
 
+  readonly #deleteRetiredHistory = Effect.fn("BootRecovery.deleteRetiredHistory")(function* (this: BootRecovery) {
+    const database = this.#store.database;
+    yield* deleteRetiredProviderHistory(database, ({ sessionId, threadId }) =>
+      Effect.gen({ self: this }, function* () {
+        const sessions = yield* recoveryStep(() => database.listProviderSessions(threadId));
+        const session = sessions.find((one) => one.id === sessionId);
+        return session !== undefined && (yield* this.#threads.capturedWorkSteps(session)) !== null;
+      }),
+    ).pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          if (result.rows > 0) logger.info("Deleted the history copy of ended provider sessions.", toLogValue(result));
+        }),
+      ),
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          logger.warn("Could not delete the history copy of ended provider sessions.", toLogValue(failure.cause));
+        }),
+      ),
+    );
+  });
+
   readonly #compactThreadEventsOnce = Effect.fn("BootRecovery.compactThreadEvents")(function* (this: BootRecovery) {
+    yield* this.#deleteRetiredHistory();
     yield* this.#pruneRetention();
     yield* compactThreadEvents(this.#store.database).pipe(
       Effect.tap((result) =>
@@ -1096,6 +1207,10 @@ class BootRecoveryFailed extends Schema.TaggedError<BootRecoveryFailed>()("BootR
 }) {}
 
 const { sync: recoveryStep, rewrap: toBootRecoveryFailed } = causeHelpers(BootRecoveryFailed);
+
+function historyKeyOf(session: ProviderSession): string {
+  return `${session.provider}:${session.externalSessionId}`;
+}
 
 function sameLane(left: DeliveryLane, right: DeliveryLane): boolean {
   return left.agentId === right.agentId && left.laneId === right.laneId;

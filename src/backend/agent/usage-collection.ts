@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { accountUsageCoversModel, isKeyOnlyProvider } from "@openbot/contracts/agent-providers";
 import { type AgentSummary, isAgentModel, type UsageTokens, WORKFLOWS_USAGE_ID } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
-import type { AgentUsage } from "../database/agent-usage";
+import type { AgentUsage, UsageSample } from "../database/agent-usage";
 import type { ProviderSession } from "../database/provider-sessions";
 import { getRecord, getString } from "../protocol";
 
@@ -24,7 +25,8 @@ export function collectProviderUsage(
   if (method === "turn/started") {
     const turnId = getString(getRecord(params, "turn"), "id");
     if (turnId) usage.startTurn(agent.id, session.id, turnId, session.provider, agent.model);
-    if (session.provider === "antigravity") usage.antigravitySubagentUsageSince();
+    if (session.provider === "antigravity" || session.provider === "opencode")
+      usage.subagentUsageSince(session.provider);
     return;
   }
   if (method === "model/rerouted") {
@@ -104,6 +106,13 @@ export function collectProviderUsage(
   }
   if (session.provider === "opencode") {
     const output = count(value.outputTokens);
+    const costCounterId = `${session.id}:opencode:cost`;
+    const treeCost = isDynamicRecord(params) ? cost(params.cost) : null;
+    const treeGrowth =
+      treeCost === null
+        ? undefined
+        : Math.max(0, treeCost - (cost(usage.savedCounter(agent.id, costCounterId)?.reportedCost) ?? 0));
+    const subagents = openCodeSubagentSamples(usage, agent.id, session.id, turnId, params, treeGrowth);
     usage.record({
       agentId: agent.id,
       sessionId: session.id,
@@ -111,8 +120,9 @@ export function collectProviderUsage(
       provider: session.provider,
       model,
       counterId: `${session.id}:opencode:${getString(params, "promptId") ?? turnId}`,
-      costCounterId: `${session.id}:opencode:cost`,
-      reportedCost: isDynamicRecord(params) && !accountUsageCoversModel("opencode", model) ? cost(params.cost) : null,
+      costCounterId,
+      reportedCost: treeCost,
+      costLimit: accountUsageCoversModel("opencode", model) ? null : subagents.costLeft,
       baseline: false,
       tokens: {
         uncachedInput: count(value.inputTokens),
@@ -120,6 +130,7 @@ export function collectProviderUsage(
         output: output === null ? null : output + (count(value.thoughtTokens ?? 0) ?? 0),
       },
     });
+    for (const sample of subagents.samples) usage.record(sample);
     return;
   }
   if (session.provider === "grok") {
@@ -185,6 +196,54 @@ export function collectProviderUsage(
   });
 }
 
+function openCodeSubagentSamples(
+  usage: AgentUsage,
+  agentId: string,
+  sessionId: string,
+  turnId: string,
+  params: unknown,
+  treeGrowth: number | undefined,
+): { samples: UsageSample[]; costLeft: number | undefined } {
+  const entries = isDynamicRecord(params) && Array.isArray(params.subagentUsage) ? params.subagentUsage : [];
+  const samples: UsageSample[] = [];
+  let costLeft = treeGrowth;
+  const since = Date.parse(usage.subagentUsageSince("opencode"));
+  for (const entry of entries) {
+    const childId = getString(entry, "sessionId");
+    const model = getString(entry, "model");
+    const total = getRecord(entry, "tokens");
+    if (!isDynamicRecord(entry) || !childId || !isAgentModel(model) || !total) continue;
+    const tokens = {
+      uncachedInput: count(total.uncachedInput),
+      cachedInput: count(total.cachedInput),
+      cacheCreation: count(total.cacheCreation),
+      output: count(total.output),
+    };
+    const reportedCost = cost(entry.cost);
+    const counterId = `opencode:subagent:${childId}`;
+    const saved = usage.savedCounter(agentId, counterId);
+    if (saved && isDeepStrictEqual(saved, { ...tokens, reportedCost })) continue;
+    const baseline = !(typeof entry.modifiedAt === "number" && entry.modifiedAt >= since);
+    const covered = accountUsageCoversModel("opencode", model);
+    samples.push({
+      agentId,
+      sessionId,
+      turnId,
+      provider: "opencode",
+      model,
+      counterId,
+      baseline,
+      skipEmpty: true,
+      tokens,
+      reportedCost,
+      costLimit: covered ? null : costLeft,
+    });
+    if (costLeft !== undefined && (saved || !baseline))
+      costLeft = Math.max(0, costLeft - Math.max(0, (reportedCost ?? 0) - (cost(saved?.reportedCost) ?? 0)));
+  }
+  return { samples, costLeft };
+}
+
 function recordAntigravitySubagents(
   usage: AgentUsage,
   agentId: string,
@@ -194,7 +253,7 @@ function recordAntigravitySubagents(
 ): void {
   const entries = isDynamicRecord(params) && Array.isArray(params.subagentUsage) ? params.subagentUsage : [];
   if (entries.length === 0) return;
-  const since = Date.parse(usage.antigravitySubagentUsageSince());
+  const since = Date.parse(usage.subagentUsageSince("antigravity"));
   for (const entry of entries) {
     const conversationId = getString(entry, "conversationId");
     const model = getString(entry, "model");

@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { CLIENT_COMPUTER_LIMITS } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { Effect } from "effect";
 import { CuaDriverActionTap } from "../src/main/cua-driver-action-tap";
 import { CuaDriverFailure } from "../src/main/cua-driver-effects";
@@ -117,6 +118,30 @@ function failedElementClick(tool: string, failure: string): DynamicRecord {
   return { content: [text(line)], isError: true };
 }
 
+const KDE_HELPER = "polkit-kde-authentication-agent-1";
+const PROMPT_HINT = "tell the user what it asks and wait.";
+const HELPER_ADVICE =
+  "Call list_windows now, after this refusal and before you answer, and read the entry of the helper. Do this after each refusal";
+const HELPER_LATER_ADVICE = "asks about this later, call list_windows again before you answer";
+
+function promptRefusal(tool: string, owner: string): DynamicRecord {
+  const message = `That window is a system security or consent prompt (${owner}), so nothing was sent. Answering it grants or refuses access on the user's behalf: leave it to the user.`;
+  if (tool === "run_steps") {
+    const step = { index: 1, tool: "click", ok: false, phase: "action", message, hint: PROMPT_HINT };
+    return {
+      content: [text(`${EARLIER_STEP}\n1. click ok\n2. click ERROR (action): ${message}`), text(TREE)],
+      structuredContent: { ok: false, failed_step: 1, steps: [{ tool: "click", ok: true }, step] },
+      isError: true,
+    };
+  }
+  const refusal = { code: "security_prompt_protected", message, owner };
+  return {
+    content: [text(`${message}\nNext: ${PROMPT_HINT}`)],
+    structuredContent: { status: "refused", hint: PROMPT_HINT, refusal },
+    isError: true,
+  };
+}
+
 const MENU_STOP = "input interrupted: target opened a menu";
 const SECOND_PRESS_STOP = `double_click failed: ${MENU_STOP}`;
 const PLACED_CLICK_STOP = `${MENU_STOP} [window_point=(240, 246) screen_point=(340, 306)]`;
@@ -216,6 +241,89 @@ function incompleteTyping(tool: string, delivered: number, namesWindow: boolean)
 const FINDER_TIMEOUT =
   "Launch failed: Timed out waiting for Finder folder handoff on the AppKit main queue: timed out waiting on channel";
 const FINDER = { bundle_id: "com.apple.finder" };
+
+const LAUNCH_TIMEOUT =
+  'Launch of "C:\\\\Apps\\\\Dynamo.exe" timed out after 15s — the target likely has no registered handler and a blocking shell dialog appeared on the session desktop; aborted to keep the daemon responsive.';
+const HELPER_TIMEOUT =
+  "the standard-user launch helper did not finish within 12s; a blocking shell dialog likely appeared on the session desktop";
+const ADMIN_LAUNCH_TIMEOUT = `Failed to launch: ${HELPER_TIMEOUT}`;
+const ADMIN_NAME_TIMEOUT = `App "Dynamo" was not found in shell:AppsFolder or by Windows PATH/association lookup: ${HELPER_TIMEOUT}`;
+const LAUNCH_REFUSED = "Failed to launch: The system cannot find the file specified. (0x80070002)";
+const LAUNCH_ADVICE = "Do not launch it again before you call list_windows";
+const SCRIPT_LAUNCH_ADVICE = "do not run the whole script again";
+const FINISH_CHECK_RESULT_CHARS = 240;
+
+function failedLaunch(tool: unknown, reason: string, caught: boolean): DynamicRecord {
+  if (tool !== "run_script") return { content: [text(reason)], isError: true };
+  const calls = [{ call: 1, op: "launch_app", line: 1, ok: false, ms: 15_030, detail: reason }];
+  const log = `calls:\n  1. line 1 launch_app ERROR (15030 ms): ${reason}`;
+  if (caught)
+    return {
+      content: [text(`run_script: ok in 15035 ms, 1 driver call(s)\nreturn value: null\n${log}`)],
+      structuredContent: { ok: true, value: null, driver_calls: 1, calls },
+    };
+  const error = { kind: "exception", message: `launch_app failed: ${reason}`, call: 1, op: "launch_app" };
+  return {
+    content: [text(`run_script: ERROR (exception) at line 1, call 1 (launch_app): ${error.message}\n${log}`)],
+    structuredContent: { code: "tool_invocation_failed", ok: false, driver_calls: 1, calls, error },
+    isError: true,
+  };
+}
+
+async function checkUnfinishedLaunches(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, DynamicRecord, boolean]> = [
+    ["a launch with no answer in time can be open already", "launch_app", { failed_launch: LAUNCH_TIMEOUT }, true],
+    ["a script launch with no answer in time says it too", "run_script", { failed_launch: LAUNCH_TIMEOUT }, true],
+    ["a script that caught it says it too", "run_script", { failed_launch: LAUNCH_TIMEOUT, caught: true }, true],
+    ["an administrator launch can be open already too", "launch_app", { failed_launch: ADMIN_LAUNCH_TIMEOUT }, true],
+    ["an administrator launch by name says it too", "launch_app", { failed_launch: ADMIN_NAME_TIMEOUT }, true],
+    ["an administrator script launch says it too", "run_script", { failed_launch: ADMIN_LAUNCH_TIMEOUT }, true],
+    ["a refused launch keeps the driver answer", "launch_app", { failed_launch: LAUNCH_REFUSED }, false],
+    ["a refused script launch keeps the driver answer", "run_script", { failed_launch: LAUNCH_REFUSED }, false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, args, advised] of cases) {
+    const answer = read(await client.call(tool, args));
+    const [first = ""] = answer.texts;
+    const start = first.slice(0, FINISH_CHECK_RESULT_CHARS);
+    assert.equal(answer.isError, args.caught !== true, `${name}: result kind`);
+    assert.equal(start.includes(LAUNCH_ADVICE), advised, `${name}: advice comes first`);
+    assert.equal(first.includes(SCRIPT_LAUNCH_ADVICE), advised && tool === "run_script", `${name}: script advice`);
+    assert.ok(first.includes(String(args.failed_launch)), `${name}: keeps the driver text`);
+    assert.equal(String(answer.structured.message).includes(LAUNCH_ADVICE), advised, `${name}: structured message`);
+    if (tool === "launch_app") {
+      const code = advised ? "effect_unconfirmed" : "tool_invocation_failed";
+      assert.equal(answer.structured.code, code, `${name}: code`);
+      assert.ok(
+        answer.texts.join("\n").length < CLIENT_COMPUTER_LIMITS.error,
+        `${name}: fits a shared computer answer`,
+      );
+    }
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+const STUDIO = "C:\\Apps\\studio.exe";
+const LISTED_STUDIO = { name: "Dynamo Studio", kind: "desktop", bundle_id: STUDIO, launch_path: STUDIO };
+
+async function checkRepeatedLaunches(client: LineClient, launches: DynamicRecord[]): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, number]> = [
+    ["a changed launch with no answer in time is not sent again", LAUNCH_TIMEOUT, 1],
+    ["a changed administrator launch with no answer in time is not sent again", ADMIN_LAUNCH_TIMEOUT, 1],
+    ["a changed launch that started nothing is sent as asked", LAUNCH_REFUSED, 2],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, reason, sent] of cases) {
+    launches.length = 0;
+    const answer = read(await client.call("launch_app", { name: "dynamo.exe", failed_launch: reason }));
+    assert.equal(launches[0]?.path, "dynamo.exe", `${name}: the tap changed the target`);
+    assert.equal(launches.length, sent, `${name}: launches`);
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    results.push({ name, launches: launches.length });
+  }
+  return results;
+}
 
 function launchResult(args: DynamicRecord): DynamicRecord {
   const opensFolder = Array.isArray(args.urls) && args.urls.length > 0;
@@ -422,8 +530,11 @@ function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
   if (typeof args.linux_tree === "string") return appWindowRead(tool, args);
   if (typeof tool === "string" && typeof args.typed === "number")
     return incompleteTyping(tool, args.typed, args.unnamed !== true);
+  if (tool === "list_apps") return { content: [text("1 app")], structuredContent: { apps: [LISTED_STUDIO] } };
+  if (typeof args.failed_launch === "string") return failedLaunch(tool, args.failed_launch, args.caught === true);
   if (tool === "launch_app") return launchResult(args);
   if (typeof tool === "string" && typeof args.disabled === "string") return disabledRefusal(tool, args.disabled);
+  if (typeof tool === "string" && typeof args.prompt_owner === "string") return promptRefusal(tool, args.prompt_owner);
   if (typeof tool === "string" && typeof args.failed_click === "string")
     return failedElementClick(tool, args.failed_click);
   if (typeof tool === "string" && typeof args.interrupted === "string")
@@ -664,6 +775,33 @@ async function checkUnlistedApps(gnome: LineClient, other: LineClient): Promise<
     assert.ok(advised ? first.endsWith(`\nDriver message: ${driverText}`) : first === driverText, `${name}: text`);
     assert.equal(String(answer.structured.message).includes(OPEN_AGAIN), advised, `${name}: structured message`);
     if (!failed) assert.ok(Array.isArray(answer.structured.windows), `${name}: keeps the window list`);
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkPasswordHelper(kde: LineClient, other: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, LineClient, string, string, boolean]> = [
+    ["a click that the KDE password helper stops says how to check it", kde, "click", KDE_HELPER, true],
+    ["typing that the KDE password helper stops says it too", kde, "type_text", `org.kde.${KDE_HELPER}`, true],
+    ["a step that the KDE password helper stops says it too", kde, "run_steps", KDE_HELPER, true],
+    ["another password window on KDE keeps the driver answer", kde, "click", "pinentry-qt", false],
+    ["another desktop keeps the driver answer", other, "click", KDE_HELPER, false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, client, tool, owner, advised] of cases) {
+    const answer = read(await client.call(tool, { prompt_owner: owner, text: "a" }));
+    const steps = Array.isArray(answer.structured.steps) ? answer.structured.steps.filter(isDynamicRecord) : [];
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    assert.equal(first.includes(HELPER_ADVICE), advised, `${name}: advice`);
+    assert.equal(first.includes(HELPER_LATER_ADVICE), advised, `${name}: advice for a later question`);
+    assert.ok(first.includes(`consent prompt (${owner}), so nothing was sent`), `${name}: keeps the driver text`);
+    assert.ok(String(answer.structured.message).startsWith(first), `${name}: the message has the same text`);
+    assert.equal((steps[1] ?? answer.structured).hint === PROMPT_HINT, !advised, `${name}: hint`);
+    const { refusal } = answer.structured;
+    if (steps.length > 0) assert.deepEqual(steps[0], { tool: "click", ok: true }, `${name}: keeps the earlier step`);
+    else assert.ok(isDynamicRecord(refusal) && refusal.owner === owner, `${name}: keeps the refusal`);
     results.push({ name, text: first });
   }
   return results;
@@ -1032,6 +1170,7 @@ async function main(): Promise<void> {
   let locked = false;
   let lockAtAnswer = false;
   const batches: DynamicRecord[] = [];
+  const launches: DynamicRecord[] = [];
   let heldRead: ((answer: () => void) => void) | null = null;
   const holdRead = () => {
     let release: () => void = () => undefined;
@@ -1051,6 +1190,7 @@ async function main(): Promise<void> {
       locked = lockAtAnswer;
       const args = isDynamicRecord(request.args) ? request.args : {};
       if (request.name === "run_steps") batches.push(args);
+      if (request.name === "launch_app") launches.push(args);
       const answer = () => {
         socket.write(`${JSON.stringify({ ok: true, result: driverResult(request.name, args) })}\n`);
       };
@@ -1064,7 +1204,8 @@ async function main(): Promise<void> {
   const unguarded = new CuaDriverActionTap();
   const windowsTap = new CuaDriverActionTap(Date.now, null, false, "win32");
   const linuxTap = new CuaDriverActionTap(Date.now, null, false, "linux");
-  const gnomeTap = new CuaDriverActionTap(Date.now, null, false, "linux", undefined, null, true);
+  const gnomeTap = new CuaDriverActionTap(Date.now, null, false, "linux", undefined, null, "gnome");
+  const kdeTap = new CuaDriverActionTap(Date.now, null, false, "linux", undefined, null, "kde");
   const opened: string[][] = [];
   let openFails = false;
   const recordOpen: OpenFinderFolders = (folders) => {
@@ -1089,11 +1230,14 @@ async function main(): Promise<void> {
     );
     await Effect.runPromise(linuxTap.listen({ upstream: address("driver"), tap: address("linux-tap") }));
     await Effect.runPromise(gnomeTap.listen({ upstream: address("driver"), tap: address("gnome-tap") }));
+    await Effect.runPromise(kdeTap.listen({ upstream: address("driver"), tap: address("kde-tap") }));
     const gnomeClient = new LineClient(address("gnome-tap"));
+    const kdeClient = new LineClient(address("kde-tap"));
     const windowsClient = new LineClient(address("windows-tap"));
     const linuxClient = new LineClient(address("linux-tap"));
-    clients.push(gnomeClient, windowsClient, linuxClient);
+    clients.push(gnomeClient, kdeClient, windowsClient, linuxClient);
     results.push(...(await checkUnlistedApps(gnomeClient, linuxClient)));
+    results.push(...(await checkPasswordHelper(kdeClient, linuxClient)));
     results.push(...(await checkRecoveryReads(windowsClient, linuxClient, batches)));
     results.push(...(await checkWindowControls(linuxClient, windowsClient)));
     await Effect.runPromise(macTap.listen({ upstream: address("driver"), tap: address("mac-tap") }));
@@ -1117,6 +1261,8 @@ async function main(): Promise<void> {
     results.push(...(await checkDisabledControls(plainClient)));
     results.push(...(await checkUnsentClicks(plainClient)));
     results.push(...(await checkMenuStops(plainClient)));
+    results.push(...(await checkUnfinishedLaunches(windowsClient)));
+    results.push(...(await checkRepeatedLaunches(windowsClient, launches)));
     results.push(...(await checkRefusedWaylandInput(plainClient)));
     results.push(...(await checkIncompleteTyping(plainClient)));
 
@@ -1170,6 +1316,7 @@ async function main(): Promise<void> {
     await Effect.runPromise(windowsTap.close());
     await Effect.runPromise(linuxTap.close());
     await Effect.runPromise(gnomeTap.close());
+    await Effect.runPromise(kdeTap.close());
     await Effect.runPromise(macTap.close());
     await new Promise<void>((closed) => driver.close(() => closed()));
     await rm(work, { recursive: true, force: true });

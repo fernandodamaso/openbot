@@ -24,7 +24,7 @@ import {
 } from "../dashboard-pages-store";
 import { splitsSurrogatePair } from "../model-text-limit";
 import { StoredStateFailure } from "../stored-state-effects";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 
 const logger = createOpenBotLogger("dashboard-page-tools");
 

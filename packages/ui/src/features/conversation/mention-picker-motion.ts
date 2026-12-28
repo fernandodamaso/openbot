@@ -32,26 +32,3 @@ export function trackPickerScrollFades(list: HTMLElement): () => void {
     list.removeEventListener("scroll", measure);
   };
 }
-
-export interface MatchPart {
-  text: string;
-  match: boolean;
-}
-
-export function matchParts(text: string, query: string): MatchPart[] {
-  const needle = query.trim().toLocaleLowerCase();
-  if (!needle) return [{ text, match: false }];
-  const lowered = text.toLocaleLowerCase();
-  if (lowered.length !== text.length) return [{ text, match: false }];
-  const parts: MatchPart[] = [];
-  let cursor = 0;
-  let index = lowered.indexOf(needle);
-  while (index >= 0) {
-    if (index > cursor) parts.push({ text: text.slice(cursor, index), match: false });
-    parts.push({ text: text.slice(index, index + needle.length), match: true });
-    cursor = index + needle.length;
-    index = lowered.indexOf(needle, cursor);
-  }
-  if (cursor < text.length) parts.push({ text: text.slice(cursor), match: false });
-  return parts;
-}

@@ -12,7 +12,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin } from "./request-helpers";
 
 export async function routeModelVisibility(
   context: TeamApiRequestContext,
@@ -40,17 +40,9 @@ export async function routeModelVisibility(
   requireAdmin(member);
   const body = await readJson(request);
   if (url.pathname === MODEL_VISIBILITY_ROUTES.settings) {
-    const provider = parseOr400(() => parseProviderModelVisibilityProvider(body.provider));
+    const provider = parsedInput(parseProviderModelVisibilityProvider, body.provider, "Invalid model list.");
     return json(200, await runCauseEffect(visibility.settings(provider)));
   }
-  const change = parseOr400(() => parseProviderModelVisibilityChange(body));
+  const change = parsedInput(parseProviderModelVisibilityChange, body, "Invalid model list.");
   return json(200, await runCauseEffect(visibility.set(change)));
-}
-
-function parseOr400<T>(parse: () => T): T {
-  try {
-    return parse();
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid model list.");
-  }
 }

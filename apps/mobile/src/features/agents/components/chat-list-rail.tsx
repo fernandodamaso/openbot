@@ -10,16 +10,10 @@ import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import { useChatRowBackground } from "@/features/agents/components/chat-list-pane-context";
 import { useAgentChatPrefetch } from "@/features/agents/components/use-agent-chat-prefetch";
-import { agentOpenHref, useAgentOpenThread } from "@/features/agents/components/use-waiting-thread";
+import { useAgentRowState } from "@/features/agents/components/use-agent-row-state";
+import { agentOpenHref } from "@/features/agents/components/use-waiting-thread";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
-import {
-  agentListWaitReason,
-  useAgentListUnreadCount,
-  useAgentListUnreadThreadCount,
-  useAgentRowActivity,
-} from "@/features/workspace/components/use-agent-activity";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
-import { agentActivityMood } from "@/features/workspace/model/agent-activity";
 import type { MobileSidebarItem } from "@/features/workspace/model/sidebar-layout";
 import { CornerSafeArea } from "@/shared/components/corner-safe-area";
 import { useBarTop } from "@/shared/lib/native-bar";
@@ -83,14 +77,8 @@ function railEntryKey(entry: RailEntry): string {
 const RailAgent = memo(function RailAgent({ agent }: { agent: MobileAgent }) {
   const { t } = useText();
   const background = useChatRowBackground(agent.id);
-  const unreadCount = useAgentListUnreadCount(agent.id);
-  const unreadThreads = useAgentListUnreadThreadCount(agent.id);
-  const unreadTotal = unreadCount + unreadThreads;
   const openLabel = t("mobile.agent.list.open", { name: agent.name });
-  const activity = useAgentRowActivity(agent.id);
-  const waitReason = agentListWaitReason(activity);
-  const mood = agentActivityMood(activity);
-  const { taskId: openThreadTaskId, unreadInThreads } = useAgentOpenThread(agent, activity, unreadCount, unreadThreads);
+  const { waitReason, mood, unreadTotal, openThreadTaskId, unreadInThreads } = useAgentRowState(agent);
   const prefetchChat = useAgentChatPrefetch(agent.id, agent.serverId, !openThreadTaskId);
   return (
     <Link href={agentOpenHref(agent, openThreadTaskId)} asChild>

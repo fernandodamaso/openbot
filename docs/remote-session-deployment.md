@@ -280,11 +280,12 @@ What moves when a machine stops:
   Without `REMOTE_ADMIN_TOKEN`, the route gives 404. The steps are in the `signal-deploy` skill.
 - Connected hosts: `POST /internal/connected-hosts` on the public port, with the bearer token
   `REMOTE_FLEET_TOKEN` (at least 32 bytes). Body: `{ "hostIds": [...] }`, at most 2,000 IDs. The answer
-  is `{ "connected": [...], "single": true }`: the asked IDs that have a socket on this home. It never
-  gives an ID that the request does not have. `single` is `false` while two processes of a handoff
-  listen, because each process knows only its own hosts. A wrong token, or no `REMOTE_FLEET_TOKEN`,
-  gives 404. The [server watch](hosted-servers.md#server-watch) uses this route. All homes have the
-  same token.
+  is `{ "connected": [...], "versions": { "<id>": "0.96.7" }, "single": true }`: the asked IDs that have a
+  socket on this home, and the OpenBot version of each one that sent `appVersion` in its `hello`. Only a
+  hosted server sends it. The answer never gives an ID that the request does not have. `single` is
+  `false` while two processes of a handoff listen, because each process knows only its own hosts. A
+  wrong token, or no `REMOTE_FLEET_TOKEN`, gives 404. The [server
+  watch](hosted-servers.md#server-watch) uses this route. All homes have the same token.
 - The entry: each minute the account Worker checks `/health/ready` of the machine that
   `signal.openbot.run` gives. When it fails three checks 20 seconds apart, the Worker sets the record to
   the address of the first other home in `REMOTE_SIGNAL_HOMES` that answers. When no machine answers,

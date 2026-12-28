@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { isBoolean, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect, Result, Schema, Semaphore } from "effect";
 import {
   type VersionedJsonFile,
@@ -83,4 +84,16 @@ export class PreferenceStore<A extends object> {
   });
 
   readonly set = (value: A) => this.update(() => value);
+}
+
+export function createEnabledPreferenceStore(
+  path: string,
+  defaultValue: { enabled: boolean },
+): PreferenceStore<{ enabled: boolean }> {
+  return new PreferenceStore({
+    path,
+    defaultValue,
+    decode: (parsed) =>
+      isDynamicRecord(parsed) && parsed.version === 1 && isBoolean(parsed.enabled) ? { enabled: parsed.enabled } : null,
+  });
 }

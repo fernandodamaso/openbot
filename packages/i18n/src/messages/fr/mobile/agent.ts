@@ -879,7 +879,7 @@ export const messages = {
     "Les messages de cette discussion sont supprimés et l’agent les oublie. Sa configuration reste.",
   "mobile.agent.deleteHistory.confirmTitle": "Supprimer l’historique de la discussion avec {name} ?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Tous les messages et fichiers de cette discussion sont supprimés d’OpenBot et l’agent les oublie. Cette action est irréversible. Les fils secondaires, les instructions, le modèle, les outils, les mémoires, l’espace de travail et le navigateur ne changent pas.",
+    "Tous les messages et fichiers de cette discussion sont supprimés d’OpenBot et l’agent les oublie. Cette action est irréversible. Les fils secondaires, les instructions, le modèle, les outils, les mémoires, l’espace de travail et le navigateur ne changent pas. OpenBot supprime aussi l’historique conservé par le fournisseur CLI. Une partie peut rester : Codex archive seulement ses discussions, certains fournisseurs ne peuvent pas supprimer le leur, et un serveur avec une version plus ancienne le conserve.",
   "mobile.agent.deleteHistory.confirm": "Supprimer l’historique",
   "mobile.agent.deleteHistory.failed": "Impossible de supprimer l’historique",
   "mobile.agent.deleteHistory.failedBody": "L’hôte n’a pas pu supprimer l’historique.",

@@ -169,7 +169,7 @@ export const messages = {
   "mobile.channel.deleteHistory.footer": "تُحذف الرسائل وينساها الأعضاء. يبقى إعداد القناة كما هو.",
   "mobile.channel.deleteHistory.confirmTitle": "هل تريد حذف سجل {name}؟",
   "mobile.channel.deleteHistory.confirmBody":
-    "تُحذف كل رسائل هذه القناة وملفاتها من OpenBot وينساها الأعضاء. لا يمكن التراجع عن ذلك. لا يتغير الأعضاء والتعليمات والذكريات والروتينات والمهام.",
+    "تُحذف كل رسائل هذه القناة وملفاتها من OpenBot وينساها الأعضاء. لا يمكن التراجع عن ذلك. لا يتغير الأعضاء والتعليمات والذكريات والروتينات والمهام. يحذف OpenBot أيضًا السجل الذي يحفظه مزوّد CLI. قد يبقى بعضه: يؤرشف Codex محادثاته فقط، ولا يستطيع بعض المزوّدين حذف سجلهم، ويحتفظ به الخادم ذو الإصدار الأقدم.",
   "mobile.channel.deleteHistory.confirm": "حذف السجل",
   "mobile.channel.deleteHistory.failed": "تعذّر حذف السجل",
   "mobile.channel.deleteHistory.failedBody": "تعذّر على المضيف حذف السجل.",

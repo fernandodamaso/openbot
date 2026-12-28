@@ -26,26 +26,28 @@ const RENDERER_APP_ORIGIN = "openbot-app://app/";
 const STACK_SEPARATOR = " < ";
 const MAX_STACK_LENGTH = 900;
 
-interface CpuProfileNode {
-  id: number;
-  callFrame: CpuProfileCallFrame;
-  children?: readonly number[];
-}
+const ProfileCallFrame = Schema.Struct({
+  functionName: Schema.String,
+  url: Schema.String,
+  lineNumber: Schema.Number,
+  columnNumber: Schema.optionalKey(Schema.Number),
+});
+const ProfileNode = Schema.Struct({
+  id: Schema.Number,
+  callFrame: ProfileCallFrame,
+  children: Schema.optionalKey(Schema.Array(Schema.Number)),
+});
+const Profile = Schema.Struct({
+  nodes: Schema.Array(ProfileNode),
+  startTime: Schema.Number,
+  endTime: Schema.Number,
+  samples: Schema.optionalKey(Schema.Array(Schema.Number)),
+  timeDeltas: Schema.optionalKey(Schema.Array(Schema.Number)),
+});
 
-interface CpuProfileCallFrame {
-  functionName: string;
-  url: string;
-  lineNumber: number;
-  columnNumber?: number;
-}
-
-export interface CpuProfile {
-  nodes: readonly CpuProfileNode[];
-  startTime: number;
-  endTime: number;
-  samples?: readonly number[];
-  timeDeltas?: readonly number[];
-}
+type CpuProfileCallFrame = typeof ProfileCallFrame.Type;
+type CpuProfileNode = typeof ProfileNode.Type;
+export type CpuProfile = typeof Profile.Type;
 
 interface ProfileFunction {
   frame: string;
@@ -255,27 +257,7 @@ const post = (session: Session, method: string, params?: { interval: number }) =
     }
   });
 
-const ProfileNode = Schema.Struct({
-  id: Schema.Number,
-  callFrame: Schema.Struct({
-    functionName: Schema.String,
-    url: Schema.String,
-    lineNumber: Schema.Number,
-    columnNumber: Schema.optionalKey(Schema.Number),
-  }),
-  children: Schema.optionalKey(Schema.Array(Schema.Number)),
-});
-const decodeStopResult = Schema.decodeUnknownOption(
-  Schema.Struct({
-    profile: Schema.Struct({
-      nodes: Schema.Array(ProfileNode),
-      startTime: Schema.Number,
-      endTime: Schema.Number,
-      samples: Schema.optionalKey(Schema.Array(Schema.Number)),
-      timeDeltas: Schema.optionalKey(Schema.Array(Schema.Number)),
-    }),
-  }),
-);
+const decodeStopResult = Schema.decodeUnknownOption(Schema.Struct({ profile: Profile }));
 
 export function decodeProfileStop(result: unknown): CpuProfile | null {
   return Option.getOrNull(decodeStopResult(result))?.profile ?? null;

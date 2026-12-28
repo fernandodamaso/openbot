@@ -8,7 +8,7 @@ import { parseSetWhatsAppStatusReactionsInput } from "../ipc/messaging-inputs";
 import type { TeamApiConnectors } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin } from "./request-helpers";
 
 const ROUTES: ReadonlySet<string> = new Set(Object.values(WHATSAPP_STATUS_REACTIONS_ROUTES));
 
@@ -30,12 +30,7 @@ export async function routeWhatsAppStatusReactions(
         statusReactions: account.statusReactions !== false,
       })),
     });
-  let input: ReturnType<typeof parseSetWhatsAppStatusReactionsInput>;
-  try {
-    input = parseSetWhatsAppStatusReactionsInput(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "A WhatsApp request is invalid.");
-  }
+  const input = parsedInput(parseSetWhatsAppStatusReactionsInput, body, "A WhatsApp request is invalid.");
   await runCauseEffect(messaging.setWhatsAppStatusReactions(input.workspaceId, input.statusReactions));
   return json(200, {});
 }

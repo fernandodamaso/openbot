@@ -7,9 +7,10 @@ import type {
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { sourceText } from "@openbot/i18n/source";
+import { type RemoteTeamInvite, toTeamInvite, toTeamMember } from "@openbot/team-client/remote-directory";
 import { Effect } from "effect";
 import type { CentralAuthOperationError } from "./central-auth-effects";
-import type { RemoteInviteRecord, RemoteMemberRecord } from "./central-auth-records";
+import type { RemoteMemberRecord } from "./central-auth-records";
 import { decodeVoid } from "./remote-host-decoding";
 import type { RemoteRequestFn } from "./remote-server-client";
 import type { RemoteServerDirectory } from "./remote-server-store";
@@ -26,7 +27,7 @@ export interface RemoteControlPlaneTransport {
     reactivate?: boolean,
   ): Effect.Effect<void, RemoteWorkflowError>;
   removeMember(hostId: string, membershipId: string): Effect.Effect<void, RemoteWorkflowError>;
-  listInvites(hostId: string): Effect.Effect<RemoteInviteRecord[], RemoteWorkflowError>;
+  listInvites(hostId: string): Effect.Effect<RemoteTeamInvite[], RemoteWorkflowError>;
   createInvite(
     hostId: string,
     input: { role: "admin" | "member"; email?: string; permanent?: boolean },
@@ -76,16 +77,7 @@ export class RemoteTeamDirectory {
       const transport = yield* remoteDecode(() => this.#controlPlaneFor(serverId));
       if (transport) {
         const members = yield* transport.listMembers(serverId);
-        return members.map((member) => ({
-          id: member.membershipId,
-          username: member.email,
-          email: member.email,
-          name: member.name,
-          avatarUrl: member.avatarUrl,
-          role: member.role,
-          createdAt: new Date(member.createdAt).toISOString(),
-          disabled: member.status !== "active",
-        }));
+        return members.map(toTeamMember);
       }
       return yield* RemoteRequest.use((service) =>
         service.request(serverId, TEAM_API_ROUTES.team.members, decodeTeamMembers),
@@ -146,17 +138,7 @@ export class RemoteTeamDirectory {
       const transport = yield* remoteDecode(() => this.#controlPlaneFor(serverId));
       if (transport) {
         const invites = yield* transport.listInvites(serverId);
-        return invites
-          .filter((invite) => invite.revokedAt === null)
-          .map((invite) => ({
-            id: invite.inviteId,
-            role: invite.role,
-            expiresAt: new Date(invite.expiresAt).toISOString(),
-            usedAt: invite.usedAt === null ? null : new Date(invite.usedAt).toISOString(),
-            email: invite.email,
-            permanent: invite.permanent,
-            useCount: invite.useCount,
-          }));
+        return invites.filter((invite) => invite.revokedAt === null).map(toTeamInvite);
       }
       return yield* RemoteRequest.use((service) =>
         service.request(serverId, TEAM_API_ROUTES.team.invites, decodeTeamInvites),

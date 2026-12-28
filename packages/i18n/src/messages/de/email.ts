@@ -219,6 +219,9 @@ export const messages = {
   "email.compose.send": "Senden",
   "email.compose.sent": "Gesendet",
   "email.compose.saveFailed": "Entwurf nicht gespeichert",
+  "email.compose.senderReplaced": "Von {address} gesendet",
+  "email.compose.senderReplacedHint":
+    "Gmail hat {alias} nicht verwendet. Prüfe in Gmail unter „Einstellungen > Konten > Senden als“, ob die Adresse hinzugefügt und bestätigt ist.",
   "email.compose.failed": "Die E-Mail konnte nicht gesendet werden.",
   "email.compose.tooManyRecipients": "Verwende höchstens {limit} Adressen in „An“, „Cc“ und „Bcc“.",
   "email.compose.invalidRecipients": "Korrigiere die rot markierten Adressen.",

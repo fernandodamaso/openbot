@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "@openbot/contracts/ipc";
+import { sortByLayoutOrder } from "./sidebar-agent-order";
 
 export interface SectionDuplicateDeps {
   layout: SidebarLayoutSnapshot;
@@ -24,15 +25,8 @@ export function sectionAgentIds(
   sectionId: string,
   agentIds: readonly string[],
 ): string[] {
-  const position = (agentId: string) => {
-    const index = layout.agentOrder.indexOf(agentId);
-    return index < 0 ? Number.MAX_SAFE_INTEGER : index;
-  };
-  return agentIds
-    .filter((agentId) => layout.agentAssignments[agentId] === sectionId)
-    .map((agentId, index) => ({ agentId, index }))
-    .sort((a, b) => position(a.agentId) - position(b.agentId) || a.index - b.index)
-    .map((entry) => entry.agentId);
+  const assigned = agentIds.filter((id) => layout.agentAssignments[id] === sectionId).map((id) => ({ id }));
+  return sortByLayoutOrder(assigned, layout.agentOrder).map(({ id }) => id);
 }
 
 export async function duplicateSection(deps: SectionDuplicateDeps, sectionId: string): Promise<string | null> {

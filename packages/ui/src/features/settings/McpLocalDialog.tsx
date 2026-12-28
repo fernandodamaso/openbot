@@ -1,8 +1,8 @@
 import type { McpLocalFlow } from "@openbot/contracts/mcp-connect-flows";
-import { Alert, AlertContent, AlertDescription, AlertIcon, Button, ExternalLink, Info, Text } from "@openbot/ui";
-import { createMemo, For, onSettled, Show } from "solid-js";
+import { Alert, AlertContent, AlertDescription, AlertIcon, Button, Info, Text } from "@openbot/ui";
+import { For, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
-import { createConnectRun, type McpConnectBaseProps, McpConnectShell } from "./McpConnectShell";
+import { createConnectRun, type McpConnectBaseProps, McpConnectDocs, McpConnectShell } from "./McpConnectShell";
 
 export interface McpLocalDialogProps extends McpConnectBaseProps {
   flow: McpLocalFlow;
@@ -16,11 +16,6 @@ export function McpLocalDialog(props: McpLocalDialogProps) {
   onSettled(() => {
     connect();
   });
-  const docs = createMemo(() => {
-    const url = props.flow.docsUrl;
-    return url && props.onOpenUrl ? { url, label: props.flow.docsLabel ?? t("mcp.local.docs") } : null;
-  });
-
   return (
     <McpConnectShell
       {...props}
@@ -37,19 +32,11 @@ export function McpLocalDialog(props: McpLocalDialogProps) {
       <div class="mcp-connect-card">
         <div class="mcp-connect-row">
           <h3 class="mcp-local-heading">{t("mcp.local.stepsTitle", { name: props.subject.name })}</h3>
-          <Show when={docs()}>
-            {(page) => (
-              <Button
-                class="mcp-connect-docs"
-                type="button"
-                variant="link"
-                onClick={() => props.onOpenUrl?.(page().url)}
-              >
-                {page().label}
-                <ExternalLink aria-hidden="true" />
-              </Button>
-            )}
-          </Show>
+          <McpConnectDocs
+            url={props.flow.docsUrl}
+            label={props.flow.docsLabel ?? t("mcp.local.docs")}
+            onOpenUrl={props.onOpenUrl}
+          />
           <ol class="mcp-local-steps">
             <For each={props.flow.steps}>{(step) => <li>{step}</li>}</For>
           </ol>

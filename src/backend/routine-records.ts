@@ -126,6 +126,7 @@ function eventRoutineRun({
   missed,
   quiet,
   linkedFailure,
+  linkedSkip,
   createdAt,
   updatedAt,
 }: RoutineRunFields): EventRoutineRun {
@@ -143,6 +144,7 @@ function eventRoutineRun({
     ...(missed === undefined ? {} : { missed }),
     ...(quiet === undefined ? {} : { quiet }),
     ...(linkedFailure === undefined ? {} : { linkedFailure }),
+    ...(linkedSkip === undefined ? {} : { linkedSkip }),
     createdAt,
     updatedAt,
   };

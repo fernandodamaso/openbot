@@ -28,7 +28,7 @@ import {
 import { createMemo, createSignal, createStore, For, Show } from "solid-js";
 import { ProviderModelPicker, reasoningLabel } from "../../components/ProviderModelPicker";
 import { useText } from "../../text";
-import { AgentAvatar } from "../agents/AgentAvatar";
+import { AgentFace, AgentFaces } from "../agents/AgentFace";
 import {
   type AgentBulkEffort,
   type AgentBulkTarget,
@@ -46,31 +46,10 @@ import {
   supportedEffort,
 } from "./agent-models";
 
-const FACES = 4;
 const NAMES = 2;
 const SEARCH_FROM = 8;
 
 type ChangeScope = { kind: "shown" } | { kind: "model"; group: AgentModelGroup };
-
-function AgentFace(props: { agent: AgentModelsAgent; size: "sm" | "md" }) {
-  return (
-    <span class="integrations-agent-face" data-size={props.size}>
-      <AgentAvatar agent={props.agent} motion="idle" />
-    </span>
-  );
-}
-
-function AgentFaces(props: { agents: readonly AgentModelsAgent[] }) {
-  const { format } = useText();
-  return (
-    <span class="integrations-face-stack" aria-hidden="true">
-      <For each={props.agents.slice(0, FACES)}>{(agent) => <AgentFace agent={agent} size="sm" />}</For>
-      <Show when={props.agents.length > FACES}>
-        <span class="integrations-face-more">{`+${format.number(props.agents.length - FACES)}`}</span>
-      </Show>
-    </span>
-  );
-}
 
 export function AgentModelsHubSection(props: {
   agents: readonly AgentModelsAgent[];

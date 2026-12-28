@@ -1,5 +1,6 @@
 import {
   canAdministerServer,
+  isWorkflowGitHubPullRequestAction,
   WORKFLOW_GITHUB_ACTIONS,
   WORKFLOW_GITHUB_EVENTS,
   type WorkflowGitHubAction,
@@ -28,7 +29,6 @@ import {
   githubAccessProblem,
   githubOutput,
   githubTrigger,
-  isPullRequestAction,
   SAME_REPOSITORY,
 } from "@/features/workflows/model/workflow-github";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
@@ -221,7 +221,7 @@ export function GitHubOutputFields({ node, draft }: { node: WorkflowNode; draft:
     { value: "input", label: t("mobile.workflow.github.output.numberInInput") },
   ];
   const actions = WORKFLOW_GITHUB_ACTIONS.filter(
-    (action) => action === settings.action || !(settings.issuesOnly && isPullRequestAction(action)),
+    (action) => action === settings.action || !(settings.issuesOnly && isWorkflowGitHubPullRequestAction(action)),
   );
   const repositoryValue =
     settings.repository === SAME_REPOSITORY ? t("mobile.workflow.github.output.sameRepository") : settings.repository;

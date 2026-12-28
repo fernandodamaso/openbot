@@ -230,6 +230,16 @@ OpenCode's prompt result leaves out the requests that compact the session, but i
 `readOpenCodeTurnUsage` reads both kinds of request of the turn from OpenCode's database. OpenBot books that sum when its
 model steps have the same total as the prompt result, and for a failed turn or a `/compact` turn, which have no
 prompt usage. Otherwise it books the prompt result, so a compaction is never counted twice.
+A turn that OpenCode starts itself, for example when a background subagent ends, has no prompt result. OpenBot books its
+saved requests when that turn ends.
+The prompt result also leaves out the subagents, but the session cost includes them. `readOpenCodeTurnUsage` reads the
+saved token and cost totals of each subagent session, also nested ones. Each subagent has its own counter,
+`opencode:subagent:<session>`, and its growth is booked on the parent's turn with the model of the subagent. The cost
+that the subagents book is taken off the cost of the parent. Together they never book more than the growth of the session
+cost, so a cost that was already booked on the parent, for example while the database could not be read, is not booked
+again. Subagents that last worked before the first OpenCode turn after the upgrade are a baseline. An older subagent that
+works again in the first reported turn of its chat after the upgrade is booked with its full total. A subagent that still
+works when OpenBot replaces the session of its parent is not counted after that.
 Hermes sends session totals that start again at 0 when it makes a new agent for the session: after an idle stop, a
 restart, a model change or one hour without a message. `readHermesSessionTotals` reads the durable totals of the chat
 from the `sessions` table of Hermes' `state.db`, before the prompt and after the reply. Hermes continues a chat in a new

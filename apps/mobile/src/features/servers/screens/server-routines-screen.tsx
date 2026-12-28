@@ -1,8 +1,8 @@
-import type { RoutineCalendarRoutine, RoutineCalendarRunStatus } from "@openbot/contracts/ipc";
+import type { RoutineCalendarRoutine } from "@openbot/contracts/ipc";
 import { WEEK_PREVIEW_SIZE } from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
 import { type CompactRoutineCalendar, scheduledRunId } from "@openbot/contracts/team-protocol/routine-calendar-v1";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
-import { dayFinder } from "@openbot/team-client/routine-calendar";
+import { dayFinder, type RoutineRunOutcome, routineRunOutcome } from "@openbot/team-client/routine-calendar";
 import {
   addCalendarDays,
   type CalendarDay,
@@ -49,19 +49,17 @@ const PAGE_CONTENT = "gap-7 px-4 pt-3";
 
 type CalendarView = "week" | "day";
 
-type RunStatus = "active" | "paused" | "failed" | "completed";
-
 const STATUS_LABEL = {
   active: "mobile.server.routines.status.active",
   paused: "mobile.server.routines.status.paused",
   failed: "mobile.server.routines.status.failed",
   completed: "mobile.server.routines.status.completed",
-} as const satisfies Record<RunStatus, MobileTextKey>;
+} as const satisfies Record<RoutineRunOutcome, MobileTextKey>;
 
 interface Entry {
   historyId: string | null;
   routine: RoutineCalendarRoutine;
-  status: RunStatus;
+  status: RoutineRunOutcome;
   day: CalendarDay;
   at: number;
 }
@@ -88,12 +86,13 @@ function weekEntries(calendar: CompactRoutineCalendar, weekStart: CalendarDay, t
     if (!routine) continue;
     const at = Date.parse(run.at);
     const day = dayOf(at);
-    if (ownDays.has(day)) add({ historyId: run.id, routine, status: runStatus(run.status, routine.active), day, at });
+    if (ownDays.has(day))
+      add({ historyId: run.id, routine, status: routineRunOutcome(run.status, routine.active), day, at });
   }
   for (const { routineId, times } of calendar.scheduled) {
     const routine = routines.get(routineId);
     if (!routine) continue;
-    const status = runStatus("scheduled", routine.active);
+    const status = routineRunOutcome("scheduled", routine.active);
     let pausedDay: CalendarDay | null = null;
     for (const at of times) {
       const day = dayOf(at);
@@ -120,23 +119,6 @@ function weekEntries(calendar: CompactRoutineCalendar, weekStart: CalendarDay, t
 
 function compareId(left: string, right: string) {
   return left < right ? -1 : left > right ? 1 : 0;
-}
-
-function runStatus(status: RoutineCalendarRunStatus, routineActive: boolean): RunStatus {
-  switch (status) {
-    case "scheduled":
-      return routineActive ? "active" : "paused";
-    case "queued":
-    case "running":
-      return "active";
-    case "succeeded":
-    case "cancelled":
-      return "completed";
-    case "failed":
-    case "interrupted":
-    case "needs-attention":
-      return "failed";
-  }
 }
 
 function upcomingEntries(entriesByDay: ReadonlyMap<CalendarDay, Entry[]>, today: CalendarDay, now: number): Entry[] {
@@ -608,7 +590,7 @@ function AgentStack({ agents, serverId }: { agents: MobileAgent[]; serverId: str
   );
 }
 
-function StatusMark({ status }: { status: RunStatus }) {
+function StatusMark({ status }: { status: RoutineRunOutcome }) {
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
   const accent = String(useCSSVariable("--openbot-accent-text"));
   const success = String(useCSSVariable("--openbot-success-text"));

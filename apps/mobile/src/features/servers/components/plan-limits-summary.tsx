@@ -50,7 +50,7 @@ export function PlanLimitDetails({ row, accounts }: { row: PlanLimitRow; account
           <PlanLimitSameAccount text={planLimitSameAccountText(row, accounts, t)} />
           {row.unavailable ? (
             <Typography type="body-sm" className="text-grouped-secondary">
-              {planLimitUnavailableText(row.unavailable, t)}
+              {planLimitUnavailableText(row, t)}
             </Typography>
           ) : null}
           {row.listedWindows.map((window, index) => {

@@ -270,42 +270,33 @@ export function carScreen(
 ): CarScreen | null {
   if (!flow) return null;
   const { t } = text;
-  if (flow.kind === "call") {
-    const stage = callStage(call);
+  if (flow.kind === "channel" && flow.stage === "reading") {
+    const reading = state(
+      "reading",
+      titles(t, flow.name, t("mobile.car.voice.reading")),
+      null,
+      "person.2.fill",
+      [button(t, "done")],
+      true,
+    );
     return {
       session: flow.session,
-      states: callStates(t, flow.name, stage, picture, "person.crop.circle.fill"),
-      active: callState(stage),
+      states: [reading],
+      active: "reading",
       sheet: null,
       title: flow.name,
-      message: t("mobile.car.voice.conversation"),
+      message: t("mobile.car.voice.reading"),
       loading: false,
     };
   }
-  if (flow.kind === "channel") {
-    if (flow.stage === "reading") {
-      const reading = state(
-        "reading",
-        titles(t, flow.name, t("mobile.car.voice.reading")),
-        null,
-        "person.2.fill",
-        [button(t, "done")],
-        true,
-      );
-      return {
-        session: flow.session,
-        states: [reading],
-        active: "reading",
-        sheet: null,
-        title: flow.name,
-        message: t("mobile.car.voice.reading"),
-        loading: false,
-      };
-    }
+  if (flow.kind === "call" || flow.kind === "channel") {
     const stage = callStage(call);
     return {
       session: flow.session,
-      states: callStates(t, flow.name, stage, () => null, "person.2.fill"),
+      states:
+        flow.kind === "call"
+          ? callStates(t, flow.name, stage, picture, "person.crop.circle.fill")
+          : callStates(t, flow.name, stage, () => null, "person.2.fill"),
       active: callState(stage),
       sheet: null,
       title: flow.name,

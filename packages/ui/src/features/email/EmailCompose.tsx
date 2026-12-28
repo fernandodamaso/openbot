@@ -43,6 +43,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { appendVoiceTranscript } from "../../voice-recording";
 import { ComposerAttachmentRow } from "../conversation/ComposerAttachmentRow";
 import { isSendShortcutKey, type SendShortcut } from "../conversation/send-shortcut";
@@ -55,7 +56,6 @@ import {
   type EmailVoice,
   type EmailVoiceTarget,
 } from "./EmailDictation";
-import { MenuMark } from "./EmailParts";
 import {
   RecipientField,
   type RecipientValue,

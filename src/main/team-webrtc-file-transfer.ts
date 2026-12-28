@@ -863,7 +863,7 @@ export class TeamWebRtcFileTransfer {
       .send(
         peerId,
         "files",
-        encodeTeamProtocolV2Frame({ version: 2, type: "file-cancel", transferId, reason: error.message }),
+        encodeTeamProtocolV2Frame({ version: 2, type: "file-cancel", transferId, reason: error.message.slice(0, 256) }),
       )
       .pipe(Effect.catch(() => Effect.void));
     yield* this.#cancelEffect(transferKey(peerId, transferId), error);
@@ -881,19 +881,7 @@ export class TeamWebRtcFileTransfer {
       return;
     }
     const failure = error instanceof Error ? error : new Error(sourceText("error.remote.fileTransferFailed"));
-    yield* this.#bridge
-      .send(
-        peerId,
-        "files",
-        encodeTeamProtocolV2Frame({
-          version: 2,
-          type: "file-cancel",
-          transferId,
-          reason: failure.message.slice(0, 512),
-        }),
-      )
-      .pipe(Effect.catch(() => Effect.void));
-    yield* this.#cancelEffect(transferKey(peerId, transferId), failure);
+    yield* this.#refuse(peerId, transferId, failure);
   });
 
   readonly #sendWithResumeEffect = Effect.fn("TeamFileTransfer.sendWithResume")(function* (

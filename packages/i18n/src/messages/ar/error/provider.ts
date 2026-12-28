@@ -23,6 +23,8 @@ export const messages = {
   "error.provider.acpStopUnfinished": "لم يُنهِ {provider} دورًا متوقفًا، لذا أنهى OpenBot عمليته.",
   "error.provider.acpSettingsTimedOut": "لم يستجب {provider} في الوقت المحدد. حاول مرة أخرى بعد قليل.",
   "error.provider.acpPlanUsedUp": "يقول {provider} إن خطتك استُنفدت. اختر نموذجًا آخر، أو قم بترقية خطة {provider}.",
+  "error.provider.acpPaymentNeeded":
+    "يطلب {provider} طريقة دفع للمتابعة. تحقق من الاستخدام وإعدادات الدفع في حسابك على {provider}، أو اختر نموذجًا آخر.",
   "error.provider.acpMcpNotLoaded":
     "لم يحمّل {provider} أدوات OpenBot، لذا لا يمكن لهذا الوكيل استخدامها أو الوصول إلى زملائه. قد تحظر سياسة فريق {provider} خوادم MCP المحلية. اطلب من مسؤول فريقك السماح بها، ثم أعد المحاولة.",
   "error.provider.acpToolsNotLoaded":

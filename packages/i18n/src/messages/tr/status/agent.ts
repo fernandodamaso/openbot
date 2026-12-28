@@ -43,6 +43,17 @@ export const messages = {
     "Bu sohbet modelin bağlam penceresini doldurdu, bu yüzden modelin yanıt verecek yeri kalmadı.",
   "status.agent.modelSwitchCauseStalled": "{provider} yanıt vermeyi bıraktı.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} bağlantısını kaybetti.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Bir hız sınırına veya planın kotasına ulaşıldığı için Gemini isteği reddetti.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Kayıtlı Gemini API anahtarınız bir hız sınırına veya kotasına ulaştığı için Gemini isteği reddetti.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google'ın önceki model için boş kapasitesi yoktu.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini önceki modeli kullanamadı.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Google'ın Gemini hizmeti isteği tamamlamadı.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "Google bu istek için Gemini oturum açma bilgisini kabul etmedi.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini kayıtlı API anahtarını reddetti.",
+  "status.agent.modelSwitchCauseGeminiVerification":
+    "Gemini'nin yanıt verebilmesi için Google'ın hesabınızı doğrulaması gerekiyor.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} turu yanıt vermeden bitirdi. {model} modeline geçildi.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} için kredi kalmadı. {model} modeline geçildi. Yeniden kullanmak için kredi ekleyin ve sonra seçin.",
@@ -241,6 +252,16 @@ export const messages = {
   "status.agent.planContinues": "Planda açık adımlar var. Ajan devam ediyor ({current}/{limit}).",
   "status.agent.planStopped": "Ajan, planında açık adımlar varken durdu. Devam etmesi için bir mesaj gönderin.",
   "status.agent.turnStopped": "Ajan durdu.",
+  "status.agent.turnStoppedVideo":
+    "Ajan durdu, ama başlattığı video durmaz. {credits} kredi kullanır ve hazır olunca bu sohbette görünür.",
+  "status.agent.turnStoppedImage":
+    "Ajan durdu, ama başlattığı görsel durmaz. {credits} kredi kullanır ve hazır olunca bu sohbette görünür.",
+  "status.agent.turnStoppedMedia":
+    "Ajan durdu, ama başlattığı {files} video ve görsel durmaz. {credits} kredi kullanırlar ve hazır olunca bu sohbette görünürler.",
+  "status.agent.turnStoppedMediaNotMade":
+    "Ajan durdu. Başlattığı bir video veya görsel oluşturulmadı ve kredi kullanılmadı.",
+  "status.agent.turnStoppedMediaMissing": "Ajan durdu. OpenBot, başlattığı bir videoyu veya görseli alamadı. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot, başlattığı başka bir videoyu veya görseli almadı.",
   "status.agent.restartStopped":
     "OpenBot, ajan işini bitirmeden yeniden başladı. Devam etmesi için bir mesaj gönderin.",
   "status.agent.restartContinues": "OpenBot, ajan işini bitirmeden yeniden başladı. Ajan devam ediyor.",

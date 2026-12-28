@@ -3,6 +3,7 @@ import type { ServerSummary, StorageDisk } from "@openbot/contracts/ipc";
 import { STORAGE_DISK_CAPABILITY } from "@openbot/contracts/team-protocol/storage-disk-v1";
 import type { SidebarStorageLevel } from "@openbot/ui/features/sidebar/SidebarStorageCard";
 import { createMemo, createSignal, untrack } from "solid-js";
+import { readStored, writeStored } from "../../stored-value";
 import { createUsageRefreshPoll } from "../account/usage-refresh-poll";
 import { canManageStorage, hostedPlanStorageGb } from "../files/storage-usage";
 import { serverSupportsCapability } from "../servers/server-capabilities";
@@ -10,7 +11,7 @@ import { type SidebarCardsPort, sidebarPort } from "./sidebar-port";
 
 const GB = 1024 ** 3;
 
-const DISMISSED_KEY_PREFIX = "openbot:storage-card-dismissed:";
+const dismissedKey = (serverId: string) => `openbot:storage-card-dismissed:${serverId}`;
 
 function storageLevel(disk: StorageDisk, storageGb: number | null): SidebarStorageLevel | null {
   const { freeBytes, totalBytes } = storageGb === null ? disk : hostedPlanDisk(disk, storageGb);
@@ -21,30 +22,11 @@ function storageLevel(disk: StorageDisk, storageGb: number | null): SidebarStora
   return null;
 }
 
-function readDismissed(serverId: string): boolean {
-  try {
-    return window.localStorage.getItem(DISMISSED_KEY_PREFIX + serverId) === "true";
-  } catch {
-    return false;
-  }
-}
-
-function writeDismissed(serverId: string, dismissed: boolean): void {
-  try {
-    if (dismissed) window.localStorage.setItem(DISMISSED_KEY_PREFIX + serverId, "true");
-    else window.localStorage.removeItem(DISMISSED_KEY_PREFIX + serverId);
-  } catch {}
-}
-
 const UPGRADE_OFFERED_KEY_PREFIX = "openbot:server-upgrade-offered:";
 
 export function readUpgradeOffered(serverId: string): SidebarStorageLevel | null {
-  try {
-    const value = window.localStorage.getItem(UPGRADE_OFFERED_KEY_PREFIX + serverId);
-    return value === "low" || value === "full" ? value : null;
-  } catch {
-    return null;
-  }
+  const value = readStored(UPGRADE_OFFERED_KEY_PREFIX + serverId);
+  return value === "low" || value === "full" ? value : null;
 }
 
 export function writeUpgradeOffered(serverId: string, level: SidebarStorageLevel): boolean {
@@ -54,12 +36,6 @@ export function writeUpgradeOffered(serverId: string, level: SidebarStorageLevel
   } catch {
     return false;
   }
-}
-
-function clearUpgradeOffered(serverId: string): void {
-  try {
-    window.localStorage.removeItem(UPGRADE_OFFERED_KEY_PREFIX + serverId);
-  } catch {}
 }
 
 export function createStorageCard(server: () => ServerSummary | undefined, port: () => SidebarCardsPort = sidebarPort) {
@@ -81,8 +57,8 @@ export function createStorageCard(server: () => ServerSummary | undefined, port:
           if (untrack(target) !== serverId) return;
           setDisk(answer ? { serverId, disk: answer } : null);
           if (answer && storageLevel(answer, untrack(storageGb)) === null) {
-            writeDismissed(serverId, false);
-            clearUpgradeOffered(serverId);
+            writeStored(dismissedKey(serverId), null);
+            writeStored(UPGRADE_OFFERED_KEY_PREFIX + serverId, null);
           }
         },
         () => {
@@ -101,7 +77,7 @@ export function createStorageCard(server: () => ServerSummary | undefined, port:
       const { freeBytes, totalBytes } = plan === null ? current.disk : hostedPlanDisk(current.disk, plan);
       if (!level || freeBytes === null || totalBytes === null) return null;
       dismissals();
-      if (level === "low" && readDismissed(current.serverId)) return null;
+      if (level === "low" && readStored(dismissedKey(current.serverId)) === "true") return null;
       const selected = server();
       return {
         level,
@@ -115,7 +91,7 @@ export function createStorageCard(server: () => ServerSummary | undefined, port:
     target,
     refresh,
     dismiss: (serverId: string) => {
-      writeDismissed(serverId, true);
+      writeStored(dismissedKey(serverId), "true");
       setDismissals((count) => count + 1);
     },
   };

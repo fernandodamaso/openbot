@@ -1,4 +1,3 @@
-import type { BillingPlanId } from "@openbot/contracts/billing";
 import type {
   HostedServerIssue,
   HostedServerSleep,
@@ -14,6 +13,7 @@ import { useText } from "../../text";
 import { toast } from "../../toast";
 import { AppLoadingScreen, type LoadingScene } from "../account/AppLoadingScreen";
 import type { AppWindowView } from "../account/window-drawing";
+import { PLAN_NAMES } from "../billing/billing-labels";
 import { ServerStatusDialog } from "./ServerStatusDialog";
 import { formatElapsed } from "./server-steps";
 
@@ -25,12 +25,6 @@ const START_STEP_TEXT = {
   openbot: "server.hosted.detail.start.app",
   provider_limit: "server.connection.providerLimit",
 } as const satisfies Record<HostedServerStartStep, AppTextKey>;
-
-const PLAN_NAMES = {
-  starter: "billing.plan.starter",
-  standard: "billing.plan.standard",
-  pro: "billing.plan.pro",
-} as const satisfies Record<BillingPlanId, AppTextKey>;
 
 export type ServerWorkspacePhase =
   | "connecting"

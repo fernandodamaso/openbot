@@ -30,6 +30,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { clearChartTooltips } from "@/shared/components/chart-view";
 import type { LargeTitleScrollProps } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
+import { movePosition, orderOf, type Positions, positionsOf, selectionHaptic } from "@/shared/lib/sort-positions";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 import { ChartArea, FileText, Hash, type OpenBotIcon } from "@/shared/ui/icons";
@@ -67,7 +68,6 @@ const KIND_ICON: Readonly<Record<DashboardCard["body"]["kind"], OpenBotIcon>> = 
 
 type SlotView = ComponentRef<typeof View>;
 type MoveCard = (cardId: string, before: string | null) => Promise<void>;
-type Positions = Record<string, number>;
 
 interface ReorderSession {
   dragId: string;
@@ -101,28 +101,6 @@ function useReorderContext(): ReorderContextValue {
   const value = useContext(ReorderContext);
   if (!value) throw new Error("The Dashboard reorder context is missing.");
   return value;
-}
-
-function positionsOf(ids: readonly string[]): Positions {
-  return Object.fromEntries(ids.map((id, index) => [id, index]));
-}
-
-function orderOf(positions: Positions): string[] {
-  "worklet";
-  return Object.keys(positions).sort((a, b) => (positions[a] ?? 0) - (positions[b] ?? 0));
-}
-
-function movePosition(positions: Positions, id: string, target: number): Positions {
-  "worklet";
-  const order = orderOf(positions).filter((candidate) => candidate !== id);
-  order.splice(target, 0, id);
-  const next: Positions = {};
-  for (let index = 0; index < order.length; index += 1) next[order[index] ?? ""] = index;
-  return next;
-}
-
-function selectionHaptic(): void {
-  void haptics.selection();
 }
 
 function liftedTop(shared: ReorderShared): number {
@@ -166,26 +144,16 @@ function liftOnUI(
   scheduleOnRN(show, cardId);
 }
 
-function measureTop(view: SlotView): Promise<number | null> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), MEASURE_TIMEOUT_MS);
-    view.measureInWindow((_x, y, width, height) => {
-      clearTimeout(timer);
-      resolve(width > 0 && height > 0 ? y : null);
-    });
-  });
-}
-
-function measureWindow(view: SlotView | null): Promise<{ y: number; height: number } | null> {
+function measureWindow(view: SlotView | null): Promise<{ y: number; width: number; height: number } | null> {
   return new Promise((resolve) => {
     if (!view) {
       resolve(null);
       return;
     }
     const timer = setTimeout(() => resolve(null), MEASURE_TIMEOUT_MS);
-    view.measureInWindow((_x, y, _width, height) => {
+    view.measureInWindow((_x, y, width, height) => {
       clearTimeout(timer);
-      resolve({ y, height });
+      resolve({ y, width, height });
     });
   });
 }
@@ -268,17 +236,14 @@ function useReorder({
       const ids = currentOrder.current;
       void Promise.all([
         measureWindow(viewport.current),
-        Promise.all(
-          ids.map(async (id) => {
-            const view = slots.current.get(id);
-            return [id, view ? await measureTop(view) : null] as const;
-          }),
-        ),
-      ]).then(([frame, tops]) => {
+        Promise.all(ids.map(async (id) => [id, await measureWindow(slots.current.get(id) ?? null)] as const)),
+      ]).then(([frame, measured]) => {
         starting.current = false;
         if (!frame) return;
         const from: Record<string, number> = {};
-        for (const [id, top] of tops) if (top !== null) from[id] = top - frame.y;
+        for (const [id, slot] of measured) {
+          if (slot && slot.width > 0 && slot.height > 0) from[id] = slot.y - frame.y;
+        }
         startOrder.current = ids;
         sessionRef.current = { dragId: cardId, order: ids, from };
         scheduleOnUI(liftOnUI, shared, cardId, frame, positionsOf(ids), show, abort);

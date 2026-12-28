@@ -343,8 +343,9 @@ try {
     deliveries: combined.deliveries,
   };
   check(
-    "a new Worker: each open makes one account request",
-    combined.first.requests.length === combined.firstConnects &&
+    "a new Worker: each open makes at most one account request, and none when a newer open replaced it",
+    combined.first.requests.length >= 1 &&
+      combined.first.requests.length <= combined.firstConnects &&
       combined.first.requests.every((path) => path.includes("ingress-tickets")) &&
       combined.second.requests.length === 1,
     {
@@ -354,8 +355,8 @@ try {
     },
   );
   check(
-    "a new Worker: each open makes one D1 batch for all route tables",
-    combined.first.d1.batches === combined.firstConnects && combined.second.d1.batches === 1,
+    "a new Worker: each account request makes one D1 batch for all route tables",
+    combined.first.d1.batches === combined.first.requests.length && combined.second.d1.batches === 1,
     { starts: combined.firstConnects, first: combined.first.d1, later: combined.second.d1 },
   );
   check(

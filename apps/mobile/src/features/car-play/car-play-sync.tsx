@@ -1,6 +1,5 @@
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
 import type { WatchSnapshot } from "@openbot/contracts/watch-protocol";
-import type { RemoteWorkspacePreferences } from "@openbot/team-client";
 import * as Crypto from "expo-crypto";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useCSSVariable } from "uniwind";
@@ -24,7 +23,7 @@ import {
 import { phoneSidebarPins } from "@/features/workspace/model/agent-pins";
 import { InactiveRequestError } from "@/features/workspace/model/pending-approvals";
 import { showsOnline } from "@/features/workspace/model/server-status";
-import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
+import type { MobileAgent, WorkspaceSyncProps } from "@/features/workspace/model/workspace-types";
 import { useText } from "@/shared/lib/text";
 import {
   CAR_NAME_KEY,
@@ -41,13 +40,6 @@ import { carPicture, syncCarPictures } from "./model/car-pictures";
 import type { CarCommand, CarRowTarget } from "./model/car-protocol";
 import { type CarCallView, type CarFlow, carScreen, questionSheetId } from "./model/car-screens";
 import { buildCarSnapshot, type CarTarget, type CarWorkflow, carShownAgents } from "./model/car-snapshot";
-
-interface CarPlaySyncProps {
-  servers: readonly MobileServer[];
-  serversReady: boolean;
-  agents: readonly MobileAgent[];
-  preferences: Readonly<Record<string, RemoteWorkspacePreferences>>;
-}
 
 type ReadyWatchSnapshot = Extract<WatchSnapshot, { state: "ready" }>;
 type WaitFlow = Extract<CarFlow, { kind: "wait" }>;
@@ -116,12 +108,12 @@ function agentKey(agent: { serverId: string; id: string }): string {
   return `${agent.serverId}\n${agent.id}`;
 }
 
-export function CarPlaySync(props: CarPlaySyncProps): ReactNode {
+export function CarPlaySync(props: WorkspaceSyncProps): ReactNode {
   const connected = useCarPlayConnected();
   return carPlaySupported && connected ? <CarPlaySession {...props} /> : null;
 }
 
-function CarPlaySession({ servers, serversReady, agents, preferences }: CarPlaySyncProps): null {
+function CarPlaySession({ servers, serversReady, agents, preferences }: WorkspaceSyncProps): null {
   const text = useText();
   const { t } = text;
   const accent = String(useCSSVariable("--openbot-accent"));

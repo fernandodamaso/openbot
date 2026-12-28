@@ -3,10 +3,8 @@ import {
   CHANNEL_FOLDERS_CAPABILITY,
   CHANNEL_FOLDERS_ROUTES,
 } from "@openbot/contracts/team-protocol/channel-folders-v1";
-import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
-import type { Effect } from "effect";
 import type { BrowserWindow } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { ChannelFolders } from "../channel-folders";
@@ -17,21 +15,12 @@ import {
   decodeRemoteChannelFolderList,
 } from "../remote-agent-decoding";
 import type { ResponseDecoder } from "../remote-host-decoding";
-import type { RemoteRequestInit } from "../remote-server-client";
-import type { RemoteWorkflowError } from "../remote-service-effects";
+import type { RemoteServerManager } from "../remote-server-manager";
 import { parseChannelId } from "./agent-inputs";
 import { type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { scopedHandler } from "./scoped-handler";
 
-interface ChannelFolderRemoteServers {
-  supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
-  request<T>(
-    serverId: string,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    init?: RemoteRequestInit,
-  ): Effect.Effect<T, RemoteWorkflowError>;
-}
+type ChannelFolderRemoteServers = Pick<RemoteServerManager, "request" | "supportsCapability">;
 
 export interface ChannelFolderIpcDependencies {
   folders: ChannelFolders;

@@ -157,6 +157,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "Typ je antwoord in het berichtveld en verstuur het.",
   "mobile.chat.question.replyInChatHint": "Schrijf je eigen antwoord in het berichtveld.",
   "mobile.chat.question.secretBelow": "Typ het hieronder in het privéveld.",
+  "mobile.chat.question.apiKeyBelow": "Typ de sleutel in het privéveld onder aan het scherm.",
   "mobile.chat.question.skip": "Overslaan",
   "mobile.chat.question.privatePlaceholder": "Voer een privéantwoord in",
   "mobile.chat.question.answerPlaceholder": "Typ je antwoord",

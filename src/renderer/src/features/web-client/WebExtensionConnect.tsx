@@ -1,7 +1,7 @@
-import { AppLogo } from "@openbot/brand";
 import type { AppVariant } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Button } from "@openbot/ui";
+import { AccountBrand } from "@openbot/ui/features/account/AccountBrand";
 import { useText } from "@openbot/ui/text";
 import { createSignal, onSettled, Show } from "solid-js";
 import {
@@ -13,7 +13,6 @@ import {
   rememberExtensionAllowed,
 } from "./web-extension-connect";
 
-const PRODUCT_NAME = "OpenBot";
 const EXTENSION_NOT_LISTED = "browser_extension_not_allowed";
 
 interface WebExtensionConnectProps {
@@ -93,10 +92,7 @@ export function WebExtensionConnect(props: WebExtensionConnectProps) {
   return (
     <main class="account-login-screen">
       <div class="account-login-shell">
-        <header class="account-login-brand-lockup">
-          <AppLogo variant={props.variant} animation="blink" interactive class="account-login-logo" />
-          <span class="account-login-wordmark">{PRODUCT_NAME}</span>
-        </header>
+        <AccountBrand variant={props.variant} />
         <section
           class="account-login"
           aria-labelledby="extension-connect-title"

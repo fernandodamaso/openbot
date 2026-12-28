@@ -1,4 +1,4 @@
-import { isDynamicRecord, isString } from "./runtime-values";
+import { isDynamicRecord, isNullableString } from "./runtime-values";
 
 export type LinkAccountState = "disconnected" | "pending" | "connected" | "expired";
 
@@ -13,10 +13,6 @@ export interface LinkAccountStatus {
 }
 
 export const DISCONNECTED_LINK_ACCOUNT: LinkAccountStatus = { state: "disconnected", email: null, error: null };
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || isString(value);
-}
 
 export function parseLinkAccountStatus(value: unknown): LinkAccountStatus | null {
   if (

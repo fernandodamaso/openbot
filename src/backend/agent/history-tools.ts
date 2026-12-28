@@ -19,7 +19,7 @@ import { HistoryReferenceUnavailable, type TurnProgressNote } from "../database/
 import type { ProviderSession } from "../database/provider-sessions";
 import { stoppedBeforeStart, TASK_HOLD_REASON } from "./delivery-content";
 import { capturedNote } from "./handoff-tool-steps";
-import { openBotToolResult } from "./routine-tools";
+import { openBotToolResult } from "./openbot-tool-result";
 import { type ToolOperationFailed, toolStep } from "./tool-operation";
 
 export const MAIN_CHAT_TASK_ID = "main";

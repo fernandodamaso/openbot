@@ -119,26 +119,28 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
       store({ ...edit, draft: edited });
       deps.setEdit(edit);
       setDraft(key, edited);
-      await runtime().editQueuedMessage(
-        { agentId: target.agentId, action: "begin", deliveryId: delivery.id, editId: edit.editId },
-        target.serverId,
-      );
-      if (backup.attachments.length)
-        await runtime().editQueuedMessage(
-          {
-            agentId: target.agentId,
-            action: "retain-attachments",
-            deliveryId: delivery.id,
-            editId: edit.editId,
-            attachmentDraftIds: backup.attachments.map((attachment) => attachment.id),
-          },
-          target.serverId,
-        );
+      await holdDelivery(edit);
     } catch (error) {
       actionToast.error(errorMessage(error, t("composer.error.holdQueued")));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function holdDelivery(edit: ThreadQueueEdit): Promise<void> {
+    const { agentId, serverId, deliveryId, editId, backup } = edit;
+    await runtime().editQueuedMessage({ agentId, action: "begin", deliveryId, editId }, serverId);
+    if (backup.attachments.length)
+      await runtime().editQueuedMessage(
+        {
+          agentId,
+          action: "retain-attachments",
+          deliveryId,
+          editId,
+          attachmentDraftIds: backup.attachments.map((attachment) => attachment.id),
+        },
+        serverId,
+      );
   }
 
   async function cancel(): Promise<boolean> {
@@ -187,21 +189,7 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
       if (!text && sent.length === 0) return false;
       setBusy(true);
       try {
-        await runtime().editQueuedMessage(
-          { agentId: edit.agentId, action: "begin", deliveryId: edit.deliveryId, editId: edit.editId },
-          edit.serverId,
-        );
-        if (edit.backup.attachments.length)
-          await runtime().editQueuedMessage(
-            {
-              agentId: edit.agentId,
-              action: "retain-attachments",
-              deliveryId: edit.deliveryId,
-              editId: edit.editId,
-              attachmentDraftIds: edit.backup.attachments.map((attachment) => attachment.id),
-            },
-            edit.serverId,
-          );
+        await holdDelivery(edit);
       } catch (error) {
         setBusy(false);
         if (isQueueEditRejected(error)) end(new Set());

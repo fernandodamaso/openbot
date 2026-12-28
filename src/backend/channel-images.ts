@@ -1,17 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  type AvatarMimeType,
-  avatarFileExtension,
-  isAvatarMimeType,
-  isValidAvatarImage,
-} from "@openbot/contracts/avatar-images";
+import { type AvatarMimeType, avatarFileExtension, isValidAvatarImage } from "@openbot/contracts/avatar-images";
 import type { AvatarImageInput, Channel } from "@openbot/contracts/ipc";
-import { isUuidV4 } from "@openbot/contracts/validation";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { writeFileAtomically } from "./atomic-json-file";
+import { avatarImageUrl, parseAvatarImageUrl } from "./avatar-image-url";
 import { channelFailure } from "./channel-effects";
 
 export interface ChannelImageFile {
@@ -25,7 +20,7 @@ export class ChannelImages {
 
   resolve(channel: Pick<Channel, "id" | "imageUrl">): ChannelImageFile | null {
     if (!channel.imageUrl) return null;
-    const parsed = parseChannelImageUrl(channel.imageUrl, channel.id);
+    const parsed = parseAvatarImageUrl(channel.imageUrl, "channel", channel.id);
     if (!parsed) return null;
     return {
       path: join(this.#directory(channel.id), `${parsed.version}.${avatarFileExtension(parsed.mimeType)}`),
@@ -48,7 +43,7 @@ export class ChannelImages {
       catch: channelFailure,
     });
     yield* writeFileAtomically(path, image.bytes).pipe(Effect.mapError(({ cause }) => channelFailure(cause)));
-    return { path, url: channelImageUrl(channelId, version, image.mimeType) };
+    return { path, url: avatarImageUrl("channel", channelId, version, image.mimeType) };
   });
 
   remove(path: string): Effect.Effect<void> {
@@ -63,35 +58,5 @@ export class ChannelImages {
 
   #directory(channelId: string): string {
     return join(this.root, createHash("sha256").update(channelId).digest("hex"));
-  }
-}
-
-function channelImageUrl(channelId: string, version: string, mimeType: AvatarMimeType): string {
-  const url = new URL(`openbot-avatar://channel/${encodeURIComponent(channelId)}`);
-  url.searchParams.set("v", version);
-  url.searchParams.set("type", mimeType);
-  return url.toString();
-}
-
-function parseChannelImageUrl(
-  value: string,
-  expectedChannelId: string,
-): { version: string; mimeType: AvatarMimeType } | null {
-  try {
-    const url = new URL(value);
-    const channelId = decodeURIComponent(url.pathname.split("/").filter(Boolean)[0] ?? "");
-    const version = url.searchParams.get("v") ?? "";
-    const mimeType = url.searchParams.get("type") ?? "";
-    if (
-      url.protocol !== "openbot-avatar:" ||
-      url.hostname !== "channel" ||
-      channelId !== expectedChannelId ||
-      !isUuidV4(version) ||
-      !isAvatarMimeType(mimeType)
-    )
-      return null;
-    return { version, mimeType };
-  } catch {
-    return null;
   }
 }

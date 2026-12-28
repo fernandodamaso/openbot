@@ -835,10 +835,10 @@ export const messages = {
   "settings.voice.language.description": "ภาษาที่คุณพูด “อัตโนมัติ” จะตรวจหาจากการบันทึกเสียง",
   "settings.voice.language.modelLanguages": "ภาษาที่คุณพูด โมเดลนี้รู้จักเฉพาะภาษาเหล่านี้และตรวจหาภาษาเองไม่ได้",
   "settings.voice.language.parakeetChoose":
-    "Parakeet ตรวจหาภาษาที่พูดเองได้ หากเขียนออกมาเป็นภาษาที่ไม่ถูกต้อง ให้เลือกภาษาของคุณที่นี่ ภาษาอังกฤษใช้ Parakeet Unified EN ({englishSize}) ส่วนภาษาอื่นใช้ Whisper large-v3 turbo ({size}) ซึ่งแสดงข้อความหลังจากหยุดพูดเท่านั้น",
+    "Parakeet ตรวจหาภาษาที่พูดเองได้ หากเขียนออกมาเป็นภาษาที่ไม่ถูกต้อง ให้เลือกภาษาของคุณที่นี่ ภาษาอังกฤษใช้ Parakeet Unified EN ({englishSize}) ภาษาจีนและภาษากวางตุ้งใช้ Qwen3-ASR ({chineseSize}) ซึ่งตรวจหาภาษาเองได้ ส่วนภาษาอื่นใช้ Whisper large-v3 turbo ({size}) ทั้งสองโมเดลแสดงข้อความหลังจากหยุดพูดเท่านั้น",
   "settings.voice.language.englishOnly": "Bark รู้จักเฉพาะภาษาอังกฤษ หากต้องการตั้งภาษา ให้ใช้ Whisper, Cohere หรือ ElevenLabs",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified รู้จักเฉพาะภาษาอังกฤษ ตัวเลือกอัตโนมัติใช้ Parakeet TDT ({automaticSize}) ส่วนภาษาอื่นใช้ Whisper large-v3 turbo ({size}) ซึ่งแสดงข้อความหลังจากหยุดพูดเท่านั้น",
+    "Parakeet Unified รู้จักเฉพาะภาษาอังกฤษ ตัวเลือกอัตโนมัติใช้ Parakeet TDT ({automaticSize}) ภาษาจีนและภาษากวางตุ้งใช้ Qwen3-ASR ({chineseSize}) ซึ่งตรวจหาภาษาเองได้ ส่วนภาษาอื่นใช้ Whisper large-v3 turbo ({size}) ทั้งสองโมเดลแสดงข้อความหลังจากหยุดพูดเท่านั้น",
   "settings.voice.language.automatic": "อัตโนมัติ",
   "settings.voice.pause.title": "หยุดชั่วครู่ก่อนส่ง",
   "settings.voice.pause.description":

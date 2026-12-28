@@ -1,6 +1,6 @@
-import { AppLogo } from "@openbot/brand";
 import type { AppVariant, CentralAuthIssue, CentralAuthState } from "@openbot/contracts/ipc";
 import { Button } from "@openbot/ui";
+import { AccountBrand } from "@openbot/ui/features/account/AccountBrand";
 import { AccountLogin } from "@openbot/ui/features/account/AccountLogin";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createStore, onCleanup, onSettled, Show } from "solid-js";
@@ -17,7 +17,6 @@ import {
 } from "./server-setup-port";
 
 const APP_URL = "https://openbot.run/app";
-const PRODUCT_NAME = "OpenBot";
 const DEFAULT_SERVER_NAME = "OpenBot";
 const STATUS_POLL_MS = 2_000;
 const ERROR_POLL_MS = 10_000;
@@ -195,10 +194,7 @@ export function ServerSetupScreen() {
       {(server) => (
         <main class="account-login-screen">
           <div class="account-login-shell">
-            <header class="account-login-brand-lockup">
-              <AppLogo variant={variant} animation="blink" interactive class="account-login-logo" />
-              <span class="account-login-wordmark">{PRODUCT_NAME}</span>
-            </header>
+            <AccountBrand variant={variant} />
             <section class="account-login" aria-labelledby="server-setup-title" aria-live="polite">
               <h1 id="server-setup-title" class="account-login-title">
                 {server().online

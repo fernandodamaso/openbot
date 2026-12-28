@@ -44,6 +44,15 @@ type HyprlandMonitor = typeof HyprlandMonitor.Type;
 
 const decodeMonitors = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(HyprlandMonitor)));
 
+const HyprlandMonitorScale = Schema.Struct({ scale: Schema.Finite.check(Schema.isGreaterThan(0)) });
+const decodeMonitorScales = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(HyprlandMonitorScale)));
+
+const HyprlandSwitchOption = Schema.Union([
+  Schema.Struct({ bool: Schema.Boolean }),
+  Schema.Struct({ int: Schema.Number }),
+]);
+const decodeSwitchOption = Schema.decodeUnknownOption(Schema.fromJsonString(HyprlandSwitchOption));
+
 type OverlayScreen = Pick<
   Screen,
   "getAllDisplays" | "getPrimaryDisplay" | "getDisplayMatching" | "getCursorScreenPoint"
@@ -80,6 +89,30 @@ function request(directory: string, command: string): Effect.Effect<string, Hypr
     }),
   );
 }
+
+export const readLargestHyprlandXWaylandScale = Effect.fn("readLargestHyprlandXWaylandScale")(function* (
+  environment: NodeJS.ProcessEnv,
+) {
+  const directory = hyprlandDirectory(environment);
+  if (!directory) return null;
+  const answers = yield* Effect.all(
+    [request(directory, "j/monitors"), request(directory, "j/getoption xwayland:force_zero_scaling")],
+    { concurrency: 2 },
+  ).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        logger.warn("Could not read the Hyprland monitor scale:", toLogValue(error.cause));
+        return null;
+      }),
+    ),
+  );
+  if (!answers) return null;
+  const monitors = decodeMonitorScales(answers[0]);
+  const option = decodeSwitchOption(answers[1]);
+  if (Option.isNone(monitors) || Option.isNone(option) || monitors.value.length === 0) return null;
+  const appsScaleThemselves = "bool" in option.value ? option.value.bool : option.value.int !== 0;
+  return appsScaleThemselves ? Math.max(...monitors.value.map((monitor) => monitor.scale)) : 1;
+});
 
 function sameTitle(first: string, second: string): boolean {
   return first.replace(TEXT_DIRECTION_MARKS, "") === second.replace(TEXT_DIRECTION_MARKS, "");

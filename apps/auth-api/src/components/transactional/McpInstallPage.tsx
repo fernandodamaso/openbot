@@ -5,8 +5,9 @@ import {
   type McpInstallRequest,
   type McpInstallServer,
 } from "@openbot/contracts/mcp-install-links";
-import { createSignal, For, Match, onCleanup, Switch } from "solid-js";
+import { For, Match, Switch } from "solid-js";
 import { Button } from "../ui/button";
+import { createCopied } from "../ui/createCopied";
 import { createOpenAppFallback, OpenAppFallbackDialog } from "./OpenAppFallback";
 import type { McpInstallText } from "./page-text";
 import { TransactionalPage } from "./TransactionalPage";
@@ -86,19 +87,7 @@ function McpInstallReady(props: { server: McpInstallServer; text: McpInstallText
 }
 
 function CopyConfigButton(props: { config: string; text: McpInstallText }) {
-  const [copied, setCopied] = createSignal(false);
-  let reset: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(reset));
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(props.config);
-    } catch {
-      return;
-    }
-    setCopied(true);
-    clearTimeout(reset);
-    reset = setTimeout(() => setCopied(false), COPIED_FOR_MS);
-  };
+  const { copied, copy } = createCopied(() => navigator.clipboard.writeText(props.config), COPIED_FOR_MS);
   return (
     <button
       type="button"

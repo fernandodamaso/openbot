@@ -27,10 +27,9 @@ import {
   UsersRound,
   X,
 } from "@openbot/ui";
-import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { useText } from "@openbot/ui/text";
 import { createSignal, createStore, For, Show } from "solid-js";
-import { AgentSearchList } from "./MarketplaceAgentsDialog";
+import { AgentSearchList, AgentStack } from "./MarketplaceAgentsDialog";
 import type { MarketplaceAgent, MarketplaceMcpAccess } from "./marketplace-model";
 
 export interface AppAccessRow {
@@ -163,15 +162,7 @@ function AccessAgentsButton(props: {
         disabled={props.access.busy()}
         onClick={() => setOpen(true)}
       >
-        <span class="marketplace-skill-stack" aria-hidden="true">
-          <For each={have().slice(0, 3)} keyed={(agent) => agent.id}>
-            {(agent) => (
-              <span class="marketplace-avatar" data-size="xs">
-                <AgentAvatar agent={agent()} motion="idle" />
-              </span>
-            )}
-          </For>
-        </span>
+        <AgentStack agents={have()} />
         {summary()}
       </Button>
       <Show when={open()}>

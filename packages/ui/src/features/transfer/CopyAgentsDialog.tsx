@@ -21,14 +21,9 @@ import { createEffect, createMemo, createSignal, createUniqueId, For, onCleanup,
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { agentTint } from "../agents/agent-tint";
+import { ImportNotes, toggled } from "../import/import-parts";
 import { ServerLogo } from "../servers/ServerLogo";
-import {
-  NotMoved,
-  TransferAlert,
-  TransferNotes,
-  TransferUploadProgress,
-  type TransferUploadState,
-} from "./InstanceTransferView";
+import { NotMoved, TransferAlert, TransferUploadProgress, type TransferUploadState } from "./InstanceTransferView";
 
 export type CopyAgentsAgent = Pick<InstanceTransferAgent, "id" | "name" | "avatarSeed" | "avatarHue" | "avatarUrl">;
 
@@ -98,12 +93,6 @@ export function CopyAgentsDialog(props: CopyAgentsDialogProps) {
   const done = () => props.phase === "done";
   const from = () => props.servers.find((server) => server.id === props.fromId) ?? null;
   const to = () => props.servers.find((server) => server.id === props.toId) ?? null;
-  const toggle = (agentId: string, include: boolean) => {
-    const next = new Set(excluded());
-    if (include) next.delete(agentId);
-    else next.add(agentId);
-    setExcluded(next);
-  };
   const allChecked = () => agents().length > 0 && selected().length === agents().length;
   const someChecked = () => !allChecked() && selected().length > 0;
   const doneResult = () => (done() ? props.result : null);
@@ -183,7 +172,9 @@ export function CopyAgentsDialog(props: CopyAgentsDialogProps) {
                                   checked={!excluded().has(agent.id)}
                                   tint={agentTint(agent)}
                                   disabled={busy()}
-                                  onChange={(event) => toggle(agent.id, event.currentTarget.checked)}
+                                  onChange={(event) =>
+                                    setExcluded(toggled(excluded(), agent.id, !event.currentTarget.checked))
+                                  }
                                 />
                                 <AgentName agent={agent} />
                               </label>
@@ -433,19 +424,19 @@ function CopyResult(props: { result: InstanceTransferResult; server: string }) {
         {t("settings.transfer.copy.done", { count: props.result.agents.length, server: props.server })}
       </p>
       <Show when={props.result.signIn.length > 0}>
-        <TransferNotes
+        <ImportNotes
           title={t("settings.transfer.result.signIn")}
           notes={props.result.signIn.map((provider) => agentProviderName(provider))}
         />
       </Show>
       <Show when={props.result.skipped.length > 0}>
-        <TransferNotes
+        <ImportNotes
           title={t("settings.transfer.result.notImported")}
           notes={props.result.skipped.map((entry) => `${entry.name}: ${entry.reason}`)}
         />
       </Show>
       <Show when={props.result.warnings.length > 0}>
-        <TransferNotes title={t("settings.transfer.result.warnings")} notes={props.result.warnings} />
+        <ImportNotes title={t("settings.transfer.result.warnings")} notes={props.result.warnings} />
       </Show>
     </>
   );

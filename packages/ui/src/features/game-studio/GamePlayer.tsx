@@ -1,7 +1,7 @@
 import type { GameProblem } from "@openbot/contracts/game-studio";
 import { AppWindow, Button, IconButton, Maximize2, Minimize2, Play, Progress, RotateCcw } from "@openbot/ui";
 import { Dynamic, Portal } from "@solidjs/web";
-import { Show, useContext } from "solid-js";
+import { createEffect, createSignal, Show, useContext } from "solid-js";
 import controller from "../../assets/game-studio/controller.webp";
 import { useText } from "../../text";
 import { ChatVisual } from "../conversation/ChatVisual";
@@ -54,6 +54,8 @@ const PROBLEM_TEXT = {
   broken: "app.gameStudio.gameBroken",
 } as const satisfies Record<GameProblem, string>;
 
+const LOADING_DELAY_MS = 400;
+
 export function GamePlayer(props: {
   name: string;
   phase: GamePhase;
@@ -87,6 +89,33 @@ export function GamePlayer(props: {
     if (phase === "blocked" || (phase === "failed" && problem)) return t(PROBLEM_TEXT[problem ?? "offline"]);
     return t(COVER_TEXT[phase]);
   };
+  const [slow, setSlow] = createSignal(false);
+  createEffect(
+    () => props.pending,
+    (pending) => {
+      if (!pending) return;
+      const timer = setTimeout(() => setSlow(true), LOADING_DELAY_MS);
+      return () => {
+        clearTimeout(timer);
+        setSlow(false);
+      };
+    },
+  );
+  const OpenButton = (button: { label: string; size?: "lg" }) => (
+    <Button
+      type="button"
+      size={button.size}
+      class="game-player-play"
+      disabled={props.pending}
+      loading={slow()}
+      loadingLabel={t("common.loading")}
+      aria-busy="false"
+      onClick={props.onPlay}
+    >
+      <Play aria-hidden="true" />
+      {button.label}
+    </Button>
+  );
   const Repair = () => (
     <Show
       when={props.problem ? props.problem === "broken" : props.phase === "failed"}
@@ -136,16 +165,7 @@ export function GamePlayer(props: {
                 </p>
               </Show>
               <Show when={props.phase === "ready"}>
-                <Button
-                  type="button"
-                  size="lg"
-                  class="game-player-play"
-                  disabled={props.pending}
-                  onClick={props.onPlay}
-                >
-                  <Play aria-hidden="true" />
-                  {t("app.gameStudio.play")}
-                </Button>
+                <OpenButton size="lg" label={t("app.gameStudio.play")} />
               </Show>
               <Show when={inWindow()}>
                 <Button type="button" onClick={props.onPlay}>
@@ -220,10 +240,7 @@ export function GamePlayer(props: {
       </Show>
       <div class="game-player-update" role="status">
         <Show when={props.phase === "updated"}>
-          <Button type="button" class="game-player-play" disabled={props.pending} onClick={props.onPlay}>
-            <Play aria-hidden="true" />
-            {t("app.gameStudio.playNew")}
-          </Button>
+          <OpenButton label={t("app.gameStudio.playNew")} />
         </Show>
         <Show when={running()}>
           <Notice />

@@ -65,7 +65,7 @@ async function attachInTask(
       const sourcePath = join(root, `${label}-${index}.txt`);
       writeFileSync(sourcePath, `${label} file ${index}\n`);
       const copy = await runCauseEffect(
-        mailbox.stageGeneratedCopy({
+        mailbox.stageGenerated({
           sourcePath,
           name: `${label}-${index}.txt`,
           mimeType: "text/plain",

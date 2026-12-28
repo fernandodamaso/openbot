@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.96.9",
+    "date": "2026-12-27",
+    "notices": ["Aggiorna alla versione 0.96.9 il server a cui ti sei unito per usare le correzioni del server."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "OpenBot si avvia più in fretta e resta più fluido mentre gli agenti scrivono. Usa anche meno CPU nelle chat e nei canali lunghi.",
+          "Un agente può completare una richiesta che richiede più esecuzioni del workflow. Prima, si fermava dopo la prima esecuzione e aspettava un nuovo messaggio."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Gli agenti con Controllo del computer possono di nuovo fare screenshot. Su alcuni Mac, la versione 0.96.8 rifiutava ogni screenshot.",
+          "L’app si riconnette da sola a un server a cui ti sei unito quando la connessione si interrompe durante l’accesso. Prima dovevi fare clic su “Prova di nuovo”.",
+          "Una risposta molto lunga non blocca più la finestra.",
+          "Un file della chat resta disponibile dopo che lo modifichi in un’altra app, come Excel. Se un file mostra già “Il file non è più disponibile”, allegalo di nuovo.",
+          "Una routine mostra “Fallita” con il motivo quando il suo agente non è riuscito a completare l’attività. Prima poteva mostrare “Riuscita”.",
+          "I messaggi di Telegram non spariscono più dopo l’avvio di OpenBot quando sono collegati anche Discord o un trigger di GitHub."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Aggiorna alla versione 0.96.8 il server a cui ti sei unito per usare le correzioni del server."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Le lunghe risposte degli agenti usano meno CPU mentre arrivano. OpenBot scrive anche meno dati sul disco."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot non si arresta più quando un agente chiude una scheda del browser che ha avuto un arresto anomalo. Prima, questo poteva interrompere il lavoro in tutte le chat attive.",
+          "Un agente Gemini passa al suo modello di riserva quando raggiunge un limite di utilizzo dopo un comando in background. Il modello di riserva continua la stessa richiesta.",
+          "“Elimina cronologia” elimina anche la copia della chat che OpenCode, Claude Code o Pi conservano. Se hai proseguito la chat nell’app del provider, viene eliminata anche lì.",
+          "Gli agenti ora vedono perché un passaggio del workflow è in attesa. Prima, un agente poteva avviare di nuovo lo stesso lavoro."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Aggiorna alla versione 0.96.7 il server a cui ti sei unito per usare le correzioni del server."],

@@ -183,6 +183,8 @@ export const messages = {
     "OpenBot에 이 에이전트 폴더의 일부 파일을 삭제할 권한이 없어요. 이 에이전트가 실행되는 컴퓨터의 관리자에게 그 파일을 삭제해 달라고 요청한 뒤에 에이전트를 다시 삭제해 주세요.",
   "error.agent.deletedFolderHeld":
     "삭제한 에이전트의 폴더를 다른 프로그램이 아직 사용하고 있어요. 그 프로그램을 닫으면 OpenBot이 폴더를 자동으로 삭제해요.",
+  "error.agent.deletedFolderRefused":
+    "삭제한 에이전트의 일부 파일을 Windows가 삭제하지 못하게 했어요. 에이전트가 시작한 프로그램을 닫거나 에이전트가 실행되던 컴퓨터를 다시 시작하면 OpenBot이 파일을 자동으로 삭제해요. OpenBot의 Agents 폴더에 파일이 남아 있으면 관리자에게 삭제해 달라고 요청해 주세요.",
   "error.agent.deleteWhenFolderFree":
     "OpenBot의 다른 작업이 아직 이 에이전트의 폴더를 사용하고 있어요. 그 작업이 끝나면 OpenBot이 이 에이전트를 삭제해요. 그 전에 OpenBot이 종료되거나 다시 시작되면 이 에이전트를 다시 삭제해 주세요.",
   "error.agent.duplicationBusy": "이 에이전트를 이미 복제하는 중이에요.",

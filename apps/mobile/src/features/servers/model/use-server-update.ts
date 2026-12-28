@@ -1,4 +1,9 @@
-import type { HostReleaseStatus, HostUpdateEarlyAccess, HostUpdateStatus } from "@openbot/contracts/ipc";
+import {
+  type HostReleaseStatus,
+  type HostUpdateEarlyAccess,
+  type HostUpdateStatus,
+  hostUpdateRunning,
+} from "@openbot/contracts/ipc";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
@@ -41,7 +46,7 @@ export function useServerUpdate(serverId: string, { poll }: { poll: boolean }) {
     refetchInterval: (current) => {
       if (!poll) return false;
       const data = current.state.data;
-      return data && (updateRunning(data.status) || data.release?.phase === "checking") ? POLL_MS : IDLE_POLL_MS;
+      return data && (hostUpdateRunning(data.status) || data.release?.phase === "checking") ? POLL_MS : IDLE_POLL_MS;
     },
   });
   return {
@@ -60,30 +65,10 @@ export function useServerUpdate(serverId: string, { poll }: { poll: boolean }) {
   };
 }
 
-export function updateRunning(status: HostUpdateStatus): boolean {
-  return (
-    status.phase === "checking" ||
-    status.phase === "downloading" ||
-    status.phase === "installing" ||
-    status.restart !== null
-  );
-}
-
 export function updateBlocked(status: HostUpdateStatus): boolean {
   return status.remoteUpdates === "disabled" || status.remoteUpdates === "managed" || status.phase === "unsupported";
 }
 
 export function readOnlyRelease(snapshot: ServerUpdateSnapshot): HostReleaseStatus | null {
   return snapshot.release?.method !== "self-update" || updateBlocked(snapshot.status) ? snapshot.release : null;
-}
-
-export function updateAvailable(status: HostUpdateStatus): boolean {
-  return (
-    status.remoteUpdates === "allowed" &&
-    status.availableVersion !== null &&
-    status.availableVersion !== status.currentVersion &&
-    status.phase !== "unsupported" &&
-    status.phase !== "up-to-date" &&
-    status.errorCode !== "install_failed"
-  );
 }

@@ -10,8 +10,7 @@ import {
   formatArticleDate,
 } from "../../lib/content-collection";
 import { DOWNLOAD_PLATFORM_ORDER, DOWNLOAD_PLATFORMS } from "../../lib/download-platforms";
-import { CheckedMeta, CompareFaq, CompareSources, PlanCard, RevealSection } from "../compare/CompareParts";
-import { ArticleGradient } from "../content/ArticleGradient";
+import { CompareFaq, CompareHero, CompareSources, PlanCard, RevealSection } from "../compare/CompareParts";
 import { DataArticleFrame } from "../content/DataArticleFrame";
 import { LandingIcon } from "../landing/LandingIcon";
 import { ProviderMarks } from "./ProviderMarks";
@@ -40,27 +39,16 @@ export function ProviderArticlePage(props: ProviderArticlePageProps) {
 
   return (
     <DataArticleFrame collection={props.collection} article={props.article}>
-      <header class="compare-hero">
-        <div class="compare-hero-copy" data-enter="post-copy">
-          <Link class="post-article-back" to={props.collection.indexRoute}>
-            {props.collection.backLabel}
-          </Link>
-          <p class="compare-eyebrow">Provider</p>
-          <h1 class="compare-title">{props.article.title}</h1>
-          <p class="compare-standfirst">{props.page.answer}</p>
-          <CheckedMeta checkedAt={props.page.checkedAt} />
-        </div>
-
-        <div class="compare-stage" aria-hidden="true">
-          <ArticleGradient
-            title={props.article.title}
-            art={{ collection: props.collection, slug: props.article.slug, shape: "featured" }}
-            mode="live"
-            class="compare-stage-art"
-          />
-          <ProviderMarks page={props.page} />
-        </div>
-      </header>
+      <CompareHero
+        collection={props.collection}
+        article={props.article}
+        eyebrow="Provider"
+        title={props.article.title}
+        standfirst={props.page.answer}
+        checkedAt={props.page.checkedAt}
+      >
+        <ProviderMarks page={props.page} />
+      </CompareHero>
 
       <RevealSection class="provider-setup" titleId="provider-setup-title" title="How to set it up">
         <ol class="provider-steps">

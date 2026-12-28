@@ -48,11 +48,3 @@ export function decodeWebMessagingInstallGrant(value: unknown): WebMessagingInst
     ? { platform: value.platform, nonce: value.nonce, grant: value.grant }
     : null;
 }
-
-export function webMessagingInstallReceipt(nonce: string): { received: string } {
-  return { received: nonce };
-}
-
-export function decodeWebMessagingInstallReceipt(value: unknown): string | null {
-  return isDynamicRecord(value) && isBoundedString(value.received, 128) ? value.received : null;
-}

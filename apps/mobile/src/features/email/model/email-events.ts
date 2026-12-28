@@ -1,5 +1,6 @@
 import type { EmailSyncStatus } from "@openbot/contracts/ipc";
 import type { RemoteTeamEvent } from "@openbot/team-client/remote-peer";
+import { createListeners } from "@/shared/lib/listeners";
 
 type EmailHostEvent =
   | { type: "changed" }
@@ -7,9 +8,7 @@ type EmailHostEvent =
   | { type: "resync" }
   | { type: "sync"; accounts: EmailSyncStatus[] };
 
-type EmailEventListener = (serverId: string, event: EmailHostEvent) => void;
-
-const listeners = new Set<EmailEventListener>();
+const { subscribe, notify } = createListeners<[serverId: string, event: EmailHostEvent]>();
 
 function emailHostEvent(event: RemoteTeamEvent): EmailHostEvent | null {
   if (event.type === "email-changed") return { type: "changed" };
@@ -20,15 +19,8 @@ function emailHostEvent(event: RemoteTeamEvent): EmailHostEvent | null {
 }
 
 export function publishEmailEvent(serverId: string, event: RemoteTeamEvent): void {
-  if (listeners.size === 0) return;
   const emailEvent = emailHostEvent(event);
-  if (!emailEvent) return;
-  for (const listener of listeners) listener(serverId, emailEvent);
+  if (emailEvent) notify(serverId, emailEvent);
 }
 
-export function subscribeEmailEvents(listener: EmailEventListener): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+export const subscribeEmailEvents = subscribe;

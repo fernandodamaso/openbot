@@ -1,4 +1,5 @@
-import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { parseRecord } from "@openbot/contracts/json-value";
+import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import type {
   ConnectionIdentity,
@@ -82,13 +83,4 @@ export class SlackEventsTransport implements MessagingTransport {
       return OK;
     }),
   );
-}
-
-function parseRecord(text: string): DynamicRecord | null {
-  try {
-    const value = JSON.parse(text);
-    return isDynamicRecord(value) ? value : null;
-  } catch {
-    return null;
-  }
 }

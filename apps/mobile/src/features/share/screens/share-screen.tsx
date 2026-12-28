@@ -1,11 +1,7 @@
-import { useNavigation } from "expo-router";
-import { StackActions } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { useEffect, useRef, useState } from "react";
 import { requestComposerFocus, requestComposerText } from "@/features/chat/model/composer-requests";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
 import { serverStatusLabel, showsOnline } from "@/features/workspace/model/server-status";
 import { SheetCloseAction } from "@/shared/components/sheet-close-action";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
@@ -14,21 +10,15 @@ import { LoadFailedView } from "@/shared/components/states/state-views";
 import { backOrConnected } from "@/shared/lib/back-or-connected";
 import { useText } from "@/shared/lib/text";
 import { ShareChoiceRow, ShareContentSection } from "../components/share-sheet-parts";
-import { useShareChannels } from "../components/use-share-channels";
+import { useShareTargets } from "../components/use-share-targets";
 import { discardIncomingShare, type IncomingShare, takeIncomingShare } from "../model/incoming-share";
-import { type ShareTarget, saveLastShareTarget, useLastShareTarget } from "../model/last-share-target";
-import { serverAgentMaps, serverShareChoices, shareChoice } from "../model/share-choice";
-
-const CHAT_ROUTE = "chat/[agentId]";
-const CHANNEL_ROUTE = "channel/[channelId]";
+import type { ShareTarget } from "../model/last-share-target";
+import { serverShareChoices } from "../model/share-choice";
 
 export function ShareScreen() {
   const { t } = useText();
-  const { session } = useMobileSession();
-  const { agents, servers, channelStore } = useMobileWorkspace();
-  const sheetStack = useNavigation().getParent();
+  const { agents, servers, channels, members, lastUsed, selected, selectedKey, choose, openTarget } = useShareTargets();
   const [share, setShare] = useState<IncomingShare | null | undefined>(undefined);
-  const [chosen, setChosen] = useState<ShareTarget | null>(null);
   const received = useRef<IncomingShare | null>(null);
   const sentTo = useRef<ShareTarget | null>(null);
 
@@ -54,30 +44,12 @@ export function ShareScreen() {
     };
   }, []);
 
-  const apiUrl = session?.apiUrl;
-  const userId = session?.user.id;
-  const lastTarget = useLastShareTarget(apiUrl, userId);
-  const channels = useShareChannels(
-    channelStore,
-    servers.map((server) => server.id),
-  );
-  const members = useMemo(() => serverAgentMaps(agents), [agents]);
-
-  const lastUsed = shareChoice(lastTarget, agents, channels);
-  const selected = chosen ? shareChoice(chosen, agents, channels) : lastUsed;
-  const selectedKey = chosen ?? lastTarget;
-
   function send(): void {
-    if (!sheetStack || !share || !selected || sentTo.current) return;
+    if (!openTarget || !share || !selected || sentTo.current) return;
     const { target } = selected;
     requestComposerText({ ...target, text: share.text, files: share.files });
     sentTo.current = target;
-    if (apiUrl && userId) void saveLastShareTarget(apiUrl, userId, target);
-    sheetStack.dispatch(
-      "agentId" in target
-        ? StackActions.replace(CHAT_ROUTE, { agentId: target.agentId })
-        : StackActions.replace(CHANNEL_ROUTE, { channelId: target.channelId, serverId: target.serverId }),
-    );
+    openTarget(target);
   }
 
   return (
@@ -105,7 +77,7 @@ export function ShareScreen() {
                 choice={lastUsed}
                 members={members.get(lastUsed.target.serverId)}
                 selected={selectedKey}
-                onSelect={setChosen}
+                onSelect={choose}
               />
             </SettingsSection>
           ) : null}
@@ -124,7 +96,7 @@ export function ShareScreen() {
                       choice={choice}
                       members={members.get(server.id)}
                       selected={selectedKey}
-                      onSelect={setChosen}
+                      onSelect={choose}
                     />
                   ))
                 ) : (

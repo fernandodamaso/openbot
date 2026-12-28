@@ -5,7 +5,7 @@ import { createSignal, onSettled } from "solid-js";
 const TOOLTIP_GAP = 8;
 const TOOLTIP_VIEWPORT_MARGIN = 8;
 
-interface TooltipRect {
+export interface TooltipRect {
   top: number;
   right: number;
   bottom: number;

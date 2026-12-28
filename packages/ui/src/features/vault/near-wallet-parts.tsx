@@ -417,21 +417,6 @@ export function AgentPicker(props: {
   );
 }
 
-export function AgentStack(props: { agents: readonly NearWalletAgent[]; ids: readonly string[] }) {
-  const shown = () => props.agents.filter((agent) => props.ids.includes(agent.id)).slice(0, 3);
-  return (
-    <span class="marketplace-skill-stack" aria-hidden="true">
-      <For each={shown()} keyed={(agent) => agent.id}>
-        {(agent) => (
-          <span class="marketplace-avatar" data-size="xs">
-            <AgentAvatar agent={agent()} motion="idle" />
-          </span>
-        )}
-      </For>
-    </span>
-  );
-}
-
 export function RiskAccept(props: { accepted: boolean; onChange: (accepted: boolean) => void }) {
   const { t } = useText();
   const id = `near-wallet-accept-${createUniqueId()}`;

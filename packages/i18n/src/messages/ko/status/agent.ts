@@ -42,6 +42,15 @@ export const messages = {
   "status.agent.modelSwitchCauseContextFull": "이 채팅이 모델의 컨텍스트 창을 가득 채워서 모델이 답할 공간이 없었어요.",
   "status.agent.modelSwitchCauseStalled": "{provider}이(가) 응답하지 않았어요.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider}의 연결이 끊겼어요.",
+  "status.agent.modelSwitchCauseGeminiLimit": "속도 제한 또는 요금제 할당량에 도달해서 Gemini가 요청을 거부했어요.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "저장된 Gemini API 키가 속도 제한 또는 할당량에 도달해서 Gemini가 요청을 거부했어요.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google에 이전 모델의 여유 용량이 없었어요.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini가 이전 모델을 사용할 수 없었어요.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Google의 Gemini 서비스가 요청을 완료하지 못했어요.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "Google이 이 요청의 Gemini 로그인을 받아들이지 않았어요.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini가 저장된 API 키를 거부했어요.",
+  "status.agent.modelSwitchCauseGeminiVerification": "Gemini가 답하려면 Google에서 계정을 인증해야 해요.",
   "status.agent.modelSwitchedForNoAnswer": "{previous}이(가) 답변 없이 턴을 끝냈어요. {model}(으)로 전환했어요.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous}의 크레딧이 모두 소진되었습니다. {model}(으)로 전환했습니다. 다시 사용하려면 크레딧을 추가한 후 선택하세요.",
@@ -246,6 +255,17 @@ export const messages = {
   "status.agent.planContinues": "계획에 남은 단계가 있어요. 에이전트가 계속해요 ({current}/{limit}).",
   "status.agent.planStopped": "계획에 남은 단계가 있는데 에이전트가 멈췄어요. 계속하려면 메시지를 보내세요.",
   "status.agent.turnStopped": "에이전트가 멈췄어요.",
+  "status.agent.turnStoppedVideo":
+    "에이전트는 멈췄지만 시작한 동영상은 멈추지 않아요. 크레딧 {credits}을(를) 사용하고, 준비되면 이 채팅에 표시돼요.",
+  "status.agent.turnStoppedImage":
+    "에이전트는 멈췄지만 시작한 이미지는 멈추지 않아요. 크레딧 {credits}을(를) 사용하고, 준비되면 이 채팅에 표시돼요.",
+  "status.agent.turnStoppedMedia":
+    "에이전트는 멈췄지만 시작한 동영상과 이미지 {files}개는 멈추지 않아요. 크레딧 {credits}을(를) 사용하고, 준비되면 이 채팅에 표시돼요.",
+  "status.agent.turnStoppedMediaNotMade":
+    "에이전트가 멈췄어요. 시작한 동영상 또는 이미지가 만들어지지 않았고 크레딧도 사용되지 않았어요.",
+  "status.agent.turnStoppedMediaMissing":
+    "에이전트가 멈췄어요. OpenBot이 시작한 동영상 또는 이미지를 가져오지 못했어요. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot이 시작한 다른 동영상 또는 이미지를 받지 못했어요.",
   "status.agent.restartStopped": "에이전트가 끝나기 전에 OpenBot이 다시 시작됐어요. 계속하려면 메시지를 보내세요.",
   "status.agent.restartContinues": "에이전트가 끝나기 전에 OpenBot이 다시 시작됐어요. 에이전트가 계속해요.",
   "status.agent.continuationLimitReached":

@@ -4,8 +4,8 @@ import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createStore, For, Match, onCleanup, Show, Switch, untrack } from "solid-js";
-import { Done, ListingPanel, MissingNotice } from "./MarketplaceParts";
-import { GroupHead, MarketplaceSearch, SourceSwitch, VerifiedMark } from "./MarketplaceSkills";
+import { Done, ListingPanel, MissingNotice, VerifiedMark } from "./MarketplaceParts";
+import { GroupHead, MarketplaceSearch, SourceSwitch } from "./MarketplaceSkills";
 import { CATEGORY_LABELS, createMarketplaceListing } from "./marketplace-listing";
 import type { MarketplaceModel } from "./marketplace-model";
 import {

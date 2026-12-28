@@ -1047,29 +1047,19 @@ export class BillingService {
             status: string;
           }>(),
       );
-      yield* dependencies.stripe
-        .cancelSubscription(subscriptionId)
-        .pipe(Effect.mapError((error) => (error instanceof StripeRequestError ? error : new BillingOperationError({}))))
-        .pipe(
-          Effect.catch((error) => {
-            if (!(error instanceof StripeRequestError)) return Effect.fail(error);
-            return dependencies.stripe
-              .getSubscription(subscriptionId)
-              .pipe(
-                Effect.mapError((error) =>
-                  error instanceof StripeRequestError ? error : new BillingOperationError({}),
-                ),
-              )
-              .pipe(
-                Effect.flatMap((current) =>
-                  current.status === "canceled" || current.status === "incomplete_expired"
-                    ? Effect.void
-                    : Effect.fail(error),
-                ),
-              );
-          }),
-          Effect.mapError(stripeFailure),
-        );
+      yield* stripeRequest(() => dependencies.stripe.cancelSubscription(subscriptionId)).pipe(
+        Effect.catch((error) => {
+          if (!(error instanceof StripeRequestError)) return Effect.fail(error);
+          return stripeRequest(() => dependencies.stripe.getSubscription(subscriptionId)).pipe(
+            Effect.flatMap((current) =>
+              current.status === "canceled" || current.status === "incomplete_expired"
+                ? Effect.void
+                : Effect.fail(error),
+            ),
+          );
+        }),
+        Effect.mapError(stripeFailure),
+      );
       yield* billingCall(() =>
         dependencies.database
           .prepare(

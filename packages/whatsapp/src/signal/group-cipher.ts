@@ -1,5 +1,6 @@
 import { randomBytes, randomInt } from "node:crypto";
-import { aesCbcDecrypt, aesCbcEncrypt, bytesEqual, concatBytes } from "./crypto";
+import { concatBytes } from "@noble/hashes/utils.js";
+import { aesCbcDecrypt, aesCbcEncrypt, bytesEqual } from "./crypto";
 import { generateKeyPair, sign, verify, withKeyType } from "./curve";
 import { MessageCounterError } from "./errors";
 import { chainStep, senderMessageKeys } from "./kdf";

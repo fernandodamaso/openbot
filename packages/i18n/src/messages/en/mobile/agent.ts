@@ -844,7 +844,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.deleteHistory.footer": "The messages of this chat go, and the agent forgets them. Its setup stays.",
   "mobile.agent.deleteHistory.confirmTitle": "Delete the chat history with {name}?",
   "mobile.agent.deleteHistory.confirmBody":
-    "All messages and files of this chat go from OpenBot, and the agent forgets them. You cannot undo this. Side threads, instructions, model, tools, memories, workspace, and browser do not change.",
+    "All messages and files of this chat go from OpenBot, and the agent forgets them. You cannot undo this. Side threads, instructions, model, tools, memories, workspace, and browser do not change. OpenBot also deletes the history that the CLI provider keeps of this chat. Some of it can stay: Codex only archives its chats, some providers cannot delete theirs, and a server with an older version keeps it.",
   "mobile.agent.deleteHistory.confirm": "Delete history",
   "mobile.agent.deleteHistory.failed": "Could not delete the history",
   "mobile.agent.deleteHistory.failedBody": "The host could not delete the history.",

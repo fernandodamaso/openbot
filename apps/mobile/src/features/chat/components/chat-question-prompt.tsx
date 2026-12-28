@@ -1,4 +1,8 @@
-import type { AgentPromptResolution, ConversationQuestionPrompt } from "@openbot/contracts/ipc";
+import {
+  type AgentPromptResolution,
+  answeredPromptResolution,
+  type ConversationQuestionPrompt,
+} from "@openbot/contracts/ipc";
 import { type ConversationUiBlock, UI_CHOICE_QUESTION_ID } from "@openbot/contracts/ui-blocks";
 import { sourceText as sourceMessage } from "@openbot/i18n/source";
 import { Button, Typography } from "heroui-native";
@@ -11,6 +15,7 @@ import {
   answeredSelect,
   ChatChoicePrompt,
   ChatConfirmPrompt,
+  ChoiceRow,
   ConfirmBody,
   choiceBlockOf,
   confirmBlockOf,
@@ -23,12 +28,7 @@ import { ChatVaultRequest } from "@/features/chat/components/chat-vault-request"
 import type { QuestionPromptController } from "@/features/chat/components/use-question-prompt";
 import { healthRequestOf, waitsForHealthRequest } from "@/features/chat/model/health-request";
 import { isLocationRequest } from "@/features/chat/model/location-request";
-import {
-  answeredPromptResolution,
-  promptAnswerLabel,
-  promptOptionText,
-  secretQuestionsLast,
-} from "@/features/chat/model/question-prompt";
+import { promptAnswerLabel, promptOptionText, secretQuestionsLast } from "@/features/chat/model/question-prompt";
 import { vaultRequestOf } from "@/features/chat/model/vault-request";
 import { useRemoteChatContent } from "@/features/servers/model/use-remote-chat-content";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
@@ -233,6 +233,8 @@ export function ChatQuestionPrompt({
     setReplyInChat,
     picked,
     togglePick,
+    apiKeyScope,
+    chooseApiKeyScope,
   } = controller;
 
   const described = question.options?.filter((option) => option.description) ?? [];
@@ -307,8 +309,24 @@ export function ChatQuestionPrompt({
         ) : null}
         {question.isSecret ? (
           <Typography type="body-xs" className="text-text-secondary">
-            {t("mobile.chat.question.secretBelow")}
+            {t(apiKeyScope ? "mobile.chat.question.apiKeyBelow" : "mobile.chat.question.secretBelow")}
           </Typography>
+        ) : null}
+        {apiKeyScope ? (
+          <View className="pt-2">
+            <Typography type="body-sm" className="text-text-secondary">
+              {sourceText(apiKeyScope.question.question)}
+            </Typography>
+            {apiKeyScope.question.options?.map(({ label }) => (
+              <ChoiceRow
+                key={label}
+                label={sourceText(label)}
+                checked={label === apiKeyScope.chosen}
+                disabled={disabled}
+                onPress={() => chooseApiKeyScope(label)}
+              />
+            ))}
+          </View>
         ) : null}
         {hasPages ? (
           <View className="flex-row items-center gap-1 pt-1">

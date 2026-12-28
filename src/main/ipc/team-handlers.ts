@@ -20,6 +20,7 @@ import type { LocalServers } from "../local-servers/local-servers";
 import type { RemoteDesktopManager } from "../remote-desktop-manager";
 import type { RemoteServerManager } from "../remote-server-manager";
 import { agentRequest } from "./agent-inputs";
+import { capabilityPost } from "./capability-post";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { routeToServer } from "./route-to-server";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
@@ -71,13 +72,11 @@ export function teamIpcHandlers({
     if (!remoteServers.supportsCapability(serverId, OWNER_TRANSFER_CAPABILITY)) ownerTransferUnsupported();
     return serverId;
   };
-  const remoteControlPolicy = (serverId: string, route: string, body: Record<string, never> | RemoteControlPolicy) => {
-    if (!remoteServers.supportsCapability(serverId, HOST_REMOTE_CONTROL_POLICY_CAPABILITY))
-      throw new Error(sourceText("error.remote.controlUnavailable"));
-    return runCauseEffect(
-      remoteServers.request(serverId, route, decodeRemoteControlPolicySettings, { method: "POST", body }),
-    );
-  };
+  const remoteControlPolicy = capabilityPost<RemoteControlPolicy>(
+    remoteServers,
+    HOST_REMOTE_CONTROL_POLICY_CAPABILITY,
+    sourceText("error.remote.controlUnavailable"),
+  );
   return {
     servers: {
       setMuted: payloadHandler(parseSetServerMuted, ({ serverId, muted, durationMs }) =>
@@ -223,11 +222,18 @@ export function teamIpcHandlers({
       ),
       getRemoteControlPolicy: scopedQueryHandler({
         local: () => host.getRemoteControlPolicy(),
-        remote: (serverId) => remoteControlPolicy(serverId, HOST_REMOTE_CONTROL_POLICY_ROUTES.settings, {}),
+        remote: (serverId) =>
+          remoteControlPolicy(serverId, HOST_REMOTE_CONTROL_POLICY_ROUTES.settings, decodeRemoteControlPolicySettings),
       }),
       setRemoteControlPolicy: scopedHandler(parseRemoteControlPolicy, {
         local: (policy) => runCauseEffect(host.setRemoteControlPolicy(policy)),
-        remote: (policy, serverId) => remoteControlPolicy(serverId, HOST_REMOTE_CONTROL_POLICY_ROUTES.update, policy),
+        remote: (policy, serverId) =>
+          remoteControlPolicy(
+            serverId,
+            HOST_REMOTE_CONTROL_POLICY_ROUTES.update,
+            decodeRemoteControlPolicySettings,
+            policy,
+          ),
       }),
       stopRemoteControl: handler(() => runCauseEffect(host.stopRemoteControl())),
       listInvites: handler(() => runCauseEffect(host.listInvites())),

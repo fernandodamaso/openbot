@@ -16,19 +16,11 @@ import { WorkflowFolderChangeRefused } from "../../backend/workflow-folders-stor
 import type { TeamApiAgents, TeamApiWorkflowFolders, TeamApiWorkflows } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson } from "./request-helpers";
+import { parsedInput, readJson } from "./request-helpers";
 import { runWorkflowEffect, workflowMissing, workflowVisibility } from "./workflow-visibility";
 
 const NOT_FOUND: ReadonlySet<WorkflowFolderRefusalReason> = new Set(["unknown-folder", "unknown-workflow"]);
 const PATHS: ReadonlySet<string> = new Set(Object.values(WORKFLOW_FOLDERS_ROUTES));
-
-function parseAction(body: unknown): WorkflowFolderAction {
-  try {
-    return parseWorkflowFolderAction(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid workflow folder action.");
-  }
-}
 
 function shownFolders(snapshot: WorkflowFoldersSnapshot, shown: ReadonlySet<string>): WorkflowFoldersSnapshot {
   const placed = Object.entries(snapshot.placement);
@@ -74,7 +66,7 @@ export async function routeWorkflowFolders(
   const visible = (snapshot: WorkflowFoldersSnapshot) => json(200, shownFolders(snapshot, shown));
 
   if (url.pathname === WORKFLOW_FOLDERS_ROUTES.read) return visible(await runWorkflowEffect(workflowFolders.read()));
-  const action = parseAction(body);
+  const action = parsedInput(parseWorkflowFolderAction, body, "Invalid workflow folder action.");
   const current = await runWorkflowEffect(workflowFolders.read());
   const touched = new Set([...workflowFolderActionWorkflowIds(action), ...folderWorkflowIds(current, action)]);
   for (const workflowId of touched) {

@@ -60,6 +60,16 @@ export const messages = defineMessages("status.agent", {
     "This chat filled the model's context window, so the model had no room left to answer.",
   "status.agent.modelSwitchCauseStalled": "{provider} stopped responding.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} lost its connection.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini refused the request because a rate limit or the plan's quota is reached.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini refused the request because your saved Gemini API key reached a rate limit or its quota.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google had no free capacity for the previous model.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini could not use the previous model.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Google's Gemini service did not complete the request.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "Google did not accept the Gemini sign-in for this request.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini refused the saved API key.",
+  "status.agent.modelSwitchCauseGeminiVerification": "Google must verify your account before Gemini can answer.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} ended the turn with no answer. Switched to {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} has no credits left. Switched to {model}. To use it again, add credits and then select it.",
@@ -372,6 +382,17 @@ export const messages = defineMessages("status.agent", {
   "status.agent.planContinues": "The plan has open steps. The agent continues ({current} of {limit}).",
   "status.agent.planStopped": "The agent stopped with open steps in its plan. Send a message to continue.",
   "status.agent.turnStopped": "The agent stopped.",
+  "status.agent.turnStoppedVideo":
+    "The agent stopped, but the video that it started does not stop. It uses {credits} credits and shows in this chat when it is ready.",
+  "status.agent.turnStoppedImage":
+    "The agent stopped, but the image that it started does not stop. It uses {credits} credits and shows in this chat when it is ready.",
+  "status.agent.turnStoppedMedia":
+    "The agent stopped, but the {files} videos and images that it started do not stop. They use {credits} credits and show in this chat when they are ready.",
+  "status.agent.turnStoppedMediaNotMade":
+    "The agent stopped. A video or image that it started was not made and used no credits.",
+  "status.agent.turnStoppedMediaMissing":
+    "The agent stopped. OpenBot could not get a video or image that it started. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot did not get another video or image that it started.",
   "status.agent.restartStopped": "OpenBot restarted before the agent finished. Send a message to continue.",
   "status.agent.restartContinues": "OpenBot restarted before the agent finished. The agent continues.",
   "status.agent.continuationLimitReached":

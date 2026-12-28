@@ -441,6 +441,11 @@ interface HostedServerRow {
   archived: number;
 }
 
+type ReportedActivityRow = Pick<
+  HostedServerRow,
+  "server_id" | "desired_state" | "observed_state" | "provider_sandbox_id" | "lease_until"
+>;
+
 const ROW_COLUMNS = `configuration, delivery_host, server_id, owner_user_id, name, provider_sandbox_id, provider_template, operator_host, retired_sandbox_id, size, pending_size, plan, billing_interval, currency,
   checkout_session_id, idempotency_key, desired_state, observed_state, observed_error, provider_event_at, auth_session_id,
   last_active_at, lease_until, next_run_at, last_wake_reason, start_requested_at, created_at, updated_at, deletion_scheduled_at,
@@ -1476,12 +1481,7 @@ export class HostedServerService {
            RETURNING server_id, desired_state, observed_state, provider_sandbox_id, lease_until`,
                 )
                 .bind(keepsNextRun ? 1 : 0, nextRunAt, report.inUse ? 1 : 0, now, serverId, sessionTokenHash)
-                .first<
-                  Pick<
-                    HostedServerRow,
-                    "server_id" | "desired_state" | "observed_state" | "provider_sandbox_id" | "lease_until"
-                  >
-                >(),
+                .first<ReportedActivityRow>(),
             );
         if (written) {
           if (report.inUse && written.desired_state === "running") yield* this.#extendLease(written, now);
@@ -1535,14 +1535,7 @@ export class HostedServerService {
     sessionTokenHash: string,
     serverId: string,
     activity: { keepsNextRun: boolean; nextRunAt: number | null; inUse: boolean; now: number },
-  ): Effect.fn.Return<
-    Pick<
-      HostedServerRow,
-      "server_id" | "desired_state" | "observed_state" | "provider_sandbox_id" | "lease_until"
-    > | null,
-    HostedFailure,
-    HostedServerDependencies
-  > {
+  ): Effect.fn.Return<ReportedActivityRow | null, HostedFailure, HostedServerDependencies> {
     const dependencies = yield* HostedServerDependencies;
     const session = yield* hostedCall(() =>
       dependencies.database
@@ -1568,12 +1561,7 @@ export class HostedServerService {
           serverId,
           session.id,
         )
-        .first<
-          Pick<
-            HostedServerRow,
-            "server_id" | "desired_state" | "observed_state" | "provider_sandbox_id" | "lease_until"
-          >
-        >(),
+        .first<ReportedActivityRow>(),
     );
   });
 

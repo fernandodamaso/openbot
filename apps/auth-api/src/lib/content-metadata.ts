@@ -9,15 +9,10 @@ import {
   collectionFeedUrl,
   collectionIndexUrl,
 } from "./content-collection";
-import { pluginUrl } from "./plugin-links";
+import { pluginPath, pluginUrl } from "./plugin-links";
 import type { SitePlugin } from "./plugins";
-import {
-  OPENBOT_LOGO_URL,
-  OPENBOT_SITE_TITLE,
-  OPENBOT_SITE_URL,
-  OPENBOT_X_HANDLE,
-  pageSocialImageMeta,
-} from "./site-metadata";
+import { OPENBOT_LOGO_URL, OPENBOT_SITE_TITLE, OPENBOT_SITE_URL, OPENBOT_X_HANDLE } from "./site-metadata";
+import { englishPageHead } from "./site-page-head";
 import { pluginSocialImage } from "./social-cards";
 
 const OG_IMAGE_WIDTH = 1200;
@@ -39,30 +34,18 @@ function searchDescription(text: string): string {
 }
 
 export function collectionIndexHead(collection: ContentCollection, siteUrl: string) {
-  const url = collectionIndexUrl(collection, siteUrl);
   const feed = collectionFeedUrl(collection, siteUrl);
-  const image = pageSocialImageMeta(collection.indexSocialImage, siteUrl);
+  const page = englishPageHead(siteUrl, {
+    path: collection.indexRoute,
+    title: collection.indexTitle,
+    description: collection.indexDescription,
+    image: collection.indexSocialImage,
+  });
 
   return {
-    meta: [
-      { title: collection.indexTitle },
-      { name: "description", content: collection.indexDescription },
-      { "script:ld+json": collectionStructuredData(collection, siteUrl) },
-      { property: "og:type", content: "website" },
-      { property: "og:site_name", content: "OpenBot" },
-      { property: "og:locale", content: "en_US" },
-      { property: "og:url", content: url },
-      { property: "og:title", content: collection.indexTitle },
-      { property: "og:description", content: collection.indexDescription },
-      ...image.openGraph,
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: OPENBOT_X_HANDLE },
-      { name: "twitter:title", content: collection.indexTitle },
-      { name: "twitter:description", content: collection.indexDescription },
-      ...image.twitter,
-    ],
+    meta: [...page.meta, { "script:ld+json": collectionStructuredData(collection, siteUrl) }],
     links: [
-      { rel: "canonical", href: url },
+      ...page.links,
       { rel: "alternate", type: "application/rss+xml", title: collection.feedTitle, href: feed },
       ...featuredArtworkPreload(collection),
     ],
@@ -203,30 +186,15 @@ function collectionStructuredData(collection: ContentCollection, siteUrl: string
 }
 
 export function pluginHead(plugin: SitePlugin, siteUrl: string) {
-  const url = pluginUrl(plugin.slug, siteUrl);
-  const title = `${plugin.name} MCP Server and Connector for AI Agents — OpenBot`;
-  const description = searchDescription(plugin.description);
-  const image = pageSocialImageMeta(pluginSocialImage(plugin), siteUrl);
-
+  const page = englishPageHead(siteUrl, {
+    path: pluginPath(plugin.slug),
+    title: `${plugin.name} MCP Server and Connector for AI Agents — OpenBot`,
+    description: searchDescription(plugin.description),
+    image: pluginSocialImage(plugin),
+  });
   return {
-    meta: [
-      { title },
-      { name: "description", content: description },
-      { "script:ld+json": pluginStructuredData(plugin, siteUrl) },
-      { property: "og:type", content: "website" },
-      { property: "og:site_name", content: "OpenBot" },
-      { property: "og:locale", content: "en_US" },
-      { property: "og:url", content: url },
-      { property: "og:title", content: title },
-      { property: "og:description", content: description },
-      ...image.openGraph,
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: OPENBOT_X_HANDLE },
-      { name: "twitter:title", content: title },
-      { name: "twitter:description", content: description },
-      ...image.twitter,
-    ],
-    links: [{ rel: "canonical", href: url }],
+    meta: [...page.meta, { "script:ld+json": pluginStructuredData(plugin, siteUrl) }],
+    links: page.links,
   };
 }
 

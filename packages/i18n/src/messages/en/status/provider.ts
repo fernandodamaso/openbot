@@ -53,4 +53,8 @@ export const messages = defineMessages("status.provider", {
     "This {provider} account is also connected in another row ({account}), so both rows use the same plan limits. To use a different account here, select Disconnect, sign out of chatgpt.com in your browser, then select Sign in again.",
   "status.provider.accountRemovesAfterTurn":
     "OpenBot removes this account when the running turns end. Its agents then use other accounts.",
+  "status.provider.usageNoConnection":
+    "No connection to {provider}. Check the internet connection and VPN of the computer that runs OpenBot.",
+  "status.provider.usageRateLimited": "{provider} limits how often usage can be read. OpenBot tries again later.",
+  "status.provider.usageRefused": "{provider} refused to send your usage. OpenBot tries again later.",
 });

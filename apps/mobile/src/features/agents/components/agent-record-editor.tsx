@@ -17,7 +17,7 @@ import {
 } from "@openbot/contracts/ipc";
 import type { EventRoutineOwner, WebhookSecret } from "@openbot/contracts/ipc-events";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
-import { routineOnceInstant } from "@openbot/team-client/routine-schedule";
+import { routineOnceCompleted, routineOnceInstant } from "@openbot/team-client/routine-schedule";
 import {
   type RoutineScheduleDraft,
   routineDraftProblemCode,
@@ -408,11 +408,6 @@ export function ArchivedMemoryView({
   );
 }
 
-function onceRoutineDone(routine: RoutineRecord, saved: RoutineSchedule): boolean {
-  if (routine.active || saved.kind !== "once") return false;
-  return Date.parse(routine.updatedAt) >= routineOnceInstant(saved, routine.timezone).getTime();
-}
-
 function webhookTriggerInput(trigger: WebhookTriggerFields): EventRoutineTriggerInput {
   return { kind: "webhook", eventType: trigger.eventType, filters: trigger.filters };
 }
@@ -635,7 +630,7 @@ export function RoutineEditor({
     routine &&
       trigger === "schedule" &&
       schedule.kind === "once" &&
-      onceRoutineDone(routine, savedSchedule) &&
+      routineOnceCompleted({ ...routine, schedule: savedSchedule }) &&
       routineOnceInstant(schedule, routine.timezone).getTime() > Date.now(),
   );
   const validTrigger =

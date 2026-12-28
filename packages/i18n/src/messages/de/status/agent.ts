@@ -48,6 +48,18 @@ export const messages = {
     "Dieser Chat hat das Kontextfenster des Modells gefüllt, darum hatte das Modell keinen Platz mehr für eine Antwort.",
   "status.agent.modelSwitchCauseStalled": "{provider} hat nicht mehr reagiert.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} hat die Verbindung verloren.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini hat die Anfrage abgelehnt, weil ein Ratenlimit oder das Kontingent des Tarifs erreicht ist.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini hat die Anfrage abgelehnt, weil dein gespeicherter Gemini-API-Schlüssel ein Ratenlimit oder sein Kontingent erreicht hat.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google hatte für das vorherige Modell keine freie Kapazität.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini konnte das vorherige Modell nicht verwenden.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure":
+    "Der Gemini-Dienst von Google hat die Anfrage nicht abgeschlossen.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused":
+    "Google hat die Gemini-Anmeldung für diese Anfrage nicht akzeptiert.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini hat den gespeicherten API-Schlüssel abgelehnt.",
+  "status.agent.modelSwitchCauseGeminiVerification": "Google muss dein Konto bestätigen, bevor Gemini antworten kann.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} hat den Durchlauf ohne Antwort beendet. Zu {model} gewechselt.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} hat kein Guthaben mehr. Zu {model} gewechselt. Um es wieder zu nutzen, lade Guthaben auf und wähle es dann aus.",
@@ -255,6 +267,17 @@ export const messages = {
   "status.agent.planStopped":
     "Der Agent hat mit offenen Schritten im Plan aufgehört. Sende eine Nachricht, damit er weitermacht.",
   "status.agent.turnStopped": "Der Agent hat aufgehört.",
+  "status.agent.turnStoppedVideo":
+    "Der Agent hat aufgehört, aber das gestartete Video läuft weiter. Es kostet {credits} Credits und erscheint in diesem Chat, wenn es fertig ist.",
+  "status.agent.turnStoppedImage":
+    "Der Agent hat aufgehört, aber das gestartete Bild wird weiter erstellt. Es kostet {credits} Credits und erscheint in diesem Chat, wenn es fertig ist.",
+  "status.agent.turnStoppedMedia":
+    "Der Agent hat aufgehört, aber die {files} gestarteten Videos und Bilder werden weiter erstellt. Sie kosten {credits} Credits und erscheinen in diesem Chat, wenn sie fertig sind.",
+  "status.agent.turnStoppedMediaNotMade":
+    "Der Agent hat aufgehört. Ein gestartetes Video oder Bild wurde nicht erstellt und hat keine Credits gekostet.",
+  "status.agent.turnStoppedMediaMissing":
+    "Der Agent hat aufgehört. OpenBot konnte ein gestartetes Video oder Bild nicht abrufen. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} Ein weiteres gestartetes Video oder Bild hat OpenBot nicht erhalten.",
   "status.agent.restartStopped":
     "OpenBot wurde neu gestartet, bevor der Agent fertig war. Sende eine Nachricht, damit er weitermacht.",
   "status.agent.restartContinues": "OpenBot wurde neu gestartet, bevor der Agent fertig war. Der Agent macht weiter.",

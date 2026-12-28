@@ -187,6 +187,25 @@ helper. `CUA_DRIVER_EMBEDDED=1` tells the driver to stay on that path instead of
 as its own application. Anything that launches the daemon another way breaks the attribution, which
 is the reason the earlier Codex helper was replaced.
 
+On macOS, the daemon and the `mcp` proxies run from `CuaDriver.app/Contents/MacOS/cua-driver`, the
+signed app of the vendor, and not from the bare binary. macOS 27 lists a helper that has no app bundle
+and uses the window system as a second OpenBot app, with its own Dock icon, and the Dock can keep that
+icon after the helper ends (#42442, manaflow-ai/cmux#19225). `LSUIElement` in the `Info.plist` of
+`CuaDriver.app` prevents the icon. The driver sets a hidden activation policy itself only when its
+overlay is on. The start stays a direct spawn, so the grants stay with OpenBot. CoreFoundation
+finds the bundle from the path that starts the process, so do not start the driver through a symlink
+outside the app. `mcpFingerprintValues` leaves the app folder out of the driver path, so stored Codex
+sessions from releases with the bare binary go on.
+
+When the driver runs from an app, it also looks for that app in the macOS list of approved screen
+captures. It refuses each screenshot with `direct_capture_consent_required` when it can read the list and
+the app is not there, or when there is no list. macOS connects the captures to OpenBot, not to
+`CuaDriver.app`, and `cua-driver permissions grant` does not count for an embedded driver (#42790,
+v0.96.8). Thus the daemon gets `CUA_DRIVER_ALLOW_CAPTURE_CONSENT_ALERT=1` on macOS, which turns off only
+this check, as with the bare binary. macOS can then show its own question about screen capture at the
+first screenshot. Drivers 0.84.1 to 0.87.0 have this check. Only the daemon gets the variable, not the
+`mcp` proxies.
+
 The daemon gets `CUA_DRIVER_RS_HOME` set to `cua-driver-home` in the OpenBot profile, also when the
 user set it for a driver of their own. Without it, the daemon shares its history, skills, extensions
 and release channel with a Cua Driver that the user installed. A Computer History preview turned on
@@ -445,7 +464,7 @@ the game data (at most 24 MB) and loads the engine from `openbot-game-engine://e
 scheme that serves only the four engine files. The build runs before each test and after each
 completed turn, before the version is saved. A build with the same source files is skipped. The page
 runs in the same sandbox as a web game. The private test uses the debug engine, so script errors
-reach the agent.
+reach the agent. A host without the engine refuses to test a Godot game and tells the agent why.
 
 `GameEngineStatus` holds the last problem of each game: `offline` (the download has no connection),
 `space` (the disk is full) or `broken` (the project does not build). When a build fails, the older
@@ -780,6 +799,23 @@ windows (upstream trycua/cua#9976). Reads still work. The refusal names the wind
 leave it to the user. Input works again when the window closes. The driver cannot see the password dialog
 of GNOME Shell.
 
+On KDE Wayland, the driver lists windows from the accessibility bus. A program with no window gets a
+placeholder there: 0x0, `is_on_screen: true`, and a `window_id` equal to its pid. KDE always runs its password
+helper, `polkit-kde-authentication-agent-1`, so the driver counts the idle helper as an open prompt and
+refuses each click and key press (#42036, drivers 0.84.0 to 0.86.0). Agents then told the user that a
+password prompt was open. `withPasswordHelperLead` (`src/main/cua-driver-structured-text.ts`) puts text
+before such a refusal, only on KDE Wayland: the agent reads the helper's entry in `list_windows`. A width and
+a height mean a real prompt, and the user answers it. For 0x0 the agent says that it sees no open prompt, and
+asks the user to look at the screen and to do the step by hand. A real window can also be 0x0 in that list,
+so the text does not say that no prompt is open. The refusal is the same for the idle helper and for a real
+prompt, so the text asks for a new `list_windows` after each refusal and when the user asks later. With "once"
+in the text, agents used the 0x0 of an earlier turn when a real prompt had opened in the same chat. The input
+stays refused, and the refusal of the driver does not change. Do not turn on the KWin window list of the
+driver (`cua-driver kwin-capture on`) as a way around this: with it, a window or screen picture crashed
+KWin 6.8.4 on a computer with no GPU, and other apps with the same driver share the setting.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers. Remove the text when the pinned driver
+does not count a helper with no window.
+
 Since 0.79, `cua-driver mcp` first sends a `session_begin` with a protocol version and then sends
 JSON-RPC on that connection. The tap reads only the earlier lines, one JSON `call` for each tool call.
 Without them it has no tray "Stop" item, no highlight, no hidden tools and no foreground rule. So the
@@ -882,6 +918,22 @@ reason, or the click position after it. A script that catches the error keeps it
 the text too. OpenBot does not send the remaining steps itself, because a click that was planned before the
 menu opened can hit a wrong item. Remove the text when the pinned driver continues after a menu.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+
+On Windows, `launch_app` waits 15 s for the shell to start the app (#42740, drivers 0.84.1 to 0.87.0). Then
+the driver stops waiting, but it cannot cancel the launch: the app can be open already, or open later. Its
+error still says `aborted` and names a missing handler, so an agent could launch the app again and open it
+twice. When the driver runs as administrator, a helper process starts the app. The driver ends the helper
+after 12 s and says `the standard-user launch helper did not finish within 12s`, but an app that the helper
+started stays open. `withUnfinishedLaunchLead` (`src/main/cua-driver-structured-text.ts`) puts text before
+both driver messages: the result is unknown, call `list_windows` before another launch, and leave a Windows
+prompt to the user. The answer stays an error, and a `launch_app` answer gets `code: "effect_unconfirmed"`
+and `retryable: false`. A `run_script` with such a launch gets the text too, also when it catches the error
+or does not wait for the launch: the code reads the report of each script call. When the tap changed a bare
+`.exe` name to another target, it sends the first call again only when the driver started nothing
+(`launchStartedNothing`), so not after these two messages. Other launch errors do not change. The text
+starts with the advice, because the finish check reads only the first 240 characters of a result. An agent
+on a shared computer gets the text from the OpenBot on that computer. Remove the text when the pinned driver
+reports an unknown result itself. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 On macOS, the driver reads a native field back after `type_text`. When the field shows no change for
 500 ms, it answers `type_text_incomplete` with `delivered 0`, `retry_from_character: 0` and "retry only the

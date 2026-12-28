@@ -54,7 +54,7 @@ import {
   parseUpdateChannelMemory,
   parseUpdateChannelRoutine,
 } from "../ipc/agent-inputs";
-import type { TeamApiAgents } from "./dependencies";
+import type { ChannelSettingsMethod, TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import {
@@ -67,20 +67,7 @@ import {
   WEBRTC_FRAME_BODY_BUDGET,
 } from "./request-helpers";
 
-export type ChannelSettingsAgents = Pick<
-  TeamApiAgents,
-  | "listChannelMemories"
-  | "createChannelMemory"
-  | "updateChannelMemory"
-  | "deleteChannelMemory"
-  | "clearChannelMemories"
-  | "listChannelRoutines"
-  | "createChannelRoutine"
-  | "updateChannelRoutine"
-  | "deleteChannelRoutine"
-  | "testChannelRoutine"
-  | "listChannelRoutineRuns"
->;
+export type ChannelSettingsAgents = Pick<TeamApiAgents, ChannelSettingsMethod>;
 
 function channelPageSize(
   store: ChannelService["store"],

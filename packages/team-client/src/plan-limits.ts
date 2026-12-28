@@ -3,6 +3,7 @@ import {
   type AccountUsageGroup,
   type AccountUsageLimit,
   type AccountUsageMoney,
+  type AccountUsageReadFailedCause,
   type AccountUsageWindow,
   type AgentProviderId,
   accountUsageCoversModel,
@@ -52,6 +53,12 @@ export interface PlanLimitListedWindow extends PlanLimitWindow {
 
 export type PlanLimitUnavailable = "readFailed" | "noReading";
 
+export const USAGE_READ_FAILED_CAUSE_TEXT = {
+  connection: "status.provider.usageNoConnection",
+  rateLimited: "status.provider.usageRateLimited",
+  refused: "status.provider.usageRefused",
+} as const satisfies Record<AccountUsageReadFailedCause, string>;
+
 export interface PlanLimitRow {
   provider: AgentProviderId;
   accountId: string | null;
@@ -61,6 +68,7 @@ export interface PlanLimitRow {
   remainingPercent: number;
   tone: PlanLimitTone;
   unavailable: PlanLimitUnavailable | null;
+  readFailedCause: AccountUsageReadFailedCause | null;
 }
 
 export interface PlanLimits {
@@ -177,6 +185,7 @@ export function planLimitRows(usage: AccountUsage | null | undefined): PlanLimit
       remainingPercent,
       tone: usageTone(remainingPercent),
       unavailable,
+      readFailedCause: (unavailable && limit.readFailedCause) ?? null,
     });
   }
   return rows.sort(
@@ -241,7 +250,7 @@ export function withUsageEvent(current: AccountUsage | null | undefined, event: 
       usageLimitKey(limit),
       keepUsageCredits(
         kept,
-        accountUsageHasReading(limit) || limit.readFailedReason || !kept
+        accountUsageHasReading(limit) || limit.readFailedReason || !kept || kept.readFailed
           ? limit
           : {
               ...withoutReadFailed(limit),
@@ -258,7 +267,11 @@ export function withUsageEvent(current: AccountUsage | null | undefined, event: 
   return { limits: [...limits.values()] };
 }
 
-function withoutReadFailed({ readFailed: _readFailed, ...limit }: AccountUsageLimit): AccountUsageLimit {
+function withoutReadFailed({
+  readFailed: _readFailed,
+  readFailedCause: _readFailedCause,
+  ...limit
+}: AccountUsageLimit): AccountUsageLimit {
   return limit;
 }
 

@@ -1,16 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { Socket } from "node:net";
 import { join } from "node:path";
 import { SERVER_SETUP_HEADER, SERVER_SETUP_ROUTES } from "@openbot/contracts/server-setup";
 import { Effect } from "effect";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { applicationContentType } from "./application-content-type";
-import { readBodyWithin } from "./http-body";
 import { type RemoteWorkflowError, remoteCall } from "./remote-service-effects";
-import type { ServerModeAnswer, ServerSetupAction } from "./server-mode";
+import { failure, readBody, type ServerModeAnswer, type ServerSetupAction } from "./server-mode";
 
-const MAX_BODY_BYTES = 4096;
 const PAGE_FILE = "server-setup.html";
 const ASSET_PATH = /^\/assets\/([\w-]+(?:\.[\w-]+)*\.[a-z0-9]+)$/u;
 
@@ -48,7 +45,6 @@ export interface ServerSetupPageOptions {
 
 export class ServerSetupPage {
   readonly #options: ServerSetupPageOptions;
-  readonly #sockets = new Set<Socket>();
   #server: Server | null = null;
 
   constructor(options: ServerSetupPageOptions) {
@@ -57,10 +53,6 @@ export class ServerSetupPage {
 
   readonly listen = Effect.fn("ServerSetupPage.listen")(function* (this: ServerSetupPage) {
     const server = createServer((request, response) => void this.#handle(request, response));
-    server.on("connection", (socket) => {
-      this.#sockets.add(socket);
-      socket.on("close", () => this.#sockets.delete(socket));
-    });
     yield* remoteCall(
       () =>
         new Promise<void>((resolve, reject) => {
@@ -78,10 +70,9 @@ export class ServerSetupPage {
     const server = this.#server;
     this.#server = null;
     if (!server) return;
-    for (const socket of this.#sockets) socket.destroy();
-    this.#sockets.clear();
     yield* Effect.callback<void>((resume) => {
       server.close(() => resume(Effect.void));
+      server.closeAllConnections();
     });
   }).bind(this);
 
@@ -139,15 +130,6 @@ function isPageRequest(request: IncomingMessage): boolean {
   if (site !== undefined && site !== "same-origin") return false;
   if (request.method !== "POST") return true;
   return request.headers["content-type"]?.split(";")[0]?.trim() === "application/x-www-form-urlencoded";
-}
-
-async function readBody(request: IncomingMessage): Promise<URLSearchParams | null> {
-  const body = await readBodyWithin(request, MAX_BODY_BYTES);
-  return body === null ? null : new URLSearchParams(body.toString("utf8"));
-}
-
-function failure(status: number, error: string, message: string | null = null): ServerModeAnswer {
-  return { status, lines: { error, message } };
 }
 
 function presentLines(lines: ServerModeAnswer["lines"]): Record<string, string | number> {

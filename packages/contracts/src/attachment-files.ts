@@ -253,6 +253,30 @@ export function attachmentMimeTypeForName(name: string) {
   }
 }
 
+export const SHOWN_MEDIA_TYPES: ReadonlySet<string> = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/wav",
+  "audio/aac",
+  "audio/ogg",
+  "audio/flac",
+  "video/quicktime",
+  "video/mp4",
+]);
+
+export const SVG_MIME_TYPE = "image/svg+xml";
+
+export function shownMediaType(attachment: { name: string; mimeType: string }): string | null {
+  const declared =
+    attachment.mimeType.split(";")[0]?.trim().toLowerCase() || attachmentMimeTypeForName(attachment.name);
+  return SHOWN_MEDIA_TYPES.has(declared) || declared === SVG_MIME_TYPE ? declared : null;
+}
+
 export function playableMediaKind(mimeType: string): "audio" | "video" | null {
   if (mimeType.startsWith("audio/")) return "audio";
   if (mimeType.startsWith("video/")) return "video";

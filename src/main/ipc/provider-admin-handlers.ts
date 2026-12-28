@@ -19,7 +19,6 @@ import {
   decodeProviderRuntimeSnapshotV8,
   decodeSignInRelayFlow,
   decodeUnreadableCustomProviders,
-  type ManagedProviderId,
   type McpTestResult,
   type PasteProviderRelaySignInInput,
   type ProviderRelaySignInStatus,
@@ -155,10 +154,11 @@ import {
   decodeProviderUseFromHost,
 } from "../remote-agent-decoding";
 import { acceptEmpty, type ResponseDecoder } from "../remote-host-decoding";
-import type { RemoteRequestInit } from "../remote-server-client";
+import type { RemoteServerManager } from "../remote-server-manager";
 import type { RemoteWorkflowError } from "../remote-service-effects";
 import { type SignInRelayClient, signInRelayRemote } from "../sign-in-relay-client";
 import { parseProviderId, parseSetup } from "./app-inputs";
+import { capabilityPost } from "./capability-post";
 import {
   parseDeleteCustomProvider,
   parseRemoveUnreadableCustomProvider,
@@ -189,16 +189,6 @@ function parseProviderAccountsReload(input: unknown): ProviderAccountsReload {
   return input;
 }
 
-interface ProviderAdminRemoteServers {
-  supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
-  request<T>(
-    serverId: string,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    init?: RemoteRequestInit,
-  ): Effect.Effect<T, RemoteWorkflowError>;
-}
-
 interface ProviderAdminIpcDependencies {
   service: Pick<
     AgentService,
@@ -219,7 +209,7 @@ interface ProviderAdminIpcDependencies {
     "getStatus" | "download" | "cancel" | "checkForUpdates" | "ensureKeyProviderCli"
   >;
   customProviders: PeerCustomProviderChanges & Pick<CustomProviderChanges, "update">;
-  remoteServers: ProviderAdminRemoteServers;
+  remoteServers: Pick<RemoteServerManager, "request" | "supportsCapability">;
   relay: Pick<SignInRelayClient, "run" | "page" | "open" | "paste">;
   signInPages: LocalSignInPages;
 }
@@ -277,14 +267,10 @@ export function providerAdminIpcHandlers({
     };
   }
 
-  function remote<T>(serverId: string, path: string, body: unknown, decoder: ResponseDecoder<T>): Promise<T> {
-    if (!remoteServers.supportsCapability(serverId, PROVIDERS_ADMIN_CAPABILITY))
-      throw new Error(sourceText("error.provider.localOnly"));
-    return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body }));
-  }
+  const remote = capabilityPost(remoteServers, PROVIDERS_ADMIN_CAPABILITY, sourceText("error.provider.localOnly"));
 
   async function remoteChange(serverId: string, path: string, body: unknown): Promise<AgentStatus> {
-    await remote(serverId, path, body, acceptEmpty);
+    await remote(serverId, path, acceptEmpty, body);
     return runCauseEffect(readRemoteAgentStatus(remoteServers, serverId));
   }
 
@@ -333,25 +319,27 @@ export function providerAdminIpcHandlers({
         return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body: {} }));
       },
     });
-  const accountsRequest = <I, T>(
-    parse: (value: unknown) => I,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    body: (input: I) => unknown = (input) => input,
-  ) =>
-    scopedHandler(parse, {
-      local: () => Promise.reject(new Error(sourceText("error.team.providersUnsupported"))),
-      remote: (input: I, serverId: string) => {
-        requireAccounts(serverId);
-        return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body: body(input) }));
-      },
-    });
+  const capabilityRequest = (capability: TeamCurrentCapability) => {
+    const post = capabilityPost(remoteServers, capability, sourceText("error.team.providersUnsupported"));
+    return <I, T>(
+      parse: (value: unknown) => I,
+      path: string,
+      decoder: ResponseDecoder<T>,
+      body: (input: I) => unknown = (input) => input,
+    ) =>
+      scopedHandler(parse, {
+        local: () => Promise.reject(new Error(sourceText("error.team.providersUnsupported"))),
+        remote: (input: I, serverId: string) => post(serverId, path, decoder, body(input)),
+      });
+  };
+  const accountsRequest = capabilityRequest(PROVIDER_ACCOUNTS_CAPABILITY);
+  const usageResetRequest = capabilityRequest(PROVIDER_USAGE_RESET_CAPABILITY);
 
-  function accountCode<T>(serverId: string, path: string, body: unknown, decoder: ResponseDecoder<T>): Promise<T> {
-    if (!remoteServers.supportsCapability(serverId, PROVIDER_ACCOUNT_CODE_CAPABILITY))
-      throw new Error(sourceText("error.team.providersUnsupported"));
-    return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body }));
-  }
+  const accountCode = capabilityPost(
+    remoteServers,
+    PROVIDER_ACCOUNT_CODE_CAPABILITY,
+    sourceText("error.team.providersUnsupported"),
+  );
 
   function hostDefaultProvider(serverId: string, input?: SaveSetupInput) {
     const choosesModel = remoteServers.supportsCapability(serverId, DEFAULT_MODEL_CAPABILITY);
@@ -371,37 +359,16 @@ export function providerAdminIpcHandlers({
     );
   }
 
-  function providerUse(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, PROVIDER_USE_CAPABILITY))
-      throw new Error(sourceText("error.team.providerUseUnsupported"));
-    return runCauseEffect(remoteServers.request(serverId, path, decodeProviderUseFromHost, { method: "POST", body }));
-  }
-
-  function providerDownload<T>(
-    serverId: string,
-    path: string,
-    provider: ManagedProviderId,
-    decoder: ResponseDecoder<T>,
-  ) {
-    if (!remoteServers.supportsCapability(serverId, PROVIDER_DOWNLOAD_CAPABILITY))
-      throw new Error(sourceText("error.team.providersUnsupported"));
-    return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body: { provider } }));
-  }
-
-  const usageResetRequest = <I, T>(
-    parse: (value: unknown) => I,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    body: (input: I) => unknown = (input) => input,
-  ) =>
-    scopedHandler(parse, {
-      local: () => Promise.reject(new Error(sourceText("error.team.providersUnsupported"))),
-      remote: (input: I, serverId: string) => {
-        if (!remoteServers.supportsCapability(serverId, PROVIDER_USAGE_RESET_CAPABILITY))
-          throw new Error(sourceText("error.team.providersUnsupported"));
-        return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body: body(input) }));
-      },
-    });
+  const providerUse = capabilityPost(
+    remoteServers,
+    PROVIDER_USE_CAPABILITY,
+    sourceText("error.team.providerUseUnsupported"),
+  );
+  const providerDownload = capabilityPost(
+    remoteServers,
+    PROVIDER_DOWNLOAD_CAPABILITY,
+    sourceText("error.team.providersUnsupported"),
+  );
 
   const relayed = new Map<string, RelayedSignIn>();
   const relayKey = (serverId: string, provider: AgentProviderId) => `provider\n${serverId}\n${provider}`;
@@ -463,14 +430,14 @@ export function providerAdminIpcHandlers({
   }
   const runtime =
     (route: "runtimesDownload" | "runtimesCancel") => (provider: DownloadableProviderId, serverId: string) =>
-      remote(serverId, runtimeRoutes(serverId)[route], { provider }, runtimeDecoder(serverId));
+      remote(serverId, runtimeRoutes(serverId)[route], runtimeDecoder(serverId), { provider });
 
   return {
     providerAdmin: {
       startCodeLogin: scopedHandler(parseProviderId, {
         local: (provider) => runCauseEffect(service.startProviderCodeLogin(provider, true)),
         remote: (provider, serverId) =>
-          remote(serverId, signInRoutes(serverId, provider).codeLoginStart, { provider }, decodeProviderCodeLoginStart),
+          remote(serverId, signInRoutes(serverId, provider).codeLoginStart, decodeProviderCodeLoginStart, { provider }),
       }),
       submitCodeLogin: scopedHandler(parseSubmitCodeLoginInput, {
         local: ({ provider, code }) => service.submitProviderCodeLogin(provider, code),
@@ -490,10 +457,10 @@ export function providerAdminIpcHandlers({
           remoteChange(serverId, signInRoutes(serverId, provider).codeLoginCancel, { provider }),
       }),
       startHostSignIn: hostSignIn(async (provider, serverId) => {
-        await remote(serverId, PROVIDER_HOST_SIGN_IN_ROUTES.start, { provider }, acceptEmpty);
+        await remote(serverId, PROVIDER_HOST_SIGN_IN_ROUTES.start, acceptEmpty, { provider });
       }),
       hostSignInStatus: hostSignIn((provider, serverId) =>
-        remote(serverId, PROVIDER_HOST_SIGN_IN_ROUTES.status, { provider }, decodeProviderHostSignInStatus),
+        remote(serverId, PROVIDER_HOST_SIGN_IN_ROUTES.status, decodeProviderHostSignInStatus, { provider }),
       ),
       cancelHostSignIn: hostSignIn((provider, serverId) =>
         remoteChange(serverId, PROVIDER_HOST_SIGN_IN_ROUTES.cancel, { provider }),
@@ -544,24 +511,24 @@ export function providerAdminIpcHandlers({
       startAccountCodeLogin: scopedHandler(parseConnectProviderAccountInput, {
         local: ({ provider, accountId }) => runCauseEffect(service.startProviderAccountCodeLogin(provider, accountId)),
         remote: (input, serverId) =>
-          accountCode(serverId, PROVIDER_ACCOUNT_CODE_ROUTES.start, input, decodeProviderAccountCodeLoginStart),
+          accountCode(serverId, PROVIDER_ACCOUNT_CODE_ROUTES.start, decodeProviderAccountCodeLoginStart, input),
       }),
       submitAccountCodeLogin: scopedHandler(parseSubmitAccountCodeLoginInput, {
         local: async ({ provider, accountId, code }) =>
           service.submitProviderAccountCodeLogin(provider, accountId, code),
-        remote: (input, serverId) => accountCode(serverId, PROVIDER_ACCOUNT_CODE_ROUTES.submit, input, acceptEmpty),
+        remote: (input, serverId) => accountCode(serverId, PROVIDER_ACCOUNT_CODE_ROUTES.submit, acceptEmpty, input),
       }),
       accountCodeLoginStatus: scopedHandler(parseRemoveProviderAccountInput, {
         local: ({ provider, accountId }) =>
           Promise.resolve(service.providerAccountCodeLoginStatus(provider, accountId)),
         remote: (input, serverId) =>
-          accountCode(serverId, PROVIDER_ACCOUNT_CODE_ROUTES.status, input, decodeProviderAccountCodeLoginStatus),
+          accountCode(serverId, PROVIDER_ACCOUNT_CODE_ROUTES.status, decodeProviderAccountCodeLoginStatus, input),
       }),
       cancelAccountCodeLogin: scopedHandler(parseRemoveProviderAccountInput, {
         local: async ({ provider, accountId }) => {
           await runCauseEffect(service.cancelProviderAccountSignIn(provider, accountId));
         },
-        remote: (input, serverId) => accountCode(serverId, PROVIDER_ACCOUNT_CODE_ROUTES.cancel, input, acceptEmpty),
+        remote: (input, serverId) => accountCode(serverId, PROVIDER_ACCOUNT_CODE_ROUTES.cancel, acceptEmpty, input),
       }),
       renameAccount: accountsRequest(parseRenameProviderAccountInput, PROVIDER_ACCOUNTS_ROUTES.rename, acceptEmpty),
       removeAccount: accountsRequest(parseRemoveProviderAccountInput, PROVIDER_ACCOUNTS_ROUTES.remove, acceptEmpty),
@@ -615,21 +582,21 @@ export function providerAdminIpcHandlers({
       }),
       providerUse: scopedQueryHandler({
         local: () => Promise.reject(new Error(sourceText("error.team.providerUseUnsupported"))),
-        remote: (serverId) => providerUse(serverId, PROVIDER_USE_ROUTES.list, {}),
+        remote: (serverId) => providerUse(serverId, PROVIDER_USE_ROUTES.list, decodeProviderUseFromHost),
       }),
       setProviderUse: scopedHandler(parseProviderUseInput, {
         local: () => Promise.reject(new Error(sourceText("error.team.providerUseUnsupported"))),
-        remote: (input, serverId) => providerUse(serverId, PROVIDER_USE_ROUTES.set, input),
+        remote: (input, serverId) => providerUse(serverId, PROVIDER_USE_ROUTES.set, decodeProviderUseFromHost, input),
       }),
       measureDownload: scopedHandler(parseManagedProviderId, {
         local: () => Promise.reject(new Error(sourceText("error.team.providersUnsupported"))),
         remote: (provider, serverId) =>
-          providerDownload(serverId, PROVIDER_DOWNLOAD_ROUTES.measure, provider, decodeProviderRuntimeDownload),
+          providerDownload(serverId, PROVIDER_DOWNLOAD_ROUTES.measure, decodeProviderRuntimeDownload, { provider }),
       }),
       removeDownload: scopedHandler(parseManagedProviderId, {
         local: () => Promise.reject(new Error(sourceText("error.team.providersUnsupported"))),
         remote: (provider, serverId) =>
-          providerDownload(serverId, PROVIDER_DOWNLOAD_ROUTES.remove, provider, acceptEmpty),
+          providerDownload(serverId, PROVIDER_DOWNLOAD_ROUTES.remove, acceptEmpty, { provider }),
       }),
       usageResets: usageResetRequest(
         parseProviderId,
@@ -685,7 +652,7 @@ export function providerAdminIpcHandlers({
         local: (provider) => ({ provider, status: credentials.status(provider) }),
         remote: async (provider, serverId) => ({
           provider,
-          status: await remote(serverId, keyRoutes(serverId).apiKeyState, { provider }, decodeProviderApiKeyStatus),
+          status: await remote(serverId, keyRoutes(serverId).apiKeyState, decodeProviderApiKeyStatus, { provider }),
         }),
       }),
       setApiKey: scopedHandler(parseProviderApiKeyInput, {
@@ -723,7 +690,7 @@ export function providerAdminIpcHandlers({
       }),
       getRuntimes: scopedQueryHandler({
         local: () => runtimes.getStatus(),
-        remote: (serverId) => remote(serverId, runtimeRoutes(serverId).runtimesStatus, {}, runtimeDecoder(serverId)),
+        remote: (serverId) => remote(serverId, runtimeRoutes(serverId).runtimesStatus, runtimeDecoder(serverId), {}),
       }),
       downloadRuntime: scopedHandler(parseDownloadableProviderId, {
         local: (provider) => runCauseEffect(runtimes.download(provider)),
@@ -735,7 +702,7 @@ export function providerAdminIpcHandlers({
       }),
       checkRuntimeUpdates: scopedQueryHandler({
         local: () => runCauseEffect(runtimes.checkForUpdates()),
-        remote: (serverId) => remote(serverId, runtimeRoutes(serverId).runtimesCheck, {}, runtimeDecoder(serverId)),
+        remote: (serverId) => remote(serverId, runtimeRoutes(serverId).runtimesCheck, runtimeDecoder(serverId), {}),
       }),
       listCustomProviders: scopedQueryHandler({
         local: () => customProviders.list(),
@@ -743,8 +710,8 @@ export function providerAdminIpcHandlers({
           remote(
             serverId,
             customRoutes(serverId).customList,
-            {},
             modelSettingsRoutes(serverId) ? decodeCustomProviderModelSettingsSummaries : decodeCustomProviderSummaries,
+            {},
           ),
       }),
       saveCustomProvider: scopedHandler(parseSaveCustomProvider, {
@@ -752,22 +719,17 @@ export function providerAdminIpcHandlers({
         remote: (input, serverId) => {
           const settingsRoutes = modelSettingsRoutes(serverId);
           if (settingsRoutes)
-            return remote(
-              serverId,
-              settingsRoutes.customSave,
-              {
-                ...input,
-                models: input.models.map(customProviderModelSettingsBody),
-                harness: input.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS,
-              },
-              decodeCustomProviderModelSettingsResult,
-            );
+            return remote(serverId, settingsRoutes.customSave, decodeCustomProviderModelSettingsResult, {
+              ...input,
+              models: input.models.map(customProviderModelSettingsBody),
+              harness: input.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS,
+            });
           const routes = customRoutes(serverId);
           const body =
             routes === CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES
               ? { ...input, harness: input.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS }
               : input;
-          return remote(serverId, routes.customSave, body, decodeCustomProviderResult);
+          return remote(serverId, routes.customSave, decodeCustomProviderResult, body);
         },
       }),
       updateCustomProvider: scopedHandler(parseUpdateCustomProvider, {
@@ -775,20 +737,15 @@ export function providerAdminIpcHandlers({
         remote: (input, serverId) => {
           const settingsRoutes = modelSettingsRoutes(serverId);
           if (settingsRoutes)
-            return remote(
-              serverId,
-              settingsRoutes.customUpdate,
-              {
-                id: input.id,
-                name: input.name,
-                baseUrl: input.baseUrl,
-                models: input.models.map(customProviderModelSettingsBody),
-                ...(input.apiKey !== undefined ? { apiKey: input.apiKey } : {}),
-                ...(input.headers !== undefined ? { headers: input.headers } : {}),
-                ...(input.harness !== undefined ? { harness: input.harness } : {}),
-              },
-              decodeCustomProviderModelSettingsResult,
-            );
+            return remote(serverId, settingsRoutes.customUpdate, decodeCustomProviderModelSettingsResult, {
+              id: input.id,
+              name: input.name,
+              baseUrl: input.baseUrl,
+              models: input.models.map(customProviderModelSettingsBody),
+              ...(input.apiKey !== undefined ? { apiKey: input.apiKey } : {}),
+              ...(input.headers !== undefined ? { headers: input.headers } : {}),
+              ...(input.harness !== undefined ? { harness: input.harness } : {}),
+            });
           if (!remoteServers.supportsCapability(serverId, CUSTOM_PROVIDER_EDIT_CAPABILITY))
             throw new Error(sourceText("error.provider.localOnly"));
           const body = {
@@ -803,13 +760,11 @@ export function providerAdminIpcHandlers({
             input.harness !== undefined &&
             remoteServers.supportsCapability(serverId, CUSTOM_PROVIDER_HARNESS_CHOICE_CAPABILITY)
           )
-            return remote(
-              serverId,
-              CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES.customUpdate,
-              { ...body, harness: input.harness },
-              decodeCustomProviderResult,
-            );
-          return remote(serverId, CUSTOM_PROVIDER_EDIT_ROUTES.customUpdate, body, decodeCustomProviderResult);
+            return remote(serverId, CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES.customUpdate, decodeCustomProviderResult, {
+              ...body,
+              harness: input.harness,
+            });
+          return remote(serverId, CUSTOM_PROVIDER_EDIT_ROUTES.customUpdate, decodeCustomProviderResult, body);
         },
       }),
       deleteCustomProvider: scopedHandler(parseDeleteCustomProvider, {
@@ -818,21 +773,21 @@ export function providerAdminIpcHandlers({
           remote(
             serverId,
             customRoutes(serverId).customDelete,
-            input,
             modelSettingsRoutes(serverId) ? decodeCustomProviderModelSettingsResult : decodeCustomProviderResult,
+            input,
           ),
       }),
       listUnreadableCustomProviders: scopedQueryHandler({
         local: () => customProviders.listUnreadable(),
         remote: async (serverId) =>
           remoteServers.supportsCapability(serverId, CUSTOM_PROVIDER_UNREADABLE_CAPABILITY)
-            ? remote(serverId, CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableList, {}, decodeUnreadableCustomProviders)
+            ? remote(serverId, CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableList, decodeUnreadableCustomProviders, {})
             : [],
       }),
       removeUnreadableCustomProvider: scopedHandler(parseRemoveUnreadableCustomProvider, {
         local: ({ key }) => runCauseEffect(customProviders.removeUnreadable(key)),
         remote: (input, serverId) =>
-          remote(serverId, CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableRemove, input, decodeUnreadableCustomProviders),
+          remote(serverId, CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableRemove, decodeUnreadableCustomProviders, input),
       }),
     },
   };

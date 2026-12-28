@@ -50,6 +50,15 @@ async function connectDesktop({ scenario, signalUrl, host, client }: DesktopConn
   port1.onmessage = (event: MessageEvent<BridgeMessage>) => messages.push(event.data);
   window.postMessage("openbot-team-webrtc-port", "*", [port2]);
   await next("bridge-ready");
+  const hellos: string[] = [];
+  const nativeSend = WebSocket.prototype.send;
+  WebSocket.prototype.send = function (data) {
+    if (typeof data === "string" && data.startsWith('{"type":"hello"')) {
+      const { peer, appVersion } = JSON.parse(data);
+      hellos.push(`${peer} ${appVersion}`);
+    }
+    nativeSend.call(this, data);
+  };
   const connect = (peer: string, token: string) =>
     send({
       type: "connect",
@@ -57,10 +66,12 @@ async function connectDesktop({ scenario, signalUrl, host, client }: DesktopConn
       peer,
       signalUrl,
       token,
+      appVersion: "0.96.7",
       iceTransportPolicy: scenario === "blocked" ? "relay" : "all",
     });
   connect("host", host);
   await next("signal-ready", "host");
+  if (hellos.join() !== "host 0.96.7") throw new Error(`The host sent another hello: ${hellos.join()}.`);
   const reorder = scenario === "early-candidate" || scenario === "candidate-before-answer";
   const direct = scenario === "direct" || reorder;
   const sendCandidateFirst = (delay: "offer" | "answer") => {
@@ -115,6 +126,7 @@ async function connectDesktop({ scenario, signalUrl, host, client }: DesktopConn
   if (scenario === "stalled") RTCPeerConnection.prototype.createOffer = () => new Promise<never>(() => {});
   connect("client", client);
   const incoming = await next("incoming-peer");
+  if (!hellos.includes("client undefined")) throw new Error(`The client sent its version: ${hellos.join()}.`);
   if (scenario === "both-failed") {
     await next("peer-disconnected", "client");
     if (messages.some((event) => event.type === "peer-connected")) throw new Error("A failed relay connected.");

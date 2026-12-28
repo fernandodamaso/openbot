@@ -881,11 +881,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "話す言語です。このモデルはこれらの言語のみに対応し、言語を自動で判別しません。",
   "settings.voice.language.parakeetChoose":
-    "Parakeet は話している言語を自動で判別します。違う言語で書かれる場合は、ここで言語を選んでください。英語は Parakeet Unified EN（{englishSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使い、テキストは停止後に表示されます。",
+    "Parakeet は話している言語を自動で判別します。違う言語で書かれる場合は、ここで言語を選んでください。英語は Parakeet Unified EN（{englishSize}）を使います。中国語と広東語は、言語を自動で判別する Qwen3-ASR（{chineseSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使います。どちらもテキストは停止後に表示されます。",
   "settings.voice.language.englishOnly":
     "Bark は英語のみ認識します。言語を指定するには Whisper、Cohere または ElevenLabs を使用してください。",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified は英語のみ認識します。「自動」は Parakeet TDT（{automaticSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使い、テキストは停止後に表示されます。",
+    "Parakeet Unified は英語のみ認識します。「自動」は Parakeet TDT（{automaticSize}）を使います。中国語と広東語は、言語を自動で判別する Qwen3-ASR（{chineseSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使います。どちらもテキストは停止後に表示されます。",
   "settings.voice.language.automatic": "自動",
   "settings.voice.pause.title": "送信までの間",
   "settings.voice.pause.description":

@@ -9,6 +9,7 @@ import type {
   MessagingConnection,
   MessagingPlatform,
 } from "@openbot/contracts/ipc";
+import { connectionKind } from "@openbot/contracts/messaging-connections";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Alert,
@@ -104,23 +105,6 @@ export interface ChannelText {
   close: AppTextKey;
 }
 
-export type ChannelRowKind = "live" | "setup" | "paused" | "attention";
-
-export function channelRowKind(connection: MessagingConnection): ChannelRowKind {
-  switch (connection.state) {
-    case "connected":
-      return "live";
-    case "paused":
-      return "paused";
-    case "connecting":
-    case "reconnecting":
-    case "rate_limited":
-      return "setup";
-    default:
-      return "attention";
-  }
-}
-
 export interface ChannelState {
   status: IntegrationStatus;
   label: AppTextKey;
@@ -129,7 +113,7 @@ export interface ChannelState {
 }
 
 export function pausedChannelState(connections: readonly MessagingConnection[]): ChannelState | null {
-  if (connections.length === 0 || connections.some((connection) => channelRowKind(connection) !== "paused"))
+  if (connections.length === 0 || connections.some((connection) => connectionKind(connection) !== "paused"))
     return null;
   return { status: "attention", label: "marketplace.app.paused", attention: 0, missingAgent: 0 };
 }
@@ -139,7 +123,7 @@ export function messagingChannelState(
   missingAgent: number,
   label: { attention: AppTextKey; connected: AppTextKey },
 ): ChannelState {
-  const attention = connections.filter((connection) => channelRowKind(connection) === "attention").length;
+  const attention = connections.filter((connection) => connectionKind(connection) === "attention").length;
   if (attention > 0 || missingAgent > 0)
     return { status: "attention", label: label.attention, attention, missingAgent };
   if (connections.length === 0)
@@ -147,17 +131,6 @@ export function messagingChannelState(
   if (channelReconnecting(connections))
     return { status: "attention", label: "connector.statusReconnecting", attention, missingAgent };
   return pausedChannelState(connections) ?? { status: "connected", label: label.connected, attention, missingAgent };
-}
-
-export function channelOrchestrator<Agent extends { id: string }>(
-  connections: readonly MessagingConnection[],
-  agents: readonly Agent[],
-): Agent | null {
-  for (const connection of connections) {
-    const agent = agents.find((candidate) => candidate.id === connection.orchestratorAgentId);
-    if (agent) return agent;
-  }
-  return null;
 }
 
 export function ChannelPage(
@@ -267,7 +240,7 @@ export function ChannelConnectionRow(props: {
   onDisconnect: () => void;
 }) {
   const { t } = useText();
-  const kind = () => channelRowKind(props.connection);
+  const kind = () => connectionKind(props.connection);
   const label = (action: string) => t(props.text.rowAction, { action, name: props.connection.workspaceName });
   const action = (text: string, onClick: () => void) => (
     <Button type="button" size="sm" variant="outline" disabled={props.busy} aria-label={label(text)} onClick={onClick}>

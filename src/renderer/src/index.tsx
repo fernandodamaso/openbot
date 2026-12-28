@@ -10,12 +10,7 @@ import "./dev-worktree";
 import { GameWindow } from "./features/game-studio/GameWindow";
 import { createRemoteChatContent, RemoteChatContentProvider } from "./features/servers/remote-chat-content";
 import { WindowBackdropBubbles } from "./features/window/backdrop-bubbles";
-import {
-  readChatWindowTarget,
-  readDashboardWindowTarget,
-  readEmailWindowTarget,
-  readGameWindowTarget,
-} from "./features/window/chat-window";
+import { readAgentWindowTarget, readServerWindowTarget } from "./features/window/chat-window";
 import { I18nProvider } from "./i18n-context";
 import { syncWindowButtonsScale } from "./interface-size";
 import { syncLogoColor } from "./logo-color";
@@ -40,7 +35,7 @@ syncWindowButtonsScale();
 startActionSounds();
 startRendererTiming();
 
-const gameWindow = readGameWindowTarget(window.location.search);
+const gameWindow = readAgentWindowTarget(window.location.search, "game");
 
 render(
   () => (
@@ -53,9 +48,9 @@ render(
       ) : (
         <WindowBackdropBubbles>
           <App
-            chatWindow={readChatWindowTarget(window.location.search)}
-            emailWindow={readEmailWindowTarget(window.location.search)}
-            dashboardWindow={readDashboardWindowTarget(window.location.search)}
+            chatWindow={readAgentWindowTarget(window.location.search, "chat")}
+            emailWindow={readServerWindowTarget(window.location.search, "email")}
+            dashboardWindow={readServerWindowTarget(window.location.search, "dashboard")}
           />
         </WindowBackdropBubbles>
       )}

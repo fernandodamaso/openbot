@@ -136,6 +136,7 @@ export interface ComposerActionsDeps {
   editingOriginalAttachmentIds: () => string[];
   setEditingOriginalAttachmentIds: (ids: string[]) => void;
   editingPendingSave: () => StoredQueueEdit["pendingSave"] | null;
+  savesQueuedEdit: (target: ConversationTarget) => boolean;
   setEditingPendingSave: (save: StoredQueueEdit["pendingSave"] | null) => void;
   submitting: () => boolean;
   setSubmitting: (submitting: boolean) => void;
@@ -389,13 +390,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
   ): void {
     const target = deps.currentTarget();
     if (!target) return;
-    if (
-      deps.editingPendingSave() &&
-      deps.editingAgentId() === target.agentId &&
-      deps.editingServerId() === target.serverId &&
-      deps.editingDeliveryId()
-    )
-      return;
+    if (deps.savesQueuedEdit(target)) return;
     const key = composerDraftKey(target);
     const referenced = attachmentReferenceIds(remaining);
     const released = new Set(attachments.map((attachment) => attachment.id).filter((id) => !referenced.has(id)));

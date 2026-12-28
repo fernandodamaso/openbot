@@ -14,6 +14,7 @@ import type {
   QueueDeliveryStatus,
   Routine,
   RoutineConversationEventAction,
+  RoutineLinkedFailure,
   RoutineMissedRuns,
   RoutineRun,
   RoutineRunConversationEventStatus,
@@ -28,14 +29,14 @@ import {
   TURN_FAILURE_NOTICE_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import type { EventRoutine } from "@openbot/contracts/ipc-events";
-import { type DynamicRecord, isBoolean } from "@openbot/contracts/runtime-values";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { ROUTINE_FLOW_STEP_TEXT_LIMIT } from "@openbot/contracts/team-protocol/routine-flows-v1";
 import { translateFor } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactSecrets, redactText } from "@openbot/logging";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect, Schema, Semaphore } from "effect";
-import { AgentRoutineStore } from "../agent-routine-store";
+import { AgentRoutineStore, type LinkedRoutineStep } from "../agent-routine-store";
 import type { AgentStore } from "../agent-store";
 import type { ShownTaskReport } from "../agent-tasks/agent-tasks";
 import { type AgentWaits, type EndedRunTarget, waitReminderKey } from "../agent-waits/agent-waits";
@@ -69,24 +70,26 @@ import {
 } from "./delivery-content";
 import { OTHER_WORK_HOLDS } from "./drain-scheduler";
 import { historyExcerpt } from "./handoff-history";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import { RoutineCards, type RoutineProviderFailure } from "./routine-cards";
 import { isNoUpdateAnswer, quietRoutineRun } from "./routine-quiet-runs";
 import { routineRunAnswer } from "./routine-run-answer";
 import {
   COMPLETE_ROUTINE_TOOL,
   localTimezone,
-  type OpenBotToolResponse,
-  openBotToolFailure,
-  openBotToolResult,
   ROUTINE_LIST_OMITTED_NOTE,
   routineListInstruction,
   routineSavedByTool,
+  routineToolActive,
   routineToolAgentId,
   routineToolArguments,
   routineToolCheckScript,
   routineToolCreatedCheckScript,
   routineToolCreatedEndTime,
   routineToolEndTime,
+  routineToolId,
+  routineToolInstruction,
+  routineToolName,
   routineToolPolicies,
   routineToolRunPlace,
   routineToolSchedule,
@@ -155,7 +158,7 @@ const PROVIDER_FAILURE_WARNING_AT = 3;
 const ENDED_RUN_ANSWER_CHARACTERS = 4_000;
 const ENDED_RUN_ANSWER_MARKER = "\n[... omitted; find the full answer with openbot.history_search ...]\n";
 const ENDED_RUNS_READ = 20;
-const LINKED_STATUS_ORDER = ["failed", "running", "cancelled", "succeeded"] as const;
+const LINKED_STATUS_ORDER = ["failed", "running", "cancelled", "succeeded", "skipped"] as const;
 const ENDED_RUN_STATUSES: ReadonlySet<RoutineRun["status"]> = new Set([
   "succeeded",
   "failed",
@@ -216,6 +219,16 @@ function runDeliveryKey(run: Pick<RoutineRun, "id" | "triggerId" | "scheduledFor
   return run.triggerId ? `routine:${run.triggerId}:${run.scheduledFor}` : `routine:manual:${run.id}`;
 }
 
+function routineSender(run: Pick<RoutineRun, "id" | "routineId" | "routineName" | "scheduledFor">) {
+  return {
+    kind: "routine" as const,
+    routineId: run.routineId,
+    runId: run.id,
+    routineName: run.routineName,
+    scheduledFor: run.scheduledFor,
+  };
+}
+
 function waitWakeKey(runDeliveryId: string, taskId: string | null): string {
   return `routine-wait:${runDeliveryId}:${taskId ?? "chat"}`;
 }
@@ -242,6 +255,7 @@ interface RefusedRun {
   error: unknown;
   sideThreadId: string | null | undefined;
   taskId?: string | undefined;
+  waitThreadId?: string | undefined;
 }
 
 export interface RoutineSchedulerOptions {
@@ -472,6 +486,11 @@ export class RoutineScheduler implements RoutineDueSource {
       this.#mailbox.deliveryForKey(waitWakeKey(run.deliveryId, null))?.delivery.id === deliveryId ||
       this.#endedWakes(run).some((wake) => wake.id === deliveryId)
     );
+  }
+
+  runsInWaitThread(deliveryId: string): boolean {
+    const run = this.runForDelivery(deliveryId);
+    return run !== null && this.cards.waitThread(run) !== null;
   }
 
   endedRunOfWake(deliveryId: string): EndedRoutineRun | null {
@@ -822,7 +841,7 @@ export class RoutineScheduler implements RoutineDueSource {
           yield* routineStep(() => {
             const activeRuns: RoutineRun[] = [];
             for (const run of this.#runsToCancelOnDeletion(input.agentId, input.routineId, interruptedRuns)) {
-              if (this.cards.route(run)) this.#cancelRun(run);
+              if (this.cards.route(run) || this.cards.waitThread(run)) this.#cancelRun(run);
               else activeRuns.push(run);
             }
             if (options.recordConversationEvent === false || routine.trigger.kind !== "schedule") {
@@ -1053,17 +1072,22 @@ export class RoutineScheduler implements RoutineDueSource {
     const runs = this.#routines.listRuns(input.agentId, input.routineId, input.limit, withSkipped);
     const linked = this.#routines.linkedSteps(runs);
     return runs.map((run) => {
-      const failed = linked.get(run.id)?.find((step) => step.status === "failed");
-      if (!failed) return run;
-      return {
-        ...run,
-        linkedFailure: {
-          agentId: failed.agentId,
-          agentName: this.#agentName(failed.agentId),
-          error: failed.error?.slice(0, ROUTINE_FLOW_STEP_TEXT_LIMIT) ?? null,
-        },
-      };
+      const steps = linked.get(run.id) ?? [];
+      const failed = steps.find((step) => step.status === "failed");
+      if (failed) return { ...run, linkedFailure: this.#linkedAgent(failed) };
+      const [skipped, ...more] = steps.filter((step) => step.status === "skipped");
+      const nothingToHandOn = run.quiet === true && steps.every((step) => step.status === "skipped");
+      if (!skipped || nothingToHandOn) return run;
+      return { ...run, linkedSkip: { ...this.#linkedAgent(skipped), more: more.length } };
     });
+  }
+
+  #linkedAgent(step: LinkedRoutineStep): RoutineLinkedFailure {
+    return {
+      agentId: step.agentId,
+      agentName: this.#agentName(step.agentId),
+      error: step.error?.slice(0, ROUTINE_FLOW_STEP_TEXT_LIMIT) ?? null,
+    };
   }
 
   #agentName(agentId: string): string {
@@ -1074,19 +1098,20 @@ export class RoutineScheduler implements RoutineDueSource {
     const steps = this.#routines.linkedSteps([run]).get(run.id) ?? [];
     const status = LINKED_STATUS_ORDER.find((candidate) => steps.some((step) => step.status === candidate));
     if (!status) return {};
-    const failed = steps.filter((step) => step.status === "failed");
+    const withStatus = (wanted: string) =>
+      steps
+        .filter((step) => step.status === wanted)
+        .map((step) => ({
+          agentId: step.agentId,
+          name: this.#agentName(step.agentId),
+          ...(step.error ? { reason: redactText(step.error) } : {}),
+        }));
+    const failed = withStatus("failed");
+    const notStarted = withStatus("skipped");
     return {
       linkedAgents: {
         status,
-        ...(failed.length > 0
-          ? {
-              failed: failed.map((step) => ({
-                agentId: step.agentId,
-                name: this.#agentName(step.agentId),
-                ...(step.error ? { reason: redactText(step.error) } : {}),
-              })),
-            }
-          : {}),
+        ...(failed.length > 0 ? { failed } : notStarted.length > 0 ? { notStarted } : {}),
       },
     };
   }
@@ -1139,13 +1164,7 @@ export class RoutineScheduler implements RoutineDueSource {
     if (params.tool === "list_routines") {
       const args = routineToolArguments(params.arguments, ["agentId", "routineId"]);
       const agentId = this.#toolAgentId(args, senderAgentId);
-      const onlyId =
-        args.routineId === undefined
-          ? null
-          : this.#requireToolRoutine(
-              agentId,
-              routineToolString(args.routineId, "routineId", INPUT_LIMITS.identifier, "routineId is required."),
-            ).id;
+      const onlyId = args.routineId === undefined ? null : this.#requireToolRoutine(agentId, routineToolId(args)).id;
       const shown = (routine: { id: string }) => onlyId === null || routine.id === onlyId;
       const routines = this.list(agentId)
         .filter(shown)
@@ -1190,13 +1209,12 @@ export class RoutineScheduler implements RoutineDueSource {
       ]);
       const agentId = this.#toolAgentId(args, senderAgentId);
       refuseCheckScriptForOtherAgent(args, agentId, senderAgentId);
-      const active = args.active === undefined ? true : args.active;
-      if (!isBoolean(active)) throw new RoutineInputError("active must be a boolean.");
+      const active = routineToolActive(args.active === undefined ? true : args.active);
       const timezone =
         args.timezone === undefined
           ? (this.turnSenderTimezone(senderAgentId, params.turnId) ?? this.#timezone())
           : routineToolString(args.timezone, "timezone", 128, "A routine timezone is required.");
-      const name = routineToolString(args.name, "name", INPUT_LIMITS.routineName, "A routine name is required.");
+      const name = routineToolName(args);
       const key = name.trim().toLowerCase();
       const existing = this.list(agentId).find((routine) => routine.name.trim().toLowerCase() === key);
       if (existing) {
@@ -1208,12 +1226,7 @@ export class RoutineScheduler implements RoutineDueSource {
         {
           agentId,
           name,
-          instruction: routineToolString(
-            args.instruction,
-            "instruction",
-            INPUT_LIMITS.routineInstruction,
-            "A routine instruction is required.",
-          ),
+          instruction: routineToolInstruction(args),
           active,
           timezone,
           schedule: routineToolSchedule(args.schedule, "beside-schedule"),
@@ -1231,21 +1244,15 @@ export class RoutineScheduler implements RoutineDueSource {
       const args = routineToolArguments(params.arguments, CREATE_WEBHOOK_ROUTINE_ARGUMENTS);
       const agentId = this.#toolAgentId(args, senderAgentId);
       const webhooks = this.#webhookTool(webhookRequester);
-      const active = args.active === undefined ? true : args.active;
-      if (!isBoolean(active)) throw new RoutineInputError("active must be a boolean.");
+      const active = routineToolActive(args.active === undefined ? true : args.active);
       const timezone = this.turnSenderTimezone(senderAgentId, params.turnId) ?? this.#timezone();
-      const name = routineToolString(args.name, "name", INPUT_LIMITS.routineName, "A routine name is required.");
+      const name = routineToolName(args);
       this.#requireFreeRoutineName(agentId, name);
       const { limitPolicy } = routineToolPolicies(args);
       const routine = yield* webhooks.save({
         agentId,
         name,
-        instruction: routineToolString(
-          args.instruction,
-          "instruction",
-          INPUT_LIMITS.routineInstruction,
-          "A routine instruction is required.",
-        ),
+        instruction: routineToolInstruction(args),
         active,
         timezone,
         ...webhookToolTrigger(args),
@@ -1268,39 +1275,22 @@ export class RoutineScheduler implements RoutineDueSource {
       const args = routineToolArguments(params.arguments, UPDATE_WEBHOOK_ROUTINE_ARGUMENTS);
       const agentId = this.#toolAgentId(args, senderAgentId);
       const webhooks = this.#webhookTool(webhookRequester);
-      const routineId = routineToolString(
-        args.routineId,
-        "routineId",
-        INPUT_LIMITS.identifier,
-        "routineId is required.",
-      );
+      const routineId = routineToolId(args);
       const current = this.#routines.getRecord(agentId, routineId);
       if (current?.trigger.kind !== "webhook") {
         throw new RoutineInputError(
           `No webhook routine has routineId ${routineId}. The webhookRoutines of list_routines show their ids.`,
         );
       }
-      const active = args.active === undefined ? current.active : args.active;
-      if (!isBoolean(active)) throw new RoutineInputError("active must be a boolean.");
-      const name =
-        args.name === undefined
-          ? current.name
-          : routineToolString(args.name, "name", INPUT_LIMITS.routineName, "A routine name is required.");
+      const active = routineToolActive(args.active === undefined ? current.active : args.active);
+      const name = args.name === undefined ? current.name : routineToolName(args);
       if (name.trim().toLowerCase() !== current.name.trim().toLowerCase()) this.#requireFreeRoutineName(agentId, name);
       const { limitPolicy } = routineToolPolicies(args);
       const routine = yield* webhooks.save({
         routineId,
         agentId,
         name,
-        instruction:
-          args.instruction === undefined
-            ? current.instruction
-            : routineToolString(
-                args.instruction,
-                "instruction",
-                INPUT_LIMITS.routineInstruction,
-                "A routine instruction is required.",
-              ),
+        instruction: args.instruction === undefined ? current.instruction : routineToolInstruction(args),
         active,
         timezone: current.timezone,
         ...webhookToolTrigger(args, current.trigger),
@@ -1341,27 +1331,21 @@ export class RoutineScheduler implements RoutineDueSource {
       };
       const input: UpdateRoutineInput = {
         agentId: this.#toolAgentId(args, senderAgentId),
-        routineId: routineToolString(args.routineId, "routineId", INPUT_LIMITS.identifier, "routineId is required."),
+        routineId: routineToolId(args),
         ...policies,
       };
       refuseCheckScriptForOtherAgent(args, input.agentId, senderAgentId);
       let hasUpdate = Object.keys(policies).length > 0;
       if (args.name !== undefined) {
-        input.name = routineToolString(args.name, "name", INPUT_LIMITS.routineName, "A routine name is required.");
+        input.name = routineToolName(args);
         hasUpdate = true;
       }
       if (args.instruction !== undefined) {
-        input.instruction = routineToolString(
-          args.instruction,
-          "instruction",
-          INPUT_LIMITS.routineInstruction,
-          "A routine instruction is required.",
-        );
+        input.instruction = routineToolInstruction(args);
         hasUpdate = true;
       }
       if (args.active !== undefined) {
-        if (!isBoolean(args.active)) throw new RoutineInputError("active must be a boolean.");
-        input.active = args.active;
+        input.active = routineToolActive(args.active);
         hasUpdate = true;
       }
       if (args.schedule !== undefined) {
@@ -1381,12 +1365,7 @@ export class RoutineScheduler implements RoutineDueSource {
     if (params.tool === "delete_routine") {
       const args = routineToolArguments(params.arguments, ["agentId", "routineId"]);
       const agentId = this.#toolAgentId(args, senderAgentId);
-      const routineId = routineToolString(
-        args.routineId,
-        "routineId",
-        INPUT_LIMITS.identifier,
-        "routineId is required.",
-      );
+      const routineId = routineToolId(args);
       if (this.#requireToolRoutine(agentId, routineId).trigger.kind === "webhook") {
         yield* this.#webhookTool(webhookRequester).delete({ agentId, routineId });
       } else {
@@ -1397,12 +1376,7 @@ export class RoutineScheduler implements RoutineDueSource {
 
     if (params.tool === COMPLETE_ROUTINE_TOOL) {
       const args = routineToolArguments(params.arguments, ["routineId"]);
-      const routineId = routineToolString(
-        args.routineId,
-        "routineId",
-        INPUT_LIMITS.identifier,
-        "routineId is required.",
-      );
+      const routineId = routineToolId(args);
       const current = this.#requireToolRoutine(senderAgentId, routineId);
       if (current.ended) return openBotToolResult({ routineId, completed: false, ended: current.ended });
       if (!current.endsAt) {
@@ -1422,12 +1396,7 @@ export class RoutineScheduler implements RoutineDueSource {
     if (params.tool === "test_routine") {
       const args = routineToolArguments(params.arguments, ["agentId", "routineId"]);
       const agentId = this.#toolAgentId(args, senderAgentId);
-      const routineId = routineToolString(
-        args.routineId,
-        "routineId",
-        INPUT_LIMITS.identifier,
-        "routineId is required.",
-      );
+      const routineId = routineToolId(args);
       if (this.#requireToolRoutine(agentId, routineId).trigger.kind === "webhook") {
         throw new RoutineInputError(
           `Routine ${routineId} is a webhook routine. Only the user tests it, in Routines settings. Tell the user to do it there.`,
@@ -1507,7 +1476,9 @@ export class RoutineScheduler implements RoutineDueSource {
     if (run.status === status && run.error === error) return false;
     if (status === "queued") {
       const route = this.cards.route(run);
+      const waitThreadId = this.cards.waitThread(run);
       if (route) this.cards.transition(run, route, status, error);
+      else if (waitThreadId) this.cards.transitionInWaitThread(run, waitThreadId, status, error);
       else this.#routines.updateRunStatus(run.id, status, error);
     } else {
       const failure = delivery.status === "failed" && delivery.turnId ? this.#providerFailure(run) : undefined;
@@ -1623,13 +1594,13 @@ export class RoutineScheduler implements RoutineDueSource {
     }
   }
 
-  #settleRefusedRun({ run, error, sideThreadId, taskId }: RefusedRun): void {
+  #settleRefusedRun({ run, error, sideThreadId, taskId, waitThreadId }: RefusedRun): void {
     const saved = this.#mailbox.deliveryForKey(runDeliveryKey(run))?.delivery;
     const current = this.#routines.run(run.id);
     const open = current?.status === "queued" ? current : null;
     const waiting = saved?.status === "queued" ? saved : null;
     if (saved && !waiting && saved.status !== "cancelled") {
-      if (open && !open.deliveryId) this.#attachDelivery(open, saved.id, taskId, sideThreadId);
+      if (open && !open.deliveryId) this.#attachDelivery(open, saved.id, taskId, sideThreadId, waitThreadId);
     } else if (open || waiting) {
       withDatabaseTransaction(
         this.#store.database,
@@ -1657,11 +1628,13 @@ export class RoutineScheduler implements RoutineDueSource {
     deliveryId: string,
     taskId: string | undefined,
     sideThreadId: string | null | undefined,
+    waitThreadId?: string,
   ): RoutineRun {
     const returnsAnswer = this.#routines.getRecord(run.agentId, run.routineId)?.runIn !== "thread";
     const attached = withDatabaseTransaction(this.#store.database, () => {
       const attachedRun = this.#routines.attachDelivery(run.id, deliveryId);
       if (taskId) this.cards.start(attachedRun, taskId, returnsAnswer, sideThreadId);
+      if (waitThreadId) this.cards.rememberWaitThread(attachedRun, waitThreadId);
       return attachedRun;
     });
     const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
@@ -1702,13 +1675,13 @@ export class RoutineScheduler implements RoutineDueSource {
       const dueRoutines = yield* routineStep(() => this.#routines.due(now, this.#hooks.excludedAgents()));
       for (const due of dueRoutines) {
         if (!active()) break;
-        if (this.#hooks.excludedAgents().has(due.routine.agentId)) continue;
+        if (this.#hooks.excludedAgents().has(due.agentId)) continue;
         const run = yield* routineStep(() => {
-          const { agentId, id } = due.routine;
+          const { agentId, id } = due;
           const current = this.#routines.get(agentId, id);
           if (!current?.active) return null;
           const { id: trigger, nextRunAt } = current.trigger;
-          if (due.triggerId !== trigger || due.nextRunAt !== nextRunAt) return null;
+          if (due.trigger.id !== trigger || due.trigger.nextRunAt !== nextRunAt) return null;
           changedAgents.add(current.agentId);
           if (current.trigger.schedule.kind === "once") return this.#routines.recordDue(current, now, null);
           const openRunReason = this.#openRunSkipReason(current.agentId, current.id);
@@ -1720,10 +1693,10 @@ export class RoutineScheduler implements RoutineDueSource {
           if (openRunReason) agentsWithOpenRuns.add(current.agentId);
           return this.#routines.recordDue(current, now, skipReason);
         }).pipe(
-          Effect.tap(() => Effect.sync(() => this.#busyPeriods.ended(due.routine.agentId))),
+          Effect.tap(() => Effect.sync(() => this.#busyPeriods.ended(due.agentId))),
           Effect.catch((failure) =>
             Effect.sync(() => {
-              this.#reportDueFailure(failure.cause, due.routine.agentId);
+              this.#reportDueFailure(failure.cause, due.agentId);
               return null;
             }),
           ),
@@ -1909,13 +1882,7 @@ export class RoutineScheduler implements RoutineDueSource {
     const receipt = yield* this.#mailbox
       .enqueue({
         ...(thread ? { taskId: thread.taskId } : {}),
-        sender: {
-          kind: "routine",
-          routineId: input.run.routineId,
-          runId: input.run.id,
-          routineName: input.run.routineName,
-          scheduledFor: input.run.scheduledFor,
-        },
+        sender: routineSender(input.run),
         recipientAgentIds: [agent.id],
         text: input.text,
         draftIds: [],
@@ -1967,13 +1934,7 @@ export class RoutineScheduler implements RoutineDueSource {
       if (retriesWhenBusy) this.#checkScriptResults.set(run.id, skips);
       const settled = yield* routineStep(() => {
         const active = this.#routines.activeRuns(run.agentId, run.routineId).some((entry) => entry.id === run.id);
-        if (!active)
-          return (
-            this.#routines.listRuns(run.agentId, run.routineId).find((entry) => entry.id === run.id) ?? {
-              ...run,
-              status: "cancelled" as const,
-            }
-          );
+        if (!active) return this.#routines.run(run.id) ?? { ...run, status: "cancelled" as const };
         if (!this.#agentStaysAfterCheckScript(run.agentId))
           return this.#routines.updateRunStatus(run.id, "cancelled", null);
         if (!skips) return null;
@@ -1989,6 +1950,7 @@ export class RoutineScheduler implements RoutineDueSource {
     }
     recordRestartActivity();
     let routineTaskId: string | undefined;
+    let waitThreadId: string | undefined;
     return yield* Effect.gen({ self: this }, function* () {
       const validateRecipient = yield* routineStep(() => this.#mailbox.prepareDelivery([run.agentId]));
       const agent = yield* this.#store.getOrCreate(run.agentId).pipe(
@@ -2020,17 +1982,12 @@ export class RoutineScheduler implements RoutineDueSource {
             sourceText("error.backend.threadOpenLimitReached", { count: INPUT_LIMITS.agentRoutines }),
           ),
         });
+      waitThreadId = waitThread?.threadId;
       if (!waitThread) routineTaskId = thread?.taskId;
       const receipt = yield* this.#mailbox
         .enqueue({
           ...(thread ? { taskId: thread.taskId } : {}),
-          sender: {
-            kind: "routine",
-            routineId: run.routineId,
-            runId: run.id,
-            routineName: run.routineName,
-            scheduledFor: run.scheduledFor,
-          },
+          sender: routineSender(run),
           recipientAgentIds: [agent.id],
           text: run.instruction,
           draftIds: [],
@@ -2047,16 +2004,12 @@ export class RoutineScheduler implements RoutineDueSource {
         const endedWhileQueuing = active ? this.#cancelRunOfEnded(run) : null;
         if (!active || endedWhileQueuing) {
           this.#cancelIfQueued(agent.id, deliveryId);
-          return (
-            endedWhileQueuing ??
-            this.#routines.listRuns(run.agentId, run.routineId).find((entry) => entry.id === run.id) ??
-            null
-          );
+          return endedWhileQueuing ?? this.#routines.run(run.id);
         }
         const current = this.#routines.run(run.id);
         if (current?.deliveryId === deliveryId) return current;
         try {
-          return this.#attachDelivery(run, deliveryId, routineTaskId, sideThreadId);
+          return this.#attachDelivery(run, deliveryId, routineTaskId, sideThreadId, waitThreadId);
         } catch (error) {
           if (triesAgain(error)) throw error;
           this.#cancelIfQueued(agent.id, deliveryId);
@@ -2098,7 +2051,7 @@ export class RoutineScheduler implements RoutineDueSource {
           const error = failure.cause;
           if (triesAgain(error)) return;
           if (!retriesWhenBusy) {
-            this.#refuseRun({ run, error, sideThreadId, taskId: routineTaskId });
+            this.#refuseRun({ run, error, sideThreadId, taskId: routineTaskId, waitThreadId });
             return;
           }
           const current = this.#routines.getRecord(run.agentId, run.routineId) ? this.#routines.run(run.id) : null;
@@ -2123,13 +2076,7 @@ export class RoutineScheduler implements RoutineDueSource {
     const receipt = yield* this.#mailbox
       .enqueue({
         ...(taskId === null ? {} : { taskId }),
-        sender: {
-          kind: "routine",
-          routineId: run.routineId,
-          runId: run.id,
-          routineName: run.routineName,
-          scheduledFor: run.scheduledFor,
-        },
+        sender: routineSender(run),
         recipientAgentIds: [run.agentId],
         text: run.instruction,
         draftIds: [],
@@ -2303,6 +2250,8 @@ export class RoutineScheduler implements RoutineDueSource {
         () => this.#archiveIfLastRun(run, route.taskId),
       );
     }
+    const waitThreadId = this.cards.waitThread(run);
+    if (waitThreadId) return this.cards.transitionInWaitThread(run, waitThreadId, status, error);
     const database = this.#store.database;
     return this.#conversation.withConversationTransaction(run.agentId, ({ threadId, snapshot: nextSnapshot }) => {
       const transition = this.#appendRunTransition(nextSnapshot, run, status, error, failure?.count);

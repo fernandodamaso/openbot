@@ -1,5 +1,5 @@
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { parseAnswerLine } from "./cua-driver-structured-text";
+import { isUnfinishedLaunch, parseAnswerLine } from "./cua-driver-structured-text";
 
 const LAUNCH_TOOL = "launch_app";
 const BARE_EXECUTABLE = /^[^\\/:"]+\.exe$/iu;
@@ -53,7 +53,8 @@ export function launchStartedNothing(line: Buffer): boolean {
   const result = answer?.ok === true && isDynamicRecord(answer.result) ? answer.result : null;
   if (result?.isError !== true || !Array.isArray(result.content)) return false;
   const [first] = result.content;
-  return isDynamicRecord(first) && typeof first.text === "string" && first.text.startsWith(NOTHING_STARTED);
+  if (!isDynamicRecord(first) || typeof first.text !== "string") return false;
+  return first.text.startsWith(NOTHING_STARTED) && !isUnfinishedLaunch(first.text);
 }
 
 function exactTarget(executable: string, apps: readonly ListedApp[]): DynamicRecord | null {

@@ -98,7 +98,7 @@ export interface CloudVoiceModelInfo extends VoiceModelCapabilities {
 
 export type VoiceModelInfo = LocalVoiceModelInfo | CloudVoiceModelInfo;
 
-const COHERE_TRANSCRIBE_LANGUAGES = [
+export const COHERE_TRANSCRIBE_LANGUAGES = [
   "ar",
   "de",
   "el",
@@ -327,7 +327,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   preferredLanguages: null,
 };
 
-const PARAKEET_TDT_LANGUAGES = [
+export const PARAKEET_TDT_LANGUAGES = [
   "bg",
   "cs",
   "da",
@@ -355,7 +355,12 @@ const PARAKEET_TDT_LANGUAGES = [
   "uk",
 ] as const satisfies readonly WhisperLanguage[];
 
-const WHISPER_LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>> = { nb: "no", nn: "no", iw: "he", jv: "jw" };
+export const WHISPER_LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>> = {
+  nb: "no",
+  nn: "no",
+  iw: "he",
+  jv: "jw",
+};
 const QWEN3_ASR_FIRST_LANGUAGES = ["zh", "yue"] as const satisfies readonly WhisperLanguage[];
 
 export function multilingualVoiceModelId(languages: readonly string[]): LocalVoiceModelId {

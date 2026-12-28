@@ -1,6 +1,5 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import { ROUTINE_MINIMUM_INTERVAL_MINUTES } from "@openbot/contracts/ipc";
-import type { RemoteWorkspacePreferences } from "@openbot/team-client";
 import { type UseQueryResult, useQueries, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef } from "react";
 import { useCSSVariable } from "uniwind";
@@ -16,7 +15,7 @@ import { phoneSidebarPins } from "@/features/workspace/model/agent-pins";
 import { isConnectionStop } from "@/features/workspace/model/connection-waits";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
-import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
+import type { MobileAgent, WorkspaceSyncProps } from "@/features/workspace/model/workspace-types";
 import { currentText, type MobileText, useText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { CustomWidgetSync, resetCustomWidget } from "./custom-widget-sync";
@@ -25,13 +24,6 @@ import { removeWidgetPictures, syncWidgetPictures, widgetPicture } from "./model
 import { buildWidgetProps, WIDGET_ROUTINE_LIMIT, type WidgetPropsSet } from "./model/widget-props";
 import { widgetKit } from "./widget-kit";
 import type { WidgetKit } from "./widget-kit.types";
-
-interface WidgetSyncProps {
-  servers: readonly MobileServer[];
-  serversReady: boolean;
-  agents: readonly MobileAgent[];
-  preferences: Readonly<Record<string, RemoteWorkspacePreferences>>;
-}
 
 const SEND_DELAY_MS = 600;
 const PICTURE_DELAY_MS = 2_500;
@@ -136,7 +128,7 @@ export function resetWidgets(): void {
   );
 }
 
-export function WidgetSync(props: WidgetSyncProps): ReactNode {
+export function WidgetSync(props: WorkspaceSyncProps): ReactNode {
   const kit = widgetKit();
   const lockKnown = useAppLock((state) => state.status !== "loading");
   return kit && lockKnown ? (
@@ -153,7 +145,7 @@ function WidgetKitSync({
   serversReady,
   agents,
   preferences,
-}: WidgetSyncProps & { kit: WidgetKit }): null {
+}: WorkspaceSyncProps & { kit: WidgetKit }): null {
   const text = useText();
   const accent = String(useCSSVariable("--openbot-accent"));
   const actions = useMobileWorkspaceActions();

@@ -960,11 +960,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Язык, на котором вы говорите. Эта модель знает только эти языки и не определяет язык сама.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet сам определяет язык речи. Если он пишет не на том языке, выберите здесь свой. Для английского используется Parakeet Unified EN ({englishSize}). Для других языков — Whisper large-v3 turbo ({size}), который показывает текст только после остановки.",
+    "Parakeet сам определяет язык речи. Если он пишет не на том языке, выберите здесь свой. Для английского используется Parakeet Unified EN ({englishSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
   "settings.voice.language.englishOnly":
     "Bark распознаёт только английский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified распознаёт только английский. При автоматическом выборе используется Parakeet TDT ({automaticSize}). Для других языков — Whisper large-v3 turbo ({size}), который показывает текст только после остановки.",
+    "Parakeet Unified распознаёт только английский. При автоматическом выборе используется Parakeet TDT ({automaticSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
   "settings.voice.language.automatic": "Автоматически",
   "settings.voice.pause.title": "Пауза перед отправкой",
   "settings.voice.pause.description":

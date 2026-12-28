@@ -33,6 +33,7 @@ interface ThreadUnreadMemo {
   readonly changeSequence: number | null;
   readonly states: Map<string | null, ConversationReadState>;
   readonly supportedCursors: Map<string, string | null>;
+  readonly readableMessages: Map<string, boolean>;
 }
 
 export class ConversationReadStore {
@@ -57,21 +58,20 @@ export class ConversationReadStore {
   ): ConversationReadState {
     if (!threadId) return emptyReadState();
     const stored = this.#storedCursor(threadId, memberId);
-    let state: ConversationReadState;
+    let cursor: string | null;
     if (stored === undefined) {
       const baseline = this.#migrationCursor(threadId);
-      const initialCursor =
-        baseline && !this.#messageExists(threadId, baseline) ? this.#latestMessageId(threadId) : baseline;
-      this.#saveCursor(threadId, memberId, initialCursor, "initialized");
-      state = this.#stateFromDatabase(threadId, initialCursor);
+      cursor = baseline && !this.#messageExists(threadId, baseline) ? this.#latestMessageId(threadId) : baseline;
+      this.#saveCursor(threadId, memberId, cursor, "initialized");
     } else if (stored !== null && !this.#messageExists(threadId, stored)) {
-      const latestMessageId = this.#latestMessageId(threadId);
-      this.#saveCursor(threadId, memberId, latestMessageId, "initialized");
-      state = this.#stateFromDatabase(threadId, latestMessageId);
+      cursor = this.#latestMessageId(threadId);
+      this.#saveCursor(threadId, memberId, cursor, "initialized");
     } else {
-      state = this.#stateFromDatabase(threadId, stored);
+      cursor = stored;
     }
-    return this.#withSupportedCursor(threadId, state, options);
+    const memo = this.#activeThreadMemo(threadId);
+    const state = this.#stateFromDatabase(threadId, cursor, memo);
+    return this.#withSupportedCursor(threadId, state, options, memo);
   }
 
   adoptMemberState(sourceMemberId: string, targetMemberId: string): void {
@@ -131,7 +131,13 @@ export class ConversationReadStore {
       nextThroughMessageId = stored;
     }
     this.#saveCursor(threadId, memberId, nextThroughMessageId, "marked");
-    return this.#withSupportedCursor(threadId, this.#stateFromDatabase(threadId, nextThroughMessageId), options);
+    const memo = this.#activeThreadMemo(threadId);
+    return this.#withSupportedCursor(
+      threadId,
+      this.#stateFromDatabase(threadId, nextThroughMessageId, memo),
+      options,
+      memo,
+    );
   }
 
   markUnreadForThread(
@@ -146,7 +152,13 @@ export class ConversationReadStore {
     if (fromMessageId && !fromKey) throw new Error(sourceText("error.backend.readBoundaryUnavailable"));
     const throughMessageId = fromKey ? this.#messageBefore(threadId, fromKey) : null;
     this.#saveCursor(threadId, memberId, throughMessageId, "marked");
-    return this.#withSupportedCursor(threadId, this.#stateFromDatabase(threadId, throughMessageId), options);
+    const memo = this.#activeThreadMemo(threadId);
+    return this.#withSupportedCursor(
+      threadId,
+      this.#stateFromDatabase(threadId, throughMessageId, memo),
+      options,
+      memo,
+    );
   }
 
   markTurnsRead(
@@ -235,9 +247,10 @@ export class ConversationReadStore {
     threadId: string,
     state: ConversationReadState,
     options: ConversationMarkerExclusions,
+    memo: ThreadUnreadMemo | null,
   ): ConversationReadState {
-    const through = this.#supportedCursor(threadId, state.throughMessageId, options);
-    const { unreadCount, firstUnreadMessageId: firstUnread } = this.#fromReadable(threadId, state);
+    const through = this.#supportedCursor(threadId, state.throughMessageId, options, memo);
+    const { unreadCount, firstUnreadMessageId: firstUnread } = this.#fromReadable(threadId, state, memo);
     return {
       unreadCount,
       firstUnreadMessageId: firstUnread && shortMessageId(firstUnread),
@@ -249,12 +262,13 @@ export class ConversationReadStore {
     threadId: string,
     throughMessageId: string | null,
     options: ConversationMarkerExclusions,
+    memo: ThreadUnreadMemo | null,
   ): string | null {
     if (!throughMessageId) return null;
-    if (this.database.connection.isTransaction) {
+    if (!memo) {
       return this.database.supportedConversationCursor(threadId, throughMessageId, options);
     }
-    const { supportedCursors } = this.#threadMemo(threadId);
+    const { supportedCursors } = memo;
     const key = `${throughMessageId}\n${conversationMarkerSqlFilter(options)}`;
     const known = supportedCursors.get(key);
     if (known !== undefined) return known;
@@ -264,11 +278,20 @@ export class ConversationReadStore {
     return supported;
   }
 
+  #activeThreadMemo(threadId: string): ThreadUnreadMemo | null {
+    return this.database.connection.isTransaction ? null : this.#threadMemo(threadId);
+  }
+
   #threadMemo(threadId: string): ThreadUnreadMemo {
     const changeSequence = this.database.threadMessageChangeSequence(threadId);
     const known = this.#unreadMemo.get(threadId);
     if (known?.changeSequence === changeSequence) return known;
-    const memo: ThreadUnreadMemo = { changeSequence, states: new Map(), supportedCursors: new Map() };
+    const memo: ThreadUnreadMemo = {
+      changeSequence,
+      states: new Map(),
+      supportedCursors: new Map(),
+      readableMessages: new Map(),
+    };
     if (this.#unreadMemo.size >= UNREAD_MEMO_THREADS) this.#unreadMemo.clear();
     this.#unreadMemo.set(threadId, memo);
     return memo;
@@ -300,16 +323,26 @@ export class ConversationReadStore {
     return id && shortMessageId(id);
   }
 
-  #fromReadable(threadId: string, state: ConversationReadState): ConversationReadState {
+  #fromReadable(threadId: string, state: ConversationReadState, memo: ThreadUnreadMemo | null): ConversationReadState {
     const next = state.firstUnreadMessageId;
     if (!next) return state;
-    const row = cachedStatement(
-      this.database.connection,
-      "SELECT message_json FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?",
-    ).get(threadId, next);
-    const unreadable =
-      isDynamicRecord(row) && isString(row.message_json) && !decodeConversationMessageJson(row.message_json).length;
-    return unreadable ? this.#fromReadable(threadId, this.#stateFromDatabase(threadId, next)) : state;
+    const knownReadable = memo?.readableMessages.get(next);
+    let unreadable: boolean;
+    if (knownReadable !== undefined) {
+      unreadable = !knownReadable;
+    } else {
+      const row = cachedStatement(
+        this.database.connection,
+        "SELECT message_json FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?",
+      ).get(threadId, next);
+      unreadable =
+        isDynamicRecord(row) && isString(row.message_json) && !decodeConversationMessageJson(row.message_json).length;
+      if (memo) {
+        if (memo.readableMessages.size >= UNREAD_MEMO_CURSORS_PER_THREAD) memo.readableMessages.clear();
+        memo.readableMessages.set(next, !unreadable);
+      }
+    }
+    return unreadable ? this.#fromReadable(threadId, this.#stateFromDatabase(threadId, next, memo), memo) : state;
   }
 
   #messageExists(threadId: string, messageId: string): boolean {
@@ -384,9 +417,13 @@ export class ConversationReadStore {
     return row.message_id;
   }
 
-  #stateFromDatabase(threadId: string, throughMessageId: string | null): ConversationReadState {
-    if (this.database.connection.isTransaction) return this.#unreadStateFromDatabase(threadId, throughMessageId);
-    const memo = this.#threadMemo(threadId);
+  #stateFromDatabase(
+    threadId: string,
+    throughMessageId: string | null,
+    existingMemo?: ThreadUnreadMemo | null,
+  ): ConversationReadState {
+    const memo = existingMemo === undefined ? this.#activeThreadMemo(threadId) : existingMemo;
+    if (!memo) return this.#unreadStateFromDatabase(threadId, throughMessageId);
     const known = memo.states.get(throughMessageId);
     if (known) return { ...known };
     const state = this.#unreadStateFromDatabase(threadId, throughMessageId);

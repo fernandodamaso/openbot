@@ -48,6 +48,7 @@ import {
 import {
   activePlans,
   daysBetween,
+  daysLate,
   dueThisWeek,
   FIELD_KEY,
   formatDay,
@@ -142,7 +143,10 @@ function useCustomerColumns(crm: CrmViewModel): SheetColumn<CustomerRow>[] {
       format,
       totalsByCurrency(rows, amount, (row) => row.customer.currency),
     );
-  const oldestLate = (row: CustomerRow) => row.summary.late[0];
+  const lateDays = (row: CustomerRow) => {
+    const oldest = row.summary.late[0];
+    return oldest ? daysLate(oldest, crm.today()) : null;
+  };
   const plansMonthly = (row: CustomerRow) =>
     activePlans(row.customer, crm.today()).reduce((sum, plan) => sum + monthlyMinor(plan), 0);
   const plansText = (row: CustomerRow) =>
@@ -246,32 +250,14 @@ function useCustomerColumns(crm: CrmViewModel): SheetColumn<CustomerRow>[] {
       label: t("crm.column.late"),
       icon: Clock3,
       width: 120,
-      sort: {
-        kind: "number",
-        value: (row) => {
-          const oldest = oldestLate(row);
-          return oldest ? -daysBetween(crm.today(), oldest.dueOn) : null;
-        },
-      },
+      sort: { kind: "number", value: lateDays },
       cell: (row) => (
-        <Show when={oldestLate(row)} keyed>
-          {(oldest) => (
-            <span class="crm-late">
-              {t("crm.customers.lateDays", { count: -daysBetween(crm.today(), oldest.dueOn) })}
-            </span>
-          )}
+        <Show when={lateDays(row)}>
+          {(days) => <span class="crm-late">{t("crm.customers.lateDays", { count: days() })}</span>}
         </Show>
       ),
-      text: (row) => {
-        const oldest = oldestLate(row);
-        return oldest ? String(-daysBetween(crm.today(), oldest.dueOn)) : "";
-      },
-      filter: {
-        range: (row) => {
-          const oldest = oldestLate(row);
-          return oldest ? -daysBetween(crm.today(), oldest.dueOn) : 0;
-        },
-      },
+      text: (row) => String(lateDays(row) ?? ""),
+      filter: { range: (row) => lateDays(row) ?? 0 },
       total: (rows) => ({ label: t("crm.total.late"), lines: [count(rows, (row) => row.customer.lateMinor > 0)] }),
     },
     {

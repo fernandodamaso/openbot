@@ -602,6 +602,106 @@ try {
     otherQueries.every((setting) => !whatsappPlaceTitles.get(setting)?.includes(whatsappSwitch)),
     JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
   );
+  const browserProxyPlace = "Browser proxy";
+  const browserProxyQueries = ["proxy", "HTTPS_PROXY", "browser proxy", "socks5 for the browser", "browser vpn"];
+  const otherBrowserQueries = ["open links in browser", "network", "browser cookies"];
+  const providerProxyQuery = "Claude proxy";
+  const browserPlaceQueries = [...browserProxyQueries, ...otherBrowserQueries, providerProxyQuery];
+  const browserPlaceStart = toolLogs().length;
+  await runCauseEffect(
+    agents.sendMessage(
+      {
+        agentId: agent.id,
+        text: `${CALL_MARK} ${browserPlaceQueries.map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`).join(" ")}`,
+      },
+      PERSON,
+    ),
+  );
+  const browserPlaceTitles = new Map<string, string[]>();
+  for (const [index, setting] of browserPlaceQueries.entries()) {
+    const match = await logged(setting, browserPlaceStart + index);
+    assert.ok(match.success, setting);
+    const result: { serverPlaces?: { title: string }[] } = JSON.parse(match.text);
+    browserPlaceTitles.set(
+      setting,
+      (result.serverPlaces ?? []).map((place) => place.title),
+    );
+  }
+  pass(
+    "A question about a proxy for the browser finds Browser proxy, and other questions keep their result",
+    browserProxyQueries.every((setting) => browserPlaceTitles.get(setting)?.[0] === browserProxyPlace) &&
+      otherBrowserQueries.every((setting) => !browserPlaceTitles.get(setting)?.includes(browserProxyPlace)) &&
+      browserPlaceTitles.get(providerProxyQuery)?.includes("Providers") === true,
+    JSON.stringify(Object.fromEntries(browserPlaceTitles)),
+  );
+  const nextMessagePlace = "Suggest the next message";
+  const nextMessageQueries = [
+    nextMessagePlace,
+    "suggested replies",
+    "turn off suggestions",
+    "turn off message suggestions in the phone app",
+    "composer autocomplete",
+  ];
+  const otherSuggestionQueries = ["skill suggestions", "stop suggesting skills", "proactivity suggestions"];
+  const nextMessagePlaceQueries = [...nextMessageQueries, ...otherSuggestionQueries, "send message"];
+  const nextMessagePlaceStart = toolLogs().length;
+  await runCauseEffect(
+    agents.sendMessage(
+      {
+        agentId: agent.id,
+        text: `${CALL_MARK} ${nextMessagePlaceQueries.map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`).join(" ")}`,
+      },
+      PERSON,
+    ),
+  );
+  const nextMessagePlaceTitles = new Map<string, string[]>();
+  for (const [index, setting] of nextMessagePlaceQueries.entries()) {
+    const match = await logged(setting, nextMessagePlaceStart + index);
+    assert.ok(match.success, setting);
+    const result: { serverPlaces?: { title: string }[] } = JSON.parse(match.text);
+    nextMessagePlaceTitles.set(
+      setting,
+      (result.serverPlaces ?? []).map((place) => place.title),
+    );
+  }
+  pass(
+    "A question about suggested messages finds Suggest the next message, and other suggestions keep their result",
+    nextMessageQueries.every((setting) => nextMessagePlaceTitles.get(setting)?.includes(nextMessagePlace)) &&
+      nextMessagePlaceTitles.get(nextMessagePlace)?.[0] === nextMessagePlace &&
+      otherSuggestionQueries.every((setting) => nextMessagePlaceTitles.get(setting)?.[0] === "Skill learning") &&
+      [...otherSuggestionQueries, "send message"].every(
+        (setting) => !nextMessagePlaceTitles.get(setting)?.includes(nextMessagePlace),
+      ),
+    JSON.stringify(Object.fromEntries(nextMessagePlaceTitles)),
+  );
+  const handoffPlace = "Handoffs per request";
+  const handoffQueries = [handoffPlace, "handoff", "hand-off", "channel settings", "automatic assignment limit"];
+  const voiceQueries = ["hands free", "channel voice settings"];
+  const chatPlaceQueries = [...handoffQueries, ...voiceQueries, "feature request"];
+  const chatPlaceStart = toolLogs().length;
+  await runCauseEffect(
+    agents.sendMessage(
+      {
+        agentId: agent.id,
+        text: `${CALL_MARK} ${chatPlaceQueries.map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`).join(" ")}`,
+      },
+      PERSON,
+    ),
+  );
+  const chatPlaceTitles = new Map<string, string | undefined>();
+  for (const [index, setting] of chatPlaceQueries.entries()) {
+    const match = await logged(setting, chatPlaceStart + index);
+    assert.ok(match.success, setting);
+    const result: { chatPlaces?: { title: string }[] } = JSON.parse(match.text);
+    chatPlaceTitles.set(setting, result.chatPlaces?.[0]?.title);
+  }
+  pass(
+    "A question about handoffs in a channel finds Handoffs per request, and other questions keep their result",
+    handoffQueries.every((setting) => chatPlaceTitles.get(setting) === handoffPlace) &&
+      voiceQueries.every((setting) => chatPlaceTitles.get(setting) === "Voice conversation") &&
+      chatPlaceTitles.get("feature request") === undefined,
+    JSON.stringify(Object.fromEntries(chatPlaceTitles)),
+  );
   const say = (text: string, person = PERSON) =>
     runCauseEffect(agents.sendMessage({ agentId: agent.id, text }, person));
   const nextCard = async (label: string, send: () => Promise<unknown>) => {

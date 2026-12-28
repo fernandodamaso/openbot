@@ -218,6 +218,9 @@ export const messages = defineMessages("email", {
   "email.compose.send": "Send",
   "email.compose.sent": "Sent",
   "email.compose.saveFailed": "Draft not saved",
+  "email.compose.senderReplaced": "Sent from {address}",
+  "email.compose.senderReplacedHint":
+    "Gmail did not use {alias}. In Gmail, check that it is added and verified in Settings > Accounts > Send mail as.",
   "email.compose.failed": "The email could not be sent.",
   "email.compose.tooManyRecipients": "Use {limit} addresses or fewer in To, Cc and Bcc.",
   "email.compose.invalidRecipients": "Correct the addresses in red.",

@@ -5,6 +5,7 @@ import type { CuaDriverRuntime } from "../cua-driver-runtime";
 import { MAC_PERMISSION_URLS } from "../mac-permission-urls";
 import { parseMacPermission } from "./app-inputs";
 import { authorizedHandler, eventHandler, handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
+import { booleanPayload } from "./validation";
 
 const logger = createOpenBotLogger("computer-use");
 
@@ -39,10 +40,7 @@ export function computerUseIpcHandlers({
           )
             throw new Error("Expected the main window.");
         },
-        (value) => {
-          if (typeof value !== "boolean") throw new Error("Expected browser profile access.");
-          return value;
-        },
+        booleanPayload("Expected browser profile access."),
         (_event, enabled) => runCauseEffect(cuaDriver.setBrowserProfileAccess(enabled)),
       ),
       hasScreenRecordingAccess: handler(hasScreenRecordingAccess),
@@ -66,10 +64,7 @@ export function computerUseIpcHandlers({
             throw new Error("Expected the permission help window.");
           }
         },
-        (value) => {
-          if (typeof value !== "boolean") throw new Error("Expected permission guide visibility.");
-          return value;
-        },
+        booleanPayload("Expected permission guide visibility."),
         (_event, visible) => permissionHelp.setGuideVisible(visible),
       ),
       closePermissionHelp: handler(async () => {

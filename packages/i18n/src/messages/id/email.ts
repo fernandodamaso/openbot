@@ -201,6 +201,9 @@ export const messages = {
   "email.compose.send": "Kirim",
   "email.compose.sent": "Terkirim",
   "email.compose.saveFailed": "Draf tidak tersimpan",
+  "email.compose.senderReplaced": "Dikirim dari {address}",
+  "email.compose.senderReplacedHint":
+    "Gmail tidak memakai {alias}. Di Gmail, periksa apakah alamat itu sudah ditambahkan dan diverifikasi di Setelan > Akun > Kirim email sebagai.",
   "email.compose.failed": "Email tidak dapat dikirim.",
   "email.compose.tooManyRecipients": "Gunakan maksimal {limit} alamat di Kepada, Cc, dan Bcc.",
   "email.compose.invalidRecipients": "Perbaiki alamat berwarna merah.",

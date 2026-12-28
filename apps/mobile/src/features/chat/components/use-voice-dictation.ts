@@ -8,10 +8,6 @@ import {
   isLocalRecognition,
   localRecognitionSupported,
   useLocalModelReady,
-  useParakeetModel,
-  useParakeetUnifiedModel,
-  useQwenModel,
-  useWhisperModel,
 } from "@/features/voice/model/recognition-models";
 import { speechNative } from "@/features/voice/model/speech-native";
 import { useVoiceServer } from "@/features/voice/model/voice-server";
@@ -432,29 +428,11 @@ export function takesDictationLanguage(engine: "system" | ModelRecognition): boo
 export function useActiveRecognition(): "system" | ModelRecognition {
   const recognition = useVoiceSettings((state) => state.recognition);
   const hasKey = useVoiceSettings((state) => state.hasElevenLabsKey);
-  const parakeetReady = useParakeetModel((state) => state.phase === "ready");
-  const unifiedReady = useParakeetUnifiedModel((state) => state.phase === "ready");
-  const qwenReady = useQwenModel((state) => state.phase === "ready");
-  const whisperReady = useWhisperModel((state) => state.phase === "ready");
-  const ultraReady = useLocalModelReady("parakeet-ultra");
-  const thaiReady = useLocalModelReady("zipformer-thai");
-  const lomasubReady = useLocalModelReady("lomasub-open");
-  const senseVoiceReady = useLocalModelReady("sense-voice");
+  const localReady = useLocalModelReady(isLocalRecognition(recognition) ? recognition : "parakeet");
   const serverDictates = useVoiceServer((state) => state.server?.routes.dictation === true);
   const hasGroqKey = useVoiceSettings((state) => state.hasGroqKey);
   if (!modelCaptureAvailable()) return "system";
-  const ready = {
-    parakeet: parakeetReady,
-    "parakeet-unified": unifiedReady,
-    "qwen3-asr": qwenReady,
-    "whisper-turbo": whisperReady,
-    "parakeet-ultra": ultraReady,
-    "zipformer-thai": thaiReady,
-    "lomasub-open": lomasubReady,
-    "sense-voice": senseVoiceReady,
-  };
-  if (isLocalRecognition(recognition) && ready[recognition] && localRecognitionSupported(recognition))
-    return recognition;
+  if (isLocalRecognition(recognition) && localReady && localRecognitionSupported(recognition)) return recognition;
   if (recognition === "elevenlabs" && hasKey) return "elevenlabs";
   if (recognition === "voice-server" && serverDictates) return "voice-server";
   if (recognition === "groq" && hasGroqKey) return "groq";

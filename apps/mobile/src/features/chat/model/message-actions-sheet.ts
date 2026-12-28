@@ -1,6 +1,7 @@
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { router } from "expo-router";
 import { useSyncExternalStore } from "react";
+import { createListeners } from "@/shared/lib/listeners";
 
 export interface MessageActionsRequest {
   messageId: string;
@@ -32,16 +33,11 @@ export interface MessageChannelTargets {
 }
 
 let current: MessageActionsRequest | null = null;
-const listeners = new Set<() => void>();
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+const { subscribe, notify } = createListeners();
 
 export function openMessageActions(request: MessageActionsRequest) {
   current = request;
-  for (const listener of listeners) listener();
+  notify();
   router.push("/message-actions");
 }
 
@@ -52,7 +48,7 @@ export function messageActionsOpen(): boolean {
 export function releaseMessageActions(request: MessageActionsRequest | null) {
   if (current !== request) return;
   current = null;
-  for (const listener of listeners) listener();
+  notify();
 }
 
 export function useMessageActionsRequest(): MessageActionsRequest | null {

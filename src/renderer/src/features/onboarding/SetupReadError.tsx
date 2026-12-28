@@ -1,10 +1,8 @@
-import { AppLogo } from "@openbot/brand";
 import { Button, ErrorReference } from "@openbot/ui";
+import { AccountBrand } from "@openbot/ui/features/account/AccountBrand";
 import { useText } from "@openbot/ui/text";
 import { usePlatform } from "../../platform";
 import { useSetup } from "./onboarding-context";
-
-const PRODUCT_NAME = "OpenBot";
 
 export function SetupReadError() {
   const { t } = useText();
@@ -13,15 +11,7 @@ export function SetupReadError() {
   return (
     <main class="account-login-screen">
       <div class="account-login-shell">
-        <header class="account-login-brand-lockup">
-          <AppLogo
-            variant={platform.appInfo()?.variant ?? "production"}
-            animation="blink"
-            interactive
-            class="account-login-logo"
-          />
-          <span class="account-login-wordmark">{PRODUCT_NAME}</span>
-        </header>
+        <AccountBrand variant={platform.appInfo()?.variant ?? "production"} />
         <section
           class="account-login"
           aria-labelledby="setup-read-error-title"

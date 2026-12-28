@@ -29,15 +29,6 @@ export function locationOwner(tab: { ownerAgentId: string | null; ownerThreadId:
   return tab.ownerThreadId === null ? null : `thread:${tab.ownerThreadId}`;
 }
 
-export function locationOrigin(url: string): string | null {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.origin : null;
-  } catch {
-    return null;
-  }
-}
-
 function settle(pending: PendingLocation | undefined, granted: boolean): void {
   if (pending) clearTimeout(pending.deadline);
   for (const answer of pending?.answers ?? []) answer(granted);

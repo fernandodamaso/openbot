@@ -6,8 +6,8 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { useCSSVariable, useUniwind } from "uniwind";
 import type { ComposerVoice } from "@/features/chat/components/composer-voice";
-import { mixColor } from "@/features/settings/model/message-color";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
+import { mixColor } from "@/shared/lib/mix-color";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { ArrowUp, Mic, MicOff, Phone, Square } from "@/shared/ui/icons";
 

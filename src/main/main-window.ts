@@ -429,8 +429,8 @@ export function createMainWindowController({
       if (holder.current === window) holder.current = null;
       for (const chat of chatWindows.values()) chat.window.close();
       for (const game of gameWindows.values()) game.window.close();
-      for (const email of emailWindows.values()) email.close();
-      for (const dashboard of dashboardWindows.values()) dashboard.close();
+      for (const email of serverWindows.email.values()) email.close();
+      for (const dashboard of serverWindows.dashboard.values()) dashboard.close();
     });
     window.on("move", () => rememberMainWindowBounds(window.getNormalBounds()));
     window.on("resize", () => {
@@ -520,20 +520,17 @@ export function createMainWindowController({
     return gameWindowList().find((window) => window.webContents === contents);
   }
 
-  const emailWindows = new Map<string, BrowserWindow>();
+  const serverWindows = {
+    email: new Map<string, BrowserWindow>(),
+    dashboard: new Map<string, BrowserWindow>(),
+  };
 
-  function emailWindowList(): BrowserWindow[] {
-    return [...emailWindows.values()].filter((window) => !window.isDestroyed());
-  }
-
-  const dashboardWindows = new Map<string, BrowserWindow>();
-
-  function dashboardWindowList(): BrowserWindow[] {
-    return [...dashboardWindows.values()].filter((window) => !window.isDestroyed());
+  function serverWindowList(kind: keyof typeof serverWindows): BrowserWindow[] {
+    return [...serverWindows[kind].values()].filter((window) => !window.isDestroyed());
   }
 
   function secondaryWindowList(): BrowserWindow[] {
-    return [...chatWindowList(), ...gameWindowList(), ...emailWindowList(), ...dashboardWindowList()];
+    return [...chatWindowList(), ...gameWindowList(), ...serverWindowList("email"), ...serverWindowList("dashboard")];
   }
 
   function chatWindowList(): BrowserWindow[] {
@@ -669,38 +666,20 @@ export function createMainWindowController({
     });
   }
 
-  function openEmailWindow(target: EmailWindowTarget): void {
-    const key = target.serverId;
-    if (focusExistingWindow(emailWindows.get(key))) return;
-    const query = { window: "email", server: target.serverId };
+  function openServerWindow(kind: keyof typeof serverWindows, serverId: string): void {
+    const windows = serverWindows[kind];
+    if (focusExistingWindow(windows.get(serverId))) return;
     const window = createSecondaryWindow({
       width: 1180,
       height: 780,
       minWidth: 900,
       minHeight: 480,
       onClosed: () => {
-        if (emailWindows.get(key) === window) emailWindows.delete(key);
+        if (windows.get(serverId) === window) windows.delete(serverId);
       },
     });
-    emailWindows.set(key, window);
-    loadSecondaryWindow(window, query, "Could not load the email window");
-  }
-
-  function openDashboardWindow(target: DashboardWindowTarget): void {
-    const key = target.serverId;
-    if (focusExistingWindow(dashboardWindows.get(key))) return;
-    const query = { window: "dashboard", server: target.serverId };
-    const window = createSecondaryWindow({
-      width: 1180,
-      height: 780,
-      minWidth: 900,
-      minHeight: 480,
-      onClosed: () => {
-        if (dashboardWindows.get(key) === window) dashboardWindows.delete(key);
-      },
-    });
-    dashboardWindows.set(key, window);
-    loadSecondaryWindow(window, query, "Could not load the dashboard window");
+    windows.set(serverId, window);
+    loadSecondaryWindow(window, { window: kind, server: serverId }, `Could not load the ${kind} window`);
   }
 
   function openMainWindow(): BrowserWindow {
@@ -813,8 +792,8 @@ export function createMainWindowController({
       const window = gameWindowOf(contents);
       window?.setFullScreen(!window.isFullScreen());
     },
-    openEmailWindow,
-    openDashboardWindow,
+    openEmailWindow: ({ serverId }) => openServerWindow("email", serverId),
+    openDashboardWindow: ({ serverId }) => openServerWindow("dashboard", serverId),
     openMainWindow,
     ensureMainWindow,
     loadRenderer,

@@ -10,6 +10,7 @@ import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { writeClipboardText } from "../../clipboard";
+import { readStored, writeStored } from "../../stored-value";
 import { type DashboardPort, dashboardPort } from "./dashboard-port";
 
 const NO_PAGES: readonly DashboardPageSummary[] = [];
@@ -18,23 +19,8 @@ const selectedKey = (server: string) => `openbot:dashboard-page:${server}`;
 
 const [pageRequest, setPageRequest] = createSignal<{ server: string; pageId: string } | null>(null);
 
-function readSelected(server: string): string | null {
-  try {
-    return localStorage.getItem(selectedKey(server)) || null;
-  } catch {
-    return null;
-  }
-}
-
-function rememberSelected(server: string, pageId: string | null): void {
-  try {
-    if (pageId === null) localStorage.removeItem(selectedKey(server));
-    else localStorage.setItem(selectedKey(server), pageId);
-  } catch {}
-}
-
 export function requestDashboardPage(server: string, pageId: string): void {
-  rememberSelected(server, pageId);
+  writeStored(selectedKey(server), pageId);
   setPageRequest({ server, pageId });
 }
 
@@ -136,7 +122,7 @@ export function createDashboardPagesStore(
       setPageFailed(false);
       setPublishing(null);
       setPage(null);
-      setSelected(readSelected(server));
+      setSelected(readStored(selectedKey(server)) || null);
       wanted = null;
       if (!on) return;
       readList(server, id);
@@ -163,7 +149,7 @@ export function createDashboardPagesStore(
     if (pageId === null || list.pages.some((entry) => entry.id === pageId)) return;
     if (untrack(selected) !== pageId) return;
     setSelected(null);
-    rememberSelected(server, null);
+    writeStored(selectedKey(server), null);
     actionToast.error(currentText().t("dashboard.error.pageDeleted"));
   }
 
@@ -186,7 +172,7 @@ export function createDashboardPagesStore(
     void change({ type: "remove", pageId }).then((list) => {
       if (!list || untrack(selected) !== pageId) return;
       setSelected(null);
-      rememberSelected(untrack(serverId), null);
+      writeStored(selectedKey(untrack(serverId)), null);
     });
   }
 
@@ -284,7 +270,7 @@ export function createDashboardPagesStore(
     selected,
     select: (pageId: string | null) => {
       setSelected(pageId);
-      rememberSelected(untrack(serverId), pageId);
+      writeStored(selectedKey(untrack(serverId)), pageId);
     },
     page,
     mainPageId,

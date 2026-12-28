@@ -12,7 +12,7 @@ import {
   type DiscoveredModel,
   type FoundModels,
   savedHeaderDrafts,
-  tokenCountText,
+  savedModelDraft,
 } from "./custom-provider-form";
 
 interface DetectedBase {
@@ -77,14 +77,7 @@ export function detectedModelsDraft(
     provider.added && provider.savedModels
       ? provider.savedModels
       : provider.models.slice(0, CUSTOM_PROVIDER_LIMITS.models);
-  const models = source.map((model) => ({
-    id: model.id,
-    name: model.name ?? "",
-    contextWindow: model.contextWindow === undefined ? "" : tokenCountText(model.contextWindow, format),
-    maxOutput: model.maxOutput === undefined ? "" : tokenCountText(model.maxOutput, format),
-    ...(model.reasoningEfforts ? { reasoningEfforts: [...model.reasoningEfforts] } : {}),
-    ...(model.inputs ? { inputs: [...model.inputs] } : {}),
-  }));
+  const models = source.map((model) => savedModelDraft(model, format));
   return {
     providerId: provider.id,
     displayName: provider.name,

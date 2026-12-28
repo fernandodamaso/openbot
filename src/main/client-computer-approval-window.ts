@@ -1,7 +1,8 @@
 import { localeDirection, type TranslatedLocale } from "@openbot/i18n";
 import { BrowserWindow, type Rectangle, screen } from "electron";
+import { escapeHtml } from "../backend/html-text";
 import type { ClientComputerApproval } from "./client-computer-client";
-import { escapeHtml, lockedDataPagePreferences } from "./locked-data-page";
+import { lockedDataPagePreferences } from "./locked-data-page";
 
 interface ComputerApprovalPrompt {
   title: string;

@@ -8,17 +8,9 @@ import { sourceText } from "@openbot/i18n/source";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin } from "./request-helpers";
 
 type Folders = NonNullable<TeamApiAdmin["channelFolders"]>;
-
-function parsed<T>(parse: (value: unknown) => T, body: DynamicRecord): T {
-  try {
-    return parse(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid channel folder input.");
-  }
-}
 
 export async function routeChannelFolders(
   context: TeamApiRequestContext,
@@ -47,15 +39,15 @@ async function answer(
     case CHANNEL_FOLDERS_ROUTES.read:
       return json(200, await folders.list(channelId));
     case CHANNEL_FOLDERS_ROUTES.add: {
-      const input = parsed(parseChannelFolderInput, body);
+      const input = parsedInput(parseChannelFolderInput, body, "Invalid channel folder input.");
       return json(200, await folders.add(input.channelId, input.path));
     }
     case CHANNEL_FOLDERS_ROUTES.remove: {
-      const input = parsed(parseChannelFolderInput, body);
+      const input = parsedInput(parseChannelFolderInput, body, "Invalid channel folder input.");
       return json(200, await folders.remove(input.channelId, input.path));
     }
     default: {
-      const input = parsed(parseBrowseChannelFoldersInput, body);
+      const input = parsedInput(parseBrowseChannelFoldersInput, body, "Invalid channel folder input.");
       const listed = await folders.browse(input.path);
       if (!listed) throw new HttpError(404, sourceText("error.team.folderUnavailable"));
       return json(200, listed);

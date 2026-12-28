@@ -1,5 +1,5 @@
 import type { RoutineSchedule } from "@openbot/contracts/ipc";
-import { routineOnceInstant, sameZoneClock } from "@openbot/team-client/routine-schedule";
+import { routineOnceCompleted, sameZoneClock } from "@openbot/team-client/routine-schedule";
 import {
   ROUTINE_EVERY_DAY,
   routineScheduleToDraft,
@@ -167,8 +167,7 @@ function routineSchedule(routine: RoutineRecord): RoutineSchedule | null {
 
 function routineCompleted(routine: RoutineRecord): boolean {
   const schedule = routineSchedule(routine);
-  if (routine.active || schedule?.kind !== "once") return false;
-  return Date.parse(routine.updatedAt) >= routineOnceInstant(schedule, routine.timezone).getTime();
+  return schedule !== null && routineOnceCompleted({ ...routine, schedule });
 }
 
 function routineSummary(routine: RoutineRecord, completed: boolean, text: MobileText): string {

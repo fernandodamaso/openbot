@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ViewStyle } from "react-native";
 import Animated, {
   type SharedValue,
   useAnimatedReaction,
@@ -9,10 +10,30 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import type { LargeTitleScroll } from "@/shared/components/large-title";
 import { useReducedMotion } from "@/shared/lib/motion";
-import { BLOUB_MOVE } from "./bloub-look";
+import { BLOUB_MOVE, bloubGradient, type useBloubColors } from "./bloub-look";
 
+export const HOME_BLOCK_TOP_GAP = 2;
+export const HOME_BLOCK_BOTTOM_PADDING = 20;
+const BLOCK_RADIUS = 28;
 const LIST_GAP = 12;
 const HIDDEN_MARGIN = 20;
+
+export function homeBlockShell(colors: ReturnType<typeof useBloubColors>, headerHeight: number): ViewStyle {
+  return {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingTop: headerHeight + HOME_BLOCK_TOP_GAP,
+    paddingBottom: HOME_BLOCK_BOTTOM_PADDING,
+    borderBottomLeftRadius: BLOCK_RADIUS,
+    borderBottomRightRadius: BLOCK_RADIUS,
+    borderCurve: "continuous",
+    overflow: "hidden",
+    backgroundColor: colors.body,
+    experimental_backgroundImage: bloubGradient(colors.light, colors.body),
+  };
+}
 
 export function HomeBlockSpacer({ pushDown }: { pushDown: SharedValue<number> }) {
   const style = useAnimatedStyle(() => ({ height: pushDown.get() }));

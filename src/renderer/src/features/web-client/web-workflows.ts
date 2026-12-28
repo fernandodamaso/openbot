@@ -7,7 +7,6 @@ import {
   isWorkflowBuilderSession,
   STORAGE_CAPABILITY,
   type TeamRealtimeEvent,
-  telegramChatIsDirect,
   WORKFLOW_MEDIA_CATALOG_MAX,
   type WorkflowFileMediaKind,
   type WorkflowFileSaveResult,
@@ -151,6 +150,7 @@ import { currentText } from "@openbot/ui/text";
 import { Effect } from "effect";
 import { createSignal } from "solid-js";
 import type { GitHubConnectorPort } from "../connectors/github-connector-port";
+import { workflowPlaces, workflowSlackWorkspaces, workflowTelegramChats } from "../workflows/workflow-option-lists";
 import {
   checkPicture,
   isWorkflowBuilderEvent,
@@ -480,17 +480,7 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
       }),
     async places() {
       if (!placesSupported()) return [];
-      const connections = await connectionOptions();
-      return connections.flatMap((connection) =>
-        connection.places.map((place) => ({
-          connectionId: connection.connectionId,
-          placeId: place.id,
-          label: `${connection.connectionName} · ${place.name}`,
-          platform: connection.platform,
-          connection: connection.connectionName,
-          name: place.name,
-        })),
-      );
+      return workflowPlaces(await connectionOptions());
     },
     async channels() {
       if (!channelsSupported()) return [];
@@ -502,23 +492,11 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
     },
     async telegramChats() {
       if (!chatsSupported()) return [];
-      return (await connectionOptions())
-        .filter((option) => option.platform === "telegram")
-        .map((option) => ({
-          connectionId: option.connectionId,
-          name: option.connectionName,
-          direct: telegramChatIsDirect(option.places),
-        }));
+      return workflowTelegramChats(await connectionOptions());
     },
     async slackWorkspaces() {
       if (!chatsSupported()) return [];
-      return (await connectionOptions())
-        .filter((option) => option.platform === "slack")
-        .map((option) => ({
-          connectionId: option.connectionId,
-          name: option.connectionName,
-          channels: option.places.map((place) => ({ id: place.id, name: place.name.replace(/^#/u, "") })),
-        }));
+      return workflowSlackWorkspaces(await connectionOptions());
     },
     async emailMailboxes() {
       if (!options.admin() || !has(WORKFLOWS_EMAIL_CAPABILITY)) return [];
@@ -592,6 +570,7 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
     },
     githubConnector: options.githubConnector,
     remote: () => true,
+    inBrowser: () => true,
     openUrl: openWebLink,
   };
 }

@@ -5,6 +5,7 @@ import type { BrowserProxyFailure } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { type BrowserOperationError, browserFailure } from "../browser-effects";
+import { ipv6Groups } from "../network-address";
 
 export interface SocksUpstream {
   host: string;
@@ -135,30 +136,11 @@ function parseRequest(head: string, expectedAuthorization: Buffer): RelayRequest
   return { target: authority, head: Buffer.from(requestHead.join("\r\n"), "latin1"), tunnel: false };
 }
 
-function ipv6Words(host: string): number[] | null {
-  let text = host.split("%")[0] ?? "";
-  const dotted = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/u.exec(text);
-  if (dotted) {
-    const [, a = "", b = "", c = "", d = ""] = dotted;
-    const word = (high: string, low: string) => ((Number(high) << 8) | Number(low)).toString(16);
-    text = `${text.slice(0, dotted.index)}${word(a, b)}:${word(c, d)}`;
-  }
-  const halves = text.split("::");
-  if (halves.length > 2) return null;
-  const parse = (part: string | undefined) => (part ? part.split(":").map((word) => Number.parseInt(word, 16)) : []);
-  const left = parse(halves[0]);
-  const right = parse(halves[1]);
-  const missing = 8 - left.length - right.length;
-  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
-  const words = [...left, ...Array<number>(halves.length === 1 ? 0 : missing).fill(0), ...right];
-  return words.every((word) => Number.isInteger(word) && word >= 0 && word <= 0xffff) ? words : null;
-}
-
 function socksAddress(host: string): Buffer | null {
   const family = isIP(host);
   if (family === 4) return Buffer.from([0x01, ...host.split(".").map(Number)]);
   if (family === 6) {
-    const words = ipv6Words(host);
+    const words = ipv6Groups(host);
     if (words === null) return null;
     const address = Buffer.alloc(17);
     address[0] = 0x04;

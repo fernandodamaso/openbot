@@ -1,7 +1,7 @@
 import { agentTemplateShareOrigin } from "@openbot/contracts/agent-template-links";
 import type { McpServerConfig, McpTestResult } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n";
-import { runTeamEffect } from "@openbot/team-client";
+import { runTeamEffect, runTeamRequest } from "@openbot/team-client";
 import { createMarketplaceCatalog } from "@openbot/team-client/marketplace-catalog";
 import {
   cancelMcpSignIn,
@@ -35,7 +35,6 @@ import {
 } from "@openbot/team-client/team-admin-requests";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import { currentText } from "@openbot/ui/text";
-import { Effect } from "effect";
 import type { AgentTemplateInstallCalls } from "../agent-templates/agent-templates-port";
 import type { MarketplaceCalls } from "../settings/marketplace-calls";
 import { webAgentSkillLimit } from "./web-agent-settings";
@@ -60,24 +59,22 @@ export function createWebMarketplaceCalls(
   const catalog = createMarketplaceCatalog(accountFetch);
   const relay = webMcpRelay(undefined, () => hostSignIn.hostedReturn());
   const hostTabs = new Map<string, string | null>();
-  const run = <T>(effect: Effect.Effect<T, { cause: unknown }>) =>
-    runTeamEffect(effect.pipe(Effect.mapError((error) => error.cause)));
 
   async function signInOnHostTab(serverId: string, config: McpServerConfig): Promise<McpTestResult> {
     if (!hostSignIn.canAdminister()) return { toolCount: 0, error: sourceText("error.mcp.signInPageOnServer") };
     if (!hostSignIn.hostTab()) return { toolCount: 0, error: sourceText("error.mcp.signInOnHost") };
     const url = config.url;
-    await run(startMcpSignIn(request(serverId), { config }));
+    await runTeamRequest(startMcpSignIn(request(serverId), { config }));
     hostTabs.set(url, null);
     try {
       while (true) {
-        const status = await run(mcpSignInStatus(request(serverId), { url }));
+        const status = await runTeamRequest(mcpSignInStatus(request(serverId), { url }));
         if (status.result) return status.result;
         hostTabs.set(url, status.tabId);
         await new Promise((resolve) => setTimeout(resolve, HOST_SIGN_IN_POLL_MS));
       }
     } catch (error) {
-      void run(cancelMcpSignIn(request(serverId), { url })).catch(() => undefined);
+      void runTeamRequest(cancelMcpSignIn(request(serverId), { url })).catch(() => undefined);
       throw error;
     } finally {
       hostTabs.delete(url);
@@ -98,71 +95,44 @@ export function createWebMarketplaceCalls(
     shareOrigin: agentTemplateShareOrigin(window.location.origin),
     agentSkills: (serverId) => ({
       skillLimit: async () => webAgentSkillLimit(request(serverId), supportsSkillLimit()),
-      newAgentSkills: async () =>
-        runTeamEffect(getHostNewAgentSkills(request(serverId)).pipe(Effect.mapError((error) => error.cause))),
-      setNewAgentSkill: async (input) =>
-        runTeamEffect(setHostNewAgentSkill(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-      listInstalled: async (agentId) =>
-        runTeamEffect(listAgentSkills(request(serverId), agentId).pipe(Effect.mapError((error) => error.cause))),
-      install: async (input) =>
-        runTeamEffect(installAgentSkill(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-      uninstall: async (input) =>
-        runTeamEffect(uninstallAgentSkill(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-      setEnabled: async (input) =>
-        runTeamEffect(setAgentSkillEnabled(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-      readGithub: async (link) =>
-        runTeamEffect(readGithubSkills(request(serverId), link).pipe(Effect.mapError((error) => error.cause))),
-      listLibrary: async () =>
-        runTeamEffect(listLibrarySkills(request(serverId)).pipe(Effect.mapError((error) => error.cause))),
+      newAgentSkills: async () => runTeamRequest(getHostNewAgentSkills(request(serverId))),
+      setNewAgentSkill: async (input) => runTeamRequest(setHostNewAgentSkill(request(serverId), input)),
+      listInstalled: async (agentId) => runTeamRequest(listAgentSkills(request(serverId), agentId)),
+      install: async (input) => runTeamRequest(installAgentSkill(request(serverId), input)),
+      uninstall: async (input) => runTeamRequest(uninstallAgentSkill(request(serverId), input)),
+      setEnabled: async (input) => runTeamRequest(setAgentSkillEnabled(request(serverId), input)),
+      readGithub: async (link) => runTeamRequest(readGithubSkills(request(serverId), link)),
+      listLibrary: async () => runTeamRequest(listLibrarySkills(request(serverId))),
       deleteLibrary: async (skillIds) =>
-        runTeamEffect(
-          deleteLibrarySkills(request(serverId), { skillIds: [...skillIds] }).pipe(
-            Effect.mapError((error) => error.cause),
-          ),
-        ),
+        runTeamRequest(deleteLibrarySkills(request(serverId), { skillIds: [...skillIds] })),
     }),
     mcp: {
-      listMcpServers: async (serverId) =>
-        runTeamEffect(listMcpServers(request(serverId)).pipe(Effect.mapError((error) => error.cause))),
-      listMcpSignIns: async (serverId) =>
-        runTeamEffect(listMcpSignIns(request(serverId)).pipe(Effect.mapError((error) => error.cause))),
-      testMcpServer: async (input, serverId) =>
-        runTeamEffect(testMcpServer(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-      saveMcpServer: async (input, serverId) =>
-        runTeamEffect(saveMcpServer(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-      removeMcpServer: async (input, serverId) =>
-        runTeamEffect(removeMcpServer(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-      setMcpServerEnabled: async (input, serverId) =>
-        runTeamEffect(setMcpServerEnabled(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-      signOutMcpServer: async (input, serverId) =>
-        runTeamEffect(signOutMcpServer(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-      mcpSignInApp: async (input, serverId) =>
-        runTeamEffect(mcpSignInApp(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-      saveMcpSignInApp: async (input, serverId) =>
-        runTeamEffect(saveMcpSignInApp(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-      removeMcpSignInApp: async (input, serverId) =>
-        runTeamEffect(removeMcpSignInApp(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
+      listMcpServers: async (serverId) => runTeamRequest(listMcpServers(request(serverId))),
+      listMcpSignIns: async (serverId) => runTeamRequest(listMcpSignIns(request(serverId))),
+      testMcpServer: async (input, serverId) => runTeamRequest(testMcpServer(request(serverId), input)),
+      saveMcpServer: async (input, serverId) => runTeamRequest(saveMcpServer(request(serverId), input)),
+      removeMcpServer: async (input, serverId) => runTeamRequest(removeMcpServer(request(serverId), input)),
+      setMcpServerEnabled: async (input, serverId) => runTeamRequest(setMcpServerEnabled(request(serverId), input)),
+      signOutMcpServer: async (input, serverId) => runTeamRequest(signOutMcpServer(request(serverId), input)),
+      mcpSignInApp: async (input, serverId) => runTeamRequest(mcpSignInApp(request(serverId), input)),
+      saveMcpSignInApp: async (input, serverId) => runTeamRequest(saveMcpSignInApp(request(serverId), input)),
+      removeMcpSignInApp: async (input, serverId) => runTeamRequest(removeMcpSignInApp(request(serverId), input)),
       signInMcpServer: async ({ config }, serverId) => {
         if (!serverId) throw new Error(sourceText("error.mcp.signInOnHost"));
         const result = await relay.signIn(request(serverId), config);
         return result ?? signInOnHostTab(serverId, config);
       },
       cancelMcpSignIn: async (input, serverId) => {
-        await runTeamEffect(cancelMcpSignIn(request(serverId), input).pipe(Effect.mapError((error) => error.cause)));
+        await runTeamRequest(cancelMcpSignIn(request(serverId), input));
       },
     },
     t3Code: {
-      find: async (serverId) =>
-        runTeamEffect(findT3Code(request(serverId)).pipe(Effect.mapError((error) => error.cause))),
+      find: async (serverId) => runTeamRequest(findT3Code(request(serverId))),
     },
     mcpAccess: {
-      get: async (serverId) =>
-        runTeamEffect(getHostMcpAccess(request(serverId)).pipe(Effect.mapError((error) => error.cause))),
-      set: async (input, serverId) =>
-        runTeamEffect(setHostMcpAccess(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-      roles: async (serverId) =>
-        (await runTeamEffect(getHostAgentAccess(request(serverId)).pipe(Effect.mapError((error) => error.cause))))
-          .roles ?? [],
+      get: async (serverId) => runTeamRequest(getHostMcpAccess(request(serverId))),
+      set: async (input, serverId) => runTeamRequest(setHostMcpAccess(request(serverId), input)),
+      roles: async (serverId) => (await runTeamRequest(getHostAgentAccess(request(serverId)))).roles ?? [],
     },
     signInRelay: {
       page: async (url) => relay.page(url),
@@ -172,9 +142,7 @@ export function createWebMarketplaceCalls(
     },
     addAgent: async (input, serverId) => {
       if (!serverId) throw new Error(noAgentInstall());
-      return runTeamEffect(
-        installMarketplaceAgent(request(serverId), input).pipe(Effect.mapError((error) => error.cause)),
-      );
+      return runTeamRequest(installMarketplaceAgent(request(serverId), input));
     },
     openUrl: async (url) => {
       const protocol = URL.parse(url)?.protocol;
@@ -201,9 +169,7 @@ export function createWebAgentTemplateCalls(
     agent: {
       addTemplateAgent: async (input, serverId) => {
         if (!serverId) throw new Error(noAgentInstall());
-        return runTeamEffect(
-          installAgentTemplate(request(serverId), input).pipe(Effect.mapError((error) => error.cause)),
-        );
+        return runTeamRequest(installAgentTemplate(request(serverId), input));
       },
     },
   };

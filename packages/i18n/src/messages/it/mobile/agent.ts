@@ -889,7 +889,7 @@ export const messages = {
     "I messaggi di questa chat vengono eliminati e l'agente li dimentica. La sua configurazione resta.",
   "mobile.agent.deleteHistory.confirmTitle": "Eliminare la cronologia della chat con {name}?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Tutti i messaggi e i file di questa chat vengono eliminati da OpenBot e l'agente li dimentica. Non puoi annullare. Thread secondari, istruzioni, modello, strumenti, memorie, spazio di lavoro e browser non cambiano.",
+    "Tutti i messaggi e i file di questa chat vengono eliminati da OpenBot e l'agente li dimentica. Non puoi annullare. Thread secondari, istruzioni, modello, strumenti, memorie, spazio di lavoro e browser non cambiano. OpenBot elimina anche la cronologia salvata dal provider CLI. Una parte può restare: Codex archivia soltanto le sue chat, alcuni provider non possono eliminare la propria e un server con una versione precedente la conserva.",
   "mobile.agent.deleteHistory.confirm": "Elimina cronologia",
   "mobile.agent.deleteHistory.failed": "Impossibile eliminare la cronologia",
   "mobile.agent.deleteHistory.failedBody": "L'host non ha potuto eliminare la cronologia.",

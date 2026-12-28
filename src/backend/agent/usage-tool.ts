@@ -58,7 +58,9 @@ export function usageToolPayload({ usage, statuses, reader, onlyAccountsOf }: Us
         ...(label && !onlyAccountsOf ? { label } : {}),
         ...(yours ? { yours: true as const } : {}),
         ...(sharesQuota ? { sharesQuotaWith: DEFAULT_PROVIDER_ACCOUNT_ID } : {}),
-        ...(row.unavailable ? { unavailable: row.unavailable } : { windows: row.listedWindows.map(usageWindow) }),
+        ...(row.unavailable
+          ? { unavailable: row.unavailable, ...(row.readFailedCause ? { cause: row.readFailedCause } : {}) }
+          : { windows: row.listedWindows.map(usageWindow) }),
         ...(row.money.length > 0 ? { money: row.money } : {}),
       };
     }),

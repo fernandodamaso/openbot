@@ -85,7 +85,11 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { AccountAccessTokens, isAccountAccessTokenExpired } from "@openbot/team-client/account-access-token";
 import { ListedOwnerTransfers } from "@openbot/team-client/listed-owner-transfers";
-import { inviteEmailRateLimitedText, parseRetryAfterSeconds } from "@openbot/team-client/remote-directory";
+import {
+  inviteEmailRateLimitedText,
+  parseRetryAfterSeconds,
+  type RemoteTeamInvite,
+} from "@openbot/team-client/remote-directory";
 import { referenceFrom, safeReference } from "@openbot/user-errors";
 import { Deferred, Duration, Effect, Exit, type Layer, Result, Schema, Semaphore } from "effect";
 import { createLocalJWKSet, type JWTPayload, jwtVerify } from "jose";
@@ -115,7 +119,6 @@ import {
   type RegisteredRemoteHost,
   type RemoteHostSummary,
   type RemoteInvitePreview,
-  type RemoteInviteRecord,
   type RemoteMemberRecord,
 } from "./central-auth-records";
 import { awaitCompanySignIn, type CompanySignInBrowser, CompanySignInBrowserError } from "./company-sign-in-browser";
@@ -1552,7 +1555,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     function* (
       this: CentralAuthManager,
       hostId: string,
-    ): Effect.fn.Return<RemoteInviteRecord[], CentralAuthOperationError, CentralAuthTransport> {
+    ): Effect.fn.Return<RemoteTeamInvite[], CentralAuthOperationError, CentralAuthTransport> {
       return yield* this.#authorizedRequestEffect(
         `/v2/remote/hosts/${encodeURIComponent(hostId)}/invites`,
         { method: "GET" },
@@ -2438,11 +2441,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
         { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) },
         decodeVoid,
       );
-      return yield* this.#authorizedRequestEffect(
-        companySignInPath(hostId),
-        { method: "GET" },
-        decodeCompanySignInSettings,
-      );
+      return yield* this.companySignInSettings(hostId);
     },
     (operation) => this.#owned(operation),
   ).bind(this);
@@ -2450,11 +2449,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
   readonly removeCompanySignIn = Effect.fn("CentralAuth.removeCompanySignIn")(
     function* (this: CentralAuthManager, hostId: string) {
       yield* this.#authorizedRequestEffect(companySignInPath(hostId), { method: "DELETE" }, decodeVoid);
-      return yield* this.#authorizedRequestEffect(
-        companySignInPath(hostId),
-        { method: "GET" },
-        decodeCompanySignInSettings,
-      );
+      return yield* this.companySignInSettings(hostId);
     },
     (operation) => this.#owned(operation),
   ).bind(this);
@@ -2479,11 +2474,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       hostId: string,
     ): Effect.fn.Return<CompanySignInSettings, CentralAuthOperationError, CentralAuthTransport> {
       yield* this.#authorizedRequestEffect(`${companySignInPath(hostId)}/scim-token`, { method: "DELETE" }, decodeVoid);
-      return yield* this.#authorizedRequestEffect(
-        companySignInPath(hostId),
-        { method: "GET" },
-        decodeCompanySignInSettings,
-      );
+      return yield* this.companySignInSettings(hostId);
     },
     (operation) => this.#owned(operation),
   ).bind(this);
@@ -2563,6 +2554,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
         },
         decodeSessionResponse,
       ).pipe(
+        Effect.flatMap((session) => authDecode(() => ({ ...session, user: this.#resolveUserAvatar(session.user) }))),
         Effect.catch((error) =>
           error.cause instanceof AuthApiError && error.cause.status === 404 ? Effect.succeed(null) : Effect.fail(error),
         ),

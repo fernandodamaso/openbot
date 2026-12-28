@@ -8,7 +8,7 @@ import { parseMessagingWorkspaceInput } from "../ipc/messaging-inputs";
 import type { TeamApiConnectors } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin } from "./request-helpers";
 
 export async function routeWhatsAppUnlink(
   context: TeamApiRequestContext,
@@ -20,12 +20,7 @@ export async function routeWhatsAppUnlink(
     throw new HttpError(400, sourceText("error.team.connectorsUnsupported"));
   requireAdmin(member);
   const body = await readJson(request);
-  let input: ReturnType<typeof parseMessagingWorkspaceInput>;
-  try {
-    input = parseMessagingWorkspaceInput(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "A WhatsApp request is invalid.");
-  }
+  const input = parsedInput(parseMessagingWorkspaceInput, body, "A WhatsApp request is invalid.");
   await runCauseEffect(connectors.messaging.disconnectWhatsAppNumber(input.workspaceId, true));
   return json(200, {});
 }

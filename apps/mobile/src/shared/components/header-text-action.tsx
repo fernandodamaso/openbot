@@ -2,21 +2,18 @@ import { Stack } from "expo-router";
 import { AndroidHeaderButton } from "@/shared/components/android-header-button";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid } from "@/shared/lib/platform";
-import { Plus } from "@/shared/ui/icons";
 
-export function EmailAddHeaderButton({
+export function HeaderTextAction({
   label,
-  hidden,
-  disabled,
+  disabled = false,
   onPress,
 }: {
   label: string;
-  hidden: boolean;
-  disabled: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }) {
-  const add = () => {
-    if (hidden || disabled) return;
+  const press = () => {
+    if (disabled) return;
     void haptics.impact("light");
     onPress();
   };
@@ -24,16 +21,17 @@ export function EmailAddHeaderButton({
     return (
       <AndroidHeaderButton
         placement="right"
-        icon={Plus}
-        accessibilityLabel={label}
-        hidden={hidden}
+        text={label}
         disabled={disabled}
-        onPress={add}
+        accessibilityLabel={label}
+        onPress={press}
       />
     );
   return (
     <Stack.Toolbar placement="right">
-      <Stack.Toolbar.Button icon="plus" accessibilityLabel={label} hidden={hidden} disabled={disabled} onPress={add} />
+      <Stack.Toolbar.Button disabled={disabled} accessibilityLabel={label} onPress={press}>
+        {label}
+      </Stack.Toolbar.Button>
     </Stack.Toolbar>
   );
 }

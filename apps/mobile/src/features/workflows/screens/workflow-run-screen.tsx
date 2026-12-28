@@ -1,4 +1,4 @@
-import { type WorkflowStep, workflowStepTries } from "@openbot/contracts/ipc";
+import { type WorkflowStep, workflowGitHubItemUrl, workflowStepTries } from "@openbot/contracts/ipc";
 import { Stack, useLocalSearchParams } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import { type ParamListBase, useNavigation } from "expo-router/react-navigation";
@@ -15,7 +15,7 @@ import { useWorkflowDetail, useWorkflowGitHubHistory, useWorkflowRun } from "@/f
 import { formatRunDuration } from "@/features/workflows/model/workflow-duration";
 import { useWorkflowEditorView } from "@/features/workflows/model/workflow-editor-view";
 import { flowRows, workflowFlowTree } from "@/features/workflows/model/workflow-flow-tree";
-import { githubItemLabel, githubItemUrl } from "@/features/workflows/model/workflow-github";
+import { githubItemLabel } from "@/features/workflows/model/workflow-github";
 import {
   isActiveRun,
   latestSteps,
@@ -158,7 +158,7 @@ export function WorkflowRunScreen() {
                 <SettingsRow
                   supportingText={githubItem.repository}
                   accessibilityLabel={t("mobile.workflow.github.openItem", { number: githubItem.number })}
-                  onPress={() => void Linking.openURL(githubItemUrl(githubItem)).catch(() => undefined)}
+                  onPress={() => void Linking.openURL(workflowGitHubItemUrl(githubItem)).catch(() => undefined)}
                 >
                   <Typography.Paragraph numberOfLines={2}>{githubItemLabel(githubItem)}</Typography.Paragraph>
                 </SettingsRow>

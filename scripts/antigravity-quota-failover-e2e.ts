@@ -20,7 +20,7 @@ const fakeAgy = join(install, "1.5.4", "bin", "antigravity");
 const logPath = join(root, "agy.jsonl");
 const BACKUP = "gemini-flash";
 const CONTINUATION =
-  "The previous provider stopped after starting this task: it reached its usage limit or failed with an error.";
+  "The previous provider stopped after starting this task: it reached its usage limit, failed with an error, or the user left its account out of the account pool.";
 
 process.env.HOME = home;
 process.env.GEMINI_HOME = join(home, ".gemini");
@@ -774,14 +774,16 @@ try {
     result.passed = true;
   }
 
-  for (const [name, model, text] of [
-    ["dropped connection before work", "gemini-net", "NET-NOW"],
-    ["unknown model before work", "gemini-gone", "GONE-NOW"],
-    ["unavailable model before work", "gemini-gone-b", "GONE-NOW"],
-    ["410 Gone model before work", "gemini-gone-c", "GONE-NOW"],
-    ["retired model before work", "gemini-gone-d", "GONE-NOW"],
-    ["403 Forbidden before work", "gemini-forbidden", "FORBIDDEN-NOW"],
-    ["Google 403 page before work", "gemini-forbidden-page", "FORBIDDEN-NOW"],
+  const connectionLost = sourceText("status.agent.modelSwitchCauseConnectionLost", { provider: "Gemini" });
+  const modelUnavailable = sourceText("status.agent.modelSwitchCauseGeminiModelUnavailable");
+  for (const [name, model, text, cause] of [
+    ["dropped connection before work", "gemini-net", "NET-NOW", connectionLost],
+    ["unknown model before work", "gemini-gone", "GONE-NOW", modelUnavailable],
+    ["unavailable model before work", "gemini-gone-b", "GONE-NOW", modelUnavailable],
+    ["410 Gone model before work", "gemini-gone-c", "GONE-NOW", modelUnavailable],
+    ["retired model before work", "gemini-gone-d", "GONE-NOW", modelUnavailable],
+    ["403 Forbidden before work", "gemini-forbidden", "FORBIDDEN-NOW", null],
+    ["Google 403 page before work", "gemini-forbidden-page", "FORBIDDEN-NOW", null],
   ] as const) {
     const moved = await runCase(name, model, true, text);
     assert.deepEqual(
@@ -791,6 +793,21 @@ try {
         [BACKUP, false],
       ],
       `${name}: the message runs again on the backup.`,
+    );
+    const agent = store.list().find((candidate) => candidate.name === name);
+    assert.ok(agent, `${name}: the agent exists`);
+    const backup =
+      agents.listModels().find((option) => option.provider === "antigravity" && option.id === BACKUP)?.name ?? BACKUP;
+    assert.deepEqual(
+      (await runCauseEffect(agents.readConversation(agent.id))).messages
+        .filter((message) => message.itemType === MODEL_SWITCH_ITEM_TYPES["provider-error"])
+        .map((message) => message.text),
+      [
+        cause === null
+          ? sourceText("status.agent.modelSwitchedForError", { model: backup })
+          : sourceText("status.agent.modelSwitchedForErrorReason", { model: backup, reason: cause }),
+      ],
+      `${name}: the note gives the cause when OpenBot knows it, and no provider text.`,
     );
     moved.passed = true;
   }

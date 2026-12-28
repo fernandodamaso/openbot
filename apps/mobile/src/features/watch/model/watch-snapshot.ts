@@ -24,10 +24,11 @@ import {
   watchTimestamp,
 } from "@openbot/contracts/watch-protocol";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
+import { approvalCommandText, shortPath } from "@openbot/team-client/approval-command";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
 import { Platform } from "react-native";
-import { approvalCommandText, approvalTitle, shortPath } from "@/features/chat/model/approval-text";
+import { approvalTitle } from "@/features/chat/model/approval-text";
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import type { MobileConversation } from "@/features/workspace/model/conversation-store";
 import type { LiveWorkspaceState } from "@/features/workspace/model/live-workspace-store";

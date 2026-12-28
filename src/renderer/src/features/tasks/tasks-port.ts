@@ -7,6 +7,7 @@ import type {
   StartAgentTaskInput,
 } from "@openbot/contracts/ipc";
 import { noteAgentRequest } from "../../agent-requests";
+import { onServerReconnect } from "../../server-reconnect";
 
 export type TaskEvent = Extract<
   AgentEvent,
@@ -54,12 +55,7 @@ export function desktopTasksSource(): TasksSource {
       const unsubscribe = window.openbot.agent.onScopedEvent((scoped) => {
         if (scoped.serverId === serverId && isTaskEvent(scoped.event)) apply(scoped.event);
       });
-      let online = true;
-      const reconnect = window.openbot.servers.onEvent((servers) => {
-        const now = servers.some((server) => server.id === serverId && server.state === "online");
-        if (now && !online) reload();
-        online = now;
-      });
+      const reconnect = onServerReconnect(serverId, reload);
       return () => {
         unsubscribe();
         reconnect();

@@ -1,4 +1,3 @@
-import { AppLogo } from "@openbot/brand";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AppVariant, CentralAuthIssue, CentralAuthState } from "@openbot/contracts/ipc";
 import { referralCodeFromInput } from "@openbot/contracts/referral";
@@ -22,6 +21,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, flush, onCleanup, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { motionDuration } from "../../utils";
+import { AccountBrand } from "./AccountBrand";
 import { HumanCheckFrame } from "./HumanCheckFrame";
 import { InviteCorner } from "./InviteCorner";
 import { OtpInput, type OtpInputStatus } from "./OtpInput";
@@ -63,7 +63,6 @@ const UNCERTAIN_EMAIL_DELIVERY_ISSUES = new Set([
   "email_delivery_unknown",
 ]);
 
-const PRODUCT_NAME = "OpenBot";
 const EMAIL_PLACEHOLDER = "you@example.com";
 const HOUR_SECONDS = 60 * 60;
 const DAY_SECONDS = 24 * HOUR_SECONDS;
@@ -300,17 +299,7 @@ export function AccountLogin(props: AccountLoginProps) {
       setEmailShaking(false);
     }, shakeDuration + 20);
 
-    emailRevertTimer = window.setTimeout(() => {
-      emailRevertTimer = undefined;
-      setEmailErrorActive(false);
-      emailMessageTimer = window.setTimeout(
-        () => {
-          emailMessageTimer = undefined;
-          setPresentedEmailError(null);
-        },
-        motionDuration("--revert-dur", 280),
-      );
-    }, shakeDuration + motionDuration("--revert-hold", 3_000));
+    emailRevertTimer = window.setTimeout(hideEmailError, shakeDuration + motionDuration("--revert-hold", 3_000));
   }
 
   function showActionError(error: unknown, message: string, keepIssue: boolean): void {
@@ -583,10 +572,7 @@ export function AccountLogin(props: AccountLoginProps) {
           aria-describedby="account-login-description"
         >
           <Show when={!props.scene}>
-            <header class="account-login-brand-lockup">
-              <AppLogo variant={props.variant} animation="blink" interactive class="account-login-logo" />
-              <span class="account-login-wordmark">{PRODUCT_NAME}</span>
-            </header>
+            <AccountBrand variant={props.variant} />
           </Show>
           <SignInCopy state={transition.copyState()} />
 

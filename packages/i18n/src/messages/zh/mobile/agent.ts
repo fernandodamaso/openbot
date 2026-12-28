@@ -823,7 +823,7 @@ export const messages = {
   "mobile.agent.deleteHistory.footer": "此对话的消息会被删除，智能体也会忘记它们。设置保持不变。",
   "mobile.agent.deleteHistory.confirmTitle": "删除与 {name} 的对话历史记录？",
   "mobile.agent.deleteHistory.confirmBody":
-    "此对话的所有消息和文件都会从 OpenBot 中删除，智能体也会忘记它们。此操作无法撤销。侧边线程、指令、模型、工具、记忆、工作区和浏览器不会改变。",
+    "此对话的所有消息和文件都会从 OpenBot 中删除，智能体也会忘记它们。此操作无法撤销。侧边线程、指令、模型、工具、记忆、工作区和浏览器不会改变。OpenBot 还会删除 CLI 服务商保存的历史记录。部分记录可能仍会保留：Codex 只会归档其聊天，部分服务商无法删除其记录，旧版本的服务器会保留这些记录。",
   "mobile.agent.deleteHistory.confirm": "删除历史记录",
   "mobile.agent.deleteHistory.failed": "无法删除历史记录",
   "mobile.agent.deleteHistory.failedBody": "主机无法删除历史记录。",

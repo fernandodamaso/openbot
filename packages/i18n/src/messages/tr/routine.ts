@@ -139,6 +139,13 @@ export const messages = {
   "routine.history.nothingNew": "Yeni bir şey yok",
   "routine.history.linkedFailed": "{name} başarısız oldu: {reason}",
   "routine.history.linkedUnfinished": "{name} işini bitirmedi.",
+  "routine.history.linkedNotStarted": "{name} başlamadı",
+  "routine.history.linkedNotStartedMore": {
+    one: "{name} ve {count} ajan daha başlamadı",
+    other: "{name} ve {count} ajan daha başlamadı",
+  },
+  "routine.history.notStarted.noReport": "önceki ajan rapor yazmadan bitirdi",
+  "routine.history.notStarted.notFinished": "önceki ajan işini bitirmedi",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Webhook istekleri getirilemedi.",
   "routine.card.running": { one: "{count} rutin çalışıyor", other: "{count} rutin çalışıyor" },

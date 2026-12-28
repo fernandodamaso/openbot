@@ -10,7 +10,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAgentLevel, requireVisibleBodyAgent } from "./request-helpers";
+import { parsedInput, readJson, requireAgentLevel, requireVisibleBodyAgent } from "./request-helpers";
 
 const CHAT_COLOR_MEMBERS_LIMIT = 100;
 
@@ -28,12 +28,7 @@ export async function routeChatColors(
   const snapshot = () => visibleChatColors(chatColorsOf(agents.listAgents(), members()), hiddenAgentIds);
   if (url.pathname === CHAT_COLORS_ROUTES.read) return json(200, snapshot());
   requireVisibleBodyAgent(body, hiddenAgentIds);
-  let input: ReturnType<typeof parseSetAgentChatColorInput>;
-  try {
-    input = parseSetAgentChatColorInput(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid chat color request.");
-  }
+  const input = parsedInput(parseSetAgentChatColorInput, body, "Invalid chat color request.");
   requireAgentLevel(context, input.agentId, "manage");
   await runCauseEffect(agents.updateAgent({ agentId: input.agentId, chatColor: input.color }, undefined, false));
   return json(200, snapshot());

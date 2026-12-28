@@ -13,7 +13,7 @@ import { BrowserProfileRejectedError } from "../browser-profile-service";
 import type { TeamApiBrowserProfiles } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin } from "./request-helpers";
 
 const ROUTES = new Set<string>(Object.values(BROWSER_PROXIES_ROUTES));
 
@@ -34,12 +34,12 @@ export async function routeBrowserProxies(
       case BROWSER_PROXIES_ROUTES.computer:
         return json(200, await runCauseEffect(profiles.saveOwnComputer(member.id)));
       case BROWSER_PROXIES_ROUTES.save:
-        return json(200, await runCauseEffect(profiles.saveProxy(parse(() => parseSaveBrowserProxyInput(body)))));
+        return json(200, await runCauseEffect(profiles.saveProxy(parse(parseSaveBrowserProxyInput, body))));
       case BROWSER_PROXIES_ROUTES.delete:
-        await runCauseEffect(profiles.deleteProxy(parse(() => parseDeleteBrowserProxyInput(body))));
+        await runCauseEffect(profiles.deleteProxy(parse(parseDeleteBrowserProxyInput, body)));
         return json(200, {});
       default:
-        await runCauseEffect(profiles.setProfileProxy(parse(() => parseSetBrowserProfileProxyInput(body))));
+        await runCauseEffect(profiles.setProfileProxy(parse(parseSetBrowserProfileProxyInput, body)));
         return json(200, {});
     }
   } catch (error) {
@@ -48,10 +48,6 @@ export async function routeBrowserProxies(
   }
 }
 
-function parse<T>(read: () => T): T {
-  try {
-    return read();
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid browser proxy request.");
-  }
+function parse<T>(decode: (value: unknown) => T, value: unknown): T {
+  return parsedInput(decode, value, "Invalid browser proxy request.");
 }

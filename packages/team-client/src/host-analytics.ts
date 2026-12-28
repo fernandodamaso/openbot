@@ -1,5 +1,5 @@
 import {
-  assertHostAnalyticsScope,
+  assertAnalyticsScope,
   decodeHostAnalytics,
   type HostAnalytics,
   type HostAnalyticsInput,
@@ -18,7 +18,7 @@ export const readHostAnalytics = Effect.fn("TeamClient.readHostAnalytics")(funct
   return yield* Effect.tryPromise({
     try: () =>
       request("GET", `${TEAM_API_ROUTES.analytics}?${hostAnalyticsQuery(input)}`, (value) =>
-        assertHostAnalyticsScope(decodeHostAnalytics(value), input),
+        assertAnalyticsScope(decodeHostAnalytics(value), input),
       ),
     catch: (cause) => new AnalyticsRequestError({ cause }),
   });

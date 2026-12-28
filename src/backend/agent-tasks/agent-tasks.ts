@@ -35,19 +35,18 @@ import { z } from "zod";
 import { AgentSettingsRefused } from "../agent/agent-settings-refused";
 import type { ConversationRuntime } from "../agent/conversation-runtime";
 import {
+  callMessageId,
   type OpenThreadNote,
-  responseAttachmentMessageId,
   type ShownReport,
   TASK_HOLD_REASON,
   TASK_REPORT_CUT_MARK,
   type TaskReportState,
-  visualReplyMessageId,
 } from "../agent/delivery-content";
 import type { TaskLanes } from "../agent/drain-scheduler";
 import { MAIN_CHAT_TASK_ID } from "../agent/history-tools";
 import { isMcpTaskSender } from "../agent/mcp-task-access";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import { profileToolErrorMessage } from "../agent/profile-tools";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
 import type { ThreadModels } from "../agent/thread-models";
 import {
   type AgentThreadBranchInput,
@@ -702,7 +701,7 @@ export class AgentTasks implements TaskLanes {
         if (files.has(attachment.id)) continue;
         const file = yield* this.#mailbox.resolveAttachment(attachment.id);
         if (!file) continue;
-        const copy = yield* this.#mailbox.stageGeneratedCopy({
+        const copy = yield* this.#mailbox.stageGenerated({
           sourcePath: file.path,
           name: file.name,
           mimeType: file.mimeType,
@@ -1663,7 +1662,7 @@ export class AgentTasks implements TaskLanes {
     const answerShown = direct && mainThreadId !== null;
     if (answerShown) {
       const shownAnswer = withChatPageLinks(answer, (pageId) =>
-        visualReplyMessageId(mainThreadId, task.threadId, pageId),
+        callMessageId("visual-reply", mainThreadId, task.threadId, pageId),
       );
       const createdAt = this.#showReport(task, mainThreadId, event.turnId, shownId, shownAnswer);
       if (createdAt !== null)
@@ -1927,7 +1926,7 @@ export class AgentTasks implements TaskLanes {
             allShown = false;
             continue;
           }
-          const copy = yield* this.#mailbox.stageGeneratedCopy({
+          const copy = yield* this.#mailbox.stageGenerated({
             sourcePath: file.path,
             name: file.name,
             mimeType: file.mimeType,
@@ -2075,9 +2074,8 @@ export class AgentTasks implements TaskLanes {
 }
 
 function resultCopyId(chatThreadId: string, taskThreadId: string, result: ConversationMessage): string {
-  return chatVisualReply(result)
-    ? visualReplyMessageId(chatThreadId, taskThreadId, result.id)
-    : responseAttachmentMessageId(chatThreadId, taskThreadId, result.id);
+  const prefix = chatVisualReply(result) ? "visual-reply" : "agent-attachments";
+  return callMessageId(prefix, chatThreadId, taskThreadId, result.id);
 }
 
 function runResults(messages: readonly ConversationMessage[]): { results: ConversationMessage[]; complete: boolean } {

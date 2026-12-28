@@ -1,5 +1,50 @@
 [
   {
+    "version": "0.96.9",
+    "date": "2026-12-27",
+    "notices": ["Sunucu düzeltmelerini kullanmak için katıldığınız sunucuyu 0.96.9 sürümüne güncelleyin."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "OpenBot daha hızlı açılır ve ajanlar yazarken daha akıcı kalır. Uzun sohbetlerde ve kanallarda da daha az CPU kullanır.",
+          "Bir ajan, birden çok iş akışı çalıştırması gereken bir isteği tamamlayabilir. Önceden ajan ilk çalıştırmadan sonra duruyor ve yeni bir mesaj bekliyordu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Bilgisayar Kullanımı olan ajanlar yeniden ekran görüntüsü alabilir. Bazı Mac’lerde 0.96.8 sürümü her ekran görüntüsünü reddediyordu.",
+          "Giriş sırasında bağlantı koptuğunda OpenBot, katıldığınız sunucuya kendiliğinden yeniden bağlanır. Önceden “Tekrar dene” düğmesine tıklamanız gerekiyordu.",
+          "Çok uzun bir yanıt artık pencereyi dondurmaz.",
+          "Bir sohbet dosyası, Excel gibi başka bir uygulamada düzenledikten sonra da kullanılabilir kalır. Bir dosya zaten “Bu dosyaya artık ulaşılamıyor” gösteriyorsa onu yeniden ekleyin.",
+          "Bir rutin, ajanı görevi yapamadığında nedenini de belirterek “Başarısız” gösterir. Önceden “Tamamlandı” gösterebiliyordu.",
+          "OpenBot başladıktan sonra, Discord veya GitHub tetikleyicisi de bağlıysa Telegram mesajları artık kaybolmaz."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Sunucu düzeltmelerini kullanmak için katıldığınız sunucuyu 0.96.8 sürümüne güncelleyin."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": ["Uzun ajan yanıtları gelirken daha az CPU kullanır. OpenBot ayrıca diske daha az veri yazar."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Bir ajan çöken bir tarayıcı sekmesini kapattığında OpenBot artık durmaz. Önceden bu, tüm etkin sohbetlerdeki çalışmayı durdurabiliyordu.",
+          "Bir Gemini ajanı, arka plan komutundan sonra kullanım sınırına ulaşırsa yedek modeline geçer. Yedek model aynı isteğe devam eder.",
+          "“Geçmişi sil”, OpenCode, Claude Code veya Pi’nin tuttuğu sohbet kopyasını da siler. Sohbete sağlayıcının kendi uygulamasında devam ettiyseniz, orada da silinir.",
+          "Ajanlar artık bir iş akışı adımının neden beklediğini görür. Önceden bir ajan aynı işi yeniden başlatabiliyordu."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Sunucu düzeltmelerini kullanmak için katıldığınız sunucuyu 0.96.7 sürümüne güncelleyin."],

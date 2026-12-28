@@ -1,4 +1,5 @@
 import type { RoutineFields, RoutineSchedule } from "@openbot/contracts/ipc";
+import { routineOnceCompleted } from "@openbot/team-client/routine-schedule";
 import { RoutineScheduleCard } from "@openbot/ui/features/conversation/RoutineScheduleCard";
 import {
   ROUTINE_DRAFT_KINDS,
@@ -7,7 +8,6 @@ import {
 import {
   ROUTINE_SAVED_DRAFT_KINDS,
   routineDraftProblem,
-  routineOnceCompleted,
   routineOncePassed,
   routineScheduleFromDraft,
   routineScheduleToDraft,

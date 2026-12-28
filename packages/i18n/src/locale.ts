@@ -1,28 +1,9 @@
-import type { AppLanguage } from "@openbot/contracts/app-language";
+import { APP_LANGUAGES, type AppLanguage } from "@openbot/contracts/app-language";
 import type { HourCycle } from "@openbot/contracts/ipc";
 
-export const TRANSLATED_LOCALES = [
-  "en",
-  "ar",
-  "de",
-  "es",
-  "fr",
-  "he",
-  "id",
-  "it",
-  "ja",
-  "ko",
-  "nl",
-  "pl",
-  "pt",
-  "ru",
-  "th",
-  "tr",
-  "zh",
-  "zh-Hant",
-] as const;
+export type TranslatedLocale = Exclude<AppLanguage, "system">;
 
-export type TranslatedLocale = (typeof TRANSLATED_LOCALES)[number];
+export const TRANSLATED_LOCALES = APP_LANGUAGES.filter((language) => language !== "system");
 
 function isTranslatedLocale(value: string): value is TranslatedLocale {
   return TRANSLATED_LOCALES.some((locale) => locale === value);

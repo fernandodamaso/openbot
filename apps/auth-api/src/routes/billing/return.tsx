@@ -7,13 +7,10 @@ import { billingReturnText } from "../../components/transactional/page-text";
 import { TransactionalPage } from "../../components/transactional/TransactionalPage";
 import { BILLING_RETURN_KINDS, type BillingReturnKind, landingAnalytics } from "../../lib/analytics";
 import { loadPageText } from "../../lib/page-text";
+import { PRIVATE_PAGE_HEADERS } from "../../lib/private-page";
 
 export const Route = createFileRoute("/billing/return")({
-  headers: () => ({
-    "Cache-Control": "no-store",
-    "Referrer-Policy": "no-referrer",
-    "X-Robots-Tag": "noindex, nofollow, noarchive",
-  }),
+  headers: () => PRIVATE_PAGE_HEADERS,
   validateSearch: (value): { cancelled?: true; kind?: BillingReturnKind } => {
     if (!isDynamicRecord(value)) return {};
     const cancelled = value.cancelled === 1 || value.cancelled === "1" || value.cancelled === true;

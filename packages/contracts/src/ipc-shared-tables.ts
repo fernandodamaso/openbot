@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "./input-limits";
-import { isBoundedString, isFiniteNumber, isNullableBoundedString } from "./ipc-bounded-values";
+import { isBoundedString, isCount, isFiniteNumber, isNullableBoundedString } from "./ipc-bounded-values";
 import { isDynamicRecord } from "./runtime-values";
 
 export interface SharedTable {
@@ -59,10 +59,6 @@ export function isSharedTable(value: unknown): value is SharedTable {
 
 export function isDeleteSharedTableInput(value: unknown): value is DeleteSharedTableInput {
   return isDynamicRecord(value) && isBoundedString(value.name, INPUT_LIMITS.sharedTableName) && value.name.length > 0;
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isColumnName(value: unknown): value is string {

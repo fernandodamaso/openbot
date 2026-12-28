@@ -22,7 +22,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { devinSignInPageRelayed } from "../../backend/acp-sign-in";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { MCP_OAUTH_REDIRECT_URL } from "../deep-link-router";
-import { parseTestMcpServer } from "../ipc/mcp-inputs";
+import { parseMcpServerConfigInput } from "../ipc/mcp-inputs";
 import type {
   TeamApiMcpServerOwners,
   TeamApiMcpServers,
@@ -93,7 +93,7 @@ export async function routeSignInRelay(
   const body = await readJson(request);
   switch (url.pathname) {
     case SIGN_IN_RELAY_RETURN_ROUTES.mcpStart: {
-      const input = parseTestMcpServer(body);
+      const input = parseMcpServerConfigInput(body);
       const client = MCP_SIGN_IN_RETURN_CLIENTS.find((candidate) => candidate === stringField(body, "client"));
       if (!client) throw new HttpError(400, sourceText("error.team.signInRelayUnsupported"));
       requireOwnMcpAddress(access, mcpServers?.listMcpServers() ?? [], input.config.url);
@@ -101,7 +101,7 @@ export async function routeSignInRelay(
     }
     case SIGN_IN_RELAY_DEEP_LINK_ROUTES.mcpStart:
     case SIGN_IN_RELAY_ROUTES.mcpStart: {
-      const input = parseTestMcpServer(body);
+      const input = parseMcpServerConfigInput(body);
       requireOwnMcpAddress(access, mcpServers?.listMcpServers() ?? [], input.config.url);
       return json(
         200,

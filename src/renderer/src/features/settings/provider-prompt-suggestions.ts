@@ -29,17 +29,5 @@ export function createProviderPromptSuggestions(
     save: async (enabled, serverId) => (await calls().setPromptSuggestions(enabled, serverId)).enabled,
     loadFailed: () => t("provider.settings.promptSuggestionsLoadFailed"),
   });
-  const suggestions: ProviderSwitchSetting = {
-    get value() {
-      return setting.state.value;
-    },
-    get pending() {
-      return setting.state.pending;
-    },
-    get error() {
-      return setting.state.error;
-    },
-    onChange: (next) => void setting.choose(next),
-  };
-  return () => (source() ? suggestions : undefined);
+  return () => (source() ? setting.control : undefined);
 }

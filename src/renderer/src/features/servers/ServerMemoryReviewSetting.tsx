@@ -1,18 +1,6 @@
 import type { HostMemoryReview, OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
-import { Show } from "solid-js";
+import { ServerChoiceSetting } from "./ServerChoiceSetting";
 import { defineServerSettingStore, type RunServerSettingAction } from "./server-setting-store";
 
 export type HostMemoryReviewCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getMemoryReview" | "setMemoryReview">;
@@ -40,49 +28,24 @@ export function ServerMemoryReviewSetting(
     run: (key, action) => props.run(key, action),
   });
 
-  const label = (interval: number | null) =>
-    interval === null
-      ? ""
-      : interval === 0
-        ? t("server.settings.memoryReviewOff")
-        : t("server.settings.memoryReviewTurns", { count: interval });
+  const label = (interval: number) =>
+    interval === 0 ? t("server.settings.memoryReviewOff") : t("server.settings.memoryReviewTurns", { count: interval });
 
-  function choose(interval: number | null): void {
+  const choice = () => {
     const current = settings();
-    if (interval === null || !current || interval === current.interval) return;
-    save("memoryReview", (serverId) => calls().setMemoryReview(interval, serverId));
-  }
+    return current && { value: current.interval, choices: current.choices };
+  };
 
   return (
-    <Item>
-      <ItemContent>
-        <ItemTitle id="server-settings-memory-review-label">{t("server.settings.memoryReview")}</ItemTitle>
-        <ItemDescription>{loadError() ?? t("server.settings.memoryReviewDescription")}</ItemDescription>
-      </ItemContent>
-      <Show when={settings()}>
-        {(current) => (
-          <ItemActions>
-            <Select<number>
-              class="settings-modal-select"
-              options={
-                current().choices.includes(current().interval)
-                  ? current().choices
-                  : [current().interval, ...current().choices]
-              }
-              value={current().interval}
-              disabled={props.disabled}
-              placement="bottom-end"
-              onChange={choose}
-              itemComponent={(item) => <SelectItem item={item.item}>{label(item.item.rawValue)}</SelectItem>}
-            >
-              <SelectTrigger size="sm" aria-labelledby="server-settings-memory-review-label">
-                <SelectValue<number>>{(state) => label(state.selectedOption() ?? null)}</SelectValue>
-              </SelectTrigger>
-              <SelectContent mount={props.menuMount} />
-            </Select>
-          </ItemActions>
-        )}
-      </Show>
-    </Item>
+    <ServerChoiceSetting
+      labelId="server-settings-memory-review-label"
+      title={t("server.settings.memoryReview")}
+      description={loadError() ?? t("server.settings.memoryReviewDescription")}
+      setting={choice()}
+      label={label}
+      disabled={props.disabled}
+      menuMount={props.menuMount}
+      onChoose={(interval) => save("memoryReview", (serverId) => calls().setMemoryReview(interval, serverId))}
+    />
   );
 }

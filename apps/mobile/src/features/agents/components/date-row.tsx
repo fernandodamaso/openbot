@@ -7,15 +7,17 @@ import { localDay } from "@/shared/lib/local-day";
 import { useText } from "@/shared/lib/text";
 import { localDate } from "./usage-date";
 
-export function UsageDateRow({
+export function DateRow({
   label,
   date,
   max,
+  disabled = false,
   onChange,
 }: {
   label: string;
   date: string;
-  max: string;
+  max?: string;
+  disabled?: boolean;
   onChange: (date: string) => void;
 }) {
   const { format } = useText();
@@ -24,9 +26,10 @@ export function UsageDateRow({
   const picker = (
     <DateTimePicker
       value={localDate(date)}
-      maximumDate={localDate(max)}
+      maximumDate={max ? localDate(max) : undefined}
       mode="date"
       display="default"
+      disabled={disabled}
       themeVariant={theme === "dark" ? "dark" : "light"}
       onDismiss={() => setOpen(false)}
       onChange={(event, next) => {
@@ -38,6 +41,7 @@ export function UsageDateRow({
   return (
     <>
       <SettingsRow
+        disabled={disabled}
         disclosure={false}
         onPress={() => setOpen(true)}
         trailing={

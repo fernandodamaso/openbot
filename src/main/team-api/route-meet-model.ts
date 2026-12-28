@@ -5,7 +5,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 export async function routeMeetModel(context: TeamApiRequestContext, agents: TeamApiAgents): Promise<RouteOutcome> {
   const { method, url, capabilities, member, request, json } = context;
@@ -14,12 +14,7 @@ export async function routeMeetModel(context: TeamApiRequestContext, agents: Tea
   if (!agents.meetEnabled || !agents.meetModelSettings || !capabilities.has(AGENT_MEET_MODEL_CAPABILITY))
     throw new HttpError(400, sourceText("status.agent.meetDisabled"));
   const body = await readJson(request);
-  let input: ReturnType<typeof parseMeetModelRequest>;
-  try {
-    input = parseMeetModelRequest(body);
-  } catch {
-    throw new HttpError(400, sourceText("error.team.requestFailed"));
-  }
+  const input = validInput(parseMeetModelRequest, body, sourceText("error.team.requestFailed"));
   const result = await runCauseEffect(agents.meetModelSettings(input)).catch((error: unknown) => {
     if (
       error instanceof Error &&

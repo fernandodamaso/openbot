@@ -130,6 +130,13 @@ export const messages = {
   "routine.history.nothingNew": "沒有新內容",
   "routine.history.linkedFailed": "{name} 失敗：{reason}",
   "routine.history.linkedUnfinished": "{name} 未完成。",
+  "routine.history.linkedNotStarted": "{name} 沒有開始工作",
+  "routine.history.linkedNotStartedMore": {
+    one: "{name} 和另外 {count} 個助手沒有開始工作",
+    other: "{name} 和另外 {count} 個助手沒有開始工作",
+  },
+  "routine.history.notStarted.noReport": "前一個助手結束時沒有提交報告",
+  "routine.history.notStarted.notFinished": "前一個助手沒有完成工作",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "無法載入 Webhook 請求。",
   "routine.card.running": { other: "正在執行 {count} 個自動化任務" },

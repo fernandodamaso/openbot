@@ -24,17 +24,11 @@ import {
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import { PINNED_AVATAR_SIZE, PrimaryAgentMark } from "@/features/agents/components/chat-row";
 import { useAgentChatPrefetch } from "@/features/agents/components/use-agent-chat-prefetch";
-import { agentOpenHref, useAgentOpenThread } from "@/features/agents/components/use-waiting-thread";
+import { useAgentRowState } from "@/features/agents/components/use-agent-row-state";
+import { agentOpenHref } from "@/features/agents/components/use-waiting-thread";
 import { usePrimaryAgentId } from "@/features/servers/model/use-primary-agent";
-import {
-  agentListWaitReason,
-  useAgentListUnreadCount,
-  useAgentListUnreadThreadCount,
-  useAgentRowActivity,
-} from "@/features/workspace/components/use-agent-activity";
 import { useAgentRecord } from "@/features/workspace/components/use-agent-record";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
-import { agentActivityMood } from "@/features/workspace/model/agent-activity";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { fitTallScript } from "@/shared/lib/tall-script";
@@ -143,13 +137,7 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
     preview: <AgentDragPreview agent={agent} />,
   }));
   const holdMenu = useHoldMenu(drag, () => setMenuKey((key) => key + 1));
-  const unreadCount = useAgentListUnreadCount(agent.id);
-  const unreadThreads = useAgentListUnreadThreadCount(agent.id);
-  const unreadTotal = unreadCount + unreadThreads;
-  const activity = useAgentRowActivity(agent.id);
-  const waitReason = agentListWaitReason(activity);
-  const mood = agentActivityMood(activity);
-  const { taskId: openThreadTaskId, unreadInThreads } = useAgentOpenThread(agent, activity, unreadCount, unreadThreads);
+  const { waitReason, mood, unreadTotal, openThreadTaskId, unreadInThreads } = useAgentRowState(agent);
   const openHref = agentOpenHref(agent, openThreadTaskId);
   const prefetchChat = useAgentChatPrefetch(agent.id, agent.serverId, !openThreadTaskId);
 

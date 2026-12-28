@@ -28,19 +28,6 @@ export type MobileSidebarItem =
 
 type MobileChatItem = Extract<MobileSidebarItem, { kind: "agent" | "channel" }>;
 
-export type MobileChatOrder = "manual" | "recent" | "unread-group" | "unread-first";
-
-export const MOBILE_CHAT_ORDERS = [
-  "manual",
-  "recent",
-  "unread-group",
-  "unread-first",
-] as const satisfies readonly MobileChatOrder[];
-
-export function mobileChatOrderSortsSections(order: MobileChatOrder): boolean {
-  return order === "recent" || order === "unread-first";
-}
-
 function chatActivity(chat: MobileChatItem): number {
   const at = chat.kind === "agent" ? chat.agent.updatedAt : (chat.channel.lastMessage?.at ?? chat.channel.createdAt);
   const time = at ? Date.parse(at) : Number.NaN;

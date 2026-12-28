@@ -231,6 +231,9 @@ export const messages = {
   "email.compose.send": "Wyślij",
   "email.compose.sent": "Wysłano",
   "email.compose.saveFailed": "Nie zapisano wersji roboczej",
+  "email.compose.senderReplaced": "Wysłano z adresu {address}",
+  "email.compose.senderReplacedHint":
+    "Gmail nie użył adresu {alias}. Sprawdź w Gmailu, czy jest dodany i zweryfikowany: Ustawienia > Konta > Wyślij pocztę jako.",
   "email.compose.failed": "Nie udało się wysłać e-maila.",
   "email.compose.tooManyRecipients": "Użyj najwyżej {limit} adresów w polach Do, DW i UDW.",
   "email.compose.invalidRecipients": "Popraw adresy zaznaczone na czerwono.",

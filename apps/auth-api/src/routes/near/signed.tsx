@@ -2,20 +2,15 @@ import { createFileRoute } from "@tanstack/solid-router";
 import { NearSignedPage } from "../../components/transactional/NearSignedPage";
 import { nearSignedText } from "../../components/transactional/page-text";
 import { loadPageText } from "../../lib/page-text";
+import { PRIVATE_PAGE_HEADERS, PRIVATE_PAGE_META } from "../../lib/private-page";
 
 export const Route = createFileRoute("/near/signed")({
   loader: ({ context }) => loadPageText(context.locale, nearSignedText),
   head: ({ loaderData }) => ({
-    meta: [
-      ...(loaderData ? [{ title: loaderData.text.pageTitle }] : []),
-      { name: "robots", content: "noindex, nofollow, noarchive" },
-      { name: "referrer", content: "no-referrer" },
-    ],
+    meta: [...(loaderData ? [{ title: loaderData.text.pageTitle }] : []), ...PRIVATE_PAGE_META],
   }),
   headers: () => ({
-    "Cache-Control": "no-store",
-    "Referrer-Policy": "no-referrer",
-    "X-Robots-Tag": "noindex, nofollow, noarchive",
+    ...PRIVATE_PAGE_HEADERS,
     "X-Frame-Options": "DENY",
   }),
   component: NearSigned,

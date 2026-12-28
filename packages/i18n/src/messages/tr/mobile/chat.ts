@@ -165,6 +165,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "Yanıtınızı mesaj alanına yazıp gönderin.",
   "mobile.chat.question.replyInChatHint": "Kendi yanıtınızı mesaj alanına yazın.",
   "mobile.chat.question.secretBelow": "Aşağıdaki gizli alana yazın.",
+  "mobile.chat.question.apiKeyBelow": "Anahtarı ekranın altındaki gizli alana yazın.",
   "mobile.chat.question.skip": "Geç",
   "mobile.chat.question.privatePlaceholder": "Özel bir yanıt girin",
   "mobile.chat.question.answerPlaceholder": "Cevabınızı buraya yazın",

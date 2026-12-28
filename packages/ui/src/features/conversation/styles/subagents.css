@@ -49,6 +49,7 @@
   align-items: center;
   gap: var(--openbot-space-2);
   margin-inline-start: calc(-1 * var(--openbot-space-1-5));
+  scroll-margin-block-start: calc(var(--openbot-space-8) + var(--openbot-space-4));
   border-radius: var(--openbot-radius-sm);
   padding: var(--openbot-space-0-5) var(--openbot-space-1-5);
   color: inherit;

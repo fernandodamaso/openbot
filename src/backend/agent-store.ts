@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { type CopyOptions, createReadStream, lstatSync, type RmOptions } from "node:fs";
+import { type CopyOptions, createReadStream, lstatSync } from "node:fs";
 import {
   copyFile,
   cp,
@@ -17,6 +17,7 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { NEW_AGENT_PREVIEW } from "@openbot/contracts/agent-welcome";
+<<<<<<< HEAD
 import {
   AVATAR_STATE_SLOTS,
   type AvatarStateSlot,
@@ -26,13 +27,15 @@ import {
   isAvatarStateSlot,
   isValidAvatarImage,
 } from "@openbot/contracts/avatar-images";
+=======
+import { avatarFileExtension, isValidAvatarImage } from "@openbot/contracts/avatar-images";
+>>>>>>> v0.96.9
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentProfileDraft } from "@openbot/contracts/ipc";
 import {
   AGENT_FOLDER_LIMIT,
   AGENT_PROVIDERS,
   type AgentAccess,
-  type AgentBackupModels,
   type AgentDefaults,
   type AgentModelId,
   type AgentPendingRuntime,
@@ -44,7 +47,6 @@ import {
   type AvatarColor,
   type AvatarHue,
   type AvatarImageInput,
-  type BusyMessageMode,
   type CreateAgentInput,
   DEFAULT_AGENT_ACCESS,
   DEFAULT_AGENT_DEFAULTS,
@@ -93,6 +95,7 @@ import { ProfileCreationRecovery } from "./agent/profile-creation-recovery";
 import { StudioHistory } from "./agent/studio-history";
 import { isEmptyStoredFile, isHeldTargetError, parseStoredJson, writeFileAtomically } from "./atomic-json-file";
 import { automationRoot } from "./automation-command";
+import { avatarImageUrl, parseAvatarImageUrl } from "./avatar-image-url";
 import type { AgentModelChange } from "./database/agent-roster";
 import { fsPromisesWithoutAsarArchives } from "./fs-without-asar-archives";
 import { LEFT_AGENT_FOLDERS, type LeftAgentFolder, LeftAgentFolders } from "./left-agent-folders";
@@ -107,23 +110,6 @@ type PersistedStoredAgent = Omit<StoredAgent, "avatarUrl" | "provider" | "access
   provider?: AgentProviderId;
   access?: AgentAccess;
   computerUse?: boolean;
-  additionalFolders?: string[];
-  excludedFolders?: string[];
-  allowAutomation?: boolean;
-  allowNewChat?: boolean;
-  quickAcknowledgement?: boolean;
-  ownBrowserSession?: boolean;
-  browserProfileId?: string;
-  fastMode?: boolean;
-  ultrafast?: boolean;
-  busyMessageMode?: BusyMessageMode;
-  taskLimit?: number;
-  providerAccountId?: string;
-  backupModels?: AgentBackupModels;
-  usageLimitReturn?: AgentUsageLimitReturn;
-  pendingRuntime?: AgentPendingRuntime;
-  pinnedAccountId?: string;
-  hiddenAt?: string;
 };
 type StoredAgentBase = Omit<PersistedStoredAgent, "avatarSeed" | "avatarHue"> & DynamicRecord;
 
@@ -171,9 +157,10 @@ const logger = createOpenBotLogger("agent-store");
 
 const { rm } = fsPromisesWithoutAsarArchives;
 
-const AGENT_FILES_REMOVAL = { recursive: true, force: true, maxRetries: 10, retryDelay: 150 } as const;
+const AGENT_FILES_REMOVAL = { recursive: true, force: true } as const;
 
-const AGENT_FILES_SINGLE_TRY = { recursive: true, force: true } as const;
+const HELD_AGENT_FILES_WAITS_MS: readonly number[] = [150, 300, 450, 600, 750, 900, 1050, 1200, 1350, 1500];
+const HELD_AGENT_FILES_CODES: ReadonlySet<unknown> = new Set(["EBUSY", "EMFILE", "ENFILE", "ENOTEMPTY", "EPERM"]);
 
 const OWNER_FULL_ACCESS = 0o700;
 
@@ -185,17 +172,30 @@ function mayBePresent(path: string): boolean {
   }
 }
 
-async function removeAgentFiles(path: string, removal: RmOptions): Promise<void> {
+async function removeAgentFiles(path: string): Promise<void> {
   try {
-    await rm(path, removal);
+    await rm(path, AGENT_FILES_REMOVAL);
   } catch (error) {
     if (process.platform === "win32" || !isPermissionRefusal(error)) throw error;
     await grantOwnerFolderAccess(path).catch(() => {
       throw error;
     });
-    await rm(path, removal);
+    await rm(path, AGENT_FILES_REMOVAL);
   }
 }
+
+const waitForHeldAgentFiles = Effect.fn("AgentStore.waitForHeldAgentFiles")(function* (
+  removal: Effect.Effect<void, StoredStateFailure>,
+) {
+  for (const wait of HELD_AGENT_FILES_WAITS_MS) {
+    const removed = yield* Effect.result(removal);
+    if (Result.isSuccess(removed)) return;
+    const { cause } = removed.failure;
+    if (!isRecord(cause) || !HELD_AGENT_FILES_CODES.has(cause.code)) return yield* removed.failure;
+    yield* Effect.sleep(wait);
+  }
+  yield* removal;
+});
 
 function isPermissionRefusal(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error.code === "EACCES" || error.code === "EPERM");
@@ -601,7 +601,7 @@ export class AgentStore {
               const avatarCopy = join(stagedAvatarDirectory, `${sourceAvatar.version}.${extension}`);
               stagedAvatarPath = avatarCopy;
               yield* storedIO(() => copyFile(sourceAvatar.path, avatarCopy));
-              record.avatarUrl = agentAvatarUrl(record.id, sourceAvatar.version, sourceAvatar.mimeType);
+              record.avatarUrl = avatarImageUrl("agent", record.id, sourceAvatar.version, sourceAvatar.mimeType);
             }
             for (const slot of AVATAR_STATE_SLOTS) {
               const avatar = sourceStateAvatars[slot];
@@ -1172,7 +1172,7 @@ export class AgentStore {
       yield* writeFileAtomically(target, image.bytes).pipe(
         Effect.mapError(({ cause }) => new StoredStateFailure({ cause })),
       );
-      agent.avatarUrl = agentAvatarUrl(agent.id, version, image.mimeType);
+      agent.avatarUrl = avatarImageUrl("agent", agent.id, version, image.mimeType);
       agent.updatedAt = new Date().toISOString();
       try {
         this.#persist("agent.avatar-updated");
@@ -1194,10 +1194,16 @@ export class AgentStore {
     slot?: AvatarStateSlot,
   ): { path: string; mimeType: AvatarImageInput["mimeType"]; version: string } | null {
     const agent = this.#requireAgent(agentId);
+<<<<<<< HEAD
     const rawUrl = slot === undefined ? agent.avatarUrl : agent.avatarStateUrls?.[slot];
     if (!rawUrl) return null;
     const parsed = parseAgentAvatarUrl(rawUrl, agent.id);
     if (!parsed || parsed.slot !== slot) return null;
+=======
+    if (!agent.avatarUrl) return null;
+    const parsed = parseAvatarImageUrl(agent.avatarUrl, "agent", agent.id);
+    if (!parsed) return null;
+>>>>>>> v0.96.9
     const extension = avatarFileExtension(parsed.mimeType);
     return {
       path: join(
@@ -1229,7 +1235,7 @@ export class AgentStore {
     try {
       validateAgentId(id);
       const agent = reason === "rollback-creation" ? this.get(id) : this.agentForDeletion(id);
-      yield* this.#removeAgentFolders(id, AGENT_FILES_REMOVAL);
+      yield* waitForHeldAgentFiles(this.#removeAgentFolders(id));
       return yield* this.#removeAgentRecord(id, agent);
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
@@ -1252,20 +1258,16 @@ export class AgentStore {
   }, Effect.uninterruptible).bind(this);
 
   removeLeftFolder({ agentId, noticeShown }: LeftAgentFolder): Effect.Effect<void, StoredStateFailure> {
-    return this.#creationQueue.withPermit(
-      Effect.suspend(() =>
-        this.has(agentId)
-          ? Effect.void
-          : this.#removeAgentFolders(agentId, noticeShown ? AGENT_FILES_SINGLE_TRY : AGENT_FILES_REMOVAL),
-      ).pipe(Effect.andThen(this.leftFolders.forget(agentId)), Effect.uninterruptible),
+    const removal = this.#creationQueue.withPermit(
+      Effect.suspend(() => (this.has(agentId) ? Effect.void : this.#removeAgentFolders(agentId))).pipe(
+        Effect.andThen(this.leftFolders.forget(agentId)),
+        Effect.uninterruptible,
+      ),
     );
+    return noticeShown ? removal : waitForHeldAgentFiles(removal);
   }
 
-  readonly #removeAgentFolders = Effect.fn("AgentStore.removeAgentFolders")(function* (
-    this: AgentStore,
-    id: string,
-    removal: RmOptions,
-  ) {
+  readonly #removeAgentFolders = Effect.fn("AgentStore.removeAgentFolders")(function* (this: AgentStore, id: string) {
     const legacyId = this.#unclaimedLegacyId(id);
     for (const path of [
       join(this.#avatarsRoot, id),
@@ -1275,7 +1277,7 @@ export class AgentStore {
       join(this.#legacyAgentsRoot, id),
       ...(legacyId === null ? [] : [join(this.#avatarsRoot, legacyId), join(this.#legacyAgentsRoot, legacyId)]),
     ])
-      yield* storedIO(() => removeAgentFiles(path, removal));
+      yield* storedIO(() => removeAgentFiles(path));
   });
 
   readonly #removeAgentRecord = Effect.fn("AgentStore.removeAgentRecord")(function* (
@@ -1459,7 +1461,7 @@ export class AgentStore {
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       if (!agent.avatarUrl) return;
-      const parsed = parseAgentAvatarUrl(agent.avatarUrl, agent.id);
+      const parsed = parseAvatarImageUrl(agent.avatarUrl, "agent", agent.id);
       if (!parsed) return;
       const name = `${parsed.version}.${avatarFileExtension(parsed.mimeType)}`;
       {
@@ -2469,11 +2471,15 @@ function normalizeStoredAgent(agent: PersistedStoredAgent): StoredAgent {
     access: agent.access ?? DEFAULT_AGENT_ACCESS,
     computerUse: agent.computerUse ?? true,
     avatarUrl:
+<<<<<<< HEAD
       isString(agent.avatarUrl) && parseAgentAvatarUrl(agent.avatarUrl, agent.id)?.slot === undefined
         ? agent.avatarUrl
         : null,
     ...(avatarStateUrls === undefined ? {} : { avatarStateUrls }),
     ...(agent.avatarFrame === "square" ? { avatarFrame: "square" as const } : {}),
+=======
+      isString(agent.avatarUrl) && parseAvatarImageUrl(agent.avatarUrl, "agent", agent.id) ? agent.avatarUrl : null,
+>>>>>>> v0.96.9
     ...(agent.marketplaceSource === undefined
       ? {}
       : { marketplaceSource: normalizeMarketplaceSource(agent.marketplaceSource) }),
@@ -2511,6 +2517,7 @@ function stringList(value: unknown): string[] {
   if (!Array.isArray(value) || !value.every(isString)) throw new Error("The stored marketplace source is invalid.");
   return [...value];
 }
+<<<<<<< HEAD
 
 function agentAvatarUrl(agentId: string, version: string, mimeType: string, slot?: AvatarStateSlot): string {
   const url = new URL(`openbot-avatar://agent/${encodeURIComponent(agentId)}`);
@@ -2546,3 +2553,5 @@ function parseAgentAvatarUrl(
     return null;
   }
 }
+=======
+>>>>>>> v0.96.9

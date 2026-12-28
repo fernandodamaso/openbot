@@ -74,6 +74,11 @@ export interface ModelResponseSignal {
   precedesCalls: boolean;
 }
 
+export interface UnfinishedBackgroundWork {
+  readonly origin: string | null;
+  readonly note: string;
+}
+
 export interface AgentClient {
   readonly provider: AgentProvider;
   readonly cliVersion?: string;
@@ -170,6 +175,7 @@ export interface AgentClient {
   releaseFolderProcesses?(folder: string): Effect.Effect<boolean | null>;
   releaseQuietBackgroundThreads?(options?: QuietBackgroundRelease): Effect.Effect<void, ProviderClientOperationError>;
   stopBackgroundWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
+  unfinishedBackgroundWork?(externalThreadId: string): UnfinishedBackgroundWork[];
   readSessionSettings?(
     externalThreadId: string,
   ): Effect.Effect<AgentSessionSettingsSnapshot, ProviderClientOperationError>;
@@ -233,6 +239,8 @@ export class MuseSessionInUseError extends Error {
 }
 
 export class ProviderSessionOpenTimedOutError extends Error {}
+
+export class ProviderSavedSessionOpenTimedOutError extends Error {}
 
 export class RetryableSessionSetupError extends RequestError {
   constructor(

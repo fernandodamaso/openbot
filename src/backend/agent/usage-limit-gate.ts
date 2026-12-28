@@ -935,6 +935,20 @@ export class UsageLimitGate {
     yield* this.credentialChanged(provider, accountId);
   }).bind(this);
 
+  readonly variablesChanged = Effect.fn("UsageLimitGate.variablesChanged")(function* (
+    this: UsageLimitGate,
+    provider: AgentProvider,
+  ) {
+    const held = [
+      ...this.#limits.values(),
+      ...this.#failures.values(),
+      ...this.#removals.values(),
+      ...this.#recovery.limits(),
+    ];
+    const accountIds = held.filter((limit) => limit.provider === provider).map((limit) => limit.accountId);
+    for (const accountId of new Set([null, ...accountIds])) yield* this.signedIn(provider, accountId);
+  }).bind(this);
+
   readonly dispose = Effect.fn("UsageLimitGate.dispose")(function* (this: UsageLimitGate) {
     for (const limit of this.#limits.values()) if (limit.timer) clearTimeout(limit.timer);
     this.#limits.clear();

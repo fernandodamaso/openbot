@@ -1,7 +1,7 @@
 import {
   type ClientAgentSummary,
   type InstanceTransferUploadProgress,
-  resolveRemoteInstanceTransferResult,
+  resolveImportedAgents,
 } from "@openbot/contracts/ipc";
 import { INSTANCE_TRANSFER_REMOTE_BYTES } from "@openbot/contracts/team-protocol/instance-transfer-v1";
 import { runTeamEffect } from "@openbot/team-client";
@@ -108,7 +108,7 @@ export function createWebInstanceTransferCalls(options: {
           : applyInstanceTransfer(request, input, timezone)
         ).pipe(Effect.mapError((error) => error.cause)),
       );
-      return resolveRemoteInstanceTransferResult(result, await options.listAgents());
+      return resolveImportedAgents(result, await options.listAgents());
     },
     discard: (token, serverId) =>
       runTeamEffect(

@@ -12,85 +12,51 @@ import {
 } from "@openbot/team-client/team-api-requests";
 import { currentText } from "@openbot/ui/text";
 import { Effect } from "effect";
-import { createSignal } from "solid-js";
+import { createShortcutPreference } from "../../send-shortcut-preference";
 import type { CodexLivePort } from "../conversation/stores/codex-live-conversation-store";
 import type { GeminiLivePort } from "../conversation/stores/gemini-live-conversation-store";
 import { systemLocales } from "../conversation/voice-languages";
 
-function storedPreference<Value extends string | boolean>(
-  storageKey: string,
-  decode: (stored: string | null) => Value,
-) {
-  let unsavedPreference: { readonly value: Value } | undefined;
-
-  function read(): Value {
-    if (unsavedPreference !== undefined) return unsavedPreference.value;
-    try {
-      return decode(window.localStorage.getItem(storageKey));
-    } catch {
-      return decode(null);
-    }
-  }
-
-  const [preference, setPreference] = createSignal<{ readonly value: Value }>({ value: read() });
-
-  function readStorageIntoSignal(event: StorageEvent): void {
-    if (event.key !== null && event.key !== storageKey) return;
-    setPreference({ value: read() });
-  }
-
-  if (typeof window !== "undefined") {
-    window.addEventListener("storage", readStorageIntoSignal);
-    import.meta.hot?.dispose(() => {
-      window.removeEventListener("storage", readStorageIntoSignal);
-    });
-  }
-
-  function set(value: Value): void {
-    try {
-      window.localStorage.setItem(storageKey, String(value));
-      unsavedPreference = undefined;
-    } catch {
-      unsavedPreference = { value };
-    }
-    setPreference({ value });
-  }
-
-  return { value: () => preference().value, set };
-}
-
 const isStoredTrue = (stored: string | null) => stored === "true";
-const codexLive = storedPreference("openbot:web-live-voice", isStoredTrue);
-const geminiLive = storedPreference("openbot:web-gemini-live-voice", isStoredTrue);
-const codexLiveModel = storedPreference<CodexLiveModel | "automatic">("openbot:web-live-voice-model", (stored) =>
-  isCodexLiveModel(stored) ? stored : "automatic",
+const codexLive = createShortcutPreference<boolean>("openbot:web-live-voice", isStoredTrue, String, import.meta.hot);
+const geminiLive = createShortcutPreference<boolean>(
+  "openbot:web-gemini-live-voice",
+  isStoredTrue,
+  String,
+  import.meta.hot,
+);
+const codexLiveModel = createShortcutPreference<CodexLiveModel | "automatic">(
+  "openbot:web-live-voice-model",
+  (stored) => (isCodexLiveModel(stored) ? stored : "automatic"),
+  String,
+  import.meta.hot,
 );
 
 export function webLiveModel(): CodexLiveModel | null {
-  const model = codexLiveModel.value();
+  const model = codexLiveModel.mode();
   return isCodexLiveModel(model) ? model : null;
 }
 
 export function setWebLiveModel(model: CodexLiveModel | null): void {
-  codexLiveModel.set(model ?? "automatic");
+  codexLiveModel.save(model ?? "automatic");
 }
 
 export function useWebLiveVoice(): () => boolean {
-  return codexLive.value;
+  return codexLive.mode;
 }
 
 export function setWebLiveVoice(enabled: boolean): void {
-  codexLive.set(enabled);
-  if (enabled) geminiLive.set(false);
+  codexLive.save(enabled);
+  if (enabled) geminiLive.save(false);
 }
 
 export function useWebGeminiLive(): () => boolean {
-  return geminiLive.value;
+  return geminiLive.mode;
 }
 
 export function setWebGeminiLive(enabled: boolean): void {
-  geminiLive.set(enabled);
-  if (enabled) codexLive.set(false);
+  geminiLive.save(enabled);
+  if (enabled) codexLive.save(false);
 }
 
 function startTimedOut(cause: unknown): boolean {

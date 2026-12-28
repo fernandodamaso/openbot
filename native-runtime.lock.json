@@ -247,19 +247,29 @@
     "licenseSha256": "c0779290c1d4783169aa3dbfb55feb505e563ef8a004bbf55298ceffcfbda8d9",
     "artifacts": {
       "darwin-arm64": {
-        "asset": "cua-driver-rs-0.84.1-darwin-universal-binary.tar.gz",
-        "assetSha256": "51da6089c180b22dece979ccb0c18601b3b5943835b7332ffaf562a5be12cf64",
-        "downloadBytes": 46761587,
+        "asset": "cua-driver-rs-0.84.1-darwin-universal.tar.gz",
+        "assetSha256": "bd5d1750cb4e175400a600a9c80ec45e8472e839785a64535923d9fea61f9db1",
+        "downloadBytes": 74917421,
         "files": {
-          "cua-driver": "000aa657665192698111adec176cd84f22cc46c29cf0feedab797609cd4756bf"
+          "CuaDriver.app/Contents/MacOS/cua-driver": "4516dc05bcb41d999c49674434bac46a527c7542466461c9394a3850fcf99b77",
+          "CuaDriver.app/Contents/MacOS/cua-cursor-theme": "31856749369ce294953895f9bae691d3b93330a18fe7c714d77bb998361dcdd6",
+          "CuaDriver.app/Contents/Info.plist": "252d89f11b66f9e120ccb3ac614bdc5f333337a5fdd762b9f8a1de9e48625fb3",
+          "CuaDriver.app/Contents/CodeResources": "044a2aa6042d9a6d90c253cfd3bc964c2e923ada46b93c0ada1b2ac6a387bea6",
+          "CuaDriver.app/Contents/_CodeSignature/CodeResources": "07a193fec12b1d4a7536eede05bc0ebd5ce038999d70a30c7e72d8b903b85cea",
+          "CuaDriver.app/Contents/Resources/AppIcon.icns": "0507ded04c8d2a4d8420d5ceefad21c1376a51c3c2894c8539068fce249a32ac"
         }
       },
       "darwin-x64": {
-        "asset": "cua-driver-rs-0.84.1-darwin-universal-binary.tar.gz",
-        "assetSha256": "51da6089c180b22dece979ccb0c18601b3b5943835b7332ffaf562a5be12cf64",
-        "downloadBytes": 46761587,
+        "asset": "cua-driver-rs-0.84.1-darwin-universal.tar.gz",
+        "assetSha256": "bd5d1750cb4e175400a600a9c80ec45e8472e839785a64535923d9fea61f9db1",
+        "downloadBytes": 74917421,
         "files": {
-          "cua-driver": "000aa657665192698111adec176cd84f22cc46c29cf0feedab797609cd4756bf"
+          "CuaDriver.app/Contents/MacOS/cua-driver": "4516dc05bcb41d999c49674434bac46a527c7542466461c9394a3850fcf99b77",
+          "CuaDriver.app/Contents/MacOS/cua-cursor-theme": "31856749369ce294953895f9bae691d3b93330a18fe7c714d77bb998361dcdd6",
+          "CuaDriver.app/Contents/Info.plist": "252d89f11b66f9e120ccb3ac614bdc5f333337a5fdd762b9f8a1de9e48625fb3",
+          "CuaDriver.app/Contents/CodeResources": "044a2aa6042d9a6d90c253cfd3bc964c2e923ada46b93c0ada1b2ac6a387bea6",
+          "CuaDriver.app/Contents/_CodeSignature/CodeResources": "07a193fec12b1d4a7536eede05bc0ebd5ce038999d70a30c7e72d8b903b85cea",
+          "CuaDriver.app/Contents/Resources/AppIcon.icns": "0507ded04c8d2a4d8420d5ceefad21c1376a51c3c2894c8539068fce249a32ac"
         }
       },
       "linux-x64": {

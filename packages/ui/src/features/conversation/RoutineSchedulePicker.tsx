@@ -40,6 +40,8 @@ const CRON_PLACEHOLDER = "0 9 * * 1-5";
 
 type DraftOf<K extends RoutineDraftKind> = Extract<RoutineScheduleDraft, { kind: K }>;
 
+type TimedDraft = Extract<RoutineScheduleDraft, { time: string }>;
+
 function isDraftOf<K extends RoutineDraftKind>(draft: RoutineScheduleDraft, kind: K): draft is DraftOf<K> {
   return draft.kind === kind;
 }
@@ -115,6 +117,17 @@ export function RoutineSchedulePicker(props: RoutineSchedulePickerProps) {
       label: t(option.label),
     }));
   const editEnd = () => props.onEditEnd?.();
+  const TimePhrase = (phrase: { draft: TimedDraft }) => (
+    <Phrase word={t("routine.picker.at")}>
+      <RoutineTimeField
+        label={t("routine.picker.time")}
+        value={phrase.draft.time}
+        disabled={props.disabled}
+        onClose={editEnd}
+        onChange={(time) => props.onChange({ ...phrase.draft, time })}
+      />
+    </Phrase>
+  );
   const lateMonthDay = () => {
     const draft = draftOf(props.schedule, "monthly");
     return draft && draft.day > 28 ? draft.day : null;
@@ -178,15 +191,7 @@ export function RoutineSchedulePicker(props: RoutineSchedulePickerProps) {
                       onChange={(date) => props.onChange({ ...draft(), date })}
                     />
                   </Phrase>
-                  <Phrase word={t("routine.picker.at")}>
-                    <RoutineTimeField
-                      label={t("routine.picker.time")}
-                      value={draft().time}
-                      disabled={props.disabled}
-                      onClose={editEnd}
-                      onChange={(time) => props.onChange({ ...draft(), time })}
-                    />
-                  </Phrase>
+                  <TimePhrase draft={draft()} />
                 </>
               )}
             </Match>
@@ -226,15 +231,7 @@ export function RoutineSchedulePicker(props: RoutineSchedulePickerProps) {
                       onChange={(days) => props.onChange({ ...draft(), days })}
                     />
                   </Phrase>
-                  <Phrase word={t("routine.picker.at")}>
-                    <RoutineTimeField
-                      label={t("routine.picker.time")}
-                      value={draft().time}
-                      disabled={props.disabled}
-                      onClose={editEnd}
-                      onChange={(time) => props.onChange({ ...draft(), time })}
-                    />
-                  </Phrase>
+                  <TimePhrase draft={draft()} />
                 </>
               )}
             </Match>
@@ -250,15 +247,7 @@ export function RoutineSchedulePicker(props: RoutineSchedulePickerProps) {
                       onChange={(weekday) => props.onChange({ ...draft(), weekday })}
                     />
                   </Phrase>
-                  <Phrase word={t("routine.picker.at")}>
-                    <RoutineTimeField
-                      label={t("routine.picker.time")}
-                      value={draft().time}
-                      disabled={props.disabled}
-                      onClose={editEnd}
-                      onChange={(time) => props.onChange({ ...draft(), time })}
-                    />
-                  </Phrase>
+                  <TimePhrase draft={draft()} />
                 </>
               )}
             </Match>
@@ -276,15 +265,7 @@ export function RoutineSchedulePicker(props: RoutineSchedulePickerProps) {
                       onChange={(day) => props.onChange({ ...draft(), day: Number(day) })}
                     />
                   </Phrase>
-                  <Phrase word={t("routine.picker.at")}>
-                    <RoutineTimeField
-                      label={t("routine.picker.time")}
-                      value={draft().time}
-                      disabled={props.disabled}
-                      onClose={editEnd}
-                      onChange={(time) => props.onChange({ ...draft(), time })}
-                    />
-                  </Phrase>
+                  <TimePhrase draft={draft()} />
                 </>
               )}
             </Match>
@@ -304,15 +285,7 @@ export function RoutineSchedulePicker(props: RoutineSchedulePickerProps) {
                       }}
                     />
                   </Phrase>
-                  <Phrase word={t("routine.picker.at")}>
-                    <RoutineTimeField
-                      label={t("routine.picker.time")}
-                      value={draft().time}
-                      disabled={props.disabled}
-                      onClose={editEnd}
-                      onChange={(time) => props.onChange({ ...draft(), time })}
-                    />
-                  </Phrase>
+                  <TimePhrase draft={draft()} />
                 </>
               )}
             </Match>

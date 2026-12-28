@@ -3,6 +3,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Cause, Deferred, Effect } from "effect";
 import type { AgentClient } from "../agent-client";
 import { isRecord } from "../protocol";
+import { rememberNewestEntry } from "../remember-newest";
 import { scriptsOf, usesOnlyScripts, type WritingScripts } from "./writing-scripts";
 
 const logger = createOpenBotLogger("prompt-suggestions");
@@ -31,16 +32,6 @@ interface PromptSuggestionsOptions {
   enabled(): boolean;
   emit(event: AgentEvent): void;
   mask(text: string): string;
-}
-
-function remember<T>(entries: Map<string, T>, key: string, value: T): void {
-  entries.delete(key);
-  entries.set(key, value);
-  while (entries.size > MAX_OPEN_OFFERS) {
-    const oldest = entries.keys().next().value;
-    if (oldest === undefined) return;
-    entries.delete(oldest);
-  }
 }
 
 function decodeSampleText(value: unknown): string | null {
@@ -109,7 +100,7 @@ export class PromptSuggestions {
     const early = this.#early.get(threadId);
     this.#early.delete(threadId);
     if (!this.#options.enabled()) return false;
-    remember(this.#offers, threadId, { ...offer, chatScripts: chatScriptsOf(userText) });
+    rememberNewestEntry(this.#offers, threadId, { ...offer, chatScripts: chatScriptsOf(userText) }, MAX_OPEN_OFFERS);
     if (early?.turnId === offer.turnId) this.received(threadId, early.turnId, early.text);
     return true;
   }
@@ -117,7 +108,7 @@ export class PromptSuggestions {
   received(threadId: string, turnId: string, text: string): void {
     const offer = this.#offers.get(threadId);
     if (!offer) {
-      remember(this.#early, threadId, { turnId, text });
+      rememberNewestEntry(this.#early, threadId, { turnId, text }, MAX_OPEN_OFFERS);
       return;
     }
     if (offer.turnId !== turnId) return;

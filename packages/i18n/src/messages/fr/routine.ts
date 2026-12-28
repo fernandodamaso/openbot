@@ -138,6 +138,13 @@ export const messages = {
   "routine.history.nothingNew": "Rien de nouveau",
   "routine.history.linkedFailed": "Échec de {name} : {reason}",
   "routine.history.linkedUnfinished": "{name} n’a pas terminé.",
+  "routine.history.linkedNotStarted": "{name} n’a pas démarré",
+  "routine.history.linkedNotStartedMore": {
+    one: "{name} et {count} autre n’ont pas démarré",
+    other: "{name} et {count} autres n’ont pas démarré",
+  },
+  "routine.history.notStarted.noReport": "l’agent précédent a terminé sans rapport",
+  "routine.history.notStarted.notFinished": "l’agent précédent n’a pas terminé",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Impossible de charger les requêtes du webhook.",
 

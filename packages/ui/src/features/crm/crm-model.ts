@@ -1,15 +1,16 @@
-import type {
-  CrmActivity,
-  CrmBuiltinStatusId,
-  CrmCustomer,
-  CrmEvery,
-  CrmMethod,
-  CrmPayment,
-  CrmPlan,
-  CrmSourceError,
-  CrmSourceKind,
-  CrmStatus,
-  CrmTextField,
+import {
+  type CrmActivity,
+  type CrmBuiltinStatusId,
+  type CrmCustomer,
+  type CrmEvery,
+  type CrmMethod,
+  type CrmPayment,
+  type CrmPlan,
+  type CrmSourceError,
+  type CrmSourceKind,
+  type CrmStatus,
+  type CrmTextField,
+  crmFractionDigits,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import type { AppFormat, AppMessages, AppTextKey, AppTranslate } from "@openbot/i18n";
@@ -343,27 +344,12 @@ export function inPayView(payment: CrmPayment, view: CrmPayView, today: string):
   return payState(payment, today) === view;
 }
 
-const fractionCache = new Map<string, number>();
-
-export function fractionDigits(currency: string): number {
-  const cached = fractionCache.get(currency);
-  if (cached !== undefined) return cached;
-  let digits = 2;
-  try {
-    digits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  } catch {
-    digits = 2;
-  }
-  fractionCache.set(currency, digits);
-  return digits;
-}
-
 export function majorUnits(minor: number, currency: string): number {
-  return minor / 10 ** fractionDigits(currency);
+  return minor / 10 ** crmFractionDigits(currency);
 }
 
 export function formatMoney(format: AppFormat, minor: number, currency: string): string {
-  const digits = fractionDigits(currency);
+  const digits = crmFractionDigits(currency);
   try {
     return format.number(minor / 10 ** digits, { style: "currency", currency });
   } catch {
@@ -372,7 +358,7 @@ export function formatMoney(format: AppFormat, minor: number, currency: string):
 }
 
 export function moneyInput(minor: number, currency: string): string {
-  const digits = fractionDigits(currency);
+  const digits = crmFractionDigits(currency);
   return (minor / 10 ** digits).toFixed(digits);
 }
 
@@ -381,7 +367,7 @@ const AMOUNT_MAX = 1_000_000_000_000;
 export function parseMoney(text: string, currency: string): number | null {
   const clean = text.trim().replace(/\s/gu, "").replace(",", ".");
   if (!/^\d+(\.\d+)?$/u.test(clean)) return null;
-  const digits = fractionDigits(currency);
+  const digits = crmFractionDigits(currency);
   const [whole = "0", fraction = ""] = clean.split(".");
   if (fraction.length > digits) return null;
   const minor = Number(whole) * 10 ** digits + Number(fraction.padEnd(digits, "0") || "0");

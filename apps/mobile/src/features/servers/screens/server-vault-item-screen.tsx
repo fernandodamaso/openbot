@@ -19,7 +19,7 @@ import { Typography } from "heroui-native";
 import { Children, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useUniwind } from "uniwind";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { VaultTwoStepSection } from "@/features/servers/components/vault-two-step-section";
 import { useServerUnavailableCause } from "@/features/servers/model/server-unavailable-cause";
@@ -36,12 +36,7 @@ import {
   vaultLoginTitle,
   vaultSaveInput,
 } from "@/features/servers/model/vault-items";
-import {
-  SettingsContent,
-  SettingsNote,
-  SettingsRow,
-  SettingsSection,
-} from "@/features/settings/components/settings-content";
+import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker, SettingsSwitch } from "@/features/settings/components/settings-controls";
 import {
   useMobileWorkspaceActions,
@@ -116,18 +111,11 @@ export function ServerVaultItemScreen() {
   if (!itemKind || (itemId && !saved))
     return (
       <SettingsContent>
-        {vault.query.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.vault.loadFailed")}
-            error={vault.query.error}
-            retrying={vault.query.isFetching}
-            onRetry={() => void vault.query.refetch()}
-          />
-        ) : (
-          <SettingsNote>
-            {vault.query.isPending ? t("mobile.server.vault.loading") : t("mobile.server.vault.gone")}
-          </SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.vault.loadFailed")}
+          loading={vault.query.isPending ? t("mobile.server.vault.loading") : t("mobile.server.vault.gone")}
+          query={vault.query}
+        />
       </SettingsContent>
     );
   const contacts = (vault.query.data?.items ?? []).filter(

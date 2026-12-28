@@ -1,28 +1,15 @@
 import { type AgentStatus, decodeProviderModelSources, withModelSources } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import {
   PROVIDER_MODEL_SOURCE_CAPABILITY,
   PROVIDER_MODEL_SOURCE_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-model-source-v1";
 import { Effect } from "effect";
 import { decodeAgentStatusFromHost } from "../remote-agent-decoding";
-import type { ResponseDecoder } from "../remote-host-decoding";
-import type { RemoteRequestInit } from "../remote-server-client";
-import type { RemoteWorkflowError } from "../remote-service-effects";
-
-export interface RemoteStatusServers {
-  supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
-  request<T>(
-    serverId: string,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    init?: RemoteRequestInit,
-  ): Effect.Effect<T, RemoteWorkflowError>;
-}
+import type { RemoteServerManager } from "../remote-server-manager";
 
 export const readRemoteAgentStatus = Effect.fn("RemoteAgentStatus.read")(function* (
-  remoteServers: RemoteStatusServers,
+  remoteServers: Pick<RemoteServerManager, "request" | "supportsCapability">,
   serverId: string,
 ) {
   const status = remoteServers.request(serverId, TEAM_API_ROUTES.agents.status, decodeAgentStatusFromHost);

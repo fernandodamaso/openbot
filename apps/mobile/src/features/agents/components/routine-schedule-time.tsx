@@ -3,9 +3,7 @@ import { Typography } from "heroui-native";
 import { useState } from "react";
 import { useUniwind } from "uniwind";
 import { SettingsRow } from "@/features/settings/components/settings-content";
-import { localDay } from "@/shared/lib/local-day";
 import { useText } from "@/shared/lib/text";
-import { localDate } from "./usage-date";
 
 export function RoutineTimePicker({
   time,
@@ -48,51 +46,6 @@ export function RoutineTimePicker({
         trailing={<Typography.Paragraph className="text-grouped-secondary">{time}</Typography.Paragraph>}
       >
         <Typography.Paragraph>{title}</Typography.Paragraph>
-      </SettingsRow>
-      {open ? picker : null}
-    </>
-  );
-}
-
-export function RoutineDatePicker({
-  date,
-  disabled,
-  onChange,
-}: {
-  date: string;
-  disabled: boolean;
-  onChange: (date: string) => void;
-}) {
-  const { t, format } = useText();
-  const { theme } = useUniwind();
-  const [open, setOpen] = useState(false);
-  const picker = (
-    <DateTimePicker
-      value={localDate(date)}
-      mode="date"
-      display="default"
-      disabled={disabled}
-      themeVariant={theme === "dark" ? "dark" : "light"}
-      onDismiss={() => setOpen(false)}
-      onChange={(event, next) => {
-        setOpen(false);
-        if (event.type === "set" && next) onChange(localDay(next));
-      }}
-    />
-  );
-  return (
-    <>
-      <SettingsRow
-        disabled={disabled}
-        disclosure={false}
-        onPress={() => setOpen(true)}
-        trailing={
-          <Typography.Paragraph className="text-grouped-secondary">
-            {format.date(localDate(date), { year: "numeric", month: "short", day: "numeric" })}
-          </Typography.Paragraph>
-        }
-      >
-        <Typography.Paragraph>{t("mobile.agent.record.date")}</Typography.Paragraph>
       </SettingsRow>
       {open ? picker : null}
     </>

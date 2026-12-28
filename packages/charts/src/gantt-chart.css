@@ -406,7 +406,7 @@
 }
 
 .openbot-chart-gantt.is-entering .openbot-chart-gantt-axis-bottom {
-  animation: openbot-chart-gantt-fade 600ms var(--openbot-ease-out) 600ms both;
+  animation: openbot-chart-fade-in 600ms var(--openbot-ease-out) 600ms both;
 }
 
 .openbot-chart-gantt.is-entering .openbot-chart-gantt-label {
@@ -423,13 +423,7 @@
 }
 
 .openbot-chart-gantt.is-entering .openbot-chart-gantt-today {
-  animation: openbot-chart-gantt-fade 400ms var(--openbot-ease-out) 500ms both;
-}
-
-@keyframes openbot-chart-gantt-fade {
-  from {
-    opacity: 0;
-  }
+  animation: openbot-chart-fade-in 400ms var(--openbot-ease-out) 500ms both;
 }
 
 @keyframes openbot-chart-gantt-rise {

@@ -866,7 +866,7 @@ export const messages = {
     "De berichten van deze chat worden gewist en de agent vergeet ze. De instellingen blijven.",
   "mobile.agent.deleteHistory.confirmTitle": "Chatgeschiedenis met {name} wissen?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Alle berichten en bestanden van deze chat worden uit OpenBot gewist en de agent vergeet ze. Dit kun je niet ongedaan maken. Zijthreads, instructies, model, tools, herinneringen, werkruimte en browser veranderen niet.",
+    "Alle berichten en bestanden van deze chat worden uit OpenBot gewist en de agent vergeet ze. Dit kun je niet ongedaan maken. Zijthreads, instructies, model, tools, herinneringen, werkruimte en browser veranderen niet. OpenBot verwijdert ook de geschiedenis die de CLI-aanbieder bewaart. Een deel kan blijven: Codex archiveert zijn chats alleen, sommige aanbieders kunnen hun geschiedenis niet verwijderen, en een server met een oudere versie bewaart de geschiedenis.",
   "mobile.agent.deleteHistory.confirm": "Geschiedenis wissen",
   "mobile.agent.deleteHistory.failed": "Kan de geschiedenis niet wissen",
   "mobile.agent.deleteHistory.failedBody": "De host kan de geschiedenis niet verwijderen.",

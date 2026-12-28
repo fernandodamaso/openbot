@@ -366,6 +366,11 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
     }
   }
 
+  function endWithResult(provider: AgentProviderId, result: { error: string | null }): void {
+    if (result.error) endProviderCodeLogin(provider, { kind: "failed", message: result.error });
+    else endProviderCodeLogin(provider, { kind: "connected", accountLabel: signedInLabel(provider) });
+  }
+
   async function followAccountCodeSignIn(
     provider: AgentProviderId,
     accountCode: ProviderAccountCodeTarget,
@@ -380,8 +385,7 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
       );
       if (generation !== codeLoginGeneration) return;
       if (status.result) {
-        if (status.result.error) endProviderCodeLogin(provider, { kind: "failed", message: status.result.error });
-        else endProviderCodeLogin(provider, { kind: "connected", accountLabel: signedInLabel(provider) });
+        endWithResult(provider, status.result);
         return;
       }
       await waitForNextPoll();
@@ -401,11 +405,7 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
       );
       if (generation !== codeLoginGeneration) return;
       if (status.result) {
-        if (status.result.error) {
-          endProviderCodeLogin(provider, { kind: "failed", message: status.result.error });
-        } else {
-          endProviderCodeLogin(provider, { kind: "connected", accountLabel: signedInLabel(provider) });
-        }
+        endWithResult(provider, status.result);
         return;
       }
       const state = codeLoginState();
@@ -441,11 +441,7 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
       );
       if (generation !== codeLoginGeneration) return;
       if (status.result) {
-        if (status.result.error) {
-          endProviderCodeLogin(provider, { kind: "failed", message: status.result.error });
-        } else {
-          endProviderCodeLogin(provider, { kind: "connected", accountLabel: signedInLabel(provider) });
-        }
+        endWithResult(provider, status.result);
         return;
       }
       const state = codeLoginState();

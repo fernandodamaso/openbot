@@ -4,8 +4,6 @@ import {
   type AgentFastModeSettings,
   agentFastModeSettings,
   agentSpeed,
-  type BrowserComputerSharing,
-  type ComputerAccessSetting,
   decodeAgentAdminSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBrowserProfile,
@@ -101,7 +99,6 @@ import { GITHUB_SKILLS_CAPABILITY, GITHUB_SKILLS_ROUTES } from "@openbot/contrac
 import { SKILL_LIBRARY_CAPABILITY, SKILL_LIBRARY_ROUTES } from "@openbot/contracts/team-protocol/skill-library-v1";
 import { SKILLS_ADMIN_CAPABILITY, SKILLS_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/skills-admin-v1";
 import { sourceText } from "@openbot/i18n/source";
-import type { Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AgentAdminSettingsService } from "../agent-admin-settings";
 import type { AgentDefaultsSettingsService } from "../agent-defaults-settings";
@@ -118,7 +115,7 @@ import {
 } from "../remote-agent-decoding";
 import { acceptEmpty, type ResponseDecoder } from "../remote-host-decoding";
 import type { RemoteRequestInit } from "../remote-server-client";
-import type { RemoteWorkflowError } from "../remote-service-effects";
+import type { RemoteServerManager } from "../remote-server-manager";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
 import { TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS } from "../team-webrtc-client-transport";
 import { parseInstallAgentTemplate, parsePublishAgentTemplate } from "./agent-template-handlers";
@@ -135,19 +132,15 @@ import { requireString } from "./validation";
 
 const SKILL_INSTALL_TIMEOUT_MS = TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS;
 
-interface AgentAdminRemoteServers {
-  supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
-  browserComputerSharing(serverId: string): BrowserComputerSharing | null;
-  setBrowserComputerSharing(serverId: string, sharing: boolean): Effect.Effect<void, RemoteWorkflowError>;
-  computerAccess(serverId: string): ComputerAccessSetting | null;
-  setComputerAccess(serverId: string, setting: ComputerAccessSetting): Effect.Effect<void, RemoteWorkflowError>;
-  request<T>(
-    serverId: string,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    init?: RemoteRequestInit,
-  ): Effect.Effect<T, RemoteWorkflowError>;
-}
+type AgentAdminRemoteServers = Pick<
+  RemoteServerManager,
+  | "supportsCapability"
+  | "browserComputerSharing"
+  | "setBrowserComputerSharing"
+  | "computerAccess"
+  | "setComputerAccess"
+  | "request"
+>;
 
 interface AgentAdminIpcDependencies {
   settings: AgentAdminSettingsService;
@@ -219,6 +212,23 @@ export function agentAdminIpcHandlers({
       }),
     );
   }
+
+  function agentSetting<T>(capability: TeamCurrentCapability, decoder: ResponseDecoder<T>) {
+    return (serverId: string, path: string, body: unknown): Promise<T> => {
+      if (!remoteServers.supportsCapability(serverId, capability))
+        throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+      return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body }));
+    };
+  }
+
+  const remoteHostSettings = agentSetting(AGENT_HOST_SETTINGS_CAPABILITY, decodeAgentHostSettingsFromHost);
+  const remoteBackupModels = agentSetting(AGENT_BACKUP_MODELS_CAPABILITY, decodeAgentBackupModelSettings);
+  const remoteAgentDefaults = agentSetting(AGENT_DEFAULTS_CAPABILITY, decodeAgentDefaultsOverview);
+  const remotePlanCard = agentSetting(AGENT_PLAN_CARD_CAPABILITY, decodeAgentPlanCardSettings);
+  const remoteEmailSend = agentSetting(AGENT_EMAIL_SEND_CAPABILITY, decodeAgentEmailSendSettings);
+  const remoteBuiltinMemory = agentSetting(AGENT_BUILTIN_MEMORY_CAPABILITY, decodeAgentBuiltinMemorySettings);
+  const remoteMemorySource = agentSetting(AGENT_MEMORY_SOURCE_CAPABILITY, decodeAgentMemorySourceSettings);
+  const remoteNewChat = agentSetting(AGENT_NEW_CHAT_CAPABILITY, decodeRemoteAgentNewChatSettings);
 
   return {
     agentAdmin: {
@@ -479,22 +489,6 @@ export function agentAdminIpcHandlers({
     return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body }));
   }
 
-  function remoteHostSettings(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_HOST_SETTINGS_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(
-      remoteServers.request(serverId, path, decodeAgentHostSettingsFromHost, { method: "POST", body }),
-    );
-  }
-
-  function remoteBackupModels(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_BACKUP_MODELS_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(
-      remoteServers.request(serverId, path, decodeAgentBackupModelSettings, { method: "POST", body }),
-    );
-  }
-
   function remoteBrowserProfiles<A>(serverId: string, path: string, body: unknown, decode: ResponseDecoder<A>) {
     if (!remoteServers.supportsCapability(serverId, BROWSER_PROFILES_CAPABILITY))
       throw new Error(sourceText("error.team.agentSettingsUnsupported"));
@@ -505,50 +499,6 @@ export function agentAdminIpcHandlers({
     if (!remoteServers.supportsCapability(serverId, BROWSER_PROXIES_CAPABILITY))
       throw new Error(sourceText("error.team.agentSettingsUnsupported"));
     return runCauseEffect(remoteServers.request(serverId, path, decode, { method: "POST", body }));
-  }
-
-  function remoteAgentDefaults(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_DEFAULTS_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(remoteServers.request(serverId, path, decodeAgentDefaultsOverview, { method: "POST", body }));
-  }
-
-  function remotePlanCard(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_PLAN_CARD_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(remoteServers.request(serverId, path, decodeAgentPlanCardSettings, { method: "POST", body }));
-  }
-
-  function remoteEmailSend(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_EMAIL_SEND_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(
-      remoteServers.request(serverId, path, decodeAgentEmailSendSettings, { method: "POST", body }),
-    );
-  }
-
-  function remoteBuiltinMemory(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_BUILTIN_MEMORY_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(
-      remoteServers.request(serverId, path, decodeAgentBuiltinMemorySettings, { method: "POST", body }),
-    );
-  }
-
-  function remoteMemorySource(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_MEMORY_SOURCE_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(
-      remoteServers.request(serverId, path, decodeAgentMemorySourceSettings, { method: "POST", body }),
-    );
-  }
-
-  function remoteNewChat(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, AGENT_NEW_CHAT_CAPABILITY))
-      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
-    return runCauseEffect(
-      remoteServers.request(serverId, path, decodeRemoteAgentNewChatSettings, { method: "POST", body }),
-    );
   }
 
   async function remoteFastMode(

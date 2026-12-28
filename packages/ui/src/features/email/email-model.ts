@@ -11,7 +11,6 @@ import {
   type EmailOverview,
   type EmailPictureType,
   type EmailRule,
-  type EmailSecurity,
   type EmailSendInput,
   type EmailSignature,
   type EmailSignatureCardEntry,
@@ -32,12 +31,7 @@ import {
   isEmailDomain,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-
-export interface EmailServerDraft {
-  host: string;
-  port: string;
-  security: EmailSecurity;
-}
+import type { EmailServerDraft } from "@openbot/team-client/email-server-draft";
 
 export interface EmailConnectDraft {
   address: string;
@@ -210,27 +204,6 @@ export const EMAIL_FILTER_NAMES = {
   unread: "email.filter.unread",
   attachments: "email.filter.attachments",
 } as const satisfies Record<EmailFilter, AppTextKey>;
-
-export const EMAIL_ERROR_KEYS = {
-  auth: "error.email.auth",
-  "app-password": "error.email.appPassword",
-  "oauth-only": "error.email.oauthOnly",
-  network: "error.email.network",
-  tls: "error.email.tls",
-  timeout: "error.email.timeout",
-  server: "error.email.server",
-  keywords: "error.email.keywords",
-  duplicate: "error.email.duplicate",
-  limit: "error.email.limit",
-  missing: "error.email.missing",
-  "too-large": "error.email.tooLarge",
-  "files-gone": "error.email.filesGone",
-  "sender-refused": "error.email.senderRefused",
-  "recipient-refused": "error.email.recipientRefused",
-  "message-refused": "error.email.messageRefused",
-  busy: "error.email.busy",
-  "maybe-sent": "error.email.maybeSent",
-} as const satisfies Record<EmailErrorCode, AppTextKey>;
 
 export const FOLDER_ICONS = [
   "📁",
@@ -649,20 +622,6 @@ export function folderLabel(overview: EmailOverview | null, accountId: string, p
   }
   return names.join(" / ");
 }
-
-export const EMAIL_PROVIDER_NAMES: Readonly<Record<string, string>> = {
-  gmail: "Gmail",
-  icloud: "iCloud",
-  yahoo: "Yahoo",
-  aol: "AOL",
-  fastmail: "Fastmail",
-  zoho: "Zoho",
-  gmx: "GMX",
-  outlook: "Outlook",
-  proton: "Proton",
-  privateemail: "Private Email",
-  ionos: "IONOS",
-};
 
 const REPLY_PREFIX = /^re:\s/iu;
 

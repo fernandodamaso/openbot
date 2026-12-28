@@ -1,4 +1,4 @@
-import { SIDEBAR_PIN_LIMIT, type SidebarPin, sidebarPinKey } from "@openbot/contracts/ipc";
+import { SIDEBAR_PIN_LIMIT, type SidebarPin, samePinList, sidebarPinKey } from "@openbot/contracts/ipc";
 import type { createWorkspacePreferences, RemoteWorkspacePreferences } from "@openbot/team-client";
 
 export function canToggleChatPin(
@@ -68,16 +68,6 @@ export function phoneSidebarPins(current: RemoteWorkspacePreferences): SidebarPi
   const ordered = (current.pinOrder ?? []).filter((pin) => keys.has(sidebarPinKey(pin)));
   const placed = new Set(ordered.map(sidebarPinKey));
   return [...ordered.map(({ kind, id }) => ({ kind, id })), ...wanted.filter((pin) => !placed.has(sidebarPinKey(pin)))];
-}
-
-export function samePinList(left: readonly SidebarPin[], right: readonly SidebarPin[]): boolean {
-  return (
-    left.length === right.length &&
-    left.every((pin, index) => {
-      const other = right[index];
-      return other !== undefined && sidebarPinKey(pin) === sidebarPinKey(other);
-    })
-  );
 }
 
 export function sidebarPinsChanged(

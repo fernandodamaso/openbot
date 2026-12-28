@@ -1,4 +1,5 @@
 import { DEFAULT_TEAM_MEMBER_LIMIT } from "@openbot/contracts/input-limits";
+import { hostUpdateAvailable } from "@openbot/contracts/ipc";
 import { WAKE_RECONNECT_STATES } from "@openbot/team-client/hosted-server-wake";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
@@ -38,7 +39,7 @@ import { useServerProviders } from "@/features/servers/model/use-server-provider
 import { signalLatencyTone, useServerSignalHome } from "@/features/servers/model/use-server-signal-home";
 import { useServerSites } from "@/features/servers/model/use-server-sites";
 import { useServerTimezone } from "@/features/servers/model/use-server-timezone";
-import { updateAvailable, useServerUpdate } from "@/features/servers/model/use-server-update";
+import { useServerUpdate } from "@/features/servers/model/use-server-update";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import {
@@ -607,7 +608,7 @@ function ServerUpdatesRow({ serverId, update }: { serverId: string; update: Retu
         status ? (
           <TrailingValue
             value={
-              updateAvailable(status)
+              hostUpdateAvailable(status)
                 ? t("mobile.server.settings.updateAvailable")
                 : t("mobile.server.update.version", { version: status.currentVersion })
             }

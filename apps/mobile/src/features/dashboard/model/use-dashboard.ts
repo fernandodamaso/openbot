@@ -69,7 +69,7 @@ export function beforeCardId(ids: readonly string[], id: string): string | null 
 }
 
 function dashboardUpdatePrompt(card: DashboardCard): string {
-  return currentText().t("mobile.server.dashboard.askUpdatePrompt", { title: card.title, id: card.id });
+  return currentText().t("dashboard.askUpdate.prompt", { title: card.title, id: card.id });
 }
 
 export function useDashboard(serverId: string) {
@@ -109,8 +109,8 @@ export function useDashboard(serverId: string) {
         showFailureAlert(
           error,
           "other",
-          t("mobile.server.dashboard.changeFailed"),
-          errorMessage(error, t("mobile.server.dashboard.tryAgain")),
+          t("dashboard.error.change"),
+          errorMessage(error, t("dashboard.error.tryAgain")),
         );
       }
     },
@@ -145,12 +145,7 @@ export function useDashboard(serverId: string) {
         if (!ok) Alert.alert(t("common.refreshFailed"), card.title);
         return ok;
       } catch (error) {
-        showFailureAlert(
-          error,
-          "other",
-          t("common.refreshFailed"),
-          errorMessage(error, t("mobile.server.dashboard.tryAgain")),
-        );
+        showFailureAlert(error, "other", t("common.refreshFailed"), errorMessage(error, t("dashboard.error.tryAgain")));
         return false;
       }
     },

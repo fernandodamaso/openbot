@@ -26,7 +26,6 @@ import {
   EnvelopeFlap,
   useEnvelopeColors,
 } from "@/features/email/components/email-envelope";
-import { TITLE_BOTTOM_PADDING } from "@/features/email/components/email-large-title";
 import { useMailboxState } from "@/features/email/hooks/use-email-mailbox";
 import type { EmailMailbox, MailboxNotice } from "@/features/email/model/email-mailbox-store";
 import {
@@ -39,7 +38,7 @@ import {
   type WindowRect,
 } from "@/features/email/model/send-status";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
-import { type LargeTitleScroll, SUBTITLE_TRANSITION } from "@/shared/components/large-title";
+import { type LargeTitleScroll, SUBTITLE_TRANSITION, TITLE_BOTTOM_PADDING } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid } from "@/shared/lib/platform";

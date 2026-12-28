@@ -286,16 +286,7 @@ export function AgentEventBridge() {
         }
         return;
       case "conversation-invalidated":
-        {
-          const request = ++readRefresh;
-          const serverId = activeServerId();
-          void agentsPort()
-            .agent.listConversationReads()
-            .then((reads) => {
-              if (request === readRefresh && serverId === activeServerId()) applyConversationReads(reads);
-            })
-            .catch(() => undefined);
-        }
+        void reloadSyncedCollection(activeServerId(), CONVERSATION_READS_SYNC_COLLECTION.name);
         return;
       case "conversation-delta":
         applyConversationDelta(event);

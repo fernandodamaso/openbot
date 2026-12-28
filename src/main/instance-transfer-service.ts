@@ -123,11 +123,10 @@ import {
   installedRevisionOf,
   withdrawUnusedSkills,
 } from "./agent-import-service";
-import { validTimezone } from "./agent-marketplace-service";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } from "./archive-effects";
 import { FREE_SPACE_MARGIN_BYTES, InstanceTransferChunks } from "./instance-transfer-chunks";
 import {
-  decodeChannelFiles,
+  decodeFiles,
   exportChannelMessages,
   exportHistory,
   importChannelMessages,
@@ -187,6 +186,7 @@ import {
   transferFileLabel,
   unreadableTransferFile,
 } from "./transfer-zip-writer";
+import { validTimezone } from "./valid-timezone";
 
 const ARCHIVE: ArchiveLimits = {
   files: INSTANCE_TRANSFER_LIMITS.files,
@@ -1884,7 +1884,7 @@ export class InstanceTransferService {
               channelName: source.name,
               warnings,
               parts: source.messages,
-              files: decodeChannelFiles(source.files, channelPrefix(source.key)),
+              files: decodeFiles(source.files, `${channelPrefix(source.key)}files/`),
               prefix: channelPrefix(source.key),
               agentIds,
               routineIds,

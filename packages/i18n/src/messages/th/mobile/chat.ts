@@ -161,6 +161,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "พิมพ์คำตอบในช่องข้อความ แล้วส่ง",
   "mobile.chat.question.replyInChatHint": "เขียนคำตอบของคุณเองในช่องข้อความ",
   "mobile.chat.question.secretBelow": "พิมพ์ในช่องส่วนตัวด้านล่าง",
+  "mobile.chat.question.apiKeyBelow": "พิมพ์คีย์ในช่องส่วนตัวที่ด้านล่างของหน้าจอ",
   "mobile.chat.question.skip": "ข้าม",
   "mobile.chat.question.privatePlaceholder": "ป้อนคำตอบส่วนตัว",
   "mobile.chat.question.answerPlaceholder": "พิมพ์คำตอบของคุณ",

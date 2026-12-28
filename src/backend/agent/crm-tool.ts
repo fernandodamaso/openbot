@@ -3,7 +3,7 @@ import { CRM_EVERY, CRM_LIMITS, CRM_METHODS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { CrmAgentOperations } from "../crm/crm-agent-view";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 
 const id = z.string().min(1).max(INPUT_LIMITS.identifier);

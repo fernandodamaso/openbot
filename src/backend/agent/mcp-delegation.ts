@@ -9,7 +9,7 @@ import type { MailboxStore } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import { permitsMcpTasks, readMcpTaskGrant } from "./mcp-task-access";
 import type { AgentMcpServers } from "./mcp-tools";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 
 const task = z.strictObject({
   recipientAgentIds: z.tuple([z.string()]),

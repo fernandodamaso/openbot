@@ -40,6 +40,14 @@ export const messages = {
   "status.agent.modelSwitchCauseContextFull": "ملأت هذه الدردشة نافذة سياق النموذج، فلم يبقَ للنموذج مكان للرد.",
   "status.agent.modelSwitchCauseStalled": "توقّف {provider} عن الاستجابة.",
   "status.agent.modelSwitchCauseConnectionLost": "فقد {provider} اتصاله.",
+  "status.agent.modelSwitchCauseGeminiLimit": "رفض Gemini الطلب لبلوغ حد المعدل أو حصة الخطة.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit": "رفض Gemini الطلب لأن مفتاح Gemini API المحفوظ بلغ حد المعدل أو حصته.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "لم تتوفر لدى Google سعة متاحة للنموذج السابق.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "لم يتمكن Gemini من استخدام النموذج السابق.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "لم تُكمل خدمة Gemini من Google الطلب.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "لم تقبل Google تسجيل الدخول إلى Gemini لهذا الطلب.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "رفض Gemini مفتاح API المحفوظ.",
+  "status.agent.modelSwitchCauseGeminiVerification": "يجب أن يتحقق Google من حسابك قبل أن يتمكن Gemini من الرد.",
   "status.agent.modelSwitchedForNoAnswer": "أنهى {previous} الدور بدون إجابة. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "لم يتبق رصيد في {previous}. تم التبديل إلى {model}. لاستخدامه مرة أخرى، أضف رصيدًا ثم اختره.",
@@ -276,6 +284,15 @@ export const messages = {
   "status.agent.planContinues": "في الخطة خطوات مفتوحة. سيتابع الوكيل ({current} من {limit}).",
   "status.agent.planStopped": "توقف الوكيل وفي خطته خطوات مفتوحة. أرسل رسالة للمتابعة.",
   "status.agent.turnStopped": "توقف الوكيل.",
+  "status.agent.turnStoppedVideo":
+    "توقف الوكيل، لكن الفيديو الذي بدأه لا يتوقف. يستهلك {credits} من الأرصدة ويظهر في هذه المحادثة عندما يصبح جاهزًا.",
+  "status.agent.turnStoppedImage":
+    "توقف الوكيل، لكن الصورة التي بدأها لا تتوقف. تستهلك {credits} من الأرصدة وتظهر في هذه المحادثة عندما تصبح جاهزة.",
+  "status.agent.turnStoppedMedia":
+    "توقف الوكيل، لكن الفيديوهات والصور التي بدأها (العدد: {files}) لا تتوقف. تستهلك {credits} من الأرصدة وتظهر في هذه المحادثة عندما تصبح جاهزة.",
+  "status.agent.turnStoppedMediaNotMade": "توقف الوكيل. لم يتم إنشاء فيديو أو صورة بدأها ولم تُستهلك أي أرصدة.",
+  "status.agent.turnStoppedMediaMissing": "توقف الوكيل. تعذر على OpenBot الحصول على فيديو أو صورة بدأها. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} لم يحصل OpenBot على فيديو آخر أو صورة أخرى بدأها.",
   "status.agent.restartStopped": "أُعيد تشغيل OpenBot قبل أن ينتهي الوكيل. أرسل رسالة للمتابعة.",
   "status.agent.restartContinues": "أُعيد تشغيل OpenBot قبل أن ينتهي الوكيل. يتابع الوكيل.",
   "status.agent.continuationLimitReached":

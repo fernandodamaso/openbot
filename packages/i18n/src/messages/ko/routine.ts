@@ -130,6 +130,12 @@ export const messages = {
   "routine.history.nothingNew": "새 소식 없음",
   "routine.history.linkedFailed": "{name} 실패: {reason}",
   "routine.history.linkedUnfinished": "{name}이(가) 완료하지 못했습니다.",
+  "routine.history.linkedNotStarted": "{name} 에이전트가 시작하지 않았어요",
+  "routine.history.linkedNotStartedMore": {
+    other: "{name} 외 에이전트 {count}개가 시작하지 않았어요",
+  },
+  "routine.history.notStarted.noReport": "앞의 에이전트가 보고 없이 끝났어요",
+  "routine.history.notStarted.notFinished": "앞의 에이전트가 작업을 끝내지 못했어요",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "웹훅 요청을 불러올 수 없어요.",
 

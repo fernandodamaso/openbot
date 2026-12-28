@@ -5,8 +5,15 @@ import {
   chatChartHeading,
   parseChatChart,
 } from "./chat-chart";
-import { isIdentifier } from "./ipc-bounded-values";
-import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
+import {
+  decodeBoundedText,
+  decodeExactRecord,
+  decodeFinite,
+  decodeIdentifier,
+  decodeOneOf,
+  invalid,
+} from "./ipc-decoding";
+import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
 
 export const DASHBOARD_LIMITS = {
   cards: 60,
@@ -665,70 +672,42 @@ export function dashboardSnapshotView(snapshot: DashboardSnapshot): DashboardSna
   return { revision: snapshot.revision, cards: snapshot.cards.map(cardView) };
 }
 
-function invalid(label: string): never {
-  throw new Error(`Invalid ${label}.`);
-}
-
-function identifier(value: unknown, label: string): string {
-  if (!isIdentifier(value)) invalid(label);
-  return value;
-}
-
-function boundedText(value: unknown, limit: number, label: string): string {
-  if (!isString(value) || value.length === 0 || value.length > limit) invalid(label);
-  return value;
-}
-
 function gridCount(value: unknown, limit: number, label: string): number {
   if (!isNumber(value) || !Number.isSafeInteger(value) || value < 1 || value > limit) invalid(label);
   return value;
 }
 
-function exact(value: unknown, names: readonly string[], label: string): DynamicRecord {
-  if (!isDynamicRecord(value) || Object.keys(value).some((key) => !names.includes(key))) invalid(label);
-  return value;
-}
-
-function oneOf<const Value extends string>(value: unknown, values: readonly Value[], label: string): Value {
-  return values.find((candidate) => candidate === value) ?? invalid(label);
-}
-
-function finite(value: unknown, label: string): number {
-  if (!isNumber(value) || !Number.isFinite(value)) invalid(label);
-  return value;
-}
-
 function decodeChange(value: unknown): DashboardStatChange {
-  const input = exact(value, ["text", "direction", "tone"], "dashboard number change");
+  const input = decodeExactRecord(value, ["text", "direction", "tone"], "dashboard number change");
   return {
-    text: boundedText(input.text, DASHBOARD_LIMITS.statChange, "dashboard number change"),
-    direction: oneOf(input.direction, DASHBOARD_CHANGE_DIRECTIONS, "dashboard number change direction"),
-    tone: oneOf(input.tone, DASHBOARD_CHANGE_TONES, "dashboard number change tone"),
+    text: decodeBoundedText(input.text, DASHBOARD_LIMITS.statChange, "dashboard number change"),
+    direction: decodeOneOf(input.direction, DASHBOARD_CHANGE_DIRECTIONS, "dashboard number change direction"),
+    tone: decodeOneOf(input.tone, DASHBOARD_CHANGE_TONES, "dashboard number change tone"),
   };
 }
 
 function decodeTrend(value: unknown): number[] {
   if (!Array.isArray(value) || value.length < 2 || value.length > DASHBOARD_LIMITS.trendPoints)
     invalid("dashboard number trend");
-  return value.map((point) => finite(point, "dashboard number trend"));
+  return value.map((point) => decodeFinite(point, "dashboard number trend"));
 }
 
 function decodeSparkline(value: unknown, trend: readonly number[] | undefined): DashboardSparkline {
   const label = "dashboard sparkline";
-  const input = exact(value, ["labels", "variant", "unit", "decimals"], label);
+  const input = decodeExactRecord(value, ["labels", "variant", "unit", "decimals"], label);
   if (!trend) invalid(label);
   const result: DashboardSparkline = {};
   if (input.labels !== undefined) {
     if (!Array.isArray(input.labels) || input.labels.length !== trend.length) invalid(label);
     result.labels = input.labels.map(
-      (text) => boundedText(text, DASHBOARD_LIMITS.numberLabel, label).trim() || invalid(label),
+      (text) => decodeBoundedText(text, DASHBOARD_LIMITS.numberLabel, label).trim() || invalid(label),
     );
   }
-  if (input.variant !== undefined) result.variant = oneOf(input.variant, DASHBOARD_SPARKLINE_VARIANTS, label);
+  if (input.variant !== undefined) result.variant = decodeOneOf(input.variant, DASHBOARD_SPARKLINE_VARIANTS, label);
   if (input.unit !== undefined)
-    result.unit = boundedText(input.unit, DASHBOARD_LIMITS.trendUnit, label).trim() || invalid(label);
+    result.unit = decodeBoundedText(input.unit, DASHBOARD_LIMITS.trendUnit, label).trim() || invalid(label);
   if (input.decimals !== undefined) {
-    const digits = finite(input.decimals, label);
+    const digits = decodeFinite(input.decimals, label);
     if (!Number.isInteger(digits) || digits < 0 || digits > DASHBOARD_LIMITS.trendDecimals) invalid(label);
     result.decimals = digits;
   }
@@ -737,28 +716,28 @@ function decodeSparkline(value: unknown, trend: readonly number[] | undefined): 
 }
 
 function decodeProgress(value: unknown): DashboardStatProgress {
-  const input = exact(value, ["value", "max", "shape"], "dashboard number progress");
+  const input = decodeExactRecord(value, ["value", "max", "shape"], "dashboard number progress");
   const progress = {
-    value: finite(input.value, "dashboard number progress"),
-    max: finite(input.max, "dashboard number progress"),
-    shape: oneOf(input.shape, DASHBOARD_PROGRESS_SHAPES, "dashboard number progress shape"),
+    value: decodeFinite(input.value, "dashboard number progress"),
+    max: decodeFinite(input.max, "dashboard number progress"),
+    shape: decodeOneOf(input.shape, DASHBOARD_PROGRESS_SHAPES, "dashboard number progress shape"),
   };
   if (progress.value < 0 || progress.max <= 0) invalid("dashboard number progress");
   return progress;
 }
 
 function decodeStat(value: unknown): DashboardStatBody {
-  const input = exact(
+  const input = decodeExactRecord(
     value,
     ["kind", "value", "caption", "change", "trend", "sparkline", "progress"],
     "dashboard number",
   );
   const body: DashboardStatBody = {
     kind: "stat",
-    value: boundedText(input.value, DASHBOARD_LIMITS.statValue, "dashboard number"),
+    value: decodeBoundedText(input.value, DASHBOARD_LIMITS.statValue, "dashboard number"),
   };
   if (input.caption !== undefined)
-    body.caption = boundedText(input.caption, DASHBOARD_LIMITS.statCaption, "dashboard number caption");
+    body.caption = decodeBoundedText(input.caption, DASHBOARD_LIMITS.statCaption, "dashboard number caption");
   if (input.change !== undefined) body.change = decodeChange(input.change);
   if (input.trend !== undefined) body.trend = decodeTrend(input.trend);
   if (input.sparkline !== undefined) body.sparkline = decodeSparkline(input.sparkline, body.trend);
@@ -768,17 +747,17 @@ function decodeStat(value: unknown): DashboardStatBody {
 }
 
 function decodeNumbers(value: unknown): DashboardNumbersBody {
-  const input = exact(value, ["kind", "items"], "dashboard numbers");
+  const input = decodeExactRecord(value, ["kind", "items"], "dashboard numbers");
   const items = input.items;
   if (!Array.isArray(items) || items.length < 2 || items.length > DASHBOARD_LIMITS.numberItems)
     invalid("dashboard numbers");
   return {
     kind: "numbers",
     items: items.map((item) => {
-      const entry = exact(item, ["value", "label"], "dashboard numbers");
+      const entry = decodeExactRecord(item, ["value", "label"], "dashboard numbers");
       return {
-        value: boundedText(entry.value, DASHBOARD_LIMITS.statValue, "dashboard numbers"),
-        label: boundedText(entry.label, DASHBOARD_LIMITS.numberLabel, "dashboard numbers"),
+        value: decodeBoundedText(entry.value, DASHBOARD_LIMITS.statValue, "dashboard numbers"),
+        label: decodeBoundedText(entry.label, DASHBOARD_LIMITS.numberLabel, "dashboard numbers"),
       };
     }),
   };
@@ -788,16 +767,19 @@ export function decodeDashboardCardBody(value: unknown): DashboardCardBody {
   if (!isDynamicRecord(value)) invalid("dashboard card content");
   switch (value.kind) {
     case "chart": {
-      const input = exact(value, ["kind", "source"], "dashboard chart");
-      return { kind: "chart", source: boundedText(input.source, DASHBOARD_LIMITS.chartSource, "dashboard chart") };
+      const input = decodeExactRecord(value, ["kind", "source"], "dashboard chart");
+      return {
+        kind: "chart",
+        source: decodeBoundedText(input.source, DASHBOARD_LIMITS.chartSource, "dashboard chart"),
+      };
     }
     case "stat":
       return decodeStat(value);
     case "numbers":
       return decodeNumbers(value);
     case "text": {
-      const input = exact(value, ["kind", "text"], "dashboard text");
-      return { kind: "text", text: boundedText(input.text, DASHBOARD_LIMITS.text, "dashboard text") };
+      const input = decodeExactRecord(value, ["kind", "text"], "dashboard text");
+      return { kind: "text", text: decodeBoundedText(input.text, DASHBOARD_LIMITS.text, "dashboard text") };
     }
     default:
       return invalid("dashboard card content");
@@ -805,7 +787,7 @@ export function decodeDashboardCardBody(value: unknown): DashboardCardBody {
 }
 
 function decodeRefresh(value: unknown): DashboardCardRefresh {
-  const input = exact(value, ["everySeconds", "command", "failure"], "dashboard card update");
+  const input = decodeExactRecord(value, ["everySeconds", "command", "failure"], "dashboard card update");
   const everySeconds = input.everySeconds;
   if (
     !isNumber(everySeconds) ||
@@ -816,7 +798,11 @@ function decodeRefresh(value: unknown): DashboardCardRefresh {
     invalid("dashboard card update interval");
   const refresh: DashboardCardRefresh = { everySeconds };
   if (input.command !== undefined)
-    refresh.command = boundedText(input.command, DASHBOARD_LIMITS.refreshCommand, "dashboard card update command");
+    refresh.command = decodeBoundedText(
+      input.command,
+      DASHBOARD_LIMITS.refreshCommand,
+      "dashboard card update command",
+    );
   if (input.failure !== undefined) {
     const failure = DASHBOARD_REFRESH_FAILURES.find((candidate) => candidate === input.failure);
     if (failure === undefined) invalid("dashboard card update failure");
@@ -826,7 +812,7 @@ function decodeRefresh(value: unknown): DashboardCardRefresh {
 }
 
 function decodeCard(value: unknown): DashboardCard {
-  const input = exact(
+  const input = decodeExactRecord(
     value,
     ["id", "agentId", "title", "body", "cols", "rows", "request", "refresh", "updatedAt"],
     "dashboard card",
@@ -834,16 +820,16 @@ function decodeCard(value: unknown): DashboardCard {
   if (!isString(input.updatedAt) || input.updatedAt.length > 64 || Number.isNaN(Date.parse(input.updatedAt)))
     invalid("dashboard card time");
   const card: DashboardCard = {
-    id: identifier(input.id, "dashboard card"),
-    agentId: identifier(input.agentId, "dashboard card agent"),
-    title: boundedText(input.title, DASHBOARD_LIMITS.title, "dashboard card title"),
+    id: decodeIdentifier(input.id, "dashboard card"),
+    agentId: decodeIdentifier(input.agentId, "dashboard card agent"),
+    title: decodeBoundedText(input.title, DASHBOARD_LIMITS.title, "dashboard card title"),
     body: decodeDashboardCardBody(input.body),
     cols: gridCount(input.cols, DASHBOARD_LIMITS.columns, "dashboard card width"),
     rows: gridCount(input.rows, DASHBOARD_LIMITS.rows, "dashboard card height"),
     updatedAt: input.updatedAt,
   };
   if (input.request !== undefined)
-    card.request = boundedText(input.request, DASHBOARD_LIMITS.request, "dashboard card request");
+    card.request = decodeBoundedText(input.request, DASHBOARD_LIMITS.request, "dashboard card request");
   if (input.refresh !== undefined) card.refresh = decodeRefresh(input.refresh);
   return card;
 }
@@ -867,12 +853,12 @@ export function decodeOptionalDashboardSnapshot(value: unknown): DashboardSnapsh
 }
 
 export function parseDashboardRefreshRequest(value: unknown): DashboardRefreshRequest {
-  const input = exact(value, ["cardId"], "dashboard refresh");
-  return { cardId: identifier(input.cardId, "dashboard card") };
+  const input = decodeExactRecord(value, ["cardId"], "dashboard refresh");
+  return { cardId: decodeIdentifier(input.cardId, "dashboard card") };
 }
 
 export function decodeDashboardRefreshResult(value: unknown): DashboardRefreshResult {
-  const input = exact(value, ["ok", "card"], "dashboard refresh result");
+  const input = decodeExactRecord(value, ["ok", "card"], "dashboard refresh result");
   if (!isBoolean(input.ok)) invalid("dashboard refresh result");
   if (input.card === undefined) return { ok: input.ok };
   const card = decodeCard(input.card);
@@ -884,25 +870,25 @@ export function parseDashboardAction(value: unknown): DashboardAction {
   if (!isDynamicRecord(value)) invalid("dashboard action");
   switch (value.type) {
     case "move": {
-      const input = exact(value, ["type", "cardId", "beforeCardId"], "dashboard action");
+      const input = decodeExactRecord(value, ["type", "cardId", "beforeCardId"], "dashboard action");
       return {
         type: "move",
-        cardId: identifier(input.cardId, "dashboard card"),
-        beforeCardId: input.beforeCardId === null ? null : identifier(input.beforeCardId, "dashboard card"),
+        cardId: decodeIdentifier(input.cardId, "dashboard card"),
+        beforeCardId: input.beforeCardId === null ? null : decodeIdentifier(input.beforeCardId, "dashboard card"),
       };
     }
     case "resize": {
-      const input = exact(value, ["type", "cardId", "cols", "rows"], "dashboard action");
+      const input = decodeExactRecord(value, ["type", "cardId", "cols", "rows"], "dashboard action");
       return {
         type: "resize",
-        cardId: identifier(input.cardId, "dashboard card"),
+        cardId: decodeIdentifier(input.cardId, "dashboard card"),
         cols: gridCount(input.cols, DASHBOARD_LIMITS.columns, "dashboard card width"),
         rows: gridCount(input.rows, DASHBOARD_LIMITS.rows, "dashboard card height"),
       };
     }
     case "remove": {
-      const input = exact(value, ["type", "cardId"], "dashboard action");
-      return { type: "remove", cardId: identifier(input.cardId, "dashboard card") };
+      const input = decodeExactRecord(value, ["type", "cardId"], "dashboard action");
+      return { type: "remove", cardId: decodeIdentifier(input.cardId, "dashboard card") };
     }
     default:
       return invalid("dashboard action");

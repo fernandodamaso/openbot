@@ -8,7 +8,7 @@ import { parseWithdrawFeedback } from "../ipc/agent-inputs";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireOwner } from "./request-helpers";
+import { readJson, requireOwner, validInput } from "./request-helpers";
 
 export async function routeFeedbackWithdraw(
   context: TeamApiRequestContext,
@@ -20,12 +20,7 @@ export async function routeFeedbackWithdraw(
   if (!capabilities.has(FEEDBACK_WITHDRAW_CAPABILITY))
     throw new HttpError(400, sourceText("error.backend.feedbackWithdrawRemoteUnsupported"));
   const body = await readJson(request);
-  let input: ReturnType<typeof parseWithdrawFeedback>;
-  try {
-    input = parseWithdrawFeedback(body);
-  } catch {
-    throw new HttpError(400, sourceText("error.team.requestFailed"));
-  }
+  const input = validInput(parseWithdrawFeedback, body, sourceText("error.team.requestFailed"));
   if (hiddenAgentIds.has(input.agentId) || !agents.listAgents().some((agent) => agent.id === input.agentId))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireOwner(context.member);

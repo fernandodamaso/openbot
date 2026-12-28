@@ -3,7 +3,7 @@ import { useFrameCallback, useSharedValue } from "react-native-reanimated";
 import { forgetRoutineReads } from "@/features/workspace/model/routine-read-cache";
 import { queryClient } from "@/shared/lib/query-client";
 import { routinesPerfProbe } from "./routines-perf-probe";
-import { type ControlHandler, workloadProbe } from "./workload-probe";
+import { afterFrames, type ControlHandler, type FrameWindow, watchFrames, workloadProbe } from "./workload-probe";
 
 const FRAME_BUDGET_MS = 1000 / 60;
 const SETTLE_FRAMES = 20;
@@ -13,46 +13,13 @@ interface DrawerControls {
   close: () => void;
 }
 
-interface FrameTotals {
-  frames: number;
-  blockedMs: number;
-  longestMs: number;
-}
-
-type UiFrameReader = () => FrameTotals;
-
-function afterFrames(count: number): Promise<void> {
-  return new Promise((resolve) => {
-    const step = (left: number) => requestAnimationFrame(() => (left <= 1 ? resolve() : step(left - 1)));
-    step(count);
-  });
-}
+type UiFrameReader = () => FrameWindow;
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function watchJsFrames(): () => FrameTotals {
-  const totals: FrameTotals = { frames: 0, blockedMs: 0, longestMs: 0 };
-  let last = performance.now();
-  let watching = true;
-  const tick = (now: number) => {
-    if (!watching) return;
-    const gap = now - last;
-    last = now;
-    totals.frames += 1;
-    totals.blockedMs += Math.max(0, gap - FRAME_BUDGET_MS * 1.5);
-    totals.longestMs = Math.max(totals.longestMs, gap);
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-  return () => {
-    watching = false;
-    return { frames: totals.frames, blockedMs: Math.round(totals.blockedMs), longestMs: Math.round(totals.longestMs) };
-  };
-}
-
-function difference(after: FrameTotals, before: FrameTotals): FrameTotals {
+function difference(after: FrameWindow, before: FrameWindow): FrameWindow {
   return {
     frames: after.frames - before.frames,
     blockedMs: Math.round(after.blockedMs - before.blockedMs),
@@ -69,7 +36,7 @@ function createDrawerPerfProbe() {
     resetUiLongest?.();
     const uiBefore = readUiFrames?.() ?? null;
     const requestsBefore = routinesPerfProbe?.requests() ?? 0;
-    const stopJs = watchJsFrames();
+    const stopJs = watchFrames();
     const startedAt = performance.now();
     action();
     await wait(windowMs);
@@ -79,7 +46,12 @@ function createDrawerPerfProbe() {
     return {
       wallMs,
       requests: (routinesPerfProbe?.requests() ?? 0) - requestsBefore,
-      js: { ...js, droppedFrames: Math.max(0, Math.round(wallMs / FRAME_BUDGET_MS) - js.frames) },
+      js: {
+        frames: js.frames,
+        blockedMs: Math.round(js.blockedMs),
+        longestMs: Math.round(js.longestMs),
+        droppedFrames: Math.max(0, Math.round(wallMs / FRAME_BUDGET_MS) - js.frames),
+      },
       ui: uiBefore && uiAfter ? difference(uiAfter, uiBefore) : null,
     };
   };

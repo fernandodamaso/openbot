@@ -3,6 +3,7 @@ import { cx, prefersReducedMotion } from "@openbot/ui/utils";
 import type { ShaderMount } from "@paper-design/shaders";
 import { createMemo, createSignal, onSettled } from "solid-js";
 import { articleArtPath, type ContentArtShape, type ContentCollection } from "../../lib/content-collection";
+import { watchNearViewport } from "./watchNearViewport";
 
 interface ArticleGradientArt {
   collection: ContentCollection;
@@ -28,8 +29,6 @@ export type ArticleGradientProps = ArticleGradientBaseProps &
 const ANIMATION_SPEED = 0.6;
 
 const CANVAS_FRAME_BUDGET = 12;
-
-const CARD_ART_ROOT_MARGIN = "400px 0px";
 
 let primeQueue: Promise<void> = Promise.resolve();
 
@@ -209,21 +208,4 @@ function nextAnimationFrame(): Promise<void> {
   return new Promise((resolve) => {
     requestAnimationFrame(() => resolve());
   });
-}
-
-function watchNearViewport(element: Element, onNear: () => void): () => void {
-  if (!globalThis.IntersectionObserver) {
-    onNear();
-    return () => {};
-  }
-  const observer = new IntersectionObserver(
-    (entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      onNear();
-      observer.disconnect();
-    },
-    { rootMargin: CARD_ART_ROOT_MARGIN },
-  );
-  observer.observe(element);
-  return () => observer.disconnect();
 }

@@ -86,7 +86,9 @@ and thread routes already take one `accountId`, so they need no change.
   Fastmail and other providers allow. An entry without `aliases` reads as no aliases. The list does
   not contain the primary address, and each address is there once (case is ignored). OpenBot does
   not verify an alias with the provider: the SMTP server can refuse a From address that it does not
-  allow, and the send then fails with the server error.
+  allow, and the send then fails with the server error. Gmail does not refuse it: it sends the email
+  from another address of the account. So OpenBot reads the sender from the Sent copy after the send
+  (see [Sender check](#sender-check)).
 - `aliasesFound` records that OpenBot looked for the aliases of the account; an entry without it
   reads as false. It stays in the store and is not in the `EmailAccount` contract. While it is false
   and Email is on, `email-aliases.ts` runs once in the background, after the account is added or
@@ -243,7 +245,7 @@ other caches are in memory only.
 | Folder lists | Main (`email-sync.ts`) | account | all accounts | Each folder has a version from `STATUS`: `UIDVALIDITY`, messages, unseen, `UIDNEXT` and `HIGHESTMODSEQ`. |
 | First pages | Main (`email-sync.ts`) | account, folder, flag, tag | 400 | The page of a list without search or `before`, with the folder version when it loaded. Thread summaries are made when the page is read, so tag and alias changes need no fetch. |
 | List rows | Main | account, folder, `UIDVALIDITY`, UID | 5,000 | A cached row fetches only its flags again. |
-| Read messages | Main | account, folder, `UIDVALIDITY`, UID | 120 | A thread fetches only the flags of cached messages. For the others, one `FETCH` gets the headers, the structure and the first 256 KB of the source. A larger source up to 5 MB is fetched again in batches of 8 MB. |
+| Read messages | Main | account, folder, `UIDVALIDITY`, UID | 120 | A thread fetches only the flags of cached messages. For the others, one `FETCH` gets the headers, the structure and the first 256 KB of the source. A larger source up to 5 MB is fetched again in batches of 8 MB. For a source above 5 MB, one `FETCH` gets all text and HTML parts without the files. |
 | Thread results | Main (`email-thread-cache.ts`) | account, drafts, message refs | 400 and 48 MB of text and HTML | The read messages of a thread, with the `UIDVALIDITY` and the version of each folder that it read. |
 | Next pages | Main | account, folder, flag, tag, `before` | 60 | A page with `before`, valid while the folder version is the same, and for at most 60 s when the version cannot show flag changes. An own edit drops all pages of the account. |
 | Place lists | Renderer | mailbox filter and place, no search | 30 | A place shows its last list at once. It refreshes the list when it is older than 15 s or after `email-changed`. Flag, tag, move and Mark all as read edits change the cached lists too. |
@@ -335,6 +337,11 @@ or on the joined server, also while the Email page is closed.
 The renderer controller (`src/renderer/src/features/email/email-controller.ts`) shows each own edit
 before the host answers.
 
+- A mail server answers `OK` to a move of a message number that is no longer in the folder. The host
+  looks for the messages before a move. When the server does not confirm the new numbers, it also
+  checks after the move that they left; All Mail and Starred keep their mail, so they have no second
+  check. The messages that are there move. When one is gone, the change gives `missing`; when the
+  server ignores the move, it gives `server`.
 - Flags, tags and moves change the cached lists, and the side panel counts change with them. Each
   count change is an overlay that stays on each overview load that started before the edit settled.
   A failure drops the overlay and loads the overview again.
@@ -377,8 +384,31 @@ Drafts stay in the IMAP Drafts folder of the account. OpenBot keeps no copy in S
 | Topic | Rule |
 | --- | --- |
 | Sent mail | The service APPENDs the sent message to the Sent folder with `\Seen`, unless the server has `X-GM-EXT-1` (Gmail saves sent mail itself): `EmailAccount.savesSent`. Some other servers, such as Zoho, also save SMTP mail themselves. So the service first looks for the Message-ID in the 16 newest messages of Sent, at 0, 1, 2 and 4 s after the send, and does the APPEND only when no copy is there or the look fails. When a server saved no copy, the next sends of this run look one time only, until a look finds an email two times in Sent. An email with Bcc always gets the APPEND, because the server copy can lack the Bcc names. When the app closes during the wait, the APPEND and the delete of the draft run at once. |
+| Sent folder | The folder with the `\Sent` role: the flag of the server, else a name that `imapflow` knows. When no folder has the role, a top-level or `INBOX` child folder named `已發送` or `已傳送` gets it (`email-folders.ts`), because `imapflow` does not know these names. |
 | Archive | The folder with the `\Archive` role. Gmail: `\All`. Else an `Archive` folder that the service makes once. |
 | Replies in a thread | A thread also reads the messages in the Sent folder whose `In-Reply-To` or `References` name the thread (the 10 newest IDs), and in Drafts for the thread view. Sent and Drafts are searched in parallel, on their own pooled clients, and a folder with no messages in the folder list is not searched. When the list gave the message IDs of all thread refs, the search starts with the read of the thread; it is done again only when the read gives other IDs. |
+
+## Sender check
+
+Gmail accepts a From address that is not in its "Send mail as" list, and replaces it with no error.
+
+- When the server is Gmail (`savesSent`) and `from` is not the address of the Gmail sign-in (the
+  username, or the primary address when the username is not an address), the send result has
+  `sentId`, the Message-ID of the email. The send result does not wait for the check, so a client
+  that goes to the background does not show a sent email as failed.
+- The client then asks `/v1/email/sent-from` (`EmailService.sentFrom`). The host looks for the
+  Message-ID in the 16 newest messages of Sent, at 0, 1, 2 and 4 s, and gives the From address of the
+  copy, or null when no copy is there. A failed look counts as no copy. The check ends after 8 s
+  (`SENDER_CHECK_TIMEOUT_MS`), also when the connection hangs.
+- The Email page and the phone show a message only when the address is another one.
+- `email_send` waits for the check. Its result names the address that Sent shows. When no copy is
+  there or the look fails, a note says that the sender is not confirmed. The email stays sent.
+  "Send, don't ask again" is saved before the check.
+- `sentId` is the sign that the host has the route. There is no capability for it, because the
+  protocol 10 list is full (`TEAM_PROTOCOL_V10_CAPABILITY_LIMIT`). An older client ignores `sentId`,
+  and an older host does not send it.
+- An alias with a domain that is not ASCII gets no check, because Sent shows the domain in another
+  form.
 
 ## Joined servers
 
@@ -877,6 +907,9 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   refused send, draft mode, Email off, and the folders, tags, rules, icons and order of
   `email_mailboxes` and `email_organize`, and the signatures and templates of `email_templates`
   with a template send. It writes `.openbot-build/email-agent-tools-e2e/report.json`.
+- `scripts/email-move-e2e.ts` moves mail on a local IMAP server: old message numbers, a server that
+  ignores a move or does not confirm it, mail that arrived after the folder was opened, and the undo
+  of an archive from All Mail. It writes `.openbot-build/email-move-e2e/report.json`.
 - `scripts/email-live-smoke.ts` drives the service against a real mailbox
   (`EMAIL_SMOKE_ADDRESS`, `EMAIL_SMOKE_PASSWORD`) and writes
   `.openbot-build/email-live-smoke/report.json`. Its step `first-sync-progress` records the

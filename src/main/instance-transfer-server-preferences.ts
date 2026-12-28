@@ -183,33 +183,6 @@ function savers(
   };
 }
 
-const KEYS: readonly (keyof TransferServerPreferencePort)[] = [
-  "timezone",
-  "personality",
-  "sharedInstructions",
-  "busyMessageMode",
-  "agentDefaults",
-  "memoryLimit",
-  "skillLimit",
-  "memoryReview",
-  "skillLearning",
-  "promptCacheTtl",
-  "ownerNotificationLevel",
-  "browsingMemory",
-  "claudeUserSetup",
-  "cacheExpiryCompaction",
-  "backgroundCompaction",
-  "appStudio",
-  "promptSuggestions",
-  "mediaApprovalCredits",
-  "claudeCompactWindow",
-  "contextCompactionSizes",
-  "machineAlerts",
-  "modelVisibility",
-  "turnLimits",
-  "googleAppsUsage",
-];
-
 export function readServerPreferences(port: TransferServerPreferencePort, owner: boolean): TransferServerPreferences {
   return {
     timezone: port.timezone.get(),
@@ -246,10 +219,9 @@ export const applyServerPreferences = Effect.fn("InstanceTransfer.applyServerPre
   warnings: string[],
 ) {
   let skipped = 0;
-  const saveKey = savers(port);
-  for (const key of KEYS) {
+  for (const [key, saveValue] of Object.entries(savers(port))) {
     if (!(key in preferences) || (key === "ownerNotificationLevel" && !owner)) continue;
-    yield* saveKey[key](preferences[key]).pipe(
+    yield* saveValue(preferences[key]).pipe(
       Effect.catch(() =>
         Effect.sync(() => {
           skipped += 1;

@@ -88,7 +88,7 @@ import { isObject } from "../ipc/validation";
 import type { TeamApiAdmin, TeamApiProviderAccounts } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin } from "./request-helpers";
 import { requireRoomForKeyAccount } from "./route-provider-accounts";
 
 const RUNTIME_MESSAGE_LIMIT = 1024;
@@ -574,11 +574,7 @@ function managedProviderV4(body: DynamicRecord): WireProviderIdV4 {
 }
 
 function parsed<T>(parse: (value: DynamicRecord) => T, body: DynamicRecord): T {
-  try {
-    return parse(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid provider request.");
-  }
+  return parsedInput(parse, body, "Invalid provider request.");
 }
 
 function wireSnapshot(snapshot: ProviderRuntimeSnapshot): WireProviderRuntimeSnapshot {

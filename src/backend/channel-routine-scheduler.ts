@@ -273,18 +273,22 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
       const pending = yield* channelRoutineStep(() => this.#routines.due(now, this.#excluded()));
       for (const due of pending) {
         if (!active()) break;
-        if (this.#excluded().has(due.routine.channelId)) continue;
+        if (this.#excluded().has(due.channelId)) continue;
         const run = yield* channelRoutineStep(() => {
-          const current = this.#routines.get(due.routine.channelId, due.routine.id);
-          if (!current?.active || current.trigger.id !== due.triggerId || current.trigger.nextRunAt !== due.nextRunAt)
+          const current = this.#routines.get(due.channelId, due.id);
+          if (
+            !current?.active ||
+            current.trigger.id !== due.trigger.id ||
+            current.trigger.nextRunAt !== due.trigger.nextRunAt
+          )
             return null;
-          changed.add(due.routine.channelId);
+          changed.add(due.channelId);
           return this.#routines.recordDue(current, now, this.#skipReason(current));
         }).pipe(
-          Effect.tap(() => Effect.sync(() => this.#busyPeriods.ended(due.routine.channelId))),
+          Effect.tap(() => Effect.sync(() => this.#busyPeriods.ended(due.channelId))),
           Effect.catch((failure) =>
             Effect.sync(() => {
-              this.#report("routine_scheduler_failed", failure.cause, due.routine.channelId);
+              this.#report("routine_scheduler_failed", failure.cause, due.channelId);
               return null;
             }),
           ),

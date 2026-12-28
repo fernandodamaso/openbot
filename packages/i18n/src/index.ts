@@ -1,10 +1,11 @@
 import { appTranslation } from "./app-catalogs";
 import type { TranslatedLocale } from "./locale";
-import { createTranslate, type MessageParams, type Translate } from "./message";
+import { createTranslatorCache, type MessageParams, type Translate } from "./message";
 import { type AppMessages, en } from "./messages/en/index";
 
 export { APP_LANGUAGES, type AppLanguage, DEFAULT_APP_LANGUAGE } from "@openbot/contracts/app-language";
 export { type AppFormat, createFormat } from "./format";
+export { LANGUAGE_NAMES } from "./language-names";
 export {
   formatLocale,
   type LayoutDirection,
@@ -42,14 +43,4 @@ export type AppTextKey = {
   [Key in keyof AppMessages]: Record<never, never> extends MessageParams<AppMessages[Key]> ? Key : never;
 }[keyof AppMessages];
 
-const translators = new Map<TranslatedLocale, AppTranslate>();
-
-export function translateFor(locale: TranslatedLocale): AppTranslate {
-  const cached = translators.get(locale);
-  if (cached) return cached;
-  const translation = appTranslation(locale);
-  if (!translation) return translateFor("en");
-  const translate = createTranslate({ source: en, translation, locale });
-  translators.set(locale, translate);
-  return translate;
-}
+export const translateFor: (locale: TranslatedLocale) => AppTranslate = createTranslatorCache(en, appTranslation);

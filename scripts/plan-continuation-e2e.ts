@@ -5491,6 +5491,13 @@ try {
         );
       };
 
+      const forScripts = (deliveryId: string) => {
+        const delivery = current.mailbox.deliveryForScripts(deliveryId);
+        return { status: delivery?.status, working: current.service.agentActivity().get(agent.id)?.working };
+      };
+      const scriptEnd = (deliveryId: string) =>
+        waitFor("the end that a local script sees", () => ended(forScripts(deliveryId).status));
+
       let mark = loggedTurns().length;
       let checks = loggedChecks().length;
       const gap = await send(
@@ -5507,6 +5514,7 @@ try {
       const checkStarted = Date.now();
       assert.equal(turnsSince(mark).length, 1, "Only the first turn ran.");
       assert.ok(shownDone(gap), "The request shows as done while the check runs.");
+      assert.deepEqual(forScripts(gap), { status: "running", working: true }, "A local script sees the work go on.");
       assert.ok(
         current.service.workingAgents().some((working) => working.id === agent.id),
         "The agent stays busy for restarts and settings while the check runs.",
@@ -5531,6 +5539,13 @@ try {
         () =>
           current.service.listQueue(agent.id).deliveries.find((delivery) => delivery.id === gap)?.status === "running",
       );
+      await scriptEnd(gap);
+      assert.deepEqual(
+        current.mailbox.deliveryForScripts(gap)?.earlierTurnIds,
+        [turnsSince(mark)[0]?.turnId],
+        "A local script can read the answer of the first turn.",
+      );
+      await runCauseEffect(current.service.clearAgentContext(agent.id));
       assert.equal(await settled(gap), "completed");
       assert.deepEqual(
         turnsSince(mark).map((turn) => turn.note),
@@ -5551,6 +5566,9 @@ try {
       );
       await waitFor("the second slow check", () => loggedChecks().length > checks);
       assert.ok(shownDone(done), "The request shows as done while the check runs.");
+      assert.deepEqual(forScripts(done), { status: "running", working: true }, "A local script waits for the check.");
+      await scriptEnd(done);
+      await runCauseEffect(current.service.clearAgentContext(agent.id));
       assert.equal(await settled(done), "completed");
       assert.equal(turnsSince(mark).length, 1, "No continuation turn runs after a done verdict.");
       assert.equal(

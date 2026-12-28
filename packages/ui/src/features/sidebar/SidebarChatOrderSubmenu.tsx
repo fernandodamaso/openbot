@@ -1,8 +1,9 @@
+import { SIDEBAR_CHAT_ORDERS } from "@openbot/contracts/ipc";
 import { ArrowDownWideNarrow, Check, ChevronRight, ContextMenu } from "@openbot/ui";
 import { For, Show } from "solid-js";
 import { useText } from "../../text";
 import { useSidebarScope } from "./sidebar-scope";
-import { SIDEBAR_CHAT_ORDER_LABEL, SIDEBAR_CHAT_ORDERS } from "./sidebar-types";
+import { SIDEBAR_CHAT_ORDER_LABEL } from "./sidebar-types";
 
 export function SidebarChatOrderSubmenu() {
   const { props } = useSidebarScope();

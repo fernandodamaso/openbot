@@ -25,7 +25,7 @@ export class ProviderHostSignIns {
     return this.#pages.start(
       provider,
       (openPage) => this.#dependencies.service.signInProviderOnHost(provider, openPage),
-      (exit) => resultOf(provider, exit),
+      (exit) => hostSignInResult(provider, exit, PROVIDER_HOST_SIGN_IN_ERROR_LIMIT),
     );
   }
 
@@ -33,7 +33,7 @@ export class ProviderHostSignIns {
     return this.#pages.start(
       provider,
       (openPage) => this.#dependencies.service.signInProviderOnHost(provider, openPage, atHost),
-      (exit) => resultOf(provider, exit),
+      (exit) => hostSignInResult(provider, exit, PROVIDER_HOST_SIGN_IN_ERROR_LIMIT),
       "relay",
     );
   }
@@ -43,7 +43,7 @@ export class ProviderHostSignIns {
   }
 
   status(provider: AgentProviderId): ProviderHostSignInStatus {
-    return this.#pages.status(provider) ?? { tabId: null, result: { error: endedText(provider) } };
+    return this.#pages.status(provider) ?? { tabId: null, result: { error: hostSignInEndedText(provider) } };
   }
 
   readonly cancel = Effect.fn("ProviderHostSignIns.cancel")(function* (
@@ -59,16 +59,17 @@ export class ProviderHostSignIns {
   }
 }
 
-function endedText(provider: AgentProviderId): string {
+export function hostSignInEndedText(provider: AgentProviderId): string {
   return sourceText("error.provider.hostSignInEnded", { provider: agentProviderName(provider) });
 }
 
-function resultOf(provider: AgentProviderId, exit: Exit.Exit<void, { cause: unknown }>): { error: string | null } {
+export function hostSignInResult(
+  provider: AgentProviderId,
+  exit: Exit.Exit<void, { cause: unknown }>,
+  errorLimit: number,
+): { error: string | null } {
   if (Exit.isSuccess(exit)) return { error: null };
   const failure = Cause.findErrorOption(exit.cause);
-  return { error: failureText(provider, Option.isSome(failure) ? failure.value.cause : undefined) };
-}
-
-function failureText(provider: AgentProviderId, cause: unknown): string {
-  return (cause instanceof Error ? cause.message : endedText(provider)).slice(0, PROVIDER_HOST_SIGN_IN_ERROR_LIMIT);
+  const cause = Option.isSome(failure) ? failure.value.cause : undefined;
+  return { error: (cause instanceof Error ? cause.message : hostSignInEndedText(provider)).slice(0, errorLimit) };
 }

@@ -5,18 +5,17 @@ import { isAgentTaskLimit } from "./ipc-agent-tasks";
 import {
   AGENT_DEFAULT_KEYS,
   type AgentAccess,
-  type AgentBackupModelChoice,
   type AgentBackupModels,
   type AgentDefaults,
   type AgentModelChoice,
   type AgentUsageLimitReturn,
+  agentBackupModelFields,
   isAgentAccess,
   isAgentBackupModels,
   isAgentDefaults,
   isAgentUsageLimitReturn,
   isAutomationRunsPerHour,
   isPlanStartAfterMs,
-  withAgentBackupSwitchPercent,
 } from "./ipc-agents";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { type BusyMessageMode, isBusyMessageMode } from "./ipc-queue";
@@ -159,18 +158,10 @@ function copyModelChoice({ provider, model, providerAccountId }: AgentModelChoic
   return { provider, model, ...(providerAccountId === undefined ? {} : { providerAccountId }) };
 }
 
-function copyBackupModelChoice(choice: AgentBackupModelChoice): AgentBackupModelChoice {
-  const { reasoningEffort } = choice;
-  return { ...copyModelChoice(choice), ...(reasoningEffort === undefined ? {} : { reasoningEffort }) };
-}
-
 function decodeBackupModels(value: unknown): AgentBackupModels | null {
   if (value === null) return null;
   if (!isAgentBackupModels(value)) throw new Error("Invalid backup models.");
-  return withAgentBackupSwitchPercent(
-    { automatic: value.automatic, order: value.order.map(copyBackupModelChoice) },
-    value.switchAtPercentLeft,
-  );
+  return agentBackupModelFields(value);
 }
 
 export function decodeAgentBackupModelSettings(value: unknown): AgentBackupModelSettings {

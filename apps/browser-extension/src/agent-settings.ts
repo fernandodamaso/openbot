@@ -112,7 +112,7 @@ export function createAgentSettingsApi(request: TeamApiRequest, capabilities: re
       : null,
     deleteHistory: has(CHAT_HISTORY_CAPABILITY)
       ? async (agentId: string) => {
-          await send("POST", CHAT_HISTORY_ROUTES.agentDelete, { agentId });
+          await send("POST", CHAT_HISTORY_ROUTES.agentDelete, { agentId, deleteProviderHistory: true });
         }
       : null,
   };

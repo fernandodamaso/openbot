@@ -5,7 +5,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAgentLevel } from "./request-helpers";
+import { readJson, requireAgentLevel, validInput } from "./request-helpers";
 
 export async function routeSkillSuggestionSave(
   context: TeamApiRequestContext,
@@ -17,12 +17,7 @@ export async function routeSkillSuggestionSave(
   if (!capabilities.has(SKILL_LEARNING_CAPABILITY))
     throw new HttpError(400, sourceText("error.team.skillLearningUnsupported"));
   const body = await readJson(request);
-  let input: ReturnType<typeof parseSaveSkillSuggestion>;
-  try {
-    input = parseSaveSkillSuggestion(body);
-  } catch {
-    throw new HttpError(400, sourceText("error.team.requestFailed"));
-  }
+  const input = validInput(parseSaveSkillSuggestion, body, sourceText("error.team.requestFailed"));
   if (hiddenAgentIds.has(input.agentId) || !agents.listAgents().some((agent) => agent.id === input.agentId))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireAgentLevel(context, input.agentId, "chat");

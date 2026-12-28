@@ -1,4 +1,4 @@
-import { AUTOMATIC_VOICE_LANGUAGE, type OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import { AUTOMATIC_VOICE_LANGUAGE, multilingualVoiceModelId, type OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import { liveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { currentText } from "@openbot/ui/text";
 import { shownVoiceLanguage } from "../settings/voice-model-catalog";
@@ -12,7 +12,11 @@ export async function savedVoiceLanguages(
     const [settings, server] = await Promise.all([voice.getSettings(), voice.getServer()]);
     const shown = shownVoiceLanguage(settings, server?.routes.dictation === true);
     const englishOnlyModel = shown === "en" && settings.language !== "en";
-    const spoken = shown === AUTOMATIC_VOICE_LANGUAGE || englishOnlyModel ? null : shown;
+    const languageSelectedModel =
+      settings.language !== AUTOMATIC_VOICE_LANGUAGE &&
+      settings.modelId === multilingualVoiceModelId([settings.language]);
+    const modelLanguage = shown === AUTOMATIC_VOICE_LANGUAGE || englishOnlyModel ? null : shown;
+    const spoken = languageSelectedModel ? settings.language : modelLanguage;
     return liveVoiceLanguages(spoken, settings.preferredLanguages, systemLocales());
   } catch {
     return [];

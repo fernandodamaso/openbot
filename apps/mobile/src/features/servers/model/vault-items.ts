@@ -1,5 +1,6 @@
 import {
   API_KEY_NAME_PATTERN,
+  EMPTY_VAULT_CONTACT,
   type VaultCardSummary,
   type VaultContactFields,
   type VaultContactSummary,
@@ -206,22 +207,9 @@ export interface VaultDraft extends VaultContactFields {
   agents: string[] | null;
 }
 
-const EMPTY_CONTACT: VaultContactFields = {
-  label: "",
-  fullName: "",
-  address: "",
-  address2: "",
-  city: "",
-  region: "",
-  postalCode: "",
-  country: "",
-  phone: "",
-  email: "",
-};
-
 export function vaultDraft(item: VaultItemSummary | undefined): VaultDraft {
   const draft: VaultDraft = {
-    ...EMPTY_CONTACT,
+    ...EMPTY_VAULT_CONTACT,
     website: "",
     username: "",
     notes: "",

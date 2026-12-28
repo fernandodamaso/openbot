@@ -1,8 +1,7 @@
 import { type AgentTemplateDetail, decodeAgentTemplateDetail } from "@openbot/contracts/ipc";
 import { fetch } from "@/features/support/model/logged-fetch";
+import { withRequestTimeout } from "@/shared/lib/request-timeout";
 import { currentText } from "@/shared/lib/text";
-
-const AGENT_TEMPLATE_REQUEST_TIMEOUT_MS = 10_000;
 
 export class AgentTemplateNotFoundError extends Error {
   constructor() {
@@ -15,22 +14,14 @@ export async function loadAgentTemplate(
   templateId: string,
   signal?: AbortSignal,
 ): Promise<AgentTemplateDetail> {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal?.addEventListener("abort", abort, { once: true });
-  if (signal?.aborted) controller.abort();
-  const timeout = setTimeout(abort, AGENT_TEMPLATE_REQUEST_TIMEOUT_MS);
-  try {
+  return withRequestTimeout(async (signal) => {
     const response = await fetch(new URL(`/v1/agent-templates/${encodeURIComponent(templateId)}`, apiUrl).toString(), {
-      signal: controller.signal,
+      signal,
     });
     if (response.status === 404) throw new AgentTemplateNotFoundError();
     if (!response.ok) throw new Error(currentText().t("mobile.link.template.error.loadFailed"));
     const detail = decodeAgentTemplateDetail(await response.json());
     if (detail.id !== templateId) throw new Error(currentText().t("mobile.link.template.error.loadFailed"));
     return detail;
-  } finally {
-    clearTimeout(timeout);
-    signal?.removeEventListener("abort", abort);
-  }
+  }, signal);
 }

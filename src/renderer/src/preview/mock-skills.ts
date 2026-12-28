@@ -12,7 +12,8 @@ import {
   type MarketplaceSkillSummary,
   type OpenBotDesktopApi,
 } from "@openbot/contracts/ipc";
-import { STORY_INSTALLED_SKILLS, STORY_MARKETPLACE_SKILL_DETAILS, STORY_MARKETPLACE_SKILLS } from "./fixtures";
+import { STORY_MARKETPLACE_SKILLS } from "@openbot/ui/features/marketplace/marketplace-story-fixtures";
+import { STORY_INSTALLED_SKILLS, STORY_MARKETPLACE_SKILL_DETAILS } from "./fixtures";
 import { clone, matchesQuery } from "./mock-support";
 
 export interface MockSkillsOptions {

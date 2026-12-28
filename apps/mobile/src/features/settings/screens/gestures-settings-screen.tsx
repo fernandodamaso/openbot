@@ -1,4 +1,5 @@
 import { useUniwind } from "uniwind";
+import { PreferenceSwitchSection } from "@/features/settings/components/preference-switch-section";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { SettingsPictureChoice } from "@/features/settings/components/settings-picture-choice";
@@ -22,7 +23,6 @@ export function GesturesSettingsScreen() {
   const drawerSwipe = useDrawerSwipePreference();
   const chatSwipe = useChatSwipePreference();
   const chatPull = useChatPullPreference();
-  const drawerSave = useSaveFailure();
   const swipeSave = useSaveFailure();
   const pullSave = useSaveFailure();
   const chatSwipeLabel =
@@ -30,20 +30,13 @@ export function GesturesSettingsScreen() {
 
   return (
     <SettingsContent>
-      <SettingsSection failure={drawerSave.failure} footer={t("mobile.settings.gestures.drawerSwipeFooter")}>
-        <SettingsRow>
-          <SettingsSwitch
-            value={drawerSwipe.enabled}
-            disabled={!drawerSwipe.ready || drawerSwipe.saving}
-            label={t("mobile.settings.gestures.drawerSwipe")}
-            dark={dark}
-            onValueChange={(enabled) => {
-              drawerSave.clear();
-              void saveDrawerSwipePreference(enabled).catch(drawerSave.fail);
-            }}
-          />
-        </SettingsRow>
-      </SettingsSection>
+      <PreferenceSwitchSection
+        label={t("mobile.settings.gestures.drawerSwipe")}
+        footer={t("mobile.settings.gestures.drawerSwipeFooter")}
+        preference={drawerSwipe}
+        save={saveDrawerSwipePreference}
+        dark={dark}
+      />
       <SettingsSection
         title={chatSwipeLabel}
         failure={swipeSave.failure}

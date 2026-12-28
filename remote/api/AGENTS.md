@@ -50,8 +50,8 @@ and an answer only to a callback query delivered to it. A result has only the re
 works once.
 
 `POST /internal/connected-hosts` needs the bearer token `REMOTE_FLEET_TOKEN`. It gives only which of the
-asked host IDs have a socket on this home. Never let it list hosts that the request does not name, and
-never log its token or the IDs.
+asked host IDs have a socket on this home, and the OpenBot version that a hosted server sent. Never let
+it list hosts that the request does not name, and never log its token or the IDs.
 
 Signal also relays Apple Watch requests. `POST /v1/watch/request` reads only the watch ticket
 claims, the timestamp and the proof, and passes the request to the `ingress` socket of the ticket's

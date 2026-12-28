@@ -27,13 +27,3 @@ export function routineDraftProblem(draft: RoutineScheduleDraft, t: AppTranslate
 export function routineOncePassed(schedule: RoutineSchedule, timezone: string, now = new Date()): boolean {
   return schedule.kind === "once" && routineOnceInstant(schedule, timezone).getTime() <= now.getTime();
 }
-
-export function routineOnceCompleted(routine: {
-  active: boolean;
-  timezone: string;
-  schedule: RoutineSchedule;
-  updatedAt: string;
-}): boolean {
-  if (routine.active || routine.schedule.kind !== "once") return false;
-  return Date.parse(routine.updatedAt) >= routineOnceInstant(routine.schedule, routine.timezone).getTime();
-}

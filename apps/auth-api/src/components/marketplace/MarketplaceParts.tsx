@@ -9,6 +9,7 @@ import { createSignal, Loading, lazy, Match, onSettled, Show, Switch } from "sol
 import { LandingFooter } from "../landing/LandingFooter";
 import { LandingIcon } from "../landing/LandingIcon";
 import { SiteHeader } from "../landing/SiteHeader";
+import { createCopied } from "../ui/createCopied";
 
 const AgentAvatar = lazy(() =>
   import("@openbot/ui/features/agents/AgentAvatar").then((module) => ({ default: module.AgentAvatar })),
@@ -84,8 +85,6 @@ export function ListingLink(props: { link: MarketplaceListingLink; class: string
   );
 }
 
-const COPIED_MS = 1600;
-
 function shareUrl(link: MarketplaceListingLink): string {
   try {
     return createMarketplaceShareUrl(link, window.location.origin);
@@ -96,19 +95,7 @@ function shareUrl(link: MarketplaceListingLink): string {
 
 export function CopyLinkButton(props: { link: MarketplaceListingLink }) {
   const { t } = useText();
-  const [copied, setCopied] = createSignal(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl(props.link));
-    } catch {
-      return;
-    }
-    setCopied(true);
-    clearTimeout(timer);
-    timer = setTimeout(() => setCopied(false), COPIED_MS);
-  };
-  onSettled(() => () => clearTimeout(timer));
+  const { copied, copy } = createCopied(() => navigator.clipboard.writeText(shareUrl(props.link)));
   const icon = () => (copied() ? "check" : "copy");
   const label = () => (copied() ? t("sitePage.marketplace.copied") : t("sitePage.marketplace.copyLink"));
   return (

@@ -1,3 +1,4 @@
+import { parseRecord } from "@openbot/contracts/json-value";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import {
   TELEGRAM_LINK_CODE_PATTERN,
@@ -22,12 +23,7 @@ export type TelegramUpdateEvent =
   | { type: "renamed"; title: string };
 
 export function parseTelegramUpdate(body: Uint8Array): DynamicRecord | null {
-  try {
-    const value = JSON.parse(new TextDecoder().decode(body));
-    return isDynamicRecord(value) ? value : null;
-  } catch {
-    return null;
-  }
+  return parseRecord(new TextDecoder().decode(body));
 }
 
 function carriesLinkCode(text: string): boolean {

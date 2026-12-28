@@ -1,18 +1,6 @@
 import type { HostAgentSkillLimit, OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
-import { Show } from "solid-js";
+import { ServerChoiceSetting } from "./ServerChoiceSetting";
 import { defineServerSettingStore, type RunServerSettingAction } from "./server-setting-store";
 
 export type HostSkillLimitCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getAgentSkillLimit" | "setAgentSkillLimit">;
@@ -40,42 +28,21 @@ export function ServerSkillLimitSetting(
     run: (key, action) => props.run(key, action),
   });
 
-  function choose(limit: number | null): void {
+  const choice = () => {
     const current = settings();
-    if (limit === null || !current || limit === current.limit) return;
-    save("skillLimit", (serverId) => calls().setAgentSkillLimit(limit, serverId));
-  }
+    return current && { value: current.limit, choices: current.choices };
+  };
 
   return (
-    <Item>
-      <ItemContent>
-        <ItemTitle id="server-settings-skill-limit-label">{t("server.settings.skillLimit")}</ItemTitle>
-        <ItemDescription>{loadError() ?? t("server.settings.skillLimitDescription")}</ItemDescription>
-      </ItemContent>
-      <Show when={settings()}>
-        {(current) => (
-          <ItemActions>
-            <Select<number>
-              class="settings-modal-select"
-              options={
-                current().choices.includes(current().limit)
-                  ? current().choices
-                  : [current().limit, ...current().choices]
-              }
-              value={current().limit}
-              disabled={props.disabled}
-              placement="bottom-end"
-              onChange={choose}
-              itemComponent={(item) => <SelectItem item={item.item}>{String(item.item.rawValue)}</SelectItem>}
-            >
-              <SelectTrigger size="sm" aria-labelledby="server-settings-skill-limit-label">
-                <SelectValue<number>>{(state) => String(state.selectedOption() ?? "")}</SelectValue>
-              </SelectTrigger>
-              <SelectContent mount={props.menuMount} />
-            </Select>
-          </ItemActions>
-        )}
-      </Show>
-    </Item>
+    <ServerChoiceSetting
+      labelId="server-settings-skill-limit-label"
+      title={t("server.settings.skillLimit")}
+      description={loadError() ?? t("server.settings.skillLimitDescription")}
+      setting={choice()}
+      label={String}
+      disabled={props.disabled}
+      menuMount={props.menuMount}
+      onChoose={(limit) => save("skillLimit", (serverId) => calls().setAgentSkillLimit(limit, serverId))}
+    />
   );
 }

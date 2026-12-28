@@ -47,6 +47,7 @@ import { classifyFailure } from "@openbot/telemetry";
 import { USER_ERROR_MESSAGE_LIMIT } from "@openbot/user-errors";
 import { Deferred, Effect, Exit, Fiber, Option, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
+import { UsageReadFailed } from "./agent/account-usage";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
 import { CREDIT_MEDIA_TOOL_NAMES } from "./agent/credit-media-tools";
 import { BASH_STEER_NOTE, isTurnContextBlock } from "./agent/developer-instructions";
@@ -115,6 +116,7 @@ import {
   type QuietBackgroundRelease,
   RequestTimeoutError,
   reportsMissingClaudeSession,
+  type UnfinishedBackgroundWork,
 } from "./agent-client";
 import { OPENBOT_BROWSER_NAMESPACE } from "./browser-tools";
 import { CHANNEL_TOOL_DEFINITIONS } from "./channel-tools";
@@ -153,6 +155,7 @@ import {
   readClaudeStoredSignIn,
 } from "./claude-stored-sign-in";
 import { claudeTeammateSendHook, type OpenBotAgentNames } from "./claude-teammate-send";
+import { openClaudeUsageLog } from "./claude-usage-log";
 import {
   CLAUDE_WORKSPACE_MANAGED_SETTINGS,
   claudeExcludedWriteMessage,
@@ -165,7 +168,7 @@ import {
   claudeWriteOutsideRoots,
 } from "./claude-workspace-sandbox";
 import {
-  type ClaudeCliInfo,
+  type AgentCliInfo,
   claudeRestoresUsageTotals,
   claudeTakesPromptSnapshotFlag,
   cliLaunchPath,
@@ -784,6 +787,7 @@ interface LostBackgroundWork {
 }
 
 const LOST_TASK_LABEL_LENGTH = 160;
+const STOPPED_WORK_LINES = 20;
 
 function finalReplyText({ text, joinedReply }: Pick<ActiveTurn, "text" | "joinedReply">): string {
   return joinedReply !== null && isQuietLine(text.slice(joinedReply.length)) ? joinedReply : text;
@@ -832,9 +836,10 @@ function lostBackgroundWork(runtime: ThreadRuntime): LostBackgroundWork | null {
   return { tasks, origins };
 }
 
-function lostBackgroundTaskLine(task: ClaudeBackgroundTask): string {
+function lostBackgroundTaskLine(task: ClaudeBackgroundTask, resumable = true): string {
   const label = task.description || task.id;
-  if (task.type === "local_agent") return `- Subagent "${label}": resume it with SendMessage to '${task.id}'.`;
+  if (task.type === "local_agent")
+    return `- Subagent "${label}"${resumable ? `: resume it with SendMessage to '${task.id}'.` : "."}`;
   if (task.type === "local_bash") return `- Background command "${label}" (task ${task.id}).`;
   return `- Background task "${label}" (task ${task.id}).`;
 }
@@ -847,6 +852,8 @@ const BACKGROUND_STOP_CAUSES = {
     "OpenBot closed your Claude Code process while this chat was idle, because the MCP servers or tools that you can use changed. A tool that this work used is possibly not available now: do not try to get around that.",
   clientStopped: "OpenBot stopped or restarted Claude Code while this chat was idle.",
   connectionLost: "OpenBot closed your Claude Code process, because it lost its connection to Claude.",
+  accountLeftOut:
+    "The user left the Claude account of this chat out of the account pool, so OpenBot closed your Claude Code process and this chat continues on another account.",
 } as const;
 
 type BackgroundStopCause = keyof typeof BACKGROUND_STOP_CAUSES;
@@ -878,10 +885,33 @@ function rememberBackgroundStop(
 }
 
 function lostBackgroundWorkNote(tasks: readonly ClaudeBackgroundTask[], cause: BackgroundStopCause = "exit"): string {
+  return stoppedWorkNote(
+    tasks.map((task) => lostBackgroundTaskLine(task)),
+    cause,
+  );
+}
+
+function unfinishedBackgroundWork(runtime: ThreadRuntime): UnfinishedBackgroundWork[] {
+  const lines = new Map<string | null, string[]>();
+  const add = (origin: string | null, line: string) => lines.set(origin, [...(lines.get(origin) ?? []), line]);
+  for (const { origin, text } of runtime.endedTaskReports) add(origin, `- ${text}`);
+  const endedOrigin = runtime.endedTaskTurns.find(isString) ?? null;
+  const ended = runtime.unreportedTasks.length > runtime.endedTaskReports.length ? runtime.unreportedTasks : [];
+  for (const task of [...runtime.backgroundRoster, ...ended]) {
+    if (runtime.userStoppedTasks.has(task.id)) continue;
+    const owner = runtime.taskTurns.get(task.id) ?? endedOrigin;
+    add(owner === SUBAGENT_OWNED_TASK ? null : owner, lostBackgroundTaskLine(task, false));
+  }
+  return [...lines].map(([origin, work]) => ({ origin, note: stoppedWorkNote(work, "accountLeftOut") }));
+}
+
+function stoppedWorkNote(lines: readonly string[], cause: BackgroundStopCause): string {
+  const more = lines.length - STOPPED_WORK_LINES;
   return [
     `<${LOST_BACKGROUND_WORK_TAG}>`,
     `OpenBot note, not a message from the user. ${BACKGROUND_STOP_CAUSES[cause]} This background work stopped, or it ended but its result did not reach you, and it does not report back on its own:`,
-    ...tasks.map(lostBackgroundTaskLine),
+    ...lines.slice(0, STOPPED_WORK_LINES),
+    ...(more > 0 ? [`- and ${more} more`] : []),
     "Tell the user in one short line what stopped. Then resume or restart only the work that the user's request still needs, and wait for its result. A step possibly finished before the stop: check its result before you do it again. This note does not approve a risky action.",
     USER_LANGUAGE_LINE,
     `</${LOST_BACKGROUND_WORK_TAG}>`,
@@ -1195,15 +1225,6 @@ function withWorkspaceRoute(
 }
 
 function claudeSignInSettings(parsed: DynamicRecord): Settings {
-  const stringSetting = (key: string): string | null => {
-    const value = parsed[key];
-    return isString(value) ? value : null;
-  };
-  const apiKeyHelper = stringSetting("apiKeyHelper");
-  const proxyAuthHelper = stringSetting("proxyAuthHelper");
-  const awsCredentialExport = stringSetting("awsCredentialExport");
-  const awsAuthRefresh = stringSetting("awsAuthRefresh");
-  const gcpAuthRefresh = stringSetting("gcpAuthRefresh");
   const forceLoginMethod = parsed.forceLoginMethod;
   const forceLoginOrgUUID = parsed.forceLoginOrgUUID;
   const env = isDynamicRecord(parsed.env)
@@ -1214,11 +1235,12 @@ function claudeSignInSettings(parsed: DynamicRecord): Settings {
       )
     : {};
   const settings: Settings = {
-    ...(apiKeyHelper ? { apiKeyHelper } : {}),
-    ...(proxyAuthHelper ? { proxyAuthHelper } : {}),
-    ...(awsCredentialExport ? { awsCredentialExport } : {}),
-    ...(awsAuthRefresh ? { awsAuthRefresh } : {}),
-    ...(gcpAuthRefresh ? { gcpAuthRefresh } : {}),
+    ...Object.fromEntries(
+      CLAUDE_AUTH_HELPERS.flatMap((helper) => {
+        const value = parsed[helper];
+        return isString(value) && value ? [[helper, value]] : [];
+      }),
+    ),
     ...(isOneOf(["claudeai", "console", "gateway"] as const, forceLoginMethod) ? { forceLoginMethod } : {}),
     ...(isString(forceLoginOrgUUID) || (Array.isArray(forceLoginOrgUUID) && forceLoginOrgUUID.every(isString))
       ? { forceLoginOrgUUID }
@@ -1247,7 +1269,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly structuredOutput = true;
   #queryRestarts = 0;
   readonly provider: AgentProvider = "claude";
-  readonly #cli: ClaudeCliInfo;
+  readonly #cli: AgentCliInfo;
   readonly #sdkLaunch: ClaudeSdkLaunch;
   readonly #createQuery: QueryFactory;
   readonly #requestTimeoutMs: number;
@@ -1303,7 +1325,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #scope = Scope.makeUnsafe();
 
   constructor(
-    cli: ClaudeCliInfo,
+    cli: AgentCliInfo,
     createQuery: QueryFactory = query,
     requestTimeoutMs = 30_000,
     mcpServers: McpServerSource = () => [],
@@ -1544,6 +1566,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       (candidate) => candidate === runtime && candidate.config.persistSession && candidate.backgroundTasks > 0,
     );
   });
+
+  unfinishedBackgroundWork(threadId: string): UnfinishedBackgroundWork[] {
+    const runtime = this.#threads.get(threadId);
+    return runtime ? unfinishedBackgroundWork(runtime) : [];
+  }
 
   canReleaseProcess(): boolean {
     return !this.runsBackgroundWork();
@@ -2296,11 +2323,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<AccountRateLimitsReadResult, ProviderClientOperationError, Scope.Scope> {
     const stderr = new ClaudeStderrTail(this.#sdkLaunch.throughWrapper);
     const options = yield* this.#probeOptionsEffect(stderr);
+    const log = yield* openClaudeUsageLog(this.#stateDirectory);
     const input = new AsyncMessageQueue();
     const claudeQuery = yield* providerSync(() =>
       this.#createQuery({
         prompt: input,
-        options,
+        options: log ? { ...options, debugFile: log.file } : options,
       }),
     );
     return yield* Effect.gen({ self: this }, function* () {
@@ -2315,7 +2343,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         }),
       );
       if (isDynamicRecord(usage) && usage.rate_limits_available === true && !isDynamicRecord(usage.rate_limits))
-        return yield* providerFailure(new Error("Claude could not read the plan usage."));
+        return yield* providerFailure(
+          new UsageReadFailed("Claude could not read the plan usage.", null, log ? yield* log.cause : null),
+        );
       const rateLimits = yield* providerSync(() => claudeRateLimits(usage, model));
       const signedInEmail = yield* providerCall(() => claudeQuery.initializationResult?.()).pipe(
         Effect.map(claudeSignedInEmail),
@@ -6183,7 +6213,7 @@ function claudeMcpStartupEnvironment(env: NodeJS.ProcessEnv): Record<string, str
   };
 }
 
-function claudeEnvironment(cli: ClaudeCliInfo): NodeJS.ProcessEnv {
+function claudeEnvironment(cli: AgentCliInfo): NodeJS.ProcessEnv {
   return {
     ...process.env,
     ...cliPathEnvironment(cli),
@@ -6447,10 +6477,7 @@ function shortPromptCacheEnvironment(environment: NodeJS.ProcessEnv): Record<str
 }
 
 function readThreadConfig(params: unknown): ThreadConfig {
-  const roots =
-    isRecord(params) && Array.isArray(params.runtimeWorkspaceRoots)
-      ? params.runtimeWorkspaceRoots.filter((value): value is string => isString(value))
-      : [];
+  const roots = getArray(params, "runtimeWorkspaceRoots").filter(isString);
   const cwd = requiredString(params, "cwd");
   const model = getString(params, "model");
   const effort = getString(params, "effort");
@@ -6471,15 +6498,9 @@ function readThreadConfig(params: unknown): ThreadConfig {
     ...sessionMcpScope(params),
     channelTools: isRecord(params) && params.channelTools === true,
     workspaceOnly: isRecord(params) && params.workspaceOnly === true,
-    excludedFolders:
-      isRecord(params) && Array.isArray(params.excludedFolders)
-        ? params.excludedFolders.filter((value): value is string => isString(value))
-        : [],
+    excludedFolders: getArray(params, "excludedFolders").filter(isString),
     writeAreas: readWriteAreas(params) ?? [],
-    excludedInstructionFiles:
-      isRecord(params) && Array.isArray(params.excludedInstructionFiles)
-        ? params.excludedInstructionFiles.filter((value): value is string => isString(value))
-        : [],
+    excludedInstructionFiles: getArray(params, "excludedInstructionFiles").filter(isString),
     claudeSettingsFolder:
       isRecord(params) && params.profileGeneration === true ? getString(params, "claudeSettingsFolder") : null,
   };

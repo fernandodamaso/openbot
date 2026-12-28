@@ -1,4 +1,4 @@
-import { decodeSetNewAgentSkillInput, type SetNewAgentSkillInput } from "@openbot/contracts/ipc";
+import { decodeSetNewAgentSkillInput } from "@openbot/contracts/ipc";
 import {
   NEW_AGENT_SKILLS_CAPABILITY,
   NEW_AGENT_SKILLS_ROUTES,
@@ -8,15 +8,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
-
-function readInput(body: unknown): SetNewAgentSkillInput {
-  try {
-    return decodeSetNewAgentSkillInput(body);
-  } catch {
-    throw new HttpError(400, "A skill for new agents is required.");
-  }
-}
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 export async function routeNewAgentSkills(
   context: TeamApiRequestContext,
@@ -34,7 +26,7 @@ export async function routeNewAgentSkills(
   requireAdmin(member);
   const body = await readJson(request);
   if (url.pathname === NEW_AGENT_SKILLS_ROUTES.settings) return json(200, skills.newAgentSkills.get());
-  const input = readInput(body);
+  const input = validInput(decodeSetNewAgentSkillInput, body, "A skill for new agents is required.");
   try {
     return json(200, await runCauseEffect(skills.setNewAgentSkill(input)));
   } catch (error) {

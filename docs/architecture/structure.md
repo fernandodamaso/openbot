@@ -85,11 +85,19 @@ SolidJS, provider, Cloudflare, and application code; and the account server to d
   Generated response attachments become visible only after the conversation and mailbox commit
   succeeds. Agent deletion and queue edits record file removals in the mailbox transaction; the
   deletion outbox retries failed removals.
+  Open and Show in folder on the host's desktop never give out a stored chat file. They use one working
+  copy for each file, in `~/OpenBot/Opened`, so a save in another app stays for the next Open. The folder
+  is not hidden, because a Snap app on Linux cannot read a hidden folder, and it is outside `Shared`, so
+  agents do not get the copies. Preview, Download, agents and clients read the stored file, and its size and hash check does
+  not change. The deletion outbox removes the working copy with the stored file. A joined desktop writes
+  its cached copy again on each Open.
 - `src/backend/provider-history.ts` defines the internal fragment reader. Provider adapters own
   pagination and decoding. `provider-history-import.ts` commits normalized message pages without
   deleting messages absent from a page. SQLite stores incomplete turns and import progress.
   ACP replay records without stable OpenBot message IDs remain provider records for handoff and
-  recovery. They do not create a second copy of messages already saved by the live turn.
+  recovery until the session ends. Then OpenBot deletes them when nothing can read them
+  ([large tables](../../src/backend/AGENTS.md#large-tables)). They do not create a second copy of
+  messages already saved by the live turn.
 - `ConversationRuntime` keeps active work and a bounded recent cache. Released full-history APIs
   build their responses from SQLite for each request. They do not set the working cache.
 - `~/.codex`, `~/.claude`, `~/.grok`, `~/.gemini`, `~/.cursor`, `~/.cline`, `~/.kimi`, `~/.pi`, `~/.devin`, `~/.copilot`, `~/.vibe`, and the OpenCode,

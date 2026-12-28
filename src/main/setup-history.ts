@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { type FileHandle, lstat, open, opendir, realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { SETUP_HISTORY_LIMIT, type SetupHistoryProvider } from "@openbot/contracts/ipc";
+import { parseRecord } from "@openbot/contracts/json-value";
 import { type DynamicRecord, isDynamicRecord, isString, isValueArray } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { antigravityGeminiHome } from "../backend/antigravity-app-data";
@@ -83,15 +84,6 @@ function promptText(provider: SetupHistoryProvider, entry: DynamicRecord, index:
   }
 }
 
-function parseEntry(text: string): DynamicRecord | null {
-  try {
-    const parsed = JSON.parse(text);
-    return isDynamicRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 function promptTime(entry: DynamicRecord, modified: number) {
   const timestamp = entry.timestamp ?? entry.ts;
   if (typeof timestamp === "number" && Number.isFinite(timestamp))
@@ -119,7 +111,7 @@ function promptsIn(provider: SetupHistoryProvider, text: string, index: boolean,
     prompts.push({ text: prompt.slice(0, MAX_PROMPT_CHARS), time: promptTime(record, modified) });
   }
   if (legacy) {
-    const entry = parseEntry(text);
+    const entry = parseRecord(text);
     if (entry && isValueArray(entry.messages)) {
       for (const message of entry.messages.slice(-SETUP_HISTORY_LIMIT * 2).reverse()) add(message);
     }
@@ -127,7 +119,7 @@ function promptsIn(provider: SetupHistoryProvider, text: string, index: boolean,
     const lines = text.split("\n");
     for (let i = lines.length - 1; i >= 0 && prompts.length < SETUP_HISTORY_LIMIT * 2; i--) {
       const line = lines[i];
-      if (line && line.length <= 64 * 1024 && line.startsWith("{")) add(parseEntry(line));
+      if (line && line.length <= 64 * 1024 && line.startsWith("{")) add(parseRecord(line));
     }
   }
   return prompts;

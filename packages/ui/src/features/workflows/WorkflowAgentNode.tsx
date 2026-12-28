@@ -1,15 +1,6 @@
 import { ProviderLogo } from "@openbot/brand";
 import type { AppTextKey } from "@openbot/i18n";
-import {
-  Bot,
-  Button,
-  buttonVariants,
-  ChevronDown,
-  DropdownMenu,
-  MessagesSquare,
-  Play,
-  TriangleAlert,
-} from "@openbot/ui";
+import { Bot, buttonVariants, ChevronDown, DropdownMenu, MessagesSquare, TriangleAlert } from "@openbot/ui";
 import { Show, untrack } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
@@ -24,10 +15,10 @@ import { NameField } from "./workflow-name-field";
 import {
   asString,
   Field,
+  NodeRunButton,
   NodeShell,
   NodeToolbar,
   ResultField,
-  RunReason,
   ToolAction,
   useField,
   useLocked,
@@ -143,19 +134,12 @@ export function AgentNode(props: { id: string }) {
   return (
     <NodeShell
       action={
-        <RunReason reason={runReason()}>
-          <Button
-            class="wfn-run"
-            fullWidth
-            loading={run.running()}
-            loadingLabel={board.waiting(props.id) ? t("workflow.node.waiting") : t("workflow.node.running")}
-            disabled={runReason() !== undefined}
-            onClick={run.start}
-          >
-            {t("workflow.agent.run")}
-            <Play aria-hidden="true" />
-          </Button>
-        </RunReason>
+        <NodeRunButton
+          run={run}
+          reason={runReason()}
+          label={t("workflow.agent.run")}
+          loadingLabel={board.waiting(props.id) ? t("workflow.node.waiting") : undefined}
+        />
       }
       id={props.id}
       retryReason={agent() ? undefined : "workflow.node.reason.agent"}

@@ -12,7 +12,13 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { AcpAgentClient } from "../src/backend/acp-client";
-import { type AcpFlavor, CURSOR_ACP_FLAVOR, customAgentFlavor, HERMES_ACP_FLAVOR } from "../src/backend/acp-flavor";
+import {
+  type AcpFlavor,
+  COPILOT_ACP_FLAVOR,
+  CURSOR_ACP_FLAVOR,
+  customAgentFlavor,
+  HERMES_ACP_FLAVOR,
+} from "../src/backend/acp-flavor";
 import { turnAnswerOrAnnouncement } from "../src/backend/agent/next-step-note";
 import { generateTextWithoutTools } from "../src/backend/agent/profile-generation";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
@@ -147,7 +153,24 @@ const CURSOR_PROVIDER_CASES = [
     `RequestError: Internal error: ${CURSOR_DISK_FULL}`,
   ],
 ] as const;
+const CURSOR_PLAN_CASES = [
+  ["used-up plan notice", "Upgrade your plan to continue", "error.provider.acpPlanUsedUp"],
+  ["payment notice", "Add a payment method to continue", "error.provider.acpPaymentNeeded"],
+  ["quoted payment notice", "Cursor said: Add a payment method to continue", null],
+] as const;
 const CURSOR_FOLLOW_UP = "The background build passed.";
+const COPILOT_CREDITS =
+  "You've run out of your included AI credits for the month. Manage budget: https://github.com/settings/copilot/features";
+const COPILOT_PLAN_USED_UP = sourceText("error.provider.acpPlanUsedUp", { provider: "Copilot" });
+const COPILOT_FLAVORS = [
+  { name: "built-in", provider: "copilot", flavor: COPILOT_ACP_FLAVOR },
+  { name: "custom", provider: "acp", flavor: customAgentFlavor("copilot") },
+] as const;
+const COPILOT_ERROR_CASES = [
+  ["used-up credits", `COPILOT quota:${COPILOT_CREDITS}`, "usage_limit", COPILOT_PLAN_USED_UP, ""],
+  ["other error", "COPILOT query:The model failed.", "unknown", "The model failed.", ""],
+  ["recovered quota error", "COPILOT quota:No credits.THEN: Done.", null, null, "Error: No credits. Done."],
+] as const;
 const {
   mcpServersLoadWithSession: _waitsForMcpServers,
   enableMcpServers: _changesCursorSettings,
@@ -606,6 +629,7 @@ interface Report {
     reply: string;
     error: string | null;
   }[];
+  copilotErrors: { flavor: string; name: string; cause: string | null; status: string | null; error: string | null }[];
   hermesReasoningBlocks: HermesBlockCase[];
   hermesUnlistedModels: HermesUnlistedModel[];
   hermesLateReplies: HermesLateReply[];
@@ -934,6 +958,7 @@ const report: Report = {
   hermesFailures: [],
   hermesRefusals: [],
   cursorConnection: [],
+  copilotErrors: [],
   hermesReasoningBlocks: [],
   hermesUnlistedModels: [],
   hermesLateReplies: [],
@@ -1399,6 +1424,16 @@ try {
     assert.equal(result.reply.trim(), cause ? "" : text.slice("SAY:".length), `Cursor ${name}: the agent's reply.`);
   }
 
+  for (const [name, notice, key] of CURSOR_PLAN_CASES) {
+    cursorCause = null;
+    const result = await runTurn(cursorClient, cursorThread, { text: `CHUNK:${notice}`, timeoutMs: 10_000 });
+    report.cursorConnection.push({ name, cause: cursorCause, ...result });
+    assert.equal(result.status, key ? "failed" : "completed", `Cursor ${name}: the turn status.`);
+    assert.equal(cursorCause, key ? "usage_limit" : null, `Cursor ${name}: the failure cause.`);
+    assert.equal(result.error, key && sourceText(key, { provider: "Cursor" }), `Cursor ${name}: the turn error.`);
+    assert.equal(result.reply.trim(), key ? "" : notice, `Cursor ${name}: the agent's reply.`);
+  }
+
   cursorCause = null;
   const followUp = await runTurn(cursorClient, cursorThread, {
     text: `SAY:Error: ${CURSOR_MISSING_RESOURCE}THEN:${CURSOR_FOLLOW_UP}`,
@@ -1408,6 +1443,39 @@ try {
   assert.equal(followUp.status, "completed", "Cursor follow-up after a provider error: the turn completes.");
   assert.equal(followUp.error, null, "Cursor follow-up after a provider error: no turn error.");
   assert.equal(followUp.reply.trim(), CURSOR_FOLLOW_UP, "Cursor follow-up after a provider error: the agent's reply.");
+
+  for (const { name: flavorName, provider, flavor } of COPILOT_FLAVORS) {
+    const copilot = new AcpAgentClient({ executable: cursor, version: "1.0.129", source: "managed" }, 20_000, {
+      provider,
+      flavor,
+      argv: ["--acp"],
+      env: {},
+      label: "Copilot",
+      signInMessage: "Sign in to the fake Copilot.",
+    });
+    clients.push(copilot);
+    copilot.start();
+    const copilotThread = await startThread(copilot, { cwd: workspace });
+    let copilotCause: string | null = null;
+    copilot.on("notification", (n) => {
+      if (n.method === "error") copilotCause = getString(n.params, "causeCode");
+    });
+    for (const [name, text, cause, error, reply] of COPILOT_ERROR_CASES) {
+      copilotCause = null;
+      const result = await runTurn(copilot, copilotThread, { text, timeoutMs: 10_000 });
+      report.copilotErrors.push({
+        flavor: flavorName,
+        name,
+        cause: copilotCause,
+        status: result.status,
+        error: result.error,
+      });
+      assert.equal(result.status, cause ? "failed" : "completed", `${flavorName} Copilot ${name}: the turn status.`);
+      assert.equal(copilotCause, cause, `${flavorName} Copilot ${name}: the failure cause.`);
+      assert.equal(result.error, error, `${flavorName} Copilot ${name}: the turn error.`);
+      assert.equal(result.reply, reply, `${flavorName} Copilot ${name}: the agent's reply.`);
+    }
+  }
 
   for (const kind of ["OPENREAD", "DONEREAD"]) {
     const lateStepThread = await startThread(cursorClient, { cwd: workspace });

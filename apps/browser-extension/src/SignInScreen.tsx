@@ -1,7 +1,7 @@
-import { AppLogo } from "@openbot/brand";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { CentralAuthState } from "@openbot/contracts/ipc";
 import { Button, Input } from "@openbot/ui";
+import { AccountBrand } from "@openbot/ui/features/account/AccountBrand";
 import { AccountLogin } from "@openbot/ui/features/account/AccountLogin";
 import { ResultWave } from "@openbot/ui/features/conversation/ResultWave";
 import { FAILED, type ResultWaveTransition, SUCCEEDED } from "@openbot/ui/features/conversation/result-waves";
@@ -28,7 +28,6 @@ import { startAppSignIn, waitForAppApproval } from "./app-sign-in";
 import { ConnectedNotice, ConnectionNotice } from "./ConnectionNotice";
 import type { ExtensionSession } from "./extension-storage";
 
-const PRODUCT_NAME = "OpenBot";
 const MINUTE_SECONDS = 60;
 
 interface SignInScreenProps {
@@ -71,10 +70,7 @@ function SignInPanel(props: { compact?: boolean; children: JSX.Element }) {
   return (
     <div class={["account-login-screen", { "ext-app-signin-compact": props.compact === true }]}>
       <div class="account-login-shell">
-        <header class="account-login-brand-lockup">
-          <AppLogo variant={variant} animation="blink" interactive class="account-login-logo" />
-          <span class="account-login-wordmark">{PRODUCT_NAME}</span>
-        </header>
+        <AccountBrand variant={variant} />
         {props.children}
       </div>
     </div>

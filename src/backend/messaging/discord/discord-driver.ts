@@ -15,6 +15,7 @@ import {
   decodeDiscordName,
   decodeDiscordPermissions,
   decodeDiscordRoles,
+  isDiscordCdnUrl,
 } from "@openbot/contracts/signal-protocol/discord-api";
 import { Deferred, Effect, Result } from "effect";
 import { causeHelpers } from "../../effect-boundary";
@@ -61,7 +62,6 @@ const RATE_LIMIT_NOTICE_MS = 5_000;
 const RATE_LIMIT_RETRIES = 3;
 const RATE_LIMIT_WAIT_LIMIT_MS = 60_000;
 const REDIRECT_LIMIT = 3;
-const CDN_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
 const POSSIBLY_POSTED_CODES = new Set(["unauthorized", "unreachable", "invalid_answer", "discord_failed"]);
 
 const { io: adapterIo } = causeHelpers(MessagingAdapterError);
@@ -655,15 +655,6 @@ function refusedBeforePost(cause: unknown): boolean {
   return cause instanceof DiscordApiError && !POSSIBLY_POSTED_CODES.has(cause.code) && !cause.code.startsWith("http_5");
 }
 
-function trustedCdnUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && CDN_HOSTS.has(url.hostname);
-  } catch {
-    return false;
-  }
-}
-
 const readAtMost = Effect.fnUntraced(function* (path: string, limit: number) {
   return yield* Effect.acquireUseRelease(
     adapterIo(() => open(path, "r")),
@@ -694,7 +685,7 @@ const withCdnBody = Effect.fnUntraced(function* <A>(
 ) {
   let current = url;
   for (let redirects = 0; ; redirects += 1) {
-    if (!trustedCdnUrl(current))
+    if (!isDiscordCdnUrl(current))
       return yield* new MessagingAdapterError({ cause: new DiscordApiError("download", "untrusted_file_url") });
     const next: CdnStep<A> = yield* Effect.acquireUseRelease(
       Effect.sync(() => new AbortController()),

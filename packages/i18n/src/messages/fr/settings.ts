@@ -932,11 +932,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "La langue que vous parlez. Ce modèle ne connaît que ces langues et ne détecte pas la langue lui-même.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet détecte seul la langue parlée. S’il écrit dans la mauvaise langue, choisissez la vôtre ici. L’anglais utilise Parakeet Unified EN ({englishSize}). Les autres langues utilisent Whisper large-v3 turbo ({size}), qui n’affiche le texte qu’après l’arrêt.",
+    "Parakeet détecte seul la langue parlée. S’il écrit dans la mauvaise langue, choisissez la vôtre ici. L’anglais utilise Parakeet Unified EN ({englishSize}). Le chinois et le cantonais utilisent Qwen3-ASR ({chineseSize}), qui détecte seul la langue. Les autres langues utilisent Whisper large-v3 turbo ({size}). Les deux n’affichent le texte qu’après l’arrêt.",
   "settings.voice.language.englishOnly":
     "Bark reconnaît uniquement l’anglais. Pour fixer une langue, utilisez Whisper, Cohere ou ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified reconnaît uniquement l’anglais. Le choix automatique utilise Parakeet TDT ({automaticSize}). Les autres langues utilisent Whisper large-v3 turbo ({size}), qui n’affiche le texte qu’après l’arrêt.",
+    "Parakeet Unified reconnaît uniquement l’anglais. Le choix automatique utilise Parakeet TDT ({automaticSize}). Le chinois et le cantonais utilisent Qwen3-ASR ({chineseSize}), qui détecte seul la langue. Les autres langues utilisent Whisper large-v3 turbo ({size}). Les deux n’affichent le texte qu’après l’arrêt.",
   "settings.voice.language.automatic": "Automatique",
   "settings.voice.pause.title": "Pause avant l’envoi",
   "settings.voice.pause.description":

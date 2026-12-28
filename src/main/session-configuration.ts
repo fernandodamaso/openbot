@@ -365,13 +365,7 @@ export function configureAttachmentProtocol({
       if (!avatar || avatar.version !== url.searchParams.get("v")) {
         return new Response("Not found", { status: 404 });
       }
-      return await runCauseEffect(
-        fileResponse(avatar.path, {
-          "Content-Type": avatar.mimeType,
-          "Cache-Control": "private, max-age=31536000, immutable",
-          "X-Content-Type-Options": "nosniff",
-        }),
-      );
+      return await runCauseEffect(fileResponse(avatar.path, immutableImageHeaders(avatar.mimeType)));
     } catch {
       return new Response("Not found", { status: 404 });
     }
@@ -386,16 +380,20 @@ export function configureAttachmentProtocol({
           : remoteServers.downloadChannelImage(target.id, target.serverId, target.version),
       );
       return new Response(Buffer.from(avatar.bytes), {
-        headers: {
-          "Content-Type": avatar.mimeType,
-          "Cache-Control": "private, max-age=31536000, immutable",
-          "X-Content-Type-Options": "nosniff",
-        },
+        headers: immutableImageHeaders(avatar.mimeType),
       });
     } catch {
       return new Response("Not found", { status: 404 });
     }
   });
+}
+
+function immutableImageHeaders(mimeType: string): Record<string, string> {
+  return {
+    "Content-Type": mimeType,
+    "Cache-Control": "private, max-age=31536000, immutable",
+    "X-Content-Type-Options": "nosniff",
+  };
 }
 
 export function configureGameEngineProtocol(engine: GameEngine | undefined): void {
@@ -417,13 +415,7 @@ export function configureServerLogoProtocols({ teamStore, remoteServers }: Serve
       if (url.hostname !== LOCAL_SERVER_ID || !logo || logo.version !== url.searchParams.get("v")) {
         return new Response("Not found", { status: 404 });
       }
-      return await runCauseEffect(
-        fileResponse(logo.path, {
-          "Content-Type": logo.mimeType,
-          "Cache-Control": "private, max-age=31536000, immutable",
-          "X-Content-Type-Options": "nosniff",
-        }),
-      );
+      return await runCauseEffect(fileResponse(logo.path, immutableImageHeaders(logo.mimeType)));
     } catch {
       return new Response("Not found", { status: 404 });
     }
@@ -436,11 +428,7 @@ export function configureServerLogoProtocols({ teamStore, remoteServers }: Serve
       if (!serverId || !version) return new Response("Not found", { status: 404 });
       const logo = await runCauseEffect(remoteServers.downloadServerLogo(serverId, version));
       return new Response(Buffer.from(logo.bytes), {
-        headers: {
-          "Content-Type": logo.mimeType,
-          "Cache-Control": "private, max-age=31536000, immutable",
-          "X-Content-Type-Options": "nosniff",
-        },
+        headers: immutableImageHeaders(logo.mimeType),
       });
     } catch {
       return new Response("Not found", { status: 404 });

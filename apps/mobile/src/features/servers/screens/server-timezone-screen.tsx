@@ -2,16 +2,11 @@ import { useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useMemo, useState } from "react";
 import { useCSSVariable } from "uniwind";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { knownTimeZones, matchTimeZones, timeZoneLabel } from "@/features/servers/model/time-zones";
 import { useServerTimezone } from "@/features/servers/model/use-server-timezone";
-import {
-  SettingsContent,
-  SettingsNote,
-  SettingsRow,
-  SettingsSection,
-} from "@/features/settings/components/settings-content";
+import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { haptics } from "@/shared/lib/haptics";
@@ -36,16 +31,11 @@ export function ServerTimezoneScreen() {
   if (!settings)
     return (
       <SettingsContent>
-        {query.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.settings.timezoneLoadFailed")}
-            error={query.error}
-            retrying={query.isFetching}
-            onRetry={() => void query.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.settings.timezoneLoading")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.settings.timezoneLoadFailed")}
+          loading={t("mobile.server.settings.timezoneLoading")}
+          query={query}
+        />
       </SettingsContent>
     );
   const phoneZone = Intl.DateTimeFormat().resolvedOptions().timeZone;

@@ -116,16 +116,18 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     clearConversationError(target);
   }
 
+  const savesQueuedEdit = (target: ConversationTarget): boolean =>
+    Boolean(
+      deps.editingPendingSave() &&
+        deps.editingAgentId() === target.agentId &&
+        deps.editingServerId() === target.serverId &&
+        deps.editingDeliveryId(),
+    );
+
   const updateCurrentDraft = (patch: Partial<ComposerDraft>) => {
     const target = currentTarget();
     if (!target) return;
-    if (
-      deps.editingPendingSave() &&
-      deps.editingAgentId() === target.agentId &&
-      deps.editingServerId() === target.serverId &&
-      deps.editingDeliveryId()
-    )
-      return;
+    if (savesQueuedEdit(target)) return;
     clearConversationError(target);
     const key = composerDraftKey(target);
     deps.setDrafts((current) => ({
@@ -156,13 +158,7 @@ export function createComposerStore(deps: ComposerStoreDeps) {
   }
 
   function restoreVoiceTranscript(target: ConversationTarget, transcript: string): void {
-    if (
-      deps.editingPendingSave() &&
-      deps.editingAgentId() === target.agentId &&
-      deps.editingServerId() === target.serverId &&
-      deps.editingDeliveryId()
-    )
-      return;
+    if (savesQueuedEdit(target)) return;
     const key = composerDraftKey(target);
     deps.setDrafts((current) => {
       const draft = current[key] ?? EMPTY_DRAFT;
@@ -209,6 +205,7 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     replaceConversationError,
     setConversationError,
     clearChatErrors,
+    savesQueuedEdit,
     restoreVoiceTranscript,
     keepSpokenWords,
   };

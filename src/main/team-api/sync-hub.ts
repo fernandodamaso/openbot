@@ -11,6 +11,10 @@ import {
   type SyncServerMessage,
   type SyncUpsert,
 } from "@openbot/contracts/team-protocol/sync-v1";
+import {
+  TEAM_PROTOCOL_V2_MAX_JSON_DEPTH,
+  TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES,
+} from "@openbot/contracts/team-protocol/webrtc-framing";
 
 type MaybePromise<T> = T | Promise<T>;
 
@@ -886,10 +890,35 @@ function versionsOf(view: ReadView): Map<string, string> {
   return new Map([...view].map(([key, row]) => [key, row.version]));
 }
 
+const MAX_SYNC_JSON_DEPTH = TEAM_PROTOCOL_V2_MAX_JSON_DEPTH - 3;
+const MAX_SYNC_JSON_ENTRIES = TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES;
+
+function isValidSyncJson(value: unknown, depth = 0): boolean {
+  if (depth > MAX_SYNC_JSON_DEPTH) return false;
+  if (value === undefined) return depth > 0;
+  if (value === null || typeof value === "boolean" || typeof value === "string") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) {
+    if (value.length > MAX_SYNC_JSON_ENTRIES) return false;
+    for (const item of value) if (!isValidSyncJson(item, depth + 1)) return false;
+    return true;
+  }
+  if (!isDynamicRecord(value)) return false;
+  if (typeof value.toJSON === "function") return value instanceof Date;
+  let count = 0;
+  for (const key in value) {
+    if (!Object.hasOwn(value, key)) continue;
+    count += 1;
+    if (count > MAX_SYNC_JSON_ENTRIES || !isValidSyncJson(value[key], depth + 1)) return false;
+  }
+  return true;
+}
+
 function readRows(entries: Iterable<readonly [string, unknown]>, full: boolean): ReadView {
   const view: ReadView = new Map();
   for (const [key, value] of entries) {
     if (!isSyncKey(key) || view.has(key)) throw new Error("Invalid sync key.");
+    if (!isValidSyncJson(value)) throw new Error("Invalid sync entity.");
     const json = JSON.stringify(value);
     const bytes = Buffer.byteLength(json);
     if (bytes > SYNC_LIMITS.rowBytes) throw new Error("Sync entity is too large.");
@@ -964,6 +993,7 @@ type LogItem =
   | { readonly delete: string };
 
 function logValue(key: string, value: unknown): { json: string; bytes: number } {
+  if (!isValidSyncJson(value)) throw new Error("Invalid sync log row.");
   const json = JSON.stringify(value);
   const bytes = Buffer.byteLength(json);
   if (!isSyncKey(key) || bytes > SYNC_LIMITS.rowBytes) throw new Error("Invalid sync log row.");
@@ -1064,7 +1094,7 @@ const LOG_META_OVERHEAD_BYTES = 16;
 
 function logMeta(value: unknown): LogMeta | null {
   if (value === undefined) return null;
-  if (!isDynamicRecord(value)) throw new Error("Sync log meta is not a record.");
+  if (!isDynamicRecord(value) || !isValidSyncJson(value)) throw new Error("Sync log meta is not a record.");
   const json = JSON.stringify(value);
   const bytes = Buffer.byteLength(json);
   if (bytes > SYNC_LIMITS.metaBytes) throw new Error("Sync log meta is too large.");

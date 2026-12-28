@@ -244,6 +244,36 @@ export const LinkedAgentFailed: Story = {
   ),
 };
 
+export const LinkedAgentNotStarted: Story = {
+  render: () => (
+    <RoutinesStory
+      localHost
+      routines={[morningBrief]}
+      runs={[
+        {
+          ...storyRun("run-skip-one", "succeeded", "scheduled", 1),
+          linkedSkip: {
+            agentId: "agent-mail",
+            agentName: "Mail",
+            error: sourceText("error.backend.routineFlowNoReport"),
+            more: 0,
+          },
+        },
+        {
+          ...storyRun("run-skip-two", "succeeded", "scheduled", 25),
+          linkedSkip: {
+            agentId: "agent-mail",
+            agentName: "Mail",
+            error: sourceText("error.backend.routineFlowEarlierAgentEnded"),
+            more: 1,
+          },
+        },
+        { ...storyRun("run-skip-quiet", "succeeded", "scheduled", 49), quiet: true },
+      ]}
+    />
+  ),
+};
+
 export const MissedRuns: Story = {
   render: () => (
     <RoutinesStory

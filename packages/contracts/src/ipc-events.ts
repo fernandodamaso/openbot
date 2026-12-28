@@ -1,3 +1,4 @@
+import { guardedDecoder, guardedListDecoder } from "./ipc-decoding";
 import {
   isRoutineEnded,
   isRoutineEndTime,
@@ -15,7 +16,7 @@ import {
   type RoutineSchedule,
 } from "./ipc-routines";
 import { API_KEY_NAME_PATTERN } from "./ipc-vault";
-import { isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { isDynamicRecord, isNullableString, isNumber, isOneOf, isString } from "./runtime-values";
 import { isOptionalWebhookUrlToken } from "./signal-protocol/webhook-route";
 
 export type EventJsonValue =
@@ -212,10 +213,6 @@ function isTimestamp(value: unknown): value is string {
   return isString(value) && !Number.isNaN(Date.parse(value));
 }
 
-function isNullableString(value: unknown): value is string | null {
-  return value === null || isString(value);
-}
-
 export function isEventFilterPointer(value: unknown): value is string {
   return (
     isString(value) && value.length <= 2048 && (value === "" || (value.startsWith("/") && !/~(?![01])/u.test(value)))
@@ -334,28 +331,14 @@ function isWebhookTestResult(value: unknown): value is WebhookTestResult {
   );
 }
 
-function decodeList<T>(guard: (value: unknown) => value is T, message: string): (value: unknown) => T[] {
-  return (value) => {
-    if (!Array.isArray(value) || !value.every(guard)) throw new Error(message);
-    return value;
-  };
-}
-
-function decodeOne<T>(guard: (value: unknown) => value is T, message: string): (value: unknown) => T {
-  return (value) => {
-    if (!guard(value)) throw new Error(message);
-    return value;
-  };
-}
-
-export const decodeEventStatus = decodeOne(isEventStatus, "Invalid event status response.");
-export const decodeEventActivity = decodeList(isEventActivity, "Invalid event activity response.");
-export const decodeEventRoutines = decodeList(isEventRoutine, "Invalid event routine response.");
-export const decodeSaveEventRoutineResult = decodeOne(isSaveEventRoutineResult, "Invalid event routine response.");
-export const decodeWebhookSecret = decodeOne(isWebhookSecret, "Invalid webhook secret response.");
-export const decodeAgentWebhookSecret = decodeOne(isAgentWebhookSecret, "Invalid webhook secret response.");
-export const decodeWebhookTestResult = decodeOne(isWebhookTestResult, "Invalid webhook test response.");
-export const decodeWebhookDomainSettings = decodeOne(isWebhookDomainSettings, "Invalid webhook domain response.");
+export const decodeEventStatus = guardedDecoder(isEventStatus, "event status response");
+export const decodeEventActivity = guardedListDecoder(isEventActivity, "event activity response");
+export const decodeEventRoutines = guardedListDecoder(isEventRoutine, "event routine response");
+export const decodeSaveEventRoutineResult = guardedDecoder(isSaveEventRoutineResult, "event routine response");
+export const decodeWebhookSecret = guardedDecoder(isWebhookSecret, "webhook secret response");
+export const decodeAgentWebhookSecret = guardedDecoder(isAgentWebhookSecret, "webhook secret response");
+export const decodeWebhookTestResult = guardedDecoder(isWebhookTestResult, "webhook test response");
+export const decodeWebhookDomainSettings = guardedDecoder(isWebhookDomainSettings, "webhook domain response");
 function isEventRoutineRun(value: unknown): value is EventRoutineRun {
   return (
     isRoutineRunFields(value) &&
@@ -365,4 +348,4 @@ function isEventRoutineRun(value: unknown): value is EventRoutineRun {
   );
 }
 
-export const decodeEventRoutineRuns = decodeList(isEventRoutineRun, "Invalid routine run response.");
+export const decodeEventRoutineRuns = guardedListDecoder(isEventRoutineRun, "routine run response");

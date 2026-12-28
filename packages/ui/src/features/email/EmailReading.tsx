@@ -42,6 +42,7 @@ import {
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { Composer, composeContent, type EmailDraft, FromMenu } from "./EmailCompose";
 import { DictationGlow } from "./EmailDictation";
 import { EmailHtmlBody, type EmailHtmlHost } from "./EmailHtmlBody";
@@ -49,7 +50,6 @@ import { moveTo, senderHere, threadHere } from "./EmailList";
 import {
   EmailAddressMenu,
   FolderMark,
-  MenuMark,
   openReply,
   revealSelectedRow,
   SenderMark,

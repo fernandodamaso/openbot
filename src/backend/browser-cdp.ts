@@ -2998,8 +2998,7 @@ export class BrowserCdpEngine {
       Effect.gen({ self: this }, function* () {
         const ids = new Set<string>();
         let complete = true;
-        const scan = Effect.fn(function* (capture: SnapshotTarget, uploadIds: string[]) {
-          const contextId = yield* automationContextId(send, capture.sessionId);
+        const scanWorld = Effect.fn(function* (capture: SnapshotTarget, uploadIds: string[], contextId: number) {
           const result = yield* send(
             "Runtime.evaluate",
             {
@@ -3018,6 +3017,20 @@ export class BrowserCdpEngine {
           if (!payload.complete) complete = false;
           for (const value of values) {
             if (isString(value)) ids.add(value);
+          }
+        });
+        const scan = Effect.fn(function* (capture: SnapshotTarget, uploadIds: string[]) {
+          yield* scanWorld(capture, uploadIds, yield* automationContextId(send, capture.sessionId));
+          if (ids.size === uploadIds.length) return;
+          for (const frameId of yield* childFrameIds(send, capture.sessionId)) {
+            yield* frameAutomationContextId(send, frameId, capture.sessionId).pipe(
+              Effect.flatMap((contextId) => scanWorld(capture, uploadIds, contextId)),
+              Effect.catch(() =>
+                Effect.sync(() => {
+                  complete = false;
+                }),
+              ),
+            );
           }
         });
         const uploadIds = [...this.#uploadDocumentIds];
@@ -3937,12 +3950,7 @@ export class BrowserCdpEngine {
     send: SendCommand,
     node: { backendNodeId: number; sessionId: string | undefined; contextId: number },
   ) {
-    const resolved = yield* send(
-      "DOM.resolveNode",
-      { backendNodeId: node.backendNodeId, executionContextId: node.contextId },
-      node.sessionId,
-    );
-    const objectId = stringValue(recordValue(resolved.object)?.objectId);
+    const objectId = yield* this.#resolveObject(send, node.backendNodeId, node.sessionId, node.contextId);
     if (!objectId) return undefined;
     return yield* Effect.gen(function* () {
       const result = yield* send(
@@ -4906,9 +4914,7 @@ export class BrowserCdpEngine {
     backendNodeId: number,
     sessionId?: string,
   ): Effect.fn.Return<number[], BrowserOperationError> {
-    const executionContextId = yield* automationContextId(send, sessionId);
-    const resolved = yield* send("DOM.resolveNode", { backendNodeId, executionContextId }, sessionId);
-    const objectId = stringValue(recordValue(resolved.object)?.objectId);
+    const objectId = yield* this.#resolveObject(send, backendNodeId, sessionId, undefined);
     if (!objectId) return [];
     return yield* Effect.gen(function* () {
       const collection = yield* send(
@@ -4989,9 +4995,11 @@ export class BrowserCdpEngine {
     sessionId: string | undefined,
     world: number | undefined,
   ) {
-    const executionContextId = world === undefined ? yield* automationContextId(send, sessionId) : world;
-    const node = yield* send("DOM.resolveNode", { backendNodeId, executionContextId }, sessionId);
-    return stringValue(recordValue(node.object)?.objectId);
+    const node =
+      world === undefined
+        ? yield* resolveInOwnFrame(send, backendNodeId, sessionId)
+        : yield* resolveInWorld(send, backendNodeId, sessionId, world);
+    return node.objectId;
   });
 
   readonly #callOnNode = Effect.fn("BrowserCdp.callOnNode")(function* (
@@ -5142,13 +5150,7 @@ export class BrowserCdpEngine {
     requested: RequestedOption,
     sessionId?: string,
   ): Effect.fn.Return<number, BrowserOperationError> {
-    const executionContextId = yield* automationContextId(send, sessionId);
-    const select = yield* send(
-      "DOM.resolveNode",
-      { backendNodeId: selectBackendNodeId, executionContextId },
-      sessionId,
-    );
-    const selectObjectId = stringValue(recordValue(select.object)?.objectId);
+    const selectObjectId = yield* this.#resolveObject(send, selectBackendNodeId, sessionId, undefined);
     if (!selectObjectId)
       return yield* browserFailure(new Error("Select element is no longer attached to the document."));
     let optionObjectId = "";
@@ -5474,6 +5476,37 @@ const describedMatch = Effect.fn("Browser.describedMatch")(function* (
   } satisfies SemanticMatch;
 });
 
+const resolveInWorld = Effect.fn("Browser.resolveInWorld")(function* (
+  send: SendCommand,
+  backendNodeId: number,
+  sessionId: string | undefined,
+  contextId: number,
+) {
+  const node = yield* send("DOM.resolveNode", { backendNodeId, executionContextId: contextId }, sessionId);
+  return { objectId: stringValue(recordValue(node.object)?.objectId), contextId };
+});
+
+const childFrameIds = Effect.fn("Browser.childFrameIds")(function* (send: SendCommand, sessionId: string | undefined) {
+  return frameIds(yield* send("Page.getFrameTree", {}, sessionId)).slice(1);
+});
+
+const resolveInOwnFrame = Effect.fn("Browser.resolveInOwnFrame")(function* (
+  send: SendCommand,
+  backendNodeId: number,
+  sessionId: string | undefined,
+) {
+  const top = yield* resolveInWorld(send, backendNodeId, sessionId, yield* automationContextId(send, sessionId));
+  if (top.objectId) return top;
+  for (const frameId of yield* childFrameIds(send, sessionId)) {
+    const own = yield* frameAutomationContextId(send, frameId, sessionId).pipe(
+      Effect.flatMap((contextId) => resolveInWorld(send, backendNodeId, sessionId, contextId)),
+      Effect.catch(() => Effect.succeed(top)),
+    );
+    if (own.objectId) return own;
+  }
+  return top;
+});
+
 const hitActivatesTarget = Effect.fn("Browser.hitActivatesTarget")(function* (
   send: SendCommand,
   candidate: number,
@@ -5482,15 +5515,13 @@ const hitActivatesTarget = Effect.fn("Browser.hitActivatesTarget")(function* (
   viaOwnLabel = false,
 ) {
   if (candidate === target) return true;
-  const executionContextId = yield* automationContextId(send, sessionId);
-  const objectIds: string[] = [];
+  const own = yield* resolveInOwnFrame(send, target, sessionId);
+  if (!own.objectId) return false;
+  const objectIds = [own.objectId];
   return yield* Effect.gen(function* () {
-    for (const backendNodeId of [target, candidate]) {
-      const resolved = yield* send("DOM.resolveNode", { backendNodeId, executionContextId }, sessionId);
-      const objectId = stringValue(recordValue(resolved.object)?.objectId);
-      if (!objectId) return false;
-      objectIds.push(objectId);
-    }
+    const hit = yield* resolveInWorld(send, candidate, sessionId, own.contextId);
+    if (!hit.objectId) return false;
+    objectIds.push(hit.objectId);
     const result = yield* send(
       "Runtime.callFunctionOn",
       {

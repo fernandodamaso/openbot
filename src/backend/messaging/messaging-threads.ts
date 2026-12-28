@@ -20,7 +20,7 @@ import type { DiscordEmbed } from "@openbot/contracts/signal-protocol/discord-ap
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Result, Schema, type Scope } from "effect";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import type { AttachmentOperationError } from "../attachment-effects";
 import { causeHelpers } from "../effect-boundary";
 import { cleanReplyReference, type DeliveryContext, type MailboxStore, type MessagingOrigin } from "../mailbox-store";
@@ -37,8 +37,8 @@ import type { MessagingOperationFailed } from "./messaging-service";
 import {
   type MessagingConnectionRecord,
   type MessagingLink,
-  type MessagingPing,
   type MessagingPingInput,
+  type MessagingQuestion,
   MessagingStore,
 } from "./messaging-store";
 import { boundedHistory, parseMessagingOutboundTool, parseMessagingTool } from "./messaging-tools";
@@ -120,7 +120,7 @@ export type MessagingReceiveResult =
   | { status: "duplicate" }
   | { status: "busy"; link: MessagingLink };
 
-export interface MessagingPromptContext {
+interface MessagingPromptContext {
   workspaceName: string | null;
   place: string;
   messages: MessagingContextMessage[];
@@ -323,6 +323,8 @@ const FILES_NO_ANSWER = "The files did not arrive in time. Try again in a few mi
 const MISSED_TAGS_REASON =
   "The message was posted, but these parts of it are plain text and notified nobody: for each one, OpenBot did not find exactly one member of the group. Do not post the message again only because of this. When one of them was meant to tag a person, tell the user that this person was not notified, and check the number with them. A tag is @ and the full number with its country code, digits only, with no +.";
 const HISTORY_NO_ANSWER = "The platform did not answer, or it limits reads now. Try again in a minute.";
+const CONVERSATION_READ_NOTE =
+  'This read shows only this one conversation. It leaves out any other messages of this place. When you need another message, or before you say that a message is missing, call openbot.messaging_history again with scope "channel".';
 const POST_CHANGE_NO_ANSWER =
   "Discord did not answer in time. The change can be applied already: check the post before you try again.";
 const POST_CHANGE_UNTRACED =
@@ -394,6 +396,18 @@ export const PLATFORM_NAMES: Record<MessagingPlatform, string> = {
   "whatsapp-agent": "WhatsApp",
 };
 
+type MessagingContextSource = (
+  link: MessagingLink,
+  origin: MessagingOrigin,
+) => Effect.Effect<MessagingPromptContext, MessagingOperationFailed>;
+
+type MessagingHistorySource = (
+  link: MessagingLink,
+  scope: MessagingHistoryScope,
+  limit: number,
+  filter: HistoryFilter,
+) => Effect.Effect<MessagingHistory | null, MessagingOperationFailed>;
+
 export class MessagingThreads {
   readonly store: MessagingStore;
   readonly memories: MessagingMemoryStore;
@@ -413,22 +427,10 @@ export class MessagingThreads {
     string,
     { linkId: string; memories: string; delta?: { sessionId: string; text: string } }
   >();
-  #contextSource:
-    | ((
-        link: MessagingLink,
-        origin: MessagingOrigin,
-      ) => Effect.Effect<MessagingPromptContext, MessagingOperationFailed>)
-    | null = null;
+  #contextSource: MessagingContextSource | null = null;
   #ownerPosts: ((link: MessagingLink) => boolean) | null = null;
   #everyMessage: ((link: MessagingLink) => boolean) | null = null;
-  #historySource:
-    | ((
-        link: MessagingLink,
-        scope: MessagingHistoryScope,
-        limit: number,
-        filter: HistoryFilter,
-      ) => Effect.Effect<MessagingHistory | null, MessagingOperationFailed>)
-    | null = null;
+  #historySource: MessagingHistorySource | null = null;
   #outbound: MessagingOutbound | null = null;
   readonly #outboundWaiters: ((outbound: MessagingOutbound) => void)[] = [];
   #mentionHandler: ((mention: MessagingDiscordMention) => Effect.Effect<MessagingMentionResult>) | null = null;
@@ -449,14 +451,7 @@ export class MessagingThreads {
     return () => this.#listeners.delete(listener);
   }
 
-  setContextSource(
-    source:
-      | ((
-          link: MessagingLink,
-          origin: MessagingOrigin,
-        ) => Effect.Effect<MessagingPromptContext, MessagingOperationFailed>)
-      | null,
-  ): void {
+  setContextSource(source: MessagingContextSource | null): void {
     this.#contextSource = source;
   }
 
@@ -468,16 +463,7 @@ export class MessagingThreads {
     this.#everyMessage = source;
   }
 
-  setHistorySource(
-    source:
-      | ((
-          link: MessagingLink,
-          scope: MessagingHistoryScope,
-          limit: number,
-          filter: HistoryFilter,
-        ) => Effect.Effect<MessagingHistory | null, MessagingOperationFailed>)
-      | null,
-  ): void {
+  setHistorySource(source: MessagingHistorySource | null): void {
     this.#historySource = source;
   }
 
@@ -527,17 +513,22 @@ export class MessagingThreads {
     return this.#slackMentionHandler ? this.#slackMentionHandler(mention) : Effect.succeed("none");
   }
 
-  readonly discordSend = Effect.fn("MessagingThreads.discordSend")(function* (
+  readonly #platformSend = Effect.fn("MessagingThreads.platformSend")(function* (
     this: MessagingThreads,
     connectionId: string,
-    send: MessagingDiscordSend,
+    platform: MessagingPlatform,
+    send: (outbound: MessagingOutbound) => Effect.Effect<{ posted: true } | { failure: MessagingPostFailure }>,
   ): Effect.fn.Return<{ posted: true } | { failure: MessagingPostFailure }> {
     const record = this.store.connection(connectionId);
-    if (!record?.enabled || record.platform !== "discord") return { failure: "gone" };
+    if (!record?.enabled || record.platform !== platform) return { failure: "gone" };
     const outbound = this.#outbound;
     if (!outbound) return { failure: "not-running" };
-    return yield* outbound.discord(connectionId, send);
+    return yield* send(outbound);
   });
+
+  discordSend(connectionId: string, send: MessagingDiscordSend) {
+    return this.#platformSend(connectionId, "discord", (outbound) => outbound.discord(connectionId, send));
+  }
 
   setTelegramMentionHandler(
     handler: ((mention: MessagingTelegramMention) => Effect.Effect<MessagingMentionResult>) | null,
@@ -549,29 +540,13 @@ export class MessagingThreads {
     return this.#telegramMentionHandler ? this.#telegramMentionHandler(mention) : Effect.succeed("none");
   }
 
-  readonly telegramSend = Effect.fn("MessagingThreads.telegramSend")(function* (
-    this: MessagingThreads,
-    connectionId: string,
-    send: MessagingTelegramSend,
-  ): Effect.fn.Return<{ posted: true } | { failure: MessagingPostFailure }> {
-    const record = this.store.connection(connectionId);
-    if (!record?.enabled || record.platform !== "telegram") return { failure: "gone" };
-    const outbound = this.#outbound;
-    if (!outbound) return { failure: "not-running" };
-    return yield* outbound.telegram(connectionId, send);
-  });
+  telegramSend(connectionId: string, send: MessagingTelegramSend) {
+    return this.#platformSend(connectionId, "telegram", (outbound) => outbound.telegram(connectionId, send));
+  }
 
-  readonly slackSend = Effect.fn("MessagingThreads.slackSend")(function* (
-    this: MessagingThreads,
-    connectionId: string,
-    send: MessagingSlackSend,
-  ): Effect.fn.Return<{ posted: true } | { failure: MessagingPostFailure }> {
-    const record = this.store.connection(connectionId);
-    if (!record?.enabled || record.platform !== "slack") return { failure: "gone" };
-    const outbound = this.#outbound;
-    if (!outbound) return { failure: "not-running" };
-    return yield* outbound.slack(connectionId, send);
-  });
+  slackSend(connectionId: string, send: MessagingSlackSend) {
+    return this.#platformSend(connectionId, "slack", (outbound) => outbound.slack(connectionId, send));
+  }
 
   readonly slackFiles = Effect.fn("MessagingThreads.slackFiles")(function* (
     this: MessagingThreads,
@@ -753,9 +728,14 @@ export class MessagingThreads {
     connectionId: string,
     platformChannelId: string,
     threadKey: string,
-    ping: MessagingPing,
+    question: MessagingQuestion,
+    keepForQuotes: boolean,
   ) {
-    yield* Effect.try(() => this.store.deleteQuestion(connectionId, platformChannelId, threadKey, ping)).pipe(
+    yield* Effect.try(() =>
+      keepForQuotes && question.messageIds
+        ? this.store.keepQuestionForQuotes(connectionId, platformChannelId, threadKey, question)
+        : this.store.deleteQuestion(connectionId, platformChannelId, threadKey, question),
+    ).pipe(
       Effect.catch((failure) =>
         Effect.sync(() =>
           logger.warn("An answered question was not deleted.", {
@@ -866,7 +846,10 @@ export class MessagingThreads {
           : null;
         if (!history) return openBotToolFailure(HISTORY_NO_ANSWER);
         if (!history.value) return openBotToolFailure(MESSAGING_NOT_RUNNING);
-        return historyResult(history.value, call.scope);
+        const { value } = history;
+        if (call.scope === "channel" || link.isDirect) return historyResult(value, call.scope);
+        const note = [CONVERSATION_READ_NOTE, value.note].filter(Boolean).join(" ");
+        return historyResult({ ...value, note }, call.scope);
       }
     }
   });

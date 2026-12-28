@@ -5,6 +5,8 @@ import {
   type ChannelTask,
   type ConversationMessage,
   isQueuedAgentReply,
+  lastRequestIndexByRecipient,
+  lastRequestIndexByThread,
   type QueueDelivery,
   type QueueSnapshot,
 } from "@openbot/contracts/ipc";
@@ -286,25 +288,6 @@ function attachWaits(
     const wait = waits?.[agentId];
     if (wait) row.wait = wait;
   }
-}
-
-function lastRequestIndexByRecipient(messages: readonly AgentMessage[]): Map<string, number> {
-  const last = new Map<string, number>();
-  messages.forEach((message, index) => {
-    const exchange = message.exchange;
-    if (exchange?.direction !== "outgoing" || exchange.expectsReply === false || exchange.recipientThread) return;
-    for (const delivery of exchange.deliveries) last.set(delivery.recipientAgentId, index);
-  });
-  return last;
-}
-
-function lastRequestIndexByThread(messages: readonly AgentMessage[]): Map<string, number> {
-  const last = new Map<string, number>();
-  messages.forEach(({ exchange }, index) => {
-    if (exchange?.direction === "outgoing" && exchange.recipientThread)
-      last.set(exchange.recipientThread.taskId, index);
-  });
-  return last;
 }
 
 function endedWithoutResult(status: QueueDelivery["status"]): boolean {

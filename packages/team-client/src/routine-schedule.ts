@@ -132,6 +132,16 @@ export function routineOnceInstant(schedule: Extract<RoutineSchedule, { kind: "o
   throw new RoutineInputError(sourceText("error.backend.routineNoOccurrence"));
 }
 
+export function routineOnceCompleted(routine: {
+  active: boolean;
+  timezone: string;
+  schedule: RoutineSchedule;
+  updatedAt: string;
+}): boolean {
+  if (routine.active || routine.schedule.kind !== "once") return false;
+  return Date.parse(routine.updatedAt) >= routineOnceInstant(routine.schedule, routine.timezone).getTime();
+}
+
 const MAX_GAP_MINUTES = 3 * 60;
 
 export function normalizeRoutineSchedule(schedule: RoutineSchedule, now = new Date()): RoutineSchedule {
@@ -297,7 +307,7 @@ function zonedParts(date: Date, timezone: string): Readonly<CalendarParts> {
   return parts;
 }
 
-function formattedZonedParts(date: Date, timezone: string): CalendarParts {
+export function formattedZonedParts(date: Date, timezone: string): CalendarParts {
   let formatter = formatterCache.get(timezone);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat("en-US", {

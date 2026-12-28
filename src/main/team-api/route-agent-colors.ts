@@ -5,7 +5,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAgentLevel, requireVisibleBodyAgent } from "./request-helpers";
+import { parsedInput, readJson, requireAgentLevel, requireVisibleBodyAgent } from "./request-helpers";
 
 export async function routeAgentColors(
   context: TeamApiRequestContext,
@@ -21,12 +21,7 @@ export async function routeAgentColors(
   if (url.pathname === AGENT_COLORS_ROUTES.read)
     return json(200, visibleAgentColors(agentColorsOf(agents.listAgents()), hiddenAgentIds));
   requireVisibleBodyAgent(body, hiddenAgentIds);
-  let input: ReturnType<typeof parseSetAgentColorInput>;
-  try {
-    input = parseSetAgentColorInput(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid agent color request.");
-  }
+  const input = parsedInput(parseSetAgentColorInput, body, "Invalid agent color request.");
   requireAgentLevel(context, input.agentId, "manage");
   await runCauseEffect(agents.updateAgent({ agentId: input.agentId, avatarColor: input.color }, undefined, false));
   return json(200, visibleAgentColors(agentColorsOf(agents.listAgents()), hiddenAgentIds));

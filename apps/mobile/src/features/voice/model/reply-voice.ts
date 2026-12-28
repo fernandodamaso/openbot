@@ -159,16 +159,17 @@ export function streamReply(
     const [owner, index] = id.split(":");
     return owner === String(reading) ? Number(index) : -1;
   };
-  const release = () => {
-    if (replaceActive === replace) replaceActive = null;
-  };
-  const end = (failure?: ReplyVoiceFailure, reason: string | null = null) => {
-    if (ended) return;
+  const close = (): boolean => {
+    if (ended) return false;
     ended = true;
-    release();
+    if (replaceActive === replace) replaceActive = null;
     listeners.delete(listener);
     abort.abort();
     wake?.();
+    return true;
+  };
+  const end = (failure?: ReplyVoiceFailure, reason: string | null = null) => {
+    if (!close()) return;
     if (failure) {
       native?.stop();
       handlers.onError(failure, reason);
@@ -194,22 +195,10 @@ export function streamReply(
     },
   };
   const stop = () => {
-    if (ended) return;
-    ended = true;
-    release();
-    listeners.delete(listener);
-    abort.abort();
-    wake?.();
-    native?.stop();
+    if (close()) native?.stop();
   };
   const replace = () => {
-    if (ended) return;
-    ended = true;
-    replaceActive = null;
-    listeners.delete(listener);
-    abort.abort();
-    wake?.();
-    handlers.onDone();
+    if (close()) handlers.onDone();
   };
   const settings = useVoiceSettings.getState();
   const engine = choice?.engine ?? settings.engine;

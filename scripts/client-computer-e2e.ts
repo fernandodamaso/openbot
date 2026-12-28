@@ -199,6 +199,9 @@ async function main() {
     const unknownRequester = await Effect.runPromise(
       runUserComputerTool(hub, "unknown", AGENT, { action: "list_machines" }),
     );
+    const scriptRequester = await Effect.runPromise(
+      runUserComputerTool(hub, "script", AGENT, { action: "list_machines" }),
+    );
     check(
       "before any computer is shared, the agent learns that the server has seen none; with no known requester, sharing is not blamed",
       !neverSeen.success &&
@@ -208,6 +211,15 @@ async function main() {
         text(unknownRequester).includes("send the request again in a new message") &&
         !text(unknownRequester).includes("Share this computer"),
       { neverSeen, unknownRequester },
+    );
+    check(
+      "for a message from a local script, the agent names the script, does not blame sharing and keeps its own computer",
+      !scriptRequester.success &&
+        text(scriptRequester).includes("A local script sent this message") &&
+        text(scriptRequester).includes("use your own shell, files and browser") &&
+        text(scriptRequester).includes("in their own message in the OpenBot app") &&
+        !text(scriptRequester).includes("Share this computer"),
+      scriptRequester,
     );
 
     client.reconcile();

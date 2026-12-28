@@ -591,6 +591,8 @@ async function gatewayFlow() {
       hiddenOutput.code === "media_job_not_found",
     { hidden, hiddenFromServer, hiddenOutput },
   );
+  const unsentJobId = crypto.randomUUID();
+  const unsent = await failure(service.job(owner, unsentJobId));
   const early = await failure(service.output(owner, image.jobId, 0));
   check("an output is not available before the job completes", early.code === "media_job_not_found", early);
 
@@ -1124,6 +1126,11 @@ async function gatewayFlow() {
       audited({ event: "media_job", code: "media_job_not_found", reference: image.jobId }).length === 2 &&
       audited({ event: "media_output", code: "media_job_not_found", reference: image.jobId }).length === 3,
     trail,
+  );
+  check(
+    "a check for a job that was never sent is not found and leaves no credit audit record",
+    unsent.code === "media_job_not_found" && audited({ reference: unsentJobId }).length === 0,
+    unsent,
   );
   const trailText = JSON.stringify(trail);
   check(

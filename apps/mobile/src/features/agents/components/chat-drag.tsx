@@ -308,22 +308,6 @@ export function ChatDragProvider({ screen, children }: PropsWithChildren<{ scree
 
 function DropMarkView({ mark }: { mark: DropMark }) {
   const [accent] = useThemeColor(["accent"]);
-  if (mark.shape === "zone") {
-    return (
-      <View
-        style={{
-          position: "absolute",
-          left: mark.rect.x,
-          top: mark.rect.y,
-          width: mark.rect.width,
-          height: mark.rect.height,
-          borderRadius: 20,
-          borderWidth: 2,
-          borderColor: accent,
-        }}
-      />
-    );
-  }
   return (
     <View
       style={{
@@ -332,8 +316,9 @@ function DropMarkView({ mark }: { mark: DropMark }) {
         top: mark.rect.y,
         width: mark.rect.width,
         height: mark.rect.height,
-        borderRadius: 2,
-        backgroundColor: accent,
+        ...(mark.shape === "zone"
+          ? { borderRadius: 20, borderWidth: 2, borderColor: accent }
+          : { borderRadius: 2, backgroundColor: accent }),
       }}
     />
   );

@@ -14,8 +14,9 @@ import {
   type EmailThreadSummary,
   emailDomainCovers,
 } from "@openbot/contracts/ipc";
+import { type EmailSender, sendersOf } from "@openbot/team-client/email-senders";
+import { EMAIL_ERROR_KEYS } from "@openbot/user-errors/email";
 import { createStore, type StoreApi } from "zustand/vanilla";
-import { EMAIL_ERROR_KEYS } from "@/features/email/accounts/email-account-text";
 import type { MobileEmailHost } from "@/features/email/api/email-host";
 import { subscribeEmailEvents } from "@/features/email/model/email-events";
 import { currentText } from "@/shared/lib/text";
@@ -24,7 +25,6 @@ import {
   type EmailFilter,
   type EmailListItem,
   type EmailPlace,
-  type EmailSender,
   emailKey,
   filterMatches,
   folderLabel,
@@ -35,7 +35,6 @@ import {
   roleFolder,
   ruleOf,
   senderName,
-  sendersOf,
 } from "./email-model";
 
 const NOTICE_MS = 5_000;

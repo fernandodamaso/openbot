@@ -949,7 +949,13 @@ async function helloFails(name: string, ticket: string) {
 const teamRelayUrl = new URL(SIGNAL_TEAM_RELAY_PATH, signalUrl).href;
 const teamRelaySecrets: string[] = [];
 
-async function teamRelayPeer(hostId: string, peer: "host" | "client", optIn: boolean, sessionId = randomUUID()) {
+async function teamRelayPeer(
+  hostId: string,
+  peer: "host" | "client",
+  optIn: boolean,
+  sessionId = randomUUID(),
+  appVersion?: string,
+) {
   const control = await connect(signalUrl);
   const token = await remoteTicket({
     hostId,
@@ -958,7 +964,15 @@ async function teamRelayPeer(hostId: string, peer: "host" | "client", optIn: boo
     role: peer === "host" ? "host" : "member",
   });
   control.socket.send(
-    JSON.stringify({ type: "hello", version: 1, peer, token, multiplex: true, ...(optIn ? { teamRelay: true } : {}) }),
+    JSON.stringify({
+      type: "hello",
+      version: 1,
+      peer,
+      token,
+      multiplex: true,
+      ...(optIn ? { teamRelay: true } : {}),
+      ...(appVersion === undefined ? {} : { appVersion }),
+    }),
   );
   const ready = decodeSignalServerMessage(
     JSON.parse(await control.next((frame) => frame.includes('"type":"ready"'), "Team peer ready")),
@@ -1268,8 +1282,13 @@ try {
       });
       return { status: response.status, text: await response.text() };
     };
+    const oldId = `fleet-${randomUUID()}`;
+    const badId = `fleet-${randomUUID()}`;
     const hostIds = JSON.stringify({ hostIds: [hostId, unknownId] });
-    const host = await teamRelayPeer(hostId, "host", true);
+    const host = await teamRelayPeer(hostId, "host", true, randomUUID(), "0.96.7-beta.1");
+    const old = await teamRelayPeer(oldId, "host", true);
+    const bad = await teamRelayPeer(badId, "host", true, randomUUID(), "1.2.3\n**not a version**");
+    const client = await teamRelayPeer(oldId, "client", true, randomUUID(), "9.9.9");
     const refused = await Promise.all([
       ask(hostIds, null),
       ask(hostIds, METRICS_TOKEN),
@@ -1286,14 +1305,26 @@ try {
       "A refused request got a body.",
     );
     const open = await ask(hostIds, FLEET_TOKEN);
-    expect(open.text === JSON.stringify({ connected: [hostId], single: true }), `Open host: ${open.text}`);
+    expect(
+      open.text === JSON.stringify({ connected: [hostId], versions: { [hostId]: "0.96.7-beta.1" }, single: true }),
+      `Open host: ${open.text}`,
+    );
+    const unversioned = await ask(JSON.stringify({ hostIds: [oldId, badId] }), FLEET_TOKEN);
+    expect(
+      unversioned.text === JSON.stringify({ connected: [oldId, badId], versions: {}, single: true }),
+      `Hosts without a version: ${unversioned.text}`,
+    );
+    for (const peer of [client, old, bad]) peer.socket.close();
     host.socket.close();
     await withDeadline(host.closed, "fleet host close");
     const deadline = Date.now() + 5_000;
     let closed = await ask(hostIds, FLEET_TOKEN);
     while (closed.text.includes(hostId) && Date.now() < deadline) closed = await ask(hostIds, FLEET_TOKEN);
-    expect(closed.text === JSON.stringify({ connected: [], single: true }), `Closed host: ${closed.text}`);
-    return `refused ${statuses}; only the open host is listed, and it goes when its socket closes`;
+    expect(
+      closed.text === JSON.stringify({ connected: [], versions: {}, single: true }),
+      `Closed host: ${closed.text}`,
+    );
+    return `refused ${statuses}; only the open host is listed, with its valid version, and it goes when its socket closes`;
   });
 
   await check("A phone without WebRTC verifies both relay keys and receives a large binary stream", async () => {

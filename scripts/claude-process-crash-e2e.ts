@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { type Options, query } from "@anthropic-ai/claude-agent-sdk";
 import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n";
-import type { ClaudeCliInfo } from "../src/backend/cli";
+import type { AgentCliInfo } from "../src/backend/cli";
 import { getRecord, getString } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
 import { isProcessAlive } from "./dev-automation/registry-files";
@@ -127,7 +127,7 @@ await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-let claudeCli: ClaudeCliInfo | null = null;
+let claudeCli: AgentCliInfo | null = null;
 const agents = new AgentService({
   store,
   mailbox,
@@ -148,7 +148,7 @@ function countLoopTurns() {
   return { current: () => turn, stop: () => clearImmediate(pending) };
 }
 
-async function startTogether(cli: ClaudeCliInfo): Promise<StartResult> {
+async function startTogether(cli: AgentCliInfo): Promise<StartResult> {
   const loop = countLoopTurns();
   const startTurns: number[] = [];
   const pids: number[] = [];

@@ -28,6 +28,13 @@ const SHARED_ENDINGS = ["bye", "bye bye", "goodbye"];
 const SHARED_APPROVALS = ["ok", "okay"];
 const SHARED_FILLERS = ["openbot", "open bot"];
 
+export function comparableWords(text: string): string {
+  return text
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
 const PHRASES: Readonly<Record<string, EndingPhrases>> = {
   en: {
     goodbye: "Goodbye!",

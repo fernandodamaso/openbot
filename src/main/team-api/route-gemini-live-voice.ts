@@ -26,7 +26,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { memberSender, readJson, requireAdmin, requireAgentLevel } from "./request-helpers";
+import { memberSender, readJson, requireAdmin, requireAgentLevel, validInput } from "./request-helpers";
 import type { TeamLiveVoiceSessions } from "./route-live-voice";
 
 export interface TeamApiGeminiLiveVoice {
@@ -84,14 +84,6 @@ export interface GeminiLiveVoiceRouteOptions {
   hasEventConnection(teamSessionId: string, memberId: string): boolean;
 }
 
-function decoded<T>(decode: () => T): T {
-  try {
-    return decode();
-  } catch {
-    throw new HttpError(400, sourceText("error.team.requestFailed"));
-  }
-}
-
 async function userFacing<T>(run: Promise<T>): Promise<T> {
   try {
     return await run;
@@ -117,22 +109,22 @@ export async function routeGeminiLiveVoice(
       return json(200, { available: geminiLive.available() });
     case GEMINI_LIVE_VOICE_ROUTES.key: {
       requireAdmin(member);
-      const key = decoded(() => decodeGeminiLiveVoiceKey(body));
+      const key = validInput(decodeGeminiLiveVoiceKey, body, sourceText("error.team.requestFailed"));
       await userFacing(runCauseEffect(geminiLive.setKey(key)));
       return json(200, { available: geminiLive.available() });
     }
     case GEMINI_LIVE_VOICE_ROUTES.stop: {
-      const voiceSessionId = decoded(() => decodeGeminiLiveVoiceStop(body));
+      const voiceSessionId = validInput(decodeGeminiLiveVoiceStop, body, sourceText("error.team.requestFailed"));
       await runCauseEffect(geminiLive.stop(voiceSessionId, member.id));
       return json(200, {});
     }
     case GEMINI_LIVE_VOICE_ROUTES.ask: {
-      const input = decoded(() => decodeGeminiLiveVoiceAsk(body));
+      const input = validInput(decodeGeminiLiveVoiceAsk, body, sourceText("error.team.requestFailed"));
       await userFacing(runCauseEffect(geminiLive.ask(input, member.id)));
       return json(200, {});
     }
   }
-  const input = decoded(() => decodeGeminiLiveVoiceStart(body));
+  const input = validInput(decodeGeminiLiveVoiceStart, body, sourceText("error.team.requestFailed"));
   const { agentId } = input;
   if (input.taskId !== undefined && !capabilities.has(LIVE_VOICE_THREADS_CAPABILITY))
     throw new HttpError(400, sourceText("error.team.geminiLiveVoiceUnsupported"));

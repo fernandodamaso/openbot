@@ -949,6 +949,37 @@ async function main(): Promise<void> {
       const child = join(callerWorkspace, ".agents/skills/own-pack-child/SKILL.md");
       assert.equal(await readFile(child, "utf8"), text("own-pack-child", "Child two."));
     });
+
+    await scenario("the agent gets a notice for each folder that is installed as a separate skill", async () => {
+      const text = (name: string) => `---\nname: ${name}\ndescription: Kit.\n---\nUse ${name}.\n`;
+      const source = "drafts/kit";
+      await writeSkill(callerWorkspace, source, text("kit"));
+      for (const name of ["kit-plan", "kit-run", "audit"])
+        await writeSkill(callerWorkspace, `${source}/skills/${name}`, text(name));
+      const noticeOf = async (agentId: string, tool: string, args: unknown) => {
+        const result = await run(agentId, tool, args);
+        assert.ok(Exit.isSuccess(result));
+        return decodeNotice(result.value).notice;
+      };
+      const created = await noticeOf("caller", "create_skill", { sourcePath: source });
+      assert.ok(created?.includes("No file is missing.") && created.includes("Folders: kit-plan, kit-run."));
+      const kitId = report.events.at(-1)?.skillId ?? "";
+      const installed = join(callerWorkspace, ".agents/skills");
+      assert.equal(await readFile(join(installed, "kit-plan/SKILL.md"), "utf8"), text("kit-plan"));
+      assert.equal(await readFile(join(installed, "kit/skills/audit/SKILL.md"), "utf8"), text("audit"));
+      assert.ok((await noticeOf("caller", "read_local_skill", { skillId: kitId }))?.startsWith("An install puts"));
+      const revision = (expectedRevision: number) => ({ skillId: kitId, expectedRevision, sourcePath: source });
+      await writeSkill(learnerWorkspace, source, text("kit"));
+      await writeSkill(learnerWorkspace, `${source}/skills/kit-plan`, text("kit-plan"));
+      assert.equal(await noticeOf("learner", "revise_skill", revision(1)), undefined);
+      const target = { skillId: kitId, revision: 2 };
+      assert.ok((await noticeOf("learner", "install_local_skill", target))?.includes("Folders: kit-plan."));
+      await rm(join(callerWorkspace, source, "skills"), { recursive: true });
+      await writeSkill(callerWorkspace, `${source}/skills/audit`, text("audit"));
+      assert.equal(await noticeOf("caller", "revise_skill", revision(2)), undefined);
+      assert.equal(await noticeOf("caller", "read_local_skill", { skillId: kitId }), undefined);
+      await assert.rejects(readFile(join(installed, "kit-plan/SKILL.md"), "utf8"));
+    });
   } finally {
     await rm(base, { recursive: true, force: true });
   }

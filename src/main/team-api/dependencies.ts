@@ -35,6 +35,7 @@ import type { TeamClientUseKind } from "@openbot/contracts/team-protocol/client-
 import type { WatchRelaySetup } from "@openbot/contracts/team-protocol/watch-relay-v1";
 import type { WorkflowSpotEvent } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import type { Logger } from "@openbot/logging";
+import type { HostLocalServer, HostLocalServerList } from "@openbot/team-client/team-admin-requests";
 import type { Effect } from "effect";
 import type { AgentService } from "../../backend/agent-service";
 import type { BrowserHost } from "../../backend/browser-host";
@@ -138,6 +139,19 @@ import type { WorkflowFileExporter } from "../workflow-file-export";
 import type { WorkflowFoldersService } from "../workflow-folders-service";
 import type { TeamApiGeminiLiveVoice } from "./route-gemini-live-voice";
 
+export type ChannelSettingsMethod =
+  | "listChannelMemories"
+  | "createChannelMemory"
+  | "updateChannelMemory"
+  | "deleteChannelMemory"
+  | "clearChannelMemories"
+  | "listChannelRoutines"
+  | "createChannelRoutine"
+  | "updateChannelRoutine"
+  | "deleteChannelRoutine"
+  | "testChannelRoutine"
+  | "listChannelRoutineRuns";
+
 type TeamApiAgentMethods = Pick<
   AgentService,
   | "preferredProvider"
@@ -184,17 +198,7 @@ type TeamApiAgentMethods = Pick<
   | "deleteRoutine"
   | "testRoutine"
   | "listRoutineRuns"
-  | "listChannelMemories"
-  | "createChannelMemory"
-  | "updateChannelMemory"
-  | "deleteChannelMemory"
-  | "clearChannelMemories"
-  | "listChannelRoutines"
-  | "createChannelRoutine"
-  | "updateChannelRoutine"
-  | "deleteChannelRoutine"
-  | "testChannelRoutine"
-  | "listChannelRoutineRuns"
+  | ChannelSettingsMethod
   | "setAvatar"
   | "resolveAvatar"
   | "readConversation"
@@ -567,17 +571,6 @@ export interface ProviderDefaultSetting {
   effort: AgentReasoningEffort | null;
 }
 
-interface TeamApiLocalServer {
-  serverId: string;
-  name: string;
-  published: boolean;
-}
-
-interface TeamApiLocalServerList {
-  servers: TeamApiLocalServer[];
-  limit: number;
-}
-
 export interface TeamApiAdmin {
   acpRegistry?: {
     [Method in "search" | "listInstalled" | "status" | "install" | "cancel" | "uninstall"]: OmitThisParameter<
@@ -640,8 +633,8 @@ export interface TeamApiAdmin {
   };
   hostKey?: { rotate(): Effect.Effect<{ publicKey: string }, RemoteWorkflowError> };
   localServers?: {
-    list(): Effect.Effect<TeamApiLocalServerList, RemoteWorkflowError>;
-    create(name: string): Effect.Effect<TeamApiLocalServer, RemoteWorkflowError>;
+    list(): Effect.Effect<HostLocalServerList, RemoteWorkflowError>;
+    create(name: string): Effect.Effect<HostLocalServer, RemoteWorkflowError>;
     delete(serverId: string): Effect.Effect<void, RemoteWorkflowError>;
   };
   memoryLimit?: AgentMemoryLimitSetting;

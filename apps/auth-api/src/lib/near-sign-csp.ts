@@ -1,3 +1,5 @@
+import { PRIVATE_PAGE_HEADERS } from "./private-page";
+
 export const NEAR_SIGN_PATH = "/near/sign";
 const NEAR_PASSKEY_WALLET_HOST = "nearintents.openbot.run";
 
@@ -15,9 +17,7 @@ export function passkeyWalletHostResponse(request: Request, siteUrl: string): Re
 export function nearSignHeaders(nonce: string | undefined): Record<string, string> {
   const scripts = nonce ? `'self' 'nonce-${nonce}'` : "'self'";
   return {
-    "Cache-Control": "no-store",
-    "Referrer-Policy": "no-referrer",
-    "X-Robots-Tag": "noindex, nofollow, noarchive",
+    ...PRIVATE_PAGE_HEADERS,
     "X-Frame-Options": "DENY",
     "Content-Security-Policy": [
       "default-src 'none'",

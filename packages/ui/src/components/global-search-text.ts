@@ -13,7 +13,10 @@ function loweredForMatching(text: string): string | undefined {
 }
 
 export function matchParts(text: string, query: string): MatchPart[] {
-  const needle = normalizedSearchText(query);
+  return needleParts(text, normalizedSearchText(query));
+}
+
+export function needleParts(text: string, needle: string): MatchPart[] {
   const lowered = loweredForMatching(text);
   if (!needle || lowered === undefined) return [{ text, match: false }];
   const parts: MatchPart[] = [];

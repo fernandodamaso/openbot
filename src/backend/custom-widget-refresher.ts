@@ -1,3 +1,4 @@
+import { parseRecord } from "@openbot/contracts/json-value";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect } from "effect";
@@ -41,22 +42,13 @@ function clip(text: string): string {
   return text.length > DETAIL_LIMIT ? `${text.slice(0, DETAIL_LIMIT)}…` : text;
 }
 
-function jsonRecord(text: string): DynamicRecord | null {
-  try {
-    const parsed = JSON.parse(text);
-    return isDynamicRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 function outputValues(output: string): DynamicRecord | null {
   const lines = output
     .split(/\r?\n/u)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
   for (const candidate of [output.trim(), lines.at(-1) ?? ""]) {
-    const values = jsonRecord(candidate)?.values;
+    const values = parseRecord(candidate)?.values;
     if (isDynamicRecord(values)) return values;
   }
   return null;

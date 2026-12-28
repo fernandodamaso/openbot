@@ -409,13 +409,7 @@ function isTimestamp(value: unknown): value is string {
 }
 
 function isHttpUrl(value: unknown, limit: number): value is string {
-  if (!isLimitedString(value, limit)) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
-  } catch {
-    return false;
-  }
+  return isLimitedString(value, limit) && parseHttpUrl(value) !== null;
 }
 
 function isLimitedString(value: unknown, limit: number): value is string {
@@ -582,4 +576,4 @@ export interface RemoteDesktopSelectDisplayInput {
 }
 
 import { INPUT_LIMITS } from "./input-limits";
-import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString, parseHttpUrl } from "./runtime-values";

@@ -89,6 +89,12 @@ user's computer, and it must finish with the disk that is free.
 After start, OpenBot replaces each imported Codex and Claude row of `provider_history_staging` with a
 hash, in small transactions, only at schema 64 or later: an older release cannot read a hash row, so
 the marker migration 64 makes it refuse the file. The file keeps its size; SQLite uses the free pages again.
+The rows of the other providers (ACP agents and Pi) stay in full while something can read them. One minute after
+start and every 6 hours, OpenBot deletes the rows of a session in small transactions when the session is
+inactive, its import is `complete` and not older than the end of the session, and the thread has a newer
+session or the work steps file of the session decodes (`deleteRetiredProviderHistory` in `provider-history-import.ts`). Do not use `imported` to find these rows: it
+stays 0 for a session that saves its own turns. The import and turn records stay, so the next start does not
+read the session again. When you change this delete, run `bun scripts/retired-provider-history-e2e.ts`.
 After that, it removes from each old thread event the `changedMessages` items that a replay does not
 need (`database/thread-event-compaction.ts`): one thread at a time, in small transactions, with each
 done thread in `thread_event_compaction` (migration 65, which older releases refuse). It also deletes a

@@ -208,6 +208,7 @@ const LOCAL_SKILL_TOOLS: LocalSkillTools = {
       instructions: "How the user wants release notes.",
     }),
   staleOwnFolders: () => Effect.succeed({ older: [], changed: [] }),
+  separateFolders: () => Effect.succeed([]),
   list: unusedInCheck,
   get: unusedInCheck,
   install: unusedInCheck,

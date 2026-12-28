@@ -1,23 +1,15 @@
 import { type ChatBackdropBubbles, chatBackdropBubbles } from "@openbot/contracts/chat-visual";
+import { blobDataUrl } from "@openbot/ui/blob-data-url";
 import { ChatBackdrop } from "@openbot/ui/features/conversation/ChatBackdrop";
 import { CustomBackdrop, type CustomBackdropSource } from "@openbot/ui/features/conversation/CustomBackdrop";
 import { customBackdropId, isChatBackdropScene } from "@openbot/ui/features/conversation/chat-backdrop";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { useChatBackdrop } from "../../chat-backdrop-preference";
 import { hideChatBackgroundForBackdrop } from "../../chat-background";
-import { readCustomBackdrop, type CustomBackdrop as SavedBackdrop, useCustomBackdrops } from "../../custom-backdrops";
+import { readCustomBackdrop, useCustomBackdrops } from "../../custom-backdrops";
 import { setWindowGlass } from "../../window-glass";
 import { conversationPort, releaseFilePreviewPage } from "../conversation/conversation-port";
 import { setShownBackdropBubbles } from "./backdrop-bubbles";
-
-function dataUrl(backdrop: SavedBackdrop): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => (typeof reader.result === "string" ? resolve(reader.result) : reject(reader.error));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(backdrop.blob);
-  });
-}
 
 export function WindowBackdrop(props: { pages?: "desktop" | "srcdoc"; remoteContent?: boolean | undefined }) {
   const choice = useChatBackdrop();
@@ -83,7 +75,7 @@ export function WindowBackdrop(props: { pages?: "desktop" | "srcdoc"; remoteCont
         return;
       }
       if (backdrop.kind === "image") {
-        const url = await dataUrl(backdrop);
+        const url = await blobDataUrl(backdrop.blob);
         if (cancelled) return;
         shownVersion = loaded;
         showCustom({ source: { kind: "image", url }, name: backdrop.name, bubbles: null });

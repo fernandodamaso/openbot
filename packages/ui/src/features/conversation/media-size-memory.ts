@@ -18,3 +18,7 @@ export function rememberMediaSize(attachmentId: string, size: MediaSize): void {
 export function rememberedMediaSize(attachmentId: string | undefined): MediaSize | null {
   return attachmentId === undefined ? null : (rememberedSizes.get(attachmentId) ?? null);
 }
+
+export function copySizeKey(attachmentId: string): string {
+  return `${attachmentId}#copy`;
+}

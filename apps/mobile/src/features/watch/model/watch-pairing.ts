@@ -1,3 +1,4 @@
+import type { WatchSessionGrant } from "@openbot/contracts/remote-control-plane";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import {
   decodeWatchRelaySetup,
@@ -15,12 +16,6 @@ const SETUP_TIMEOUT_MS = 8_000;
 export interface WatchAccountCredential {
   apiUrl: string;
   sessionToken: string;
-}
-
-export interface WatchSessionGrant {
-  watchSessionId: string;
-  token: string;
-  expiresAt: number;
 }
 
 function decodeWatchSessionGrant(value: unknown): WatchSessionGrant {

@@ -5,7 +5,10 @@ type CuaDriverArchive = (typeof CUA_DRIVER_TARGETS)[keyof typeof CUA_DRIVER_TARG
 
 export function extractCuaDriverArchive(archive: string, destination: string, kind: CuaDriverArchive): void {
   if (kind !== "zip") {
-    execFileSync("tar", ["-xzf", archive, "-C", destination, "--no-same-owner"], { stdio: "inherit" });
+    const withoutRootFolder = kind === "tar.gz-with-root-folder" ? ["--strip-components=1"] : [];
+    execFileSync("tar", ["-xzf", archive, "-C", destination, "--no-same-owner", ...withoutRootFolder], {
+      stdio: "inherit",
+    });
     return;
   }
   if (process.platform === "win32") {

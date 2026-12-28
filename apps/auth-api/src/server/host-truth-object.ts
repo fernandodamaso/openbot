@@ -94,7 +94,12 @@ export type HostTruthStartAnswer =
 
 export type HostTruthMembershipAnswer =
   | { state: "unsynced" | "stale" | "deleted" }
-  | { state: "valid"; membership: { membership_id: string; role: RemoteMemberRole } | null };
+  | {
+      state: "valid";
+      membership: { membership_id: string; role: RemoteMemberRole } | null;
+      host_bookmark: string | null;
+      truth_source?: HostTruthDatabase;
+    };
 
 export type HostTruthMembersAnswer =
   | { state: "unsynced" | "stale" | "deleted" }
@@ -574,7 +579,12 @@ export class HostTruthTables {
     const [membership] = this.#sql
       .exec<{ membership_id: string; role: RemoteMemberRole }>(ACTIVE_MEMBERSHIP, userId)
       .toArray();
-    return { state: "valid", membership: membership ?? null };
+    return {
+      state: "valid",
+      membership: membership ?? null,
+      host_bookmark: this.#hostBookmark(),
+      truth_source: this.#truthSource(),
+    };
   }
 
   readMembers(): HostTruthMembersAnswer {
@@ -606,6 +616,10 @@ export class HostTruthTables {
 
   #answerBookmark(): string | null {
     return this.#truthSource() === "host" ? null : this.#appliedBookmark();
+  }
+
+  #hostBookmark(): string | null {
+    return this.#truthSource() === "host" ? this.#appliedBookmark() : null;
   }
 
   #truthSource(): HostTruthDatabase {

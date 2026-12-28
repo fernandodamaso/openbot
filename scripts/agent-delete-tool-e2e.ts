@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import fsPromises, { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
@@ -32,6 +32,16 @@ process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
 mkdirSync(home, { recursive: true });
+
+const removeFiles = fsPromises.rm;
+let refusedFolderId: string | null = null;
+let refusedRemovals = 0;
+fsPromises.rm = async (path, options) => {
+  if (refusedFolderId === null || !String(path).endsWith(join("Agents", refusedFolderId)))
+    return removeFiles(path, options);
+  refusedRemovals += 1;
+  throw Object.assign(new Error("EPERM: operation not permitted, unlink"), { code: "EPERM" });
+};
 
 const { AgentLifecycleFailed, AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -108,7 +118,9 @@ const agents = new AgentService({
 
 const approvals: { requestId: string | number; reason: string | null }[] = [];
 const queueEvents: { agentId: string; senders: string[] }[] = [];
+const folderNotices: string[] = [];
 agents.on("event", (event) => {
+  if (event.type === "error" && event.code === "agent_folder_held") folderNotices.push(event.message);
   if (event.type === "approval") approvals.push({ requestId: event.approval.requestId, reason: event.approval.reason });
   if (event.type === "queue-changed")
     queueEvents.push({
@@ -182,6 +194,16 @@ const callFromRoutine = (name: string, agentId: string, agentIds: string[]) =>
   routineCall(name, agentId, callText(agentIds));
 
 const heldReleases = () => readJsonLines<{ threadId: string; at: number }>(heldLog);
+
+function useWindowsFolderRemoval(): () => void {
+  const platform = process.platform;
+  const removalCode = /\/agent-(?:removal|store)\.ts/u;
+  Object.defineProperty(process, "platform", {
+    configurable: true,
+    get: () => (removalCode.test(new Error().stack?.split("\n").slice(2, 4).join("\n") ?? "") ? "win32" : platform),
+  });
+  return () => Object.defineProperty(process, "platform", { configurable: true, value: platform });
+}
 
 let outside: Awaited<ReturnType<typeof openOutsideAccess>> | null = null;
 const exists = (agentId: string) => agents.listAgents().some((agent) => agent.id === agentId);
@@ -560,6 +582,75 @@ try {
     "A saved folder removal does not touch the folder of an agent in the list",
     exists(chief.id) && readFileSync(keptFile, "utf8") === "keep",
   );
+
+  const refused = await profile("Refused Folder");
+  const refusedFolder = join(agentFolder(refused.id), "tmp");
+  mkdirSync(refusedFolder);
+  writeFileSync(join(refusedFolder, "notes.txt"), "refused");
+  chmodSync(refusedFolder, 0o500);
+  const restorePlatform = useWindowsFolderRemoval();
+  try {
+    const cards = approvals.length;
+    const refusedCall = callFromChat("delete an agent with a refused folder", chief.id, [refused.id]);
+    const refusedCard = await waitFor("the card for the refused folder", () => approvals[cards]);
+    await runCauseEffect(agents.respondToApproval({ requestId: refusedCard.requestId, decision: "accept" }));
+    const refusedResult = await refusedCall;
+    const refusedRow = JSON.parse(refusedResult.text).results?.[0];
+    pass(
+      "On Windows, an agent goes away also when the system refuses to remove its files",
+      !exists(refused.id) && refusedRow?.ok === true && refusedRow.folderLeft === true && existsSync(refusedFolder),
+      refusedResult.text,
+    );
+    await waitFor("the notice about the refused files", () => folderNotices.length > 0);
+    pass(
+      "One notice says that Windows refused to remove the files, and the removal stays saved",
+      folderNotices.length === 1 &&
+        folderNotices[0] === sourceText("error.agent.deletedFolderRefused") &&
+        existsSync(join(removals, `${refused.id}.json`)),
+      JSON.stringify(folderNotices),
+    );
+    chmodSync(refusedFolder, 0o700);
+    await waitFor("the refused folder to go", () => !existsSync(join(removals, `${refused.id}.json`)));
+    pass(
+      "OpenBot removes the files by itself when the system permits it, with no second notice",
+      !existsSync(agentFolder(refused.id)) && folderNotices.length === 1,
+    );
+
+    const locked = await profile("Locked File");
+    refusedFolderId = locked.id;
+    const lockedStarted = Date.now();
+    await runCauseEffect(agents.deleteAgent(locked.id));
+    const lockedMs = Date.now() - lockedStarted;
+    pass(
+      "On Windows, an agent with a locked file goes away after one short series of tries",
+      !exists(locked.id) && existsSync(agentFolder(locked.id)) && refusedRemovals === 11 && lockedMs < 15_000,
+      `${refusedRemovals} tries, ${lockedMs} ms`,
+    );
+    await waitFor("the next try to remove the locked file", () => refusedRemovals > 11);
+    const createStarted = Date.now();
+    const created = await profile("Made Meanwhile");
+    const createMs = Date.now() - createStarted;
+    pass(
+      "A new agent does not wait for the locked file",
+      exists(created.id) && createMs < 2_000 && folderNotices.length === 1,
+      `${createMs} ms`,
+    );
+    await waitFor("the notice about the locked file", () => folderNotices.length > 1, 40_000);
+    const triesAtNotice = refusedRemovals;
+    await waitFor("two more checks of the locked file", () => refusedRemovals >= triesAtNotice + 2);
+    pass(
+      "Checks that start during a long check show no second notice",
+      folderNotices.length === 2 && triesAtNotice === 33,
+      `${folderNotices.length} notices, ${triesAtNotice} tries`,
+    );
+    refusedFolderId = null;
+    await waitFor("the locked file to go", () => !existsSync(join(removals, `${locked.id}.json`)));
+    pass("OpenBot removes the locked file by itself later", !existsSync(agentFolder(locked.id)));
+  } finally {
+    refusedFolderId = null;
+    restorePlatform();
+    if (existsSync(refusedFolder)) chmodSync(refusedFolder, 0o700);
+  }
 
   report.passed = true;
 } catch (error) {

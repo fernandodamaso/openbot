@@ -27,6 +27,7 @@ import type {
   EmailSaveResult,
   EmailSendInput,
   EmailSendResult,
+  EmailSentFromResult,
   EmailSettings,
   EmailSignatureCardInput,
   EmailSignatureCardList,
@@ -87,6 +88,7 @@ export interface EmailOperations {
   attachment(input: EmailAttachmentInput): Effect.Effect<EmailFile, EmailError>;
   messageLink(input: EmailMessageLinkInput): Effect.Effect<EmailMessageLinkResult, EmailError>;
   locate(input: EmailLocateInput): Effect.Effect<EmailLocateResult, EmailError>;
+  sentFrom(input: EmailLocateInput): Effect.Effect<EmailSentFromResult, EmailError>;
 }
 
 export interface EmailFile {

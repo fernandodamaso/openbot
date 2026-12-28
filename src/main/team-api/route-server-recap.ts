@@ -5,7 +5,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson } from "./request-helpers";
+import { readJson, validInput } from "./request-helpers";
 
 export async function routeServerRecap(
   context: TeamApiRequestContext,
@@ -20,11 +20,7 @@ export async function routeServerRecap(
   if (!capabilities.has(SERVER_RECAP_CAPABILITY))
     throw new HttpError(400, sourceText("error.team.serverRecapUnsupported"));
   const body = await readJson(request);
-  try {
-    parseServerRecapRequest(body);
-  } catch {
-    throw new HttpError(400, sourceText("error.team.serverRecapUnavailable"));
-  }
+  validInput(parseServerRecapRequest, body, sourceText("error.team.serverRecapUnavailable"));
   const hostReaderId = localReaderId?.();
   const personOf = (memberId: string) =>
     memberId === hostReaderId

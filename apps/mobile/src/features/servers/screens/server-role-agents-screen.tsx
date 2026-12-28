@@ -18,9 +18,8 @@ import {
 } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { SaveError } from "@/shared/components/save-error";
-import { SheetFormField } from "@/shared/components/sheet-form-field";
+import { ScreenSearchField } from "@/shared/components/screen-search-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
-import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
 import { Check } from "@/shared/ui/icons";
@@ -120,27 +119,7 @@ export function ServerRoleAgentsScreen() {
         label={t("mobile.server.roles.addCount", { count: picked.length })}
         onSave={add}
       />
-      {isIOS ? (
-        <Stack.SearchBar
-          placeholder={placeholder}
-          autoCapitalize="none"
-          hideWhenScrolling={false}
-          hideNavigationBar={false}
-          onChangeText={(event) => setSearch(event.nativeEvent.text)}
-          onCancelButtonPress={() => setSearch("")}
-        />
-      ) : (
-        <SheetFormField
-          label={placeholder}
-          hideLabel
-          appearance="soft"
-          placeholder={placeholder}
-          autoCapitalize="none"
-          autoCorrect={false}
-          value={search}
-          onChangeText={setSearch}
-        />
-      )}
+      <ScreenSearchField placeholder={placeholder} value={search} onChange={setSearch} />
       <SettingsSection
         footer={
           role ? t("mobile.server.roles.addRoleHint", { role: role.name }) : t("mobile.server.roles.addEveryoneHint")

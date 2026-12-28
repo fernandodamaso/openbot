@@ -1,3 +1,4 @@
+import type { TranslatedLocale } from "./locale";
 import { pluralCategory } from "./plural";
 
 export interface PluralMessage {
@@ -77,5 +78,21 @@ export function createTranslate<Source extends MessageCatalog>(input: {
     const locale = translated === undefined ? "en" : input.locale;
     const text = typeof message === "string" ? message : selectForm(message, countOf(values), locale);
     return values ? interpolate(text, values) : text;
+  };
+}
+
+export function createTranslatorCache<Source extends MessageCatalog>(
+  source: Source,
+  translationFor: (locale: TranslatedLocale) => PartialTranslation<Source> | undefined,
+): (locale: TranslatedLocale) => Translate<Source> {
+  const translators = new Map<TranslatedLocale, Translate<Source>>();
+  return function translatorFor(locale) {
+    const cached = translators.get(locale);
+    if (cached) return cached;
+    const translation = translationFor(locale);
+    if (!translation && locale !== "en") return translatorFor("en");
+    const translate = createTranslate({ source, translation, locale });
+    translators.set(locale, translate);
+    return translate;
   };
 }

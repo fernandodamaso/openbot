@@ -52,11 +52,20 @@ function executableName(platform: NodeJS.Platform): "cua-driver" | "cua-driver.e
   return platform === "win32" ? "cua-driver.exe" : "cua-driver";
 }
 
+export function shippedCuaDriverPath(root: string, platform: NodeJS.Platform, architecture: string): string {
+  const folder = join(root, platform, architecture);
+  return platform === "darwin" ? macAppExecutable(folder) : join(folder, executableName(platform));
+}
+
+function macAppExecutable(folder: string): string {
+  return join(folder, "CuaDriver.app", "Contents", "MacOS", executableName("darwin"));
+}
+
 function* candidatePaths(input: CuaDriverArtifactInput): Generator<string> {
   const name = executableName(input.platform);
 
   if (input.isPackaged) {
-    yield join(input.resourcesPath, "cua-driver", input.platform, input.architecture, name);
+    yield shippedCuaDriverPath(join(input.resourcesPath, "cua-driver"), input.platform, input.architecture);
     return;
   }
 
@@ -65,15 +74,13 @@ function* candidatePaths(input: CuaDriverArtifactInput): Generator<string> {
     if (trimmed && isAbsolute(trimmed)) yield trimmed;
   }
 
-  yield join(input.sourceRoot, "build", "cua-driver", input.platform, input.architecture, name);
+  yield shippedCuaDriverPath(join(input.sourceRoot, "build", "cua-driver"), input.platform, input.architecture);
 
   const installDirectory = input.installDirectory?.trim();
   if (installDirectory) yield join(installDirectory, name);
 
   const applications = input.applicationsDirectory?.trim();
-  if (input.platform === "darwin" && applications) {
-    yield join(applications, "CuaDriver.app", "Contents", "MacOS", name);
-  }
+  if (input.platform === "darwin" && applications) yield macAppExecutable(applications);
 
   if (input.platform === "win32") {
     const localAppData = input.localAppDataDirectory?.trim() || join(input.homeDirectory, "AppData", "Local");

@@ -167,6 +167,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "Gib deine Antwort in das Nachrichtenfeld ein und sende sie.",
   "mobile.chat.question.replyInChatHint": "Schreibe deine eigene Antwort in das Nachrichtenfeld.",
   "mobile.chat.question.secretBelow": "Gib sie unten im privaten Feld ein.",
+  "mobile.chat.question.apiKeyBelow": "Gib den Schlüssel in das private Feld unten auf dem Bildschirm ein.",
   "mobile.chat.question.skip": "Überspringen",
   "mobile.chat.question.privatePlaceholder": "Private Antwort eingeben",
   "mobile.chat.question.answerPlaceholder": "Gib deine Antwort ein",

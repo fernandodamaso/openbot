@@ -2,11 +2,11 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   BrowserTab,
   BrowserWindowAction,
+  BrowserWindowHistoryEntry,
   BrowserWindowModel,
   BrowserWindowTabDetails,
   ServerSummary,
 } from "@openbot/contracts/ipc";
-import type { BrowserHistoryEntry } from "@openbot/ui/features/browser/browser-suggestions";
 import { createEffect, onCleanup, snapshot } from "solid-js";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import type { BrowserPort } from "./browser-port";
@@ -35,7 +35,7 @@ interface BrowserWindowSource {
   operations: BrowserWindowOperations;
 }
 
-function fitsWindowModel(entry: BrowserHistoryEntry): boolean {
+function fitsWindowModel(entry: BrowserWindowHistoryEntry): boolean {
   return entry.url.length <= INPUT_LIMITS.browserUrl && entry.title.length <= INPUT_LIMITS.browserUrl;
 }
 

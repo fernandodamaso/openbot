@@ -12,6 +12,7 @@ import type {
   EmailErrorCode,
   EmailFolder,
   EmailListInput,
+  EmailLocateInput,
   EmailMessage,
   EmailMessageRef,
   EmailOrder,
@@ -166,13 +167,16 @@ interface Calls {
   thread: number;
   apply: EmailChange[];
   sent: EmailSendInput[];
+  senderChecks: EmailLocateInput[];
   drafts: EmailDraftInput[];
 }
 
-const calls: Calls = { list: 0, thread: 0, apply: [], sent: [], drafts: [] };
+const SENT_ID = "<sent-e2e@acme.test>";
+const calls: Calls = { list: 0, thread: 0, apply: [], sent: [], senderChecks: [], drafts: [] };
 const live: {
   enabled: boolean;
   sendError: "auth" | null;
+  shownSender: string | null | undefined;
   staleTotals: boolean;
   requestedByAdministrator: boolean;
   mailboxErrors: Map<string, EmailErrorCode>;
@@ -184,6 +188,7 @@ const live: {
   listRecovers: false,
   unsearchable: new Set(),
   sendError: null,
+  shownSender: undefined,
   staleTotals: false,
   requestedByAdministrator: true,
 };
@@ -411,8 +416,12 @@ const mail: AgentEmail = {
     Effect.sync(() => {
       if (live.sendError) return { ok: false, error: live.sendError } as const;
       calls.sent.push(input);
-      return { ok: true } as const;
+      return live.shownSender === undefined ? { ok: true } : { ok: true, sentId: SENT_ID };
     }),
+  sentFrom: (input) => {
+    calls.senderChecks.push(input);
+    return live.shownSender === "refused" ? Effect.fail(missing()) : Effect.succeed({ from: live.shownSender ?? null });
+  },
   saveDraft: (input) =>
     Effect.sync(() => {
       calls.drafts.push(input);
@@ -707,11 +716,20 @@ function cardState(requestId: number) {
 }
 
 const answerSchema = z.object({ contentItems: z.tuple([z.object({ text: z.string() })]) });
-const sentSchema = z.object({ status: z.literal("sent"), sentBy: z.string() });
+const sentSchema = z.object({
+  status: z.literal("sent"),
+  sentBy: z.string(),
+  from: z.string(),
+  note: z.string().optional(),
+});
 
 function sentBy(requestId: number): string {
+  return sentAnswer(requestId).sentBy;
+}
+
+function sentAnswer(requestId: number) {
   const answer = answerSchema.parse(JSON.parse(client.answers.get(requestId) ?? "null"));
-  return sentSchema.parse(JSON.parse(answer.contentItems[0].text)).sentBy;
+  return sentSchema.parse(JSON.parse(answer.contentItems[0].text));
 }
 
 async function sendMode(args: unknown, turnId: string) {
@@ -1365,6 +1383,34 @@ try {
     assert.equal(off.ok, true, off.text);
     assert.equal(sendsWithoutAsking.size, 0);
     return { on: on.text, off: off.text };
+  });
+
+  await step("the send result names the sender that Sent shows, and a failed check keeps the send", async () => {
+    const results: ReturnType<typeof sentAnswer>[] = [];
+    const alias = "help@acme.test";
+    for (const shown of [undefined, alias, SUPPORT.address, null, "refused"] as const) {
+      const result = await plan({ to: ["dana@client.test"], subject: "Alias", text: "Hi.", mailbox: alias });
+      assert.equal(result.kind, "confirm");
+      if (result.kind !== "confirm") return;
+      assert.equal(result.letter.from, alias);
+      const before = { sent: calls.sent.length, checks: calls.senderChecks.length };
+      const card = showCard(result.card, result.letter, true);
+      live.shownSender = shown;
+      await press(card.id, card.spec, EMAIL_SEND_ACTION_ID, ADMIN);
+      live.shownSender = undefined;
+      const sent = sentAnswer(card.id);
+      assert.equal(calls.sent.length, before.sent + 1);
+      assert.equal(calls.senderChecks.length, before.checks + (shown === undefined ? 0 : 1));
+      if (shown !== undefined)
+        assert.deepEqual(calls.senderChecks.at(-1), { accountId: SUPPORT.id, messageId: SENT_ID });
+      assert.equal(sent.from, shown === SUPPORT.address ? SUPPORT.address : alias);
+      const checked = shown === undefined || shown === alias;
+      assert.equal(sent.note === undefined, checked);
+      if (!checked) assert.ok(sent.note?.includes("Do not send it again."), sent.note);
+      if (shown === SUPPORT.address) assert.ok(sent.note?.includes("Send mail as"), sent.note);
+      results.push(sent);
+    }
+    return results;
   });
 
   await step("Send, don't ask again sends the email and lets the agent send without asking", async () => {

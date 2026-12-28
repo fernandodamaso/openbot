@@ -3,7 +3,8 @@ import { INPUT_LIMITS } from "./input-limits";
 import { isIdentifier } from "./ipc-bounded-values";
 import { CHANNEL_ICON_NAMES, type ChannelIconName } from "./ipc-chat-channels";
 import type { ConversationMessage } from "./ipc-conversation-messages";
-import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "./runtime-values";
+import { decodeBoundedText, decodeExactRecord, decodeIdentifier, decodeTime, invalid } from "./ipc-decoding";
+import { type DynamicRecord, decodeURIComponentSafely, isDynamicRecord, isNumber, isString } from "./runtime-values";
 
 export const DASHBOARD_PAGE_LIMITS = {
   pages: 40,
@@ -222,14 +223,6 @@ export function dashboardPageActionId(href: string): string | null {
   return id.length > 0 && id.length <= DASHBOARD_PAGE_LIMITS.statText ? id : null;
 }
 
-function decodeURIComponentSafely(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
-
 function refuse(reason: DashboardPageRefusalReason): never {
   throw new DashboardPageRefusal(reason);
 }
@@ -430,34 +423,10 @@ export function dashboardPageView(page: DashboardPage, nextRefreshAt: string | u
   return page.html === undefined ? { ...summary, markdown: page.markdown ?? "" } : { ...summary, html: page.html };
 }
 
-function invalid(label: string): never {
-  throw new Error(`Invalid ${label}.`);
-}
-
-function identifier(value: unknown, label: string): string {
-  if (!isIdentifier(value)) invalid(label);
-  return value;
-}
-
-function boundedText(value: unknown, limit: number, label: string): string {
-  if (!isString(value) || value.length === 0 || value.length > limit) invalid(label);
-  return value;
-}
-
-function time(value: unknown, label: string): string {
-  if (!isString(value) || value.length > 64 || Number.isNaN(Date.parse(value))) invalid(label);
-  return value;
-}
-
-function exact(value: unknown, names: readonly string[], label: string): DynamicRecord {
-  if (!isDynamicRecord(value) || Object.keys(value).some((key) => !names.includes(key))) invalid(label);
-  return value;
-}
-
 function decodeSources(value: unknown): string[] {
   if (!Array.isArray(value) || value.length === 0 || value.length > DASHBOARD_PAGE_LIMITS.sources)
     invalid("dashboard page sources");
-  return value.map((source) => boundedText(source, DASHBOARD_PAGE_LIMITS.source, "dashboard page source"));
+  return value.map((source) => decodeBoundedText(source, DASHBOARD_PAGE_LIMITS.source, "dashboard page source"));
 }
 
 function decodeIcon(value: unknown): DashboardPageIcon | undefined {
@@ -483,13 +452,13 @@ function unique<Item extends { id: string }>(items: Item[]): Item[] {
 function decodeContent(input: DynamicRecord): DashboardPageContent {
   if (input.html !== undefined) {
     if (input.markdown !== undefined) invalid("dashboard page text");
-    return { html: boundedText(input.html, DASHBOARD_PAGE_LIMITS.html, "dashboard page HTML") };
+    return { html: decodeBoundedText(input.html, DASHBOARD_PAGE_LIMITS.html, "dashboard page HTML") };
   }
-  return { markdown: boundedText(input.markdown, DASHBOARD_PAGE_LIMITS.markdown, "dashboard page text") };
+  return { markdown: decodeBoundedText(input.markdown, DASHBOARD_PAGE_LIMITS.markdown, "dashboard page text") };
 }
 
 function artifactUrl(value: unknown, label: string): string {
-  const text = boundedText(value, DASHBOARD_PAGE_LIMITS.publicUrl, label);
+  const text = decodeBoundedText(value, DASHBOARD_PAGE_LIMITS.publicUrl, label);
   if (!isArtifactPublicUrl(text)) invalid(label);
   return text;
 }
@@ -502,7 +471,7 @@ function base64Text(value: unknown, length: number, label: string): string {
 }
 
 function decodeProtection(value: unknown): DashboardPageProtection {
-  const input = exact(value, ["salt", "key"], "dashboard publication access");
+  const input = decodeExactRecord(value, ["salt", "key"], "dashboard publication access");
   return {
     salt: base64Text(input.salt, DASHBOARD_PAGE_LIMITS.protectionSalt, "dashboard publication access"),
     key: base64Text(input.key, DASHBOARD_PAGE_LIMITS.protectionKey, "dashboard publication access"),
@@ -510,28 +479,29 @@ function decodeProtection(value: unknown): DashboardPageProtection {
 }
 
 function decodePublication(value: unknown): DashboardPagePublication {
-  const input = exact(
+  const input = decodeExactRecord(
     value,
     ["siteId", "hostname", "publicUrl", "contentHash", "publishedAt", "expiresAt", "pageUpdatedAt", "access"],
     "dashboard publication",
   );
   const publication: DashboardPagePublication = {
-    siteId: identifier(input.siteId, "dashboard publication site"),
-    hostname: boundedText(input.hostname, DASHBOARD_PAGE_LIMITS.hostname, "dashboard publication host"),
+    siteId: decodeIdentifier(input.siteId, "dashboard publication site"),
+    hostname: decodeBoundedText(input.hostname, DASHBOARD_PAGE_LIMITS.hostname, "dashboard publication host"),
     publicUrl: artifactUrl(input.publicUrl, "dashboard publication link"),
-    contentHash: boundedText(input.contentHash, DASHBOARD_PAGE_LIMITS.contentHash, "dashboard publication hash"),
-    publishedAt: time(input.publishedAt, "dashboard publication time"),
+    contentHash: decodeBoundedText(input.contentHash, DASHBOARD_PAGE_LIMITS.contentHash, "dashboard publication hash"),
+    publishedAt: decodeTime(input.publishedAt, "dashboard publication time"),
   };
   if (input.expiresAt !== undefined)
-    publication.expiresAt = input.expiresAt === null ? null : time(input.expiresAt, "dashboard publication expiry");
+    publication.expiresAt =
+      input.expiresAt === null ? null : decodeTime(input.expiresAt, "dashboard publication expiry");
   if (input.pageUpdatedAt !== undefined)
-    publication.pageUpdatedAt = time(input.pageUpdatedAt, "dashboard publication page time");
+    publication.pageUpdatedAt = decodeTime(input.pageUpdatedAt, "dashboard publication page time");
   if (input.access !== undefined) publication.access = decodeProtection(input.access);
   return publication;
 }
 
 function decodeStoredPage(value: unknown): DashboardPage {
-  const input = exact(
+  const input = decodeExactRecord(
     value,
     [
       "id",
@@ -549,17 +519,17 @@ function decodeStoredPage(value: unknown): DashboardPage {
     "dashboard page",
   );
   const page: DashboardPage = {
-    id: identifier(input.id, "dashboard page"),
-    agentId: identifier(input.agentId, "dashboard page agent"),
-    title: boundedText(input.title, DASHBOARD_PAGE_LIMITS.title, "dashboard page title"),
+    id: decodeIdentifier(input.id, "dashboard page"),
+    agentId: decodeIdentifier(input.agentId, "dashboard page agent"),
+    title: decodeBoundedText(input.title, DASHBOARD_PAGE_LIMITS.title, "dashboard page title"),
     ...decodeContent(input),
-    createdAt: time(input.createdAt, "dashboard page time"),
-    updatedAt: time(input.updatedAt, "dashboard page time"),
+    createdAt: decodeTime(input.createdAt, "dashboard page time"),
+    updatedAt: decodeTime(input.updatedAt, "dashboard page time"),
   };
   const icon = decodeIcon(input.icon);
   if (icon !== undefined) page.icon = icon;
   if (input.sources !== undefined) page.sources = decodeSources(input.sources);
-  if (input.routineId !== undefined) page.routineId = identifier(input.routineId, "dashboard page routine");
+  if (input.routineId !== undefined) page.routineId = decodeIdentifier(input.routineId, "dashboard page routine");
   if (input.published !== undefined) page.published = decodePublication(input.published);
   return page;
 }
@@ -568,7 +538,7 @@ export function decodeDashboardPagesSnapshot(value: unknown): DashboardPagesSnap
   if (!isDynamicRecord(value)) invalid("dashboard pages");
   if (!Array.isArray(value.pages) || value.pages.length > DASHBOARD_PAGE_LIMITS.pages) invalid("dashboard pages");
   const pages = unique(value.pages.map(decodeStoredPage));
-  const main = value.mainPageId === undefined ? undefined : identifier(value.mainPageId, "dashboard main page");
+  const main = value.mainPageId === undefined ? undefined : decodeIdentifier(value.mainPageId, "dashboard main page");
   return snapshotOf(revision(value.revision), pages, main);
 }
 
@@ -588,19 +558,20 @@ const VIEW_FIELDS = [
 
 function decodeViewFields(input: DynamicRecord): Omit<DashboardPageSummary, "html"> {
   const summary: Omit<DashboardPageSummary, "html"> = {
-    id: identifier(input.id, "dashboard page"),
-    agentId: identifier(input.agentId, "dashboard page agent"),
-    title: boundedText(input.title, DASHBOARD_PAGE_LIMITS.title, "dashboard page title"),
-    updatedAt: time(input.updatedAt, "dashboard page time"),
+    id: decodeIdentifier(input.id, "dashboard page"),
+    agentId: decodeIdentifier(input.agentId, "dashboard page agent"),
+    title: decodeBoundedText(input.title, DASHBOARD_PAGE_LIMITS.title, "dashboard page title"),
+    updatedAt: decodeTime(input.updatedAt, "dashboard page time"),
   };
   const icon = decodeIcon(input.icon);
   if (icon !== undefined) summary.icon = icon;
   if (input.sources !== undefined) summary.sources = decodeSources(input.sources);
-  if (input.nextRefreshAt !== undefined) summary.nextRefreshAt = time(input.nextRefreshAt, "dashboard page schedule");
+  if (input.nextRefreshAt !== undefined)
+    summary.nextRefreshAt = decodeTime(input.nextRefreshAt, "dashboard page schedule");
   if (input.publicUrl !== undefined) summary.publicUrl = artifactUrl(input.publicUrl, "dashboard page link");
   if (input.publishedAt !== undefined) {
     if (!summary.publicUrl) invalid("dashboard publication");
-    summary.publishedAt = time(input.publishedAt, "dashboard publication time");
+    summary.publishedAt = decodeTime(input.publishedAt, "dashboard publication time");
   }
   if (input.protected !== undefined) {
     if (input.protected !== true || summary.publicUrl === undefined) invalid("dashboard page access");
@@ -614,21 +585,21 @@ function decodeViewFields(input: DynamicRecord): Omit<DashboardPageSummary, "htm
 }
 
 export function decodeDashboardPageSummary(value: unknown): DashboardPageSummary {
-  const input = exact(value, [...VIEW_FIELDS, "html"], "dashboard page");
+  const input = decodeExactRecord(value, [...VIEW_FIELDS, "html"], "dashboard page");
   if (input.html !== undefined && input.html !== true) invalid("dashboard page kind");
   const summary = decodeViewFields(input);
   return input.html === true ? { ...summary, html: true } : summary;
 }
 
 export function decodeDashboardPageList(value: unknown): DashboardPageList {
-  const input = exact(value, ["revision", "pages", "mainPageId", "canPublish"], "dashboard pages");
+  const input = decodeExactRecord(value, ["revision", "pages", "mainPageId", "canPublish"], "dashboard pages");
   if (!Array.isArray(input.pages) || input.pages.length > DASHBOARD_PAGE_LIMITS.pages) invalid("dashboard pages");
   if (input.canPublish !== undefined && input.canPublish !== true) invalid("dashboard pages");
   const pages = unique(input.pages.map(decodeDashboardPageSummary));
   const list: DashboardPageList = { revision: revision(input.revision), pages };
   if (input.canPublish === true) list.canPublish = true;
   if (input.mainPageId === undefined) return list;
-  const main = identifier(input.mainPageId, "dashboard main page");
+  const main = decodeIdentifier(input.mainPageId, "dashboard main page");
   return pages.some((page) => page.id === main) ? { ...list, mainPageId: main } : list;
 }
 
@@ -637,7 +608,7 @@ export function decodeOptionalDashboardPageList(value: unknown): DashboardPageLi
 }
 
 export function decodeDashboardPageView(value: unknown): DashboardPageView {
-  const input = exact(value, [...VIEW_FIELDS, "markdown", "html"], "dashboard page");
+  const input = decodeExactRecord(value, [...VIEW_FIELDS, "markdown", "html"], "dashboard page");
   return { ...decodeViewFields(input), ...decodeContent(input) };
 }
 
@@ -646,8 +617,8 @@ export function decodeOptionalDashboardPageView(value: unknown): DashboardPageVi
 }
 
 export function parseDashboardPageRead(value: unknown): DashboardPageRead {
-  const input = exact(value, ["pageId"], "dashboard page request");
-  return { pageId: identifier(input.pageId, "dashboard page") };
+  const input = decodeExactRecord(value, ["pageId"], "dashboard page request");
+  return { pageId: decodeIdentifier(input.pageId, "dashboard page") };
 }
 
 export function isDashboardPagePassword(value: string): boolean {
@@ -680,12 +651,12 @@ function setIcon(value: unknown): DashboardPageIcon | null {
 }
 
 export function parseDashboardPageAction(value: unknown): DashboardPageAction {
-  const input = exact(
+  const input = decodeExactRecord(
     value,
     ["type", "pageId", "password", "icon", "expectedUpdatedAt", "expectedPublishedAt"],
     "dashboard page action",
   );
-  const pageId = identifier(input.pageId, "dashboard page");
+  const pageId = decodeIdentifier(input.pageId, "dashboard page");
   if (
     input.type !== "publish" &&
     (input.password !== undefined || input.expectedUpdatedAt !== undefined || input.expectedPublishedAt !== undefined)
@@ -698,10 +669,10 @@ export function parseDashboardPageAction(value: unknown): DashboardPageAction {
   if (input.type === "publish") {
     const action = publishAction(pageId, input.password);
     if (input.expectedUpdatedAt !== undefined)
-      action.expectedUpdatedAt = time(input.expectedUpdatedAt, "dashboard page time");
+      action.expectedUpdatedAt = decodeTime(input.expectedUpdatedAt, "dashboard page time");
     if (input.expectedPublishedAt !== undefined)
       action.expectedPublishedAt =
-        input.expectedPublishedAt === null ? null : time(input.expectedPublishedAt, "dashboard publication time");
+        input.expectedPublishedAt === null ? null : decodeTime(input.expectedPublishedAt, "dashboard publication time");
     return action;
   }
   if (input.type === "unpublish") return { type: "unpublish", pageId };

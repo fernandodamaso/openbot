@@ -60,7 +60,7 @@
 
 .openbot-chart-sparkline-draw {
   stroke-dasharray: 1;
-  animation: openbot-chart-sparkline-draw var(--chart-sparkline-enter) var(--openbot-ease-in-out) both;
+  animation: openbot-chart-draw var(--chart-sparkline-enter) var(--openbot-ease-in-out) both;
 }
 
 .openbot-chart-sparkline-wipe {
@@ -74,16 +74,6 @@
 
 .openbot-chart-sparkline .openbot-chart-tooltip {
   min-width: 0;
-}
-
-@keyframes openbot-chart-sparkline-draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-
-  to {
-    stroke-dashoffset: 0;
-  }
 }
 
 @keyframes openbot-chart-sparkline-grow {

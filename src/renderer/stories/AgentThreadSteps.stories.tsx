@@ -10,6 +10,7 @@ interface ThreadStepsArgs {
   steps: AgentStep[];
   answerId: string | null;
   running: boolean;
+  stepsOpen: boolean;
   approval?: AgentApproval | undefined;
 }
 
@@ -51,7 +52,7 @@ function ThreadSteps(props: ThreadStepsArgs) {
           messageId === props.answerId ? { durationMs: 26_000, failed: 1, closesTurn: true } : undefined
         }
         traceAbove={() => ({ spans: () => [], keyboard: "mac" })}
-        stepsOpenByDefault
+        stepsOpenByDefault={props.stepsOpen}
         approval={props.approval}
         subagents={{ selectedId: null, onOpen: noAction }}
         onCopyMessage={noAction}
@@ -82,5 +83,6 @@ export const StepsBecomeAnswer: Story = {
     steps: [{ id: "step-1", kind: "thinking", text: "Reading the plan" }],
     answerId: null,
     running: true,
+    stepsOpen: true,
   },
 };

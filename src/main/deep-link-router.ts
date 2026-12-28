@@ -53,10 +53,10 @@ export function parseDeepLink(value: string, options: InviteLinkOptions = {}): D
   const chat = parseOpenBotChatUrl(value);
   if (chat) return { kind: "chat", link: chat };
 
-  return parseMcpAuthUrl(value) ?? parseSlackUrl(value);
+  return parseCallbackUrl(value);
 }
 
-function parseSlackUrl(value: string): DeepLink | null {
+function parseCallbackUrl(value: string): DeepLink | null {
   let url: URL;
   try {
     url = new URL(value);
@@ -64,6 +64,11 @@ function parseSlackUrl(value: string): DeepLink | null {
     return null;
   }
   if (url.protocol !== "openbot:") return null;
+  if (url.hostname === MCP_OAUTH_HOST) {
+    const code = url.searchParams.get("code");
+    const state = url.searchParams.get("state");
+    return code && state ? { kind: "mcp-auth", state, code } : null;
+  }
   if (url.hostname === SLACK_WORKSPACE_HOST) {
     const nonce = url.searchParams.get("nonce");
     const grant = url.searchParams.get("grant");
@@ -80,20 +85,6 @@ function parseSlackUrl(value: string): DeepLink | null {
     return nonce && data ? { kind: "near-signature", nonce, data } : null;
   }
   return null;
-}
-
-function parseMcpAuthUrl(value: string): DeepLink | null {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "openbot:" || url.hostname !== MCP_OAUTH_HOST) return null;
-  const code = url.searchParams.get("code");
-  const state = url.searchParams.get("state");
-  if (!code || !state) return null;
-  return { kind: "mcp-auth", state, code };
 }
 
 export function findDeepLink(values: string[], options: InviteLinkOptions = {}): DeepLink | null {

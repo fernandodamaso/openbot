@@ -1,9 +1,4 @@
-import {
-  type CustomWidgetAction,
-  type CustomWidgetPictureRequest,
-  parseCustomWidgetAction,
-  parseCustomWidgetPictureRequest,
-} from "@openbot/contracts/custom-widgets";
+import { parseCustomWidgetAction, parseCustomWidgetPictureRequest } from "@openbot/contracts/custom-widgets";
 import { CUSTOM_WIDGETS_CAPABILITY, CUSTOM_WIDGETS_ROUTES } from "@openbot/contracts/team-protocol/custom-widgets-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { CustomWidgetChangeRefused, type StoredCustomWidget } from "../../backend/custom-widget-store";
@@ -11,7 +6,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiCustomWidgets } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAgentLevel } from "./request-helpers";
+import { parsedInput, readJson, requireAgentLevel } from "./request-helpers";
 import { dashboardAgentShown } from "./route-dashboard";
 
 export interface CustomWidgetRouteDependencies {
@@ -23,22 +18,6 @@ export interface CustomWidgetRouteDependencies {
 
 function customWidgetRequesterIds(memberId: string, accountId: string | null): string[] {
   return accountId ? [memberId, `local-user:${accountId}`] : [memberId];
-}
-
-function parsedAction(body: unknown): CustomWidgetAction {
-  try {
-    return parseCustomWidgetAction(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid widget action.");
-  }
-}
-
-function parsedPictureRequest(body: unknown): CustomWidgetPictureRequest {
-  try {
-    return parseCustomWidgetPictureRequest(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid widget picture request.");
-  }
 }
 
 export async function routeCustomWidgets(
@@ -57,7 +36,7 @@ export async function routeCustomWidgets(
     agentShown(widget.agentId) && widget.ownerIds.some((ownerId) => requesterIds.includes(ownerId));
   if (url.pathname === CUSTOM_WIDGETS_ROUTES.read) return json(200, widgets.snapshot(shown));
   if (url.pathname === CUSTOM_WIDGETS_ROUTES.picture) {
-    const pictureRequest = parsedPictureRequest(body);
+    const pictureRequest = parsedInput(parseCustomWidgetPictureRequest, body, "Invalid widget picture request.");
     const owner = widgets.find(pictureRequest.widgetId);
     if (!owner || !shown(owner)) throw new HttpError(404, sourceText("error.backend.customWidgetGone"));
     const picture = await runCauseEffect(widgets.readPicture(owner.id, pictureRequest.key));
@@ -69,7 +48,7 @@ export async function routeCustomWidgets(
       data: Buffer.from(picture.bytes).toString("base64"),
     });
   }
-  const action = parsedAction(body);
+  const action = parsedInput(parseCustomWidgetAction, body, "Invalid widget action.");
   const widget = widgets.find(action.widgetId);
   if (!widget || !shown(widget)) throw new HttpError(404, sourceText("error.backend.customWidgetGone"));
   requireAgentLevel(context, widget.agentId, "chat");

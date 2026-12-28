@@ -811,7 +811,7 @@ function DrawerServerTools({
     marketplace: { icon: Store, label: t("mobile.app.route.marketplace") },
     usage: { icon: ChartArea, label: t("mobile.app.route.usage"), value: values.usage },
     library: { icon: GalleryVerticalEnd, label: t("mobile.app.route.library") },
-    providers: { icon: Sparkles, label: t("mobile.server.route.providers") },
+    providers: { icon: Sparkles, label: t("mobile.server.settings.providers") },
     remoteDesktop:
       remoteDesktop === "hidden"
         ? null

@@ -31,7 +31,7 @@ import {
   thumbhashPlaceholder,
   useAttachmentFile,
 } from "./attachment-preview";
-import { ChatCodePreview } from "./chat-code-preview";
+import { ChatCodePreview, SeeAllHint } from "./chat-code-preview";
 import { useChatImageSource } from "./chat-image-viewer";
 import { HtmlPage } from "./html-page";
 import { chatVideo } from "./optional-chat-video";
@@ -182,15 +182,7 @@ function ChatVisualAttachment(props: ChatAttachmentProps) {
             </Button>
           </View>
         )}
-        {cut ? (
-          <View pointerEvents="none" className="absolute inset-x-0 bottom-2.5 items-center">
-            <View className="rounded-full bg-action px-2.5 py-1">
-              <Typography.Paragraph type="body-xs" className="font-semibold text-action-foreground">
-                {t("mobile.chat.attachment.seeAll")}
-              </Typography.Paragraph>
-            </View>
-          </View>
-        ) : null}
+        {cut ? <SeeAllHint /> : null}
       </Pressable>
     );
   return (

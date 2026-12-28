@@ -122,6 +122,26 @@ export interface HostUpdateStatus {
   restart: ScheduledUpdateRestart | null;
 }
 
+export function hostUpdateRunning(status: HostUpdateStatus): boolean {
+  return (
+    status.phase === "checking" ||
+    status.phase === "downloading" ||
+    status.phase === "installing" ||
+    status.restart !== null
+  );
+}
+
+export function hostUpdateAvailable(status: HostUpdateStatus): boolean {
+  return (
+    status.remoteUpdates === "allowed" &&
+    status.availableVersion !== null &&
+    status.availableVersion !== status.currentVersion &&
+    status.phase !== "unsupported" &&
+    status.phase !== "up-to-date" &&
+    status.errorCode !== "install_failed"
+  );
+}
+
 export type HostUpdateSettingsChange = Partial<Pick<UpdatePreference, "autoDownload" | "autoInstall">>;
 
 export interface HostUpdateEarlyAccess {
@@ -540,35 +560,38 @@ export interface SentMessageStats {
   sentCount: number;
 }
 
-export type ExternalDestination =
-  | "opencode-install"
-  | "opencode-auth"
-  | "agent-setup"
-  | "claude-install"
-  | "hermes-install"
-  | "feedback"
-  | "report-problem"
-  | "message"
-  | "changelog"
-  | "guides"
-  | "discord"
-  | "github"
-  | "x"
-  | "threads"
-  | "instagram"
-  | "tiktok"
-  | "facebook"
-  | "linkedin"
-  | "reddit"
-  | "x-post"
-  | "threads-post"
-  | "linkedin-post"
-  | "reddit-post"
-  | "facebook-post"
-  | "instagram-post"
-  | "tiktok-post"
-  | "grok-bot-export"
-  | "hosted-server-contact"
-  | "download"
-  | "chrome-extension"
-  | "mac-screen-recording";
+export const EXTERNAL_DESTINATION_IDS = [
+  "opencode-install",
+  "opencode-auth",
+  "agent-setup",
+  "claude-install",
+  "hermes-install",
+  "feedback",
+  "report-problem",
+  "message",
+  "changelog",
+  "guides",
+  "discord",
+  "github",
+  "x",
+  "threads",
+  "instagram",
+  "tiktok",
+  "facebook",
+  "linkedin",
+  "reddit",
+  "x-post",
+  "threads-post",
+  "linkedin-post",
+  "reddit-post",
+  "facebook-post",
+  "instagram-post",
+  "tiktok-post",
+  "grok-bot-export",
+  "hosted-server-contact",
+  "download",
+  "chrome-extension",
+  "mac-screen-recording",
+] as const;
+
+export type ExternalDestination = (typeof EXTERNAL_DESTINATION_IDS)[number];

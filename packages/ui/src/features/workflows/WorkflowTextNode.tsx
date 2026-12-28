@@ -1,13 +1,13 @@
 import type { AppTextKey } from "@openbot/i18n";
-import { Bold, Button, buttonVariants, ChevronDown, DropdownMenu, LabelTooltipTrigger, Textarea } from "@openbot/ui";
+import { buttonVariants, ChevronDown, DropdownMenu, Textarea } from "@openbot/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 import { PickerMenu } from "./WorkflowPicker";
-import { Hint, useBoard } from "./workflow-board";
+import { useBoard } from "./workflow-board";
 import {
-  ALIGN_ICONS,
-  ALIGNS,
+  AlignTool,
   asBoolean,
+  BoldTool,
   type CanvasColor,
   COLORS,
   colorVar,
@@ -121,29 +121,8 @@ export function TextNode(props: { id: string }) {
                 />
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
-            <ToolbarChoice
-              name={t("workflow.text.align")}
-              value={align()}
-              choices={translated(t, ALIGNS)}
-              icon={(value) => {
-                const Icon = ALIGN_ICONS[value];
-                return <Icon aria-hidden="true" />;
-              }}
-              onChange={setAlign}
-            />
-            <Hint label={t("workflow.text.bold")}>
-              <LabelTooltipTrigger
-                as={Button}
-                variant="ghost"
-                size="icon-sm"
-                class="wfn-tool-action"
-                aria-label={t("workflow.text.bold")}
-                aria-pressed={bold() ? "true" : "false"}
-                onClick={() => setBold(!bold())}
-              >
-                <Bold />
-              </LabelTooltipTrigger>
-            </Hint>
+            <AlignTool value={align()} onChange={setAlign} />
+            <BoldTool value={bold()} onChange={setBold} />
             <ToolbarSeparator />
             <LockDelete id={props.id} name={t("workflow.text.name")} locked={locked()} onLock={setLocked} />
           </Toolbar>

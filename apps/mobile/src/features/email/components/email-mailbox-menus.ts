@@ -6,7 +6,6 @@ import {
   type EmailFolderEntry,
   folderDeletable,
   folderTree,
-  movedTo,
   sortedTags,
   TAG_COLORS,
 } from "@/features/email/model/email-model";
@@ -20,6 +19,7 @@ import {
   openTemplates,
 } from "@/features/email/model/email-routes";
 import type { MenuAction } from "@/shared/components/menu-view";
+import { movedTo } from "@/shared/lib/moved-to";
 import { currentText } from "@/shared/lib/text";
 
 export interface MailboxMenuContext {

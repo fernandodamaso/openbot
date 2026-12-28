@@ -13,7 +13,7 @@ import { useCSSVariable, useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { ProviderSettingSection } from "@/features/servers/components/provider-setting-section";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { TrailingValue } from "@/features/servers/components/trailing-value";
 import {
@@ -30,12 +30,7 @@ import {
   useUnreadableCustomProviders,
 } from "@/features/servers/model/use-server-providers";
 import { showCustomProviderRemoveFailed } from "@/features/servers/screens/server-custom-provider-screen";
-import {
-  SettingsContent,
-  SettingsNote,
-  SettingsRow,
-  SettingsSection,
-} from "@/features/settings/components/settings-content";
+import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { RetryLine } from "@/shared/components/states/state-views";
@@ -62,16 +57,11 @@ export function ServerProvidersScreen() {
   if (!status.data)
     return (
       <SettingsContent>
-        {status.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.providers.loadFailed")}
-            error={status.error}
-            retrying={status.isFetching}
-            onRetry={() => void status.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.providers.loading")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.providers.loadFailed")}
+          loading={t("mobile.server.providers.loading")}
+          query={status}
+        />
       </SettingsContent>
     );
   const connected = rows.filter((row) => row.status?.state === "available");

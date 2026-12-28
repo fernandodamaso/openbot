@@ -240,10 +240,10 @@ function HtmlCardPreview({
   );
 }
 
-function SeeAllHint() {
+export function SeeAllHint() {
   const { t } = useText();
   return (
-    <View className="absolute inset-x-0 bottom-2.5 items-center">
+    <View pointerEvents="none" className="absolute inset-x-0 bottom-2.5 items-center">
       <View className="rounded-full bg-action px-2.5 py-1">
         <Typography.Paragraph type="body-xs" className="font-semibold text-action-foreground">
           {t("mobile.chat.attachment.seeAll")}

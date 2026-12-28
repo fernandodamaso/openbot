@@ -9,8 +9,7 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
-import { SheetFormField } from "@/shared/components/sheet-form-field";
-import { isIOS } from "@/shared/lib/platform";
+import { ScreenSearchField } from "@/shared/components/screen-search-field";
 import { useText } from "@/shared/lib/text";
 import {
   customWidgetRequestText,
@@ -44,28 +43,7 @@ export function CustomWidgetTemplateScreen() {
   return (
     <SettingsContent>
       <Stack.Screen options={{ title: t(customWidgetRequestText(template).title) }} />
-      {isIOS ? (
-        <Stack.SearchBar
-          placeholder={placeholder}
-          autoCapitalize="none"
-          hideWhenScrolling={false}
-          hideNavigationBar={false}
-          onChangeText={(event) => setSearch(event.nativeEvent.text)}
-          onCancelButtonPress={() => setSearch("")}
-        />
-      ) : (
-        <SheetFormField
-          label={placeholder}
-          hideLabel
-          appearance="soft"
-          placeholder={placeholder}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          value={search}
-          onChangeText={setSearch}
-        />
-      )}
+      <ScreenSearchField placeholder={placeholder} value={search} onChange={setSearch} returnKeyType="search" />
       {agents.length === 0 ? (
         <SettingsNote>{t("mobile.widget.custom.settings.templatesOffline")}</SettingsNote>
       ) : groups.length === 0 ? (

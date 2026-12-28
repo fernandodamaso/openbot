@@ -3,16 +3,13 @@ import { HumanCheckPage } from "../components/transactional/HumanCheckPage";
 import { humanCheckText } from "../components/transactional/page-text";
 import { humanCheckHeaders } from "../lib/human-check-csp";
 import { loadPageText } from "../lib/page-text";
+import { PRIVATE_PAGE_META } from "../lib/private-page";
 
 export const Route = createFileRoute("/human-check")({
   validateSearch: (value): { embed?: true } => (value.embed === true ? { embed: true } : {}),
   loader: ({ context }) => loadPageText(context.locale, humanCheckText),
   head: ({ loaderData }) => ({
-    meta: [
-      ...(loaderData ? [{ title: loaderData.text.pageTitle }] : []),
-      { name: "robots", content: "noindex, nofollow, noarchive" },
-      { name: "referrer", content: "no-referrer" },
-    ],
+    meta: [...(loaderData ? [{ title: loaderData.text.pageTitle }] : []), ...PRIVATE_PAGE_META],
   }),
   headers: ({ ssr }) => humanCheckHeaders(ssr?.nonce),
   component: HumanCheck,

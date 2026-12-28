@@ -12,6 +12,26 @@ import {
   emptyAnalyticsTotals,
 } from "@openbot/contracts/ipc";
 
+function sum(rows: AnalyticsTotals[]): AnalyticsTotals {
+  const total = emptyAnalyticsTotals();
+  for (const row of rows) {
+    for (const key of ["uncachedInput", "cachedInput", "cacheCreation", "output", "estimatedCostUsd"] as const)
+      if (row[key] !== null) total[key] = (total[key] ?? 0) + row[key];
+    for (const key of [
+      "processedTokens",
+      "sessions",
+      "userMessages",
+      "assistantMessages",
+      "turns",
+      "missingUsageTurns",
+      "unpricedRecords",
+      "incompleteRecords",
+    ] as const)
+      total[key] += row[key];
+  }
+  return total;
+}
+
 export function mockAgentAnalytics(
   input: AgentAnalyticsInput,
   agent: Pick<ClientAgentSummary, "id" | "model" | "provider">,
@@ -39,19 +59,7 @@ export function mockAgentAnalytics(
       estimatedCostUsd: scale * weight * 0.025,
     });
   }
-  const totals = emptyAnalyticsTotals();
-  for (const day of daily) {
-    totals.userMessages += day.userMessages;
-    totals.assistantMessages += day.assistantMessages;
-    totals.turns += day.turns;
-    totals.processedTokens += day.processedTokens;
-    totals.uncachedInput = (totals.uncachedInput ?? 0) + day.uncachedInput;
-    totals.cachedInput = (totals.cachedInput ?? 0) + day.cachedInput;
-    totals.output = (totals.output ?? 0) + day.output;
-    totals.estimatedCostUsd = (totals.estimatedCostUsd ?? 0) + day.estimatedCostUsd;
-  }
-  totals.sessions = 1;
-  totals.cacheCreation = 0;
+  const totals = { ...sum(daily), sessions: 1, cacheCreation: 0 };
   return {
     ...input,
     agentId: agent.id,
@@ -71,25 +79,6 @@ export function mockHostAnalytics(
   const reports = selected.map((agent, index) =>
     mockAgentAnalytics({ ...input, agentId: agent.id }, agent, 1 + index * 0.5),
   );
-  function sum(rows: AnalyticsTotals[]): AnalyticsTotals {
-    const total = emptyAnalyticsTotals();
-    for (const row of rows) {
-      for (const key of ["uncachedInput", "cachedInput", "cacheCreation", "output", "estimatedCostUsd"] as const)
-        if (row[key] !== null) total[key] = (total[key] ?? 0) + row[key];
-      for (const key of [
-        "processedTokens",
-        "sessions",
-        "userMessages",
-        "assistantMessages",
-        "turns",
-        "missingUsageTurns",
-        "unpricedRecords",
-        "incompleteRecords",
-      ] as const)
-        total[key] += row[key];
-    }
-    return total;
-  }
   const totals = sum(reports.map((report) => report.totals));
   const providerDays = new Map<string, AnalyticsProviderDay>();
   for (const [index, report] of reports.entries()) {

@@ -109,6 +109,7 @@ export type SignalClientMessage =
       multiplex?: boolean;
       teamRelay?: boolean;
       peerClients?: boolean;
+      appVersion?: string;
       waitForHost?: boolean;
       slackRoute?: string;
       discordRoute?: string;

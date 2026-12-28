@@ -14,6 +14,7 @@ import type {
 import {
   countTruthLater,
   flushTruthCounts,
+  repairClaims,
   type TruthCounterBindings,
   truthCounterDay,
   truthCounterStatement,
@@ -164,7 +165,7 @@ const decodeSessionEnded = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ type: Schema.Literal("remote-session-ended"), hostId: Schema.String })),
 );
 
-const repairs = new Map<string, number>();
+const claimRepair = repairClaims(HOST_TRUTH_REPAIR_GAP_MS, HOST_TRUTH_REPAIRS_KEPT);
 
 function truthMode(value: string | undefined): HostTruthMode | null {
   const mode = value?.trim();
@@ -313,16 +314,16 @@ const syncHosts = Effect.fn("HostTruth.syncHosts")(function* (
   return results.flat();
 });
 
-const queueFailed = Effect.fn("HostTruth.queue")(function* (
+const queueHosts = Effect.fn("HostTruth.queue")(function* (
   target: HostTruthTarget,
-  failed: readonly string[],
+  hostIds: readonly string[],
   now: number,
   counts: Record<string, number>,
 ) {
   const queued = yield* attempt(() =>
     target.database.batch([
-      queueStatement(target.database, failed, now),
-      ...countStatement(target.database, now, { ...counts, "sync.failed": failed.length }),
+      queueStatement(target.database, hostIds, now),
+      ...countStatement(target.database, now, counts),
     ]),
   );
   if (!queued) console.error("Host truth sync could not be queued.");
@@ -346,21 +347,6 @@ const markStale = Effect.fn("HostTruth.markStale")(function* (target: HostTruthT
   if (done > 0) counts["mark.set"] = done;
   if (hostIds.length - done > 0) counts["mark.failed"] = hostIds.length - done;
   return counts;
-});
-
-const queueDeferred = Effect.fn("HostTruth.queueDeferred")(function* (
-  target: HostTruthTarget,
-  deferred: readonly string[],
-  now: number,
-  kind: "sync.deferred" | "sync.timeout",
-) {
-  const queued = yield* attempt(() =>
-    target.database.batch([
-      queueStatement(target.database, deferred, now),
-      ...countStatement(target.database, now, { [kind]: deferred.length }),
-    ]),
-  );
-  if (!queued) console.error("Host truth sync could not be queued.");
 });
 
 const syncAndQueue = Effect.fn("HostTruth.sync")(function* (
@@ -387,7 +373,7 @@ const syncAndQueue = Effect.fn("HostTruth.sync")(function* (
   const failed = synced.filter((result) => result.applied === null).map((result) => result.hostId);
   if (failed.length === 0) return yield* countKinds(target.database, now, counts);
   const marks = yield* markStale(target, failed);
-  yield* queueFailed(target, failed, now, { ...counts, ...marks });
+  yield* queueHosts(target, failed, now, { ...counts, ...marks, "sync.failed": failed.length });
 });
 
 interface SyncLane {
@@ -418,7 +404,7 @@ const syncRound = Effect.fn("HostTruth.syncRound")(function* (
   limitMs: number,
 ) {
   const synced = yield* syncAndQueue(target, hostIds, now).pipe(Effect.timeoutOption(Math.max(limitMs, 1)));
-  if (Option.isNone(synced)) yield* queueDeferred(target, hostIds, now, "sync.timeout");
+  if (Option.isNone(synced)) yield* queueHosts(target, hostIds, now, { "sync.timeout": hostIds.length });
 });
 
 function roundAllowed(round: number, spent: number, limitMs: number): boolean {
@@ -449,7 +435,7 @@ const syncTogether = Effect.fn("HostTruth.syncTogether")(function* (
     }
     if (lane.runningSince === started) lane.runningSince = null;
     const left = takeWaiting(lane);
-    if (left.length > 0) yield* queueDeferred(target, left, Date.now(), "sync.deferred");
+    if (left.length > 0) yield* queueHosts(target, left, Date.now(), { "sync.deferred": left.length });
   }).pipe(
     Effect.ensuring(
       Effect.sync(() => {
@@ -503,9 +489,9 @@ const compareHost = Effect.fn("HostTruth.compare")(function* (
   const [synced] = yield* syncHosts(target, [hostId], HOST_TRUTH_BACKGROUND_CALL_LIMIT);
   const applied = synced?.applied ?? null;
   if (!applied) {
-    if (!comparison.filled) return yield* queueFailed(target, [hostId], now, {});
+    if (!comparison.filled) return yield* queueHosts(target, [hostId], now, { "sync.failed": 1 });
     const marks = yield* markStale(target, [hostId]);
-    return yield* queueFailed(target, [hostId], now, { "check.unconfirmed": 1, ...marks });
+    return yield* queueHosts(target, [hostId], now, { "check.unconfirmed": 1, ...marks, "sync.failed": 1 });
   }
   if (!comparison.filled) return;
   const confirmed = applied.changes.length > 0;
@@ -522,14 +508,6 @@ const compareHost = Effect.fn("HostTruth.compare")(function* (
 
 function countRead(target: HostTruthTarget, now: number, kinds: readonly string[]): Effect.Effect<void> {
   return countTruthLater(target.counters, target.database, "host", now, kinds, HOST_TRUTH_COUNT_FLUSH_MS);
-}
-
-function claimRepair(hostId: string, now: number): boolean {
-  const last = repairs.get(hostId);
-  if (last !== undefined && now - last < HOST_TRUTH_REPAIR_GAP_MS) return false;
-  if (repairs.size >= HOST_TRUTH_REPAIRS_KEPT) repairs.clear();
-  repairs.set(hostId, now);
-  return true;
 }
 
 type HostTruthReply = HostTruthAnswer | { state: "slow" | "failed" };

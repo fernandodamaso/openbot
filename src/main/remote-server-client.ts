@@ -38,7 +38,13 @@ import {
   webRtcCompatibility,
 } from "./remote-server-connection-status";
 import { RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
-import { remoteFetch, requestJson, throwRemoteResponseError, webRtcRequestBody } from "./remote-server-http";
+import {
+  remoteFetch,
+  requestJson,
+  throwRemoteResponseError,
+  toRemoteFailure,
+  webRtcRequestBody,
+} from "./remote-server-http";
 import type { StoredRemoteServerView } from "./remote-server-store";
 import { addRemotePreviewUrls } from "./remote-server-urls";
 import { type RemoteFileProgress, RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
@@ -174,17 +180,7 @@ export class RemoteServerClient {
         agentCreateModel: this.supportsAgentCreateModel(path, init, compatibility.capabilities),
         ...this.requestProtocol(compatibility),
         conditionalReads: conditionalReadCacheFor(this.#conditionalReads, server.id),
-      }).pipe(
-        Effect.mapError(
-          (failure) =>
-            new RemoteWorkflowError({
-              cause:
-                failure instanceof RemoteRequestError || failure instanceof RemoteProtocolError
-                  ? failure
-                  : failure.cause,
-            }),
-        ),
-      );
+      }).pipe(Effect.mapError(toRemoteFailure));
       return addRemotePreviewUrls(value, server.id);
     }).pipe(
       Effect.tapError(({ cause }) => Effect.sync(() => this.#reportConnectionError(server.id, cause))),
@@ -251,15 +247,7 @@ export class RemoteServerClient {
           headers.set(name, value);
       }
       const response = yield* remoteFetch(input, { ...init, headers }, timeoutMs).pipe(
-        Effect.mapError(
-          (failure) =>
-            new RemoteWorkflowError({
-              cause:
-                failure instanceof RemoteRequestError || failure instanceof RemoteProtocolError
-                  ? failure
-                  : failure.cause,
-            }),
-        ),
+        Effect.mapError(toRemoteFailure),
       );
       if (!response.ok) {
         yield* throwRemoteResponseError(response, init.method ?? "GET", new URL(input).pathname).pipe(
@@ -462,16 +450,7 @@ export class RemoteServerClient {
     const attempt4 = yield* requestJson(apiUrl, TEAM_API_ROUTES.compatibility, decodeCompatibilityAnswer, {
       protocol,
       capabilities,
-    }).pipe(
-      Effect.mapError(
-        (failure) =>
-          new RemoteWorkflowError({
-            cause:
-              failure instanceof RemoteRequestError || failure instanceof RemoteProtocolError ? failure : failure.cause,
-          }),
-      ),
-      Effect.result,
-    );
+    }).pipe(Effect.mapError(toRemoteFailure), Effect.result);
     if (Result.isFailure(attempt4)) {
       const error = attempt4.failure.cause;
       if (error instanceof RemoteRequestError && error.status === 404) {
@@ -510,15 +489,7 @@ export class RemoteServerClient {
       `${TEAM_API_ROUTES.identity}?challenge=${encodeURIComponent(challenge)}`,
       decodeIdentityProof,
       { ...this.requestProtocol(compatibility) },
-    ).pipe(
-      Effect.mapError(
-        (failure) =>
-          new RemoteWorkflowError({
-            cause:
-              failure instanceof RemoteRequestError || failure instanceof RemoteProtocolError ? failure : failure.cause,
-          }),
-      ),
-    );
+    ).pipe(Effect.mapError(toRemoteFailure));
     const valid = yield* remoteDecode(
       () =>
         proof.serverId === serverId &&
@@ -556,17 +527,7 @@ export class RemoteServerClient {
           TEAM_API_ROUTES.remoteScreen.capabilities,
           decodeRemoteDesktopCapabilities,
           { token: this.#servers.token(server), ...this.requestProtocol(compatibility) },
-        ).pipe(
-          Effect.mapError(
-            (failure) =>
-              new RemoteWorkflowError({
-                cause:
-                  failure instanceof RemoteRequestError || failure instanceof RemoteProtocolError
-                    ? failure
-                    : failure.cause,
-              }),
-          ),
-        );
+        ).pipe(Effect.mapError(toRemoteFailure));
       }
       return capabilities.ready;
     }).pipe(

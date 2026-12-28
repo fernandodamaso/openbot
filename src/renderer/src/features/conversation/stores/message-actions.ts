@@ -14,7 +14,6 @@ import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
 import { copiedFileRead, copyChatMessage } from "../composer-clipboard";
-import type { StoredQueueEdit } from "../composer-draft";
 import { conversationRuntime, discardDraft } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget } from "../conversation-types";
 import { conversationOwnerId } from "./composer-store";
@@ -27,10 +26,7 @@ export interface MessageActionsDeps {
   currentDraft: () => ComposerDraft;
   updateCurrentDraft: (patch: Partial<ComposerDraft>) => void;
   currentTarget: () => { agentId: string; serverId: string } | undefined;
-  editingAgentId: () => string | null;
-  editingServerId: () => string | null;
-  editingDeliveryId: () => string | null;
-  editingPendingSave: () => StoredQueueEdit["pendingSave"] | null;
+  savesQueuedEdit: (target: ConversationTarget) => boolean;
   setOpenReactionMessageId: (id: string | null) => void;
   setExpandedEmojiMessageId: (id: string | null) => void;
   copiedMessageId: () => string | null;
@@ -206,14 +202,7 @@ export function createMessageActions(deps: MessageActionsDeps) {
 
   function removeAttachment(id: string) {
     const target = deps.currentTarget();
-    if (
-      target &&
-      deps.editingPendingSave() &&
-      deps.editingAgentId() === target.agentId &&
-      deps.editingServerId() === target.serverId &&
-      deps.editingDeliveryId()
-    )
-      return;
+    if (target && deps.savesQueuedEdit(target)) return;
     const serverId = target?.serverId;
     deps.updateCurrentDraft({
       attachments: deps.currentDraft().attachments.filter((attachment) => attachment.id !== id),

@@ -24,6 +24,7 @@ import {
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { useText } from "../../text";
 import { hudBarRect } from "./WorkflowCanvasHud";
 
@@ -64,16 +65,6 @@ export interface SwitcherFolders {
   placement: Readonly<Record<string, string>>;
 }
 
-function CheckMark(props: { checked: boolean }) {
-  return (
-    <span class="ui-menu-check" data-checked={props.checked ? "" : undefined} aria-hidden="true">
-      <Show when={props.checked}>
-        <Check />
-      </Show>
-    </span>
-  );
-}
-
 function WorkflowItem(props: {
   workflow: SwitcherWorkflow;
   current: string;
@@ -86,7 +77,7 @@ function WorkflowItem(props: {
       aria-current={current() ? "true" : undefined}
       onSelect={() => props.onAction(`open:${props.workflow.id}`)}
     >
-      <CheckMark checked={current()} />
+      <MenuMark on={current()} />
       <span class="wfs-name">{props.workflow.title}</span>
       <span class="ui-menu-trailing">
         <Show
@@ -309,7 +300,7 @@ function PlaceItem(props: { label: string; checked: boolean; onSelect: () => voi
 function VersionItem(props: { label: string; meta: string; checked: boolean; onSelect: () => void }) {
   return (
     <DropdownMenu.Item aria-current={props.checked ? "true" : undefined} onSelect={() => props.onSelect()}>
-      <CheckMark checked={props.checked} />
+      <MenuMark on={props.checked} />
       <span class="wfs-name">{props.label}</span>
       <span class="ui-menu-trailing">{props.meta}</span>
     </DropdownMenu.Item>

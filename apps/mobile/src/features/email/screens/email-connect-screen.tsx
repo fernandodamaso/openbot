@@ -1,4 +1,13 @@
 import { EMAIL_LIMITS, type EmailDetectResult, isEmailAddress } from "@openbot/contracts/ipc";
+import {
+  DEFAULT_IMAP_DRAFT,
+  DEFAULT_SMTP_DRAFT,
+  EMAIL_PROVIDER_NAMES,
+  type EmailServerDraft,
+  emailServerDraft,
+  emailServerOf,
+} from "@openbot/team-client/email-server-draft";
+import { EMAIL_ERROR_KEYS } from "@openbot/user-errors/email";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams } from "expo-router";
@@ -7,7 +16,6 @@ import { useRef, useState } from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { EMAIL_ERROR_KEYS, EMAIL_PROVIDER_NAMES } from "@/features/email/accounts/email-account-text";
 import {
   EmailAccountsNote,
   FormError,
@@ -15,14 +23,7 @@ import {
   useBackWhenFinished,
 } from "@/features/email/accounts/email-accounts-parts";
 import { useEmailToast } from "@/features/email/accounts/email-library";
-import {
-  DEFAULT_IMAP,
-  DEFAULT_SMTP,
-  type ServerDraft,
-  ServerFields,
-  serverDraft,
-  serverOf,
-} from "@/features/email/accounts/email-server-fields";
+import { ServerFields } from "@/features/email/accounts/email-server-fields";
 import { canConnectAccount, useEmailAccess } from "@/features/email/hooks/use-email-access";
 import { useEmailHost } from "@/features/email/hooks/use-email-host";
 import { refreshEmailOverview, useEmailOverview } from "@/features/email/hooks/use-email-overview";
@@ -63,8 +64,8 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
   const [address, setAddress] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
-  const [imap, setImap] = useState<ServerDraft>(DEFAULT_IMAP);
-  const [smtp, setSmtp] = useState<ServerDraft>(DEFAULT_SMTP);
+  const [imap, setImap] = useState<EmailServerDraft>(DEFAULT_IMAP_DRAFT);
+  const [smtp, setSmtp] = useState<EmailServerDraft>(DEFAULT_SMTP_DRAFT);
   const [detected, setDetected] = useState<EmailDetectResult | null>(null);
   const [detectedFor, setDetectedFor] = useState("");
   const [detecting, setDetecting] = useState(false);
@@ -79,8 +80,8 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
   const ready = detectedFor !== "" && detectedFor === typed && !detecting;
   const oauthOnly = ready && detected?.auth === "oauth-only";
   const appPassword = ready && detected?.auth === "app-password";
-  const imapServer = serverOf(imap);
-  const smtpServer = serverOf(smtp);
+  const imapServer = emailServerOf(imap);
+  const smtpServer = emailServerOf(smtp);
   const canConnect =
     !blocked && host !== null && ready && !oauthOnly && password !== "" && imapServer !== null && smtpServer !== null;
   const provider = detected?.providerId ? EMAIL_PROVIDER_NAMES[detected.providerId] : undefined;
@@ -107,8 +108,8 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
     if (detectRun.current !== typed) return;
     setDetecting(false);
     setDetected(result);
-    setImap(result?.imap ? serverDraft(result.imap) : DEFAULT_IMAP);
-    setSmtp(result?.smtp ? serverDraft(result.smtp) : DEFAULT_SMTP);
+    setImap(result?.imap ? emailServerDraft(result.imap) : DEFAULT_IMAP_DRAFT);
+    setSmtp(result?.smtp ? emailServerDraft(result.smtp) : DEFAULT_SMTP_DRAFT);
     if (!result?.imap || !result.smtp) setServersOpen(true);
   }
 

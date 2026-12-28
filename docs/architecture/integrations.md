@@ -1527,8 +1527,9 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   rename to the current name answers on the host, and a name that another shared computer has fails
   there. A Codex helper agent that still works after the reply of its parent ended uses the computer of the
   person who sent the messages of that parent turn. When no person is known (a turn with no message, a
-  reminder or a chat app message), the text asks for a new message and does not blame sharing. When no
-  computer is available, the text says which computers of that member the server lost and how long ago, or
+  reminder or a chat app message), the text asks for a new message and does not blame sharing. A message
+  from a local script has its own text: the mailbox keeps `fromScript` on the message, so the text stays
+  correct after a restart. When no computer is available, the text says which computers of that member the server lost and how long ago, or
   that it has seen none since it started. The hub keeps this in memory for the newest 200 computers. It
   does not say that sharing is off, because a desktop sends the same message when sharing goes off and when
   OpenBot closes. A turn of many people, a routine run or a message from another agent reaches no

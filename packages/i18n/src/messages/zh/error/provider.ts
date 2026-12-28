@@ -21,6 +21,8 @@ export const messages = {
   "error.provider.acpStopUnfinished": "{provider} 没有结束已停止的轮次，OpenBot 已结束其进程。",
   "error.provider.acpSettingsTimedOut": "{provider} 未及时响应。请稍后重试。",
   "error.provider.acpPlanUsedUp": "{provider} 提示你的套餐额度已用完。请选择其他模型，或升级你的 {provider} 套餐。",
+  "error.provider.acpPaymentNeeded":
+    "{provider} 要求添加付款方式才能继续。请检查你的 {provider} 账户的用量和付款设置，或选择其他模型。",
   "error.provider.acpMcpNotLoaded":
     "{provider} 没有加载 OpenBot 的工具，因此此智能体无法使用这些工具，也无法联系队友。{provider} 的团队策略可能会阻止本地 MCP 服务器。请让团队管理员允许它们，然后重试。",
   "error.provider.acpToolsNotLoaded":

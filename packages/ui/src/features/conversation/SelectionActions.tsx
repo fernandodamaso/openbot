@@ -24,6 +24,7 @@ import { Portal } from "@solidjs/web";
 import type { Element as SolidElement } from "solid-js";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
+import type { TooltipPosition, TooltipRect } from "./AnchoredTooltip";
 
 const MESSAGE_TEXT_SELECTOR = "[data-selection-message-id]";
 const FILE_TEXT_SELECTOR = "[data-selection-file-quote]";
@@ -43,21 +44,6 @@ export interface MessageTextSelection {
 
 export type QuoteShortcutModifier = "meta" | "ctrl";
 
-export interface SelectionRect {
-  top: number;
-  right: number;
-  bottom: number;
-  left: number;
-  width: number;
-  height: number;
-}
-
-export interface SelectionActionsPosition {
-  top: number;
-  left: number;
-  placement: "top" | "bottom";
-}
-
 export function messageTextSelection(selection: Selection | null): MessageTextSelection | null {
   if (selection?.rangeCount !== 1 || selection.isCollapsed) return null;
   const range = selection.getRangeAt(0);
@@ -75,10 +61,10 @@ export function messageTextSelection(selection: Selection | null): MessageTextSe
 }
 
 export function selectionActionsPosition(
-  rects: SelectionRect[],
-  toolbar: Pick<SelectionRect, "width" | "height">,
+  rects: TooltipRect[],
+  toolbar: Pick<TooltipRect, "width" | "height">,
   viewport: { width: number; height: number },
-): SelectionActionsPosition {
+): TooltipPosition {
   const firstLine = rects[0];
   const lastLine = rects[rects.length - 1];
   if (!firstLine || !lastLine) return { top: VIEWPORT_MARGIN, left: VIEWPORT_MARGIN, placement: "bottom" };
@@ -247,8 +233,8 @@ export function SelectionActionsBar(props: {
   const [expanded, setExpanded] = createSignal(false);
   const [mode, setMode] = createSignal<"idle" | "sending" | "error">("idle");
   const [lastInstruction, setLastInstruction] = createSignal("");
-  const [position, setPosition] = createSignal<SelectionActionsPosition | null>(null);
-  const [highlightRects, setHighlightRects] = createSignal<SelectionRect[]>([]);
+  const [position, setPosition] = createSignal<TooltipPosition | null>(null);
+  const [highlightRects, setHighlightRects] = createSignal<TooltipRect[]>([]);
   const [barWidth, setBarWidth] = createSignal<number | null>(null);
   const [typingWidth, setTypingWidth] = createSignal<number | null>(null);
   let bar: HTMLDivElement | undefined;

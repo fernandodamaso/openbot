@@ -13,6 +13,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "./database-rows";
+import type { ProviderSession } from "./provider-sessions";
 import { withTransaction } from "./sqlite-transaction";
 import { cachedStatement } from "./statement-cache";
 
@@ -39,6 +40,12 @@ export interface ProviderHistoryCompactionBatch {
   lastRowId: number | null;
   rows: number;
   bytes: number;
+}
+
+export interface RetiredProviderHistory {
+  sessionId: string;
+  threadId: string;
+  replaced: boolean;
 }
 
 export interface ProviderHistoryItemCursor {
@@ -73,6 +80,15 @@ export interface ProviderHistoryStagedItem {
 const COMPACTED_PROVIDERS_SQL = "('codex', 'claude')";
 const COMPACTED_PREFIX = '"sha256:';
 const compactedSql = (column: string) => `substr(${column}, 1, ${COMPACTED_PREFIX.length}) = '${COMPACTED_PREFIX}'`;
+const RETIRED_HISTORY_SQL = `FROM provider_history_imports i
+  JOIN projection_provider_sessions session ON session.id = i.session_id
+  WHERE i.provider NOT IN ${COMPACTED_PROVIDERS_SQL} AND i.state = 'complete'
+    AND session.state = 'inactive' AND i.updated_at >= session.updated_at`;
+const REPLACED_SESSION_SQL = `EXISTS (
+  SELECT 1 FROM projection_provider_sessions newer
+  WHERE newer.thread_id = session.thread_id
+    AND (newer.created_at, newer.last_event_sequence) > (session.created_at, session.last_event_sequence)
+)`;
 const COMPACTION_SCHEMA_VERSION = compactionMigration.version;
 const COMPACTION_BATCH_ROWS = 256;
 const COMPACTION_BATCH_BYTES = 4 * 1024 * 1024;
@@ -259,6 +275,17 @@ export class ProviderHistoryStore {
         `UPDATE provider_history_imports
          SET state = ?, updated_at = ? WHERE session_id = ?`,
       ).run(state, now, sessionId);
+    });
+  }
+
+  closeDeletedSessions(sessions: readonly ProviderSession[]): void {
+    this.#transaction((db) => {
+      for (const { id, threadId, provider, externalSessionId } of sessions) {
+        this.ensureImport({ sessionId: id, threadId, provider, externalSessionId });
+        db.prepare("DELETE FROM provider_history_staging WHERE session_id = ?").run(id);
+        db.prepare("DELETE FROM provider_history_turns WHERE session_id = ?").run(id);
+        this.markImportState(id, "complete");
+      }
     });
   }
 
@@ -457,6 +484,49 @@ export class ProviderHistoryStore {
     return { rows, lastRowId };
   }
 
+  retiredHistory(): RetiredProviderHistory[] {
+    return databaseRows(
+      this.#core.connection
+        .prepare(
+          `SELECT session.id AS session_id, session.thread_id, ${REPLACED_SESSION_SQL} AS replaced
+           ${RETIRED_HISTORY_SQL}
+             AND EXISTS (SELECT 1 FROM provider_history_staging s WHERE s.session_id = i.session_id)`,
+        )
+        .all(),
+    ).map((row) => ({
+      sessionId: requiredStringColumn(row, "session_id"),
+      threadId: requiredStringColumn(row, "thread_id"),
+      replaced: requiredNumberColumn(row, "replaced") === 1,
+    }));
+  }
+
+  deleteRetiredItems(sessionId: string, workStepsSaved: boolean): { rows: number; bytes: number } {
+    return this.#transaction((db) => {
+      const deleted = { rows: 0, bytes: 0 };
+      const unread = cachedStatement(
+        db,
+        `SELECT 1 AS found ${RETIRED_HISTORY_SQL} AND session.id = ? AND (? = 1 OR ${REPLACED_SESSION_SQL})`,
+      ).get(sessionId, workStepsSaved ? 1 : 0);
+      if (!unread) return deleted;
+      const rows = databaseRows(
+        cachedStatement(
+          db,
+          `SELECT rowid AS row_id, octet_length(item_json) AS bytes
+           FROM provider_history_staging WHERE session_id = ? LIMIT ?`,
+        ).all(sessionId, COMPACTION_BATCH_ROWS),
+      );
+      const remove = cachedStatement(db, "DELETE FROM provider_history_staging WHERE rowid = ?");
+      const deadline = performance.now() + COMPACTION_PHASE_MS;
+      for (const row of rows) {
+        remove.run(requiredNumberColumn(row, "row_id"));
+        deleted.rows += 1;
+        deleted.bytes += requiredNumberColumn(row, "bytes");
+        if (compactionBatchFull(deleted.rows, deleted.bytes, deadline)) break;
+      }
+      return deleted;
+    });
+  }
+
   dropCompactedItems(sessionId: string, turnId: string): void {
     this.#transaction((db) => {
       db.prepare(
@@ -511,6 +581,12 @@ export class ProviderHistoryStore {
     const db = this.#core.connection;
     return withTransaction(db, () => operation(db));
   }
+}
+
+export function deleteThreadProviderHistory(db: DatabaseSync, threadId: string): void {
+  const sessions = "SELECT session_id FROM provider_history_imports WHERE thread_id = ?";
+  db.prepare(`DELETE FROM provider_history_staging WHERE session_id IN (${sessions})`).run(threadId);
+  db.prepare(`DELETE FROM provider_history_turns WHERE session_id IN (${sessions})`).run(threadId);
 }
 
 function hasCompactionSchema(db: DatabaseSync): boolean {

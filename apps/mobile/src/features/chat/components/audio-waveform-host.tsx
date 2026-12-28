@@ -1,7 +1,7 @@
 import { useState } from "react";
+import { HIDDEN_DOM } from "@/shared/lib/expo-go-dom";
 import { readWaveformSource, receiveWaveformResult, useWaveformJobs, WAVEFORM_BARS } from "../model/audio-waveforms";
 import AudioWaveformReader from "./audio-waveform.dom";
-import { HIDDEN_DOM } from "./mermaid-renderer-host";
 
 export function AudioWaveformHost() {
   const jobs = useWaveformJobs();

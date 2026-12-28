@@ -44,4 +44,8 @@ export const messages = {
   "status.provider.codexAccountShared":
     "บัญชี {provider} นี้เชื่อมต่ออยู่ในอีกแถวหนึ่งด้วย ({account}) ทั้งสองแถวจึงใช้ขีดจำกัดของแพ็กเกจเดียวกัน หากต้องการใช้บัญชีอื่นที่นี่ ให้เลือกยกเลิกการเชื่อมต่อ ออกจากระบบ chatgpt.com ในเบราว์เซอร์ แล้วเลือกลงชื่อเข้าใช้อีกครั้ง",
   "status.provider.accountRemovesAfterTurn": "OpenBot จะนำบัญชีนี้ออกเมื่อรอบที่กำลังทำงานสิ้นสุด จากนั้นเอเจนต์ของบัญชีนี้จะใช้บัญชีอื่น",
+  "status.provider.usageNoConnection":
+    "ไม่มีการเชื่อมต่อกับ {provider} ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตและ VPN ของคอมพิวเตอร์ที่เรียกใช้ OpenBot",
+  "status.provider.usageRateLimited": "{provider} จำกัดความถี่ในการอ่านการใช้งาน OpenBot จะลองอีกครั้งในภายหลัง",
+  "status.provider.usageRefused": "{provider} ปฏิเสธที่จะส่งข้อมูลการใช้งานของคุณ OpenBot จะลองอีกครั้งในภายหลัง",
 } as const satisfies PartialTranslation<typeof source>;

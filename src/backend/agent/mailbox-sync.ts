@@ -31,6 +31,7 @@ interface ReconciledThreadKey {
   readonly revision: number;
   readonly messageChangeSequence: number | null;
   readonly mailboxGeneration: number;
+  readonly hadMailboxActivity: boolean;
   readonly live: WeakRef<ConversationSnapshot> | undefined;
   readonly liveRevision: number | undefined;
   readonly liveMessageCount: number | undefined;
@@ -205,7 +206,7 @@ export class MailboxSync {
     const before = this.#reconciledThreadKey(agent.id, agent.threadId);
     const known = this.#reconciledThreads.get(agent.id);
     if (before && known && sameReconciledThreadKey(before, known)) return;
-    if (before && known && this.#skipReconcileWithoutActivity(agent.id, agent.threadId, known, before)) {
+    if (before && known && this.#skipReconcileWithoutActivity(agent.threadId, known, before)) {
       this.#reconciledThreads.set(agent.id, before);
       return;
     }
@@ -215,22 +216,17 @@ export class MailboxSync {
     if (after) this.#reconciledThreads.set(agent.id, after);
   }
 
-  #skipReconcileWithoutActivity(
-    agentId: string,
-    threadId: string,
-    known: ReconciledThreadKey,
-    before: ReconciledThreadKey,
-  ): boolean {
+  #skipReconcileWithoutActivity(threadId: string, known: ReconciledThreadKey, before: ReconciledThreadKey): boolean {
     if (
       known.threadId !== before.threadId ||
-      known.mailboxGeneration !== before.mailboxGeneration ||
+      known.hadMailboxActivity ||
+      before.hadMailboxActivity ||
       known.messageChangeSequence === null ||
       before.messageChangeSequence === null ||
       before.messageChangeSequence < known.messageChangeSequence ||
       known.live?.deref() !== before.live?.deref() ||
       known.liveRevision !== before.liveRevision ||
-      known.liveMessageCount !== before.liveMessageCount ||
-      this.#mailbox.hasConversationActivity(agentId)
+      known.liveMessageCount !== before.liveMessageCount
     )
       return false;
     if (before.messageChangeSequence === known.messageChangeSequence) return true;
@@ -263,6 +259,7 @@ export class MailboxSync {
       revision: this.#database.readConversationRevision(agentId, threadId),
       messageChangeSequence: this.#database.threadMessageChangeSequence(threadId),
       mailboxGeneration,
+      hadMailboxActivity: this.#mailbox.hasConversationActivity(agentId),
       live: live ? new WeakRef(live) : undefined,
       liveRevision: live?.revision,
       liveMessageCount: live?.messages.length,
@@ -413,7 +410,8 @@ function sameReconciledThreadKey(left: ReconciledThreadKey, right: ReconciledThr
     left.threadId === right.threadId &&
     left.revision === right.revision &&
     left.messageChangeSequence === right.messageChangeSequence &&
-    left.mailboxGeneration === right.mailboxGeneration &&
+    left.hadMailboxActivity === right.hadMailboxActivity &&
+    (!left.hadMailboxActivity || left.mailboxGeneration === right.mailboxGeneration) &&
     left.live?.deref() === right.live?.deref() &&
     left.liveRevision === right.liveRevision &&
     left.liveMessageCount === right.liveMessageCount

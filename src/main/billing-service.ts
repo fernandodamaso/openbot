@@ -14,12 +14,13 @@ import {
   type BillingDetailsRequest,
   parseBillingDetails,
 } from "@openbot/contracts/billing-details";
-import { sourceText } from "@openbot/i18n/source";
 import { Effect, type Layer } from "effect";
 import {
   type AccountRequestClient,
   type AccountServiceFailure,
   AccountServicePlatform,
+  decodeWith,
+  jsonPost,
 } from "./account-service-platform";
 
 export class BillingDesktopService {
@@ -69,50 +70,30 @@ const readBillingState = Effect.fn("BillingDesktop.getState")(function* () {
 
 const openBillingPortal = Effect.fn("BillingDesktop.openPortal")(function* (request: BillingPortalRequest) {
   const platform = yield* AccountServicePlatform;
-  const url = yield* platform.request(
-    "/v1/me/billing/portal",
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) },
-    decodeSessionUrl,
-  );
+  const url = yield* platform.request("/v1/me/billing/portal", jsonPost(request), decodeSessionUrl);
   yield* platform.openPage(url);
 });
 
 const buyBillingStorage = Effect.fn("BillingDesktop.buyStorage")(function* (request: BillingStorageRequest) {
   const platform = yield* AccountServicePlatform;
-  return yield* platform.request(
-    "/v1/me/billing/storage",
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) },
-    decodeBillingState,
-  );
+  return yield* platform.request("/v1/me/billing/storage", jsonPost(request), decodeBillingState);
 });
 
 const previewBillingPlanChange = Effect.fn("BillingDesktop.previewPlanChange")(function* (
   request: BillingPlanChangeRequest,
 ) {
   const platform = yield* AccountServicePlatform;
-  return yield* platform.request(
-    "/v1/me/billing/plan/preview",
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) },
-    decodePlanChangePreview,
-  );
+  return yield* platform.request("/v1/me/billing/plan/preview", jsonPost(request), decodePlanChangePreview);
 });
 
 const changeBillingPlan = Effect.fn("BillingDesktop.changePlan")(function* (request: BillingPlanChangeRequest) {
   const platform = yield* AccountServicePlatform;
-  return yield* platform.request(
-    "/v1/me/billing/plan/",
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) },
-    decodeBillingState,
-  );
+  return yield* platform.request("/v1/me/billing/plan/", jsonPost(request), decodeBillingState);
 });
 
 const requestBillingPlanMove = Effect.fn("BillingDesktop.requestPlanMove")(function* (request: BillingPlanMoveRequest) {
   const platform = yield* AccountServicePlatform;
-  return yield* platform.request(
-    "/v1/me/billing/plan/move",
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) },
-    decodeBillingState,
-  );
+  return yield* platform.request("/v1/me/billing/plan/move", jsonPost(request), decodeBillingState);
 });
 
 const BILLING_DETAILS_SAVE_TIMEOUT_MS = 30_000;
@@ -132,26 +113,7 @@ const saveBillingDetails = Effect.fn("BillingDesktop.setDetails")(function* (req
   );
 });
 
-function decodeBillingDetails(value: unknown): BillingDetails {
-  const details = parseBillingDetails(value);
-  if (!details) throw new Error(sourceText("error.billing.invalidResponse"));
-  return details;
-}
-
-function decodeBillingState(value: unknown): BillingState {
-  const state = parseBillingState(value);
-  if (!state) throw new Error(sourceText("error.billing.invalidResponse"));
-  return state;
-}
-
-function decodePlanChangePreview(value: unknown): BillingPlanChangePreview {
-  const preview = parseBillingPlanChangePreview(value);
-  if (!preview) throw new Error(sourceText("error.billing.invalidResponse"));
-  return preview;
-}
-
-function decodeSessionUrl(value: unknown): string {
-  const url = parseBillingSessionUrl(value);
-  if (!url) throw new Error(sourceText("error.billing.notStripePage"));
-  return url;
-}
+const decodeBillingDetails = decodeWith(parseBillingDetails, "error.billing.invalidResponse");
+const decodeBillingState = decodeWith(parseBillingState, "error.billing.invalidResponse");
+const decodePlanChangePreview = decodeWith(parseBillingPlanChangePreview, "error.billing.invalidResponse");
+const decodeSessionUrl = decodeWith(parseBillingSessionUrl, "error.billing.notStripePage");

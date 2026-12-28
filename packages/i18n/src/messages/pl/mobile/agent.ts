@@ -929,7 +929,7 @@ export const messages = {
     "Wiadomości tego czatu znikają, a agent o nich zapomina. Jego konfiguracja zostaje.",
   "mobile.agent.deleteHistory.confirmTitle": "Usunąć historię czatu z {name}?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Wszystkie wiadomości i pliki tego czatu znikną z OpenBot, a agent o nich zapomni. Nie można tego cofnąć. Wątki poboczne, instrukcje, model, narzędzia, wspomnienia, przestrzeń robocza i przeglądarka się nie zmienią.",
+    "Wszystkie wiadomości i pliki tego czatu znikną z OpenBot, a agent o nich zapomni. Nie można tego cofnąć. Wątki poboczne, instrukcje, model, narzędzia, wspomnienia, przestrzeń robocza i przeglądarka się nie zmienią. OpenBot usuwa też historię przechowywaną przez dostawcę CLI. Część może zostać: Codex tylko archiwizuje swoje czaty, niektórzy dostawcy nie mogą usunąć swojej historii, a serwer ze starszą wersją ją zachowuje.",
   "mobile.agent.deleteHistory.confirm": "Usuń historię",
   "mobile.agent.deleteHistory.failed": "Nie udało się usunąć historii",
   "mobile.agent.deleteHistory.failedBody": "Host nie mógł usunąć historii.",

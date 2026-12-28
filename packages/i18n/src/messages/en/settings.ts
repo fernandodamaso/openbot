@@ -885,11 +885,11 @@ export const messages = defineMessages("settings", {
   "settings.voice.language.modelLanguages":
     "The language that you speak. This model knows only these languages and does not find the language itself.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet finds the spoken language itself. If it writes the wrong language, select yours here. English uses Parakeet Unified EN ({englishSize}). Other languages use Whisper large-v3 turbo ({size}), which shows the text only after you stop.",
+    "Parakeet finds the spoken language itself. If it writes the wrong language, select yours here. English uses Parakeet Unified EN ({englishSize}). Chinese and Cantonese use Qwen3-ASR ({chineseSize}), which finds the language itself. Other languages use Whisper large-v3 turbo ({size}). Both show the text only after you stop.",
   "settings.voice.language.englishOnly":
     "Bark recognizes English only. To set a language, use Whisper, Cohere or ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified recognizes English only. Automatic uses Parakeet TDT ({automaticSize}). Other languages use Whisper large-v3 turbo ({size}), which shows the text only after you stop.",
+    "Parakeet Unified recognizes English only. Automatic uses Parakeet TDT ({automaticSize}). Chinese and Cantonese use Qwen3-ASR ({chineseSize}), which finds the language itself. Other languages use Whisper large-v3 turbo ({size}). Both show the text only after you stop.",
   "settings.voice.language.automatic": "Automatic",
   "settings.voice.pause.title": "Pause before sending",
   "settings.voice.pause.description":

@@ -18,12 +18,6 @@ import {
 } from "./routine-store";
 import { ROUTINE_TABLES } from "./routine-tables";
 
-export interface DueChannelRoutine {
-  routine: ChannelRoutine;
-  triggerId: string;
-  nextRunAt: string;
-}
-
 export class ChannelRoutineStore extends RoutineStore {
   constructor(database: OpenBotDatabase) {
     super(database, ROUTINE_TABLES.channel);
@@ -64,12 +58,8 @@ export class ChannelRoutineStore extends RoutineStore {
     return this.activeRunRows(channelId, routineId).map(toChannelRun);
   }
 
-  due(now = new Date(), excludedChannelIds: ReadonlySet<string> = new Set()): DueChannelRoutine[] {
-    return this.dueRoutines(now, excludedChannelIds).map((entry) => ({
-      routine: toChannelRoutine(entry.routine),
-      triggerId: entry.triggerId,
-      nextRunAt: entry.nextRunAt,
-    }));
+  due(now = new Date(), excludedChannelIds: ReadonlySet<string> = new Set()): ChannelRoutine[] {
+    return this.dueRoutines(now, excludedChannelIds).map(toChannelRoutine);
   }
 
   createRun(

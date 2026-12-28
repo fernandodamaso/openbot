@@ -87,7 +87,7 @@ export class TeamChatStore {
       otherMemberId,
       messages,
       revision: thread ? requiredNumberColumn(thread, "last_event_sequence") : 0,
-      readState: this.#readState(memberId, threadId, messages),
+      readState: this.#readState(memberId, threadId),
     };
   }
 
@@ -191,7 +191,7 @@ export class TeamChatStore {
         ...(hasOlder ? { olderCount } : {}),
         ...(oldestAt ? { oldestAt } : {}),
       },
-      readState: this.#readStateFromDatabase(memberId, threadId),
+      readState: this.#readState(memberId, threadId),
     };
   }
 
@@ -285,7 +285,7 @@ export class TeamChatStore {
     const lastReadSequence = optionalNumberColumn(state, "last_read_sequence");
     const nextSequence = Math.max(lastReadSequence ?? 0, Math.min(Math.max(0, throughSequence), lastEventSequence));
     if ((lastReadSequence ?? 0) >= nextSequence) {
-      return this.#readStateFromDatabase(memberId, threadId);
+      return this.#readState(memberId, threadId);
     }
     const updatedAt = new Date().toISOString();
     this.database.dispatch(
@@ -311,30 +311,10 @@ export class TeamChatStore {
         return null;
       },
     );
-    return this.#readStateFromDatabase(memberId, threadId);
+    return this.#readState(memberId, threadId);
   }
 
-  #readState(memberId: string, threadId: string, messages: DirectMessage[]): DirectConversationReadState {
-    const row = databaseRow(
-      this.database.connection
-        .prepare(
-          `SELECT last_read_sequence FROM projection_direct_reads
-           WHERE thread_id = ? AND member_id = ?`,
-        )
-        .get(threadId, memberId),
-    );
-    const throughSequence = row ? requiredNumberColumn(row, "last_read_sequence") : 0;
-    const unread = messages.filter(
-      (message) => message.senderMemberId !== memberId && message.sequence > throughSequence,
-    );
-    return {
-      unreadCount: unread.length,
-      firstUnreadMessageId: unread[0]?.id ?? null,
-      throughSequence,
-    };
-  }
-
-  #readStateFromDatabase(memberId: string, threadId: string): DirectConversationReadState {
+  #readState(memberId: string, threadId: string): DirectConversationReadState {
     const row = databaseRow(
       this.database.connection
         .prepare(

@@ -79,38 +79,15 @@ import {
   parseSetWebhookSecret,
   parseWebhookDomainSettings,
 } from "../host-events-inputs";
-import { acceptEmpty, type ResponseDecoder } from "../remote-host-decoding";
-import type { RemoteRequestInit } from "../remote-server-client";
-import type { RemoteWorkflowError } from "../remote-service-effects";
+import { acceptEmpty } from "../remote-host-decoding";
+import type { RemoteServerManager } from "../remote-server-manager";
 import { handler, type IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 
 const runPlaceLogger = createOpenBotLogger("routine-run-place");
 const WEBHOOK_DOMAIN_REQUEST_TIMEOUT_MS = 60_000;
 
-interface EventsRemoteServers {
-  supportsCapability(
-    serverId: string,
-    capability:
-      | typeof EVENTS_CAPABILITY
-      | typeof ROUTINE_RECOVERY_CAPABILITY
-      | typeof ROUTINE_PAUSE_REASONS_CAPABILITY
-      | typeof ROUTINE_END_TIMES_CAPABILITY
-      | typeof ROUTINE_RUN_PLACE_CAPABILITY
-      | typeof ROUTINES_ONCE_CAPABILITY
-      | typeof ROUTINES_ONCE_TIMEZONE_CAPABILITY
-      | typeof WEBHOOK_TESTS_CAPABILITY
-      | typeof WEBHOOK_SENDER_SECRET_CAPABILITY
-      | typeof WEBHOOK_AGENT_SECRET_CAPABILITY
-      | typeof WEBHOOK_DOMAIN_CAPABILITY,
-  ): boolean;
-  request<T>(
-    serverId: string,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    init?: RemoteRequestInit,
-  ): Effect.Effect<T, RemoteWorkflowError>;
-}
+type EventsRemoteServers = Pick<RemoteServerManager, "request" | "supportsCapability">;
 
 interface EventsIpcDependencies {
   events: HostEventsApi & { connectAgain(): Effect.Effect<void, HostEventsFailure> };

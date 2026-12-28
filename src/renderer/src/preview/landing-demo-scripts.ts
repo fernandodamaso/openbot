@@ -14,6 +14,30 @@ export type LandingPromptAnswers = Record<string, string[]>;
 
 type LandingSubagent = Omit<ConversationSubagent, "startedAt" | "endedAt" | "error">;
 
+const RETROS_READ: LandingSubagent = {
+  id: "retros",
+  title: "Read the last three launch retros",
+  agentType: "Explore",
+  prompt: "List what went wrong in the last three launches.",
+  status: "completed",
+  steps: [
+    { id: "retros-1", kind: "read", text: "retros/0.47-launch.md" },
+    { id: "retros-2", kind: "text", text: "Two of three launches posted the socials late." },
+  ],
+};
+
+const BLOCKERS_RUNNING: LandingSubagent = {
+  id: "blockers",
+  title: "Collect the open launch blockers",
+  agentType: "Explore",
+  prompt: "Find every open issue that blocks the launch.",
+  status: "running",
+  steps: [
+    { id: "blockers-1", kind: "search", text: "label:launch-blocker is:open" },
+    { id: "blockers-2", kind: "read", text: "Issue #409: banner copy needs approval" },
+  ],
+};
+
 export type LandingSceneStep =
   | { at: number; kind: "user"; text: string }
   | { at: number; kind: "progress"; detail: string }
@@ -135,30 +159,7 @@ const ATLAS_SCENE: LandingDemoScene = {
     {
       at: 3_900,
       kind: "subagents",
-      subagents: [
-        {
-          id: "retros",
-          title: "Read the last three launch retros",
-          agentType: "Explore",
-          prompt: "List what went wrong in the last three launches.",
-          status: "completed",
-          steps: [
-            { id: "retros-1", kind: "read", text: "retros/0.47-launch.md" },
-            { id: "retros-2", kind: "text", text: "Two of three launches posted the socials late." },
-          ],
-        },
-        {
-          id: "blockers",
-          title: "Collect the open launch blockers",
-          agentType: "Explore",
-          prompt: "Find every open issue that blocks the launch.",
-          status: "running",
-          steps: [
-            { id: "blockers-1", kind: "search", text: "label:launch-blocker is:open" },
-            { id: "blockers-2", kind: "read", text: "Issue #409: banner copy needs approval" },
-          ],
-        },
-      ],
+      subagents: [RETROS_READ, BLOCKERS_RUNNING],
     },
     {
       at: 4_700,
@@ -183,28 +184,11 @@ const ATLAS_SCENE: LandingDemoScene = {
       at: 5_300,
       kind: "subagents",
       subagents: [
+        RETROS_READ,
         {
-          id: "retros",
-          title: "Read the last three launch retros",
-          agentType: "Explore",
-          prompt: "List what went wrong in the last three launches.",
+          ...BLOCKERS_RUNNING,
           status: "completed",
-          steps: [
-            { id: "retros-1", kind: "read", text: "retros/0.47-launch.md" },
-            { id: "retros-2", kind: "text", text: "Two of three launches posted the socials late." },
-          ],
-        },
-        {
-          id: "blockers",
-          title: "Collect the open launch blockers",
-          agentType: "Explore",
-          prompt: "Find every open issue that blocks the launch.",
-          status: "completed",
-          steps: [
-            { id: "blockers-1", kind: "search", text: "label:launch-blocker is:open" },
-            { id: "blockers-2", kind: "read", text: "Issue #409: banner copy needs approval" },
-            { id: "blockers-3", kind: "text", text: "One blocker: the banner copy." },
-          ],
+          steps: [...BLOCKERS_RUNNING.steps, { id: "blockers-3", kind: "text", text: "One blocker: the banner copy." }],
         },
       ],
     },

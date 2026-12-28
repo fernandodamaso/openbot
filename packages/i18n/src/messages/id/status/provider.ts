@@ -57,4 +57,9 @@ export const messages = {
     "Akun {provider} ini juga terhubung di baris lain ({account}), jadi kedua baris memakai batas paket yang sama. Untuk memakai akun lain di sini, pilih Putuskan koneksi, keluar dari chatgpt.com di browser Anda, lalu pilih Masuk lagi.",
   "status.provider.accountRemovesAfterTurn":
     "OpenBot akan menghapus akun ini saat giliran yang sedang berjalan berakhir. Agennya kemudian menggunakan akun lain.",
+  "status.provider.usageNoConnection":
+    "Tidak ada koneksi ke {provider}. Periksa koneksi internet dan VPN di komputer yang menjalankan OpenBot.",
+  "status.provider.usageRateLimited":
+    "{provider} membatasi seberapa sering penggunaan dapat dibaca. OpenBot akan mencoba lagi nanti.",
+  "status.provider.usageRefused": "{provider} menolak mengirim data penggunaan Anda. OpenBot akan mencoba lagi nanti.",
 } as const satisfies PartialTranslation<typeof source>;

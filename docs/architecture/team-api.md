@@ -928,7 +928,11 @@ field is optional and a missing field stays). Both give
 `{ agents, askWhenBlocked, credits, imageModel, videoModel }`; the default is agents on, asks on,
 50 credits and no default model. When `agents` is false, or the balance is less than the price,
 `generate_image` and `generate_video` hold the call with a credits hold (see `media-approval-choice-v1`)
-and spend no credits; `list_media_models` still works. When `askWhenBlocked` is false, the call does
+and spend no credits; `list_media_models` still works. When the provider has a tool
+call limit, a call that waits at a card answers `waiting` before that limit and keeps the card; the same call
+in the same turn joins it (`CreditMediaTools`). A card with no answer for 20 minutes closes and nothing is
+spent. A job that runs at the limit answers `making`, and its result comes as a later message. In a chat
+that takes no later message, such as a routine, it answers `waiting`, and the same call joins the job. When `askWhenBlocked` is false, the call does
 not hold: the tool tells the agent that it skipped the step. When
 one `generate_image` or `generate_video` call costs more credits than this limit, the user must approve
 it. When the agent names no model, the call uses the default model of its kind if that model takes the

@@ -5,6 +5,7 @@ import {
   type EmailTemplate,
   type EmailTemplateLibrary,
 } from "@openbot/contracts/ipc";
+import { EMAIL_ERROR_KEYS } from "@openbot/user-errors/email";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "heroui-native";
 import { useCallback, useRef, useState } from "react";
@@ -14,7 +15,6 @@ import { useEmailHost } from "@/features/email/hooks/use-email-host";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
-import { EMAIL_ERROR_KEYS } from "./email-account-text";
 
 type LibraryChange = (library: EmailTemplateLibrary) => EmailTemplateLibrary;
 

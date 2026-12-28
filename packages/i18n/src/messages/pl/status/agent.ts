@@ -45,6 +45,17 @@ export const messages = {
     "Ten czat wypełnił okno kontekstu modelu, więc model nie miał już miejsca na odpowiedź.",
   "status.agent.modelSwitchCauseStalled": "{provider} przestał odpowiadać.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} utracił połączenie.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini odrzucił żądanie, ponieważ osiągnięto limit zapytań lub limit planu.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini odrzucił żądanie, ponieważ zapisany klucz API Gemini osiągnął limit zapytań lub swój limit użycia.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google nie miał wolnej mocy dla poprzedniego modelu.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini nie mógł użyć poprzedniego modelu.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Usługa Gemini od Google nie ukończyła żądania.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "Google nie zaakceptował logowania do Gemini dla tego żądania.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini odrzucił zapisany klucz API.",
+  "status.agent.modelSwitchCauseGeminiVerification":
+    "Google musi zweryfikować twoje konto, zanim Gemini będzie mógł odpowiedzieć.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} zakończył turę bez odpowiedzi. Przełączono na {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} nie ma już kredytów. Przełączono na {model}. Aby znowu go używać, dodaj kredyty, a potem go wybierz.",
@@ -266,6 +277,17 @@ export const messages = {
   "status.agent.planContinues": "Plan ma otwarte kroki. Agent kontynuuje ({current} z {limit}).",
   "status.agent.planStopped": "Agent zatrzymał się z otwartymi krokami w planie. Wyślij wiadomość, aby kontynuować.",
   "status.agent.turnStopped": "Agent się zatrzymał.",
+  "status.agent.turnStoppedVideo":
+    "Agent się zatrzymał, ale rozpoczęte wideo nadal powstaje. Koszt w kredytach: {credits}. Pojawi się w tym czacie, gdy będzie gotowe.",
+  "status.agent.turnStoppedImage":
+    "Agent się zatrzymał, ale rozpoczęty obraz nadal powstaje. Koszt w kredytach: {credits}. Pojawi się w tym czacie, gdy będzie gotowy.",
+  "status.agent.turnStoppedMedia":
+    "Agent się zatrzymał, ale rozpoczęte wideo i obrazy (liczba: {files}) nadal powstają. Koszt w kredytach: {credits}. Pojawią się w tym czacie, gdy będą gotowe.",
+  "status.agent.turnStoppedMediaNotMade":
+    "Agent się zatrzymał. Rozpoczęte wideo lub obraz nie powstały i nie zużyły kredytów.",
+  "status.agent.turnStoppedMediaMissing":
+    "Agent się zatrzymał. OpenBot nie mógł pobrać rozpoczętego wideo lub obrazu. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot nie otrzymał innego rozpoczętego wideo lub obrazu.",
   "status.agent.restartStopped":
     "OpenBot uruchomił się ponownie, zanim agent skończył. Wyślij wiadomość, aby kontynuować.",
   "status.agent.restartContinues": "OpenBot uruchomił się ponownie, zanim agent skończył. Agent kontynuuje.",

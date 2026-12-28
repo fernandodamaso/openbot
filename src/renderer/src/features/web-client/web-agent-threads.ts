@@ -69,11 +69,13 @@ export function withoutPreviewUrls<T extends ConversationSnapshot>(snapshot: T):
   };
 }
 
-function withoutMessagePreviewUrls(message: ConversationMessage): ConversationMessage {
-  const { voiceRecording, ...rest } = message;
+export function withoutMessagePreviewUrls<T extends Pick<ConversationMessage, "attachments" | "voiceRecording">>(
+  message: T,
+): T {
+  const { voiceRecording } = message;
   if (!message.attachments && !voiceRecording) return message;
   return {
-    ...rest,
+    ...message,
     ...(message.attachments
       ? { attachments: message.attachments.map((attachment) => ({ ...attachment, previewUrl: null })) }
       : {}),

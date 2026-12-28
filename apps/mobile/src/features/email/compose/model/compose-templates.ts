@@ -7,19 +7,11 @@ import {
   type EmailTemplatePicture,
   type EmailTemplateStyle,
 } from "@openbot/contracts/ipc";
-import type { MobileTextKey } from "@openbot/i18n/mobile";
 
 export interface ComposeTemplate {
   key: string;
   style: EmailTemplateStyle;
 }
-
-export const COMPOSE_DESIGN_NAMES = {
-  banner: "mobile.emailCompose.design.banner",
-  card: "mobile.emailCompose.design.card",
-  letter: "mobile.emailCompose.design.letter",
-  editorial: "mobile.emailCompose.design.editorial",
-} as const satisfies Record<EmailTemplateDesign, MobileTextKey>;
 
 const DESIGN_KEY_PREFIX = "design:";
 

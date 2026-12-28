@@ -113,9 +113,7 @@ function DashboardChartUnavailable({ height }: { height: number }) {
   const { t } = useText();
   return (
     <View className="justify-center" style={{ height }}>
-      <Typography.Paragraph className="text-muted">
-        {t("mobile.server.dashboard.chartUnavailable")}
-      </Typography.Paragraph>
+      <Typography.Paragraph className="text-muted">{t("dashboard.card.chartUnavailable")}</Typography.Paragraph>
     </View>
   );
 }

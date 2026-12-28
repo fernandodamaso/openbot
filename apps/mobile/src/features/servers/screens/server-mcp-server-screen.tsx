@@ -9,7 +9,7 @@ import { useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { McpAccessSection } from "@/features/servers/components/mcp-access-section";
 import { ListField, PairField } from "@/features/servers/components/repeatable-fields";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { SignInSteps } from "@/features/servers/components/sign-in-steps";
 import {
@@ -27,12 +27,7 @@ import {
   useMcpSignInRelay,
 } from "@/features/servers/model/use-mcp-sign-in-relay";
 import { useServerMcp } from "@/features/servers/model/use-server-mcp";
-import {
-  SettingsContent,
-  SettingsNote,
-  SettingsRow,
-  SettingsSection,
-} from "@/features/settings/components/settings-content";
+import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker, SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import {
@@ -114,16 +109,11 @@ export function ServerMcpServerScreen() {
   if (mcpServerId && !saved)
     return (
       <SettingsContent>
-        {mcp.list.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.mcp.loadFailed")}
-            error={mcp.list.error}
-            retrying={mcp.list.isFetching}
-            onRetry={() => void mcp.list.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t(mcp.list.isPending ? "mobile.server.mcp.loading" : "mobile.server.mcp.gone")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.mcp.loadFailed")}
+          loading={t(mcp.list.isPending ? "mobile.server.mcp.loading" : "mobile.server.mcp.gone")}
+          query={mcp.list}
+        />
       </SettingsContent>
     );
   return (

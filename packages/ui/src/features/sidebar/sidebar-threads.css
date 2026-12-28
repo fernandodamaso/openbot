@@ -131,7 +131,8 @@
   height: 14px;
 }
 
-.sidebar-thread-title {
+.sidebar-thread-title,
+.sidebar-threads-card-title {
   min-width: 0;
   flex: 1;
   overflow: hidden;
@@ -139,7 +140,8 @@
   white-space: nowrap;
 }
 
-.sidebar-thread-time {
+.sidebar-thread-time,
+.sidebar-threads-card-time {
   flex: none;
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
@@ -249,22 +251,6 @@
 
 .sidebar-threads-card-new .sidebar-threads-card-icon {
   color: var(--openbot-text-secondary);
-}
-
-.sidebar-threads-card-title {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sidebar-threads-card-time {
-  flex: none;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -78,6 +78,17 @@ export function savedHeaderDrafts(names: readonly string[] | undefined): CustomH
     : [{ name: "", value: "" }];
 }
 
+export function savedModelDraft(model: DiscoveredModel, format: Pick<AppFormat, "number">): CustomModelDraft {
+  return {
+    id: model.id,
+    name: model.name ?? "",
+    contextWindow: model.contextWindow === undefined ? "" : tokenCountText(model.contextWindow, format),
+    maxOutput: model.maxOutput === undefined ? "" : tokenCountText(model.maxOutput, format),
+    ...(model.reasoningEfforts ? { reasoningEfforts: [...model.reasoningEfforts] } : {}),
+    ...(model.inputs ? { inputs: [...model.inputs] } : {}),
+  };
+}
+
 export function savedCustomProviderDraft(
   provider: CustomProviderSummary,
   format: Pick<AppFormat, "number">,
@@ -89,14 +100,7 @@ export function savedCustomProviderDraft(
     apiKey: "",
     models:
       provider.models.length > 0
-        ? provider.models.map((model) => ({
-            id: model.id,
-            name: model.name,
-            contextWindow: model.contextWindow === undefined ? "" : tokenCountText(model.contextWindow, format),
-            maxOutput: model.maxOutput === undefined ? "" : tokenCountText(model.maxOutput, format),
-            ...(model.reasoningEfforts ? { reasoningEfforts: [...model.reasoningEfforts] } : {}),
-            ...(model.inputs ? { inputs: [...model.inputs] } : {}),
-          }))
+        ? provider.models.map((model) => savedModelDraft(model, format))
         : [{ id: "", name: "" }],
     headers: savedHeaderDrafts(provider.headerNames),
     ...(provider.harness ? { harness: provider.harness } : {}),
@@ -157,9 +161,7 @@ function tokenLimitError(model: CustomModelDraft, t: AppTranslate, format: AppFo
   const limits = CUSTOM_PROVIDER_LIMITS;
   if (contextWindow === null || maxOutput === null) {
     const field = contextWindow === null ? "contextWindow" : "maxOutput";
-    const key =
-      field === "contextWindow" ? "customProvider.error.contextWindowInvalid" : "customProvider.error.maxOutputInvalid";
-    return t(key, {
+    return t("customProvider.error.tokenCountInvalid", {
       min: format.number(limits[`${field}Min`]),
       max: format.number(limits[`${field}Max`]),
     });

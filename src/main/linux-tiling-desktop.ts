@@ -28,6 +28,10 @@ function isTilingLinuxDesktop(platform: NodeJS.Platform, environment: NodeJS.Pro
   return currentDesktopNames(environment).some((desktop) => TILING_DESKTOPS.has(desktop));
 }
 
+export function onKdeDesktop(environment: NodeJS.ProcessEnv): boolean {
+  return currentDesktopNames(environment).includes("kde");
+}
+
 const DESKTOPS_WITHOUT_ABOVE_APPS: ReadonlySet<string> = new Set(["niri", "cosmic"]);
 
 export function onDesktopWithoutAboveApps(environment: NodeJS.ProcessEnv): boolean {

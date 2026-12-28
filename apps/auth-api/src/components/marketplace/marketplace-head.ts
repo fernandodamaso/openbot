@@ -53,21 +53,13 @@ export interface MarketplaceListingHeadInput {
 export async function marketplaceListingHead(input: MarketplaceListingHeadInput, siteUrl: string) {
   const url = new URL(input.path, siteUrl).toString();
   const { AGENT_TEMPLATE_CARD } = await import("@openbot/contracts/ipc");
-  const cardUrl = input.cardUrl ? new URL(input.cardUrl, siteUrl).toString() : null;
-  const fallback = pageSocialImageMeta(LISTING_FALLBACK_IMAGES[input.kind], siteUrl);
-  const card = cardUrl
-    ? [
-        { property: "og:image", content: cardUrl },
-        { property: "og:image:type", content: "image/png" },
-        { property: "og:image:width", content: String(AGENT_TEMPLATE_CARD.width) },
-        { property: "og:image:height", content: String(AGENT_TEMPLATE_CARD.height) },
-        { property: "og:image:alt", content: input.text.imageAlt },
-        { name: "twitter:image", content: cardUrl },
-        { name: "twitter:image:alt", content: input.text.imageAlt },
-      ]
-    : [...fallback.openGraph, ...fallback.twitter];
+  const { width, height } = AGENT_TEMPLATE_CARD;
+  const card: PageSocialImage = input.cardUrl
+    ? { path: input.cardUrl, alt: input.text.imageAlt, type: "image/png", width, height }
+    : LISTING_FALLBACK_IMAGES[input.kind];
+  const image = pageSocialImageMeta(card, siteUrl);
   return {
-    meta: [...pageMeta(url, input.text), ...(input.pending ? [NOINDEX] : []), ...card],
+    meta: [...pageMeta(url, input.text), ...(input.pending ? [NOINDEX] : []), ...image.openGraph, ...image.twitter],
     links: [{ rel: "canonical", href: url }],
   };
 }

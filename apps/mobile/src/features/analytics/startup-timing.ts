@@ -1,5 +1,6 @@
 import { isNumber } from "@openbot/contracts/runtime-values";
 import { AppState } from "react-native";
+import { createListeners } from "@/shared/lib/listeners";
 
 declare global {
   interface Performance {
@@ -23,7 +24,7 @@ const marks = new Map<StartupMark, number>();
 const backgroundBeforeContent = AppState.addEventListener("change", (state) => {
   if (state === "background") foregroundUntilContent = false;
 });
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createListeners();
 let reported = false;
 
 function nativeStartTiming() {
@@ -48,13 +49,10 @@ export function markStartup(mark: StartupMark): void {
   if (marks.has(mark)) return;
   marks.set(mark, performance.now());
   if (mark === "content") backgroundBeforeContent.remove();
-  for (const listener of listeners) listener();
+  notify();
 }
 
-export function subscribeStartup(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+export const subscribeStartup = subscribe;
 
 export function startupContentShown(): boolean {
   return marks.has("content");

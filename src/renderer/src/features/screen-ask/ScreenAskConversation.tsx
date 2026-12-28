@@ -123,7 +123,7 @@ export function ScreenAskConversation(props: {
           <Show when={working() && !props.replies.wait && messages().at(-1)?.author !== "agent"}>
             <span class="agent-dock-typing" role="status">
               <TypingDots class="agent-dock-typing-dots" />
-              <span class="agent-dock-sr">{t("agent.dock.working")}</span>
+              <span class="sr-only">{t("agent.dock.working")}</span>
             </span>
           </Show>
         </div>

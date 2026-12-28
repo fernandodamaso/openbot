@@ -1,12 +1,4 @@
-import {
-  type BillingInterval,
-  type BillingPlanId,
-  type BillingPortalRequest,
-  type BillingServerPlan,
-  type BillingSubscriptionStatus,
-  serverStorageGb,
-} from "@openbot/contracts/billing";
-import type { AppTextKey } from "@openbot/i18n";
+import { type BillingPortalRequest, type BillingServerPlan, serverStorageGb } from "@openbot/contracts/billing";
 import {
   Alert,
   AlertActions,
@@ -37,36 +29,15 @@ import {
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { LoadErrorAlert } from "../../components/LoadErrorAlert";
 import { useText } from "../../text";
 import { SettingsHostedServersTab } from "../settings/SettingsHostedServersTab";
 import type { SettingsHostedServersStore } from "../settings/stores/hosted-servers-store";
 import { BillingManagedServer } from "./BillingManagedServer";
 import { BillingStorageDialog } from "./BillingStorageDialog";
+import { PLAN_NAMES, paymentFailed, STATUS_BADGE } from "./billing-labels";
 import { type BillingStore, billingActionKey } from "./billing-store";
-
-const PLAN_NAME = {
-  starter: "billing.plan.starter",
-  standard: "billing.plan.standard",
-  pro: "billing.plan.pro",
-} as const satisfies Record<BillingPlanId, AppTextKey>;
-
-const INTERVAL_LABEL = {
-  month: "billing.interval.month",
-  year: "billing.interval.year",
-} as const satisfies Record<BillingInterval, AppTextKey>;
-
-const STATUS_BADGE: Partial<
-  Record<BillingSubscriptionStatus, { text: AppTextKey; variant: "info-light" | "destructive-light" | "warning-light" }>
-> = {
-  trialing: { text: "billing.status.trialing", variant: "info-light" },
-  past_due: { text: "billing.status.paymentFailed", variant: "destructive-light" },
-  unpaid: { text: "billing.status.paymentFailed", variant: "destructive-light" },
-  paused: { text: "billing.status.paused", variant: "warning-light" },
-};
-
-function paymentFailed(server: BillingServerPlan): boolean {
-  return server.status === "past_due" || server.status === "unpaid";
-}
+import { formatPlanPrice } from "./money";
 
 export interface BillingPanelProps {
   store: BillingStore;
@@ -101,7 +72,13 @@ export function BillingPanel(props: BillingPanelProps): JSX.Element {
       {props.credits}
       <Show when={!unavailable() && billing()}>
         <Show when={props.store.state.error}>
-          {(message) => <BillingError message={message()} store={props.store} />}
+          {(message) => (
+            <LoadErrorAlert
+              message={message()}
+              loading={props.store.state.loading}
+              onRetry={() => void props.store.load()}
+            />
+          )}
         </Show>
         <Show when={props.store.state.actionError}>
           {(message) => (
@@ -121,7 +98,13 @@ export function BillingPanel(props: BillingPanelProps): JSX.Element {
           <Text tone="muted">{t("billing.unavailable")}</Text>
         </Match>
         <Match when={!billing() && props.store.state.error}>
-          {(message) => <BillingError message={message()} store={props.store} />}
+          {(message) => (
+            <LoadErrorAlert
+              message={message()}
+              loading={props.store.state.loading}
+              onRetry={() => void props.store.load()}
+            />
+          )}
         </Match>
         <Match when={billing()}>
           {(state) => (
@@ -240,48 +223,13 @@ export function BillingPanel(props: BillingPanelProps): JSX.Element {
   );
 }
 
-function BillingError(props: { message: string; store: BillingStore }): JSX.Element {
-  const { t } = useText();
-  return (
-    <Alert tone="danger" role="alert">
-      <AlertIcon>
-        <TriangleAlert aria-hidden="true" />
-      </AlertIcon>
-      <AlertContent>
-        <AlertDescription>{props.message}</AlertDescription>
-      </AlertContent>
-      <AlertActions>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={props.store.state.loading}
-          onClick={() => void props.store.load()}
-        >
-          {t("common.retry")}
-        </Button>
-      </AlertActions>
-    </Alert>
-  );
-}
-
 function BillingServerRow(props: { server: BillingServerPlan; store: BillingStore }): JSX.Element {
-  const { t, format } = useText();
+  const text = useText();
+  const { t, format } = text;
   const name = () => props.server.serverName ?? t("billing.server.unnamed");
   const storageGb = () => serverStorageGb(props.server);
   const badge = () => STATUS_BADGE[props.server.status];
-  const price = () => {
-    const { amount, currency, interval } = props.server;
-    if (amount === null) return t(INTERVAL_LABEL[interval]);
-    const value = format.number(amount / 100, {
-      style: "currency",
-      currency: currency.toUpperCase(),
-      minimumFractionDigits: amount % 100 === 0 ? 0 : 2,
-    });
-    return interval === "month"
-      ? t("billing.server.price.month", { amount: value })
-      : t("billing.server.price.year", { amount: value });
-  };
+  const price = () => formatPlanPrice(text, props.server);
   const periodEnd = () => {
     const end = props.server.currentPeriodEnd;
     if (end === null) return null;
@@ -305,7 +253,7 @@ function BillingServerRow(props: { server: BillingServerPlan; store: BillingStor
         </div>
         <ItemDescription>
           {t("billing.server.summary", {
-            plan: t(PLAN_NAME[props.server.plan]),
+            plan: t(PLAN_NAMES[props.server.plan]),
             size: format.number(storageGb()),
           })}
         </ItemDescription>

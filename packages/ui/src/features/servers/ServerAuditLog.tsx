@@ -1,9 +1,10 @@
-import type {
-  AgentAccessLevel,
-  ServerAuditChange,
-  ServerAuditEntry,
-  ServerAuditMemberRole,
-  ServerAuditName,
+import {
+  type AgentAccessLevel,
+  type ServerAuditChange,
+  type ServerAuditEntry,
+  type ServerAuditMemberRole,
+  type ServerAuditName,
+  serverAuditCategory,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
 import {
@@ -37,18 +38,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import type { RoleAgent } from "./ServerRoles";
-
-const LEVEL_LABELS = {
-  none: "server.agentAccess.level.none",
-  view: "server.agentAccess.level.view",
-  chat: "server.agentAccess.level.chat",
-  manage: "server.agentAccess.level.manage",
-} as const satisfies Record<AgentAccessLevel, AppTextKey>;
-
-const MEMBER_ROLE_LABELS = {
-  admin: "server.role.admin",
-  member: "server.role.member",
-} as const satisfies Record<ServerAuditMemberRole, AppTextKey>;
+import { AGENT_ACCESS_LEVEL_LABELS, SERVER_ROLE_LABELS } from "./server-role-labels";
 
 const FILTERS = ["all", "members", "roles", "agents"] as const;
 type AuditFilter = (typeof FILTERS)[number];
@@ -59,19 +49,6 @@ const FILTER_LABELS = {
   roles: "server.audit.filterRoles",
   agents: "server.audit.filterAgents",
 } as const satisfies Record<AuditFilter, AppTextKey>;
-
-function category(change: ServerAuditChange): Exclude<AuditFilter, "all"> {
-  switch (change.kind) {
-    case "member-joined":
-    case "member-removed":
-    case "member-role":
-      return "members";
-    case "agent-level":
-      return "agents";
-    default:
-      return "roles";
-  }
-}
 
 type Keyword =
   | { kind: "member"; name: string }
@@ -187,9 +164,9 @@ export function ServerAuditLogPanel(props: ServerAuditLogPanelProps) {
       case "agent":
         return keyword.agent.name;
       case "level":
-        return t(LEVEL_LABELS[keyword.value]);
+        return t(AGENT_ACCESS_LEVEL_LABELS[keyword.value]);
       case "memberRole":
-        return t(MEMBER_ROLE_LABELS[keyword.value]);
+        return t(SERVER_ROLE_LABELS[keyword.value]);
     }
   };
   const valueText = (value: Value) =>
@@ -205,7 +182,7 @@ export function ServerAuditLogPanel(props: ServerAuditLogPanelProps) {
   const shown = createMemo(() => {
     const query = search().trim().toLocaleLowerCase();
     return props.entries.filter((entry) => {
-      if (filter() !== "all" && category(entry.change) !== filter()) return false;
+      if (filter() !== "all" && serverAuditCategory(entry.change) !== filter()) return false;
       if (!query) return true;
       return [plainLine(entry), actor(entry)].some((value) => value.toLocaleLowerCase().includes(query));
     });

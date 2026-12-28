@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useState } from "react";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
+import { WhatsAppActionError } from "@/features/servers/components/whatsapp-action-error";
 import { useServerUnavailableCause } from "@/features/servers/model/server-unavailable-cause";
 import {
   useConnectorAction,
@@ -16,12 +17,11 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
-import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { useText } from "@/shared/lib/text";
 
 export function ServerWhatsAppGroupScreen() {
-  const { t, errorMessage } = useText();
+  const { t } = useText();
   const { serverId, workspaceId } = useLocalSearchParams<{ serverId: string; workspaceId: string }>();
   const { server, whatsappAvailable, whatsapp } = useServerConnectors(serverId, null);
   const groups = useWhatsAppGroups(serverId, workspaceId ?? "", whatsappAvailable && Boolean(workspaceId));
@@ -41,16 +41,11 @@ export function ServerWhatsAppGroupScreen() {
   if (!list)
     return (
       <SettingsContent>
-        {groups.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.connectors.whatsapp.groupsLoadFailed")}
-            error={groups.error}
-            retrying={groups.isFetching}
-            onRetry={() => void groups.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.connectors.whatsapp.groupsLoading")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.connectors.whatsapp.groupsLoadFailed")}
+          loading={t("mobile.server.connectors.whatsapp.groupsLoading")}
+          query={groups}
+        />
       </SettingsContent>
     );
   const allowed = whatsapp.data?.accounts.find((entry) => entry.workspaceId === workspaceId)?.allowedSenders ?? [];
@@ -68,18 +63,7 @@ export function ServerWhatsAppGroupScreen() {
   return (
     <SettingsContent>
       <SettingsNote>{t("mobile.server.connectors.whatsapp.groupDescription")}</SettingsNote>
-      <SaveError
-        error={
-          action.error
-            ? errorMessage(
-                action.error,
-                t("mobile.server.connectors.actionFailed", { name: t("mobile.server.connectors.whatsapp.title") }),
-              )
-            : null
-        }
-        cause={action.error ?? undefined}
-        className="-mt-4 px-4"
-      />
+      <WhatsAppActionError error={action.error} className="-mt-4 px-4" />
       {list.length === 0 ? (
         <SettingsNote>{t("mobile.server.connectors.whatsapp.groupsEmpty")}</SettingsNote>
       ) : (

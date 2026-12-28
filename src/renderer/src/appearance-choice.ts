@@ -22,41 +22,11 @@ import { applyAppFonts } from "./app-fonts";
 import { appPort } from "./app-port";
 import { applyChatBackground } from "./chat-background";
 import { syncColorScheme } from "./color-scheme";
+import { optimisticChoice } from "./optimistic-choice";
 import { syncTextStyle } from "./text-style-preference";
 import { applyThemePalette } from "./theme-palette";
 import { sweepTheme } from "./theme-sweep";
 import { setWindowGlass } from "./window-glass";
-
-function optimisticChoice<T extends string | boolean | null>(initial: T, save: (next: T) => Promise<T>) {
-  const [value, setValue] = createSignal<T>(() => initial);
-  let confirmed = initial;
-  let latestRequest = 0;
-  let pending = 0;
-
-  function confirm(next: T): void {
-    confirmed = next;
-    if (pending === 0) setValue(() => next);
-  }
-
-  function change(next: T): void {
-    const request = ++latestRequest;
-    pending += 1;
-    setValue(() => next);
-    void save(next)
-      .then((saved) => {
-        confirmed = saved;
-        if (request === latestRequest) setValue(() => saved);
-      })
-      .catch(() => {
-        if (request === latestRequest) setValue(() => confirmed);
-      })
-      .finally(() => {
-        pending -= 1;
-      });
-  }
-
-  return { value, confirm, change };
-}
 
 function saveTheme(next: AppearanceSelectValue): Promise<AppearanceSelectValue> {
   return appPort().setAppAppearancePreference(appearanceChangeOfSelectValue(next)).then(appearanceSelectValue);

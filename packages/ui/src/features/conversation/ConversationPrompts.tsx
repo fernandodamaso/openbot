@@ -1,5 +1,6 @@
 import type {
   AgentApproval,
+  AgentDockSecretVault,
   BrowserPermissionRequest,
   BrowserPreview,
   BrowserTab,
@@ -31,7 +32,7 @@ import {
   toast,
 } from "@openbot/ui";
 import { StandingApprovalConfirmation } from "@openbot/ui/components/StandingApprovalConfirmation";
-import { BrowserSecretCard, type BrowserSecretVault } from "@openbot/ui/features/conversation/BrowserSecretCard";
+import { BrowserSecretCard } from "@openbot/ui/features/conversation/BrowserSecretCard";
 import { BrowserTakeoverPreview } from "@openbot/ui/features/conversation/BrowserTakeoverPreview";
 import {
   MediaApprovalCard,
@@ -411,7 +412,7 @@ interface BrowserTakeoverCardProps {
   signInOnDesktop?: boolean | undefined;
   browserSecret?: {
     loadPreview?: (tabId: string) => Promise<BrowserPreview>;
-    vault?: BrowserSecretVault | undefined;
+    vault?: AgentDockSecretVault | undefined;
     onRespond: (input: LocalBrowserSecretResponse) => Promise<void>;
   };
 }

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   cardBrand,
   checkVaultCardLimit,
+  EMPTY_VAULT_CONTACT,
   VAULT_AGENT_SCOPE_LIMIT,
   VAULT_FILL_SITE_LIMIT,
   VAULT_NOTES_LIMIT,
@@ -159,19 +160,6 @@ function sameReader(a: VaultItemScope, b: { readonly agents?: readonly string[] 
   return a.agents.some((agent) => b.agents?.includes(agent));
 }
 
-const EMPTY_CONTACT: VaultContactFields = {
-  label: "",
-  fullName: "",
-  address: "",
-  address2: "",
-  city: "",
-  region: "",
-  postalCode: "",
-  country: "",
-  phone: "",
-  email: "",
-};
-
 function mergeContact(
   saved: VaultContactFields,
   given: Extract<VaultAgentChange, { kind: "contact" }>["fields"],
@@ -209,7 +197,7 @@ function agentSaveInput(record: VaultRecord, change: VaultAgentChange): VaultSav
   switch (change.kind) {
     case "contact": {
       const existing = change.id === undefined ? undefined : find(record.contacts, change.id);
-      const fields = mergeContact(existing ?? EMPTY_CONTACT, change.fields);
+      const fields = mergeContact(existing ?? EMPTY_VAULT_CONTACT, change.fields);
       return decodeVaultSaveInput({ kind: "contact", id: existing?.id ?? null, ...fields });
     }
     case "login": {

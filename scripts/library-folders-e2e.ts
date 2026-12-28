@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { AGENT_PROVIDERS, LIBRARY_FOLDER_LIMITS, libraryFolderPath, STORAGE_LIMITS } from "@openbot/contracts/ipc";
@@ -1104,6 +1104,73 @@ try {
   await runCauseEffect(bare.agents.updateAgent({ agentId: solo.id, additionalFolders: [linkedTarget] }));
   const added = await attachPath("attach after the user added the real folder", linkedPath);
   pass("A Workspace only agent attaches the file after the user adds the real folder", added.success, added.text);
+
+  async function runEditedFileChecks() {
+    const copiesFolder = join(home, "OpenBot", "Opened");
+    const readStored = async (id: string) => {
+      const stored = await runCauseEffect(bare.mailbox.resolveAttachment(id));
+      return stored && (await readFile(stored.path, "utf8"));
+    };
+    const pathToOpen = (id: string) => runCauseEffect(bare.mailbox.attachmentPathToOpen(id));
+    const attachReport = async (agentId: string, workspace: string) => {
+      const path = join(workspace, "report.xlsx");
+      await writeFile(path, "original\n", { mode: 0o444 });
+      const [result] = await bare.call(
+        "attach a workbook",
+        agentId,
+        "attach_files_to_response",
+        { paths: [path] },
+        { direct: true },
+      );
+      await rm(path, { force: true });
+      return attachedSchema.parse(JSON.parse(result?.text ?? "")).attachments[0]?.id ?? "";
+    };
+    const saves: [string, (path: string) => Promise<void>][] = [
+      ["in place", (path) => writeFile(path, "edited\n")],
+      [
+        "as a new file with a rename",
+        async (path) => {
+          await writeFile(`${path}.tmp`, "edited\n");
+          await rename(`${path}.tmp`, path);
+        },
+      ],
+    ];
+    for (const [how, save] of saves) {
+      const id = await attachReport(solo.id, solo.workspacePath);
+      const [opened, openedTwice] = await Promise.all([pathToOpen(id), pathToOpen(id)]);
+      if (!opened) throw new Error("The workbook did not open.");
+      const before = await readFile(opened, "utf8");
+      await save(opened);
+      const reopened = await pathToOpen(id);
+      pass(
+        `A chat file saved ${how} in another app keeps its original and opens with the edits`,
+        opened === openedTwice &&
+          reopened === opened &&
+          basename(opened) === "report.xlsx" &&
+          before === "original\n" &&
+          (await readFile(opened, "utf8")) === "edited\n" &&
+          (await readStored(id)) === "original\n",
+        JSON.stringify({ opened, reopened }),
+      );
+      await runCauseEffect(bare.mailbox.deleteStoredFiles([id]));
+      pass(
+        `Deleting the chat file saved ${how} deletes its edited copy`,
+        !existsSync(opened) && (await pathToOpen(id)) === null,
+      );
+    }
+    const editor = await bare.create("Editor");
+    const kept = await pathToOpen(await attachReport(solo.id, solo.workspacePath));
+    const removed = await pathToOpen(await attachReport(editor.id, editor.workspacePath));
+    if (!kept || !removed) throw new Error("The workbooks did not open.");
+    await runCauseEffect(bare.agents.deleteAgent(editor.id));
+    pass(
+      "Deleting an agent deletes the edited copies of its files only",
+      !existsSync(removed) && existsSync(kept) && kept.startsWith(copiesFolder),
+      JSON.stringify({ removed, kept }),
+    );
+  }
+
+  await runEditedFileChecks();
 
   const generatedFolder = join(bare.sharedRoot, "Transfers", "generated");
   const movedFolder = join(root, "moved-generated");

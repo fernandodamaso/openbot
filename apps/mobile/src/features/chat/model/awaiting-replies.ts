@@ -1,5 +1,11 @@
 import { withCurrentAgentNames } from "@openbot/contracts/chat-tag-references";
-import type { ConversationMessage, QueueChannelRequest, QueueDelivery } from "@openbot/contracts/ipc";
+import {
+  type ConversationMessage,
+  lastRequestIndexByRecipient,
+  lastRequestIndexByThread,
+  type QueueChannelRequest,
+  type QueueDelivery,
+} from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import type { MobileAgentWait } from "@/features/workspace/model/agent-activity";
 
@@ -108,25 +114,6 @@ export function awaitingRepliesEnded(rows: readonly AwaitingReply[]): boolean {
 function claimWait(holders: Map<string, AwaitingReply>, row: AwaitingReply): void {
   const held = holders.get(row.agentId);
   if (!held || row.state === "working" || held.state !== "working") holders.set(row.agentId, row);
-}
-
-function lastRequestIndexByRecipient(messages: readonly ConversationMessage[]): Map<string, number> {
-  const last = new Map<string, number>();
-  messages.forEach((message, index) => {
-    const exchange = message.exchange;
-    if (exchange?.direction !== "outgoing" || exchange.expectsReply === false || exchange.recipientThread) return;
-    for (const delivery of exchange.deliveries) last.set(delivery.recipientAgentId, index);
-  });
-  return last;
-}
-
-function lastRequestIndexByThread(messages: readonly ConversationMessage[]): Map<string, number> {
-  const last = new Map<string, number>();
-  messages.forEach(({ exchange }, index) => {
-    if (exchange?.direction === "outgoing" && exchange.recipientThread)
-      last.set(exchange.recipientThread.taskId, index);
-  });
-  return last;
 }
 
 function deliveryState(status: QueueDelivery["status"]): Exclude<AwaitingReplyState, "replied"> | null {

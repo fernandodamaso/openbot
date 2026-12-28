@@ -5,15 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { agentContents, IncludeRow, toggledKeys, transferContents } from "@/features/servers/components/import-parts";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { keepTransferFile, shareTransferFile } from "@/features/servers/model/transfer-file";
 import { TransferUnavailablePage } from "@/features/servers/screens/server-transfer-screen";
-import {
-  SettingsContent,
-  SettingsNote,
-  SettingsRow,
-  SettingsSection,
-} from "@/features/settings/components/settings-content";
+import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { useMobileWorkspace, useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { haptics } from "@/shared/lib/haptics";
@@ -100,16 +95,11 @@ export function ServerTransferExportScreen() {
   if (!data)
     return (
       <SettingsContent>
-        {summary.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.transfer.loadFailed")}
-            error={summary.error}
-            retrying={summary.isFetching}
-            onRetry={() => void summary.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.transfer.loading")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.transfer.loadFailed")}
+          loading={t("mobile.server.transfer.loading")}
+          query={summary}
+        />
       </SettingsContent>
     );
 

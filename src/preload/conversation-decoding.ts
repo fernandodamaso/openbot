@@ -1,13 +1,6 @@
 import {
   type AgentApproval,
-  type AgentTask,
-  type AgentTaskPage,
-  type AgentTaskReadState,
-  type AgentTasksSnapshot,
-  type AgentTaskWindow,
-  type AgentWaitsSnapshot,
   type ArchivedAgentTaskIds,
-  type ArchivedAgentTasksPage,
   type AttachmentDownloadProgress,
   type AttachmentImportProgress,
   type ConversationFileSearchPage,
@@ -15,9 +8,6 @@ import {
   type ConversationPage,
   type ConversationReadState,
   type ConversationSearchPage,
-  type ConversationSnapshot,
-  type ConversationWithReadState,
-  type DraftAttachment,
   type FilePreview,
   isAgentApproval,
   isAgentTask,
@@ -38,14 +28,12 @@ import {
   isPinnedMessagesSnapshot,
   isQueuedMessageReceipt,
   isQueueSnapshot,
-  type PinnedMessagesSnapshot,
-  type QueuedMessageReceipt,
-  type QueueSnapshot,
   WITHDRAW_FEEDBACK_STATUSES,
   type WithdrawFeedbackResult,
 } from "@openbot/contracts/ipc";
 import {
   decodeRecord,
+  guardedDecoder,
   guardedListDecoder,
   nullableString,
   optionalHistoryExtent,
@@ -109,10 +97,7 @@ export function decodeFilePreview(value: unknown): FilePreview {
   return { ...result, pageUrl };
 }
 
-export function decodeConversation(value: unknown): ConversationWithReadState {
-  if (!isConversationWithReadState(value)) throw new Error("Invalid conversation response.");
-  return value;
-}
+export const decodeConversation = guardedDecoder(isConversationWithReadState, "conversation response");
 
 export function decodeConversationPageFromMain(value: unknown): ConversationPage {
   if (!isDynamicRecord(value) || !isString(value.agentId) || !Array.isArray(value.messages)) {
@@ -183,10 +168,7 @@ function decodeConversationReferencesFromMain(value: unknown): Record<string, Co
   return decoded;
 }
 
-export function decodeReadState(value: unknown): ConversationReadState {
-  if (!isConversationReadState(value)) throw new Error("Invalid conversation read state.");
-  return value;
-}
+export const decodeReadState = guardedDecoder(isConversationReadState, "conversation read state");
 
 export function decodeWithdrawFeedbackResult(value: unknown): WithdrawFeedbackResult {
   const result = decodeRecord(value, "feedback withdraw result");
@@ -199,110 +181,31 @@ export function decodeReadStates(value: unknown): Record<string, ConversationRea
   return Object.fromEntries(Object.entries(item).map(([agentId, state]) => [agentId, decodeReadState(state)]));
 }
 
-export function decodeAttachments(value: unknown): DraftAttachment[] {
-  if (!Array.isArray(value) || !value.every(isAttachmentSummary)) {
-    throw new Error("Invalid attachment response.");
-  }
-  return value;
-}
-
-export function decodeAttachment(value: unknown): DraftAttachment {
-  if (!isAttachmentSummary(value)) throw new Error("Invalid attachment response.");
-  return value;
-}
-
-export function decodeReceipt(value: unknown): QueuedMessageReceipt {
-  if (!isQueuedMessageReceipt(value)) {
-    throw new Error("Invalid queued message response.");
-  }
-  return value;
-}
-
-export function decodeWaits(value: unknown): AgentWaitsSnapshot {
-  if (!isAgentWaitsSnapshot(value)) {
-    throw new Error("Invalid open waits response.");
-  }
-  return value;
-}
-
-export function decodePinnedMessages(value: unknown): PinnedMessagesSnapshot {
-  if (!isPinnedMessagesSnapshot(value)) {
-    throw new Error("Invalid pinned messages response.");
-  }
-  return value;
-}
-
-export function decodeAgentTaskReadState(value: unknown): AgentTaskReadState {
-  if (!isAgentTaskReadState(value)) {
-    throw new Error("Invalid thread read state.");
-  }
-  return value;
-}
-
-export function decodeAgentTaskReadStates(value: unknown): AgentTaskReadState[] {
-  if (!Array.isArray(value) || !value.every(isAgentTaskReadState)) {
-    throw new Error("Invalid thread read states.");
-  }
-  return value;
-}
-
-export function decodeAgentTasks(value: unknown): AgentTasksSnapshot {
-  if (!isAgentTasksSnapshot(value)) {
-    throw new Error("Invalid task list response.");
-  }
-  return value;
-}
+export const decodeAttachments = guardedListDecoder(isAttachmentSummary, "attachment response");
+export const decodeAttachment = guardedDecoder(isAttachmentSummary, "attachment response");
+export const decodeReceipt = guardedDecoder(isQueuedMessageReceipt, "queued message response");
+export const decodeWaits = guardedDecoder(isAgentWaitsSnapshot, "open waits response");
+export const decodePinnedMessages = guardedDecoder(isPinnedMessagesSnapshot, "pinned messages response");
+export const decodeAgentTaskReadState = guardedDecoder(isAgentTaskReadState, "thread read state");
+export const decodeAgentTaskReadStates = guardedListDecoder(isAgentTaskReadState, "thread read states");
+export const decodeAgentTasks = guardedDecoder(isAgentTasksSnapshot, "task list response");
 
 export function decodeArchivedAgentTaskIds(value: unknown): ArchivedAgentTaskIds {
   if (!isArchivedAgentTaskIds(value)) throw new Error("OpenBot returned an invalid thread archive response.");
   return value;
 }
 
-export function decodeArchivedAgentTasks(value: unknown): ArchivedAgentTasksPage {
-  if (!isArchivedAgentTasksPage(value)) {
-    throw new Error("Invalid archived thread list response.");
-  }
-  return value;
-}
-
-export function decodeAgentTask(value: unknown): AgentTask {
-  if (!isAgentTask(value)) {
-    throw new Error("Invalid task response.");
-  }
-  return value;
-}
-
-export function decodeTaskConversation(value: unknown): ConversationSnapshot {
-  if (!isConversationSnapshot(value)) {
-    throw new Error("Invalid task conversation response.");
-  }
-  return value;
-}
-
-export function decodeTaskPage(value: unknown): AgentTaskPage {
-  if (!isAgentTaskPage(value)) {
-    throw new Error("Invalid task page response.");
-  }
-  return value;
-}
-
-export function decodeTaskWindow(value: unknown): AgentTaskWindow {
-  if (!isAgentTaskWindow(value)) {
-    throw new Error("Invalid task part response.");
-  }
-  return value;
-}
+export const decodeArchivedAgentTasks = guardedDecoder(isArchivedAgentTasksPage, "archived thread list response");
+export const decodeAgentTask = guardedDecoder(isAgentTask, "task response");
+export const decodeTaskConversation = guardedDecoder(isConversationSnapshot, "task conversation response");
+export const decodeTaskPage = guardedDecoder(isAgentTaskPage, "task page response");
+export const decodeTaskWindow = guardedDecoder(isAgentTaskWindow, "task part response");
 
 export function decodeActiveQueues(value: unknown): AgentActiveQueues | null {
   return value === null ? null : decodeAgentActiveQueues(value);
 }
 
-export function decodeQueue(value: unknown): QueueSnapshot {
-  if (!isQueueSnapshot(value)) {
-    throw new Error("Invalid queue response.");
-  }
-  return value;
-}
+export const decodeQueue = guardedDecoder(isQueueSnapshot, "queue response");
 
 export function decodePendingApproval(value: unknown): AgentApproval | null {
   if (value !== null && !isAgentApproval(value)) {

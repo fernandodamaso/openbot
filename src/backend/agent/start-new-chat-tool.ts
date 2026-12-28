@@ -3,7 +3,7 @@ import type { AgentSummary } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { DynamicToolCallParams } from "../protocol";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import { unknownAgentMessage } from "./unknown-agent";
 
 export const startNewChatToolSchema = z.object({

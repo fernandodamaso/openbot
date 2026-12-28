@@ -51,7 +51,6 @@ import {
 import { useShowAcpNotes } from "../../acp-notes-preference";
 import { actionToast } from "../../action-toast";
 import { useShowAgentSteps } from "../../agent-steps-preference";
-import { toAgentMessages } from "../../app-message-projection";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { readPanelWidth, savePanelWidth } from "../../components/panel-width-storage";
 import { usePlatform } from "../../platform";
@@ -63,6 +62,7 @@ import { agentConversationKey } from "../conversation/conversation-keys";
 import { latestVisibleAgentMessageId } from "../conversation/conversation-read-state";
 import { droppedFiles } from "../conversation/dropped-files";
 import { classicThreadRows, naturalThreadRows } from "../conversation/narration-rows";
+import { createProjectedAgentMessages } from "../conversation/projected-agent-messages";
 import {
   importPastedFiles,
   type PastePreview,
@@ -814,11 +814,11 @@ export function TasksView(props: TasksViewProps) {
       return current && !current.id.startsWith("pending:") ? current : null;
     };
     const owner = () => agentOf(task()?.agentId ?? "");
-    const convertedMessages = createMemo(() => {
-      const conversation = state.conversations[taskId];
-      const shown = conversation?.messages.filter((message) => message.questionPrompt?.resolution !== null);
-      return shown ? toAgentMessages(shown, task()?.agentId) : [];
-    });
+    const visibleMessages = createMemo(
+      () =>
+        state.conversations[taskId]?.messages.filter((message) => message.questionPrompt?.resolution !== null) ?? [],
+    );
+    const convertedMessages = createProjectedAgentMessages(visibleMessages, () => task()?.agentId);
     const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
     const streamHeld = createTurnStreamHold(() => hosted()?.activeTurnId);
     const showAcpNotes = useShowAcpNotes();

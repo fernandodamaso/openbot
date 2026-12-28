@@ -75,15 +75,7 @@ export function agentAccessSnapshot(
   }
   const stored = state === "closed" ? EMPTY : state;
   if (member.role === "member") return { revision: stored.revision, mine };
-  const visible = new Set(shown);
-  const only = (levels: AgentAccessLevels) =>
-    Object.fromEntries(Object.entries(levels).filter(([agentId]) => visible.has(agentId)));
-  return {
-    revision: stored.revision,
-    mine,
-    everyone: only(stored.everyone),
-    roles: stored.roles.map((role) => ({ ...role, agents: only(role.agents), memberIds: [...role.memberIds] })),
-  };
+  return { mine, ...onlyAgents(stored, new Set(shown)) };
 }
 
 function mergeShown(

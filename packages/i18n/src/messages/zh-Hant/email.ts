@@ -218,6 +218,9 @@ export const messages = {
   "email.compose.send": "傳送",
   "email.compose.sent": "已傳送",
   "email.compose.saveFailed": "草稿未儲存",
+  "email.compose.senderReplaced": "已從 {address} 傳送",
+  "email.compose.senderReplacedHint":
+    "Gmail 沒有使用 {alias}。請在 Gmail 的「設定 > 帳號 > 用這個地址傳送郵件」中檢查它是否已新增並通過驗證。",
   "email.compose.failed": "無法傳送郵件。",
   "email.compose.tooManyRecipients": "收件人、抄送和密送中最多使用 {limit} 個地址。",
   "email.compose.invalidRecipients": "請更正標為紅色的地址。",

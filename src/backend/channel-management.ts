@@ -13,13 +13,17 @@ import {
   isReleasedRoutineSchedule,
   type UpdateChannelRoutineInput,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import {
   type RoutineToolTimezonePlace,
   routineSavedByTool,
+  routineToolActive,
   routineToolArguments,
+  routineToolId,
+  routineToolInstruction,
+  routineToolName,
   routineToolPolicies,
   routineToolSchedule,
   routineToolString,
@@ -179,19 +183,13 @@ export function channelRoutineTool(
       "limitPolicy",
       "missedPolicy",
     ]);
-    const active = args.active ?? true;
-    if (!isBoolean(active)) throw new RoutineInputError("active must be a boolean.");
-    const name = routineToolString(args.name, "name", INPUT_LIMITS.routineName, "A routine name is required.");
+    const active = routineToolActive(args.active ?? true);
+    const name = routineToolName(args);
     requireFreeName(all, name);
     const routine = routines.create({
       channelId,
       name,
-      instruction: routineToolString(
-        args.instruction,
-        "instruction",
-        INPUT_LIMITS.routineInstruction,
-        "A routine instruction is required.",
-      ),
+      instruction: routineToolInstruction(args),
       active,
       timezone:
         args.timezone === undefined
@@ -212,7 +210,7 @@ export function channelRoutineTool(
       ? ["routineId", "name", "instruction", "schedule", "active", "limitPolicy", "missedPolicy"]
       : ["routineId"],
   );
-  const routineId = routineToolString(args.routineId, "routineId", INPUT_LIMITS.identifier, "routineId is required.");
+  const routineId = routineToolId(args);
   const current = visible.find((routine) => routine.id === routineId);
   if (!current)
     throw new RoutineInputError(
@@ -229,19 +227,12 @@ export function channelRoutineTool(
   if (tool !== "channel_update_routine") throw new Error("Unknown channel tool.");
   const input: UpdateChannelRoutineInput = { channelId, routineId, ...routineToolPolicies(args) };
   if (args.name !== undefined) {
-    input.name = routineToolString(args.name, "name", INPUT_LIMITS.routineName, "A routine name is required.");
+    input.name = routineToolName(args);
     if (input.name.trim().toLowerCase() !== current.name.trim().toLowerCase()) requireFreeName(all, input.name);
   }
-  if (args.instruction !== undefined)
-    input.instruction = routineToolString(
-      args.instruction,
-      "instruction",
-      INPUT_LIMITS.routineInstruction,
-      "A routine instruction is required.",
-    );
+  if (args.instruction !== undefined) input.instruction = routineToolInstruction(args);
   if (args.active !== undefined) {
-    if (!isBoolean(args.active)) throw new RoutineInputError("active must be a boolean.");
-    input.active = args.active;
+    input.active = routineToolActive(args.active);
   }
   if (args.schedule !== undefined) input.schedule = schedule(args.schedule, "saved-on-routine");
   if (Object.keys(input).length === 2) throw new RoutineInputError("At least one routine update is required.");

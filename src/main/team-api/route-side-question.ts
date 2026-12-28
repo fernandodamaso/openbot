@@ -9,7 +9,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAgentLevel } from "./request-helpers";
+import { readJson, requireAgentLevel, validInput } from "./request-helpers";
 
 export async function routeSideQuestion(
   context: TeamApiRequestContext,
@@ -21,12 +21,7 @@ export async function routeSideQuestion(
   if (!capabilities.has(SIDE_QUESTION_CAPABILITY))
     throw new HttpError(400, sourceText("error.team.sideQuestionUnsupported"));
   const body = await readJson(request);
-  let input: ReturnType<typeof parseAskSideQuestion>;
-  try {
-    input = parseAskSideQuestion(body);
-  } catch {
-    throw new HttpError(400, sourceText("error.team.requestFailed"));
-  }
+  const input = validInput(parseAskSideQuestion, body, sourceText("error.team.requestFailed"));
   if (hiddenAgentIds.has(input.agentId) || !agents.listAgents().some((agent) => agent.id === input.agentId))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireAgentLevel(context, input.agentId, "chat");

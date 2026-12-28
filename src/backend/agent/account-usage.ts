@@ -1,24 +1,38 @@
+import { RequestError } from "@agentclientprotocol/sdk";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AccountUsage,
   type AccountUsageGroup,
   type AccountUsageLimit,
+  type AccountUsageReadFailedCause,
   type AccountUsageReadFailedReason,
   type AccountUsageWindow,
   MAX_USAGE_GROUPS,
   MAX_USAGE_MONEY,
 } from "@openbot/contracts/ipc";
 import { isNumber } from "@openbot/contracts/runtime-values";
+import { classifyUserError } from "@openbot/user-errors";
 import type { AccountRateLimitGroupResult, AccountRateLimitResult, AccountRateLimitsReadResult } from "../protocol";
 
 export const ACCOUNT_USAGE_READ_TIMEOUT_MS = 30_000;
 
-export class UsageReadFailed extends Error {
+export interface UsageReadFailure {
   readonly reason: AccountUsageReadFailedReason | null;
+  readonly readCause: AccountUsageReadFailedCause | null;
+}
 
-  constructor(message: string, reason: AccountUsageReadFailedReason | null) {
+export class UsageReadFailed extends Error implements UsageReadFailure {
+  readonly reason: AccountUsageReadFailedReason | null;
+  readonly readCause: AccountUsageReadFailedCause | null;
+
+  constructor(
+    message: string,
+    reason: AccountUsageReadFailedReason | null,
+    readCause: AccountUsageReadFailedCause | null = null,
+  ) {
     super(message);
     this.reason = reason;
+    this.readCause = readCause;
   }
 }
 
@@ -32,8 +46,28 @@ export function foundExpiredSignIn(error: { readonly cause: unknown }): boolean 
   return error.cause instanceof UsageSignInExpired;
 }
 
-export function readFailedUsageLimit(id: string, reason: AccountUsageReadFailedReason | null): AccountUsageLimit {
-  return { id, primary: null, secondary: null, readFailed: true, ...(reason ? { readFailedReason: reason } : {}) };
+export function usageReadRefused(error: { readonly cause: unknown }): boolean {
+  return (
+    (error.cause instanceof RequestError && error.cause.code === -32000) ||
+    ["auth", "permission"].includes(classifyUserError(error.cause))
+  );
+}
+
+export function usageReadFailure(error: { readonly cause: unknown }): UsageReadFailure {
+  return error.cause instanceof UsageReadFailed
+    ? { reason: error.cause.reason, readCause: error.cause.readCause }
+    : { reason: null, readCause: null };
+}
+
+export function readFailedUsageLimit(id: string, failure: UsageReadFailure | null): AccountUsageLimit {
+  return {
+    id,
+    primary: null,
+    secondary: null,
+    readFailed: true,
+    ...(failure?.reason ? { readFailedReason: failure.reason } : {}),
+    ...(failure?.readCause ? { readFailedCause: failure.readCause } : {}),
+  };
 }
 
 export interface ModelAccountUsage extends AccountUsage {

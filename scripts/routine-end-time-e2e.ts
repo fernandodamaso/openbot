@@ -428,6 +428,52 @@ try {
     return { created: once.endsAt ?? null, changed: changed.endsAt ?? null };
   });
 
+  await step("The agent hears that a one-time routine does not keep its end time", async () => {
+    const save = async (tool: string, args: ToolArguments) => {
+      const result = await agentTool(tool, args);
+      assert.equal(result.success, true, result.text);
+      const saved: { id: string; endsAt?: string; endsAtNote?: string; limitPolicyNote?: string } = JSON.parse(
+        result.text,
+      );
+      return saved;
+    };
+    const onceSchedule = { kind: "once", date: DAY, time: "18:00" } as const;
+    const endsAt = at("19:00").toISOString();
+    const define = { instruction: "Send the reminder.", active: false };
+    const once = await save("create_routine", { ...define, name: "Cutoff reminder", schedule: onceSchedule, endsAt });
+    const updated = await save("update_routine", { routineId: once.id, endsAt });
+    const both = await save("update_routine", { routineId: once.id, endsAt, limitPolicy: "skip" });
+    for (const saved of [once, updated, both]) {
+      assert.equal(saved.endsAt, undefined);
+      assert.match(saved.endsAtNote ?? "", /endsAt was not saved/);
+    }
+    assert.match(both.limitPolicyNote ?? "", /always uses "wait"/);
+    const cleared = await save("update_routine", { routineId: once.id, endsAt: null });
+    const empty = await save("update_routine", { routineId: once.id, endsAt: "" });
+    const renamed = await save("update_routine", { routineId: once.id, name: "Later reminder" });
+    for (const saved of [cleared, empty, renamed]) assert.equal(saved.endsAtNote, undefined);
+    const daily = await save("create_routine", {
+      ...define,
+      name: "Daily cutoff",
+      schedule: { kind: "daily", time: "18:00" },
+      endsAt,
+    });
+    const becameOnce = await save("create_routine", {
+      ...define,
+      name: "Daily without cutoff",
+      schedule: { kind: "daily", time: "18:00" },
+    });
+    const changed = await save("update_routine", { routineId: becameOnce.id, schedule: onceSchedule, endsAt });
+    assert.equal(daily.endsAt, endsAt);
+    assert.equal(daily.endsAtNote, undefined);
+    assert.equal(changed.endsAt, undefined);
+    assert.match(changed.endsAtNote ?? "", /endsAt was not saved/);
+    const listed = await agentTool("list_routines", {});
+    assert.equal(listed.text.includes("endsAtNote"), false);
+    for (const { id } of [once, daily, becameOnce]) await agentTool("delete_routine", { routineId: id });
+    return { note: once.endsAtNote, daily: daily.endsAt };
+  });
+
   await step("A routine that changes to a webhook keeps no end time", async () => {
     setSystemTime(at("16:50"));
     const watch = create("Webhook watch", at("17:00").toISOString());

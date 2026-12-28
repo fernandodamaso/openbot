@@ -80,6 +80,7 @@ import {
 import { Effect, type ManagedRuntime, Result } from "effect";
 import { Elysia } from "elysia";
 import { z } from "zod";
+import { readBoundedStream } from "./bounded-stream";
 import type { RemoteApiConfig } from "./config";
 import { type DiscordApi, type DiscordUpload, decodeDiscordApiRequest } from "./discord-api";
 import type { SignalEntry } from "./entry";
@@ -367,14 +368,14 @@ export function createRemoteApiApp(
     let body: Uint8Array<ArrayBuffer> | null = null;
     let forward = DIRECT_REQUEST;
     if (ingressForward.marked(request)) {
-      body = await readBounded(request, WEBHOOK_DELIVERY_BODY_BYTES_LIMIT);
+      body = await readBoundedStream(request.body, WEBHOOK_DELIVERY_BODY_BYTES_LIMIT);
       if (!body) return answer(413);
       forward = ingressForward.check(request, body);
       if (forward.kind === "refused") return forwardRefusedResponse();
       if (forward.kind === "forwarded") address = forward.address;
     }
     if (!signal.holdsWebhookRoute(routeId)) {
-      body ??= await readBounded(request, WEBHOOK_DELIVERY_BODY_BYTES_LIMIT);
+      body ??= await readBoundedStream(request.body, WEBHOOK_DELIVERY_BODY_BYTES_LIMIT);
       if (!body) return answer(413);
       const moved = await handOff(request, body, remoteAddress);
       if (moved) return moved;
@@ -388,7 +389,7 @@ export function createRemoteApiApp(
     }
     if (signed.format && !signal.webhookRouteAccepts(routeId, signed.format)) return answer(401);
     if (!signal.acceptWebhookRequest(`${routeId}:${address}`)) return answer(429);
-    body ??= await readBounded(request, WEBHOOK_DELIVERY_BODY_BYTES_LIMIT);
+    body ??= await readBoundedStream(request.body, WEBHOOK_DELIVERY_BODY_BYTES_LIMIT);
     if (!body) return answer(413);
     const delivery: WebhookDelivery = { ...signed, body, ...(form ? { bodyType: WEBHOOK_FORM_BODY } : {}) };
     const result = await runtime.runPromise(signal.deliverWebhook(routeId, delivery), { signal: request.signal });
@@ -409,7 +410,7 @@ export function createRemoteApiApp(
     const token = BEARER_PATTERN.exec(request.headers.get("authorization") ?? "")?.[1];
     if (!token || !MCP_RELAY_TOKEN_PATTERN.test(token)) return mcpResponse(401);
     let address = clientAddress(request, remoteAddress);
-    const body = await readBounded(request, MCP_RELAY_REQUEST_BYTES_LIMIT);
+    const body = await readBoundedStream(request.body, MCP_RELAY_REQUEST_BYTES_LIMIT);
     if (!body) return mcpResponse(413);
     const forward = ingressForward.marked(request) ? ingressForward.check(request, body) : DIRECT_REQUEST;
     if (forward.kind === "refused") return forwardRefusedResponse();
@@ -502,7 +503,11 @@ export function createRemoteApiApp(
       const hostIds = connectedHostsRequest(body);
       if (!hostIds) return emptyResponse(400);
       return Response.json(
-        { connected: signal.connectedHosts(hostIds), single: !handoff.linked() },
+        {
+          connected: signal.connectedHosts(hostIds),
+          versions: signal.hostVersions(hostIds),
+          single: !handoff.linked(),
+        },
         { headers: { "Cache-Control": "no-store" } },
       );
     })
@@ -516,7 +521,7 @@ export function createRemoteApiApp(
         }
         const kind = slackDeliveryKind(request.headers.get("content-type"));
         if (!kind) return slackResponse({ status: 415 });
-        const body = await readBounded(request, SLACK_DELIVERY_BODY_BYTES_LIMIT);
+        const body = await readBoundedStream(request.body, SLACK_DELIVERY_BODY_BYTES_LIMIT);
         if (!body) return slackResponse({ status: 413 });
         const forward = ingressForward.check(request, body);
         if (forward.kind === "refused") return forwardRefusedResponse();
@@ -613,7 +618,7 @@ export function createRemoteApiApp(
           await request.body?.cancel();
           return emptyResponse(signal.acceptGitHubRequest(`address:${address()}`) ? 401 : 429);
         }
-        const body = await readBounded(request, GITHUB_DELIVERY_BODY_BYTES_LIMIT);
+        const body = await readBoundedStream(request.body, GITHUB_DELIVERY_BODY_BYTES_LIMIT);
         if (!body) return emptyResponse(413);
         if (!verifyGitHubSignature(body, signature, secret))
           return emptyResponse(signal.acceptGitHubRequest(`address:${address()}`) ? 401 : 429);
@@ -649,7 +654,7 @@ export function createRemoteApiApp(
           await request.body?.cancel();
           return watchError(401, "unauthorized");
         }
-        const body = await readBounded(request, WATCH_RELAY_BODY_BYTES_LIMIT);
+        const body = await readBoundedStream(request.body, WATCH_RELAY_BODY_BYTES_LIMIT);
         if (!body) return watchError(413, "too_large");
         const relay = watchRelayRequest(body);
         if (!relay) return watchError(400, "invalid_request");
@@ -862,12 +867,8 @@ export function createRemoteApiApp(
       },
       async message(ws, message) {
         const socket = socketAdapter(ws, config.trustProxy);
-        const textMessage = z.string().safeParse(message);
-        const input = textMessage.success
-          ? textMessage.data
-          : message instanceof Uint8Array
-            ? message
-            : JSON.stringify(message);
+        const input =
+          typeof message === "string" ? message : message instanceof Uint8Array ? message : JSON.stringify(message);
         await runtime.runPromise(signal.receive(socket, input));
       },
       async close(ws) {
@@ -1021,7 +1022,7 @@ async function readBody(request: Request, limit: number): Promise<Uint8Array<Arr
     await request.body?.cancel();
     return null;
   }
-  return readBounded(request, limit);
+  return readBoundedStream(request.body, limit);
 }
 
 const FORM_MEDIA_TYPE = "application/x-www-form-urlencoded";
@@ -1149,7 +1150,7 @@ export async function readDiscordBytes(
   const declaredLength = Number(request.headers.get("content-length") ?? "0");
   if (!Number.isFinite(declaredLength) || declaredLength > limit) return { status: 413 };
   try {
-    const body = await readBounded(request, limit);
+    const body = await readBoundedStream(request.body, limit);
     return body ? { contentType, body } : { status: 413 };
   } catch {
     return { status: 400 };
@@ -1182,23 +1183,6 @@ export async function parseDiscordCall(
   } catch {
     return { status: 400 };
   }
-}
-
-async function readBounded(request: Request, limit: number): Promise<Uint8Array<ArrayBuffer> | null> {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of request.body ?? []) {
-    size += chunk.byteLength;
-    if (size > limit) return null;
-    chunks.push(chunk);
-  }
-  const body = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
 }
 
 function watchRelayRequest(body: Uint8Array) {

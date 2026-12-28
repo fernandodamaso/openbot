@@ -10,6 +10,7 @@ import {
   parseInviteUrl,
   selfHostedApiOrigin,
 } from "@openbot/contracts/invite-links";
+import type { TeamInviteSummary, TeamMemberSummary } from "@openbot/contracts/ipc";
 import type { MobileConnectHostBinding } from "@openbot/contracts/mobile-connect";
 import {
   type AcceptedOwnerTransfer,
@@ -932,4 +933,29 @@ export function createRemoteDirectoryRefresh<E, R>(load: () => Effect.Effect<voi
     );
   });
   return { refresh };
+}
+
+export function toTeamMember(member: RemoteTeamMember): TeamMemberSummary {
+  return {
+    id: member.membershipId,
+    username: member.email,
+    email: member.email,
+    name: member.name,
+    avatarUrl: member.avatarUrl ?? null,
+    role: member.role,
+    createdAt: new Date(member.createdAt ?? 0).toISOString(),
+    disabled: member.status !== "active",
+  };
+}
+
+export function toTeamInvite(invite: RemoteTeamInvite): TeamInviteSummary {
+  return {
+    id: invite.inviteId,
+    role: invite.role,
+    expiresAt: new Date(invite.expiresAt).toISOString(),
+    usedAt: invite.usedAt === null ? null : new Date(invite.usedAt).toISOString(),
+    email: invite.email,
+    permanent: invite.permanent,
+    useCount: invite.useCount,
+  };
 }

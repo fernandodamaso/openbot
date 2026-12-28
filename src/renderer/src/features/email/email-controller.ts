@@ -16,8 +16,10 @@ import {
   type EmailOverview,
   type EmailSendInput,
   type EmailSendResult,
+  type EmailSignature,
   type EmailSignatureCard,
   type EmailSignatureCardEntry,
+  type EmailSignatureResult,
   type EmailSuggestedReply,
   type EmailSuggestInput,
   type EmailSyncStatus,
@@ -28,10 +30,10 @@ import {
   type EmailThreadSummary,
   emailDomainCovers,
 } from "@openbot/contracts/ipc";
+import { replacedEmailSender } from "@openbot/team-client/email-host-calls";
 import { toast } from "@openbot/ui";
 import {
   accountById,
-  EMAIL_ERROR_KEYS,
   type EmailConnectDraft,
   type EmailData,
   type EmailLinkForm,
@@ -49,6 +51,7 @@ import {
   shownMailboxId,
 } from "@openbot/ui/features/email/email-model";
 import { useText } from "@openbot/ui/text";
+import { EMAIL_ERROR_KEYS } from "@openbot/user-errors/email";
 import { createEffect, createStore, flush, onCleanup, reconcile, snapshot } from "solid-js";
 import { createDraftSlots } from "./email-draft-slots";
 import type { EmailChangeCause, EmailFeatures, EmailHost, EmailLinkTarget } from "./email-port";
@@ -56,6 +59,7 @@ import type { EmailChangeCause, EmailFeatures, EmailHost, EmailLinkTarget } from
 const CHANGE_DELAY_MS = 200;
 const SEARCH_DELAY_MS = 300;
 const UNDO_SEND_MS = 5_000;
+const SENDER_REPLACED_MS = 15_000;
 const INBOX: EmailPlace = { kind: "inbox" };
 const PLACE_CACHE_SIZE = 30;
 const THREAD_CACHE_SIZE = 40;
@@ -755,6 +759,33 @@ export function createEmailController(
     return result;
   }
 
+  async function storeSignature(
+    request: () => Promise<EmailSignatureResult>,
+    card?: EmailSignatureCard,
+  ): Promise<EmailSignature | null> {
+    try {
+      const result = await request();
+      if (disposed) return result.ok ? result.signature : null;
+      if (!result.ok) {
+        refused(result.error);
+        return null;
+      }
+      const { signature } = result;
+      setTemplateState((draft) => {
+        const index = draft.library.signatures.findIndex((entry) => entry.id === signature.id);
+        if (index === -1) draft.library.signatures.push(signature);
+        else draft.library.signatures[index] = signature;
+        draft.cards = draft.cards.filter((entry) => entry.signatureId !== signature.id);
+        if (card) draft.cards.push({ signatureId: signature.id, card });
+      });
+      toast.success(t("email.template.saved", { name: signature.name }));
+      return signature;
+    } catch (error) {
+      failed(error);
+      return null;
+    }
+  }
+
   const libraryAccess = () => (access.templates() ? (features().signatureCards ? "cards" : "templates") : null);
 
   async function fetchLibrary(signatureCards: boolean): Promise<void> {
@@ -889,6 +920,18 @@ export function createEmailController(
     });
   }
 
+  function warnWhenSenderReplaced(input: EmailSendInput, result: EmailSendResult): void {
+    void replacedEmailSender(host, input, result)
+      .then((address) => {
+        if (address === null) return;
+        toast.warning(t("email.compose.senderReplaced", { address }), {
+          description: t("email.compose.senderReplacedHint", { alias: input.from }),
+          duration: SENDER_REPLACED_MS,
+        });
+      })
+      .catch(() => undefined);
+  }
+
   function deliver(entry: QueuedSend, leaving = false): void {
     if (!queuedSends.delete(entry)) return;
     clearTimeout(entry.timer);
@@ -901,7 +944,9 @@ export function createEmailController(
       .then((result) => {
         if (!result.ok && result.error === "maybe-sent") undelivered(undefined, t(EMAIL_ERROR_KEYS[result.error]));
         else if (!result.ok) undelivered(t(EMAIL_ERROR_KEYS[result.error]));
-        else if (!disposed) {
+        else {
+          warnWhenSenderReplaced(entry.input, result);
+          if (disposed) return;
           forgetThreadsWithDrafts();
           scheduleRefresh();
         }
@@ -1198,8 +1243,11 @@ export function createEmailController(
   function relocateWithUndo(keys: readonly string[], to: string | null, message: string): void {
     const relocation = relocate(keys, to);
     if (relocation.saved.length === 0) return;
-    toast(message, {
+    const toastId = toast(message, {
       action: { label: t("email.toast.undo"), onClick: () => undoRelocation(relocation, to) },
+    });
+    void relocation.done.then((moved) => {
+      if (moved === null) toast.dismiss(toastId);
     });
   }
 
@@ -1549,26 +1597,8 @@ export function createEmailController(
         })
         .catch(failed);
     },
-    async saveSignature(input) {
-      try {
-        const result = await host.saveSignature({ id: input.id, name: input.name, text: input.text });
-        if (disposed) return result.ok ? result.signature : null;
-        if (!result.ok) {
-          refused(result.error);
-          return null;
-        }
-        setTemplateState((draft) => {
-          const index = draft.library.signatures.findIndex((entry) => entry.id === result.signature.id);
-          if (index === -1) draft.library.signatures.push(result.signature);
-          else draft.library.signatures[index] = result.signature;
-          draft.cards = draft.cards.filter((entry) => entry.signatureId !== result.signature.id);
-        });
-        toast.success(t("email.template.saved", { name: result.signature.name }));
-        return result.signature;
-      } catch (error) {
-        failed(error);
-        return null;
-      }
+    saveSignature(input) {
+      return storeSignature(() => host.saveSignature({ id: input.id, name: input.name, text: input.text }));
     },
     get canUseSignatureCards() {
       return access.templates() && features().signatureCards;
@@ -1579,21 +1609,7 @@ export function createEmailController(
     async saveSignatureCard(input) {
       try {
         const card = plainCard(input.card);
-        const result = await host.saveSignatureCard({ id: input.id, name: input.name, card });
-        if (disposed) return result.ok ? result.signature : null;
-        if (!result.ok) {
-          refused(result.error);
-          return null;
-        }
-        const signatureId = result.signature.id;
-        setTemplateState((draft) => {
-          const index = draft.library.signatures.findIndex((entry) => entry.id === signatureId);
-          if (index === -1) draft.library.signatures.push(result.signature);
-          else draft.library.signatures[index] = result.signature;
-          draft.cards = [...draft.cards.filter((entry) => entry.signatureId !== signatureId), { signatureId, card }];
-        });
-        toast.success(t("email.template.saved", { name: result.signature.name }));
-        return result.signature;
+        return await storeSignature(() => host.saveSignatureCard({ id: input.id, name: input.name, card }), card);
       } catch (error) {
         failed(error);
         return null;

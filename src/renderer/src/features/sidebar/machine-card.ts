@@ -9,13 +9,14 @@ import {
 } from "@openbot/contracts/ipc";
 import { MACHINE_RESOURCES_CAPABILITY } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { createMemo, createSignal, untrack } from "solid-js";
+import { readStored, writeStored } from "../../stored-value";
 import { createUsageRefreshPoll } from "../account/usage-refresh-poll";
 import { MACHINE_RESOURCES_SHOWN } from "../files/machine-resources";
 import { canManageStorage } from "../files/storage-usage";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { type SidebarCardsPort, sidebarPort } from "./sidebar-port";
 
-const DISMISSED_KEY_PREFIX = "openbot:machine-card-dismissed:";
+const dismissedKey = (serverId: string) => `openbot:machine-card-dismissed:${serverId}`;
 
 interface MachineCardState {
   metric: MachineMetric;
@@ -46,21 +47,6 @@ function machineCardState(metrics: MachineMetrics, alerts: MachineAlertSettings)
 
 const signature = (state: MachineCardState) => `${state.metric}:${state.level}`;
 
-function readDismissed(serverId: string): string | null {
-  try {
-    return window.localStorage.getItem(DISMISSED_KEY_PREFIX + serverId);
-  } catch {
-    return null;
-  }
-}
-
-function writeDismissed(serverId: string, value: string | null): void {
-  try {
-    if (value) window.localStorage.setItem(DISMISSED_KEY_PREFIX + serverId, value);
-    else window.localStorage.removeItem(DISMISSED_KEY_PREFIX + serverId);
-  } catch {}
-}
-
 export function createMachineCard(server: () => ServerSummary | undefined, port: () => SidebarCardsPort = sidebarPort) {
   const [reading, setReading] = createSignal<{
     serverId: string;
@@ -84,7 +70,7 @@ export function createMachineCard(server: () => ServerSummary | undefined, port:
       ([metrics, alerts]) => {
         if (untrack(target) !== serverId) return;
         setReading(metrics ? { serverId, metrics, alerts } : null);
-        if (!metrics || !machineCardState(metrics, alerts)) writeDismissed(serverId, null);
+        if (!metrics || !machineCardState(metrics, alerts)) writeStored(dismissedKey(serverId), null);
       },
       () => {
         if (untrack(target) === serverId) setReading(null);
@@ -100,13 +86,13 @@ export function createMachineCard(server: () => ServerSummary | undefined, port:
       const state = machineCardState(current.metrics, current.alerts);
       if (!state) return null;
       dismissals();
-      if (!state.critical && readDismissed(current.serverId) === signature(state)) return null;
+      if (!state.critical && readStored(dismissedKey(current.serverId)) === signature(state)) return null;
       return { ...state, serverId: current.serverId, responsibleMemberId: current.alerts.responsibleMemberId };
     }),
     target,
     refresh,
     dismiss: (serverId: string, state: MachineCardState) => {
-      writeDismissed(serverId, signature(state));
+      writeStored(dismissedKey(serverId), signature(state));
       setDismissals((count) => count + 1);
     },
   };

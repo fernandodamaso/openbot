@@ -44,13 +44,14 @@ export async function routeChatHistory(
       ),
     );
   const body = await readJson(request);
+  const providerHistory = body.deleteProviderHistory === true ? "delete" : "keep";
   try {
     if (path === CHAT_HISTORY_ROUTES.agentDelete) {
       const agentId = stringField(body, "agentId");
       if (hiddenAgentIds.has(agentId) || !agents.listAgents().some((agent) => agent.id === agentId))
         throw new HttpError(404, sourceText("error.team.agentNotFound"));
       requireAgentLevel(context, agentId, "manage");
-      await runCauseEffect(agents.deleteAgentHistory(agentId));
+      await runCauseEffect(agents.deleteAgentHistory(agentId, providerHistory));
       return json(200, {});
     }
     if (!channels || !capabilities.has(CHANNEL_CHATS_CAPABILITY))
@@ -72,7 +73,7 @@ export async function routeChatHistory(
     else if (path === CHAT_HISTORY_ROUTES.channelCompact) await runCauseEffect(agents.compactChannelContext(channelId));
     else {
       if (!admin) throw new HttpError(403, sourceText("error.team.membersCannotDeleteChannelHistory"));
-      await runCauseEffect(agents.deleteChannelHistory(channelId));
+      await runCauseEffect(agents.deleteChannelHistory(channelId, providerHistory));
     }
   } catch (error) {
     if (

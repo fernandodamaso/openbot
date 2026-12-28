@@ -71,11 +71,11 @@ function nextDelta(text: string): string {
   messages += 1;
   const id = `message-${messages}`;
   const delta = `${text} and more words follow here `;
-  const shown = replies.append(OWNER, id, "", delta);
+  const shown = replies.appendDelta(OWNER, id, "", delta).text;
   const fresh = new ReplyMask(() =>
     modelTextMask([...mcpModelTextValues(store.list()), ...gateway.handoffLog().modelTextValues()]),
   );
-  expect(shown).toBe(fresh.append(OWNER, id, "", delta));
+  expect(shown).toBe(fresh.appendDelta(OWNER, id, "", delta).text);
   return shown;
 }
 

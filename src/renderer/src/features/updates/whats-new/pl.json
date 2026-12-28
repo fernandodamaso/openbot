@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.96.9",
+    "date": "2026-12-27",
+    "notices": ["Aby korzystać z poprawek serwera, zaktualizuj dołączony serwer do wersji 0.96.9."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "OpenBot uruchamia się szybciej i działa płynniej, gdy agenci piszą. Zużywa też mniej CPU w długich czatach i kanałach.",
+          "Agent może dokończyć żądanie, które wymaga kilku uruchomień przepływu pracy. Wcześniej zatrzymywał się po pierwszym uruchomieniu i czekał na nową wiadomość."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agenci ze sterowaniem komputerem znów mogą robić zrzuty ekranu. Na niektórych Macach wersja 0.96.8 odrzucała każdy zrzut ekranu.",
+          "Aplikacja sama ponownie łączy się z dołączonym serwerem, gdy połączenie zostanie przerwane podczas logowania. Wcześniej trzeba było kliknąć „Ponów”.",
+          "Bardzo długa odpowiedź nie zawiesza już okna.",
+          "Plik w czacie pozostaje dostępny po edycji w innej aplikacji, takiej jak Excel. Jeśli plik już pokazuje „Ten plik nie jest już dostępny”, dołącz go ponownie.",
+          "Rutyna pokazuje „Niepowodzenie” z powodem, gdy jej agent nie mógł wykonać zadania. Wcześniej mogła pokazać „Sukces”.",
+          "Wiadomości Telegram nie giną już po uruchomieniu OpenBot, gdy podłączony jest też Discord lub wyzwalacz GitHub."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Aby korzystać z poprawek serwera, zaktualizuj dołączony serwer do wersji 0.96.8."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Długie odpowiedzi agentów zużywają mniej CPU podczas ich odbierania. OpenBot zapisuje też mniej danych na dysku."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot nie zatrzymuje się już, gdy agent zamknie kartę przeglądarki, która uległa awarii. Wcześniej mogło to przerwać pracę we wszystkich aktywnych czatach.",
+          "Agent Gemini przechodzi na model zapasowy, gdy po poleceniu w tle osiągnie limit użycia. Model zapasowy kontynuuje to samo żądanie.",
+          "„Usuń historię” usuwa też kopię czatu, którą przechowuje OpenCode, Claude Code lub Pi. Jeśli kontynuowałeś czat w aplikacji dostawcy, tam też zostanie usunięty.",
+          "Agenci widzą teraz, dlaczego krok przepływu pracy czeka. Wcześniej agent mógł zacząć tę samą pracę od nowa."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Aby korzystać z poprawek serwera, zaktualizuj dołączony serwer do wersji 0.96.7."],

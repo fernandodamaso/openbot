@@ -1,3 +1,4 @@
+import { handoffReceipt } from "@openbot/contracts/handoff-receipt";
 import {
   hostOnlySignInPage,
   type McpServerConfig,
@@ -11,10 +12,9 @@ import {
   decodeWebMcpSignInReturn,
   mcpSignInReturnClient,
   WEB_MCP_SIGN_IN_CHANNEL,
-  webMcpSignInReceipt,
 } from "@openbot/contracts/mcp-sign-in-return";
 import { sourceText } from "@openbot/i18n/source";
-import { runTeamEffect } from "@openbot/team-client";
+import { runTeamRequest } from "@openbot/team-client";
 import {
   cancelSignInRelay,
   completeSignInRelay,
@@ -25,7 +25,7 @@ import {
   type TeamAdminRequestError,
 } from "@openbot/team-client/team-admin-requests";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
-import { Effect } from "effect";
+import type { Effect } from "effect";
 
 const POLL_MS = 1_000;
 
@@ -56,7 +56,7 @@ export function webMcpRelay(
     const returned = decodeWebMcpSignInReturn(event.data);
     const wait = returned && [...waits.values()].find((candidate) => candidate.state === returned.state);
     if (!returned || !wait) return;
-    channel?.postMessage(webMcpSignInReceipt(returned.state));
+    channel?.postMessage(handoffReceipt(returned.state));
     wait.receive(returned.query);
   };
   const listenForReturns = () => {
@@ -69,8 +69,6 @@ export function webMcpRelay(
     channel.close();
     channel = null;
   };
-  const run = <T>(effect: Effect.Effect<T, TeamAdminRequestError>) =>
-    runTeamEffect(effect.pipe(Effect.mapError((error) => error.cause)));
   const pause = () => new Promise<null>((resolve) => setTimeout(() => resolve(null), POLL_MS));
 
   async function follow<H>(
@@ -80,8 +78,8 @@ export function webMcpRelay(
     chosen: string | null,
     hostOnly: H,
   ): Promise<McpTestResult | H> {
-    const { flowId } = await run(start);
-    const status = () => run(signInRelayStatus(request, flowId));
+    const { flowId } = await runTeamRequest(start);
+    const status = () => runTeamRequest(signInRelayStatus(request, flowId));
     let own: RelayWait | null = null;
     const forget = () => {
       if (own !== null && waits.get(url) === own) waits.delete(url);
@@ -95,13 +93,13 @@ export function webMcpRelay(
       }
       if (current.result) return current.result;
       if (hostOnlySignInPage(current.authorizeUrl ?? "")) {
-        await run(cancelSignInRelay(request, flowId)).catch(() => undefined);
+        await runTeamRequest(cancelSignInRelay(request, flowId)).catch(() => undefined);
         return hostOnly;
       }
       const page = webPage(current.authorizeUrl ?? "");
       if (!page) return { toolCount: 0, error: sourceText("error.backend.mcpSignInNotWebPage") };
       if (chosen !== null && page.toString() !== chosen) {
-        void run(cancelSignInRelay(request, flowId)).catch(() => undefined);
+        void runTeamRequest(cancelSignInRelay(request, flowId)).catch(() => undefined);
         return { toolCount: 0, error: sourceText("error.team.signInRelayLinkUnknown") };
       }
       let receive: (query: string) => void = () => undefined;
@@ -110,7 +108,7 @@ export function webMcpRelay(
       });
       const listening = mcpSignInReturnClient(page.searchParams.get("redirect_uri")) === "web";
       const view = { authorizeHost: page.host, url: relayPageUrl(page), listening, pasteable: true };
-      const cancel = () => void run(cancelSignInRelay(request, flowId)).catch(() => undefined);
+      const cancel = () => void runTeamRequest(cancelSignInRelay(request, flowId)).catch(() => undefined);
       own = { cancel, page, view, state: page.searchParams.get("state"), receive };
       waits.set(url, own);
       listenForReturns();
@@ -119,7 +117,7 @@ export function webMcpRelay(
         const query = await Promise.race([pasted, pause()]);
         if (query !== null) {
           forget();
-          current = await run(completeSignInRelay(request, flowId, query));
+          current = await runTeamRequest(completeSignInRelay(request, flowId, query));
           break;
         }
         current = await status();
@@ -131,7 +129,7 @@ export function webMcpRelay(
       }
       return current.result;
     } catch (error) {
-      void run(cancelSignInRelay(request, flowId)).catch(() => undefined);
+      void runTeamRequest(cancelSignInRelay(request, flowId)).catch(() => undefined);
       throw error;
     } finally {
       forget();

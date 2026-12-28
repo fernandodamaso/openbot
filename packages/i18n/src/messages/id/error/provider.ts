@@ -28,6 +28,8 @@ export const messages = {
   "error.provider.acpSettingsTimedOut": "{provider} tidak merespons tepat waktu. Coba lagi sebentar lagi.",
   "error.provider.acpPlanUsedUp":
     "Menurut {provider}, kuota paket Anda sudah habis. Pilih model lain atau tingkatkan paket {provider} Anda.",
+  "error.provider.acpPaymentNeeded":
+    "{provider} meminta metode pembayaran untuk melanjutkan. Periksa penggunaan dan pengaturan pembayaran akun {provider} Anda, atau pilih model lain.",
   "error.provider.acpMcpNotLoaded":
     "{provider} tidak memuat alat OpenBot sehingga agen ini tidak dapat menggunakannya atau menghubungi rekan timnya. Kebijakan tim {provider} dapat memblokir server MCP lokal. Minta admin tim mengizinkannya, lalu coba lagi.",
   "error.provider.acpToolsNotLoaded":

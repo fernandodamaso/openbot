@@ -28,6 +28,14 @@ const USAGE: AccountUsage = {
       secondary: { usedPercent: 78, windowDurationMins: 10_080, resetsAt: inMinutes(1_500) },
     },
     { id: "antigravity", primary: null, secondary: null, readFailed: true },
+    {
+      id: "claude",
+      accountId: "account-travel",
+      primary: null,
+      secondary: null,
+      readFailed: true,
+      readFailedCause: "connection",
+    },
   ],
 };
 

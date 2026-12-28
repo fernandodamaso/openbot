@@ -92,7 +92,6 @@ import type {
   SpreadsheetCellInput,
   SpreadsheetCellValue,
   SteerQueuedMessageInput,
-  TeamInviteSummary,
   TeamMemberSummary,
   TeamRealtimeEvent,
   UpdateAgentInput,
@@ -368,8 +367,8 @@ import {
   RemoteDirectoryError,
   RemoteTeamDirectoryClient,
   type RemoteTeamHost,
-  type RemoteTeamInvite,
-  type RemoteTeamMember,
+  toTeamInvite,
+  toTeamMember,
 } from "@openbot/team-client/remote-directory";
 import {
   createRemoteTeamPeer,
@@ -956,6 +955,10 @@ export function createWebWorkspaceRuntime(
           : {}),
       })
     : undefined;
+  function backgroundHosts(): WebHostConnections {
+    if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
+    return hosts;
+  }
   hostChannel?.addEventListener("message", (event) => {
     const message = decodeWebHostTabMessage(event.data);
     if (!message || disposed || !("requestId" in message) || message.hostId !== lockedHostId) return;
@@ -1924,8 +1927,13 @@ export function createWebWorkspaceRuntime(
     async deleteHistory(input) {
       if (!capabilities.includes(CHAT_HISTORY_CAPABILITY))
         throw new Error(currentText().t("error.team.historyDeleteUnsupported"));
-      if (input.kind === "agent") await request("POST", CHAT_HISTORY_ROUTES.agentDelete, { agentId: input.agentId });
-      else await request("POST", CHAT_HISTORY_ROUTES.channelDelete, { channelId: input.channelId });
+      if (input.kind === "agent")
+        await request("POST", CHAT_HISTORY_ROUTES.agentDelete, { agentId: input.agentId, deleteProviderHistory: true });
+      else
+        await request("POST", CHAT_HISTORY_ROUTES.channelDelete, {
+          channelId: input.channelId,
+          deleteProviderHistory: true,
+        });
     },
     async clearChannelContext(channelId) {
       if (!capabilities.includes(CHAT_HISTORY_CAPABILITY))
@@ -2052,8 +2060,7 @@ export function createWebWorkspaceRuntime(
         return readAgentPicture(accountId, hostId, agentId, source, async () =>
           agentPictureDataUrl(await request("GET", agentPicturePath(agentId, source))),
         );
-      if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-      return hosts.agentPicture(hostId, agentId, source);
+      return backgroundHosts().agentPicture(hostId, agentId, source);
     },
     async send(id, text, attachmentDraftIds, replyToMessageId = null, clientMessageId, voiceRecordingDraftId, spoken) {
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -2257,10 +2264,7 @@ export function createWebWorkspaceRuntime(
         ),
     },
     async listAgentNotificationLevels(hostId) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.agentNotificationLevels(hostId);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().agentNotificationLevels(hostId);
       if (!capabilities.includes(AGENT_NOTIFICATION_LEVELS_CAPABILITY)) return { server: null, agents: [] };
       return readNotificationLevels();
     },
@@ -2269,10 +2273,7 @@ export function createWebWorkspaceRuntime(
       return supportsTeamCapability(capabilities, capability) ? teamApi : undefined;
     },
     async notificationSettings(hostId) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.notificationSettings(hostId);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().notificationSettings(hostId);
       const [agents, levels] = await Promise.all([
         syncedRead((state) => state.agents()) ?? readAgents(),
         capabilities.includes(AGENT_NOTIFICATION_LEVELS_CAPABILITY) ? readNotificationLevels() : null,
@@ -2280,36 +2281,24 @@ export function createWebWorkspaceRuntime(
       return { agents, levels };
     },
     async setHostAgentNotificationLevel(hostId, input) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.setAgentNotificationLevel(hostId, input);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().setAgentNotificationLevel(hostId, input);
       if (!capabilities.includes(AGENT_NOTIFICATION_LEVELS_CAPABILITY))
         throw new Error(currentText().t("error.team.agentNotificationLevelsUnsupported"));
       return runTeamEffect(setAgentNotificationLevel(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async setOwnServerNotificationLevel(hostId, level) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.setOwnServerNotificationLevel(hostId, level);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().setOwnServerNotificationLevel(hostId, level);
       if (!capabilities.includes(AGENT_NOTIFICATION_LEVELS_CAPABILITY))
         throw new Error(currentText().t("error.team.agentNotificationLevelsUnsupported"));
       return runTeamEffect(setOwnServerNotificationLevel(teamApi, level).pipe(Effect.mapError((error) => error.cause)));
     },
     async notificationRules(hostId) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.notificationRules(hostId);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().notificationRules(hostId);
       if (!capabilities.includes(NOTIFICATION_RULES_CAPABILITY)) return null;
       return runTeamEffect(readNotificationRules(teamApi).pipe(Effect.mapError((error) => error.cause)));
     },
     async notificationRulesSettings(hostId) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.notificationRulesSettings(hostId);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().notificationRulesSettings(hostId);
       if (!capabilities.includes(NOTIFICATION_RULES_CAPABILITY)) return { agents: [], channels: [], rules: null };
       const [rules, agents, list] = await Promise.all([
         runTeamEffect(readNotificationRules(teamApi).pipe(Effect.mapError((error) => error.cause))),
@@ -2319,26 +2308,17 @@ export function createWebWorkspaceRuntime(
       return { agents, channels: list, rules };
     },
     async setNotificationDefaults(hostId, input) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.setNotificationDefaults(hostId, input);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().setNotificationDefaults(hostId, input);
       requireNotificationRules();
       return runTeamEffect(setNotificationDefaults(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async setNotificationException(hostId, input) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.setNotificationException(hostId, input);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().setNotificationException(hostId, input);
       requireNotificationRules();
       return runTeamEffect(setNotificationException(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async removeNotificationException(hostId, input) {
-      if (hostId !== lockedHostId) {
-        if (!hosts) throw new Error(currentText().t("webClient.error.hostChanged"));
-        return hosts.removeNotificationException(hostId, input);
-      }
+      if (hostId !== lockedHostId) return backgroundHosts().removeNotificationException(hostId, input);
       requireNotificationRules();
       return runTeamEffect(removeNotificationException(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
     },
@@ -2675,31 +2655,6 @@ function hostRefusal(result: RemoteTeamCommandResult): string | null {
   if (!isString(reason) || !reason.trim()) return null;
   const text = reason.trim();
   return text.length > 300 ? `${text.slice(0, 299)}…` : text;
-}
-
-function toTeamMember(member: RemoteTeamMember): TeamMemberSummary {
-  return {
-    id: member.membershipId,
-    username: member.email,
-    email: member.email,
-    name: member.name,
-    avatarUrl: member.avatarUrl ?? null,
-    role: member.role,
-    createdAt: new Date(member.createdAt ?? 0).toISOString(),
-    disabled: member.status !== "active",
-  };
-}
-
-function toTeamInvite(invite: RemoteTeamInvite): TeamInviteSummary {
-  return {
-    id: invite.inviteId,
-    role: invite.role,
-    expiresAt: new Date(invite.expiresAt).toISOString(),
-    usedAt: invite.usedAt === null ? null : new Date(invite.usedAt).toISOString(),
-    email: invite.email,
-    permanent: invite.permanent,
-    useCount: invite.useCount,
-  };
 }
 
 function queueSnapshot(agentId: string, value: unknown): QueueSnapshot {

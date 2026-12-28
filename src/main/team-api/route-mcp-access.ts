@@ -11,7 +11,7 @@ import type { TeamApiMcpAccess, TeamApiMcpServerOwners, TeamApiMcpServers } from
 import { HttpError } from "./http-error";
 import { requireMcpAccess } from "./mcp-member-access";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 export async function routeMcpAccess(
   context: TeamApiRequestContext,
@@ -38,12 +38,7 @@ export async function routeMcpAccess(
     );
   if (url.pathname === MCP_ACCESS_ROUTES.read) return json(200, snapshot());
   requireAdmin(member);
-  let change: ReturnType<typeof parseSetMcpAccessInput>;
-  try {
-    change = parseSetMcpAccessInput(body);
-  } catch {
-    throw new HttpError(400, "Invalid MCP access change.");
-  }
+  const change = validInput(parseSetMcpAccessInput, body, "Invalid MCP access change.");
   const existing = new Set(mcpAccessIds(mcpServers.listMcpServers(), coversGitHub));
   if (!existing.has(change.mcpServerId)) throw new HttpError(400, "Invalid MCP access change.");
   const saved = await Effect.runPromise(Effect.result(access.set(change, existing)));

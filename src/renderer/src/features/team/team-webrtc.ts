@@ -58,6 +58,7 @@ export interface BridgeCommand {
   iceTransportPolicy?: "all" | "relay";
   privateNetwork?: boolean;
   waitForHost?: boolean;
+  appVersion?: string;
   channel?: "rpc" | "events" | "files" | "desktop";
   data?: string | ArrayBuffer;
   deflate?: boolean;
@@ -125,6 +126,7 @@ interface PeerState {
   iceTransportPolicy: "all" | "relay";
   privateNetwork: boolean;
   waitForHost: boolean;
+  appVersion: string | null;
   channels: Partial<Record<"rpc" | "events" | "files" | "desktop", RTCDataChannel>>;
   payloadDecoders: Partial<Record<"rpc" | "events" | "files" | "desktop", TeamWebRtcPayloadDecoder>>;
   egress: RTCDataChannel | null;
@@ -238,6 +240,7 @@ async function handleCommand(command: BridgeCommand): Promise<void> {
         iceTransportPolicy: command.iceTransportPolicy,
         privateNetwork: command.peer === "host" && command.privateNetwork === true,
         waitForHost: command.peer === "client" && command.waitForHost === true,
+        appVersion: command.peer === "host" ? (command.appVersion ?? null) : null,
       });
       const state = preparedPeer ? adoptPreparedPeer(preparedPeer, fresh) : fresh;
       peers.set(state.id, state);
@@ -356,7 +359,7 @@ async function handleCommand(command: BridgeCommand): Promise<void> {
 function newPeerState(
   input: Pick<
     PeerState,
-    "id" | "role" | "signalUrl" | "token" | "iceTransportPolicy" | "privateNetwork" | "waitForHost"
+    "id" | "role" | "signalUrl" | "token" | "iceTransportPolicy" | "privateNetwork" | "waitForHost" | "appVersion"
   >,
 ): PeerState {
   return {
@@ -383,6 +386,7 @@ function newPeerState(
     iceTransportPolicy: input.iceTransportPolicy,
     privateNetwork: input.privateNetwork,
     waitForHost: input.waitForHost,
+    appVersion: input.appVersion,
     channels: {},
     payloadDecoders: {},
     egress: null,
@@ -521,6 +525,7 @@ function preparePeer(peerId: string, signalUrl: string, iceTransportPolicy: "all
     iceTransportPolicy,
     privateNetwork: false,
     waitForHost: false,
+    appVersion: null,
   });
   state.iceServers = known.iceServers;
   state.preparedOffer = true;
@@ -615,6 +620,7 @@ function connectSignal(state: PeerState, warmSocket?: WebSocket | null): void {
       ...(!state.privateNetwork ? { teamRelay: true } : {}),
       ...(state.role === "client" && !state.resumeToken && state.resumeFrom ? { resumeFrom: state.resumeFrom } : {}),
       ...(state.waitForHost ? { waitForHost: true } : {}),
+      ...(state.appVersion ? { appVersion: state.appVersion } : {}),
     };
     socket.send(JSON.stringify(hello));
     if (state.role === "host") markClientsUnconfirmed(state);

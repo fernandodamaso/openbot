@@ -1,4 +1,5 @@
 import { VOICE_KEY_PROVIDER_NAMES, type VoiceModelPhase, type WhisperLanguage } from "@openbot/contracts/ipc";
+import { LANGUAGE_NAMES } from "@openbot/i18n";
 import {
   Badge,
   Button,
@@ -36,7 +37,6 @@ import {
   type ModelSpeed,
   modelFullName,
   suitsLanguages,
-  VOICE_LANGUAGE_NAME,
   weakestGrade,
 } from "./voice-model-catalog";
 
@@ -87,7 +87,7 @@ function ModelGrades(props: { model: CatalogModel; languages: readonly WhisperLa
     props.languages
       .map((language) =>
         t("settings.voice.model.gradeLabel", {
-          language: t(VOICE_LANGUAGE_NAME[language]),
+          language: t(LANGUAGE_NAMES[language]),
           grade: spoken(props.model.grade(language)),
         }),
       )
@@ -351,13 +351,13 @@ export function VoiceModelSheet<Id extends string>(props: VoiceModelSheetProps<I
   });
   const suggested = () => (searching() ? [] : shown().filter((model) => suitsLanguages(model, props.languages)));
   const other = () => shown().filter((model) => !suggested().includes(model));
-  const languageList = () => format.list(props.languages.map((language) => t(VOICE_LANGUAGE_NAME[language])));
+  const languageList = () => format.list(props.languages.map((language) => t(LANGUAGE_NAMES[language])));
   const weakLanguages = () =>
     props.languages.filter((language) => !shown().some((model) => suitsLanguages(model, [language])));
   const noSuggestedText = () => {
     const weak = weakLanguages();
     if (weak.length === 0) return t("settings.voice.model.noSuggested");
-    const languages = format.list(weak.map((language) => t(VOICE_LANGUAGE_NAME[language])));
+    const languages = format.list(weak.map((language) => t(LANGUAGE_NAMES[language])));
     return t("settings.voice.model.noneKnowsWell", { languages });
   };
   const row = (model: CatalogModel<Id>) => (
@@ -556,7 +556,7 @@ function VoiceModelSheetRow(props: VoiceModelSheetRowProps) {
               <For each={props.languages}>
                 {(language) => (
                   <div>
-                    <dt>{t(VOICE_LANGUAGE_NAME[language])}</dt>
+                    <dt>{t(LANGUAGE_NAMES[language])}</dt>
                     <dd class={{ "voice-model-grade-missing": props.model.grade(language) === null }}>
                       {gradeShown(props.model.grade(language))}
                     </dd>

@@ -32,6 +32,7 @@ import {
   decodeList,
   decodeRecord,
   nullableString,
+  parsedDecoder,
   requiredBoolean,
   requiredNumber,
   requiredString,
@@ -163,11 +164,7 @@ export function decodeBrowserWindowModel(value: unknown): BrowserWindowModel | n
   };
 }
 
-export function decodeBrowserWindowModelUpdate(value: unknown): BrowserWindowModel {
-  const model = decodeBrowserWindowModel(value);
-  if (!model) throw new Error("Invalid browser window model.");
-  return model;
-}
+export const decodeBrowserWindowModelUpdate = parsedDecoder(decodeBrowserWindowModel, "browser window model");
 
 export function decodeBrowserWindowEvent(value: unknown): BrowserWindowEvent {
   const event = decodeRecord(value, "browser window event");

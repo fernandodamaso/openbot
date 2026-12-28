@@ -1,6 +1,7 @@
 import * as Network from "expo-network";
 import { AppState } from "react-native";
 import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
+import { createListeners } from "@/shared/lib/listeners";
 import {
   candidateLineAddress,
   type InterfaceAddress,
@@ -22,7 +23,7 @@ let reading: Promise<string> | null = null;
 let again = false;
 let installed = false;
 let shapeLogged = false;
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createListeners();
 
 function connectionOf(state: Network.NetworkState): PhoneConnection {
   if (state.isConnected === false || state.type === Network.NetworkStateType.NONE) return "none";
@@ -103,7 +104,7 @@ export function refreshPhoneNetwork(): Promise<string> {
     if (next !== text) {
       text = next;
       supportLog.add("info", "app", `Network: ${next}`);
-      for (const listener of listeners) listener();
+      notify();
     }
     return text;
   })().finally(() => {
@@ -121,10 +122,7 @@ export function phoneVpn(): PhoneVpnState {
   return vpn;
 }
 
-export function subscribePhoneNetwork(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+export const subscribePhoneNetwork = subscribe;
 
 export function installPhoneNetwork(): void {
   if (installed) return;

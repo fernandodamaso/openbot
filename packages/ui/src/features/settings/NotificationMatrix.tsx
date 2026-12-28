@@ -24,7 +24,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createStore, For, onCleanup, Show, untrack } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
-import { AgentAvatar } from "../agents/AgentAvatar";
+import { AgentFace } from "../agents/AgentFace";
 import { SERVER_MUTE_CHOICES, serverMuteDescription } from "../servers/ServerActionItems";
 import { ServerMark } from "../servers/ServerRail";
 
@@ -84,8 +84,26 @@ export function NotificationScopeTitle(props: { title: JSX.Element; scope?: AppT
   );
 }
 
+export function createNotificationChange() {
+  const { t } = useText();
+  function showFailure(error: unknown): void {
+    toast.error(t("server.notifications.changeFailedTitle"), {
+      error,
+      fallback: t("server.notifications.changeFailedDescription"),
+      report: { operation: "settings", source: "action", cause_code: classifyFailure(error) },
+    });
+  }
+
+  function run(action: () => Promise<void>): void {
+    void action().catch(showFailure);
+  }
+
+  return { showFailure, run };
+}
+
 export function NotificationMatrix(props: NotificationMatrixProps) {
   const { t } = useText();
+  const { showFailure, run } = createNotificationChange();
   const [pending, setPending] = createStore<{
     servers: Record<string, ServerNotificationLevel>;
     agents: Record<string, PendingAgentLevel>;
@@ -100,14 +118,6 @@ export function NotificationMatrix(props: NotificationMatrixProps) {
     if (shown === "server") return null;
     return shown ?? agent.level;
   };
-
-  function showFailure(error: unknown): void {
-    toast.error(t("server.notifications.changeFailedTitle"), {
-      error,
-      fallback: t("server.notifications.changeFailedDescription"),
-      report: { operation: "settings", source: "action", cause_code: classifyFailure(error) },
-    });
-  }
 
   async function setServerLevel(server: NotificationMatrixServer, level: ServerNotificationLevel): Promise<void> {
     if (serverLevel(server) === level) return;
@@ -156,10 +166,6 @@ export function NotificationMatrix(props: NotificationMatrixProps) {
         [...card.querySelectorAll<HTMLElement>('.notification-matrix-level[aria-selected="true"]')].at(-1);
       lastRow?.focus();
     });
-  }
-
-  function runMute(action: () => Promise<void>): void {
-    void action().catch(showFailure);
   }
 
   createEffect(
@@ -216,8 +222,8 @@ export function NotificationMatrix(props: NotificationMatrixProps) {
                     name={server().name}
                     muted={server().muted}
                     menuMount={props.menuMount}
-                    onMute={(durationMs) => runMute(() => props.onMute(server().id, durationMs))}
-                    onUnmute={() => runMute(() => props.onUnmute(server().id))}
+                    onMute={(durationMs) => run(() => props.onMute(server().id, durationMs))}
+                    onUnmute={() => run(() => props.onUnmute(server().id))}
                   />
                   <LevelSegments
                     name={server().name}
@@ -232,7 +238,7 @@ export function NotificationMatrix(props: NotificationMatrixProps) {
                   {(agent) => (
                     <Item class="settings-modal-row notification-matrix-agent" size="compact">
                       <ItemMedia>
-                        <AgentFace agent={agent()} />
+                        <AgentFace agent={agent()} size="sm" />
                       </ItemMedia>
                       <ItemContent>
                         <ItemTitle>{agent().name}</ItemTitle>
@@ -326,14 +332,6 @@ function ServerNotes(props: { server: NotificationMatrixServer; device: Notifica
   );
 }
 
-function AgentFace(props: { agent: NotificationMatrixAgent }) {
-  return (
-    <span class="integrations-agent-face" data-size="sm">
-      <AgentAvatar agent={props.agent} motion="idle" />
-    </span>
-  );
-}
-
 function LevelSegments(props: {
   name: string;
   value: ServerNotificationLevel;
@@ -387,7 +385,7 @@ function AddAgentMenu(props: {
           <For each={props.agents} keyed={(agent) => agent.id}>
             {(agent) => (
               <DropdownMenu.Item onSelect={() => props.onChoose(agent())}>
-                <AgentFace agent={agent()} />
+                <AgentFace agent={agent()} size="sm" />
                 <span>{agent().name}</span>
               </DropdownMenu.Item>
             )}

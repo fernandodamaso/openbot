@@ -177,17 +177,8 @@ export class ThreadEventCompaction {
         this.#current = null;
         return { ...batch, failedThread: "RestartLimit" };
       }
-      const lastSequence = threadLastSequence(db, progress.threadId);
-      Object.assign(progress, {
-        cutoff: lastSequence,
-        fold: new ThreadMessageFold(requiredStringColumn(thread, "agent_id"), progress.threadId),
-        through: 0,
-        count: 0,
-        sequenceSum: 0,
-        lastSequence,
-        deletedMessages: deletedMessageCount(db, progress.threadId),
+      Object.assign(progress, this.#startThread(db, progress.threadId, requiredStringColumn(thread, "agent_id")), {
         restarts: progress.restarts + 1,
-        updates: supersededUpdates(),
       });
     }
 

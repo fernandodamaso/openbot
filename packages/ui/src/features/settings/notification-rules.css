@@ -162,15 +162,6 @@
   outline-offset: -2px;
 }
 
-.notification-rules-level-input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .notification-rules-level-copy {
   display: grid;
   min-width: 0;

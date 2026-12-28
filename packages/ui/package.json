@@ -35,7 +35,11 @@
     "./checkbox": "./src/checkbox.tsx",
     "./select": "./src/select.tsx",
     "./avatar-image": "./src/avatar-image.ts",
+<<<<<<< HEAD
     "./avatar-crop": "./src/avatar-crop.ts",
+=======
+    "./blob-data-url": "./src/blob-data-url.ts",
+>>>>>>> v0.96.9
     "./bloub-avatar": "./src/bloub-avatar.tsx",
     "./components/ProviderModelPicker": "./src/components/ProviderModelPicker.tsx",
     "./components/provider-accounts": "./src/components/provider-accounts.ts",
@@ -49,6 +53,7 @@
     "./data": "./src/data.ts",
     "./digit-roll": "./src/digit-roll.ts",
     "./rolling-price": "./src/rolling-price.tsx",
+    "./features/account/AccountBrand": "./src/features/account/AccountBrand.tsx",
     "./features/account/AccountLogin": "./src/features/account/AccountLogin.tsx",
     "./features/account/LanguageWheel": "./src/features/account/LanguageWheel.tsx",
     "./features/account/AccountUpdateIsland": "./src/features/account/AccountUpdateIsland.tsx",
@@ -147,6 +152,7 @@
     "./features/conversation/MarketplaceSuggestionCard": "./src/features/conversation/MarketplaceSuggestionCard.tsx",
     "./features/conversation/McpSignInCard": "./src/features/conversation/McpSignInCard.tsx",
     "./features/conversation/ResultWave": "./src/features/conversation/ResultWave.tsx",
+    "./features/conversation/held-approval": "./src/features/conversation/held-approval.ts",
     "./features/conversation/result-waves": "./src/features/conversation/result-waves.ts",
     "./features/conversation/ServerInstallCard": "./src/features/conversation/ServerInstallCard.tsx",
     "./features/conversation/SettingLinkCard": "./src/features/conversation/SettingLinkCard.tsx",
@@ -219,6 +225,7 @@
     "./features/conversation/ReplyQuote": "./src/features/conversation/ReplyQuote.tsx",
     "./features/conversation/RichMessageText": "./src/features/conversation/RichMessageText.tsx",
     "./features/conversation/RoutineModelField": "./src/features/conversation/RoutineModelField.tsx",
+    "./features/conversation/RoutinePolicyFields": "./src/features/conversation/RoutinePolicyFields.tsx",
     "./features/conversation/RoutineResultDestinationField": "./src/features/conversation/RoutineResultDestinationField.tsx",
     "./features/conversation/RoutineRunHistory": "./src/features/conversation/RoutineRunHistory.tsx",
     "./features/conversation/RoutineWebhookCard": "./src/features/conversation/RoutineWebhookCard.tsx",
@@ -323,6 +330,7 @@
     "./features/marketplace/T3CodeConnect": "./src/features/marketplace/T3CodeConnect.tsx",
     "./features/marketplace/marketplace-listing": "./src/features/marketplace/marketplace-listing.ts",
     "./features/marketplace/marketplace-model": "./src/features/marketplace/marketplace-model.ts",
+    "./features/marketplace/marketplace-story-fixtures": "./src/features/marketplace/marketplace-story-fixtures.ts",
     "./features/marketplace/marketplace-view": "./src/features/marketplace/marketplace-view.ts",
     "./features/settings/LogoColorPicker": "./src/features/settings/LogoColorPicker.tsx",
     "./features/settings/ChannelParts": "./src/features/settings/ChannelParts.tsx",

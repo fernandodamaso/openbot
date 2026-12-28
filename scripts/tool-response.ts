@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import type { OpenBotToolResponse } from "../src/backend/agent/routine-tools";
+import type { OpenBotToolResponse } from "../src/backend/agent/openbot-tool-result";
 
 export function toolResponseBody(response: OpenBotToolResponse | null): { success: boolean; value: DynamicRecord } {
   assert.ok(response, "The service answers the tool.");

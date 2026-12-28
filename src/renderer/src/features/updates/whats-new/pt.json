@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.96.9",
+    "date": "2026-12-27",
+    "notices": ["Atualize o servidor em que você entrou para a versão 0.96.9 para usar as correções do servidor."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "O OpenBot inicia mais rápido e fica mais fluido enquanto os agentes escrevem. Ele também usa menos CPU em chats e canais longos.",
+          "Um agente pode concluir uma solicitação que precisa de várias execuções de fluxo de trabalho. Antes, ele parava depois da primeira execução e esperava uma nova mensagem."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agentes com Uso do computador voltam a fazer capturas de tela. Em alguns Macs, a versão 0.96.8 recusava cada captura de tela.",
+          "O app volta a se conectar sozinho a um servidor em que você entrou quando a conexão cai durante o login. Antes, você precisava clicar em “Repetir”.",
+          "Uma resposta muito longa não trava mais a janela.",
+          "Um arquivo do chat continua disponível depois que você o edita em outro app, como o Excel. Se um arquivo já mostrar “Este arquivo deixou de estar disponível”, anexe-o de novo.",
+          "Uma rotina mostra “Com falha” com o motivo quando o agente não conseguiu fazer a tarefa. Antes, podia mostrar “Com sucesso”.",
+          "As mensagens do Telegram não somem mais depois de iniciar o OpenBot quando o Discord ou um gatilho do GitHub também estão conectados."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Atualize o servidor em que você entrou para a versão 0.96.8 para usar as correções do servidor."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Respostas longas dos agentes usam menos CPU enquanto chegam. O OpenBot também grava menos dados no disco."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "O OpenBot não para mais quando um agente fecha uma aba do navegador que travou. Antes, isso podia interromper o trabalho em todos os chats ativos.",
+          "Um agente Gemini muda para o modelo de reserva quando atinge um limite de uso depois de um comando em segundo plano. O modelo de reserva continua a mesma solicitação.",
+          "“Excluir histórico” também exclui a cópia do chat que o OpenCode, o Claude Code ou o Pi mantêm. Se você continuou o chat no próprio app do provedor, ele também é excluído lá.",
+          "Os agentes agora veem por que uma etapa do fluxo de trabalho está esperando. Antes, um agente podia começar o mesmo trabalho de novo."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Atualize o servidor em que você entrou para a versão 0.96.7 para usar as correções do servidor."],

@@ -6,7 +6,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiHermesImport } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin, stringField } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin, stringField } from "./request-helpers";
 import { answer } from "./route-agent-import";
 
 export async function routeHermesImport(
@@ -33,12 +33,7 @@ export async function routeHermesImport(
   if (route === HERMES_IMPORT_ROUTES.read)
     return json(200, await answer(() => runCauseEffect(hermesImport.read()), 400));
   if (newAgentHidden()) throw new HttpError(400, sourceText("error.team.newAgentProviderLocalOnly"));
-  let input: ReturnType<typeof parseApplyHermesImportInput>;
-  try {
-    input = parseApplyHermesImportInput(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid Hermes import.");
-  }
+  const input = parsedInput(parseApplyHermesImportInput, body, "Invalid Hermes import.");
   const result = await answer(() => runCauseEffect(hermesImport.apply(input)), 409);
   return json(200, {
     ...result,

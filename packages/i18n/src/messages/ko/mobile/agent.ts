@@ -835,7 +835,7 @@ export const messages = {
   "mobile.agent.deleteHistory.footer": "이 채팅의 메시지가 삭제되고 에이전트도 잊어요. 설정은 그대로예요.",
   "mobile.agent.deleteHistory.confirmTitle": "{name}님과의 채팅 기록을 삭제할까요?",
   "mobile.agent.deleteHistory.confirmBody":
-    "이 채팅의 모든 메시지와 파일이 OpenBot에서 삭제되고 에이전트도 잊어요. 되돌릴 수 없어요. 사이드 스레드, 지침, 모델, 도구, 메모리, 작업 공간, 브라우저는 바뀌지 않아요.",
+    "이 채팅의 모든 메시지와 파일이 OpenBot에서 삭제되고 에이전트도 잊어요. 되돌릴 수 없어요. 사이드 스레드, 지침, 모델, 도구, 메모리, 작업 공간, 브라우저는 바뀌지 않아요. CLI 제공자가 저장한 기록도 OpenBot이 삭제해요. 일부는 남을 수 있어요. Codex는 채팅을 보관만 하고, 일부 제공자는 기록을 삭제할 수 없고, 이전 버전의 서버에는 기록이 남아요.",
   "mobile.agent.deleteHistory.confirm": "기록 삭제",
   "mobile.agent.deleteHistory.failed": "기록을 삭제할 수 없어요",
   "mobile.agent.deleteHistory.failedBody": "호스트가 기록을 삭제하지 못했어요.",

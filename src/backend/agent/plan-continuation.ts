@@ -520,6 +520,15 @@ interface ContinuationCount {
   last: boolean;
 }
 
+interface FailedTurnInput {
+  agentId: string;
+  taskId: string | null;
+  deliveryIds: readonly string[];
+  plan: ConversationPlan | null;
+  earlierPlan: ConversationPlan | null;
+  briefedThread?: boolean;
+}
+
 interface Chain {
   deliveryIds: ReadonlySet<string>;
   count: number;
@@ -646,49 +655,29 @@ export class PlanContinuation {
     const mayRepeat = idleTurns <= IDLE_TURN_LIMIT;
     const earlierGaps = chained ? previous.earlierGaps : [];
     const mode = input.finishCheck;
-    const briefed = input.briefedThread === true ? { briefedThread: true as const } : {};
+    const base = {
+      deliveryIds: new Set(input.deliveryIds),
+      count,
+      idleTurns,
+      answer,
+      gap: null,
+      earlierGaps,
+      failureContinued: chained ? previous.failureContinued : false,
+      plan,
+      openSteps: openSignature,
+      earlierSteps,
+      evidence,
+      origin: input.origin,
+      ...(input.briefedThread === true ? { briefedThread: true as const } : {}),
+    };
     const checkAtLimit = (): FinishCheckPending | null => {
       if (!chained || mode === "no") return null;
-      this.#keep(key, {
-        deliveryIds: new Set(input.deliveryIds),
-        count,
-        kind: "finishCheck",
-        shown: previous.shown,
-        idleTurns,
-        answer,
-        gap: null,
-        earlierGaps,
-        final: true,
-        failureContinued: previous.failureContinued,
-        plan,
-        openSteps: openSignature,
-        earlierSteps,
-        evidence,
-        origin: input.origin,
-        ...briefed,
-      });
+      this.#keep(key, { ...base, kind: "finishCheck", shown: previous.shown, final: true });
       return { kind: "check", continuations: count, earlierGaps };
     };
     const checkBefore = (replaces: StepContinuationKind, elseStops = false): FinishCheckPending => {
       const step = { replaces, ...(elseStops ? { elseStops: true as const } : {}) };
-      this.#keep(key, {
-        deliveryIds: new Set(input.deliveryIds),
-        count,
-        kind: "finishCheck",
-        shown: this.#shown(count, idleTurns),
-        idleTurns,
-        answer,
-        gap: null,
-        earlierGaps,
-        failureContinued: chained ? previous.failureContinued : false,
-        plan,
-        openSteps: openSignature,
-        earlierSteps,
-        evidence,
-        origin: input.origin,
-        ...step,
-        ...briefed,
-      });
+      this.#keep(key, { ...base, kind: "finishCheck", shown: this.#shown(count, idleTurns), ...step });
       const openStep = open[0]?.text;
       return {
         kind: "check",
@@ -724,44 +713,12 @@ export class PlanContinuation {
     )
       kind = "nextStep";
     else if (mode !== "no" && mayRepeat) {
-      this.#keep(key, {
-        deliveryIds: new Set(input.deliveryIds),
-        count,
-        kind: "finishCheck",
-        shown: this.#shown(count, idleTurns),
-        idleTurns,
-        answer,
-        gap: null,
-        earlierGaps,
-        failureContinued: chained ? previous.failureContinued : false,
-        plan,
-        openSteps: openSignature,
-        earlierSteps,
-        evidence,
-        origin: input.origin,
-        ...briefed,
-      });
+      this.#keep(key, { ...base, kind: "finishCheck", shown: this.#shown(count, idleTurns) });
       return { kind: "check", continuations: count, earlierGaps };
     } else return checkAtLimit();
     if (input.checkFirst || (kind === "plan" && input.checkPlan)) return checkBefore(kind);
     const shown = this.#shown(count, kind === "plan" ? 0 : idleTurns);
-    this.#keep(key, {
-      deliveryIds: new Set(input.deliveryIds),
-      count: count + 1,
-      kind,
-      shown,
-      idleTurns,
-      answer,
-      gap: null,
-      earlierGaps,
-      failureContinued: chained ? previous.failureContinued : false,
-      plan,
-      openSteps: openSignature,
-      earlierSteps,
-      evidence,
-      origin: input.origin,
-      ...briefed,
-    });
+    this.#keep(key, { ...base, count: count + 1, kind, shown });
     return { kind, ...shown };
   }
 
@@ -868,25 +825,11 @@ export class PlanContinuation {
     return chain?.kind === "finishCheck" && chain.gap === null;
   }
 
-  afterFailedCompaction(input: {
-    agentId: string;
-    taskId: string | null;
-    deliveryIds: readonly string[];
-    plan: ConversationPlan | null;
-    earlierPlan: ConversationPlan | null;
-    briefedThread?: boolean;
-  }): ({ kind: ContinuationKind } & ContinuationCount) | null {
+  afterFailedCompaction(input: FailedTurnInput): ({ kind: ContinuationKind } & ContinuationCount) | null {
     return this.#afterFailure("compaction", input);
   }
 
-  afterProviderExit(input: {
-    agentId: string;
-    taskId: string | null;
-    deliveryIds: readonly string[];
-    plan: ConversationPlan | null;
-    earlierPlan: ConversationPlan | null;
-    briefedThread?: boolean;
-  }): ({ kind: ContinuationKind } & ContinuationCount) | null {
+  afterProviderExit(input: FailedTurnInput): ({ kind: ContinuationKind } & ContinuationCount) | null {
     return this.#afterFailure("providerExit", input);
   }
 
@@ -918,14 +861,7 @@ export class PlanContinuation {
 
   #afterFailure(
     kind: "compaction" | "providerExit",
-    input: {
-      agentId: string;
-      taskId: string | null;
-      deliveryIds: readonly string[];
-      plan: ConversationPlan | null;
-      earlierPlan: ConversationPlan | null;
-      briefedThread?: boolean;
-    },
+    input: FailedTurnInput,
   ): ({ kind: ContinuationKind } & ContinuationCount) | null {
     const key = laneKey(input.agentId, input.taskId);
     const previous = this.#chains.get(key);

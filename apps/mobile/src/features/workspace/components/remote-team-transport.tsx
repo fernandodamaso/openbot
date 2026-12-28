@@ -14,7 +14,6 @@ import {
   type RemoteTeamDiagnostic,
   type RemoteTeamEvent,
 } from "@openbot/team-client/remote-peer";
-import type { DOMProps } from "expo/dom";
 import * as Crypto from "expo-crypto";
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { ConnectPhase } from "@/features/analytics/connection";
@@ -33,7 +32,7 @@ import { supportLog } from "@/features/support/model/support-log";
 import { referencedError } from "@/features/workspace/model/referenced-error";
 import { createReadScheduler } from "@/features/workspace/model/request-lanes";
 import { rememberSignalHome, signalHomeOf, signalHomesGeneration } from "@/features/workspace/model/signal-homes";
-import { expoGoDomOptions } from "@/shared/lib/expo-go-dom";
+import { HIDDEN_DOM } from "@/shared/lib/expo-go-dom";
 import type { NetworkChange } from "@/shared/lib/network-change";
 import { currentText } from "@/shared/lib/text";
 import RemoteTeamBridge, { type RemoteTeamBridgeHandle } from "./remote-team-bridge.dom";
@@ -96,22 +95,6 @@ interface RemoteTeamTransportProps {
   onNewPage: () => void;
   onPhase: (phase: ConnectPhase) => void;
 }
-
-const BRIDGE_DOM: DOMProps = {
-  ...expoGoDomOptions,
-  containerStyle: {
-    flex: 0,
-    height: 1,
-    left: 0,
-    opacity: 0,
-    position: "absolute",
-    top: 0,
-    width: 1,
-  },
-  pointerEvents: "none",
-  scrollEnabled: false,
-  style: { flex: 0, height: 1, width: 1 },
-};
 
 const GATHERING_STALLS_BEFORE_NEW_BRIDGE = 2;
 
@@ -365,7 +348,7 @@ export const RemoteTeamTransport = memo(
         active={props.active}
         signalHomeHostId={props.hostId}
         signalHomeUrl={signalHomeOf(props.hostId) ?? null}
-        dom={BRIDGE_DOM}
+        dom={HIDDEN_DOM}
         onCommandResult={handleCommandResult}
         onReady={handleReady}
         {...actions}

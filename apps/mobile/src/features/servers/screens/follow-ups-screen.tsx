@@ -46,7 +46,7 @@ import { FollowUpEditor, FollowUpSettings, FollowUpSourceList } from "@/features
 import { ProactivityArt, TopicArt } from "@/features/servers/components/proactivity-art";
 import { type ProactivityTab, ProactivityTabs } from "@/features/servers/components/proactivity-tabs";
 import { ServerAvatar } from "@/features/servers/components/server-avatar";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailableView } from "@/features/servers/components/server-unavailable-view";
 import {
   type FollowUpsScreenState,
@@ -84,16 +84,7 @@ function FollowUpPage({ Page }: { Page: ComponentType<FollowUpsScreenState> }) {
   if (query.isError || !query.data)
     return (
       <SettingsContent>
-        {query.isError ? (
-          <ServerLoadFailedView
-            title={t("error.agent.followUpsRead")}
-            error={query.error}
-            retrying={query.isFetching}
-            onRetry={() => void query.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("common.loading")}</SettingsNote>
-        )}
+        <ServerQueryState title={t("error.agent.followUpsRead")} loading={t("common.loading")} query={query} />
       </SettingsContent>
     );
   return <Page key={serverId} {...state} snapshot={query.data} />;
@@ -114,16 +105,7 @@ function FollowUpSourcesPage(props: FollowUpsScreenState) {
   if (!hasControls || controlsQuery.data) return <FollowUpSettings {...props} />;
   return (
     <SettingsContent>
-      {controlsQuery.isError ? (
-        <ServerLoadFailedView
-          title={t("error.agent.followUpsRead")}
-          error={controlsQuery.error}
-          retrying={controlsQuery.isFetching}
-          onRetry={() => void controlsQuery.refetch()}
-        />
-      ) : (
-        <SettingsNote>{t("common.loading")}</SettingsNote>
-      )}
+      <ServerQueryState title={t("error.agent.followUpsRead")} loading={t("common.loading")} query={controlsQuery} />
     </SettingsContent>
   );
 }

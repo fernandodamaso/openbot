@@ -33,6 +33,7 @@ import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { agentTint } from "../agents/agent-tint";
+import { ImportAlert, ImportNotes, toggled } from "./import-parts";
 
 export type AgentImportPhase = "idle" | "reading" | "review" | "importing" | "done";
 
@@ -327,12 +328,6 @@ function ImportReview(props: {
     );
     return parts.join(" · ");
   };
-  const toggle = (key: string, include: boolean) => {
-    const next = new Set(excluded());
-    if (include) next.delete(key);
-    else next.add(key);
-    setExcluded(next);
-  };
   const [excludedChannels, setExcludedChannels] = createSignal<ReadonlySet<string>>(new Set());
   const agentsByKey = createMemo(() => new Map(props.preview.agents.map((agent) => [agent.key, agent])));
   const selectedMembers = (channel: AgentImportPreviewChannel) =>
@@ -341,12 +336,6 @@ function ImportReview(props: {
   const selectedChannels = createMemo(() =>
     props.preview.channels.filter((channel) => importable(channel) && !excludedChannels().has(channel.key)),
   );
-  const toggleChannel = (key: string, include: boolean) => {
-    const next = new Set(excludedChannels());
-    if (include) next.delete(key);
-    else next.add(key);
-    setExcludedChannels(next);
-  };
   const importLabel = () =>
     selectedChannels().length > 0
       ? t("import.review.importBoth", {
@@ -415,7 +404,7 @@ function ImportReview(props: {
                     tint={agentTint({ avatarSeed: agent.key, avatarHue: null, avatarUrl: agent.avatarUrl })}
                     disabled={props.importing}
                     aria-label={t("import.review.importItem", { name: agent.name })}
-                    onChange={(event) => toggle(agent.key, event.currentTarget.checked)}
+                    onChange={(event) => setExcluded(toggled(excluded(), agent.key, !event.currentTarget.checked))}
                   />
                   <AgentAvatar seed={agent.key} url={agent.avatarUrl} class="storage-row-avatar" />
                   <span class="storage-row-copy">
@@ -460,7 +449,9 @@ function ImportReview(props: {
                       checked={importable(channel) && !excludedChannels().has(channel.key)}
                       disabled={props.importing || !importable(channel)}
                       aria-label={t("import.review.importItem", { name: channel.name })}
-                      onChange={(event) => toggleChannel(channel.key, event.currentTarget.checked)}
+                      onChange={(event) =>
+                        setExcludedChannels(toggled(excludedChannels(), channel.key, !event.currentTarget.checked))
+                      }
                     />
                     <span class="agent-import-members" aria-hidden="true">
                       <For each={channel.memberKeys.slice(0, 3)}>
@@ -687,33 +678,6 @@ export function ImportResult(props: {
         </Button>
       </div>
     </>
-  );
-}
-
-function ImportAlert(props: { title: string; description: string }) {
-  return (
-    <div class="storage-message" role="alert">
-      <TriangleAlert class="storage-message-icon" aria-hidden="true" />
-      <div>
-        <p class="storage-message-title">{props.title}</p>
-        <p class="storage-message-description">{props.description}</p>
-      </div>
-    </div>
-  );
-}
-
-function ImportNotes(props: { title: string; notes: readonly string[] }) {
-  const { sourceText } = useText();
-  return (
-    <div class="storage-message">
-      <TriangleAlert class="storage-message-icon" aria-hidden="true" />
-      <div>
-        <p class="storage-message-title">{props.title}</p>
-        <ul class="agent-import-notes">
-          <For each={props.notes}>{(note) => <li class="storage-message-description">{sourceText(note)}</li>}</For>
-        </ul>
-      </div>
-    </div>
   );
 }
 

@@ -73,7 +73,7 @@ function DashboardEmpty({ pagesSupported }: { pagesSupported: boolean }) {
       <LayoutDashboard color={String(muted)} size={EMPTY_ICON_SIZE} />
       <Typography.Paragraph weight="semibold">{t("dashboard.empty.title")}</Typography.Paragraph>
       <Typography.Paragraph className="text-center text-text-secondary">
-        {t("mobile.server.dashboard.empty")}
+        {t("dashboard.page.empty")}
       </Typography.Paragraph>
       <Typography.Paragraph className="pt-2 text-muted">{t("dashboard.empty.examples")}</Typography.Paragraph>
       {examples.map((key) => (

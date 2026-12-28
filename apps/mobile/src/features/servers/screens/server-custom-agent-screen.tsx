@@ -7,7 +7,7 @@ import { View } from "react-native";
 import { useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { ListField, PairField } from "@/features/servers/components/repeatable-fields";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { ServerUnavailableView } from "@/features/servers/components/server-unavailable-view";
 import {
@@ -70,18 +70,11 @@ export function ServerCustomAgentScreen() {
   if (customAgentId && !saved)
     return (
       <SettingsContent>
-        {custom.list.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.customAgents.loadFailed")}
-            error={custom.list.error}
-            retrying={custom.list.isFetching}
-            onRetry={() => void custom.list.refetch()}
-          />
-        ) : (
-          <SettingsNote>
-            {t(custom.list.isPending ? "mobile.server.customAgents.loading" : "mobile.server.customAgents.gone")}
-          </SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.customAgents.loadFailed")}
+          loading={t(custom.list.isPending ? "mobile.server.customAgents.loading" : "mobile.server.customAgents.gone")}
+          query={custom.list}
+        />
       </SettingsContent>
     );
   return (

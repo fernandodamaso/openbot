@@ -14,6 +14,8 @@ import { ProviderRuntimeFailure, runtimeIO } from "./provider-runtime-effects";
 const execFileAsync = promisify(execFile);
 
 const MAX_ARCHIVE_LIST_BYTES = 16 * 1024 * 1024;
+export type TarCompression = "gzip" | "bzip2";
+const TAR_COMPRESSION_FLAGS = { gzip: "z", bzip2: "j" } as const;
 const TAR_SHORT_WRITE = /: Wrote only \d+ of \d+ bytes/u;
 const WRITE_CHECK_FILE = ".write-check";
 const WRITE_CHECK_BYTES = 1024 * 1024;
@@ -104,8 +106,10 @@ interface ArchiveListing {
 
 const readListingWithTar = Effect.fn("ProviderArchive.readListingWithTar")(function* (
   archive: string,
-  flags: "-tzf" | "-tvzf",
+  mode: "-t" | "-tv",
+  compression: TarCompression,
 ): Effect.fn.Return<string, ProviderRuntimeFailure> {
+  const flags = `${mode}${TAR_COMPRESSION_FLAGS[compression]}f`;
   const { stdout } = yield* runtimeIO((signal) =>
     process.platform === "win32"
       ? windowsTarFromStdin([flags, "-"], archive, undefined, signal)
@@ -121,9 +125,10 @@ const readListingWithTar = Effect.fn("ProviderArchive.readListingWithTar")(funct
 const listEntriesWithTar = Effect.fn("ProviderArchive.listEntriesWithTar")(function* (
   archive: string,
   links: boolean,
+  compression: TarCompression,
 ): Effect.fn.Return<ArchiveListing, ProviderRuntimeFailure> {
   const [namesValue, detailsValue] = yield* Effect.all(
-    [readListingWithTar(archive, "-tzf"), readListingWithTar(archive, "-tvzf")],
+    [readListingWithTar(archive, "-t", compression), readListingWithTar(archive, "-tv", compression)],
     { concurrency: "unbounded" },
   );
   const names = namesValue.split(/\r?\n/u).filter(Boolean);
@@ -156,9 +161,10 @@ const listEntriesInProcess = Effect.fn("ProviderArchive.listEntriesInProcess")(f
 
 export const listArchive = Effect.fn("ProviderArchive.listArchive")(function* (
   archive: string,
+  compression: TarCompression = "gzip",
 ): Effect.fn.Return<string, ProviderRuntimeFailure> {
   return yield* withoutWindowsTar(
-    readListingWithTar(archive, "-tzf"),
+    readListingWithTar(archive, "-t", compression),
     listEntriesInProcess(archive, false).pipe(Effect.map(({ names }) => names.join("\n"))),
   );
 });
@@ -201,11 +207,11 @@ export const assertSafeArchive = Effect.fn("ProviderArchive.assertSafeArchive")(
   path: string,
   allowedRoots: readonly string[],
   message: string,
-  options: { links?: boolean } = {},
+  options: { links?: boolean; compression?: TarCompression } = {},
 ): Effect.fn.Return<void, ProviderRuntimeFailure> {
   const links = options.links ?? false;
   const { names, hasSpecialEntry } = yield* withoutWindowsTar(
-    listEntriesWithTar(path, links),
+    listEntriesWithTar(path, links, options.compression ?? "gzip"),
     listEntriesInProcess(path, links),
   );
   if (hasSpecialEntry) return yield* archiveFailure("error.provider.archiveSpecialFile");
@@ -259,12 +265,14 @@ const withWriteFailureReason = Effect.fn("ProviderArchive.withWriteFailureReason
 export const extractArchive = Effect.fn("ProviderArchive.extractArchive")(function* (
   archive: string,
   destination: string,
+  compression: TarCompression = "gzip",
 ): Effect.fn.Return<void, ProviderRuntimeFailure> {
+  const compressionFlag = TAR_COMPRESSION_FLAGS[compression];
   yield* withoutWindowsTar(
     runtimeIO((signal) =>
       process.platform === "win32"
-        ? windowsTarFromStdin(["-xzf", "-", "--no-same-owner"], archive, destination, signal)
-        : execFileAsync(tarExecutable(), ["-xmzf", archive, "-C", destination, "--no-same-owner"], {
+        ? windowsTarFromStdin([`-x${compressionFlag}f`, "-", "--no-same-owner"], archive, destination, signal)
+        : execFileAsync(tarExecutable(), [`-xm${compressionFlag}f`, archive, "-C", destination, "--no-same-owner"], {
             encoding: "utf8",
             env: englishMessageEnvironment(process.env),
             maxBuffer: MAX_ARCHIVE_LIST_BYTES,

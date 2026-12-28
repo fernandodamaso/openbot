@@ -129,7 +129,7 @@ export const messages = {
   "channel.settings.deleteHistory.button": "Usuń",
   "channel.settings.deleteHistory.confirmTitle": "Usunąć historię kanału {name}?",
   "channel.settings.deleteHistory.confirmDescription":
-    "Wszystkie wiadomości i pliki tego kanału znikną z OpenBot, a członkowie o nich zapomną. Nie można tego cofnąć. Członkowie, instrukcje, wspomnienia, rutyny i zadania się nie zmienią.",
+    "Wszystkie wiadomości i pliki tego kanału znikną z OpenBot, a członkowie o nich zapomną. Nie można tego cofnąć. Członkowie, instrukcje, wspomnienia, rutyny i zadania się nie zmienią. OpenBot usuwa też historię przechowywaną przez dostawcę CLI. Część może zostać: Codex tylko archiwizuje swoje czaty, niektórzy dostawcy nie mogą usunąć swojej historii, a serwer ze starszą wersją ją zachowuje.",
   "channel.settings.deleteHistory.confirm": "Usuń historię",
   "channel.settings.deleteHistory.failed": "Nie udało się usunąć historii.",
   "channel.settings.routines": "Rutyny",

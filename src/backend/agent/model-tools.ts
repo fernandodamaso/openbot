@@ -24,6 +24,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
+import { Effect } from "effect";
 import type { AgentProvider } from "../agent-client";
 import { isEncodedModelOf } from "../encoded-model-id";
 import { workspaceOnlyUnavailable } from "../process-confinement";
@@ -583,6 +584,23 @@ function modelList(models: AgentModelOption[], provider?: AgentProvider, hiddenM
     models.some((model) => model.provider === id) ? [`${id}: ${ids(id)}`] : [],
   ).join("; ");
 }
+
+export const recheckRequestedProviders = Effect.fn("ModelTools.recheckRequestedProviders")(function* (
+  requests: readonly ModelRequest[],
+  hooks: {
+    listModels(): AgentModelOption[];
+    recheckMissingProviders(providers?: readonly AgentProvider[]): Effect.Effect<void>;
+  },
+) {
+  const named = requests.filter(({ provider, model }) => provider !== undefined || model !== undefined);
+  if (named.length === 0) return;
+  const models = hooks.listModels();
+  const providers = named.map(
+    ({ provider, model }) => provider ?? models.find((candidate) => candidate.id === model)?.provider,
+  );
+  const known = providers.filter((provider) => provider !== undefined);
+  yield* hooks.recheckMissingProviders(known.length === providers.length ? [...new Set(known)] : undefined);
+});
 
 export function requestedToolModel(
   request: ModelRequest,

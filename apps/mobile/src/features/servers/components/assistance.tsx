@@ -38,7 +38,7 @@ import { FollowUpToggle, ReloadSettings, useFinish } from "@/features/servers/co
 import { MenuButton } from "@/features/servers/components/menu-button";
 import { ProactivityArt } from "@/features/servers/components/proactivity-art";
 import { ServerAvatar } from "@/features/servers/components/server-avatar";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailableView } from "@/features/servers/components/server-unavailable-view";
 import {
   type FollowUpsScreenState,
@@ -178,16 +178,7 @@ export function AssistanceSettingsPage(props: FollowUpsScreenState) {
   if (query.isError || !query.data)
     return (
       <SettingsContent>
-        {query.isError ? (
-          <ServerLoadFailedView
-            title={t("error.agent.followUpsRead")}
-            error={query.error}
-            retrying={query.isFetching}
-            onRetry={() => void query.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("common.loading")}</SettingsNote>
-        )}
+        <ServerQueryState title={t("error.agent.followUpsRead")} loading={t("common.loading")} query={query} />
       </SettingsContent>
     );
   if (account) {

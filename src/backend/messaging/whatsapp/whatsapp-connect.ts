@@ -9,7 +9,8 @@ import type {
   WhatsAppLinkState,
   WhatsAppSender,
 } from "@openbot/contracts/ipc";
-import { cutMessagingName, isWhatsAppPairingRequest, isWhatsAppSender, MESSAGING_LIMITS } from "@openbot/contracts/ipc";
+import { isWhatsAppPairingRequest, isWhatsAppSender, MESSAGING_LIMITS } from "@openbot/contracts/ipc";
+import { cutText } from "@openbot/contracts/ipc-bounded-values";
 import { sourceText, type TranslatedLocale } from "@openbot/i18n/source";
 import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { newStoreKey } from "@openbot/whatsapp/auth-store";
@@ -196,7 +197,7 @@ export class WhatsAppConnect implements WhatsAppPolicy {
         failureNotices: this.failureNotices(record.connectionId),
         allowedSenders: this.#store
           .allowedSenders(record.connectionId)
-          .map((sender) => ({ ...sender, name: cutMessagingName(sender.name) }))
+          .map((sender) => ({ ...sender, name: cutText(sender.name, MESSAGING_LIMITS.name) }))
           .filter(isWhatsAppSender)
           .slice(0, MESSAGING_LIMITS.allowedSenders),
         pendingRequests: this.#requests.list(record.workspaceId).filter(isWhatsAppPairingRequest),

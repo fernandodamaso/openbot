@@ -175,7 +175,7 @@ function sessionOf(source: D1Database): D1RequestSession | null {
   return requestSessions.getStore()?.find((session) => session.source === source) ?? null;
 }
 
-function requestBookmark(request: Request, header: BookmarkHeader): D1SessionBookmark | null {
+export function requestBookmark(request: Request, header: BookmarkHeader): D1SessionBookmark | null {
   const value = request.headers.get(header);
   return isAccountBookmark(value) ? value : null;
 }

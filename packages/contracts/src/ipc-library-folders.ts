@@ -1,5 +1,6 @@
-import { isIdentifier } from "./ipc-bounded-values";
-import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "./runtime-values";
+import { decodeFolderPlacement, samePlacement } from "./folder-placement";
+import { decodeBoundedText, decodeExactRecord, decodeIdentifier, invalid } from "./ipc-decoding";
+import { isDynamicRecord, isNumber } from "./runtime-values";
 
 export const LIBRARY_FOLDER_LIMITS = {
   folders: 500,
@@ -199,11 +200,6 @@ function placed(
   return placement;
 }
 
-function samePlacement(left: Record<string, string>, right: Record<string, string>): boolean {
-  const keys = Object.keys(left);
-  return keys.length === Object.keys(right).length && keys.every((fileId) => left[fileId] === right[fileId]);
-}
-
 export function applyLibraryFolderAction(
   current: LibraryFoldersSnapshot,
   action: LibraryFolderAction,
@@ -314,51 +310,36 @@ export function applyLibraryFolderAction(
   }
 }
 
-function invalid(label: string): never {
-  throw new Error(`Invalid ${label}.`);
-}
-
-function identifier(value: unknown, label: string): string {
-  if (!isIdentifier(value)) invalid(label);
-  return value;
-}
-
 function folderName(value: unknown): string {
-  if (!isString(value) || value.length === 0 || value.length > LIBRARY_FOLDER_LIMITS.name)
-    invalid("library folder name");
-  return value;
+  return decodeBoundedText(value, LIBRARY_FOLDER_LIMITS.name, "library folder name");
 }
 
 function fileIds(value: unknown): string[] {
   if (!Array.isArray(value) || value.length > LIBRARY_FOLDER_LIMITS.files) invalid("library folder files");
-  return value.map((fileId) => identifier(fileId, "library folder file"));
+  return value.map((fileId) => decodeIdentifier(fileId, "library folder file"));
 }
 
 function nullableIdentifier(value: unknown, label: string): string | null {
-  return value === null ? null : identifier(value, label);
+  return value === null ? null : decodeIdentifier(value, label);
 }
 
 function decodeFolder(value: unknown): LibraryFolder {
   if (!isDynamicRecord(value)) invalid("library folder");
   const folder: LibraryFolder = {
-    id: identifier(value.id, "library folder"),
-    agentId: identifier(value.agentId, "library folder agent"),
+    id: decodeIdentifier(value.id, "library folder"),
+    agentId: decodeIdentifier(value.agentId, "library folder agent"),
     name: folderName(value.name),
   };
-  if (value.parentId !== undefined) folder.parentId = identifier(value.parentId, "library folder parent");
+  if (value.parentId !== undefined) folder.parentId = decodeIdentifier(value.parentId, "library folder parent");
   return folder;
 }
 
 function decodePlacement(value: unknown): Record<string, string> {
-  if (!isDynamicRecord(value)) invalid("library folder files");
-  const entries = Object.entries(value);
-  if (entries.length > LIBRARY_FOLDER_LIMITS.placements) invalid("library folder files");
-  return Object.fromEntries(
-    entries.map(([fileId, folderId]) => [
-      identifier(fileId, "library folder file"),
-      identifier(folderId, "library folder"),
-    ]),
-  );
+  return decodeFolderPlacement(value, LIBRARY_FOLDER_LIMITS.placements, {
+    placement: "library folder files",
+    item: "library folder file",
+    folder: "library folder",
+  });
 }
 
 export function decodeLibraryFoldersSnapshot(value: unknown): LibraryFoldersSnapshot {
@@ -377,46 +358,52 @@ export function decodeOptionalLibraryFoldersSnapshot(value: unknown): LibraryFol
   return value === null ? null : decodeLibraryFoldersSnapshot(value);
 }
 
-function exact(value: unknown, names: readonly string[]): DynamicRecord {
-  if (!isDynamicRecord(value) || Object.keys(value).some((key) => !names.includes(key)))
-    invalid("library folder action");
-  return value;
-}
-
 export function parseLibraryFolderAction(value: unknown): LibraryFolderAction {
   if (!isDynamicRecord(value)) invalid("library folder action");
   switch (value.type) {
     case "create": {
-      const input = exact(value, ["type", "id", "agentId", "name", "parentId", "fileIds"]);
+      const input = decodeExactRecord(
+        value,
+        ["type", "id", "agentId", "name", "parentId", "fileIds"],
+        "library folder action",
+      );
       const action: LibraryFolderAction = {
         type: "create",
-        id: identifier(input.id, "library folder"),
-        agentId: identifier(input.agentId, "library folder agent"),
+        id: decodeIdentifier(input.id, "library folder"),
+        agentId: decodeIdentifier(input.agentId, "library folder agent"),
         name: folderName(input.name),
       };
-      if (input.parentId !== undefined) action.parentId = identifier(input.parentId, "library folder parent");
+      if (input.parentId !== undefined) action.parentId = decodeIdentifier(input.parentId, "library folder parent");
       if (input.fileIds !== undefined) action.fileIds = fileIds(input.fileIds);
       return action;
     }
     case "rename": {
-      const input = exact(value, ["type", "folderId", "name"]);
-      return { type: "rename", folderId: identifier(input.folderId, "library folder"), name: folderName(input.name) };
+      const input = decodeExactRecord(value, ["type", "folderId", "name"], "library folder action");
+      return {
+        type: "rename",
+        folderId: decodeIdentifier(input.folderId, "library folder"),
+        name: folderName(input.name),
+      };
     }
     case "delete": {
-      const input = exact(value, ["type", "folderId"]);
-      return { type: "delete", folderId: identifier(input.folderId, "library folder") };
+      const input = decodeExactRecord(value, ["type", "folderId"], "library folder action");
+      return { type: "delete", folderId: decodeIdentifier(input.folderId, "library folder") };
     }
     case "move": {
-      const input = exact(value, ["type", "folderId", "parentId", "beforeFolderId"]);
+      const input = decodeExactRecord(
+        value,
+        ["type", "folderId", "parentId", "beforeFolderId"],
+        "library folder action",
+      );
       return {
         type: "move",
-        folderId: identifier(input.folderId, "library folder"),
+        folderId: decodeIdentifier(input.folderId, "library folder"),
         parentId: nullableIdentifier(input.parentId, "library folder parent"),
         beforeFolderId: nullableIdentifier(input.beforeFolderId, "library folder"),
       };
     }
     case "place": {
-      const input = exact(value, ["type", "fileIds", "folderId"]);
+      const input = decodeExactRecord(value, ["type", "fileIds", "folderId"], "library folder action");
       return {
         type: "place",
         fileIds: fileIds(input.fileIds),
@@ -424,7 +411,7 @@ export function parseLibraryFolderAction(value: unknown): LibraryFolderAction {
       };
     }
     case "restore": {
-      const input = exact(value, ["type", "folders", "placement"]);
+      const input = decodeExactRecord(value, ["type", "folders", "placement"], "library folder action");
       if (!Array.isArray(input.folders) || input.folders.length > LIBRARY_FOLDER_LIMITS.folders)
         invalid("library folders");
       return {

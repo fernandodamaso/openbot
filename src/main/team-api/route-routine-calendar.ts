@@ -34,6 +34,7 @@ import { Effect } from "effect";
 import type { ChannelService } from "../../backend/channel-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { parseRoutineCalendar } from "../ipc/agent-inputs";
+import { validTimezone } from "../valid-timezone";
 import type { TeamApiAgents, TeamApiWorkflows } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
@@ -166,19 +167,10 @@ function calendarRequest(body: unknown): RoutineCalendarRequest {
     )
       throw new Error("Invalid upcoming run limit.");
     const pausedDayTimeZone = isDynamicRecord(body) ? body.pausedDayTimeZone : undefined;
-    if (pausedDayTimeZone !== undefined && !(isString(pausedDayTimeZone) && knownTimeZone(pausedDayTimeZone)))
+    if (pausedDayTimeZone !== undefined && !(isString(pausedDayTimeZone) && validTimezone(pausedDayTimeZone)))
       throw new Error("Invalid paused day time zone.");
     return { from: new Date(range.from), to: new Date(range.to), upcomingRunLimit: limit, pausedDayTimeZone };
   } catch {
     throw new HttpError(400, sourceText("error.team.routineCalendarInvalid"));
-  }
-}
-
-function knownTimeZone(timeZone: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone });
-    return true;
-  } catch {
-    return false;
   }
 }

@@ -44,6 +44,7 @@ import {
 } from "./mcp-approval-relay";
 import { McpOperationError, mcpCall, mcpSync } from "./mcp-effects";
 import type { McpScopeRefusal } from "./mcp-oauth-provider";
+import { RequestEdges, refuseLargeRequest } from "./mcp-request-body";
 import { withResourceLinksAsText } from "./mcp-resource-links";
 import { handleMicrosoftGraphMcpRequest } from "./microsoft-graph-mcp";
 import { withoutHeaderLimit } from "./without-header-limit";
@@ -57,17 +58,12 @@ const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 const MAX_BUFFERED_BYTES = 2 * MAX_BODY_BYTES;
 const BODY_COPIES_IN_MEMORY = 2;
 const UNCOUNTED_BODY_BYTES = 64 * 1024;
-const REFUSED_BODY_EDGE_BYTES = 4 * 1024;
 const POST_HEADER_TIMEOUT_MS = 5 * 60_000;
 const MIN_UPLOAD_BYTES_PER_SECOND = 128 * 1024;
 const OTHER_HEADER_TIMEOUT_MS = 30_000;
 const MAX_REDIRECTS = 3;
 const SIGN_IN_NEEDED_CODE = -32001;
 const INTERNAL_ERROR_CODE = -32603;
-const REQUEST_TOO_LARGE_CODE = -32000;
-const LEADING_REQUEST_ID =
-  /^\s*\{\s*(?:"jsonrpc"\s*:\s*"2\.0"\s*,\s*)?"id"\s*:\s*(-?\d{1,16}|"(?:[^"\\]|\\.){0,256}")/u;
-const TRAILING_REQUEST_ID = /,\s*"id"\s*:\s*(-?\d{1,16}|"(?:[^"\\]|\\.){0,256}")\s*\}\s*$/u;
 const MAX_INITIALIZE_BYTES = 64 * 1024;
 const MAX_AGENT_NAME_LENGTH = 80;
 
@@ -299,7 +295,7 @@ export class McpOAuthProxy {
     const reservation = { bytes: 0 };
     yield* Effect.gen({ self: this }, function* () {
       const read = method === "POST" ? yield* this.#readBody(request, reservation) : { body: null, reservation };
-      if ("reason" in read) return refuseLargeRequest(response, read);
+      if ("reason" in read) return refuseLargeRequest(response, read.id, refusalMessage(read.reason));
       const initialize = read.body !== null && initializeRequest(read.body, request) !== null;
       const start = { answered: false };
       const relay = this.#relay(request, response, method, read, route, agentKey ?? null, controller, start);
@@ -350,14 +346,12 @@ export class McpOAuthProxy {
       let refused = Number.isSafeInteger(declared) ? fits(declared) : null;
       const chunks: Buffer[] = [];
       let size = 0;
-      let head = Buffer.alloc(0);
-      let tail = Buffer.alloc(0);
+      const edges = new RequestEdges();
       for await (const chunk of request) {
         const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         size += buffer.length;
         if (size > MAX_DISCARDED_BODY_BYTES) break;
-        if (head.length < REFUSED_BODY_EDGE_BYTES)
-          head = Buffer.concat([head, buffer.subarray(0, REFUSED_BODY_EDGE_BYTES - head.length)]);
+        edges.addHead(buffer);
         refused ??= fits(size);
         if (refused === null) {
           chunks.push(buffer);
@@ -365,11 +359,11 @@ export class McpOAuthProxy {
         }
         chunks.length = 0;
         this.#release(reservation);
-        tail = lastBytes(tail, buffer);
+        edges.addTail(buffer);
       }
       if (refused === null) return { body: Buffer.concat(chunks), reservation };
       logger.warn("The sign-in proxy refused an MCP request because of its size.", { bytes: size, reason: refused });
-      return { reason: refused, id: refusedRequestId(head, tail) };
+      return { reason: refused, id: edges.requestId() };
     });
   });
 
@@ -478,18 +472,17 @@ export class McpOAuthProxy {
       googleServer(target.url) && answersInBody(upstream.status) ? singleToolCallId(held.body) : null;
     if (call) held.body = null;
     else this.#sent(held);
-    if (refusedCallId !== null) {
-      const approval =
-        call && agentKey ? { call, origin: callOrigin(call), agentKey, target, token, controller, startedAt } : null;
-      const rewriter = explainsRefusals
-        ? approvalRefusalRewriter(
-            upstream.headers.get("content-type"),
-            target.url,
-            sourceText("error.backend.mcpApprovalUnavailable"),
-          )
-        : null;
+    const approval =
+      call && agentKey ? { call, origin: callOrigin(call), agentKey, target, token, controller, startedAt } : null;
+    const rewriter = explainsRefusals
+      ? approvalRefusalRewriter(
+          upstream.headers.get("content-type"),
+          target.url,
+          sourceText("error.backend.mcpApprovalUnavailable"),
+        )
+      : null;
+    if (refusedCallId !== null)
       return yield* this.#relayRefusedCall(upstream, refusedCallId, response, controller, approval, rewriter);
-    }
     response.writeHead(upstream.status, forwardedHeaders(upstream));
     response.flushHeaders();
     start.answered = upstream.ok;
@@ -498,27 +491,9 @@ export class McpOAuthProxy {
       return;
     }
     const stream = upstream.body;
-    if (call && agentKey && upstream.ok) {
-      const approval: ApprovalContext = {
-        call,
-        origin: callOrigin(call),
-        agentKey,
-        target,
-        token,
-        controller,
-        startedAt,
-      };
+    if (approval && upstream.ok)
       return yield* this.#relayToolCall(stream, upstream.headers.get("content-type"), response, approval);
-    }
-    const rewriter =
-      explainsRefusals && upstream.ok
-        ? approvalRefusalRewriter(
-            upstream.headers.get("content-type"),
-            target.url,
-            sourceText("error.backend.mcpApprovalUnavailable"),
-          )
-        : null;
-    yield* mcpCall(() => pipeBody(stream, response, controller.signal, rewriter));
+    yield* mcpCall(() => pipeBody(stream, response, controller.signal, upstream.ok ? rewriter : null));
   });
 
   readonly #relayRefusedCall = Effect.fn("McpOAuthProxy.relayRefusedCall")(function* (
@@ -936,34 +911,13 @@ interface HeldBody {
 
 interface BodyRefusal {
   reason: "too-large" | "busy";
-  id: JsonRpcId | undefined;
+  id: string | number | undefined;
 }
 
-function refuseLargeRequest(response: ServerResponse, refusal: BodyRefusal): void {
-  const message =
-    refusal.reason === "too-large"
-      ? sourceText("error.backend.mcpOAuthRequestTooLarge", { limit: MAX_BODY_MB })
-      : sourceText("error.backend.mcpOAuthProxyBusy");
-  response.writeHead(refusal.id === undefined ? 413 : 200, { "content-type": "application/json" });
-  response.end(
-    JSON.stringify({ jsonrpc: "2.0", id: refusal.id ?? null, error: { code: REQUEST_TOO_LARGE_CODE, message } }),
-  );
-}
-
-function lastBytes(tail: Buffer<ArrayBuffer>, buffer: Buffer): Buffer<ArrayBuffer> {
-  if (buffer.length >= REFUSED_BODY_EDGE_BYTES) return Buffer.from(buffer.subarray(-REFUSED_BODY_EDGE_BYTES));
-  return Buffer.concat([tail, buffer]).subarray(-REFUSED_BODY_EDGE_BYTES);
-}
-
-function refusedRequestId(head: Buffer, tail: Buffer): JsonRpcId | undefined {
-  const match = LEADING_REQUEST_ID.exec(head.toString("utf8")) ?? TRAILING_REQUEST_ID.exec(tail.toString("utf8"));
-  if (!match?.[1]) return undefined;
-  try {
-    const id = JSON.parse(match[1]);
-    return isString(id) || typeof id === "number" ? id : undefined;
-  } catch {
-    return undefined;
-  }
+function refusalMessage(reason: BodyRefusal["reason"]): string {
+  return reason === "too-large"
+    ? sourceText("error.backend.mcpOAuthRequestTooLarge", { limit: MAX_BODY_MB })
+    : sourceText("error.backend.mcpOAuthProxyBusy");
 }
 
 const send = Effect.fn("McpOAuthProxy.send")(function* (

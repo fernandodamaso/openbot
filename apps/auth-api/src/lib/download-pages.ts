@@ -8,7 +8,8 @@ import {
   OPENBOT_DOWNLOAD_PAGE_LINKS,
 } from "./landing-links";
 import { MOBILE_APP_ORDER, MOBILE_APPS, type MobilePlatform } from "./mobile-apps";
-import { OPENBOT_SITE_URL, OPENBOT_X_HANDLE, type PageSocialImage, pageSocialImageMeta } from "./site-metadata";
+import { OPENBOT_SITE_URL, type PageSocialImage } from "./site-metadata";
+import { englishPageHead } from "./site-page-head";
 import { OPENBOT_SOFTWARE_APPLICATION } from "./software-application";
 
 export const DOWNLOAD_PAGES_UPDATED_AT = "2026-10-15";
@@ -458,9 +459,6 @@ function breadcrumbData(platform: DownloadPagePlatform | "hub", siteUrl: string)
 
 export function downloadPageHead(platform: DownloadPagePlatform | "hub", siteUrl: string) {
   const page = platform === "hub" ? undefined : DOWNLOAD_PAGES[platform];
-  const title = page?.title ?? DOWNLOAD_HUB.title;
-  const description = page?.description ?? DOWNLOAD_HUB.description;
-  const url = downloadPageUrl(platform, siteUrl);
   const application = page
     ? {
         ...OPENBOT_SOFTWARE_APPLICATION,
@@ -468,28 +466,20 @@ export function downloadPageHead(platform: DownloadPagePlatform | "hub", siteUrl
         downloadUrl: page.installers.map((installer) => new URL(installer.href, siteUrl).toString()),
       }
     : OPENBOT_SOFTWARE_APPLICATION;
-  const image = pageSocialImageMeta(DOWNLOAD_SOCIAL_IMAGE, siteUrl);
+  const head = englishPageHead(siteUrl, {
+    path: downloadPagePath(platform),
+    title: page?.title ?? DOWNLOAD_HUB.title,
+    description: page?.description ?? DOWNLOAD_HUB.description,
+    image: DOWNLOAD_SOCIAL_IMAGE,
+  });
 
   return {
     meta: [
-      { title },
-      { name: "description", content: description },
-      { property: "og:type", content: "website" },
-      { property: "og:site_name", content: "OpenBot" },
-      { property: "og:locale", content: "en_US" },
-      { property: "og:url", content: url },
-      { property: "og:title", content: title },
-      { property: "og:description", content: description },
-      ...image.openGraph,
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: OPENBOT_X_HANDLE },
-      { name: "twitter:title", content: title },
-      { name: "twitter:description", content: description },
-      ...image.twitter,
+      ...head.meta,
       { "script:ld+json": application },
       { "script:ld+json": breadcrumbData(platform, siteUrl) },
       ...(page ? [{ "script:ld+json": faqStructuredData(page.faq) }] : []),
     ],
-    links: [{ rel: "canonical", href: url }],
+    links: head.links,
   };
 }

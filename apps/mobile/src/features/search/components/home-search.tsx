@@ -42,7 +42,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { useCSSVariable } from "uniwind";
-import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
+import { AgentAvatar } from "@/features/agents/components/agent-avatar";
 import { openChatFromPane, useChatListPane } from "@/features/agents/components/chat-list-pane-context";
 import { reportMobileNotification } from "@/features/analytics/failure-reports";
 import { MobileSearchResults, SearchCaption } from "@/features/search/components/mobile-search-results";
@@ -516,15 +516,7 @@ function TaskTargetRow({ agent, onPress }: { agent: MobileAgent; onPress: () => 
       style={({ pressed }) => ({ opacity: pressed ? 0.58 : 1 })}
       onPress={onPress}
     >
-      <BloubAvatar
-        agentId={agent.id}
-        serverId={agent.serverId}
-        hue={agent.avatarHue}
-        color={agent.avatarColor}
-        seed={agent.avatarSeed}
-        size={36}
-        animateIdle={false}
-      />
+      <AgentAvatar agent={agent} size={36} />
       <View className="min-w-0 flex-1 gap-0.5">
         <Typography.Paragraph className="font-medium" numberOfLines={1} style={typeScale.body}>
           {agent.name}
@@ -830,15 +822,7 @@ function TaskResultContent({
         onPress();
       }}
     >
-      <BloubAvatar
-        agentId={agent.id}
-        serverId={agent.serverId}
-        hue={agent.avatarHue}
-        color={agent.avatarColor}
-        seed={agent.avatarSeed}
-        size={26}
-        animateIdle={false}
-      />
+      <AgentAvatar agent={agent} size={26} />
       <Typography.Paragraph
         className="min-w-0 flex-1 font-semibold"
         numberOfLines={1}
@@ -870,15 +854,7 @@ function TargetChip({ agent, onPress }: { agent: MobileAgent; onPress: () => voi
       style={{ backgroundColor: `${color}2e` }}
       onPress={onPress}
     >
-      <BloubAvatar
-        agentId={agent.id}
-        serverId={agent.serverId}
-        hue={agent.avatarHue}
-        color={agent.avatarColor}
-        seed={agent.avatarSeed}
-        size={28}
-        animateIdle={false}
-      />
+      <AgentAvatar agent={agent} size={28} />
       <Typography.Paragraph
         className="font-semibold"
         numberOfLines={1}
@@ -1031,15 +1007,7 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
     <View className="pb-2">
       <View className="gap-2.5 px-5 pt-1">
         <View className="flex-row items-center gap-2">
-          <BloubAvatar
-            agentId={agent.id}
-            serverId={agent.serverId}
-            hue={agent.avatarHue}
-            color={agent.avatarColor}
-            seed={agent.avatarSeed}
-            size={40}
-            animateIdle={false}
-          />
+          <AgentAvatar agent={agent} size={40} />
           <Typography.Paragraph
             accessibilityRole="header"
             className="min-w-0 flex-1 font-semibold"
@@ -1202,15 +1170,7 @@ const AgentChip = memo(function AgentChip({
           className="w-15 items-center gap-2"
           style={[{ transform: [{ scale: pressed ? 0.96 : 1 }] }, PRESS_SCALE]}
         >
-          <BloubAvatar
-            agentId={agent.id}
-            serverId={agent.serverId}
-            hue={agent.avatarHue}
-            color={agent.avatarColor}
-            seed={agent.avatarSeed}
-            size={48}
-            animateIdle={false}
-          />
+          <AgentAvatar agent={agent} size={48} />
           <Typography.Paragraph
             align="center"
             className="w-full text-text-secondary"

@@ -1,3 +1,4 @@
+import type { DOMProps } from "expo/dom";
 import { expoGoOnAndroid } from "@/shared/lib/expo-go";
 
 const useExpoDOMWebView = !expoGoOnAndroid();
@@ -24,3 +25,11 @@ true;`;
 export const expoGoDomOptions = useExpoDOMWebView
   ? { useExpoDOMWebView }
   : { useExpoDOMWebView, injectedJavaScriptBeforeContentLoaded: restoreDomHostValues };
+
+export const HIDDEN_DOM: DOMProps = {
+  ...expoGoDomOptions,
+  containerStyle: { flex: 0, height: 1, left: 0, opacity: 0, position: "absolute", top: 0, width: 1 },
+  pointerEvents: "none",
+  scrollEnabled: false,
+  style: { flex: 0, height: 1, width: 1 },
+};

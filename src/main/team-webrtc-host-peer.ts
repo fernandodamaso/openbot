@@ -20,7 +20,6 @@ import { AGENT_WORKING_LIST_CAPABILITY } from "@openbot/contracts/team-protocol/
 import {
   addAttachmentDimensions,
   TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY,
-  withAttachmentDimensions,
 } from "@openbot/contracts/team-protocol/attachment-dimensions-v1";
 import { browserViewStreamSessionId } from "@openbot/contracts/team-protocol/browser-view-v1";
 import { TEAM_PROTOCOL_CAPABILITY_LIMITS } from "@openbot/contracts/team-protocol/capability-limits";
@@ -86,27 +85,20 @@ import {
   LARGE_AGENT_LISTS_CLOSE_REASON,
 } from "@openbot/contracts/team-protocol/large-agent-lists-v1";
 import { MCP_MANY_SERVERS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-many-servers-v1";
-import {
-  addNearPayments,
-  TEAM_NEAR_PAYMENT_CAPABILITY,
-  withNearPayments,
-} from "@openbot/contracts/team-protocol/near-payment-v1";
+import { addNearPayments, TEAM_NEAR_PAYMENT_CAPABILITY } from "@openbot/contracts/team-protocol/near-payment-v1";
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
-import { optionalTeamEvent } from "@openbot/contracts/team-protocol/optional-events";
+import { eventSkipsMessageExtensions, optionalTeamEvent } from "@openbot/contracts/team-protocol/optional-events";
 import {
   addPromptAnsweringAgents,
   TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
-  withPromptAnsweringAgents,
 } from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
 import {
   addPromptCloseReasons,
   TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
-  withPromptCloseReasons,
 } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
 import {
   addPromptQuestionDetails,
   TEAM_PROMPT_DETAIL_CAPABILITY,
-  withPromptQuestionDetails,
 } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import {
   PROVIDER_ACCOUNT_USAGE_CAPABILITY,
@@ -122,60 +114,38 @@ import {
   encodeRemoteDesktopSignalBinary,
   encodeRemoteDesktopSignalControl,
 } from "@openbot/contracts/team-protocol/remote-stream-v1";
-import {
-  addReplySteps,
-  TEAM_REPLY_STEPS_CAPABILITY,
-  withReplySteps,
-} from "@openbot/contracts/team-protocol/reply-steps-v1";
+import { addReplySteps, TEAM_REPLY_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/reply-steps-v1";
 import { ROUTINE_CARDS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-cards-v1";
 import { ROUTINE_RESULTS_WHATSAPP_CAPABILITY } from "@openbot/contracts/team-protocol/routine-results-whatsapp-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
-import {
-  addSkillSuggestionNames,
-  SKILL_LEARNING_CAPABILITY,
-  withSkillSuggestionNames,
-} from "@openbot/contracts/team-protocol/skill-learning-v1";
+import { addSkillSuggestionNames, SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import { STORAGE_SHARED_CAPABILITY } from "@openbot/contracts/team-protocol/storage-shared-v1";
 import { STORAGE_WORKFLOW_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-workflow-files-v1";
-import {
-  decodeSyncServerMessage,
-  isSyncClientMessage,
-  type SyncClientMessage,
-} from "@openbot/contracts/team-protocol/sync-v1";
-import {
-  addRecipientThreads,
-  TEAMMATE_THREADS_CAPABILITY,
-  withRecipientThreads,
-} from "@openbot/contracts/team-protocol/teammate-threads-v1";
+import { isSyncClientMessage, type SyncClientMessage } from "@openbot/contracts/team-protocol/sync-v1";
+import { addRecipientThreads, TEAMMATE_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/teammate-threads-v1";
 import {
   addUiBlockAdminActions,
   TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY,
-  withUiBlockAdminActions,
 } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
 import {
   addUiBlockArchiveThreads,
   TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY,
-  withUiBlockArchiveThreads,
 } from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
 import {
   addUiBlockAutoAnswers,
   TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY,
-  withUiBlockAutoAnswers,
 } from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
 import {
   addUiBlockHealthRequests,
   TEAM_UI_BLOCK_HEALTH_CAPABILITY,
-  withUiBlockHealthRequests,
 } from "@openbot/contracts/team-protocol/ui-block-health-v1";
 import {
   addUiBlockLocationRequests,
   TEAM_UI_BLOCK_LOCATION_CAPABILITY,
-  withUiBlockLocationRequests,
 } from "@openbot/contracts/team-protocol/ui-block-location-v1";
 import {
   addUiBlockVaultRequests,
   TEAM_UI_BLOCK_VAULT_CAPABILITY,
-  withUiBlockVaultRequests,
 } from "@openbot/contracts/team-protocol/ui-block-vault-v1";
 import { TEAM_USAGE_MONEY_CAPABILITY } from "@openbot/contracts/team-protocol/usage-money-v1";
 import { encodeTeamProtocolV1ClientEvent } from "@openbot/contracts/team-protocol/v1";
@@ -184,6 +154,7 @@ import {
   decodeTeamProtocolV2EventFrame,
   decodeTeamProtocolV2RpcFrame,
   encodeTeamProtocolV2Frame,
+  TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES,
   type TeamProtocolV2AuthFrame,
   type TeamProtocolV2Json,
   type TeamProtocolV2RpcFrame,
@@ -236,7 +207,6 @@ import { decodeTeamProtocolV10WebRtcHttpRequest } from "@openbot/contracts/team-
 import {
   addVoiceRecordings,
   VOICE_MESSAGE_AUDIO_CAPABILITY,
-  withVoiceRecordings,
 } from "@openbot/contracts/team-protocol/voice-message-audio-v1";
 import {
   FILE_REQUEST_ID_CAPABILITY,
@@ -1323,101 +1293,87 @@ export class TeamWebRtcHostPeer {
     socket.on("message", (data, binary) => {
       if (binary || !this.#peerId) return;
       const sequence = this.#nextEventSequence + this.#events.length;
+      const raw = data.toString();
+      if (raw.startsWith('{"type":"sync-')) {
+        if (Number.isSafeInteger(sequence) && sequence >= 1) {
+          const wrapped = `{"version":2,"type":"event","sequence":${sequence},"payload":${raw}}`;
+          if (
+            wrapped.length * 3 <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES ||
+            Buffer.byteLength(wrapped, "utf8") <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES
+          ) {
+            this.#queueAndDispatchEvent({ frame: wrapped, sequence, latestState: null });
+            return;
+          }
+        }
+        this.#restartThreadConversations();
+        return;
+      }
       let frame: string;
       let latestState: string | null;
       try {
-        const event = JSON.parse(data.toString());
+        const event = JSON.parse(raw);
         latestState = latestStateOf(event);
-        const sync = decodeSyncServerMessage(event);
-        const channel =
-          sync ??
-          optionalTeamEvent(event, {
-            routineCards: this.#peerCapabilities.has(ROUTINE_CARDS_CAPABILITY),
-            agentTaskUiBlocks: this.#peerCapabilities.has(AGENT_TASK_UI_BLOCKS_CAPABILITY),
-            promptMultiSelect: this.#peerCapabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY),
-            deltaItemType: this.#peerCapabilities.has(CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY),
-          });
-        frame = encodeTeamProtocolV2Frame(
-          channel
-            ? decodeTeamProtocolV2EventFrame({
-                version: 2,
-                type: "event",
-                sequence,
-                payload: channel,
-              })
-            : (this.#peerCapabilities.has(TEAM_OPEN_PROVIDERS_CAPABILITY)
-                ? createTeamProtocolV8Event
-                : this.#peerCapabilities.has(TEAM_PI_MUSE_CAPABILITY)
-                  ? createTeamProtocolV7Event
-                  : this.#peerCapabilities.has(TEAM_CURSOR_CLINE_CAPABILITY)
-                    ? createTeamProtocolV6Event
-                    : this.#peerCapabilities.has(TEAM_LOCAL_PROVIDERS_CAPABILITY)
-                      ? createTeamProtocolV5Event
-                      : this.#peerCapabilities.has("opencode")
-                        ? createTeamProtocolV4Event
-                        : createTeamProtocolV2Event)(sequence, event, {
-                preserveSemanticTags: supportsTeamSemanticTags(this.#peerCapabilities),
-                preserveBrowserSecrets: this.#peerCapabilities.has("browser-secret-handoff"),
-                browserSignIn: this.#peerCapabilities.has(BROWSER_SIGN_IN_CAPABILITY),
-                browserVaultSkip: this.#peerCapabilities.has(BROWSER_VAULT_SKIP_CAPABILITY),
-                contextUsage: this.#peerCapabilities.has(TEAM_CONTEXT_USAGE_CAPABILITY),
-                backgroundWork: this.#peerCapabilities.has(AGENT_BACKGROUND_WORK_CAPABILITY),
-                planSteps: this.#peerCapabilities.has(AGENT_PLAN_STEPS_CAPABILITY),
-                workingAgents: this.#peerCapabilities.has(AGENT_WORKING_LIST_CAPABILITY),
-                usageTertiary: this.#peerCapabilities.has(TEAM_USAGE_TERTIARY_CAPABILITY),
-                usageGroups: this.#peerCapabilities.has(TEAM_USAGE_GROUPS_CAPABILITY),
-                usageReadFailed: this.#peerCapabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
-                usageReadFailedReason: this.#peerCapabilities.has(TEAM_USAGE_READ_FAILED_REASON_CAPABILITY),
-                usageMoney: this.#peerCapabilities.has(TEAM_USAGE_MONEY_CAPABILITY),
-                agentPendingRuntime: this.#peerCapabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
-                agentSetupGuide: this.#peerCapabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
-                queueHold: this.#peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
-                queueHoldSignIn: this.#peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
-                queueWelcome: this.#peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
-                errorLink: this.#peerCapabilities.has(AGENT_ERROR_LINK_CAPABILITY),
-                turnRetry: this.#peerCapabilities.has(AGENT_TURN_RETRY_CAPABILITY),
-                deltaItemType: this.#peerCapabilities.has(CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY),
-                uiBlocks: this.#peerCapabilities.has(TEAM_UI_BLOCKS_CAPABILITY),
-                subagents: this.#peerCapabilities.has(TEAM_SUBAGENTS_CAPABILITY),
-                promptMultiSelect: this.#peerCapabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY),
-                videoGeneration: this.#peerCapabilities.has(TEAM_VIDEO_GENERATION_CAPABILITY),
-                memoryChanges: this.#peerCapabilities.has(TEAM_MEMORY_CHANGES_CAPABILITY),
-                turnStartedAt: this.#peerCapabilities.has(TEAM_TURN_STARTED_AT_CAPABILITY),
-              }),
-        );
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY))
-          frame = withUiBlockAutoAnswers(frame, event);
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)) frame = withUiBlockVaultRequests(frame, event);
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY))
-          frame = withUiBlockLocationRequests(frame, event);
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY))
-          frame = withUiBlockHealthRequests(frame, event);
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY))
-          frame = withUiBlockAdminActions(frame, event);
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY))
-          frame = withUiBlockArchiveThreads(frame, event);
-        if (this.#peerCapabilities.has(TEAM_REPLY_STEPS_CAPABILITY)) frame = withReplySteps(frame, event);
-        if (this.#peerCapabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)) frame = withNearPayments(frame, event);
-        if (this.#peerCapabilities.has(SKILL_LEARNING_CAPABILITY)) frame = withSkillSuggestionNames(frame, event);
-        if (this.#peerCapabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)) frame = withPromptQuestionDetails(frame, event);
-        if (this.#peerCapabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY))
-          frame = withPromptCloseReasons(frame, event);
-        if (this.#peerCapabilities.has(TEAM_PROMPT_ANSWERED_BY_CAPABILITY))
-          frame = withPromptAnsweringAgents(frame, event);
-        if (this.#peerCapabilities.has(TEAMMATE_THREADS_CAPABILITY)) frame = withRecipientThreads(frame, event);
-        if (this.#peerCapabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)) frame = withVoiceRecordings(frame, event);
-        if (this.#peerCapabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY))
-          frame = withAttachmentDimensions(frame, event);
+        const channel = optionalTeamEvent(event, {
+          routineCards: this.#peerCapabilities.has(ROUTINE_CARDS_CAPABILITY),
+          agentTaskUiBlocks: this.#peerCapabilities.has(AGENT_TASK_UI_BLOCKS_CAPABILITY),
+          promptMultiSelect: this.#peerCapabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY),
+          deltaItemType: this.#peerCapabilities.has(CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY),
+        });
+        const eventFrame = channel
+          ? decodeTeamProtocolV2EventFrame({
+              version: 2,
+              type: "event",
+              sequence,
+              payload: channel,
+            })
+          : (this.#peerCapabilities.has(TEAM_OPEN_PROVIDERS_CAPABILITY)
+              ? createTeamProtocolV8Event
+              : this.#peerCapabilities.has(TEAM_PI_MUSE_CAPABILITY)
+                ? createTeamProtocolV7Event
+                : this.#peerCapabilities.has(TEAM_CURSOR_CLINE_CAPABILITY)
+                  ? createTeamProtocolV6Event
+                  : this.#peerCapabilities.has(TEAM_LOCAL_PROVIDERS_CAPABILITY)
+                    ? createTeamProtocolV5Event
+                    : this.#peerCapabilities.has("opencode")
+                      ? createTeamProtocolV4Event
+                      : createTeamProtocolV2Event)(sequence, event, {
+              preserveSemanticTags: supportsTeamSemanticTags(this.#peerCapabilities),
+              preserveBrowserSecrets: this.#peerCapabilities.has("browser-secret-handoff"),
+              browserSignIn: this.#peerCapabilities.has(BROWSER_SIGN_IN_CAPABILITY),
+              browserVaultSkip: this.#peerCapabilities.has(BROWSER_VAULT_SKIP_CAPABILITY),
+              contextUsage: this.#peerCapabilities.has(TEAM_CONTEXT_USAGE_CAPABILITY),
+              backgroundWork: this.#peerCapabilities.has(AGENT_BACKGROUND_WORK_CAPABILITY),
+              planSteps: this.#peerCapabilities.has(AGENT_PLAN_STEPS_CAPABILITY),
+              workingAgents: this.#peerCapabilities.has(AGENT_WORKING_LIST_CAPABILITY),
+              usageTertiary: this.#peerCapabilities.has(TEAM_USAGE_TERTIARY_CAPABILITY),
+              usageGroups: this.#peerCapabilities.has(TEAM_USAGE_GROUPS_CAPABILITY),
+              usageReadFailed: this.#peerCapabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
+              usageReadFailedReason: this.#peerCapabilities.has(TEAM_USAGE_READ_FAILED_REASON_CAPABILITY),
+              usageMoney: this.#peerCapabilities.has(TEAM_USAGE_MONEY_CAPABILITY),
+              agentPendingRuntime: this.#peerCapabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
+              agentSetupGuide: this.#peerCapabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
+              queueHold: this.#peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
+              queueHoldSignIn: this.#peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
+              queueWelcome: this.#peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
+              errorLink: this.#peerCapabilities.has(AGENT_ERROR_LINK_CAPABILITY),
+              turnRetry: this.#peerCapabilities.has(AGENT_TURN_RETRY_CAPABILITY),
+              deltaItemType: this.#peerCapabilities.has(CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY),
+              uiBlocks: this.#peerCapabilities.has(TEAM_UI_BLOCKS_CAPABILITY),
+              subagents: this.#peerCapabilities.has(TEAM_SUBAGENTS_CAPABILITY),
+              promptMultiSelect: this.#peerCapabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY),
+              videoGeneration: this.#peerCapabilities.has(TEAM_VIDEO_GENERATION_CAPABILITY),
+              memoryChanges: this.#peerCapabilities.has(TEAM_MEMORY_CHANGES_CAPABILITY),
+              turnStartedAt: this.#peerCapabilities.has(TEAM_TURN_STARTED_AT_CAPABILITY),
+            });
+        const skipExtensions =
+          isDynamicRecord(event) && isString(event.type) && eventSkipsMessageExtensions(event.type);
+        if (!skipExtensions) withBlockExtensions(this.#peerCapabilities, event, eventFrame);
+        frame = encodeTeamProtocolV2Frame(eventFrame);
       } catch {
         this.#restartThreadConversations();
         return;
       }
-      this.#queueEvent({ frame, sequence, latestState });
-      const sessionId = this.#localSessionId;
-      if (sessionId && this.#eventSender !== sessionId) {
-        this.#eventSender = sessionId;
-        this.#dispatch(this.#sendEvents(sessionId));
-      }
+      this.#queueAndDispatchEvent({ frame, sequence, latestState });
     });
     socket.once("error", () => socket.close());
     socket.once("close", (_code, reason) => {
@@ -1431,6 +1387,15 @@ export class TeamWebRtcHostPeer {
       )
         this.#scheduleLocalEventsReconnect();
     });
+  }
+
+  #queueAndDispatchEvent(event: QueuedEvent): void {
+    this.#queueEvent(event);
+    const sessionId = this.#localSessionId;
+    if (sessionId && this.#eventSender !== sessionId) {
+      this.#eventSender = sessionId;
+      this.#dispatch(this.#sendEvents(sessionId));
+    }
   }
 
   #queueEvent(event: QueuedEvent): void {
@@ -1855,11 +1820,7 @@ class GatewayError extends Error {
   }
 }
 
-function withBlockExtensions(
-  capabilities: ReadonlySet<string>,
-  source: unknown,
-  encoded: TeamProtocolV2Json,
-): TeamProtocolV2Json {
+function withBlockExtensions<Value>(capabilities: ReadonlySet<string>, source: unknown, encoded: Value): Value {
   if (capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)) addUiBlockAutoAnswers(encoded, source);
   if (capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)) addUiBlockVaultRequests(encoded, source);
   if (capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)) addUiBlockLocationRequests(encoded, source);

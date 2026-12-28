@@ -120,3 +120,14 @@ export function sendTruthCounts(
     Effect.catch(() => direct),
   );
 }
+
+export function repairClaims(gapMs: number, kept: number): (key: string, now: number) => boolean {
+  const claimedAt = new Map<string, number>();
+  return (key, now) => {
+    const last = claimedAt.get(key);
+    if (last !== undefined && now - last < gapMs) return false;
+    if (claimedAt.size >= kept) claimedAt.clear();
+    claimedAt.set(key, now);
+    return true;
+  };
+}

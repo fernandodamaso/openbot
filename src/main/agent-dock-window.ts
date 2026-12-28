@@ -23,6 +23,7 @@ import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Deferred, Effect, Schema, Semaphore } from "effect";
 import type { BrowserWindow, Display, Rectangle, Screen } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
+import { showOverlaysOnAllKwinDesktops } from "./linux-kwin-overlay";
 import { forceActivateX11Window } from "./linux-x11-activation";
 import { setX11InputShape } from "./linux-x11-input-shape";
 import { keepPanelStationary } from "./mac-panel-activation";
@@ -56,6 +57,7 @@ export interface AgentDockWindowControllerOptions {
   ensureMainWindow?: () => Promise<BrowserWindow>;
   presentMainWindow: (window: BrowserWindow) => void;
   sendMessage: (action: AgentDockSendAction) => Effect.Effect<void, AgentDockFailed>;
+  desktopIgnoresWindowShape?: boolean;
   pointerForwarding?: PointerForwardingGate | null;
   topmost?: WindowsTopmostKeeper | null;
 }
@@ -280,7 +282,7 @@ export class AgentDockWindowController {
     if (!entry.shape) return;
     const rects = entry.shape.map((rect) => zoomedRect(rect, this.#zoom()));
     if (this.#options.windowKind === "x11") {
-      entry.window.setShape(rects);
+      if (!this.#options.desktopIgnoresWindowShape) entry.window.setShape(rects);
       this.#scheduleInputShape(entry);
     }
     if (this.#options.windowKind !== "tool") return;
@@ -507,7 +509,7 @@ export class AgentDockWindowController {
           keepPanelStationary(window);
         }
         if (this.#options.windowKind === "x11") {
-          window.setShape([]);
+          if (!this.#options.desktopIgnoresWindowShape) window.setShape([]);
           const restoreInputShape = () => {
             if (owned()) this.#scheduleInputShape(entry);
           };
@@ -572,7 +574,9 @@ export class AgentDockWindowController {
 
   #show(window: BrowserWindow): void {
     window.showInactive();
-    if (this.#options.windowKind === "x11") window.setVisibleOnAllWorkspaces(true);
+    if (this.#options.windowKind !== "x11") return;
+    window.setVisibleOnAllWorkspaces(true);
+    showOverlaysOnAllKwinDesktops();
   }
 
   destroy(): void {

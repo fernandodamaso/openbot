@@ -1,4 +1,4 @@
-import { concatBytes } from "./crypto";
+import { concatBytes } from "@noble/hashes/utils.js";
 import { type CurveKeyPair, sharedKey, verify, withKeyType } from "./curve";
 import { initialRootKey, rootStep } from "./kdf";
 import type { PreKeySignalMessage } from "./messages";

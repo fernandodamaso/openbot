@@ -1,3 +1,4 @@
+import { isAccountBookmark } from "@openbot/contracts/account-bookmark";
 import type { RemoteMemberRole } from "@openbot/contracts/signal-protocol/ticket";
 import { Effect, Option, Schema } from "effect";
 import type { HostState } from "./host-state-object";
@@ -16,8 +17,14 @@ interface MembershipTruthBindings extends TruthCounterBindings {
 
 type ActiveMembership = { readonly membership_id: string; readonly role: RemoteMemberRole };
 
+export type HostReadStart = D1SessionBookmark | "first-unconstrained" | null;
+
 type MembershipTruthAnswer =
-  | { readonly state: "valid"; readonly membership: ActiveMembership | null }
+  | {
+      readonly state: "valid";
+      readonly membership: ActiveMembership | null;
+      readonly hostReadStart: HostReadStart;
+    }
   | { readonly state: "unavailable" };
 
 type MembersAnswer =
@@ -97,6 +104,11 @@ function objectCall<Answer>(call: () => Promise<Answer>): Effect.Effect<ObjectRe
     }),
     Effect.catch(() => Effect.succeed<ObjectReply<Answer>>({ state: "failed" })),
   );
+}
+
+function hostReadStart(reply: Extract<HostTruthMembershipAnswer, { state: "valid" }>): HostReadStart {
+  if (reply.truth_source === "main") return "first-unconstrained";
+  return isAccountBookmark(reply.host_bookmark) ? reply.host_bookmark : null;
 }
 
 function compareKind(reply: ObjectReply, expected: ActiveMembership | null): CompareKind {
@@ -187,18 +199,15 @@ export function membershipTruth(
         ? yield* options.repair(hostId, now).pipe(Effect.andThen(askObject(hostId, userId)))
         : first;
     if (reply.state === "valid" || reply.state === "deleted") {
-      const answer: MembershipTruthAnswer = {
-        state: "valid",
-        membership: reply.state === "valid" ? reply.membership : null,
-      };
-      yield* later(sharedCache.put(key, JSON.stringify(answer), now));
+      const membership = reply.state === "valid" ? reply.membership : null;
+      yield* later(sharedCache.put(key, JSON.stringify({ state: "valid", membership }), now));
       yield* count("read.object", now);
-      return answer;
+      return { state: "valid", membership, hostReadStart: reply.state === "valid" ? hostReadStart(reply) : null };
     }
     const cached = fallback === "cache" ? yield* sharedCache.get(key, now, MEMBERSHIP_ANSWER_MAX_AGE_MS) : null;
     const found = cached === null ? null : Option.getOrNull(decodeCached(cached));
     yield* count(found ? "read.cache" : "read.unavailable", now);
-    return found ?? UNAVAILABLE;
+    return found ? { ...found, hostReadStart: null } : UNAVAILABLE;
   });
 
   const members = Effect.fn("MembershipTruth.members")(function* (

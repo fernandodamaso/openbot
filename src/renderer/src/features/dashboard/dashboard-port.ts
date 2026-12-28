@@ -1,4 +1,5 @@
 import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import { onServerReconnect } from "../../server-reconnect";
 
 export interface DashboardPort {
   storage: Pick<
@@ -41,12 +42,7 @@ export function dashboardPort(): DashboardPort {
         )
           listener();
       });
-      let online = true;
-      const stopServers = api.servers.onEvent((servers) => {
-        const next = servers.some((server) => server.id === serverId && server.state === "online");
-        if (next && !online) listener();
-        online = next;
-      });
+      const stopServers = onServerReconnect(serverId, listener);
       return () => {
         stop();
         stopServers();

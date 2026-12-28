@@ -90,6 +90,13 @@ The access checks stay per request:
   runs: it reads the upload again, deletes the R2 object when the upload is not activating or
   active, and returns `upload_expired`.
 
+## File list lifetime
+
+Only an upload in progress reads `site_upload_files`. When the service deletes the files of a
+replaced or abandoned version, it deletes the file list of that version in the same batch. The list
+of the live version stays. Versions that lost their files before this change keep their list until
+the site row is deleted.
+
 ## Rollback
 
 Set `CATALOG_CACHE` or `SITE_UPLOAD_BATCH_READS` to `off` in `apps/auth-api/wrangler.jsonc` and

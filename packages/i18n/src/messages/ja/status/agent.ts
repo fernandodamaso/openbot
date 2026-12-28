@@ -44,6 +44,17 @@ export const messages = {
     "このチャットがモデルのコンテキストウィンドウを使い切ったため、モデルが応答する余地がありませんでした。",
   "status.agent.modelSwitchCauseStalled": "{provider} が応答しなくなりました。",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} の接続が切れました。",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "レート制限またはプランの割り当てに達したため、Gemini がリクエストを拒否しました。",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "保存された Gemini API キーがレート制限または割り当てに達したため、Gemini がリクエストを拒否しました。",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google に前のモデルの空き容量がありませんでした。",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini は前のモデルを使用できませんでした。",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Google の Gemini サービスがリクエストを完了しませんでした。",
+  "status.agent.modelSwitchCauseGeminiSignInRefused":
+    "Google はこのリクエストの Gemini サインインを受け付けませんでした。",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini は保存された API キーを拒否しました。",
+  "status.agent.modelSwitchCauseGeminiVerification": "Gemini が応答するには、Google でアカウントの確認が必要です。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} が回答なしでターンを終了しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} のクレジットがなくなりました。{model} に切り替えました。再び使うには、クレジットを追加してから選択してください。",
@@ -242,6 +253,17 @@ export const messages = {
   "status.agent.planStopped":
     "プランに未完了のステップを残してエージェントが停止しました。続けるにはメッセージを送信してください。",
   "status.agent.turnStopped": "エージェントが停止しました。",
+  "status.agent.turnStoppedVideo":
+    "エージェントは停止しましたが、開始した動画の生成は止まりません。{credits} クレジットを使い、完成するとこのチャットに表示されます。",
+  "status.agent.turnStoppedImage":
+    "エージェントは停止しましたが、開始した画像の生成は止まりません。{credits} クレジットを使い、完成するとこのチャットに表示されます。",
+  "status.agent.turnStoppedMedia":
+    "エージェントは停止しましたが、開始した動画と画像 {files} 件の生成は止まりません。{credits} クレジットを使い、完成するとこのチャットに表示されます。",
+  "status.agent.turnStoppedMediaNotMade":
+    "エージェントが停止しました。開始した動画または画像は生成されず、クレジットは使われませんでした。",
+  "status.agent.turnStoppedMediaMissing":
+    "エージェントが停止しました。OpenBot は開始した動画または画像を取得できませんでした。{reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot は、開始した別の動画または画像を受け取れませんでした。",
   "status.agent.restartStopped":
     "エージェントが終わる前に OpenBot が再起動しました。続けるにはメッセージを送信してください。",
   "status.agent.restartContinues": "エージェントが終わる前に OpenBot が再起動しました。エージェントは続行します。",

@@ -42,7 +42,7 @@ const CREATE_TIMEOUT_MS = 120_000;
 /** @typedef {Agent & {status?:string, turnStartedAt?:string|null, queuedMessages?:number}} ListedAgent */
 /** @typedef {{token:string,url:string}} Connection */
 /** @typedef {Map<string, true|string>} Options */
-/** @typedef {{status:string,id:string,error?:string|null,answer?:string|null,state?:string}} Delivery */
+/** @typedef {{status:string,id:string,error?:string|null,answer?:string|null,earlierAnswers?:string[],state?:string}} Delivery */
 
 class CliError extends Error {
   /** @param {string} message @param {number} exitCode @param {boolean} [stale] */
@@ -492,14 +492,15 @@ async function routineCommand(rest, flags) {
 /** @param {Agent} agent @param {Delivery} delivery */
 function describeDelivery(agent, delivery) {
   const { name, id } = agent;
-  const { status, state, answer, error } = delivery;
+  const { status, state, answer, earlierAnswers = [], error } = delivery;
   if (state === "timed-out") return `Timed out while ${name} works (${status}). Delivery ${delivery.id} continues.`;
   if (state === "needs-person")
     return `${name} waits for a person: answer in OpenBot, then run "openbot-cli status ${id} ${delivery.id}".`;
-  if (status === "completed") return answer ?? `${name} finished with no answer.`;
   if (!finished(status)) return `${name}: ${status}.`;
+  const answers = [...earlierAnswers, answer].filter(Boolean).join("\n\n");
+  if (status === "completed") return answers || `${name} finished with no answer.`;
   const summary = error ? `${status}: ${error}` : status;
-  return [`${name}: ${summary}`, answer].filter(Boolean).join("\n");
+  return [`${name}: ${summary}`, answers].filter(Boolean).join("\n");
 }
 
 async function runCli() {

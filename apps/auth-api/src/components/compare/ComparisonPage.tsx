@@ -1,23 +1,19 @@
-import { Link } from "@tanstack/solid-router";
 import { For } from "solid-js";
 import { type Comparison, comparisonScore, OPENBOT_PLANS } from "../../content/compare/comparison";
-import { type CollectionArticle, type ContentCollection, formatArticleDate } from "../../lib/content-collection";
-import { ArticleGradient } from "../content/ArticleGradient";
+import type { CollectionArticle, ContentCollection } from "../../lib/content-collection";
 import { DataArticleFrame } from "../content/DataArticleFrame";
-import { LandingIcon } from "../landing/LandingIcon";
 import {
-  CheckedMeta,
   ChoiceCard,
   CompareFaq,
+  CompareHero,
   CompareMarks,
   CompareSources,
+  GlanceTable,
   PlanCard,
   RevealSection,
   SideCard,
-  SideMark,
   type SideProps,
   UnbrokenName,
-  ValueCell,
 } from "./CompareParts";
 import { RivalMark } from "./RivalMark";
 
@@ -29,36 +25,23 @@ export interface ComparisonPageProps {
 
 export function ComparisonPage(props: ComparisonPageProps) {
   const rival = () => props.comparison.rival;
-  const openbot: SideProps = { side: "openbot", name: "OpenBot" };
-  const rivalSide = (): SideProps => ({ side: "rival", name: rival().name, mark: rival().mark });
+  const openbot: SideProps<"openbot"> = { side: "openbot", name: "OpenBot" };
+  const rivalSide = (): SideProps<"rival"> => ({ side: "rival", name: rival().name, mark: rival().mark });
   const score = () => comparisonScore(props.comparison.rows, ["openbot", "rival"]);
   const topics = () => props.comparison.rows.length;
 
   return (
     <DataArticleFrame collection={props.collection} article={props.article}>
-      <header class="compare-hero">
-        <div class="compare-hero-copy" data-enter="post-copy">
-          <Link class="post-article-back" to={props.collection.indexRoute}>
-            {props.collection.backLabel}
-          </Link>
-          <p class="compare-eyebrow">Comparison</p>
-          <h1 class="compare-title">
-            <UnbrokenName text={props.article.title} names={[rival().name]} />
-          </h1>
-          <p class="compare-standfirst">{props.article.description}</p>
-          <CheckedMeta checkedAt={props.comparison.checkedAt} />
-        </div>
-
-        <div class="compare-stage" aria-hidden="true">
-          <ArticleGradient
-            title={props.article.title}
-            art={{ collection: props.collection, slug: props.article.slug, shape: "featured" }}
-            mode="live"
-            class="compare-stage-art"
-          />
-          <CompareMarks sides={[openbot, rivalSide()]} />
-        </div>
-      </header>
+      <CompareHero
+        collection={props.collection}
+        article={props.article}
+        eyebrow="Comparison"
+        title={<UnbrokenName text={props.article.title} names={[rival().name]} />}
+        standfirst={props.article.description}
+        checkedAt={props.comparison.checkedAt}
+      >
+        <CompareMarks sides={[openbot, rivalSide()]} />
+      </CompareHero>
 
       <RevealSection class="compare-answer" titleId="compare-answer-title" title="The short answer">
         <p class="compare-answer-text">{props.comparison.answer}</p>
@@ -88,46 +71,11 @@ export function ComparisonPage(props: ComparisonPageProps) {
         <p class="compare-glance-summary">
           OpenBot is better on {score()[0]} of {topics()} topics, and {rival().name} on {score()[1]}.
         </p>
-        <div class="compare-table-frame">
-          <table class="compare-table">
-            <caption class="sr-only">
-              OpenBot and {rival().name} compared, as checked on {formatArticleDate(props.comparison.checkedAt)}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">
-                  <span class="sr-only">Topic</span>
-                </th>
-                <For each={[openbot, rivalSide()]}>
-                  {(side) => (
-                    <th scope="col" data-side={side.side}>
-                      <span class="compare-table-brand">
-                        <SideMark mark={side.mark} class="compare-table-logo" />
-                        {side.name}
-                      </span>
-                    </th>
-                  )}
-                </For>
-              </tr>
-            </thead>
-            <tbody>
-              <For each={props.comparison.rows}>
-                {(row, index) => (
-                  <tr style={{ "--compare-index": index() }}>
-                    <th scope="row">
-                      <span class="compare-topic">
-                        <LandingIcon name={row.icon} class="compare-topic-icon" />
-                        {row.topic}
-                      </span>
-                    </th>
-                    <ValueCell side="openbot" better={row.better} text={row.openbot} />
-                    <ValueCell side="rival" better={row.better} text={row.rival} />
-                  </tr>
-                )}
-              </For>
-            </tbody>
-          </table>
-        </div>
+        <GlanceTable
+          sides={[openbot, rivalSide()]}
+          rows={props.comparison.rows}
+          checkedAt={props.comparison.checkedAt}
+        />
       </RevealSection>
 
       <p class="compare-intro">{props.comparison.intro}</p>

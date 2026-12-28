@@ -1,4 +1,4 @@
-import { parseStudioHistoryInput, type StudioHistoryInput } from "@openbot/contracts/game-studio";
+import { parseStudioHistoryInput } from "@openbot/contracts/game-studio";
 import { agentAccessRank } from "@openbot/contracts/ipc";
 import { STUDIO_HISTORY_CAPABILITY, STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -6,7 +6,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAgentLevel } from "./request-helpers";
+import { readJson, requireAgentLevel, validInput } from "./request-helpers";
 
 export async function routeStudioHistory(
   context: TeamApiRequestContext,
@@ -18,12 +18,7 @@ export async function routeStudioHistory(
   if (!capabilities.has(STUDIO_HISTORY_CAPABILITY) || !agents.studioHistory)
     throw new HttpError(400, sourceText("error.team.requestFailed"));
   const body = await readJson(request);
-  let input: StudioHistoryInput;
-  try {
-    input = parseStudioHistoryInput(body);
-  } catch {
-    throw new HttpError(400, sourceText("error.team.requestFailed"));
-  }
+  const input = validInput(parseStudioHistoryInput, body, sourceText("error.team.requestFailed"));
   const { agentId } = input;
   if (hiddenAgentIds.has(agentId) || !agents.listAgents().some((agent) => agent.id === agentId))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));

@@ -7,7 +7,7 @@ import {
   parseAgentImportSkillSource,
   parseApplyAgentImportInput,
   parseApplyHermesImportInput,
-  resolveRemoteAgentImportResult,
+  resolveImportedAgents,
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
@@ -110,7 +110,7 @@ export function agentImportIpcHandlers({
         timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
       }),
     );
-    return resolveRemoteAgentImportResult(
+    return resolveImportedAgents(
       result,
       await runCauseEffect(remoteServers.request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries)),
     );
@@ -186,7 +186,7 @@ export function agentImportIpcHandlers({
               timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
             }),
           );
-          return resolveRemoteAgentImportResult(
+          return resolveImportedAgents(
             result,
             await runCauseEffect(remoteServers.request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries)),
           );

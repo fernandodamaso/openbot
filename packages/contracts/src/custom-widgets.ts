@@ -8,6 +8,7 @@ import { HEALTH_TOTAL_TYPES, type HealthTotalType } from "./health";
 import { INPUT_LIMITS } from "./input-limits";
 import { isIdentifier } from "./ipc-bounded-values";
 import type { ConversationMessage } from "./ipc-conversation-messages";
+import { decodeExactRecord, decodeFinite, decodeIdentifier, decodeOneOf, decodeTime, invalid } from "./ipc-decoding";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "./runtime-values";
 
 export const CUSTOM_WIDGET_LIMITS = {
@@ -133,15 +134,6 @@ export type CustomWidgetAction =
   | { type: "refresh"; widgetId: string }
   | { type: "autoRefresh"; widgetId: string; on: boolean; everyMinutes?: CustomWidgetRefreshMinutes };
 
-function invalid(label: string): never {
-  throw new Error(`Invalid ${label}.`);
-}
-
-function identifier(value: unknown, label: string): string {
-  if (!isIdentifier(value)) invalid(label);
-  return value;
-}
-
 export function customWidgetText(value: string): string {
   return value.replace(/\s+/gu, " ").trim();
 }
@@ -153,27 +145,8 @@ function boundedText(value: unknown, limit: number, label: string): string {
   return text;
 }
 
-function exact(value: unknown, names: readonly string[], label: string): DynamicRecord {
-  if (!isDynamicRecord(value) || Object.keys(value).some((key) => !names.includes(key))) invalid(label);
-  return value;
-}
-
-function oneOf<const Value extends string>(value: unknown, values: readonly Value[], label: string): Value {
-  return values.find((candidate) => candidate === value) ?? invalid(label);
-}
-
-function finite(value: unknown, label: string): number {
-  if (!isNumber(value) || !Number.isFinite(value)) invalid(label);
-  return value;
-}
-
-function time(value: unknown, label: string): string {
-  if (!isString(value) || value.length > 64 || Number.isNaN(Date.parse(value))) invalid(label);
-  return value;
-}
-
 function decodeTrend(value: unknown): CustomWidgetTrend {
-  const input = exact(value, ["points", "labels"], "widget trend");
+  const input = decodeExactRecord(value, ["points", "labels"], "widget trend");
   const { points, labels } = input;
   if (
     !Array.isArray(points) ||
@@ -183,7 +156,7 @@ function decodeTrend(value: unknown): CustomWidgetTrend {
     invalid("widget trend points");
   const trend: CustomWidgetTrend = {
     points: points.map((point) => {
-      const number = finite(point, "widget trend point");
+      const number = decodeFinite(point, "widget trend point");
       if (number < 0) invalid("widget trend point");
       return number;
     }),
@@ -196,7 +169,7 @@ function decodeTrend(value: unknown): CustomWidgetTrend {
 }
 
 function decodeNumberBody(value: DynamicRecord): CustomWidgetNumberBody {
-  const input = exact(value, ["layout", "value", "caption", "trend"], "widget number");
+  const input = decodeExactRecord(value, ["layout", "value", "caption", "trend"], "widget number");
   const body: CustomWidgetNumberBody = {
     layout: "number",
     value: boundedText(input.value, CUSTOM_WIDGET_LIMITS.value, "widget value"),
@@ -208,9 +181,9 @@ function decodeNumberBody(value: DynamicRecord): CustomWidgetNumberBody {
 }
 
 function decodeProgressBody(value: DynamicRecord): CustomWidgetProgressBody {
-  const input = exact(value, ["layout", "value", "max", "caption"], "widget progress");
-  const current = finite(input.value, "widget progress value");
-  const max = finite(input.max, "widget progress goal");
+  const input = decodeExactRecord(value, ["layout", "value", "max", "caption"], "widget progress");
+  const current = decodeFinite(input.value, "widget progress value");
+  const max = decodeFinite(input.max, "widget progress goal");
   if (current < 0 || max <= 0) invalid("widget progress");
   const body: CustomWidgetProgressBody = { layout: "progress", value: current, max };
   if (input.caption !== undefined)
@@ -219,7 +192,7 @@ function decodeProgressBody(value: DynamicRecord): CustomWidgetProgressBody {
 }
 
 function decodeListBody(value: DynamicRecord): CustomWidgetListBody {
-  const input = exact(value, ["layout", "items"], "widget list");
+  const input = decodeExactRecord(value, ["layout", "items"], "widget list");
   const { items } = input;
   if (
     !Array.isArray(items) ||
@@ -230,7 +203,7 @@ function decodeListBody(value: DynamicRecord): CustomWidgetListBody {
   return {
     layout: "list",
     items: items.map((item) => {
-      const row = exact(item, ["label", "value"], "widget list item");
+      const row = decodeExactRecord(item, ["label", "value"], "widget list item");
       return {
         label: boundedText(row.label, CUSTOM_WIDGET_LIMITS.itemLabel, "widget list label"),
         value: boundedText(row.value, CUSTOM_WIDGET_LIMITS.itemValue, "widget list value"),
@@ -240,13 +213,13 @@ function decodeListBody(value: DynamicRecord): CustomWidgetListBody {
 }
 
 function decodeTextBody(value: DynamicRecord): CustomWidgetTextBody {
-  const input = exact(value, ["layout", "text"], "widget text");
+  const input = decodeExactRecord(value, ["layout", "text"], "widget text");
   return { layout: "text", text: boundedText(input.text, CUSTOM_WIDGET_LIMITS.text, "widget text") };
 }
 
 export function decodeCustomWidgetBody(value: unknown): CustomWidgetBody {
   if (!isDynamicRecord(value)) invalid("widget content");
-  switch (oneOf(value.layout, CUSTOM_WIDGET_LAYOUTS, "widget layout")) {
+  switch (decodeOneOf(value.layout, CUSTOM_WIDGET_LAYOUTS, "widget layout")) {
     case "number":
       return decodeNumberBody(value);
     case "progress":
@@ -256,7 +229,7 @@ export function decodeCustomWidgetBody(value: unknown): CustomWidgetBody {
     case "text":
       return decodeTextBody(value);
     case "design": {
-      const input = exact(value, ["layout", "design"], "widget design");
+      const input = decodeExactRecord(value, ["layout", "design"], "widget design");
       return { layout: "design", design: decodeCustomWidgetDesign(input.design) };
     }
   }
@@ -267,7 +240,7 @@ export function decodeCustomWidgetName(value: unknown): string {
 }
 
 export function decodeCustomWidgetAccent(value: unknown): CustomWidgetAccent {
-  return oneOf(value, CUSTOM_WIDGET_ACCENTS, "widget color");
+  return decodeOneOf(value, CUSTOM_WIDGET_ACCENTS, "widget color");
 }
 
 export function decodeCustomWidgetRefreshMinutes(value: unknown): CustomWidgetRefreshMinutes {
@@ -275,10 +248,10 @@ export function decodeCustomWidgetRefreshMinutes(value: unknown): CustomWidgetRe
 }
 
 export function decodeCustomWidgetHealthSource(value: unknown): CustomWidgetHealthSource {
-  const input = exact(value, ["type", "days", "keys"], "widget health source");
-  const days = finite(input.days, "widget health days");
+  const input = decodeExactRecord(value, ["type", "days", "keys"], "widget health source");
+  const days = decodeFinite(input.days, "widget health days");
   if (!Number.isInteger(days) || days < 1 || days > CUSTOM_WIDGET_HEALTH_DAYS) invalid("widget health days");
-  const keys = exact(input.keys, CUSTOM_WIDGET_HEALTH_KEYS, "widget health keys");
+  const keys = decodeExactRecord(input.keys, CUSTOM_WIDGET_HEALTH_KEYS, "widget health keys");
   const decodedKeys: Partial<Record<CustomWidgetHealthKey, string>> = {};
   for (const name of CUSTOM_WIDGET_HEALTH_KEYS) {
     const key = keys[name];
@@ -287,46 +260,50 @@ export function decodeCustomWidgetHealthSource(value: unknown): CustomWidgetHeal
     decodedKeys[name] = key;
   }
   if (Object.keys(decodedKeys).length === 0) invalid("widget health keys");
-  return { type: oneOf(input.type, HEALTH_TOTAL_TYPES, "widget health type"), days, keys: decodedKeys };
+  return { type: decodeOneOf(input.type, HEALTH_TOTAL_TYPES, "widget health type"), days, keys: decodedKeys };
 }
 
 export function decodeCustomWidgetRefresh(value: unknown): CustomWidgetRefresh {
   if (!isDynamicRecord(value)) invalid("widget refresh");
   if (value.source === "health") {
-    const input = exact(value, ["source", "on", "health"], "widget refresh");
+    const input = decodeExactRecord(value, ["source", "on", "health"], "widget refresh");
     if (typeof input.on !== "boolean") invalid("widget refresh");
     return { source: "health", on: input.on, health: decodeCustomWidgetHealthSource(input.health) };
   }
-  const input = exact(value, ["source", "on", "everyMinutes", "refreshedAt", "failure", "failedAt"], "widget refresh");
+  const input = decodeExactRecord(
+    value,
+    ["source", "on", "everyMinutes", "refreshedAt", "failure", "failedAt"],
+    "widget refresh",
+  );
   if (input.source !== "command" || typeof input.on !== "boolean") invalid("widget refresh");
   const refresh: CustomWidgetCommandRefresh = {
     source: "command",
     on: input.on,
     everyMinutes: decodeCustomWidgetRefreshMinutes(input.everyMinutes),
   };
-  if (input.refreshedAt !== undefined) refresh.refreshedAt = time(input.refreshedAt, "widget refresh time");
+  if (input.refreshedAt !== undefined) refresh.refreshedAt = decodeTime(input.refreshedAt, "widget refresh time");
   if (input.failure !== undefined)
-    refresh.failure = oneOf(input.failure, CUSTOM_WIDGET_REFRESH_FAILURES, "widget refresh failure");
-  if (input.failedAt !== undefined) refresh.failedAt = time(input.failedAt, "widget refresh time");
+    refresh.failure = decodeOneOf(input.failure, CUSTOM_WIDGET_REFRESH_FAILURES, "widget refresh failure");
+  if (input.failedAt !== undefined) refresh.failedAt = decodeTime(input.failedAt, "widget refresh time");
   return refresh;
 }
 
 export function decodeCustomWidget(value: unknown): CustomWidget {
-  const input = exact(
+  const input = decodeExactRecord(
     value,
     ["id", "agentId", "threadId", "name", "accent", "body", "refresh", "createdAt", "updatedAt"],
     "widget",
   );
   const widget: CustomWidget = {
-    id: identifier(input.id, "widget id"),
-    agentId: identifier(input.agentId, "widget agent"),
+    id: decodeIdentifier(input.id, "widget id"),
+    agentId: decodeIdentifier(input.agentId, "widget agent"),
     name: decodeCustomWidgetName(input.name),
     accent: decodeCustomWidgetAccent(input.accent),
     body: decodeCustomWidgetBody(input.body),
-    createdAt: time(input.createdAt, "widget time"),
-    updatedAt: time(input.updatedAt, "widget time"),
+    createdAt: decodeTime(input.createdAt, "widget time"),
+    updatedAt: decodeTime(input.updatedAt, "widget time"),
   };
-  if (input.threadId !== undefined) widget.threadId = identifier(input.threadId, "widget chat");
+  if (input.threadId !== undefined) widget.threadId = decodeIdentifier(input.threadId, "widget chat");
   if (input.refresh !== undefined) widget.refresh = decodeCustomWidgetRefresh(input.refresh);
   return widget;
 }
@@ -349,24 +326,24 @@ export function parseCustomWidgetAction(value: unknown): CustomWidgetAction {
   if (!isDynamicRecord(value)) invalid("widget action");
   switch (value.type) {
     case "rename": {
-      const input = exact(value, ["type", "widgetId", "name"], "widget action");
+      const input = decodeExactRecord(value, ["type", "widgetId", "name"], "widget action");
       return {
         type: "rename",
-        widgetId: identifier(input.widgetId, "widget id"),
+        widgetId: decodeIdentifier(input.widgetId, "widget id"),
         name: decodeCustomWidgetName(input.name),
       };
     }
     case "remove":
     case "refresh": {
-      const input = exact(value, ["type", "widgetId"], "widget action");
-      return { type: value.type, widgetId: identifier(input.widgetId, "widget id") };
+      const input = decodeExactRecord(value, ["type", "widgetId"], "widget action");
+      return { type: value.type, widgetId: decodeIdentifier(input.widgetId, "widget id") };
     }
     case "autoRefresh": {
-      const input = exact(value, ["type", "widgetId", "on", "everyMinutes"], "widget action");
+      const input = decodeExactRecord(value, ["type", "widgetId", "on", "everyMinutes"], "widget action");
       if (typeof input.on !== "boolean") invalid("widget action");
       const action: CustomWidgetAction = {
         type: "autoRefresh",
-        widgetId: identifier(input.widgetId, "widget id"),
+        widgetId: decodeIdentifier(input.widgetId, "widget id"),
         on: input.on,
       };
       if (input.everyMinutes !== undefined) action.everyMinutes = decodeCustomWidgetRefreshMinutes(input.everyMinutes);
@@ -419,13 +396,13 @@ const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 const PICTURE_DATA_LIMIT = Math.ceil(WIDGET_DESIGN_LIMITS.pictureBytes / 3) * 4;
 
 export function parseCustomWidgetPictureRequest(value: unknown): CustomWidgetPictureRequest {
-  const input = exact(value, ["widgetId", "key"], "widget picture request");
+  const input = decodeExactRecord(value, ["widgetId", "key"], "widget picture request");
   if (!isString(input.key) || !/^[a-z][a-z0-9-]{0,23}$/u.test(input.key)) invalid("widget picture key");
-  return { widgetId: identifier(input.widgetId, "widget id"), key: input.key };
+  return { widgetId: decodeIdentifier(input.widgetId, "widget id"), key: input.key };
 }
 
 export function decodeCustomWidgetPicture(value: unknown): CustomWidgetPicture {
-  const input = exact(value, ["key", "type", "hash", "data"], "widget picture");
+  const input = decodeExactRecord(value, ["key", "type", "hash", "data"], "widget picture");
   if (!isString(input.key) || !/^[a-z][a-z0-9-]{0,23}$/u.test(input.key)) invalid("widget picture key");
   if (!isString(input.hash) || !/^[0-9a-f]{16,128}$/u.test(input.hash)) invalid("widget picture hash");
   if (
@@ -437,7 +414,7 @@ export function decodeCustomWidgetPicture(value: unknown): CustomWidgetPicture {
     invalid("widget picture data");
   return {
     key: input.key,
-    type: oneOf(input.type, PICTURE_TYPES, "widget picture type"),
+    type: decodeOneOf(input.type, PICTURE_TYPES, "widget picture type"),
     hash: input.hash,
     data: input.data,
   };

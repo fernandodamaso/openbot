@@ -1,4 +1,5 @@
 import type { WebContents } from "electron";
+import { liveFrames } from "./browser-live-frames";
 
 const USER_EDITS_WORLD = 1_020;
 
@@ -61,19 +62,16 @@ export function watchUserEdits(contents: WebContents): void {
 export async function pageHoldsUnsentText(contents: WebContents): Promise<boolean> {
   if (contents.isDestroyed() || contents.mainFrame.isDestroyed()) return false;
   const mainFrame = contents.mainFrame;
-  const answers = await Promise.all([
-    contents.executeJavaScriptInIsolatedWorld(USER_EDITS_WORLD, [{ code: EDITED_TEXT_SCRIPT }]).then(
-      (held) => held === true,
-      () => false,
-    ),
-    ...mainFrame.framesInSubtree.map((frame) =>
-      frame === mainFrame || frame.isDestroyed()
-        ? false
-        : frame.executeJavaScript(FRAME_TEXT_SCRIPT).then(
-            (held) => held === true,
-            () => false,
-          ),
-    ),
-  ]);
-  return answers.includes(true);
+  const childFrames = liveFrames(contents).filter((frame) => frame !== mainFrame);
+  return Promise.any([
+    requireHeldText(contents.executeJavaScriptInIsolatedWorld(USER_EDITS_WORLD, [{ code: EDITED_TEXT_SCRIPT }])),
+    ...childFrames.map((frame) => requireHeldText(frame.executeJavaScript(FRAME_TEXT_SCRIPT))),
+  ]).then(
+    () => true,
+    () => false,
+  );
+}
+
+async function requireHeldText(answer: Promise<unknown>): Promise<void> {
+  if ((await answer) !== true) throw new Error("The frame holds no unsent text.");
 }

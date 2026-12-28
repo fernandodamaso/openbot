@@ -11,7 +11,6 @@ import {
 import {
   type AccountUsage,
   type AccountUsageLimit,
-  type AccountUsageReadFailedReason,
   type AgentModelOption,
   agentProviderDescriptor,
   DEFAULT_PROVIDER_ACCOUNT_ID,
@@ -56,7 +55,9 @@ import {
   type ModelAccountUsage,
   normalizeAccountUsage,
   readFailedUsageLimit,
-  UsageReadFailed,
+  type UsageReadFailure,
+  usageReadFailure,
+  usageReadRefused,
   usageWindowResetSince,
 } from "./account-usage";
 import { captureBrowser, signInPageByOpenBot } from "./browser-capture";
@@ -208,7 +209,7 @@ export class ProviderAccounts {
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
   readonly #usageGates = new Map<string, UsageReadGate>();
   readonly #stoppedUsage = new PacedUsageReads();
-  readonly #usageFailures = new Map<string, AccountUsageReadFailedReason | null>();
+  readonly #usageFailures = new Map<string, UsageReadFailure>();
   readonly #usageForgets = new Map<string, number>();
   readonly #models = new Map<string, AgentModelOption[]>();
   #modelsRevision = 0;
@@ -251,10 +252,15 @@ export class ProviderAccounts {
     };
   }
 
-  homeEnvironments(provider: AgentProviderId): Array<Readonly<Record<string, string>>> {
+  homeEnvironments(
+    provider: AgentProviderId,
+  ): Array<{ accountId: string; environment: Readonly<Record<string, string>> }> {
     const support = ProviderAccounts.support(provider);
     if (!support || isKeyAccountSupport(support)) return [];
-    return this.#store.list(provider).map((account) => ({ [support.homeVariable]: this.#store.home(account) }));
+    return this.#store.list(provider).map((account) => ({
+      accountId: account.id,
+      environment: { [support.homeVariable]: this.#store.home(account) },
+    }));
   }
 
   supported(provider: AgentProviderId): boolean {
@@ -1070,6 +1076,10 @@ export class ProviderAccounts {
       .map((account) => account.id);
   }
 
+  endUsageFailureWaits(provider: AgentProviderId): void {
+    for (const account of this.#store.list(provider)) this.#usageGates.get(account.id)?.endFailureWait();
+  }
+
   #accountUsage(
     account: StoredProviderAccount,
     model: string | undefined,
@@ -1139,7 +1149,8 @@ export class ProviderAccounts {
 
   #noteUsageFailure(accountId: string, error: { readonly cause: unknown }, forgets: number): void {
     if ((this.#usageForgets.get(accountId) ?? 0) !== forgets) return;
-    if (error.cause instanceof UsageReadFailed) this.#usageFailures.set(accountId, error.cause.reason);
+    if (usageReadRefused(error)) this.#usageFailures.delete(accountId);
+    else this.#usageFailures.set(accountId, usageReadFailure(error));
   }
 
   #keptOrFailedUsage(
@@ -1147,7 +1158,7 @@ export class ProviderAccounts {
     reading: AccountUsageLimit | null = this.#usage.get(account.id)?.limit ?? null,
   ): AccountUsageLimit | null {
     const failure = this.#usageFailures.get(account.id);
-    if (failure === undefined || (failure === null && reading)) return reading;
+    if (!failure || (!failure.reason && reading)) return reading;
     return { ...readFailedUsageLimit(account.provider, failure), accountId: account.id };
   }
 
@@ -1454,7 +1465,7 @@ export class ProviderAccounts {
       const kept = this.#usage.get(account.id);
       const retry =
         asked ||
-        this.#usageFailures.get(account.id) === "accountVerification" ||
+        this.#usageFailures.get(account.id)?.reason === "accountVerification" ||
         (!kept && this.#usageFailures.has(account.id));
       if (!retry && (!kept || !usageWindowResetSince(kept.limit, 0))) return kept?.limit ?? null;
       const idleRead = this.#host.readIdleUsage(account.provider, this.environment(account), model);
@@ -1506,7 +1517,10 @@ export class ProviderAccounts {
   ): Effect.Effect<AccountUsageLimit | null> {
     return Effect.sync(() => {
       const first = usage.limits[0];
-      if (!first || !accountUsageHasReading(first)) return null;
+      if (!first || !accountUsageHasReading(first)) {
+        this.#usageFailures.delete(account.id);
+        return null;
+      }
       const limit = { ...first, id: account.provider, accountId: account.id };
       this.#usage.set(account.id, { limit, resetCredits });
       this.#usageFailures.delete(account.id);

@@ -14,10 +14,19 @@ interface CuaDriverTargetDescriptor {
   readonly platform: "darwin" | "linux" | "win32";
   readonly architecture: "arm64" | "x64";
   readonly assetSuffix: string;
-  readonly archive: "tar.gz" | "zip";
+  readonly archive: "tar.gz" | "tar.gz-with-root-folder" | "zip";
   readonly executable: "cua-driver" | "cua-driver.exe";
   readonly files: readonly CuaDriverShippedFile[];
 }
+
+const MAC_FILES = [
+  { path: "CuaDriver.app/Contents/MacOS/cua-driver", executable: true },
+  { path: "CuaDriver.app/Contents/MacOS/cua-cursor-theme", executable: true },
+  { path: "CuaDriver.app/Contents/Info.plist", executable: false },
+  { path: "CuaDriver.app/Contents/CodeResources", executable: false },
+  { path: "CuaDriver.app/Contents/_CodeSignature/CodeResources", executable: false },
+  { path: "CuaDriver.app/Contents/Resources/AppIcon.icns", executable: false },
+] as const satisfies readonly CuaDriverShippedFile[];
 
 const LINUX_FILES = [
   { path: "cua-driver", executable: true },
@@ -31,18 +40,18 @@ export const CUA_DRIVER_TARGETS = {
   "darwin-arm64": {
     platform: "darwin",
     architecture: "arm64",
-    assetSuffix: "darwin-universal-binary.tar.gz",
-    archive: "tar.gz",
+    assetSuffix: "darwin-universal.tar.gz",
+    archive: "tar.gz-with-root-folder",
     executable: "cua-driver",
-    files: [{ path: "cua-driver", executable: true }],
+    files: MAC_FILES,
   },
   "darwin-x64": {
     platform: "darwin",
     architecture: "x64",
-    assetSuffix: "darwin-universal-binary.tar.gz",
-    archive: "tar.gz",
+    assetSuffix: "darwin-universal.tar.gz",
+    archive: "tar.gz-with-root-folder",
     executable: "cua-driver",
-    files: [{ path: "cua-driver", executable: true }],
+    files: MAC_FILES,
   },
   "linux-x64": {
     platform: "linux",

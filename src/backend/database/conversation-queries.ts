@@ -414,14 +414,14 @@ export class ConversationQueries {
       `SELECT message.message_json, message.status
                    FROM projection_thread_messages message
                    WHERE message.thread_id = ?
-                     AND json_extract(message.message_json, '$.author') IN ('assistant', 'agent')
-                     AND COALESCE(json_extract(message.message_json, '$.itemType'), '') != 'commentary'
-                     AND COALESCE(json_extract(message.message_json, '$.itemType'), '') != 'question_prompt'
-                     AND COALESCE(json_extract(message.message_json, '$.itemType'), '') != 'agent_attachment'
-                     AND COALESCE(json_extract(message.message_json, '$.itemType'), '') NOT LIKE '${CHAT_VISUAL_ITEM_TYPE_PREFIX}%'
-                     AND COALESCE(json_extract(message.message_json, '$.itemType'), '') != 'plan'
-                     AND COALESCE(json_extract(message.message_json, '$.itemType'), '') != 'subagents'
-                     AND COALESCE(json_extract(message.message_json, '$.itemType'), '') != '${ROUTINE_QUIET_ANSWER_ITEM_TYPE}'
+                     AND message.author IN ('assistant', 'agent')
+                     AND COALESCE(message.item_type, '') != 'commentary'
+                     AND COALESCE(message.item_type, '') != 'question_prompt'
+                     AND COALESCE(message.item_type, '') != 'agent_attachment'
+                     AND COALESCE(message.item_type, '') NOT LIKE '${CHAT_VISUAL_ITEM_TYPE_PREFIX}%'
+                     AND COALESCE(message.item_type, '') != 'plan'
+                     AND COALESCE(message.item_type, '') != 'subagents'
+                     AND COALESCE(message.item_type, '') != '${ROUTINE_QUIET_ANSWER_ITEM_TYPE}'
                      AND json_extract(message.message_json, '$.senderAgentId') IS NULL
                    ORDER BY message.created_at DESC, message.ordinal DESC, message.message_id DESC
                    LIMIT 1 OFFSET ?`,

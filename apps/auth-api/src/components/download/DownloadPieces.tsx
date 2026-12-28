@@ -1,9 +1,9 @@
 import { PlatformLogo } from "@openbot/brand";
 import { Link } from "@tanstack/solid-router";
-import { createSignal, onCleanup } from "solid-js";
 import { DOWNLOAD_PAGES, type DownloadInstaller, type DownloadPagePlatform } from "../../lib/download-pages";
 import { EXTERNAL_LINK_REL } from "../../lib/landing-links";
 import { LandingIcon } from "../landing/LandingIcon";
+import { createCopied } from "../ui/createCopied";
 
 export interface InstallerButtonProps {
   installer: DownloadInstaller;
@@ -27,23 +27,8 @@ export function InstallerButton(props: InstallerButtonProps) {
   );
 }
 
-const COPIED_FOR_MS = 1600;
-
 export function CommandBlock(props: { code: string }) {
-  const [copied, setCopied] = createSignal(false);
-  let reset: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(reset));
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(props.code);
-    } catch {
-      return;
-    }
-    setCopied(true);
-    clearTimeout(reset);
-    reset = setTimeout(() => setCopied(false), COPIED_FOR_MS);
-  }
+  const { copied, copy } = createCopied(() => navigator.clipboard.writeText(props.code));
 
   return (
     <div class="download-command">

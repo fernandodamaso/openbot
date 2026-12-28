@@ -1,6 +1,5 @@
-import type { AppInfo } from "@openbot/contracts/ipc";
+import { type AppInfo, SIDEBAR_CHAT_ORDERS, type SidebarChatOrder } from "@openbot/contracts/ipc";
 import type { ServerView } from "@openbot/ui/features/servers/ServerMenu";
-import { SIDEBAR_CHAT_ORDERS, type SidebarChatOrder } from "@openbot/ui/features/sidebar/sidebar-types";
 import {
   PAGE_RAIL_HIDDEN_BY_DEFAULT,
   PAGE_RAIL_HIDEABLE_ITEMS,

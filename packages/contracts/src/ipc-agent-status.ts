@@ -313,12 +313,20 @@ export interface AccountUsageLimit {
   money?: AccountUsageMoney[];
   readFailed?: true;
   readFailedReason?: AccountUsageReadFailedReason;
+  readFailedCause?: AccountUsageReadFailedCause;
 }
 
 export type AccountUsageReadFailedReason = "accountVerification";
 
 export function isAccountUsageReadFailedReason(value: unknown): value is AccountUsageReadFailedReason {
   return value === "accountVerification";
+}
+
+export const ACCOUNT_USAGE_READ_FAILED_CAUSES = ["connection", "rateLimited", "refused"] as const;
+export type AccountUsageReadFailedCause = (typeof ACCOUNT_USAGE_READ_FAILED_CAUSES)[number];
+
+export function isAccountUsageReadFailedCause(value: unknown): value is AccountUsageReadFailedCause {
+  return isOneOf(ACCOUNT_USAGE_READ_FAILED_CAUSES, value);
 }
 
 export interface AccountUsage {
@@ -344,7 +352,9 @@ export function isAccountUsage(value: unknown): value is AccountUsage {
         (limit.money === undefined || isAccountUsageMoneyList(limit.money)) &&
         (limit.readFailed === undefined || limit.readFailed === true) &&
         (limit.readFailedReason === undefined ||
-          (limit.readFailed === true && isAccountUsageReadFailedReason(limit.readFailedReason))),
+          (limit.readFailed === true && isAccountUsageReadFailedReason(limit.readFailedReason))) &&
+        (limit.readFailedCause === undefined ||
+          (limit.readFailed === true && isAccountUsageReadFailedCause(limit.readFailedCause))),
     )
   );
 }

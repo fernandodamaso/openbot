@@ -6,12 +6,14 @@ import {
   Check,
   Circle,
   ErrorReference,
+  ExternalLink,
   IconButton,
   ItemGroup,
   Link2,
   Plug,
   Puzzle,
   SettingsSection,
+  ShieldCheck,
   Skeleton,
   Sparkles,
   Text,
@@ -85,16 +87,6 @@ export function Done(props: { children: JSX.Element; off?: boolean }) {
         <Circle aria-hidden="true" />
       </Show>
       {props.children}
-    </span>
-  );
-}
-
-export function MenuCheck(props: { on: boolean }) {
-  return (
-    <span class="ui-menu-check" data-checked={props.on ? "" : undefined}>
-      <Show when={props.on}>
-        <Check aria-hidden="true" />
-      </Show>
     </span>
   );
 }
@@ -270,15 +262,22 @@ export function ListingPanel(props: {
   );
 }
 
-export function InformationSection(props: { description: string; facts: readonly { label: string; value: string }[] }) {
+export function InformationSection(props: {
+  description?: string | undefined;
+  facts: readonly { label: string; value: string }[];
+  links?: readonly { label: string; url: string; text: string }[];
+  onOpenUrl?: (url: string) => void;
+}) {
   const { t } = useText();
   return (
     <SettingsSection title={t("plugin.section.information")}>
       <ItemGroup class="settings-modal-card">
         <div class="integration-card-body">
-          <Text as="p" variant="body-sm">
-            {props.description}
-          </Text>
+          <Show when={props.description !== undefined}>
+            <Text as="p" variant="body-sm">
+              {props.description}
+            </Text>
+          </Show>
           <dl class="marketplace-props marketplace-info">
             <For each={props.facts} keyed={(fact) => fact.label}>
               {(fact) => (
@@ -296,9 +295,81 @@ export function InformationSection(props: { description: string; facts: readonly
                 </>
               )}
             </For>
+            <For each={props.links}>
+              {(link) => (
+                <>
+                  <dt>
+                    <Text as="span" variant="caption" tone="muted">
+                      {link.label}
+                    </Text>
+                  </dt>
+                  <dd>
+                    <Button
+                      type="button"
+                      variant="link"
+                      class="marketplace-link"
+                      aria-label={`${link.label}: ${link.text}`}
+                      onClick={() => props.onOpenUrl?.(link.url)}
+                    >
+                      {link.text}
+                      <ExternalLink aria-hidden="true" />
+                    </Button>
+                  </dd>
+                </>
+              )}
+            </For>
           </dl>
         </div>
       </ItemGroup>
     </SettingsSection>
+  );
+}
+
+export function VerifiedMark(props: { on: boolean }) {
+  const { t } = useText();
+  return (
+    <Show when={props.on}>
+      <ShieldCheck class="marketplace-skill-verified" aria-hidden="true" />
+      <span class="sr-only">{t("marketplace.skills.source.verified")}</span>
+    </Show>
+  );
+}
+
+export function LibraryRow(props: {
+  name: string;
+  iconUrl: string | null | undefined;
+  verified?: boolean;
+  line?: string | undefined;
+  fallback: string | undefined;
+  onOpen: () => void;
+  children: JSX.Element;
+}) {
+  const { t } = useText();
+  const mark = () => ({ iconUrl: props.iconUrl ?? null });
+  return (
+    <li class="marketplace-app-row marketplace-skill-row">
+      <Button
+        type="button"
+        variant="ghost"
+        class="marketplace-app-row-hit"
+        aria-label={t("marketplace.open", { name: props.name })}
+        onClick={props.onOpen}
+      />
+      <SkillMark skill={mark()} size="md" />
+      <span class="marketplace-app-row-copy">
+        <span class="marketplace-skill-name">
+          <span class="marketplace-app-row-name">{props.name}</span>
+          <VerifiedMark on={props.verified === true} />
+        </span>
+        <Show when={(props.line ?? props.fallback) !== undefined}>
+          <span
+            class={{ "marketplace-app-row-tagline": true, "marketplace-skill-attention": props.line !== undefined }}
+          >
+            {props.line ?? props.fallback}
+          </span>
+        </Show>
+      </span>
+      <span class="marketplace-app-row-status marketplace-skill-row-actions">{props.children}</span>
+    </li>
   );
 }

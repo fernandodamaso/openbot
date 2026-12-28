@@ -49,7 +49,7 @@ export function PlanLimitsHeaderButton({
   const more = isAndroid ? rows.length - shown.length : 0;
   const summary = lowest
     .map((row) => {
-      if (row.unavailable) return `${planLimitName(row, accounts, t)} ${planLimitUnavailableText(row.unavailable, t)}`;
+      if (row.unavailable) return `${planLimitName(row, accounts, t)} ${planLimitUnavailableText(row, t)}`;
       const window = lowestListedWindow(row);
       if (!window && row.money.length > 0)
         return `${planLimitName(row, accounts, t)} ${planLimitMoney(row, text)

@@ -1,6 +1,5 @@
 import {
   type AgentSummary,
-  type AgentVoiceChanges,
   type AgentVoices,
   agentVoiceEntryOf,
   agentVoiceUpdateOf,
@@ -12,7 +11,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAgentLevel } from "./request-helpers";
+import { parsedInput, readJson, requireAgentLevel } from "./request-helpers";
 
 export async function routeAgentVoices(
   context: TeamApiRequestContext,
@@ -27,12 +26,7 @@ export async function routeAgentVoices(
   const body = await readJson(request);
   const snapshot = () => visibleAgentVoices(agentVoicesOf(agents.listAgents()), hiddenAgentIds);
   if (url.pathname === AGENT_VOICES_ROUTES.read) return json(200, snapshot());
-  let input: AgentVoiceChanges;
-  try {
-    input = parseAgentVoiceChanges(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid agent voices request.");
-  }
+  const input = parsedInput(parseAgentVoiceChanges, body, "Invalid agent voices request.");
   const known = new Set(agents.listAgents().map((agent) => agent.id));
   for (const entry of input.agents) {
     if (hiddenAgentIds.has(entry.agentId) || !known.has(entry.agentId))

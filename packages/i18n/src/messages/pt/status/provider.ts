@@ -58,4 +58,9 @@ export const messages = {
     "Esta conta de {provider} também está conectada em outra linha ({account}), por isso as duas linhas usam os mesmos limites do plano. Para usar outra conta aqui, selecione Desconectar, saia do chatgpt.com no seu navegador e depois selecione Entrar novamente.",
   "status.provider.accountRemovesAfterTurn":
     "O OpenBot remove esta conta quando os turnos em andamento terminam. Os agentes dela passam a usar outras contas.",
+  "status.provider.usageNoConnection":
+    "Sem conexão com {provider}. Verifique a conexão com a internet e a VPN do computador que executa o OpenBot.",
+  "status.provider.usageRateLimited":
+    "{provider} limita a frequência de leitura do uso. O OpenBot tentará novamente mais tarde.",
+  "status.provider.usageRefused": "{provider} se recusou a enviar seu uso. O OpenBot tentará novamente mais tarde.",
 } as const satisfies PartialTranslation<typeof source>;

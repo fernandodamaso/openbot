@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { lookup } from "node:dns/promises";
+import { concatBytes } from "@openbot/contracts/bytes";
 import { Effect, Schema } from "effect";
 import type { RemoteApiConfig } from "./config";
 
@@ -54,28 +55,18 @@ function encodeAttribute({ type, value }: Attribute) {
   return bytes;
 }
 
-function concat(parts: Uint8Array[]) {
-  const bytes = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
-  let offset = 0;
-  for (const part of parts) {
-    bytes.set(part, offset);
-    offset += part.length;
-  }
-  return bytes;
-}
-
 function encodeMessage(method: number, transactionId: Uint8Array, attributes: Attribute[], key: Uint8Array | null) {
-  const body = concat(attributes.map(encodeAttribute));
+  const body = concatBytes(attributes.map(encodeAttribute));
   const header = new Uint8Array(20);
   const view = new DataView(header.buffer);
   view.setUint16(0, method);
   view.setUint16(2, body.length + (key ? 24 : 0));
   view.setUint32(4, MAGIC_COOKIE);
   header.set(transactionId, 8);
-  const message = concat([header, body]);
+  const message = concatBytes([header, body]);
   if (!key) return message;
   const integrity = createHmac("sha1", key).update(message).digest();
-  return concat([message, encodeAttribute({ type: MESSAGE_INTEGRITY, value: integrity })]);
+  return concatBytes([message, encodeAttribute({ type: MESSAGE_INTEGRITY, value: integrity })]);
 }
 
 function decodeResponse(bytes: Uint8Array, transactionId: Uint8Array): StunResponse | null {

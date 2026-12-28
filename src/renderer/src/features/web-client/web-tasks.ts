@@ -1,4 +1,4 @@
-import { runTeamEffect } from "@openbot/team-client";
+import { runTeamRequest } from "@openbot/team-client";
 import {
   agentTaskControl,
   listAgentTasks,
@@ -6,7 +6,6 @@ import {
   sendAgentTaskMessage,
   startAgentTask,
   type TeamApiRequest,
-  type TeamRequestError,
 } from "@openbot/team-client/team-api-requests";
 import { Effect } from "effect";
 import { isTaskEvent, type TasksSource } from "../tasks/tasks-port";
@@ -17,17 +16,15 @@ export function webTasksSource(
   workspace: Pick<WebWorkspace, "state" | "onHostEvent" | "onHostResync">,
   hostRequest: (serverId?: string) => TeamApiRequest,
 ): TasksSource {
-  const run = <A>(effect: Effect.Effect<A, TeamRequestError>) =>
-    runTeamEffect(effect.pipe(Effect.mapError((error) => error.cause)));
-
   return {
-    list: (agentId, serverId) => run(listAgentTasks(hostRequest(serverId), agentId)),
-    read: (input, serverId) => run(readAgentTask(hostRequest(serverId), input).pipe(Effect.map(withoutPreviewUrls))),
-    start: (input, serverId) => run(startAgentTask(hostRequest(serverId), input)),
-    send: (input, serverId) => run(sendAgentTaskMessage(hostRequest(serverId), input)),
-    stop: (input, serverId) => run(agentTaskControl(hostRequest(serverId), "stop", input)),
-    close: (input, serverId) => run(agentTaskControl(hostRequest(serverId), "close", input)),
-    reopen: (input, serverId) => run(agentTaskControl(hostRequest(serverId), "reopen", input)),
+    list: (agentId, serverId) => runTeamRequest(listAgentTasks(hostRequest(serverId), agentId)),
+    read: (input, serverId) =>
+      runTeamRequest(readAgentTask(hostRequest(serverId), input).pipe(Effect.map(withoutPreviewUrls))),
+    start: (input, serverId) => runTeamRequest(startAgentTask(hostRequest(serverId), input)),
+    send: (input, serverId) => runTeamRequest(sendAgentTaskMessage(hostRequest(serverId), input)),
+    stop: (input, serverId) => runTeamRequest(agentTaskControl(hostRequest(serverId), "stop", input)),
+    close: (input, serverId) => runTeamRequest(agentTaskControl(hostRequest(serverId), "close", input)),
+    reopen: (input, serverId) => runTeamRequest(agentTaskControl(hostRequest(serverId), "reopen", input)),
     onEvent(serverId, apply, reload) {
       const stopEvents = workspace.onHostEvent((event) => {
         if (workspace.state.host?.hostId !== serverId) return;

@@ -25,6 +25,7 @@ import {
   isGoogleAppsReceipt,
   NO_GOOGLE_APP_CALLS,
 } from "@openbot/contracts/google-apps-usage";
+import { isCount } from "@openbot/contracts/ipc-bounded-values";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import type { GoogleAppsUsageReport } from "@openbot/contracts/signal-protocol/google-oauth";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
@@ -63,10 +64,6 @@ const DEFAULT_STATE: StoredGoogleAppsState = {
   receiptPaid: 0,
   defaultLimit: GOOGLE_APPS_DEFAULT_LIMIT,
 };
-
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
 
 function parseState(value: unknown): StoredGoogleAppsState | null {
   if (!isDynamicRecord(value) || value.version !== 1) return null;

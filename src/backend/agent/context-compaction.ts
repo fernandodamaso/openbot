@@ -570,21 +570,7 @@ export class ContextCompaction {
     if (this.#estimating.has(threadId)) return;
 
     const compactionWindow = compactionWindowFor(contextWindow, provider ? this.#compactionSize(provider) : null);
-    const budget = this.#budgets.get(threadId) ?? {
-      usedTokens,
-      contextWindow,
-      compactionWindow,
-      pending: false,
-      phase: "idle" as const,
-      compactionTurnId: null,
-      lastCompactedTokens: null,
-      ineffectiveCompactions: 0,
-      failedCompactions: 0,
-      awaitingUsage: false,
-      compactionResultTokens: null,
-      repeatedCompactions: 0,
-      refusal: null,
-    };
+    const budget = this.#budgets.get(threadId) ?? unknownBudget();
     budget.usedTokens = usedTokens;
     budget.contextWindow = contextWindow;
     budget.compactionWindow = compactionWindow;

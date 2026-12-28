@@ -86,3 +86,9 @@ export function isFileReference(value: string): boolean {
     name,
   );
 }
+
+export function fileUrlPath(value: string): string | null {
+  const match = /^file:\/\/(?:localhost)?(\/.*)$/iu.exec(value.trim());
+  if (!match?.[1]) return null;
+  return /^\/[A-Za-z]:\//u.test(match[1]) ? match[1].slice(1) : match[1];
+}

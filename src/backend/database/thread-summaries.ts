@@ -58,7 +58,7 @@ export class ThreadSummaries {
   }
 
   latestThreadSummary(threadId: string): StoredThreadSummary | null {
-    const row = decodeSummaryRow(
+    return decodeSummaryRow(
       this.#core.connection
         .prepare(
           `SELECT summary_id, thread_id, through_message_id, summary_text, estimated_tokens, created_at
@@ -66,35 +66,18 @@ export class ThreadSummaries {
         )
         .get(threadId),
     );
-    return row
-      ? {
-          id: row.summary_id,
-          threadId: row.thread_id,
-          throughMessageId: row.through_message_id,
-          text: row.summary_text,
-          estimatedTokens: row.estimated_tokens,
-          createdAt: row.created_at,
-        }
-      : null;
   }
 }
 
-function decodeSummaryRow(value: unknown): {
-  summary_id: string;
-  thread_id: string;
-  through_message_id: string | null;
-  summary_text: string;
-  estimated_tokens: number;
-  created_at: string;
-} | null {
+function decodeSummaryRow(value: unknown): StoredThreadSummary | null {
   const row = databaseRow(value);
   if (!row) return null;
   return {
-    summary_id: requiredStringColumn(row, "summary_id"),
-    thread_id: requiredStringColumn(row, "thread_id"),
-    through_message_id: optionalStringColumn(row, "through_message_id"),
-    summary_text: requiredStringColumn(row, "summary_text"),
-    estimated_tokens: requiredNumberColumn(row, "estimated_tokens"),
-    created_at: requiredStringColumn(row, "created_at"),
+    id: requiredStringColumn(row, "summary_id"),
+    threadId: requiredStringColumn(row, "thread_id"),
+    throughMessageId: optionalStringColumn(row, "through_message_id"),
+    text: requiredStringColumn(row, "summary_text"),
+    estimatedTokens: requiredNumberColumn(row, "estimated_tokens"),
+    createdAt: requiredStringColumn(row, "created_at"),
   };
 }

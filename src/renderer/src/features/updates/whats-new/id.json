@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.96.9",
+    "date": "2026-12-27",
+    "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.9 untuk menggunakan perbaikan server."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "OpenBot mulai lebih cepat dan tetap lebih lancar saat agen menulis. OpenBot juga memakai lebih sedikit CPU di obrolan dan kanal yang panjang.",
+          "Agen dapat menyelesaikan permintaan yang membutuhkan beberapa pelaksanaan alur kerja. Sebelumnya, agen berhenti setelah pelaksanaan pertama dan menunggu pesan baru."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agen dengan Kendali Komputer dapat mengambil tangkapan layar lagi. Di beberapa Mac, versi 0.96.8 menolak setiap tangkapan layar.",
+          "Aplikasi tersambung lagi ke server yang Anda ikuti dengan sendirinya saat koneksi terputus ketika proses masuk. Sebelumnya, Anda harus mengklik “Coba lagi”.",
+          "Balasan yang sangat panjang tidak lagi membekukan jendela.",
+          "File obrolan tetap tersedia setelah Anda mengeditnya di aplikasi lain, seperti Excel. Jika file sudah menampilkan “File ini sudah tidak tersedia”, lampirkan lagi.",
+          "Rutinitas menampilkan “Gagal” beserta alasannya saat agennya tidak dapat menjalankan tugas. Sebelumnya, rutinitas bisa menampilkan “Berhasil”.",
+          "Pesan Telegram tidak lagi hilang setelah OpenBot dimulai, saat Discord atau pemicu GitHub juga tersambung."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.8 untuk menggunakan perbaikan server."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Balasan agen yang panjang memakai lebih sedikit CPU saat sedang diterima. OpenBot juga menulis lebih sedikit data ke disk."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot tidak lagi berhenti saat agen menutup tab browser yang mengalami crash. Sebelumnya, hal ini bisa menghentikan pekerjaan di semua obrolan aktif.",
+          "Agen Gemini pindah ke model cadangannya saat batas penggunaan tercapai setelah perintah latar belakang. Model cadangan melanjutkan permintaan yang sama.",
+          "“Hapus riwayat” juga menghapus salinan obrolan yang disimpan OpenCode, Claude Code, atau Pi. Jika Anda melanjutkan obrolan di aplikasi penyedia, obrolan itu juga dihapus di sana.",
+          "Agen sekarang melihat alasan langkah alur kerja menunggu. Sebelumnya, agen bisa memulai pekerjaan yang sama lagi."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.7 untuk menggunakan perbaikan server."],

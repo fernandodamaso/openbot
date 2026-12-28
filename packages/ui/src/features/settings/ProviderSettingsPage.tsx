@@ -136,14 +136,7 @@ export interface ProviderPromptCache {
   pending: boolean;
   error: string | null;
   onChange: (ttl: PromptCacheTtl) => void;
-  compaction?: ProviderCacheExpiryCompaction | undefined;
-}
-
-export interface ProviderCacheExpiryCompaction {
-  value: boolean | null;
-  pending: boolean;
-  error: string | null;
-  onChange: (enabled: boolean) => void;
+  compaction?: ProviderSwitchSetting | undefined;
 }
 
 export interface ProviderCompactionSize {
@@ -2086,44 +2079,18 @@ function PromptCacheSection(props: {
           </Show>
         </Item>
         <Show when={props.cache.compaction}>
-          {(compaction) => <CacheExpiryCompactionRow compaction={compaction()} disabled={props.disabled} />}
+          {(compaction) => (
+            <ProviderSwitchRow
+              label={t("provider.settings.cacheExpiryCompaction")}
+              description={t("provider.settings.cacheExpiryCompactionDescription")}
+              labelId="provider-settings-cache-expiry-compaction-label"
+              setting={compaction()}
+              disabled={props.disabled}
+            />
+          )}
         </Show>
       </ItemGroup>
     </SettingsSection>
-  );
-}
-
-function CacheExpiryCompactionRow(props: { compaction: ProviderCacheExpiryCompaction; disabled: boolean | undefined }) {
-  const { t } = useText();
-  return (
-    <Item class="settings-modal-row">
-      <ItemContent>
-        <ItemTitle id="provider-settings-cache-expiry-compaction-label">
-          {t("provider.settings.cacheExpiryCompaction")}
-        </ItemTitle>
-        <Show
-          when={props.compaction.error}
-          fallback={<ItemDescription>{t("provider.settings.cacheExpiryCompactionDescription")}</ItemDescription>}
-        >
-          {(message) => (
-            <ItemDescription class="provider-settings-error" role="alert">
-              {message()}
-            </ItemDescription>
-          )}
-        </Show>
-      </ItemContent>
-      <Show when={props.compaction.value !== null}>
-        <ItemActions>
-          <Switch
-            checked={props.compaction.value === true}
-            disabled={Boolean(props.disabled || props.compaction.pending)}
-            aria-busy={props.compaction.pending ? "true" : "false"}
-            aria-labelledby="provider-settings-cache-expiry-compaction-label"
-            onChange={(enabled: boolean) => props.compaction.onChange(enabled)}
-          />
-        </ItemActions>
-      </Show>
-    </Item>
   );
 }
 
@@ -2245,40 +2212,47 @@ function VoiceAudioSection(props: { setting: ProviderSwitchSetting; disabled: bo
   );
 }
 
-function ProviderSwitchSection(props: {
-  title: string;
+interface ProviderSwitchRowProps {
   label: string;
   description: string;
   labelId: string;
   setting: ProviderSwitchSetting;
   disabled: boolean | undefined;
-}) {
+}
+
+function ProviderSwitchRow(props: ProviderSwitchRowProps) {
+  return (
+    <Item class="settings-modal-row">
+      <ItemContent>
+        <ItemTitle id={props.labelId}>{props.label}</ItemTitle>
+        <Show when={props.setting.error} fallback={<ItemDescription>{props.description}</ItemDescription>}>
+          {(message) => (
+            <ItemDescription class="provider-settings-error" role="alert">
+              {message()}
+            </ItemDescription>
+          )}
+        </Show>
+      </ItemContent>
+      <Show when={props.setting.value !== null}>
+        <ItemActions>
+          <Switch
+            checked={props.setting.value === true}
+            disabled={Boolean(props.disabled || props.setting.pending)}
+            aria-busy={props.setting.pending ? "true" : "false"}
+            aria-labelledby={props.labelId}
+            onChange={(enabled: boolean) => props.setting.onChange(enabled)}
+          />
+        </ItemActions>
+      </Show>
+    </Item>
+  );
+}
+
+function ProviderSwitchSection(props: ProviderSwitchRowProps & { title: string }) {
   return (
     <SettingsSection title={props.title}>
       <ItemGroup class="settings-modal-card">
-        <Item class="settings-modal-row">
-          <ItemContent>
-            <ItemTitle id={props.labelId}>{props.label}</ItemTitle>
-            <Show when={props.setting.error} fallback={<ItemDescription>{props.description}</ItemDescription>}>
-              {(message) => (
-                <ItemDescription class="provider-settings-error" role="alert">
-                  {message()}
-                </ItemDescription>
-              )}
-            </Show>
-          </ItemContent>
-          <Show when={props.setting.value !== null}>
-            <ItemActions>
-              <Switch
-                checked={props.setting.value === true}
-                disabled={Boolean(props.disabled || props.setting.pending)}
-                aria-busy={props.setting.pending ? "true" : "false"}
-                aria-labelledby={props.labelId}
-                onChange={(enabled: boolean) => props.setting.onChange(enabled)}
-              />
-            </ItemActions>
-          </Show>
-        </Item>
+        <ProviderSwitchRow {...props} />
       </ItemGroup>
     </SettingsSection>
   );

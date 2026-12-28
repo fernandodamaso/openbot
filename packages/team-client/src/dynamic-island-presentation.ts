@@ -2,13 +2,13 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentApproval,
   type AgentEvent,
+  type AgentPromptQuestion,
   DYNAMIC_ISLAND_MAX_COUNT,
   type DynamicIslandAgentIdentity,
   type DynamicIslandApprovalItem,
   type DynamicIslandFailureItem,
   type DynamicIslandPresentation,
   type DynamicIslandPromptItem,
-  type DynamicIslandQuestionItem,
   type DynamicIslandTakeoverItem,
   type QueueSnapshot,
 } from "@openbot/contracts/ipc";
@@ -294,7 +294,7 @@ function truncate(value: string, length: number): string {
   return value.slice(0, length);
 }
 
-function normalizeQuestions(questions: PromptEvent["questions"], text: DynamicIslandText): DynamicIslandQuestionItem[] {
+function normalizeQuestions(questions: PromptEvent["questions"], text: DynamicIslandText): AgentPromptQuestion[] {
   return questions.slice(0, INPUT_LIMITS.promptQuestions).map((question, questionIndex) => ({
     id: normalizeTechnical(question.id, `question-${questionIndex + 1}`, INPUT_LIMITS.identifier),
     header: normalizeRequired(question.header, text.questionHeader, INPUT_LIMITS.promptHeader),

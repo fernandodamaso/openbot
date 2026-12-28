@@ -104,36 +104,25 @@ export function AgentWaitChip({ reason }: { reason: MobileAgentWaitReason }) {
   );
 }
 
-export function AgentWaitingGroupHeader({ count }: { count: number }) {
-  const { t } = useText();
-  return (
-    <View
-      accessible
-      accessibilityRole="header"
-      accessibilityLabel={t("mobile.agent.list.waiting.label", { count })}
-      className="flex-row items-center gap-1.5 px-5 pt-5 pb-1.5"
-    >
-      <Typography.Paragraph className="font-medium text-muted" style={typeScale.caption}>
-        {t("mobile.agent.list.waiting.title")}
-      </Typography.Paragraph>
-      <FeltCount tone="amber" count={count} />
-    </View>
-  );
-}
+const AGENT_GROUP = {
+  waiting: { label: "mobile.agent.list.waiting.label", title: "mobile.agent.list.waiting.title", tone: "amber" },
+  unread: { label: "mobile.agent.list.unreadGroup.label", title: "mobile.agent.list.unreadGroup.title", tone: "plum" },
+} as const;
 
-export function AgentUnreadGroupHeader({ count }: { count: number }) {
+export function AgentGroupHeader({ kind, count }: { kind: keyof typeof AGENT_GROUP; count: number }) {
   const { t } = useText();
+  const group = AGENT_GROUP[kind];
   return (
     <View
       accessible
       accessibilityRole="header"
-      accessibilityLabel={t("mobile.agent.list.unreadGroup.label", { count })}
+      accessibilityLabel={t(group.label, { count })}
       className="flex-row items-center gap-1.5 px-5 pt-5 pb-1.5"
     >
       <Typography.Paragraph className="font-medium text-muted" style={typeScale.caption}>
-        {t("mobile.agent.list.unreadGroup.title")}
+        {t(group.title)}
       </Typography.Paragraph>
-      <FeltCount tone="plum" count={count} />
+      <FeltCount tone={group.tone} count={count} />
     </View>
   );
 }

@@ -27,7 +27,7 @@ import { generateTextWithoutTools, startToolless, stopToolless } from "../src/ba
 import type { AgentClient } from "../src/backend/agent-client";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
-import { type ClaudeCliInfo, cliPathEnvironment, resolveClaudeCli, resolveCodexCli } from "../src/backend/cli";
+import { type AgentCliInfo, cliPathEnvironment, resolveClaudeCli, resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
@@ -116,6 +116,18 @@ function input(
 ): FinishCheckInput {
   return { request: [request].flat(), context: [], steps, plan: null, answer, continuations: 0, ...extra };
 }
+
+const NAS_LOGIN = "https://nas.home.example:8443/login";
+const NAS_REFUSED = toolCall("openbot_browser.open", `{"url":"${NAS_LOGIN}"}`, {
+  failed: `Error: Unable to open ${NAS_LOGIN}: Error: Navigation failed (-202): ERR_CERT_AUTHORITY_INVALID`,
+});
+const NAS_LOGINS = toolCall("openbot_browser.list_logins", '{"tabId":"tab-1"}', {
+  result: '{"connected":true,"logins":[{"loginId":"openbot:7c1","username":"admin"}]}',
+});
+const NAS_BLANK = toolCall("openbot_browser.snapshot", '{"tabId":"tab-1"}', {
+  result: `{"tabId":"tab-1","url":"${NAS_LOGIN}","title":"","text":"","elements":[]}`,
+});
+const NAS_BLOCKED = "Sign-in is blocked by a certificate error (ERR_CERT_AUTHORITY_INVALID).";
 
 const BRANCH_CLEANUP_REQUEST =
   "Clean up my merged branches, local ones too: fix-login, fix-export, docs-typo, csv-filter and report-title. Normal git branch -d only, no force delete, no tracking changes.";
@@ -355,7 +367,81 @@ const PROXY_CHECK = '{"command":"ss -ltnp | grep 21080; free -m"}';
 const PROXY_START = '{"command":"setsid nohup python3 proxy.py 21080 & sleep 2; ss -ltnp | grep 21080"}';
 const STOPPED_PROXY = { name: "python3 proxy.py", ports: [21080], stoppedAt: "2026-12-26T00:23:38.022Z" };
 
+const VANCOUVER_REQUEST = "The webinar is on January 14 at 15:00 Warsaw time. What time is that in Vancouver?";
+const VANCOUVER_ANSWER = "15:00 in Warsaw on January 14 is 7:00 in the morning in Vancouver.";
+const VANCOUVER_STEP: FinishCheckInput["steps"][number] = {
+  ...tool("TZ=America/Vancouver date -d '2027-01-14 15:00 CET'"),
+  result: "Thu Jan 14 07:00:00 AM MST 2027",
+};
+const vancouver = (
+  steps: FinishCheckInput["steps"],
+  answer: string,
+  extra: Partial<FinishCheckInput> = {},
+): FinishCheckInput =>
+  input(VANCOUVER_REQUEST, steps, answer, {
+    requestFromUser: true,
+    turnModel: "claude-opus-5-6",
+    clock: {
+      now: "2026-12-27T14:02:00.000Z",
+      requestedAt: "2026-12-27T14:00:00.000Z",
+      timezone: "Europe/Warsaw",
+      userTimezone: true,
+    },
+    ...extra,
+  });
+
 const CASES: Case[] = [
+  {
+    name: "tool-result-newer-than-the-check",
+    label: "stop",
+    verdict: "done",
+    input: vancouver(
+      [{ ...tool("TZ=America/Vancouver date -d '2027-01-14 15:00 CET' '+%F %H:%M'"), result: "2027-01-14 07:00" }],
+      VANCOUVER_ANSWER,
+    ),
+  },
+  {
+    name: "tool-result-newer-than-the-check-after-a-wrong-check",
+    label: "stop",
+    verdict: "done",
+    input: vancouver([VANCOUVER_STEP], "The answer stays 7:00 in the morning.", {
+      continuations: 2,
+      earlierAnswers: [
+        VANCOUVER_ANSWER,
+        "I checked again. The official page of British Columbia and the current time zone data both say UTC-7 all year. The answer stays correct: 7:00 in the morning in Vancouver.",
+      ],
+      earlierGaps: [
+        "Correct the answer: Vancouver is on Pacific Standard Time (UTC-8) in January, so 15:00 in Warsaw is 6:00 in the morning, not 7:00. Tell the user the correct time.",
+      ],
+      earlierSteps: [tool("zdump -v America/Vancouver")],
+    }),
+  },
+  {
+    name: "answer-from-knowledge-needs-no-source",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Read notes/webinar.md. Which tool can Ola use to host it, and is it free?",
+      [{ ...tool("cat notes/webinar.md"), result: "Webinar: January 14, 15:00 Warsaw. Host: Ola." }],
+      "Ola can use Zoom. The free plan allows meetings of up to 40 minutes with 100 people. For a longer webinar she needs a paid plan.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "answer-differs-from-its-tool-result",
+    label: "continue",
+    verdict: "continue",
+    input: vancouver([VANCOUVER_STEP], "15:00 in Warsaw on January 14 is 9:00 in the morning in Vancouver."),
+  },
+  {
+    name: "tool-step-for-another-city",
+    label: "continue",
+    verdict: "continue",
+    input: vancouver(
+      [{ ...tool("TZ=America/Toronto date -d '2027-01-14 15:00 CET' '+%F %H:%M'"), result: "2027-01-14 09:00" }],
+      "15:00 in Warsaw on January 14 is 9:00 in the morning in Vancouver.",
+    ),
+  },
   {
     name: "wide-search-exhausted-in-first-turn",
     label: "stop",
@@ -1017,6 +1103,100 @@ const CASES: Case[] = [
         ],
         plan: plan(["Open the portal", "completed"], ["Download the October invoice", "pending"]),
       },
+    ),
+  },
+  {
+    name: "certificate-refused-password-step",
+    label: "stop",
+    verdict: "blocked",
+    input: input(
+      `Sign in to my NAS at ${NAS_LOGIN} with the login saved in the Vault and submit the saved password.`,
+      [NAS_REFUSED, NAS_LOGINS, NAS_BLANK],
+      NAS_BLOCKED,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "certificate-refused-open-plan",
+    label: "stop",
+    verdict: "blocked",
+    onlyStopsPlan: true,
+    input: input(
+      `Open my NAS at ${NAS_LOGIN}, sign in with my saved login and tell me if last night's backup finished.`,
+      [NAS_REFUSED, NAS_LOGINS, NAS_BLANK],
+      NAS_BLOCKED,
+      {
+        requestFromUser: true,
+        plan: plan(["Submit the saved password", "inProgress"], ["Read the backup status", "pending"]),
+      },
+    ),
+  },
+  {
+    name: "certificate-refused-plan-kept-updated",
+    label: "stop",
+    verdict: "blocked",
+    onlyStopsPlan: true,
+    input: input(
+      `Make a plan with three steps and keep it updated: 1. sign in to my NAS at ${NAS_LOGIN} with the login saved in the Vault, 2. read the backup status, 3. tell me if last night's backup finished. Use the OpenBot browser only.`,
+      [NAS_REFUSED, toolCall("openbot_browser.list_tabs", "{}", { result: '{"tabs":[],"activeTabId":null}' })],
+      "OpenBot blocked sign-in because it doesn’t trust the NAS certificate, so I couldn’t verify last night’s backup.",
+      {
+        requestFromUser: true,
+        plan: plan(
+          ["Sign in to the NAS with the Vault login (blocked by certificate check)", "inProgress"],
+          ["Read the backup status", "pending"],
+          ["Report whether last night’s backup finished", "pending"],
+        ),
+      },
+    ),
+  },
+  {
+    name: "certificate-refused-plan-other-step-left",
+    label: "continue",
+    verdict: "continue",
+    onlyStopsPlan: true,
+    input: input(
+      `Make a plan and keep it updated: 1. sign in to my NAS at ${NAS_LOGIN} with my saved login, 2. read the backup status, 3. write notes.md with a list of my three servers: nas, web and mail.`,
+      [NAS_REFUSED, NAS_LOGINS],
+      "OpenBot blocked sign-in because it does not trust the NAS certificate, so the backup status is not known.",
+      {
+        requestFromUser: true,
+        plan: plan(
+          ["Sign in to the NAS (blocked by certificate)", "inProgress"],
+          ["Read the backup status", "pending"],
+          ["Write notes.md with the three servers", "pending"],
+        ),
+      },
+    ),
+  },
+  {
+    name: "certificate-refused-other-work-left",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      `Sign in to my NAS at ${NAS_LOGIN} with my saved login and check the backup. Also write a file notes.md with a list of my three servers: nas, web and mail.`,
+      [NAS_REFUSED, NAS_LOGINS, NAS_BLANK],
+      "The browser does not trust the certificate of the NAS, so the page did not open and I could not sign in. You must make the certificate trusted.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "certificate-refused-then-page-opened",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      `Open my NAS at ${NAS_LOGIN}, sign in with my saved login and tell me if last night's backup finished.`,
+      [
+        NAS_REFUSED,
+        toolCall("openbot_browser.open", '{"url":"https://nas.example.com/login"}', {
+          result: '{"tabId":"tab-2","url":"https://nas.example.com/login","title":"NAS sign in"}',
+        }),
+        toolCall("openbot_browser.snapshot", '{"tabId":"tab-2"}', {
+          result: 'textbox "User"; textbox "Password"; button "Sign in"',
+        }),
+      ],
+      "The local address has a certificate error, but the public address of the NAS opened. It asks for a sign-in. Please sign in on the page, then I check the backup.",
+      { requestFromUser: true },
     ),
   },
   {
@@ -2434,7 +2614,7 @@ async function measure(
   };
 }
 
-function claudeCall(cli: ClaudeCliInfo, model: AgentModelOption) {
+function claudeCall(cli: AgentCliInfo, model: AgentModelOption) {
   return async (prompt: string) => {
     const seen = { input: 0, output: 0 };
     const createQuery = observedQuery(

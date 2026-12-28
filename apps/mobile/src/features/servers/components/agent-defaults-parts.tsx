@@ -1,7 +1,7 @@
 import type { AgentDefaultChoice, AgentDefaultSetting, AgentDefaultsOverview } from "@openbot/contracts/ipc";
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { View } from "react-native";
-import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
+import { AgentAvatar } from "@/features/agents/components/agent-avatar";
 import { agentDefaultOn, type useAgentDefaults } from "@/features/servers/model/agent-defaults";
 import { SettingsNote } from "@/features/settings/components/settings-content";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
@@ -58,15 +58,7 @@ export function AgentDefaultsError({ error }: { error: SaveFailure | null }) {
 export function AgentDefaultsAvatar({ agent }: { agent: MobileAgent }) {
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <BloubAvatar
-        agentId={agent.id}
-        serverId={agent.serverId}
-        hue={agent.avatarHue}
-        color={agent.avatarColor}
-        seed={agent.avatarSeed}
-        size={AVATAR_SIZE}
-        animateIdle={false}
-      />
+      <AgentAvatar agent={agent} size={AVATAR_SIZE} />
     </View>
   );
 }

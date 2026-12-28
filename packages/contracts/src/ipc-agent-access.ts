@@ -1,5 +1,5 @@
-import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
-import { isDynamicRecord, isNumber, isOneOf } from "./runtime-values";
+import { isBoundedString, isCount, isIdentifier } from "./ipc-bounded-values";
+import { isDynamicRecord, isOneOf } from "./runtime-values";
 
 export const AGENT_ACCESS_LEVELS = ["none", "view", "chat", "manage"] as const;
 export type AgentAccessLevel = (typeof AGENT_ACCESS_LEVELS)[number];
@@ -33,10 +33,6 @@ const MEMBER_LIMIT = 1000;
 
 export function agentAccessRank(level: AgentAccessLevel): number {
   return AGENT_ACCESS_LEVELS.indexOf(level);
-}
-
-function isRevision(value: unknown): value is number {
-  return isNumber(value) && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isLevels(value: unknown): value is AgentAccessLevels {
@@ -77,7 +73,7 @@ function copyRole(role: AgentAccessRole): AgentAccessRole {
 export function decodeAgentAccessSnapshot(value: unknown): AgentAccessSnapshot {
   if (
     !isDynamicRecord(value) ||
-    !isRevision(value.revision) ||
+    !isCount(value.revision) ||
     !isLevels(value.mine) ||
     (value.everyone !== undefined && !isLevels(value.everyone)) ||
     (value.roles !== undefined && !isRoles(value.roles))
@@ -95,7 +91,7 @@ export function parseAgentAccessChange(value: unknown): AgentAccessChange {
   if (
     !isDynamicRecord(value) ||
     Object.keys(value).some((key) => key !== "revision" && key !== "everyone" && key !== "roles") ||
-    !isRevision(value.revision) ||
+    !isCount(value.revision) ||
     !isLevels(value.everyone) ||
     !isRoles(value.roles)
   )

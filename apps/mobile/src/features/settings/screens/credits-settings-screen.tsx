@@ -12,6 +12,7 @@ import { useCallback } from "react";
 import { type TextStyle, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
 import { CreditCountUp } from "@/features/settings/components/credit-count-up";
 import { CreditExpiringText } from "@/features/settings/components/credit-expiring-text";
 import { CreditRowIcon } from "@/features/settings/components/credit-row-icon";
@@ -23,9 +24,7 @@ import { type CreditMoveHighlight, useCreditMoveHighlight } from "@/features/set
 import { formatMinorMoney } from "@/features/settings/model/credit-pack-look";
 import { useCreditsState } from "@/features/settings/model/credits";
 import { localCurrency } from "@/features/settings/model/local-currency";
-import { LoadFailedView } from "@/shared/components/states/state-views";
 import { useRefreshedMobileFeature } from "@/shared/lib/mobile-features";
-import { distinctDetail } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 import { ArrowLeftRight, History, Hourglass, Sparkles } from "@/shared/ui/icons";
 
@@ -34,7 +33,7 @@ const HERO_STAR_SIZE = 34;
 const BALANCE_TEXT: TextStyle = { fontSize: 48, lineHeight: 56, letterSpacing: -1.4, fontVariant: ["tabular-nums"] };
 
 export function CreditsSettingsScreen({ balancesOnly = false }: { balancesOnly?: boolean }) {
-  const { t, errorMessage } = useText();
+  const { t } = useText();
   const signedIn = useMobileSession().session !== null;
   const credits = useCreditsState();
   const storedHighlight = useCreditMoveHighlight((state) => state.highlight);
@@ -68,12 +67,8 @@ export function CreditsSettingsScreen({ balancesOnly = false }: { balancesOnly?:
   if (credits.isError && !credits.data) {
     return (
       <SettingsContent>
-        <LoadFailedView
+        <ServerLoadFailedView
           title={t("mobile.settings.credits.loadFailed")}
-          message={distinctDetail(
-            errorMessage(credits.error, t("mobile.settings.credits.loadFailed")),
-            t("mobile.settings.credits.loadFailed"),
-          )}
           error={credits.error}
           retrying={credits.isFetching}
           onRetry={() => void refetchCredits()}

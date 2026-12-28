@@ -29,7 +29,7 @@ export const SUBTITLE_TRANSITION = {
   transitionDuration: 260,
   transitionTimingFunction: cubicBezier(0.35, 0, 0.2, 1),
 } as const;
-const TITLE_BOTTOM_PADDING = isAndroid ? 16 : 10;
+export const TITLE_BOTTOM_PADDING = isAndroid ? 16 : 10;
 const TITLE_FADE = 24;
 const IOS_BAR_HEIGHT = 44;
 const BAR_TITLE_INSET = 78;
@@ -66,20 +66,9 @@ export function useLargeTitleScroll(customBar?: { headerHeight: number }): Large
   return { onScroll, scrolled, titleHeight, headerHeight, barTop, ownsInset, nativeBar: customBar === undefined };
 }
 
-export function LargeTitle({
-  scroll,
-  title,
-  caption,
-  leading,
-}: {
-  scroll: LargeTitleScroll;
-  title: string;
-  caption?: string;
-  leading?: ReactNode;
-}) {
+export function useLargeTitleStyle({ scrolled, titleHeight }: LargeTitleScroll) {
   const reduced = useReducedMotion();
-  const { scrolled, titleHeight } = scroll;
-  const titleStyle = useAnimatedStyle(() => {
+  return useAnimatedStyle(() => {
     const height = titleHeight.get();
     const opacity =
       height > 0
@@ -96,11 +85,25 @@ export function LargeTitle({
       transform: [{ scale: interpolate(scrolled.get(), [-160, 0], [1.08, 1], Extrapolation.CLAMP) }],
     };
   });
+}
+
+export function LargeTitle({
+  scroll,
+  title,
+  caption,
+  leading,
+}: {
+  scroll: LargeTitleScroll;
+  title: string;
+  caption?: string;
+  leading?: ReactNode;
+}) {
+  const titleStyle = useLargeTitleStyle(scroll);
   return (
     <View
       className={isAndroid ? "px-5 pt-2" : "px-5"}
       style={{ paddingBottom: TITLE_BOTTOM_PADDING }}
-      onLayout={(event) => titleHeight.set(event.nativeEvent.layout.height)}
+      onLayout={(event) => scroll.titleHeight.set(event.nativeEvent.layout.height)}
     >
       {caption ? (
         <Typography.Paragraph className="text-muted" numberOfLines={1} style={typeScale.caption}>

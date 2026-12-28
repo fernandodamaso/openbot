@@ -9,12 +9,17 @@ export interface EnglishPageHead {
   image: PageSocialImage;
 }
 
-export interface SitePageHead extends EnglishPageHead {
-  page: EnglishPagePath;
-  locale: SiteLocale;
+interface LocalizedPage {
+  path: EnglishPagePath;
+  imagePath: string;
 }
 
-function pageMeta(siteUrl: string, url: string, locale: SiteLocale, head: EnglishPageHead) {
+interface LocalizedPageData {
+  site: { locale: SiteLocale };
+  text: { title: string; description: string; imageAlt: string };
+}
+
+function pageMeta(siteUrl: string, url: string, locale: SiteLocale, head: Omit<EnglishPageHead, "path">) {
   const image = pageSocialImageMeta(head.image, siteUrl);
   return [
     { title: head.title },
@@ -39,13 +44,21 @@ export function englishPageHead(siteUrl: string, head: EnglishPageHead) {
   return { meta: pageMeta(siteUrl, url, "en", head), links: [{ rel: "canonical", href: url }] };
 }
 
-export function sitePageHead(siteUrl: string, head: SitePageHead) {
-  const url = new URL(head.path, siteUrl).toString();
-  const paths = pagePaths(head.page);
+export function localizedPageHead(
+  siteUrl: string,
+  routeLocale: SiteLocale,
+  page: LocalizedPage,
+  data: LocalizedPageData | undefined,
+) {
+  const paths = pagePaths(page.path);
+  const canonical = { rel: "canonical", href: new URL(paths[routeLocale], siteUrl).toString() };
+  if (!data) return { links: [canonical] };
+  const { title, description, imageAlt } = data.text;
+  const image = { path: page.imagePath, alt: imageAlt };
   return {
-    meta: pageMeta(siteUrl, url, head.locale, head),
+    meta: pageMeta(siteUrl, canonical.href, data.site.locale, { title, description, image }),
     links: [
-      { rel: "canonical", href: url },
+      canonical,
       ...SITE_LOCALES.map((locale) => ({
         rel: "alternate",
         hreflang: siteHreflang(locale),

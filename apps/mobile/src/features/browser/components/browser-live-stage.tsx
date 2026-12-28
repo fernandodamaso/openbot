@@ -127,28 +127,6 @@ export function BrowserLiveStage({
 
   const rect = useMemo(() => fittedRect(stage, frame ?? { width: 0, height: 0 }), [stage, frame]);
   const gestures = useMemo(() => {
-    const pointerInput = (
-      action: "move" | "down" | "up" | "wheel",
-      at: Point,
-      button: LiveViewButton,
-      clickCount: number,
-      deltaX = 0,
-      deltaY = 0,
-    ): BrowserViewInput => {
-      const sequence = current.current.drawnSequence();
-      return {
-        type: "pointer",
-        action,
-        x: at.x,
-        y: at.y,
-        ...(sequence === null ? {} : { sequence }),
-        button,
-        clickCount: Math.min(3, Math.max(1, clickCount)),
-        deltaX,
-        deltaY,
-        modifiers: 0,
-      };
-    };
     const host: LiveViewGestureHost = {
       layout: () => {
         const { stage: size, frame: page, zoom: shown } = current.current;
@@ -157,8 +135,10 @@ export function BrowserLiveStage({
       mode: () => current.current.mode,
       pointer: () => current.current.pointer,
       setPointer,
-      press: (action, at, button, clickCount) => current.current.send(pointerInput(action, at, button, clickCount)),
-      wheel: (at, deltaX, deltaY) => current.current.send(pointerInput("wheel", at, "left", 1, deltaX, deltaY)),
+      press: (action, at, button, clickCount) =>
+        current.current.send(pointerInput(action, at, button, clickCount, current.current.drawnSequence())),
+      wheel: (at, deltaX, deltaY) =>
+        current.current.send(pointerInput("wheel", at, "left", 1, current.current.drawnSequence(), deltaX, deltaY)),
       setZoom,
       pinch: setPinch,
       feedback: (kind) => {
@@ -218,7 +198,7 @@ export function BrowserLiveStage({
         if (!page) return;
         const center = visibleCenter(size, page, shown);
         setPointer(center);
-        current.current.send(pointerMove(center, current.current.drawnSequence()));
+        current.current.send(pointerInput("move", center, "left", 1, current.current.drawnSequence()));
       },
       pointerPosition: () => {
         const { stage: size, frame: page, zoom: shown, pointer: at } = current.current;
@@ -349,17 +329,25 @@ export function BrowserLiveStage({
   );
 }
 
-function pointerMove(at: Point, sequence: number | null): BrowserViewInput {
+function pointerInput(
+  action: "move" | "down" | "up" | "wheel",
+  at: Point,
+  button: LiveViewButton,
+  clickCount: number,
+  sequence: number | null,
+  deltaX = 0,
+  deltaY = 0,
+): BrowserViewInput {
   return {
     type: "pointer",
-    action: "move",
+    action,
     x: at.x,
     y: at.y,
     ...(sequence === null ? {} : { sequence }),
-    button: "left",
-    clickCount: 1,
-    deltaX: 0,
-    deltaY: 0,
+    button,
+    clickCount: Math.min(3, Math.max(1, clickCount)),
+    deltaX,
+    deltaY,
     modifiers: 0,
   };
 }

@@ -3,24 +3,16 @@ import {
   DISCONNECTED_BITWARDEN_CONNECTOR,
   type OpenBotDesktopApi,
 } from "@openbot/contracts/ipc";
+import { createMockStatus } from "./mock-support";
 
 export function createMockBitwardenConnector(): OpenBotDesktopApi["bitwardenConnector"] {
-  let status: BitwardenConnectorStatus = DISCONNECTED_BITWARDEN_CONNECTOR;
+  const status = createMockStatus<BitwardenConnectorStatus>(DISCONNECTED_BITWARDEN_CONNECTOR);
   let host: BitwardenConnectorStatus = DISCONNECTED_BITWARDEN_CONNECTOR;
-  const listeners = new Set<(status: BitwardenConnectorStatus) => void>();
-  const change = (next: BitwardenConnectorStatus) => {
-    status = next;
-    for (const listener of listeners) listener(status);
-    return status;
-  };
   return {
-    status: async () => status,
-    connect: async () => change({ ...DISCONNECTED_BITWARDEN_CONNECTOR, connected: true }),
-    disconnect: async () => change(DISCONNECTED_BITWARDEN_CONNECTOR),
-    onChanged: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+    status: async () => status.get(),
+    connect: async () => status.set({ ...DISCONNECTED_BITWARDEN_CONNECTOR, connected: true }),
+    disconnect: async () => status.set(DISCONNECTED_BITWARDEN_CONNECTOR),
+    onChanged: status.onChanged,
     hostStatus: async () => host,
     hostConnect: async ({ serverUrl }) => {
       host = { ...DISCONNECTED_BITWARDEN_CONNECTOR, connected: true, serverUrl };

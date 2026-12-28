@@ -33,13 +33,9 @@ import {
   type HostedServerPlan,
   HostedServerPlans,
 } from "../servers/HostedServerPricing";
+import { PLAN_NAMES } from "./billing-labels";
 import type { BillingStore } from "./billing-store";
-
-const PLAN_NAMES = {
-  starter: "billing.plan.starter",
-  standard: "billing.plan.standard",
-  pro: "billing.plan.pro",
-} as const;
+import { formatBilledAmount } from "./money";
 
 const HOSTED_CURRENCY: Record<BillingCurrency, HostedCurrency> = { eur: "EUR", usd: "USD", pln: "PLN", brl: "BRL" };
 
@@ -117,12 +113,7 @@ export function PlanChangeDialog(props: {
     error: null,
   });
   const planName = (plan: BillingPlanId) => t(PLAN_NAMES[plan]);
-  const money = (amount: number) =>
-    format.number(amount / 100, {
-      style: "currency",
-      currency: props.plan.currency.toUpperCase(),
-      minimumFractionDigits: amount % 100 === 0 ? 0 : 2,
-    });
+  const money = (amount: number) => formatBilledAmount(format, amount, props.plan.currency);
   const perPeriod = (amount: number) =>
     t(props.plan.interval === "month" ? "billing.server.price.month" : "billing.server.price.year", {
       amount: money(amount),

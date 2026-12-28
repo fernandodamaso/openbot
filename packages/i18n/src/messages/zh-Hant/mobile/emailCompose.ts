@@ -3,6 +3,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/emailCompose";
 
 export const messages = {
+  "mobile.emailCompose.senderReplaced": "已從 {address} 傳送",
+  "mobile.emailCompose.senderReplacedHint":
+    "Gmail 沒有使用 {alias}。請在 Gmail 的「設定 > 帳號 > 用這個地址傳送郵件」中檢查它是否已新增並通過驗證。",
   "mobile.emailCompose.savedWithoutAttachments": "草稿已儲存，不含附件",
   "mobile.emailCompose.saveWithoutAttachments": "儲存但不含附件",
 } as const satisfies PartialTranslation<typeof source>;

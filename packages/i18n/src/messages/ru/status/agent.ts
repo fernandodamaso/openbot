@@ -45,6 +45,17 @@ export const messages = {
     "Этот чат заполнил контекстное окно модели, поэтому модели не хватило места для ответа.",
   "status.agent.modelSwitchCauseStalled": "{provider} перестал отвечать.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} потерял соединение.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini отклонил запрос: достигнут лимит частоты запросов или квота тарифа.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini отклонил запрос: сохранённый ключ Gemini API достиг лимита частоты запросов или своей квоты.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "У Google не было свободных мощностей для предыдущей модели.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini не смог использовать предыдущую модель.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Сервис Gemini от Google не выполнил запрос.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "Google не принял вход в Gemini для этого запроса.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini отклонил сохранённый ключ API.",
+  "status.agent.modelSwitchCauseGeminiVerification":
+    "Google нужно подтвердить ваш аккаунт, прежде чем Gemini сможет ответить.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} завершил ход без ответа. Переключено на {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "У {previous} закончились кредиты. Выполнено переключение на {model}. Чтобы снова использовать эту модель, пополните кредиты и выберите её.",
@@ -250,6 +261,17 @@ export const messages = {
   "status.agent.planStopped":
     "Агент остановился, в плане остались незавершённые шаги. Отправьте сообщение, чтобы продолжить.",
   "status.agent.turnStopped": "Агент остановился.",
+  "status.agent.turnStoppedVideo":
+    "Агент остановился, но начатое им видео продолжает создаваться. Стоимость в кредитах: {credits}. Оно появится в этом чате, когда будет готово.",
+  "status.agent.turnStoppedImage":
+    "Агент остановился, но начатое им изображение продолжает создаваться. Стоимость в кредитах: {credits}. Оно появится в этом чате, когда будет готово.",
+  "status.agent.turnStoppedMedia":
+    "Агент остановился, но начатые им видео и изображения (всего: {files}) продолжают создаваться. Стоимость в кредитах: {credits}. Они появятся в этом чате, когда будут готовы.",
+  "status.agent.turnStoppedMediaNotMade":
+    "Агент остановился. Начатое им видео или изображение не создано, кредиты не потрачены.",
+  "status.agent.turnStoppedMediaMissing":
+    "Агент остановился. OpenBot не смог получить начатое им видео или изображение. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} Другое начатое им видео или изображение OpenBot не получил.",
   "status.agent.restartStopped":
     "OpenBot перезапустился до того, как агент закончил. Отправьте сообщение, чтобы продолжить.",
   "status.agent.restartContinues": "OpenBot перезапустился до того, как агент закончил. Агент продолжает.",

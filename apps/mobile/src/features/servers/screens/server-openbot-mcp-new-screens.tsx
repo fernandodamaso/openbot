@@ -1,5 +1,5 @@
 import { MCP_GRANT_AGENT_LIMIT } from "@openbot/contracts/openbot-mcp";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, View } from "react-native";
@@ -9,7 +9,6 @@ import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar"
 import {
   ActionRow,
   copyValue,
-  HeaderTextAction,
   McpAccessUnavailable,
   useGrantSummary,
   useMcpAccessGate,
@@ -36,10 +35,11 @@ import {
 } from "@/features/settings/components/settings-content";
 import { SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
+import { HeaderTextAction } from "@/shared/components/header-text-action";
+import { ScreenSearchField } from "@/shared/components/screen-search-field";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
-import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
 import { Check, ChevronDown, ChevronUp, CircleCheck, Copy, FileCode, KeyRound } from "@/shared/ui/icons";
@@ -149,27 +149,7 @@ export function ServerOpenBotMcpAgentsScreen() {
         onSelectAll={() => update({ agentIds: eligible.map((agent) => agent.id) })}
         onDeselectAll={() => update({ agentIds: [] })}
       />
-      {isIOS ? (
-        <Stack.SearchBar
-          placeholder={placeholder}
-          autoCapitalize="none"
-          hideWhenScrolling={false}
-          hideNavigationBar={false}
-          onChangeText={(event) => setSearch(event.nativeEvent.text)}
-          onCancelButtonPress={() => setSearch("")}
-        />
-      ) : (
-        <SheetFormField
-          label={placeholder}
-          hideLabel
-          appearance="soft"
-          placeholder={placeholder}
-          autoCapitalize="none"
-          autoCorrect={false}
-          value={search}
-          onChangeText={setSearch}
-        />
-      )}
+      <ScreenSearchField placeholder={placeholder} value={search} onChange={setSearch} />
       {needsAgent(draft) ? <SettingsNote>{t("mobile.server.incomingMcp.needAgent")}</SettingsNote> : null}
       {!canSelectAll ? (
         <SettingsNote>{t("mobile.server.incomingMcp.agentLimit", { limit: MCP_GRANT_AGENT_LIMIT })}</SettingsNote>

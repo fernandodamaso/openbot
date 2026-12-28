@@ -1,19 +1,8 @@
 {
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2023",
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
     "lib": ["ES2023", "WebWorker"],
-    "types": ["@cloudflare/workers-types"],
-    "strict": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noUncheckedIndexedAccess": true,
-    "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true,
-    "noEmit": true,
-    "incremental": true,
-    "skipLibCheck": true
+    "types": ["@cloudflare/workers-types"]
   },
   "include": ["src", "scripts"]
 }

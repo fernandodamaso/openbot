@@ -17,6 +17,7 @@ import {
   type WorkflowNodeKind,
   type WorkflowStepSource,
   workflowConstantsStart,
+  workflowEdgesBy,
   workflowLoopEdges,
 } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
@@ -520,21 +521,11 @@ function graphOrder(
 }
 
 function outgoing(edges: readonly WorkflowEdge[]): Map<string, WorkflowEdge[]> {
-  return edgesBy(edges, "from");
+  return workflowEdgesBy(edges, "from");
 }
 
 function incoming(edges: readonly WorkflowEdge[]): Map<string, WorkflowEdge[]> {
-  return edgesBy(edges, "to");
-}
-
-function edgesBy(edges: readonly WorkflowEdge[], end: "from" | "to"): Map<string, WorkflowEdge[]> {
-  const map = new Map<string, WorkflowEdge[]>();
-  for (const edge of edges) {
-    const list = map.get(edge[end]);
-    if (list) list.push(edge);
-    else map.set(edge[end], [edge]);
-  }
-  return map;
+  return workflowEdgesBy(edges, "to");
 }
 
 function reach(origin: string, next: ReadonlyMap<string, readonly WorkflowEdge[]>): Set<string> {

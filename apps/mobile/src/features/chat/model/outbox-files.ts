@@ -1,8 +1,8 @@
-import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
 import type { ChatAttachment } from "../components/use-chat-attachments";
 import { type DecodedOutbox, decodePersistedOutbox, type OutboxFile } from "./outbox";
 import type { OutboxStorage } from "./outbox-store";
+import { randomFileName } from "./random-file-name";
 
 export function createOutboxFiles(scope: string): OutboxStorage | null {
   if (!FileSystem.documentDirectory) return null;
@@ -47,12 +47,7 @@ export function createOutboxFiles(scope: string): OutboxStorage | null {
       await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
       const stored: OutboxFile[] = [];
       for (const file of files) {
-        const extension =
-          file.name
-            .split(".")
-            .at(-1)
-            ?.replace(/[^a-zA-Z0-9]/gu, "") || "bin";
-        const fileName = `${Crypto.randomUUID()}.${extension}`;
+        const fileName = randomFileName(file.name, "bin");
         if (file.file) await FileSystem.copyAsync({ from: file.file.ref, to: `${directory}${fileName}` });
         else
           await FileSystem.writeAsStringAsync(`${directory}${fileName}`, file.base64, {

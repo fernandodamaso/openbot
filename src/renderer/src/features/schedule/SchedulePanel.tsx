@@ -1,13 +1,9 @@
-import type {
-  RoutineCalendar as HostCalendar,
-  RoutineCalendarRunStatus,
-  RoutineCalendarWorkflow,
-} from "@openbot/contracts/ipc";
+import type { RoutineCalendar as HostCalendar, RoutineCalendarWorkflow } from "@openbot/contracts/ipc";
+import { routineRunOutcome } from "@openbot/team-client/routine-calendar";
 import {
   RoutineCalendar,
   type RoutineCalendarAgent,
   type RoutineCalendarRoutine,
-  type RoutineCalendarStatus,
 } from "@openbot/ui/features/conversation/RoutineCalendar";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, createStore, onSettled } from "solid-js";
@@ -77,23 +73,6 @@ function coalesced(run: () => Promise<void>): () => void {
 
 function sameWorkflows(current: readonly RoutineCalendarWorkflow[], next: readonly RoutineCalendarWorkflow[]): boolean {
   return JSON.stringify(current) === JSON.stringify(next);
-}
-
-function calendarStatus(status: RoutineCalendarRunStatus, routineActive: boolean): RoutineCalendarStatus {
-  switch (status) {
-    case "scheduled":
-      return routineActive ? "active" : "paused";
-    case "queued":
-    case "running":
-      return "active";
-    case "succeeded":
-    case "cancelled":
-      return "completed";
-    case "failed":
-    case "interrupted":
-    case "needs-attention":
-      return "failed";
-  }
 }
 
 export function SchedulePanel(props: SchedulePanelProps) {
@@ -266,7 +245,7 @@ export function ScheduleView(props: ScheduleViewProps) {
         id: run.id,
         routineId: run.routineId,
         at: run.at,
-        status: calendarStatus(run.status, active.get(run.routineId) ?? false),
+        status: routineRunOutcome(run.status, active.get(run.routineId) ?? false),
       }));
     const workflowRuns = [...workflows()].flatMap(([routineId, workflow]) =>
       workflow.runs.map((at) => ({ id: `${routineId}@${at}`, routineId, at, status: "active" as const })),

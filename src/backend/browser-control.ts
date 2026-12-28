@@ -12,8 +12,6 @@ export function browserControlAction(call: BrowserToolCall): BrowserControlActio
       return "open";
     case "list_tabs":
       return "list-tabs";
-    case "snapshot":
-      return "snapshot";
     case "screenshot":
       return "screenshot";
     case "close_tab":
@@ -41,12 +39,6 @@ export function browserControlAction(call: BrowserToolCall): BrowserControlActio
       return "click";
     case "drag":
       return "click";
-    case "wait_for":
-      return "snapshot";
-    case "evaluate":
-      return "snapshot";
-    case "set_environment":
-      return "snapshot";
     case "recording_start":
       return "screenshot";
     case "recording_stop":

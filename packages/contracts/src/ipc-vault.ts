@@ -123,6 +123,19 @@ export interface VaultContactFields {
   email: string;
 }
 
+export const EMPTY_VAULT_CONTACT: VaultContactFields = {
+  label: "",
+  fullName: "",
+  address: "",
+  address2: "",
+  city: "",
+  region: "",
+  postalCode: "",
+  country: "",
+  phone: "",
+  email: "",
+};
+
 export interface VaultContactSummary extends VaultContactFields, VaultItemOrigin, VaultItemScope {
   id: string;
   kind: "contact";
@@ -175,6 +188,27 @@ export type VaultSaveInput = (
   | { kind: "apiKey"; id: string | null; name: string; notes: string; key: string | null }
 ) &
   VaultSaveScope;
+
+export function vaultFormValues(input: VaultSaveInput): Record<string, string> {
+  switch (input.kind) {
+    case "login":
+      return { website: input.website, username: input.username, password: input.password ?? "" };
+    case "card":
+      return {
+        label: input.label,
+        nameOnCard: input.nameOnCard,
+        number: input.number ?? "",
+        expiry: vaultExpiryText(input.expMonth, input.expYear),
+        securityCode: input.securityCode ?? "",
+      };
+    case "contact": {
+      const { kind: _kind, id: _id, agents: _agents, ...fields } = input;
+      return fields;
+    }
+    case "apiKey":
+      return {};
+  }
+}
 
 export interface VaultSecretRequest {
   id: string;

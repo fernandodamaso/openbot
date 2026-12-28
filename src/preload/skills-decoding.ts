@@ -4,7 +4,6 @@ import {
   isAgentTemplateShareOrigin,
 } from "@openbot/contracts/agent-template-links";
 import {
-  type AgentTemplateDetail,
   type AgentTemplatePreview,
   type AgentTemplatePublication,
   GITHUB_SKILL_INSTRUCTIONS_MAX_LENGTH,
@@ -14,7 +13,6 @@ import {
   INSTALLED_SKILL_ORIGINS,
   type InstalledSkill,
   type InstallMarketplaceAgentResult,
-  isAgentTemplateDetail,
   isAgentTemplateRoutine,
   isAgentTemplateSkill,
   isAvatarColor,
@@ -300,16 +298,5 @@ export function decodeAgentTemplatePreview(value: unknown): AgentTemplatePreview
     updatedAt: nullableString(item, "updatedAt"),
     publication: item.publication === null ? null : decodeAgentTemplatePublication(item.publication),
     skillsError: nullableString(item, "skillsError"),
-  };
-}
-
-export function decodeAgentTemplateDetail(value: unknown): AgentTemplateDetail {
-  if (!isAgentTemplateDetail(value) || !isAgentTemplateId(value.id)) throw new Error("Invalid agent template.");
-  return {
-    ...toAgentTemplateSnapshot(value),
-    id: value.id,
-    avatarUrl: value.avatarUrl,
-    creatorName: value.creatorName,
-    updatedAt: value.updatedAt,
   };
 }

@@ -1,6 +1,6 @@
 import { AGENT_REASONING_EFFORTS, type AgentModelId, type AgentReasoningEffort } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import { Button, CircleCheck, Play, Split, Textarea } from "@openbot/ui";
+import { CircleCheck, Split, Textarea } from "@openbot/ui";
 import { createMemo, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { AnswerAction, AnswerProblems, useAnswerText } from "./workflow-answer-parts";
@@ -12,11 +12,11 @@ import {
   asString,
   FailureAlert,
   Field,
+  NodeRunButton,
   NodeShell,
   NodeToolbar,
   oneOf,
   Port,
-  RunReason,
   useField,
   useLocked,
   useStepRun,
@@ -60,21 +60,7 @@ export function ConditionNode(props: { id: string }) {
   };
   return (
     <NodeShell
-      action={
-        <RunReason reason={runReason()}>
-          <Button
-            class="wfn-run"
-            fullWidth
-            loading={run.running()}
-            loadingLabel={t("workflow.node.running")}
-            disabled={runReason() !== undefined}
-            onClick={run.start}
-          >
-            {t("workflow.node.run")}
-            <Play aria-hidden="true" />
-          </Button>
-        </RunReason>
-      }
+      action={<NodeRunButton run={run} reason={runReason()} />}
       id={props.id}
       label={t("workflow.condition.title")}
       icon={<Split aria-hidden="true" />}

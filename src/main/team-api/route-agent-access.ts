@@ -7,7 +7,7 @@ import { memberAuditName } from "../server-audit-store";
 import type { TeamApiAgentAccess, TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 export async function routeAgentAccess(
   context: TeamApiRequestContext,
@@ -27,12 +27,7 @@ export async function routeAgentAccess(
   if (url.pathname === AGENT_ACCESS_ROUTES.read)
     return json(200, agentAccessSnapshot(access.levels(serverId), member, shown));
   requireAdmin(member);
-  let change: ReturnType<typeof parseAgentAccessChange>;
-  try {
-    change = parseAgentAccessChange(body);
-  } catch {
-    throw new HttpError(400, "Invalid agent access change.");
-  }
+  const change = validInput(parseAgentAccessChange, body, "Invalid agent access change.");
   const saved = await Effect.runPromise(
     Effect.result(access.set(serverId, change, new Set(shown), new Set(existing), memberAuditName(member))),
   );

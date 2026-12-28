@@ -28,7 +28,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents, TeamApiLiveVoice } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { memberSender, readJson, requireAgentLevel } from "./request-helpers";
+import { memberSender, readJson, requireAgentLevel, validInput } from "./request-helpers";
 
 export class TeamLiveVoiceSessions {
   readonly #owners = new Map<
@@ -117,23 +117,13 @@ export async function routeLiveVoice(
     throw new HttpError(400, sourceText("error.team.liveVoiceUnsupported"));
   const body = await readJson(request);
   if (prepare) {
-    let agentId: string;
-    try {
-      agentId = decodeVoiceAgentPrepareRequest(body).agentId;
-    } catch {
-      throw new HttpError(400, sourceText("error.team.requestFailed"));
-    }
+    const { agentId } = validInput(decodeVoiceAgentPrepareRequest, body, sourceText("error.team.requestFailed"));
     requireVoiceChat(context, options, agentId);
     await runCauseEffect(liveVoice.prepareVoiceAgent(agentId));
     return json(200, {});
   }
   if (url.pathname === LIVE_VOICE_ROUTES.stop) {
-    let voiceSessionId: string;
-    try {
-      voiceSessionId = decodeLiveVoiceStopRequest(body);
-    } catch {
-      throw new HttpError(400, sourceText("error.team.requestFailed"));
-    }
+    const voiceSessionId = validInput(decodeLiveVoiceStopRequest, body, sourceText("error.team.requestFailed"));
     const { agentId, unsentWords } = await runCauseEffect(liveVoice.stopLiveVoice(voiceSessionId, member.id));
     const mayRead =
       agentId !== null &&
@@ -142,12 +132,7 @@ export async function routeLiveVoice(
       agentAccessRank(context.agentLevel(agentId)) >= agentAccessRank("chat");
     return json(200, mayRead && unsentWords ? { unsentWords } : {});
   }
-  let input: ReturnType<typeof decodeLiveVoiceStartRequest>;
-  try {
-    input = decodeLiveVoiceStartRequest(body);
-  } catch {
-    throw new HttpError(400, sourceText("error.team.requestFailed"));
-  }
+  const input = validInput(decodeLiveVoiceStartRequest, body, sourceText("error.team.requestFailed"));
   if (input.taskId !== undefined && !capabilities.has(LIVE_VOICE_THREADS_CAPABILITY))
     throw new HttpError(400, sourceText("error.team.liveVoiceUnsupported"));
   requireVoiceChat(context, options, input.agentId);

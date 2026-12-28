@@ -20,7 +20,7 @@ import { parseSetAgentMemoryInclusion } from "../ipc/agent-inputs";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { AgentRouteTarget, RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { pathIdentifier, readJson, requireAgentLevel, stringField } from "./request-helpers";
+import { parsedInput, pathIdentifier, readJson, requireAgentLevel, stringField } from "./request-helpers";
 
 export interface AgentMemoryRouteDependencies {
   agents: Pick<TeamApiAgents, "listMemories" | "createMemory" | "updateMemory" | "deleteMemory" | "clearMemories">;
@@ -104,12 +104,7 @@ export async function routeAgentMemoryPage(
     throw new HttpError(404, sourceText("error.team.agentNotFound"));
   if (url.pathname === AGENT_MEMORY_INCLUSION_ROUTE) {
     requireAgentLevel(context, agentId, "manage");
-    let input: ReturnType<typeof parseSetAgentMemoryInclusion>;
-    try {
-      input = parseSetAgentMemoryInclusion(body);
-    } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : "Invalid memory inclusion request.");
-    }
+    const input = parsedInput(parseSetAgentMemoryInclusion, body, "Invalid memory inclusion request.");
     agents.setMemoryInclusion(input);
     return json(200, {});
   }

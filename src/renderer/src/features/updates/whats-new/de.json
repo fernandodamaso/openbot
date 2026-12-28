@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.96.9",
+    "date": "2026-12-27",
+    "notices": ["Aktualisiere deinen verbundenen Server auf 0.96.9, um die Serverkorrekturen zu nutzen."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "OpenBot startet schneller und bleibt flüssiger, während Agenten schreiben. Außerdem braucht es in langen Chats und Kanälen weniger CPU.",
+          "Ein Agent kann eine Anfrage abschließen, die mehrere Workflow-Läufe braucht. Vorher hörte er nach dem ersten Lauf auf und wartete auf eine neue Nachricht."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agenten mit Computersteuerung können wieder Screenshots machen. Auf manchen Macs hat Version 0.96.8 jeden Screenshot abgelehnt.",
+          "Die App verbindet sich wieder selbstständig mit einem verbundenen Server, wenn die Verbindung beim Anmelden abbricht. Vorher musstest du auf „Wiederholen“ klicken.",
+          "Eine sehr lange Antwort friert das Fenster nicht mehr ein.",
+          "Eine Chat-Datei bleibt verfügbar, nachdem du sie in einer anderen App bearbeitet hast, zum Beispiel in Excel. Wenn eine Datei schon „Diese Datei ist nicht mehr verfügbar“ anzeigt, hänge sie erneut an.",
+          "Eine Routine zeigt „Fehlgeschlagen“ mit dem Grund, wenn ihr Agent die Aufgabe nicht ausführen konnte. Vorher konnte sie „Erfolgreich“ anzeigen.",
+          "Telegram-Nachrichten gehen nach einem Start von OpenBot nicht mehr verloren, wenn zusätzlich Discord oder ein GitHub-Auslöser verbunden ist."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Aktualisiere deinen verbundenen Server auf 0.96.8, um die Serverkorrekturen zu nutzen."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Lange Antworten von Agenten belasten den Prozessor beim Eintreffen weniger. OpenBot schreibt außerdem weniger Daten auf die Festplatte."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot beendet sich nicht mehr, wenn ein Agent einen abgestürzten Browser-Tab schließt. Bisher konnte das die Arbeit in allen aktiven Chats abbrechen.",
+          "Ein Gemini-Agent wechselt zu seinem Ersatzmodell, wenn nach einem Hintergrundbefehl ein Nutzungslimit erreicht wird. Das Ersatzmodell führt dieselbe Anfrage fort.",
+          "„Verlauf löschen“ löscht auch die Kopie des Chats, die OpenCode, Claude Code oder Pi speichert. Hast du den Chat in der eigenen App des Anbieters fortgesetzt, wird er dort ebenfalls gelöscht.",
+          "Agenten sehen jetzt, warum ein Workflow-Schritt wartet. Bisher konnte ein Agent dieselbe Arbeit erneut beginnen."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Aktualisiere deinen verbundenen Server auf 0.96.7, um die Serverkorrekturen zu nutzen."],

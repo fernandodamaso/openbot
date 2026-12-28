@@ -44,10 +44,10 @@ import {
   type ImportAgent,
   type ImportChannel,
 } from "./agent-import-manifest";
-import { validTimezone } from "./agent-marketplace-service";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } from "./archive-effects";
 import type { LocalSkillLibrary } from "./local-skill-library";
 import type { SkillMarketplaceFailure } from "./skill-marketplace-service";
+import { validTimezone } from "./valid-timezone";
 
 const SKILL_STAGING = ".openbot/import-skills";
 const IMPORTED_FILES = "imported";

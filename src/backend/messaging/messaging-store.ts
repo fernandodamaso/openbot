@@ -80,7 +80,10 @@ const LINK_LIST_LIMIT = 200;
 
 export interface MessagingQuestion extends MessagingPing {
   messageIds: readonly string[] | null;
+  quoteOnly: boolean;
 }
+
+const QUOTE_ONLY = "quoted:";
 
 function questionPrefix(threadKey: string): string {
   return `${threadKey}:question:`;
@@ -318,15 +321,38 @@ export class MessagingStore {
         .all(connectionId, platformChannelId, prefix.length, prefix, userId),
     );
     const [asked] = rows;
+    const savedIds = rows.map((row) => requiredStringColumn(row, "thread_key").slice(prefix.length));
     if (asked)
       return {
         ...decodePing(asked),
-        messageIds: rows.map((row) => requiredStringColumn(row, "thread_key").slice(prefix.length)),
+        messageIds: savedIds.map((id) => (id.startsWith(QUOTE_ONLY) ? id.slice(QUOTE_ONLY.length) : id)),
+        quoteOnly: savedIds.some((id) => id.startsWith(QUOTE_ONLY)),
       };
     const earlier = firstContact
       ? this.pings(connectionId, platformChannelId, threadKey).find((ping) => ping.userId === userId)
       : undefined;
-    return earlier ? { ...earlier, messageIds: null } : null;
+    return earlier ? { ...earlier, messageIds: null, quoteOnly: false } : null;
+  }
+
+  keepQuestionForQuotes(connectionId: string, platformChannelId: string, threadKey: string, ping: MessagingPing): void {
+    const prefix = questionPrefix(threadKey);
+    this.#database.connection
+      .prepare(
+        `UPDATE projection_messaging_pings SET thread_key = ? || substr(thread_key, ?)
+         WHERE connection_id = ? AND platform_channel_id = ? AND substr(thread_key, 1, ?) = ?
+           AND user_id = ? AND agent_id = ? AND created_at = ?`,
+      )
+      .run(
+        `${prefix}${QUOTE_ONLY}`,
+        prefix.length + 1,
+        connectionId,
+        platformChannelId,
+        prefix.length,
+        prefix,
+        ping.userId,
+        ping.agentId,
+        ping.createdAt,
+      );
   }
 
   deleteQuestion(connectionId: string, platformChannelId: string, threadKey: string, ping: MessagingPing): void {

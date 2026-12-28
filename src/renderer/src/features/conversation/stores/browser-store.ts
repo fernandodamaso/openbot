@@ -1,3 +1,4 @@
+import { browserAddressUrl, LOOPBACK_HOST } from "@openbot/contracts/browser-address";
 import type { BrowserElementNotesChange, BrowserPreview, BrowserTab, BrowserTeachStep } from "@openbot/contracts/ipc";
 import { BROWSER_TEACH_CAPABILITY } from "@openbot/contracts/team-protocol/browser-teach-v1";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/browser-user-control-v1";
@@ -5,7 +6,7 @@ import { TEAM_BROWSER_NAVIGATION_CAPABILITY } from "@openbot/contracts/team-prot
 import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import type { AgentProfile } from "@openbot/ui/data";
-import { BROWSER_NEW_TAB_URL, browserAddressUrl } from "@openbot/ui/features/browser/browser-suggestions";
+import { BROWSER_NEW_TAB_URL } from "@openbot/ui/features/browser/browser-suggestions";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
 import { isBrowserPageKeptOpen } from "@openbot/user-errors";
@@ -57,8 +58,6 @@ function webHost(url: string | undefined): string | null {
     return null;
   }
 }
-
-const LOOPBACK_HOST = /^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/iu;
 
 function returnsToBrowserComputer(redirect: string): boolean {
   if (!URL.canParse(redirect)) return false;
@@ -609,14 +608,12 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     }
   }
 
+  function tabUsable(tabId: string, tabs = browserTabs()): boolean {
+    return browserInteractionAvailable() && !closingBrowserTabIds.has(tabId) && tabs.some((tab) => tab.id === tabId);
+  }
+
   async function closeBrowserTab(tabId: string) {
-    if (
-      !browserInteractionAvailable() ||
-      closingBrowserTabIds.has(tabId) ||
-      !allBrowserTabs().some((tab) => tab.id === tabId)
-    ) {
-      return;
-    }
+    if (!tabUsable(tabId, allBrowserTabs())) return;
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     closingBrowserTabIds.add(tabId);
@@ -630,13 +627,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
   }
 
   function activateBrowserTab(tabId: string) {
-    if (
-      !browserInteractionAvailable() ||
-      closingBrowserTabIds.has(tabId) ||
-      !browserTabs().some((tab) => tab.id === tabId)
-    ) {
-      return;
-    }
+    if (!tabUsable(tabId)) return;
     deps.props.onActivateBrowserTab(tabId);
   }
 
@@ -650,13 +641,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
   }
 
   async function reloadBrowserTab(tabId: string) {
-    if (
-      !browserInteractionAvailable() ||
-      closingBrowserTabIds.has(tabId) ||
-      !browserTabs().some((tab) => tab.id === tabId)
-    ) {
-      return;
-    }
+    if (!tabUsable(tabId)) return;
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     const analytics = desktopAnalytics.scope();
@@ -701,13 +686,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
   }
 
   async function stopBrowserTab(tabId: string) {
-    if (
-      !browserInteractionAvailable() ||
-      closingBrowserTabIds.has(tabId) ||
-      !browserTabs().some((tab) => tab.id === tabId)
-    ) {
-      return;
-    }
+    if (!tabUsable(tabId)) return;
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     try {
@@ -728,13 +707,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
   }
 
   async function navigateBrowserTab(tabId: string, direction: "back" | "forward") {
-    if (
-      !browserInteractionAvailable() ||
-      closingBrowserTabIds.has(tabId) ||
-      !browserTabs().some((tab) => tab.id === tabId)
-    ) {
-      return;
-    }
+    if (!tabUsable(tabId)) return;
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     try {
@@ -821,10 +794,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
   });
 
   async function setBrowserControl(tabId: string, action: "take" | "release"): Promise<boolean> {
-    const tabs = action === "take" ? browserTabs() : allBrowserTabs();
-    if (!browserInteractionAvailable() || closingBrowserTabIds.has(tabId) || !tabs.some((tab) => tab.id === tabId)) {
-      return false;
-    }
+    if (!tabUsable(tabId, action === "take" ? browserTabs() : allBrowserTabs())) return false;
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     const browser = conversationRuntime(deps.props).browser;

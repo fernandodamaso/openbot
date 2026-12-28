@@ -178,42 +178,23 @@ export async function loadVoiceSettings(): Promise<void> {
 }
 
 export async function saveVoiceSettings(change: Partial<VoiceSettings>): Promise<void> {
-  const {
-    engine,
-    recognition,
-    supertonicVoice,
-    elevenLabsVoice,
-    elevenLabsModel,
-    speed,
-    turnPauseMs,
-    interruptions,
-    cues,
-    onlyMyVoice,
-    carOnlyMyVoice,
-    preferredLanguages,
-    gptLive,
-    gptLiveVoice,
-    gptLiveModel,
-  } = {
-    ...useVoiceSettings.getState(),
-    ...change,
-  };
+  const next = { ...useVoiceSettings.getState(), ...change };
   const settings: VoiceSettings = {
-    engine,
-    recognition,
-    supertonicVoice,
-    elevenLabsVoice,
-    elevenLabsModel,
-    speed,
-    turnPauseMs,
-    interruptions,
-    cues,
-    onlyMyVoice,
-    carOnlyMyVoice,
-    preferredLanguages,
-    gptLive,
-    gptLiveVoice,
-    gptLiveModel,
+    engine: next.engine,
+    recognition: next.recognition,
+    supertonicVoice: next.supertonicVoice,
+    elevenLabsVoice: next.elevenLabsVoice,
+    elevenLabsModel: next.elevenLabsModel,
+    speed: next.speed,
+    turnPauseMs: next.turnPauseMs,
+    interruptions: next.interruptions,
+    cues: next.cues,
+    onlyMyVoice: next.onlyMyVoice,
+    carOnlyMyVoice: next.carOnlyMyVoice,
+    preferredLanguages: next.preferredLanguages,
+    gptLive: next.gptLive,
+    gptLiveVoice: next.gptLiveVoice,
+    gptLiveModel: next.gptLiveModel,
   };
   useVoiceSettings.setState(settings);
   await SecureStore.setItemAsync(SETTINGS_KEY, JSON.stringify(settings));

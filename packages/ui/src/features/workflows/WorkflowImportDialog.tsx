@@ -2,6 +2,7 @@ import {
   matchWorkflowFileReferences,
   type StoredFileRow,
   type WorkflowFile,
+  type WorkflowFileCandidate,
   type WorkflowFileReferenceKind,
   type WorkflowGraph,
   workflowFileAssetBytes,
@@ -12,16 +13,10 @@ import { createSignal, createStore, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { workflowAppLabel, workflowStepLabel } from "./workflow-file-text";
 
-export interface WorkflowImportCandidate {
-  id: string;
-  name: string;
-  title?: string | undefined;
-}
-
 export interface WorkflowImportDialogProps {
   file: WorkflowFile;
-  agents: readonly WorkflowImportCandidate[];
-  channels: readonly WorkflowImportCandidate[];
+  agents: readonly WorkflowFileCandidate[];
+  channels: readonly WorkflowFileCandidate[];
   paused: boolean;
   upload?: ((file: File) => Promise<StoredFileRow>) | undefined;
   onCancel: () => void;
@@ -41,7 +36,7 @@ const KIND_LABEL = {
 
 const KINDS: readonly WorkflowFileReferenceKind[] = ["agent", "channel"];
 
-function candidateLabel(candidate: WorkflowImportCandidate): string {
+function candidateLabel(candidate: WorkflowFileCandidate): string {
   return candidate.title ? `${candidate.name} · ${candidate.title}` : candidate.name;
 }
 
@@ -51,7 +46,7 @@ export function WorkflowImportDialog(props: WorkflowImportDialogProps) {
     file: props.file,
     candidates: { agent: [...props.agents], channel: [...props.channels] },
   }));
-  const later: WorkflowImportCandidate = { id: "", name: "" };
+  const later: WorkflowFileCandidate = { id: "", name: "" };
   const options = { agent: [later, ...candidates.agent], channel: [later, ...candidates.channel] };
   const rows: ReferenceRow[] = Object.entries(file.references).map(([key, reference]) => ({
     key,
@@ -63,7 +58,7 @@ export function WorkflowImportDialog(props: WorkflowImportDialogProps) {
   );
   const assets = Object.entries(file.assets);
   const [error, setError] = createSignal<string>();
-  const optionLabel = (candidate: WorkflowImportCandidate) =>
+  const optionLabel = (candidate: WorkflowFileCandidate) =>
     candidate.id ? candidateLabel(candidate) : t("workflow.file.import.choose");
   const stepLabel = (id: string) => {
     const node = file.graph.nodes.find((candidate) => candidate.id === id);
@@ -118,7 +113,7 @@ export function WorkflowImportDialog(props: WorkflowImportDialogProps) {
                 {(row) => (
                   <div class="wfi-row">
                     <span class="wfi-name">{row.name}</span>
-                    <Select<WorkflowImportCandidate>
+                    <Select<WorkflowFileCandidate>
                       options={options[row.kind]}
                       optionValue="id"
                       optionTextValue="name"
@@ -136,7 +131,7 @@ export function WorkflowImportDialog(props: WorkflowImportDialogProps) {
                       )}
                     >
                       <SelectTrigger class="wfi-trigger" aria-label={row.name}>
-                        <SelectValue<WorkflowImportCandidate>>
+                        <SelectValue<WorkflowFileCandidate>>
                           {(state) => {
                             return optionLabel(state.selectedOption() ?? later);
                           }}

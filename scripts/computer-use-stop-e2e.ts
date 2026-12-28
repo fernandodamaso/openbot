@@ -10,12 +10,17 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { Effect } from "effect";
 import * as targetWindow from "../src/main/computer-use-target-window";
 import { computerUseTrayItems } from "../src/main/computer-use-tray-menu";
+import { shippedCuaDriverPath } from "../src/main/cua-driver-artifact";
 import { CuaDriverDaemonClient } from "../src/main/cua-driver-daemon-client";
 import { CuaDriverRuntime } from "../src/main/cua-driver-runtime";
 import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/computer-use-stop");
-const DRIVER = resolve(import.meta.dirname, `../build/cua-driver/${process.platform}/${process.arch}/cua-driver`);
+const DRIVER = shippedCuaDriverPath(
+  resolve(import.meta.dirname, "../build/cua-driver"),
+  process.platform,
+  process.arch,
+);
 const ELECTRON = resolve(import.meta.dirname, "../node_modules/electron/dist/electron");
 const WINDOW_TITLE = "Computer Use stop E2E window";
 const WINDOW_APP = `const { app, BrowserWindow } = require("electron");

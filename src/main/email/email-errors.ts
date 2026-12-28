@@ -3,6 +3,7 @@ import type { EmailAuthKind, EmailErrorCode } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
+import { EMAIL_ERROR_KEYS } from "@openbot/user-errors/email";
 import { Cause } from "effect";
 import type { Logger as ImapLogger } from "imapflow";
 import { EmailError } from "./email-operations";
@@ -13,29 +14,8 @@ const loggedReplies = new WeakSet<object>();
 const countedThrottles = new WeakSet<object>();
 const LOGGED_IMAP_LEVELS: ReadonlySet<string> = new Set(["warn", "error", "fatal"]);
 
-const ERROR_KEYS = {
-  auth: "error.email.auth",
-  "app-password": "error.email.appPassword",
-  "oauth-only": "error.email.oauthOnly",
-  network: "error.email.network",
-  tls: "error.email.tls",
-  timeout: "error.email.timeout",
-  server: "error.email.server",
-  keywords: "error.email.keywords",
-  duplicate: "error.email.duplicate",
-  limit: "error.email.limit",
-  missing: "error.email.missing",
-  "too-large": "error.email.tooLarge",
-  "files-gone": "error.email.filesGone",
-  "sender-refused": "error.email.senderRefused",
-  "recipient-refused": "error.email.recipientRefused",
-  "message-refused": "error.email.messageRefused",
-  busy: "error.email.busy",
-  "maybe-sent": "error.email.maybeSent",
-} as const satisfies Record<EmailErrorCode, string>;
-
 export function emailError(code: EmailErrorCode): EmailError {
-  return new EmailError({ code, message: sourceText(ERROR_KEYS[code]) });
+  return new EmailError({ code, message: sourceText(EMAIL_ERROR_KEYS[code]) });
 }
 
 export type RefusalReason =

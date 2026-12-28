@@ -1,5 +1,6 @@
 import { mermaidMayLoadRemoteContent } from "@openbot/contracts/chat-preview";
 import { useEffect, useSyncExternalStore } from "react";
+import { createListeners } from "@/shared/lib/listeners";
 
 export type MermaidDiagram =
   | { status: "drawing" }
@@ -28,22 +29,13 @@ const HELD: MermaidDiagram = { status: "held" };
 const diagrams = new Map<string, MermaidDiagram>();
 const jobKeys = new Map<string, string>();
 const consumers = new Map<string, number>();
-const listeners = new Set<() => void>();
+const { subscribe, notify: emit } = createListeners();
 const loadedSources = new Set<string>();
 let jobs: readonly MermaidJob[] = [];
 let jobCount = 0;
 
 function diagramKey(source: string, dark: boolean, open: boolean): string {
   return `${dark ? "dark" : "light"}:${open ? "open" : "strict"}:${source}`;
-}
-
-function emit(): void {
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
 }
 
 function trim(): void {

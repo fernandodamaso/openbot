@@ -16,7 +16,7 @@ import {
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, createStore, For, Show } from "solid-js";
-import { SkillMark } from "./MarketplaceParts";
+import { LibraryRow, SkillMark } from "./MarketplaceParts";
 import type { MarketplaceAgent, MarketplaceModel } from "./marketplace-model";
 import { matches, onNewAgents } from "./marketplace-skill-state";
 
@@ -203,31 +203,18 @@ export function UnusedLibrarySkills(props: {
             <ul class="marketplace-app-list marketplace-skill-list">
               <For each={unused()} keyed={(skill) => skill.id}>
                 {(skill) => (
-                  <li class="marketplace-app-row marketplace-skill-row">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      class="marketplace-app-row-hit"
-                      aria-label={t("marketplace.open", { name: skill().name })}
-                      onClick={() => props.onOpen(skill().id)}
+                  <LibraryRow
+                    name={skill().name}
+                    iconUrl={skill().iconUrl}
+                    fallback={skill().description || undefined}
+                    onOpen={() => props.onOpen(skill().id)}
+                  >
+                    <Checkbox
+                      aria-label={t("marketplace.skills.library.select", { name: skill().name })}
+                      checked={state.picked.includes(skill().id)}
+                      onChange={(event) => toggle(skill().id, event.currentTarget.checked)}
                     />
-                    <SkillMark skill={{ iconUrl: skill().iconUrl ?? null }} size="md" />
-                    <span class="marketplace-app-row-copy">
-                      <span class="marketplace-skill-name">
-                        <span class="marketplace-app-row-name">{skill().name}</span>
-                      </span>
-                      <Show when={skill().description}>
-                        <span class="marketplace-app-row-tagline">{skill().description}</span>
-                      </Show>
-                    </span>
-                    <span class="marketplace-app-row-status marketplace-skill-row-actions">
-                      <Checkbox
-                        aria-label={t("marketplace.skills.library.select", { name: skill().name })}
-                        checked={state.picked.includes(skill().id)}
-                        onChange={(event) => toggle(skill().id, event.currentTarget.checked)}
-                      />
-                    </span>
-                  </li>
+                  </LibraryRow>
                 )}
               </For>
             </ul>

@@ -25,6 +25,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.acpSettingsTimedOut": "{provider} did not answer in time. Try again in a moment.",
   "error.provider.acpPlanUsedUp":
     "{provider} says that your plan is used up. Choose another model, or upgrade your {provider} plan.",
+  "error.provider.acpPaymentNeeded":
+    "{provider} asks for a payment method to continue. Check the usage and payment settings of your {provider} account, or choose another model.",
   "error.provider.acpMcpNotLoaded":
     "{provider} did not load OpenBot's tools, so this agent cannot use them or reach its teammates. A {provider} team policy can block local MCP servers. Ask your team admin to allow them, then try again.",
   "error.provider.acpToolsNotLoaded":

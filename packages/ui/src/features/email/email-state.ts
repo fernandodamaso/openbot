@@ -7,6 +7,7 @@ import {
   emailDraftsFolder,
   emailFolderNameAllowed,
 } from "@openbot/contracts/ipc";
+import { sendersOf } from "@openbot/team-client/email-senders";
 import { createEffect, createMemo, createStore, onCleanup, untrack } from "solid-js";
 import { useText } from "../../text";
 import { toast } from "../../toast";
@@ -65,12 +66,6 @@ export interface EmailComposeDraft {
   attachments: DraftAttachment[];
 }
 
-export interface EmailSender {
-  address: string;
-  name: string;
-  count: number;
-}
-
 interface EmailViewStore {
   filter: EmailFilter;
   sender: string | null;
@@ -107,17 +102,6 @@ export function sectionTarget(section: "tags" | { accountId: string }): string {
 
 export function orderTarget(item: EmailOrderItem): string {
   return item.kind === "tag" ? tagTarget(item.tagId) : folderTarget(item.accountId, item.path);
-}
-
-function sendersOf(threads: readonly EmailListItem[]): EmailSender[] {
-  const entries = new Map<string, EmailSender>();
-  for (const thread of threads) {
-    const address = thread.from.address.toLowerCase();
-    const entry = entries.get(address);
-    if (entry) entry.count += 1;
-    else entries.set(address, { address, name: senderName(thread.from), count: 1 });
-  }
-  return [...entries.values()].sort((left, right) => right.count - left.count || left.name.localeCompare(right.name));
 }
 
 export function createEmailView(

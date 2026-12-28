@@ -85,6 +85,8 @@ import {
   decodeAgentFolderChangeFromMain,
   decodeAgentFolderListFromMain,
   decodeAgentMemorySourceSettings,
+  decodeAppStudioSetting,
+  decodeBackgroundCompactionSetting,
   decodeBrowserProfileList,
   decodeBrowserProfileSummary,
   decodeBrowserProxyList,
@@ -418,14 +420,8 @@ import { AGENT_SESSION_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/
 import { AGENT_SKILL_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { AGENT_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/agent-update-v1";
 import { AGENT_VOICES_ROUTES, decodeAgentVoicesSnapshot } from "@openbot/contracts/team-protocol/agent-voices-v1";
-import {
-  APP_STUDIO_SETTING_ROUTES,
-  decodeAppStudioResponse,
-} from "@openbot/contracts/team-protocol/app-studio-setting-v1";
-import {
-  BACKGROUND_COMPACTION_ROUTES,
-  decodeBackgroundCompactionResponse,
-} from "@openbot/contracts/team-protocol/background-compaction-v1";
+import { APP_STUDIO_SETTING_ROUTES } from "@openbot/contracts/team-protocol/app-studio-setting-v1";
+import { BACKGROUND_COMPACTION_ROUTES } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import {
   BACKGROUND_PROCESSES_ROUTES,
   decodeBackgroundProcessesResponse,
@@ -1465,9 +1461,7 @@ export function setHostCacheExpiryCompaction(
 export function getHostBackgroundCompaction(
   request: TeamApiRequest,
 ): Effect.Effect<BackgroundCompactionSetting, TeamAdminRequestError> {
-  return adminCall(() =>
-    request("POST", BACKGROUND_COMPACTION_ROUTES.settings, decodeBackgroundCompactionResponse, {}),
-  );
+  return adminCall(() => request("POST", BACKGROUND_COMPACTION_ROUTES.settings, decodeBackgroundCompactionSetting, {}));
 }
 
 export function setHostBackgroundCompaction(
@@ -1475,19 +1469,19 @@ export function setHostBackgroundCompaction(
   enabled: boolean,
 ): Effect.Effect<BackgroundCompactionSetting, TeamAdminRequestError> {
   return adminCall(() =>
-    request("POST", BACKGROUND_COMPACTION_ROUTES.update, decodeBackgroundCompactionResponse, { enabled }),
+    request("POST", BACKGROUND_COMPACTION_ROUTES.update, decodeBackgroundCompactionSetting, { enabled }),
   );
 }
 
 export function getHostAppStudio(request: TeamApiRequest): Effect.Effect<AppStudioSetting, TeamAdminRequestError> {
-  return adminCall(() => request("POST", APP_STUDIO_SETTING_ROUTES.settings, decodeAppStudioResponse, {}));
+  return adminCall(() => request("POST", APP_STUDIO_SETTING_ROUTES.settings, decodeAppStudioSetting, {}));
 }
 
 export function setHostAppStudio(
   request: TeamApiRequest,
   enabled: boolean,
 ): Effect.Effect<AppStudioSetting, TeamAdminRequestError> {
-  return adminCall(() => request("POST", APP_STUDIO_SETTING_ROUTES.update, decodeAppStudioResponse, { enabled }));
+  return adminCall(() => request("POST", APP_STUDIO_SETTING_ROUTES.update, decodeAppStudioSetting, { enabled }));
 }
 
 export function getHostPromptSuggestions(
@@ -2656,10 +2650,7 @@ export function checkHostRelease(request: TeamApiRequest): Effect.Effect<HostRel
   return adminCall(() => request("POST", HOST_RELEASE_ROUTES.check, decodeHostReleaseStatus, {}));
 }
 
-function decodeSessionSettings(value: unknown): AgentSessionSettings {
-  if (!isAgentSessionSettings(value)) throw new Error("Invalid session settings response.");
-  return value;
-}
+const decodeSessionSettings = guardedDecoder(isAgentSessionSettings, "session settings response");
 export function readAgentSessionSettings(
   request: TeamApiRequest,
   agentId: string,
@@ -2764,10 +2755,7 @@ export function browseChannelFolders(
   return adminCall(() => request("POST", CHANNEL_FOLDERS_ROUTES.browse, decodeAgentFolderBrowse, { ...input }));
 }
 
-function decodeHiddenAgents(value: unknown): HiddenAgentsSnapshot {
-  if (!isHiddenAgentsSnapshot(value)) throw new Error("Invalid hidden agents response.");
-  return value;
-}
+const decodeHiddenAgents = guardedDecoder(isHiddenAgentsSnapshot, "hidden agents response");
 export function listHiddenAgents(request: TeamApiRequest): Effect.Effect<HiddenAgentsSnapshot, TeamAdminRequestError> {
   return adminCall(() => request("POST", AGENT_HIDDEN_ROUTES.read, decodeHiddenAgents, {}));
 }
@@ -2780,10 +2768,7 @@ export function setAgentHidden(
   );
 }
 
-function decodeAgentColors(value: unknown): AgentColors {
-  if (!isAgentColors(value)) throw new Error("Invalid agent colors response.");
-  return value;
-}
+const decodeAgentColors = guardedDecoder(isAgentColors, "agent colors response");
 export function readAgentColors(request: TeamApiRequest): Effect.Effect<AgentColors, TeamAdminRequestError> {
   return adminCall(() => request("POST", AGENT_COLORS_ROUTES.read, decodeAgentColors, {}));
 }
@@ -2810,10 +2795,7 @@ export function setAgentVoices(
   );
 }
 
-function decodeChatColors(value: unknown): ChatColors {
-  if (!isChatColors(value)) throw new Error("Invalid chat colors response.");
-  return value;
-}
+const decodeChatColors = guardedDecoder(isChatColors, "chat colors response");
 export function readChatColors(request: TeamApiRequest): Effect.Effect<ChatColors, TeamAdminRequestError> {
   return adminCall(() => request("POST", CHAT_COLORS_ROUTES.read, decodeChatColors, {}));
 }
@@ -2826,10 +2808,10 @@ export function setAgentChatColor(
   );
 }
 
-function decodeAgentNotificationLevels(value: unknown): AgentNotificationLevelsSnapshot {
-  if (!isAgentNotificationLevelsSnapshot(value)) throw new Error("Invalid agent notification levels response.");
-  return value;
-}
+const decodeAgentNotificationLevels = guardedDecoder(
+  isAgentNotificationLevelsSnapshot,
+  "agent notification levels response",
+);
 export function listAgentNotificationLevels(
   request: TeamApiRequest,
 ): Effect.Effect<AgentNotificationLevelsSnapshot, TeamAdminRequestError> {
@@ -2856,10 +2838,7 @@ export function setOwnServerNotificationLevel(
   );
 }
 
-function decodeNotificationRules(value: unknown): NotificationRules {
-  if (!isNotificationRules(value)) throw new Error("Invalid notification rules response.");
-  return value;
-}
+const decodeNotificationRules = guardedDecoder(isNotificationRules, "notification rules response");
 export function readNotificationRules(
   request: TeamApiRequest,
 ): Effect.Effect<NotificationRules, TeamAdminRequestError> {
@@ -2902,10 +2881,7 @@ export function removeNotificationException(
   );
 }
 
-function decodeSidebarPins(value: unknown): SidebarPinsSnapshot {
-  if (!isSidebarPinsSnapshot(value)) throw new Error("Invalid pinned chats response.");
-  return value;
-}
+const decodeSidebarPins = guardedDecoder(isSidebarPinsSnapshot, "pinned chats response");
 function sidebarPinsBody(
   items: readonly SidebarPin[],
   folderItems: readonly SidebarPin[] | undefined,
@@ -3218,10 +3194,7 @@ export function messagingConnectorSetEnabled(
   return adminCall(() => request("POST", CONNECTORS_ROUTES.messagingEnabled, ignoreResponse, { ...input }));
 }
 
-function decodeMessagingOrchestrator(value: unknown): AddMessagingOrchestratorResult {
-  if (!isAddMessagingOrchestratorResult(value)) throw new Error("Invalid messaging orchestrator response.");
-  return value;
-}
+const decodeMessagingOrchestrator = guardedDecoder(isAddMessagingOrchestratorResult, "messaging orchestrator response");
 export function messagingConnectorAddOrchestrator(
   request: TeamApiRequest,
   input: HostAddMessagingOrchestratorInput,
@@ -3231,10 +3204,7 @@ export function messagingConnectorAddOrchestrator(
   );
 }
 
-function decodeDiscordAccess(value: unknown): DiscordAccess {
-  if (!isDiscordAccess(value)) throw new Error("Invalid Discord access response.");
-  return value;
-}
+const decodeDiscordAccess = guardedDecoder(isDiscordAccess, "Discord access response");
 
 export function discordAccess(
   request: TeamApiRequest,

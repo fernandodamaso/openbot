@@ -1977,10 +1977,19 @@ export class HostedSiteService {
         cursor = listed.truncated ? listed.cursor : undefined;
       } while (cursor);
       yield* siteCall(() =>
-        database
-          .prepare("UPDATE site_deployments SET objects_deleted_at = ? WHERE id = ? AND site_id = ?")
-          .bind(this.now(), deploymentId, siteId)
-          .run(),
+        database.batch([
+          database
+            .prepare("UPDATE site_deployments SET objects_deleted_at = ? WHERE id = ? AND site_id = ?")
+            .bind(this.now(), deploymentId, siteId),
+          database
+            .prepare(
+              `DELETE FROM site_upload_files WHERE deployment_id = ? AND EXISTS (
+             SELECT 1 FROM site_deployments
+             WHERE id = ? AND site_id = ? AND status IN ('abandoned', 'superseded')
+           )`,
+            )
+            .bind(deploymentId, deploymentId, siteId),
+        ]),
       );
     },
   );

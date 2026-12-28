@@ -335,9 +335,9 @@ function pruneRosterEvents(db: DatabaseSync, retainedSequence: number): void {
     aggregate_type = 'agents' AND aggregate_id = 'agents' AND sequence < ?
       AND event_type <> 'agent.model-changed'`;
   const commandIds = databaseRows(
-    db.prepare(`SELECT command_id FROM orchestration_events WHERE ${matchOlder}`).all(retainedSequence),
+    cachedStatement(db, `SELECT command_id FROM orchestration_events WHERE ${matchOlder}`).all(retainedSequence),
   ).map((row) => requiredStringColumn(row, "command_id"));
   if (commandIds.length === 0) return;
-  db.prepare(`DELETE FROM orchestration_events WHERE ${matchOlder}`).run(retainedSequence);
+  cachedStatement(db, `DELETE FROM orchestration_events WHERE ${matchOlder}`).run(retainedSequence);
   deleteReceiptsOf(db, commandIds);
 }

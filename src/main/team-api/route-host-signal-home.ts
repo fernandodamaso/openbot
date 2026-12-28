@@ -10,7 +10,7 @@ import { SignalHomeUnknownError } from "../host-signal-home";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 export async function routeHostSignalHome(
   context: TeamApiRequestContext,
@@ -28,12 +28,7 @@ export async function routeHostSignalHome(
   const body = await readJson(request);
   if (url.pathname === HOST_SIGNAL_HOME_ROUTES.settings) return json(200, await runCauseEffect(signalHome.snapshot()));
   requireAdmin(member);
-  let home: string | null;
-  try {
-    home = parseSignalHomeChoice(body.home);
-  } catch {
-    throw new HttpError(400, sourceText("error.host.signalHomeUnknown"));
-  }
+  const home = validInput(parseSignalHomeChoice, body.home, sourceText("error.host.signalHomeUnknown"));
   return json(
     200,
     await runCauseEffect(

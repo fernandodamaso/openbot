@@ -56,4 +56,9 @@ export const messages = {
     "Questo account {provider} è connesso anche in un'altra riga ({account}), quindi entrambe le righe usano gli stessi limiti del piano. Per usare un altro account qui, seleziona Disconnetti, esci da chatgpt.com nel browser, poi seleziona Accedi di nuovo.",
   "status.provider.accountRemovesAfterTurn":
     "OpenBot rimuove questo account quando finiscono i turni in corso. I suoi agenti usano poi altri account.",
+  "status.provider.usageNoConnection":
+    "Nessuna connessione a {provider}. Controlla la connessione a internet e la VPN del computer che esegue OpenBot.",
+  "status.provider.usageRateLimited":
+    "{provider} limita la frequenza con cui è possibile leggere l’utilizzo. OpenBot riproverà più tardi.",
+  "status.provider.usageRefused": "{provider} ha rifiutato di inviare i dati di utilizzo. OpenBot riproverà più tardi.",
 } as const satisfies PartialTranslation<typeof source>;

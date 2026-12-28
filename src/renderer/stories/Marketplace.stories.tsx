@@ -1,12 +1,11 @@
 import { X_APP_ID } from "@openbot/ui/features/marketplace/marketplace-model";
-import type { MarketplaceNavigation } from "@openbot/ui/features/marketplace/marketplace-view";
-import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import {
   STORY_MARKETPLACE_AGENTS,
-  STORY_MARKETPLACE_PLUGINS,
   STORY_MARKETPLACE_SKILLS,
-  STORY_MCP_SERVERS,
-} from "../src/preview/fixtures";
+} from "@openbot/ui/features/marketplace/marketplace-story-fixtures";
+import type { MarketplaceNavigation } from "@openbot/ui/features/marketplace/marketplace-view";
+import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { STORY_MARKETPLACE_PLUGINS, STORY_MCP_SERVERS } from "../src/preview/fixtures";
 import { LOCAL_SKILL, MarketplaceStory, type StoryProps } from "./marketplace-story-support";
 import { CONNECT_OUTCOMES } from "./mcp-connect-stage";
 

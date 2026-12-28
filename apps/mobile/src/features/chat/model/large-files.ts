@@ -27,7 +27,7 @@ function downloadOf(size: number, automatic: boolean, requested: boolean): Attac
 }
 
 function useAutomaticDownload(): boolean {
-  const automatic = useLargeFilePreference((state) => state.automatic);
+  const automatic = useLargeFilePreference((state) => state.enabled);
   const lowPower = useLowPowerReduces("files");
   return automatic && !lowPower;
 }

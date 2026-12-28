@@ -1,4 +1,5 @@
-import { aesCbcDecrypt, aesCbcEncrypt, bytesEqual, concatBytes, constantTimeEqual, hmacSha256 } from "./crypto";
+import { concatBytes } from "@noble/hashes/utils.js";
+import { aesCbcDecrypt, aesCbcEncrypt, bytesEqual, constantTimeEqual, hmacSha256 } from "./crypto";
 import { sharedKey, withKeyType } from "./curve";
 import { MessageCounterError } from "./errors";
 import { chainStep, messageKeys, rootStep } from "./kdf";

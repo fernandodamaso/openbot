@@ -1,9 +1,9 @@
 import {
+  isWorkflowGitHubPullRequestAction,
   WORKFLOW_GITHUB_ACTIONS,
   WORKFLOW_GITHUB_CLOSE_REASONS,
   WORKFLOW_GITHUB_EVENTS,
   WORKFLOW_GITHUB_FILTERS,
-  WORKFLOW_GITHUB_PULL_REQUEST_ACTIONS,
   type WorkflowGitHubAction,
   type WorkflowGitHubCatalog,
   type WorkflowGitHubCloseReason,
@@ -150,10 +150,6 @@ export interface GitHubOutputSettings {
   hasReason: boolean;
 }
 
-export function isPullRequestAction(action: WorkflowGitHubAction): boolean {
-  return WORKFLOW_GITHUB_PULL_REQUEST_ACTIONS.some((value) => value === action);
-}
-
 export function githubOutput(node: WorkflowNode, graph: WorkflowGraph): GitHubOutputSettings {
   const trigger = githubTriggersBefore(graph, node.id)[0];
   const triggerSettings = githubTrigger(trigger);
@@ -180,7 +176,7 @@ export function githubOutput(node: WorkflowNode, graph: WorkflowGraph): GitHubOu
     creates,
     noEvent: !fromEvent && (repository === SAME_REPOSITORY || (!creates && item === "event")),
     issuesOnly,
-    pullRequestOnly: isPullRequestAction(action) && issuesOnly,
+    pullRequestOnly: isWorkflowGitHubPullRequestAction(action) && issuesOnly,
     usesLabels: action === "label.add" || action === "label.remove" || creates,
     usesPerson: action === "assign" || action === "review.request",
     hasReason:
@@ -213,16 +209,8 @@ export const GITHUB_ACCESS_LABEL = {
   notReceiving: "mobile.workflow.github.alert.notReceiving",
 } as const satisfies Record<GitHubAccessProblem, string>;
 
-export function githubItemUrl(item: WorkflowGitHubItem): string {
-  return `https://github.com/${item.repository}/${item.pullRequest ? "pull" : "issues"}/${item.number}`;
-}
-
 export function githubItemLabel(item: WorkflowGitHubItem): string {
   return `#${item.number} ${item.title}`;
-}
-
-export function sameGitHubItem(left: WorkflowGitHubItem, right: WorkflowGitHubItem): boolean {
-  return left.number === right.number && left.repository.toLowerCase() === right.repository.toLowerCase();
 }
 
 export function triggerDeliveries(deliveries: readonly WorkflowGitHubDelivery[], nodeId: string) {

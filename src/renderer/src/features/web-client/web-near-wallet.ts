@@ -1,3 +1,4 @@
+import { handoffReceipt } from "@openbot/contracts/handoff-receipt";
 import {
   type NearDepositAddress,
   type NearWalletDesktopApi,
@@ -18,7 +19,6 @@ import {
   WEB_NEAR_SIGNATURE_CHANNEL,
   WEB_NEAR_SIGNATURE_TTL_MS,
   webNearSignatureKey,
-  webNearSignatureReceipt,
 } from "@openbot/contracts/web-near-signature";
 import { sourceText } from "@openbot/i18n/source";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
@@ -99,7 +99,7 @@ export function webNearWalletApi(
     void post(NEAR_WALLET_ROUTES.signature, decodeAccepted, { ...signature })
       .then(
         (accepted) => {
-          if (accepted) channel?.postMessage(webNearSignatureReceipt(signature.nonce));
+          if (accepted) channel?.postMessage(handoffReceipt(signature.nonce));
         },
         () => undefined,
       )

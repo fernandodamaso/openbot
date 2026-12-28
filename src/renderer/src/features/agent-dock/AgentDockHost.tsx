@@ -295,15 +295,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
         )
       : [],
   );
-  const channelWaits = createMemo(() => {
-    const prompts = Object.values(pendingPrompts());
-    return sidebarChannelWaits({
-      channels: shownChannels(),
-      prompts: prompts.flatMap((event) => (event?.type === "prompt" ? [event] : [])),
-      takeovers: prompts.flatMap((event) => (event?.type === "browser-takeover-requested" ? [event.request] : [])),
-      approvals: approvals(),
-    });
-  });
+  const channelWaits = createMemo(() => sidebarChannelWaits({ channels: shownChannels(), ...threadWaits() }));
   const channelState = (channel: ChannelSummary): SidebarAgentState | undefined =>
     sidebarUnreadBadge(channel.unreadCount, channelWaits()[channel.id]) ??
     (channel.activeTasks > 0 ? { kind: "working" } : undefined);
@@ -635,12 +627,6 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
   const threadChoices = (agentId: string): AgentDockThreadChoices | null => {
     const snapshot = agentTasks.snapshot(agentId);
     if (!agentTasks.available() || !snapshot) return null;
-    const waiting = Object.values(pendingPrompts());
-    const waits = {
-      approvals: approvals(),
-      prompts: waiting.flatMap((event) => (event?.type === "prompt" ? [event] : [])),
-      takeovers: waiting.flatMap((event) => (event?.type === "browser-takeover-requested" ? [event.request] : [])),
-    };
     const lists = threadLists({
       mainUpdatedAt: "",
       tasks: snapshot.tasks,
@@ -648,7 +634,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       draft: agentThreads.hasDraft(agentId),
       draftTitle: t("conversation.threads.new"),
       hidden: agentThreads.hidden(),
-      waitsFor: (task) => taskWaitsFor(task, waits),
+      waitsFor: (task) => taskWaitsFor(task, threadWaits()),
       unread: (task) => agentTasks.unreadCount(task),
     });
     return { activeId: agentThreads.activeId(agentId), threads: lists.threads.slice(0, AGENT_DOCK_LIMITS.threads) };

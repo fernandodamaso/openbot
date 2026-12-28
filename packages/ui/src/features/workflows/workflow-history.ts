@@ -8,7 +8,7 @@ import {
   type WorkflowNodeSize,
 } from "@openbot/contracts/ipc";
 import { createSignal } from "solid-js";
-import type { BoardSnapshot, WfnFields, WfnPoint, WfnSize } from "./workflow-board";
+import type { BoardSnapshot, WfnFields, WfnPoint } from "./workflow-board";
 import type { Stroke } from "./workflow-ink";
 import {
   defaultWorkflowModel,
@@ -27,7 +27,7 @@ export interface CanvasItem {
 export interface CanvasSnapshot {
   nodes: readonly CanvasItem[];
   positions: Record<string, WfnPoint>;
-  sizes: Record<string, WfnSize>;
+  sizes: Record<string, WorkflowNodeSize>;
   board: BoardSnapshot;
   strokes: readonly Stroke[];
 }
@@ -59,7 +59,7 @@ export function snapshotFromGraph(graph: WorkflowGraph): CanvasSnapshot {
   };
 }
 
-function sizeOf(size: WfnSize | undefined): WorkflowNodeSize | undefined {
+function sizeOf(size: WorkflowNodeSize | undefined): WorkflowNodeSize | undefined {
   if (!size) return undefined;
   const kept: WorkflowNodeSize = {};
   if (size.width !== undefined) kept.width = size.width;

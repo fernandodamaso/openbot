@@ -1,4 +1,4 @@
-import type { AgentAccessLevel, ServerAuditChange, ServerAuditEntry, ServerAuditName } from "@openbot/contracts/ipc";
+import type { AgentAccessLevel, ServerAuditEntry, ServerAuditName } from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { useQuery } from "@tanstack/react-query";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -19,19 +19,6 @@ export const AUDIT_FILTER_KEYS = {
   roles: "mobile.server.audit.filterRoles",
   agents: "mobile.server.audit.filterAgents",
 } as const satisfies Record<AuditFilter, MobileTextKey>;
-
-export function auditCategory(change: ServerAuditChange): Exclude<AuditFilter, "all"> {
-  switch (change.kind) {
-    case "member-joined":
-    case "member-removed":
-    case "member-role":
-      return "members";
-    case "agent-level":
-      return "agents";
-    default:
-      return "roles";
-  }
-}
 
 type Piece =
   | { kind: "text"; text: string }

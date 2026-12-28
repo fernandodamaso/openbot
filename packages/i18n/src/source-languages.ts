@@ -1,6 +1,6 @@
 import type { UiAction, UiConfirmBlock, UiConfirmField } from "@openbot/contracts/ui-blocks";
 import type { TranslatedLocale } from "./locale";
-import { createTranslate, type Translate } from "./message";
+import { createTranslate, createTranslatorCache, type Translate } from "./message";
 import { source as en } from "./messages/en/source";
 import { sourceTranslation } from "./source-catalogs";
 import { createSourceLocalizer } from "./source-matcher";
@@ -38,22 +38,13 @@ export function* fixedErrorTexts(locale: TranslatedLocale) {
   }
 }
 
-const sourceTranslators = new Map<TranslatedLocale, Translate<SourceMessages>>();
-
-export function sourceTranslateFor(locale: TranslatedLocale): Translate<SourceMessages> {
-  const cached = sourceTranslators.get(locale);
-  if (cached) return cached;
-  const translation = sourceTranslation(locale);
-  if (!translation) return sourceTranslateFor("en");
-  const translate = createTranslate({ source: en, translation, locale });
-  sourceTranslators.set(locale, translate);
-  return translate;
-}
+export const sourceTranslateFor: (locale: TranslatedLocale) => Translate<SourceMessages> = createTranslatorCache(
+  en,
+  sourceTranslation,
+);
 
 export function sourceTranslateOnce(locale: TranslatedLocale): Translate<SourceMessages> {
-  return (
-    sourceTranslators.get(locale) ?? createTranslate({ source: en, translation: sourceTranslation(locale), locale })
-  );
+  return createTranslate({ source: en, translation: sourceTranslation(locale), locale });
 }
 
 const GMAIL_SEND_TITLE_KEY = "status.agent.gmailSend.title";

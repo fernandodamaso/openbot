@@ -9,7 +9,12 @@ import {
   latestTurnAnswer,
   type QueueDelivery,
 } from "@openbot/contracts/ipc";
-import { GOODBYE_LIMIT_MS, type VoiceCallEnding, voiceCallEnding } from "@openbot/contracts/voice-call-ending";
+import {
+  comparableWords,
+  GOODBYE_LIMIT_MS,
+  type VoiceCallEnding,
+  voiceCallEnding,
+} from "@openbot/contracts/voice-call-ending";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useEffect, useId, useRef, useState } from "react";
 import { BackHandler } from "react-native";
@@ -56,23 +61,16 @@ const INTERRUPTION_MIN_LETTERS = 3;
 const SHORT_LISTEN_MS = 2_000;
 const SHORT_LISTEN_LIMIT = 3;
 
-function letters(text: string): string {
-  return text
-    .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-
 const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 
 function echoesReply(said: string, reply: string): boolean {
-  const spoken = letters(reply);
+  const spoken = comparableWords(reply);
   if (UNSPACED_SCRIPT.test(said)) return spoken.includes(said);
   return ` ${spoken} `.includes(` ${said} `);
 }
 
 function interruptsReply(heard: string, reply: string): boolean {
-  const said = letters(heard);
+  const said = comparableWords(heard);
   return said.replace(/ /g, "").length >= INTERRUPTION_MIN_LETTERS && !echoesReply(said, reply);
 }
 

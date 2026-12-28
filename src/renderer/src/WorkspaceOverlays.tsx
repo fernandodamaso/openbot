@@ -202,15 +202,14 @@ function WrappedRecap() {
   );
 }
 
-function ExtensionSignIns(props: AccountProps) {
-  const platform = usePlatform();
+function createAccountReloadKey(subscribe: (reload: () => void) => () => void): () => number {
   const [reloadRequest, setReloadRequest] = createSignal(0);
   let reloadedAt = Date.now();
   const reload = () => {
     reloadedAt = Date.now();
     setReloadRequest((request) => request + 1);
   };
-  const unsubscribe = appPort().auth.onExtensionSignInRequestsChanged(reload);
+  const unsubscribe = subscribe(reload);
   const focus = () => {
     if (Date.now() - reloadedAt >= REMOTE_ACCOUNT_CHECK_INTERVAL_MS) reload();
   };
@@ -219,6 +218,12 @@ function ExtensionSignIns(props: AccountProps) {
     unsubscribe();
     window.removeEventListener("focus", focus);
   });
+  return reloadRequest;
+}
+
+function ExtensionSignIns(props: AccountProps) {
+  const platform = usePlatform();
+  const reloadRequest = createAccountReloadKey((reload) => appPort().auth.onExtensionSignInRequestsChanged(reload));
   return (
     <Show when={!platform.secondaryWindow}>
       <ExtensionSignInPrompt
@@ -233,21 +238,7 @@ function ExtensionSignIns(props: AccountProps) {
 function OwnerTransfers() {
   const platform = usePlatform();
   const { refreshServers } = useServers();
-  const [reloadRequest, setReloadRequest] = createSignal(0);
-  let reloadedAt = Date.now();
-  const reload = () => {
-    reloadedAt = Date.now();
-    setReloadRequest((request) => request + 1);
-  };
-  const unsubscribe = appPort().auth.onOwnerTransfersChanged(reload);
-  const focus = () => {
-    if (Date.now() - reloadedAt >= REMOTE_ACCOUNT_CHECK_INTERVAL_MS) reload();
-  };
-  window.addEventListener("focus", focus);
-  onCleanup(() => {
-    unsubscribe();
-    window.removeEventListener("focus", focus);
-  });
+  const reloadRequest = createAccountReloadKey((reload) => appPort().auth.onOwnerTransfersChanged(reload));
   return (
     <Show when={!platform.secondaryWindow}>
       <OwnerTransferPrompt

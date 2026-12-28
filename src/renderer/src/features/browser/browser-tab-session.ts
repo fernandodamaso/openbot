@@ -1,5 +1,4 @@
-import type { BrowserTab } from "@openbot/contracts/ipc";
-import type { BrowserHistoryEntry } from "@openbot/ui/features/browser/browser-suggestions";
+import type { BrowserTab, BrowserWindowHistoryEntry } from "@openbot/contracts/ipc";
 import { createStore } from "solid-js";
 
 const CLOSED_LIMIT = 25;
@@ -19,7 +18,7 @@ interface TabSession {
   order: string[];
   pending: TabPlacement | undefined;
   closed: ClosedTab[];
-  history: BrowserHistoryEntry[];
+  history: BrowserWindowHistoryEntry[];
 }
 
 const [sessions, setSessions] = createStore<Record<string, TabSession>>({});
@@ -162,6 +161,6 @@ function recordBrowserTitle(serverId: string, url: string, title: string) {
   });
 }
 
-export function browserSessionHistory(serverId: string): readonly BrowserHistoryEntry[] {
+export function browserSessionHistory(serverId: string): readonly BrowserWindowHistoryEntry[] {
   return session(serverId).history;
 }

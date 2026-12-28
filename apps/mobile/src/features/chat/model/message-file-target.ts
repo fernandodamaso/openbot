@@ -1,5 +1,6 @@
-import { fileReferenceName, isFileReference } from "@openbot/brand/file-reference";
+import { fileReferenceName, fileUrlPath, isFileReference } from "@openbot/brand/file-reference";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
+import { decodeURIComponentSafely } from "@openbot/contracts/runtime-values";
 import { parseFinishedChatMarkdown, walkChatMarkdown } from "./chat-markdown-parser";
 
 export type MessageFileTarget = { kind: "shared"; path: string } | { kind: "workspace"; agentId: string; path: string };
@@ -63,20 +64,6 @@ export function messageFileTarget(
   return agentId ? { file: { kind: "workspace", agentId, path }, written: fallback } : null;
 }
 
-function fileUrlPath(value: string): string | null {
-  const match = /^file:\/\/(?:localhost)?(\/.*)$/iu.exec(value.trim());
-  if (!match?.[1]) return null;
-  return /^\/[A-Za-z]:\//u.test(match[1]) ? match[1].slice(1) : match[1];
-}
-
-function decodedFileUrlPath(path: string): string {
-  try {
-    return decodeURIComponent(path);
-  } catch {
-    return path;
-  }
-}
-
 function workspaceLinkPath(value: string): string | null {
   const path = value.trim();
   if (!path || /[\0\r\n]/u.test(path) || path.startsWith("#")) return null;
@@ -104,7 +91,7 @@ export function messageLinkFileTargets(
 function messageLinkFileTarget(href: string, agentId: string | undefined): MessageFileTarget | null {
   if (webLink(href) || isMaskedLinkTarget(href)) return null;
   const fileUrl = fileUrlPath(href);
-  const shared = decodedFileUrlPath(fileUrl ?? href).trim();
+  const shared = decodeURIComponentSafely(fileUrl ?? href).trim();
   if (shared && !/[\0\r\n]/u.test(shared) && isSharedPath(shared)) return { kind: "shared", path: shared };
   const workspace = workspaceLinkPath(fileUrl ?? href);
   return workspace && agentId ? { kind: "workspace", agentId, path: workspace } : null;
@@ -115,11 +102,11 @@ export function isMessageFileLink(href: string): boolean {
 }
 
 export function messageLinkFilePath(href: string): string {
-  return decodedFileUrlPath(fileUrlPath(href) ?? href);
+  return decodeURIComponentSafely(fileUrlPath(href) ?? href);
 }
 
 export function messageTargetFileName(file: MessageFileTarget): string {
-  return fileReferenceName(decodedFileUrlPath(file.path));
+  return fileReferenceName(decodeURIComponentSafely(file.path));
 }
 
 export function messageChipFileNames(body: string, agentId: string | undefined): Set<string> {

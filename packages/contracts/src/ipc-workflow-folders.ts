@@ -1,5 +1,6 @@
-import { isIdentifier } from "./ipc-bounded-values";
-import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "./runtime-values";
+import { decodeFolderPlacement, samePlacement } from "./folder-placement";
+import { decodeBoundedText, decodeExactRecord, decodeIdentifier, invalid } from "./ipc-decoding";
+import { isDynamicRecord, isNumber } from "./runtime-values";
 
 export const WORKFLOW_FOLDER_LIMITS = { folders: 200, name: 80, placements: 10_000, workflows: 1_000 } as const;
 
@@ -89,13 +90,6 @@ function placed(
   return next;
 }
 
-function samePlacement(left: Record<string, string>, right: Record<string, string>): boolean {
-  const keys = Object.keys(left);
-  return (
-    keys.length === Object.keys(right).length && keys.every((workflowId) => left[workflowId] === right[workflowId])
-  );
-}
-
 export function applyWorkflowFolderAction(
   current: WorkflowFoldersSnapshot,
   action: WorkflowFolderAction,
@@ -150,41 +144,18 @@ export function applyWorkflowFolderAction(
   }
 }
 
-function invalid(label: string): never {
-  throw new Error(`Invalid ${label}.`);
-}
-
-function identifier(value: unknown, label: string): string {
-  if (!isIdentifier(value)) invalid(label);
-  return value;
-}
-
 function folderName(value: unknown): string {
-  if (!isString(value) || value.length === 0 || value.length > WORKFLOW_FOLDER_LIMITS.name)
-    invalid("workflow folder name");
-  return value;
+  return decodeBoundedText(value, WORKFLOW_FOLDER_LIMITS.name, "workflow folder name");
 }
 
 function workflowIds(value: unknown): string[] {
   if (!Array.isArray(value) || value.length > WORKFLOW_FOLDER_LIMITS.workflows) invalid("workflow folder workflows");
-  return value.map((workflowId) => identifier(workflowId, "workflow folder workflow"));
+  return value.map((workflowId) => decodeIdentifier(workflowId, "workflow folder workflow"));
 }
 
 function decodeFolder(value: unknown): WorkflowFolder {
   if (!isDynamicRecord(value)) invalid("workflow folder");
-  return { id: identifier(value.id, "workflow folder"), name: folderName(value.name) };
-}
-
-function decodePlacement(value: unknown): Record<string, string> {
-  if (!isDynamicRecord(value)) invalid("workflow folder placement");
-  const entries = Object.entries(value);
-  if (entries.length > WORKFLOW_FOLDER_LIMITS.placements) invalid("workflow folder placement");
-  return Object.fromEntries(
-    entries.map(([workflowId, folderId]) => [
-      identifier(workflowId, "workflow folder workflow"),
-      identifier(folderId, "workflow folder"),
-    ]),
-  );
+  return { id: decodeIdentifier(value.id, "workflow folder"), name: folderName(value.name) };
 }
 
 export function decodeWorkflowFoldersSnapshot(value: unknown): WorkflowFoldersSnapshot {
@@ -196,44 +167,48 @@ export function decodeWorkflowFoldersSnapshot(value: unknown): WorkflowFoldersSn
   const folders = new Map<string, WorkflowFolder>();
   for (const folder of value.folders.map(decodeFolder)) if (!folders.has(folder.id)) folders.set(folder.id, folder);
   const placement = Object.fromEntries(
-    Object.entries(decodePlacement(value.placement)).filter(([, folderId]) => folders.has(folderId)),
+    Object.entries(
+      decodeFolderPlacement(value.placement, WORKFLOW_FOLDER_LIMITS.placements, {
+        placement: "workflow folder placement",
+        item: "workflow folder workflow",
+        folder: "workflow folder",
+      }),
+    ).filter(([, folderId]) => folders.has(folderId)),
   );
   return { revision: value.revision, folders: [...folders.values()], placement };
-}
-
-function exact(value: unknown, names: readonly string[]): DynamicRecord {
-  if (!isDynamicRecord(value) || Object.keys(value).some((key) => !names.includes(key)))
-    invalid("workflow folder action");
-  return value;
 }
 
 export function parseWorkflowFolderAction(value: unknown): WorkflowFolderAction {
   if (!isDynamicRecord(value)) invalid("workflow folder action");
   switch (value.type) {
     case "create": {
-      const input = exact(value, ["type", "id", "name", "workflowIds"]);
+      const input = decodeExactRecord(value, ["type", "id", "name", "workflowIds"], "workflow folder action");
       const action: WorkflowFolderAction = {
         type: "create",
-        id: identifier(input.id, "workflow folder"),
+        id: decodeIdentifier(input.id, "workflow folder"),
         name: folderName(input.name),
       };
       if (input.workflowIds !== undefined) action.workflowIds = workflowIds(input.workflowIds);
       return action;
     }
     case "rename": {
-      const input = exact(value, ["type", "folderId", "name"]);
-      return { type: "rename", folderId: identifier(input.folderId, "workflow folder"), name: folderName(input.name) };
+      const input = decodeExactRecord(value, ["type", "folderId", "name"], "workflow folder action");
+      return {
+        type: "rename",
+        folderId: decodeIdentifier(input.folderId, "workflow folder"),
+        name: folderName(input.name),
+      };
     }
     case "delete": {
-      const input = exact(value, ["type", "folderId"]);
-      return { type: "delete", folderId: identifier(input.folderId, "workflow folder") };
+      const input = decodeExactRecord(value, ["type", "folderId"], "workflow folder action");
+      return { type: "delete", folderId: decodeIdentifier(input.folderId, "workflow folder") };
     }
     case "place": {
-      const input = exact(value, ["type", "workflowIds", "folderId"]);
+      const input = decodeExactRecord(value, ["type", "workflowIds", "folderId"], "workflow folder action");
       return {
         type: "place",
         workflowIds: workflowIds(input.workflowIds),
-        folderId: input.folderId === null ? null : identifier(input.folderId, "workflow folder"),
+        folderId: input.folderId === null ? null : decodeIdentifier(input.folderId, "workflow folder"),
       };
     }
     default:

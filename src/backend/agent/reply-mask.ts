@@ -1,6 +1,7 @@
 import type { ModelTextMask } from "../mcp-redaction";
 
 const SETTLED_DISTANCE = 1024;
+const SETTLE_BATCH = 512;
 const LONGEST_TAIL = 8192;
 const LONGEST_PEM_BLOCK = 20_000;
 const PEM_START = "-----BEGIN ";
@@ -19,9 +20,22 @@ export interface FinishedReply extends ReplyOwner {
   text: string;
 }
 
+export interface ReplyDeltaResult {
+  text: string;
+  delta: string;
+  rewritten: boolean;
+}
+
 interface MaskedStream extends ReplyOwner {
   pending: string;
   settledText: string;
+  lastShown: string;
+  lastVisibleTail: string;
+}
+
+interface SettledPending {
+  addedSettled: string;
+  maskedPending: string;
 }
 
 export class ReplyMask {
@@ -32,14 +46,30 @@ export class ReplyMask {
     this.#textMask = textMask;
   }
 
-  append(owner: ReplyOwner, messageId: string, shown: string, delta: string): string {
-    const stream = this.#streams.get(messageId) ?? { ...owner, pending: shown, settledText: "" };
-    this.#streams.set(messageId, stream);
+  appendDelta(owner: ReplyOwner, messageId: string, shown: string, delta: string): ReplyDeltaResult {
+    let stream = this.#streams.get(messageId);
+    if (!stream) {
+      stream = { ...owner, pending: shown, settledText: "", lastShown: shown, lastVisibleTail: shown };
+      this.#streams.set(messageId, stream);
+    }
     stream.pending += delta;
     const textMask = this.#textMask();
-    settle(stream, textMask.mask);
-    const tail = textMask.mask(stream.pending);
-    return stream.settledText + tail.slice(0, lastSpaceEnd(tail, tail.length - textMask.holdBack));
+    const { addedSettled, maskedPending } = settle(stream, textMask.mask);
+    const visibleTail = maskedPending.slice(0, lastSpaceEnd(maskedPending, maskedPending.length - textMask.holdBack));
+    const text = stream.settledText + visibleTail;
+    let rewritten: boolean;
+    let added: string;
+    if (shown === stream.lastShown) {
+      const candidate = addedSettled.length === 0 ? visibleTail : addedSettled + visibleTail;
+      rewritten = !candidate.startsWith(stream.lastVisibleTail);
+      added = rewritten ? "" : candidate.slice(stream.lastVisibleTail.length);
+    } else {
+      rewritten = !text.startsWith(shown);
+      added = rewritten ? "" : text.slice(shown.length);
+    }
+    stream.lastVisibleTail = visibleTail;
+    stream.lastShown = text;
+    return { text, delta: added, rewritten };
   }
 
   complete(messageId: string, text: string): string {
@@ -79,14 +109,23 @@ export function copyReplyFragment(text: string): string {
   return Buffer.from(text, "utf16le").toString("utf16le");
 }
 
-function settle(stream: MaskedStream, mask: (text: string) => string): void {
+function settle(stream: MaskedStream, mask: (text: string) => string): SettledPending {
+  if (stream.pending.length < SETTLED_DISTANCE + SETTLE_BATCH) {
+    return { addedSettled: "", maskedPending: mask(stream.pending) };
+  }
   const boundary = settledBoundary(stream.pending);
-  if (boundary <= 0) return;
+  if (boundary <= 0) return { addedSettled: "", maskedPending: mask(stream.pending) };
   const settled = mask(stream.pending.slice(0, boundary));
   const tail = stream.pending.slice(boundary);
-  if (stream.pending.length <= LONGEST_PEM_BLOCK && settled + mask(tail) !== mask(stream.pending)) return;
-  stream.settledText += copyReplyFragment(settled);
+  const maskedTail = mask(tail);
+  if (stream.pending.length <= LONGEST_PEM_BLOCK) {
+    const maskedPending = mask(stream.pending);
+    if (settled + maskedTail !== maskedPending) return { addedSettled: "", maskedPending };
+  }
+  const fragment = copyReplyFragment(settled);
+  stream.settledText += fragment;
   stream.pending = tail;
+  return { addedSettled: fragment, maskedPending: maskedTail };
 }
 
 function settledBoundary(raw: string): number {

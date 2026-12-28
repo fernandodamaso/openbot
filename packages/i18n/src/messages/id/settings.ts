@@ -885,11 +885,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Bahasa yang Anda gunakan saat berbicara. Model ini hanya mengenali bahasa berikut dan tidak mendeteksinya secara otomatis.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet mendeteksi bahasa lisan secara otomatis. Jika bahasa yang ditulis salah, pilih bahasa Anda di sini. Bahasa Inggris menggunakan Parakeet Unified EN ({englishSize}). Bahasa lain menggunakan Whisper large-v3 turbo ({size}), yang baru menampilkan teks setelah Anda berhenti.",
+    "Parakeet mendeteksi bahasa lisan secara otomatis. Jika bahasa yang ditulis salah, pilih bahasa Anda di sini. Bahasa Inggris menggunakan Parakeet Unified EN ({englishSize}). Bahasa Mandarin dan Kanton menggunakan Qwen3-ASR ({chineseSize}), yang mendeteksi bahasa secara otomatis. Bahasa lain menggunakan Whisper large-v3 turbo ({size}). Keduanya baru menampilkan teks setelah Anda berhenti.",
   "settings.voice.language.englishOnly":
     "Bark hanya mengenali bahasa Inggris. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified hanya mengenali bahasa Inggris. Pilihan otomatis menggunakan Parakeet TDT ({automaticSize}). Bahasa lain menggunakan Whisper large-v3 turbo ({size}), yang baru menampilkan teks setelah Anda berhenti.",
+    "Parakeet Unified hanya mengenali bahasa Inggris. Pilihan otomatis menggunakan Parakeet TDT ({automaticSize}). Bahasa Mandarin dan Kanton menggunakan Qwen3-ASR ({chineseSize}), yang mendeteksi bahasa secara otomatis. Bahasa lain menggunakan Whisper large-v3 turbo ({size}). Keduanya baru menampilkan teks setelah Anda berhenti.",
   "settings.voice.language.automatic": "Otomatis",
   "settings.voice.pause.title": "Jeda sebelum mengirim",
   "settings.voice.pause.description":

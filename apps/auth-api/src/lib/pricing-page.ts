@@ -3,45 +3,11 @@ import type { HostedServerCatalogPlan } from "@openbot/contracts/hosted-servers"
 
 export const PRICING_ROUTE = "/pricing";
 
-export const PRICING_SOCIAL_IMAGE_PATH = "/social/pricing.jpg";
+export const PRICING_PAGE = { path: PRICING_ROUTE, imagePath: "/social/pricing.jpg" } as const;
 
 export const SOLD_OUT_PLANS: ReadonlySet<BillingPlanId> = new Set<BillingPlanId>();
 
 export const PRICING_PAGE_UPDATED_AT = "2026-11-14";
-
-const EU_COUNTRIES: ReadonlySet<string> = new Set([
-  "AT",
-  "BE",
-  "BG",
-  "CY",
-  "CZ",
-  "DE",
-  "DK",
-  "EE",
-  "ES",
-  "FI",
-  "FR",
-  "GR",
-  "HR",
-  "HU",
-  "IE",
-  "IT",
-  "LT",
-  "LU",
-  "LV",
-  "MT",
-  "NL",
-  "PL",
-  "PT",
-  "RO",
-  "SE",
-  "SI",
-  "SK",
-]);
-
-export function isEuCountry(country: string | undefined): boolean {
-  return country !== undefined && EU_COUNTRIES.has(country.toUpperCase());
-}
 
 export interface PricingOffer {
   plans: readonly HostedServerCatalogPlan[];

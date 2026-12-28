@@ -48,7 +48,7 @@ export function PlanLimitsScreen() {
           {row.unavailable ? (
             <View className="px-4 py-3">
               <Typography.Paragraph className="text-grouped-secondary">
-                {planLimitUnavailableText(row.unavailable, t)}
+                {planLimitUnavailableText(row, t)}
               </Typography.Paragraph>
             </View>
           ) : null}

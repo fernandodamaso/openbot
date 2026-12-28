@@ -1,8 +1,8 @@
 import { PREFERRED_VOICE_LANGUAGES_LIMIT, WHISPER_LANGUAGES, type WhisperLanguage } from "@openbot/contracts/ipc";
+import { LANGUAGE_NAMES } from "@openbot/i18n";
 import { Button, Checkbox, Dialog, Globe2, Heading, IconButton, Input, Search, Text, X } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { VOICE_LANGUAGE_NAME } from "./voice-model-catalog";
 
 interface VoiceLanguagesDialogProps {
   chosen: readonly WhisperLanguage[];
@@ -13,7 +13,7 @@ interface VoiceLanguagesDialogProps {
 export function VoiceLanguagesDialog(props: VoiceLanguagesDialogProps) {
   const { t, format } = useText();
   const [search, setSearch] = createSignal("");
-  const name = (language: WhisperLanguage) => t(VOICE_LANGUAGE_NAME[language]);
+  const name = (language: WhisperLanguage) => t(LANGUAGE_NAMES[language]);
   const sorted = createMemo(() => {
     const collator = new Intl.Collator(format.locale);
     return [...WHISPER_LANGUAGES].sort((left, right) => collator.compare(name(left), name(right)));

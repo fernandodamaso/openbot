@@ -14,9 +14,8 @@ import { BRAND_ROUTE } from "../../lib/brand-page";
 import { LandingFooter } from "../landing/LandingFooter";
 import { LandingIcon } from "../landing/LandingIcon";
 import { SiteHeader } from "../landing/SiteHeader";
+import { createCopied } from "../ui/createCopied";
 import { copyBrandSvg, saveBrandPng, saveBrandZip } from "./brand-files";
-
-const COPIED_MS = 1600;
 
 export function BrandPage() {
   onSettled(() => landingAnalytics.start(document, window.location.hostname, BRAND_ROUTE));
@@ -166,19 +165,7 @@ function BrandAssetCard(props: { asset: BrandAsset }) {
 }
 
 function CopySvgButton(props: { asset: BrandAsset }) {
-  const [copied, setCopied] = createSignal(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const copy = async () => {
-    try {
-      await copyBrandSvg(props.asset);
-    } catch {
-      return;
-    }
-    setCopied(true);
-    clearTimeout(timer);
-    timer = setTimeout(() => setCopied(false), COPIED_MS);
-  };
-  onSettled(() => () => clearTimeout(timer));
+  const { copied, copy } = createCopied(() => copyBrandSvg(props.asset));
   return (
     <button type="button" class="landing-button landing-button-secondary landing-button-sm" onClick={() => void copy()}>
       <LandingIcon name={copied() ? "check" : "copy"} />

@@ -1,5 +1,5 @@
 import type { EmailFolder, EmailFolderRole } from "@openbot/contracts/ipc";
-import { EMAIL_LIMITS } from "@openbot/contracts/ipc";
+import { EMAIL_LIMITS, isTopLevelEmailFolder } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { ListResponse } from "imapflow";
 import type { ImapSession } from "./email-imap";
@@ -21,6 +21,8 @@ const ROLE_BY_SPECIAL_USE: Readonly<Record<string, EmailFolderRole>> = {
   "\\all": "all",
   "\\flagged": "flagged",
 };
+
+const UNFLAGGED_SENT_NAMES: readonly string[] = ["已發送", "已傳送"];
 
 function folderRole(entry: ListResponse): EmailFolderRole | null {
   if (entry.path.toUpperCase() === "INBOX") return "inbox";
@@ -49,6 +51,18 @@ function toFolder(accountId: string, entry: ListResponse): EmailFolder | null {
     selectable: !entry.flags.has("\\Noselect") && !entry.flags.has("\\NonExistent"),
     icon: null,
   };
+}
+
+function withNamedSentFolder(folders: EmailFolder[]): EmailFolder[] {
+  if (folders.some((folder) => folder.role === "sent")) return folders;
+  const sent = folders.find(
+    (folder) =>
+      folder.role === null &&
+      folder.selectable &&
+      isTopLevelEmailFolder(folder) &&
+      UNFLAGGED_SENT_NAMES.includes(folder.name),
+  );
+  return sent ? folders.map((folder) => (folder === sent ? { ...folder, role: "sent" } : folder)) : folders;
 }
 
 const VERSION_PARTS = 5;
@@ -84,7 +98,7 @@ export const listFolders = Effect.fn("EmailFolders.list")(function* (session: Im
   const delimiter = entries.find((entry) => entry.delimiter)?.delimiter ?? "/";
   const versions = Object.fromEntries(entries.map((entry) => [entry.path, folderVersion(entry)]));
   const modseq = entries.some((entry) => entry.status?.highestModseq !== undefined);
-  return { folders, delimiter, versions, modseq } satisfies FolderList;
+  return { folders: withNamedSentFolder(folders), delimiter, versions, modseq } satisfies FolderList;
 });
 
 export function folderWithRole(list: FolderList, role: EmailFolderRole): EmailFolder | undefined {

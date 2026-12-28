@@ -18,7 +18,7 @@ import { BrowserProfileRejectedError } from "../browser-profile-service";
 import type { TeamApiBrowser, TeamApiBrowserProfiles } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin, requireVisibleBodyAgent, stringField } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin, requireVisibleBodyAgent, stringField } from "./request-helpers";
 
 const ADMIN_ROUTES = new Set<string>([
   BROWSER_PROFILES_ROUTES.list,
@@ -61,28 +61,19 @@ export async function routeBrowserProfiles(
         return json(200, { profiles: list.profiles.map(project), sharedAgentIds: visible(list.sharedAgentIds) });
       }
       case BROWSER_PROFILES_ROUTES.create:
-        return json(
-          200,
-          project(await runCauseEffect(profiles.create(parse(() => parseBrowserProfileName(body.name))))),
-        );
+        return json(200, project(await runCauseEffect(profiles.create(parse(parseBrowserProfileName, body.name)))));
       case BROWSER_PROFILES_ROUTES.update:
-        return json(
-          200,
-          project(await runCauseEffect(profiles.update(parse(() => parseUpdateBrowserProfileInput(body))))),
-        );
+        return json(200, project(await runCauseEffect(profiles.update(parse(parseUpdateBrowserProfileInput, body)))));
       case BROWSER_PROFILES_ROUTES.clear:
-        await runCauseEffect(profiles.clear(parse(() => parseClearBrowserDataInput(body))));
+        await runCauseEffect(profiles.clear(parse(parseClearBrowserDataInput, body)));
         return json(200, {});
       case BROWSER_PROFILES_ROUTES.delete:
-        await runCauseEffect(profiles.delete(parse(() => parseBrowserProfileId(body.profileId))));
+        await runCauseEffect(profiles.delete(parse(parseBrowserProfileId, body.profileId)));
         return json(200, {});
       case BROWSER_PROFILES_ROUTES.agent:
         return json(200, profiles.readAgent(stringField(body, "agentId")));
       default:
-        return json(
-          200,
-          await runCauseEffect(profiles.updateAgent(parse(() => parseUpdateAgentBrowserProfileInput(body)))),
-        );
+        return json(200, await runCauseEffect(profiles.updateAgent(parse(parseUpdateAgentBrowserProfileInput, body))));
     }
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
@@ -91,10 +82,6 @@ export async function routeBrowserProfiles(
   }
 }
 
-function parse<T>(read: () => T): T {
-  try {
-    return read();
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid browser profile request.");
-  }
+function parse<T>(decode: (value: unknown) => T, value: unknown): T {
+  return parsedInput(decode, value, "Invalid browser profile request.");
 }

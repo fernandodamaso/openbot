@@ -56,4 +56,9 @@ export const messages = {
     "この {provider} アカウントは別の行（{account}）でも接続されているため、両方の行が同じプランの上限を使います。ここで別のアカウントを使うには、このアカウントの接続を切断し、ブラウザで chatgpt.com からサインアウトしてから、「もう一度サインイン」を選んでください。",
   "status.provider.accountRemovesAfterTurn":
     "実行中のターンが終わると、OpenBot はこのアカウントを削除します。その後、エージェントは他のアカウントを使います。",
+  "status.provider.usageNoConnection":
+    "{provider} に接続できません。OpenBot を実行しているコンピュータのインターネット接続と VPN を確認してください。",
+  "status.provider.usageRateLimited":
+    "{provider} は使用量を読み取れる回数を制限しています。OpenBot が後でもう一度試します。",
+  "status.provider.usageRefused": "{provider} が使用量の送信を拒否しました。OpenBot が後でもう一度試します。",
 } as const satisfies PartialTranslation<typeof source>;

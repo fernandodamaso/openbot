@@ -51,7 +51,7 @@ import {
   widgetPictureKeys,
 } from "./custom-widget-checks";
 import { CUSTOM_WIDGET_PREVIEW_WIDTH, customWidgetPreviewHtml } from "./custom-widget-preview";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 
 export const CUSTOM_WIDGET_TOOL = "home_screen_widget";
 

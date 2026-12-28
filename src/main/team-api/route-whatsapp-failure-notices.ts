@@ -9,7 +9,7 @@ import { parseSetWhatsAppFailureNoticesInput } from "../ipc/messaging-inputs";
 import type { TeamApiConnectors } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 const ROUTES: ReadonlySet<string> = new Set(Object.values(WHATSAPP_FAILURE_NOTICES_ROUTES));
 
@@ -31,12 +31,7 @@ export async function routeWhatsAppFailureNotices(
         failureNotices: account.failureNotices ?? DEFAULT_WHATSAPP_FAILURE_NOTICES,
       })),
     });
-  let input: ReturnType<typeof parseSetWhatsAppFailureNoticesInput>;
-  try {
-    input = parseSetWhatsAppFailureNoticesInput(body);
-  } catch {
-    throw new HttpError(400, sourceText("error.team.requestFailed"));
-  }
+  const input = validInput(parseSetWhatsAppFailureNoticesInput, body, sourceText("error.team.requestFailed"));
   await runCauseEffect(messaging.setWhatsAppFailureNotices(input.workspaceId, input.failureNotices));
   return json(200, {});
 }

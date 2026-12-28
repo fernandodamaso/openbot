@@ -22,7 +22,7 @@ import { router } from "expo-router";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, useEffect, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { useChatCardSurface } from "@/features/chat/components/chat-bubble-fill";
 import { ChatMarkdown } from "@/features/chat/components/chat-markdown";
@@ -35,6 +35,7 @@ import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { useSecondsUntil } from "@/shared/lib/countdown";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
+import { useScreenReader } from "@/shared/lib/use-screen-reader";
 import { Check, X } from "@/shared/ui/icons";
 
 const DEFAULT_HOLD_MS = 800;
@@ -361,22 +362,6 @@ export function answeredSelect(
   };
 }
 
-function useScreenReaderEnabled(): boolean {
-  const [enabled, setEnabled] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void AccessibilityInfo.isScreenReaderEnabled().then((value) => {
-      if (active) setEnabled(value);
-    });
-    const subscription = AccessibilityInfo.addEventListener("screenReaderChanged", setEnabled);
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
-  return enabled;
-}
-
 export function ChatConfirmPrompt({
   spec,
   uiBlock,
@@ -410,7 +395,7 @@ export function ChatConfirmPrompt({
   const blankDraft = draft !== undefined && !draft.trim();
   const opensEditor = (action: UiAction) =>
     canEditPreview && uiConfirmPreviewEditable(spec) && action.id === UI_CONFIRM_EDIT_ACTION_ID;
-  const screenReader = useScreenReaderEnabled();
+  const screenReader = useScreenReader();
   const holdMs = spec.confirmHold ?? DEFAULT_HOLD_MS;
   const holdsPrimary = spec.danger === true || spec.confirmHold !== undefined;
   const isHeld = (action: UiAction) =>
@@ -568,6 +553,52 @@ export function ChatConfirmPrompt({
   );
 }
 
+export function ChoiceRow({
+  label,
+  meta,
+  checked,
+  multiple = false,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  meta?: string | undefined;
+  checked: boolean;
+  multiple?: boolean | undefined;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const accent = useThemeColor("accent");
+  return (
+    <Button
+      variant="ghost"
+      isDisabled={disabled}
+      accessibilityRole={multiple ? "checkbox" : "radio"}
+      accessibilityState={{ checked }}
+      accessibilityLabel={label}
+      className="h-auto min-h-12 justify-start rounded-[18px] px-2 py-2"
+      onPress={onPress}
+    >
+      <View
+        className={`h-6 w-6 items-center justify-center ${multiple ? "rounded-md" : "rounded-full"} ${checked ? "bg-accent/15" : "bg-control"}`}
+        style={{ borderCurve: "continuous" }}
+      >
+        {checked ? <Check color={String(accent)} size={16} /> : null}
+      </View>
+      <View className="min-w-0 flex-1 flex-row items-center gap-2">
+        <Typography type="body-sm" weight="medium" className="min-w-0 flex-1">
+          {label}
+        </Typography>
+        {meta ? (
+          <Typography type="body-xs" className="text-text-secondary">
+            {meta}
+          </Typography>
+        ) : null}
+      </View>
+    </Button>
+  );
+}
+
 export function ChatChoicePrompt({
   spec,
   controller,
@@ -581,7 +612,7 @@ export function ChatChoicePrompt({
 }) {
   const { t } = useText();
   const card = useChatCardSurface();
-  const [muted, accent] = useThemeColor(["muted", "accent"]);
+  const muted = useThemeColor("muted");
   const { disabled, submit, setChoice } = controller;
   const picked = controller.choice ?? spec.options.filter((option) => option.selected).map((option) => option.id);
 
@@ -613,38 +644,17 @@ export function ChatChoicePrompt({
         </Button>
       </View>
       <View>
-        {spec.options.map((option) => {
-          const checked = picked.includes(option.id);
-          return (
-            <Button
-              key={option.id}
-              variant="ghost"
-              isDisabled={disabled}
-              accessibilityRole={spec.multiple ? "checkbox" : "radio"}
-              accessibilityState={{ checked }}
-              accessibilityLabel={option.label}
-              className="h-auto min-h-12 justify-start rounded-[18px] px-2 py-2"
-              onPress={() => toggle(option.id)}
-            >
-              <View
-                className={`h-6 w-6 items-center justify-center ${spec.multiple ? "rounded-md" : "rounded-full"} ${checked ? "bg-accent/15" : "bg-control"}`}
-                style={{ borderCurve: "continuous" }}
-              >
-                {checked ? <Check color={String(accent)} size={16} /> : null}
-              </View>
-              <View className="min-w-0 flex-1 flex-row items-center gap-2">
-                <Typography type="body-sm" weight="medium" className="min-w-0 flex-1">
-                  {option.label}
-                </Typography>
-                {option.meta ? (
-                  <Typography type="body-xs" className="text-text-secondary">
-                    {option.meta}
-                  </Typography>
-                ) : null}
-              </View>
-            </Button>
-          );
-        })}
+        {spec.options.map((option) => (
+          <ChoiceRow
+            key={option.id}
+            label={option.label}
+            meta={option.meta}
+            checked={picked.includes(option.id)}
+            multiple={spec.multiple}
+            disabled={disabled}
+            onPress={() => toggle(option.id)}
+          />
+        ))}
       </View>
       <View className="flex-row items-center gap-2">
         <Typography type="body-xs" className="flex-1 text-text-secondary">

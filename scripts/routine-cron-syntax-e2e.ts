@@ -257,8 +257,8 @@ async function checkReleased(test: Domain, row: Result, expression: string) {
   if (test.owner === "channel") {
     const due = test.channelRuns.due(new Date(firstDue));
     assert.equal(due.length, 1);
-    assert.equal(due[0]?.routine.id, existing.id);
-    assert.deepEqual(due[0]?.routine.trigger.schedule, existing.trigger.schedule);
+    assert.equal(due[0]?.id, existing.id);
+    assert.deepEqual(due[0]?.trigger.schedule, existing.trigger.schedule);
     return;
   }
   const expected = RELEASED_NEXT_RUN[expression];

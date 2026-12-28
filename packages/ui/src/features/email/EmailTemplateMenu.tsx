@@ -24,7 +24,7 @@ import {
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
-import { MenuMark } from "./EmailParts";
+import { MenuMark } from "../../components/MenuMark";
 import type { EmailChosenTemplate, EmailModel } from "./email-model";
 
 export const EMAIL_DESIGN_NAMES = {

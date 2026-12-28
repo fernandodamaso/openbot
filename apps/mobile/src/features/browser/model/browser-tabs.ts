@@ -116,22 +116,3 @@ export function urlHost(url: string): string {
     return "";
   }
 }
-
-const SEARCH_URL = "https://www.google.com/search?q=";
-
-const LOOPBACK_HOST = /^(?:(?:.+\.)?localhost|127(?:\.\d+){3}|\[::1\])$/;
-
-export function browserAddressUrl(value: string): string {
-  const hasProtocol = /^https?:\/\//i.test(value);
-  const candidate = hasProtocol ? value : `https://${value}`;
-  try {
-    const url = new URL(candidate);
-    if (
-      !/\s/.test(value) &&
-      (hasProtocol || url.hostname.includes(".") || url.hostname === "localhost" || url.hostname.startsWith("["))
-    ) {
-      return !hasProtocol && LOOPBACK_HOST.test(url.hostname) ? `http://${value}` : candidate;
-    }
-  } catch {}
-  return `${SEARCH_URL}${encodeURIComponent(value.replace(/^https?:\/\//i, ""))}`;
-}

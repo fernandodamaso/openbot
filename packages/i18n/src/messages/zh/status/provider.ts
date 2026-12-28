@@ -42,4 +42,7 @@ export const messages = {
   "status.provider.codexAccountShared":
     "此 {provider} 账户也在另一行（{account}）中连接，因此两行使用相同的套餐限额。要在这里使用其他账户，请选择“断开连接”，在浏览器中退出 chatgpt.com，然后选择“再次登录”。",
   "status.provider.accountRemovesAfterTurn": "当前轮次结束后，OpenBot 会移除这个账号。之后它的助手使用其他账号。",
+  "status.provider.usageNoConnection": "无法连接到 {provider}。请检查运行 OpenBot 的电脑的网络连接和 VPN。",
+  "status.provider.usageRateLimited": "{provider} 限制了读取用量的频率。OpenBot 稍后会重试。",
+  "status.provider.usageRefused": "{provider} 拒绝发送你的用量。OpenBot 稍后会重试。",
 } as const satisfies PartialTranslation<typeof source>;

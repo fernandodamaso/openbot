@@ -868,6 +868,8 @@ export const messages = {
   "workflow.builder.change.removed": "تمت الإزالة",
   "workflow.builder.change.linked": "تم الربط",
   "workflow.page.failed": "تعذّر على OpenBot تنفيذ هذا. حاول مرة أخرى.",
-  "workflow.page.needsNewerApp": "يحتوي سير العمل هذا على خطوات من إصدار أحدث من OpenBot. حدّث OpenBot لتغييره.",
+  "workflow.page.needsNewerApp":
+    "يحتوي سير العمل هذا على خطوات من إصدار أحدث من OpenBot. حدّث تطبيق OpenBot على هذا الحاسوب لتغييره.",
+  "workflow.page.needsReload": "يحتوي سير العمل هذا على خطوات من إصدار أحدث من OpenBot. أعد تحميل هذه الصفحة لتغييره.",
   "workflow.page.manageOnly": "لتغيير سير العمل هذا، تحتاج إلى إذن «يمكنه الإدارة» على كل وكيل فيه.",
 } as const satisfies PartialTranslation<typeof source>;

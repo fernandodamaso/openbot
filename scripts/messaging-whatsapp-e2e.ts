@@ -1240,6 +1240,76 @@ async function run() {
         );
         const quoted = await promptFor(jid, replyTo(jid, "Morning.", sentTexts(jid).at(-1)));
         assert.ok(quoted.includes(teammatePost(second)), "A quoted reply lost the teammate's question.");
+
+        const ownerWrites = async (text: string) => {
+          phone.current().receive([message({ chat: jid, fromMe: true, text, pushName: "Ana" })]);
+          await until(
+            () => agents.messaging.history.latest(connectionId(agents), jid, 10).some((entry) => entry.text === text),
+            "the owner's message in the history",
+          );
+        };
+        const saveAgentAnswer = (id: string, text: string) => {
+          const now = new Date().toISOString();
+          const entry = { id, authorName: "OpenBot", text, sentAt: now };
+          assert.ok(agents.messaging.history.save(connectionId(agents), jid, "dm", OWNER, entry, now));
+        };
+        const beforeOwner = "Shall I send the contract?";
+        await postAs(agents, sales.id, `+${ASKED_LEAD}`, beforeOwner);
+        await ownerWrites("Lunch tomorrow at noon?");
+        const toOwner = await promptFor(jid, message({ chat: jid, text: "Yes, sounds good." }));
+        assert.equal(
+          toOwner.includes(teammatePost(beforeOwner)),
+          false,
+          "A message after the owner's own message was shown as a reply to the older post (#42109).",
+        );
+        assert.ok(toOwner.includes("Ana: Lunch tomorrow at noon?"), "The owner's message is not in the prompt.");
+        assert.ok(toOwner.includes(`OpenBot: ${beforeOwner}`), "The older post is not in the earlier messages.");
+        saveAgentAnswer("AGENT-ANSWER", "See you there.");
+        const ownerRow = agents.messaging.history
+          .latest(connectionId(agents), jid, 10)
+          .find((entry) => entry.text === "Lunch tomorrow at noon?");
+        assert.ok(ownerRow, "The owner's message is not in the history.");
+        const revoked = message({ chat: jid, fromMe: true, text: "" });
+        revoked.message = {
+          protocolMessage: {
+            type: proto.Message.ProtocolMessage.Type.REVOKE,
+            key: { remoteJid: jid, id: ownerRow.id, fromMe: true },
+          },
+        };
+        phone.current().receive([revoked]);
+        await until(
+          () => !agents.messaging.history.message(connectionId(agents), jid, ownerRow.id),
+          "the owner's message out of the history",
+        );
+        const afterAnswer = await promptFor(jid, message({ chat: jid, text: "Great." }));
+        assert.equal(
+          afterAnswer.includes(teammatePost(beforeOwner)),
+          false,
+          "The post came back after the owner deleted their message.",
+        );
+        const olderPost = sentTexts(jid).findLast(({ text }) => text === beforeOwner);
+        const toOlderPost = await promptFor(jid, replyTo(jid, "Yes, the contract too.", olderPost));
+        assert.ok(toOlderPost.includes(teammatePost(beforeOwner)), "A quoted reply to the older post lost Sales.");
+        const quotedLater = "Shall I send the brochure?";
+        await postAs(agents, sales.id, `+${ASKED_LEAD}`, quotedLater);
+        const quotedPost = sentTexts(jid).at(-1);
+        await ownerWrites("See you on Monday.");
+        const toQuotedPost = await promptFor(jid, replyTo(jid, "Yes, the brochure too.", quotedPost));
+        assert.ok(
+          toQuotedPost.includes(teammatePost(quotedLater)),
+          "A quoted reply after the owner's message lost Sales.",
+        );
+        const afterOwner = "Which address is right?";
+        await postAs(agents, sales.id, `+${ASKED_LEAD}`, afterOwner);
+        saveAgentAnswer("AGENT-ANSWER-2", "Tell me when you know it.");
+        const toNewPost = await promptFor(jid, message({ chat: jid, text: "The office." }));
+        assert.ok(toNewPost.includes(teammatePost(afterOwner)), "A post after the owner's message lost Sales.");
+        const answeredFirst = "Is ten o'clock good?";
+        await postAs(agents, sales.id, `+${ASKED_LEAD}`, answeredFirst);
+        const answerPrompt = promptFor(jid, message({ chat: jid, text: "Ten is good." }));
+        await ownerWrites("Thanks!");
+        const beforeThanks = await answerPrompt;
+        assert.ok(beforeThanks.includes(teammatePost(answeredFirst)), "The owner's later message removed the link.");
         for (const id of [ASKED_LEAD, LATE_LEAD, UPDATED_LEAD])
           await runCauseEffect(messaging.removeWhatsAppSender(OWNER, id));
         await runCauseEffect(messaging.setWhatsAppWorkingMessage(OWNER, true));
@@ -1249,6 +1319,7 @@ async function run() {
           quotedReply: "named",
           after8Days: "named",
           sameWords: "by message",
+          afterOwnerMessage: "not linked",
           files: asked,
         };
       },
@@ -3898,6 +3969,34 @@ async function run() {
       assert.equal(savedText(own.key.id), "@Ana is the build green?");
       assert.equal(savedText(member.key.id), "@Daniel K and @888777 coffee? @9991234");
       assert.equal(savedText(typed.key.id), "@999123 typed", "Typed digits became a mention.");
+      const link = await until(
+        () => agents.messaging.store.linkByKey(id, GROUP, own.key.id ?? ""),
+        "the conversation of the mention",
+      );
+      const readAsAgent = async (args: {
+        scope?: "channel" | "conversation";
+        query?: string;
+      }): Promise<HistoryRead> => {
+        const read = await runCauseEffect(
+          agents.messaging.tool(link, "turn-history-scope", "call-1", "messaging_history", args),
+        );
+        const answer = read.contentItems[0]?.text ?? "";
+        assert.ok(read.success, answer);
+        return JSON.parse(answer);
+      };
+      const narrow = await readAsAgent({ scope: "conversation" });
+      assert.deepEqual(
+        narrow.messages.map((entry) => entry.id),
+        [own.key.id],
+      );
+      for (const read of [narrow, await readAsAgent({ scope: "conversation", query: "hello" })]) {
+        assert.match(read.note, /only this one conversation.*scope "channel"/u, "A narrow read looks complete.");
+        assert.doesNotMatch(read.note, /sends no older messages/u, "A narrow read denies earlier messages.");
+      }
+      const wide = await readAsAgent({ query: "hello" });
+      assert.ok(wide.messages.some((entry) => entry.id === hello.key.id));
+      assert.match(wide.note, /sends no older messages/u);
+      assert.doesNotMatch(wide.note, /only this one conversation/u);
       const found = await readHistory(agents, { place: GROUP, query: "daniel coffee" });
       assert.deepEqual(
         found.messages.map((entry) => entry.id),

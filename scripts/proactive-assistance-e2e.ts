@@ -3540,6 +3540,36 @@ try {
   assert.ok(note?.includes("create a routine for it now"));
   pass("A reminder request goes to a routine. A promise and a wait for a reply in the same review stay in Proactivity");
 
+  await freshDay("2041-03-04T09:00:00Z");
+  const retriedPlan = "I need a specification for project P-990.";
+  reply = () => nextStep(retriedPlan);
+  unfinished = "time limit";
+  say(retriedPlan);
+  await fire(20 * MINUTE);
+  assert.equal((await snapshot()).pending, 1);
+  const store = (id: string, text: string, overrides: Partial<ConversationMessage>) =>
+    database.appendConversationMessage({
+      agentId: agent.id,
+      threadId: "main-ada",
+      message: { id, author: "user", status: "completed", createdAt: iso(now), text, ...overrides },
+      activeTurnId: null,
+      eventType: "message.created",
+    });
+  for (let i = 0; i < 30; i++) {
+    now += 1000;
+    store(`long-reply-${i}`, `LONG ${"filler ".repeat(120)}`, { author: "assistant", itemType: "agentMessage" });
+    now += 1000;
+    store(`short-${i}`, `Short answer ${i}.`, { source: "user", senderMember: { id: owner, name: owner } });
+  }
+  unfinished = null;
+  const beforeRetry = starts.length;
+  await fire(HOUR);
+  assert.equal(starts.length, beforeRetry + 1);
+  assert.ok(prompts.at(-1)?.includes("Short answer 29.") && !prompts.at(-1)?.includes("LONG filler"));
+  assert.ok(service.list(owner).items.some((item) => item.evidence === retriedPlan));
+  assert.equal((await snapshot()).pending, 0);
+  pass("Long agent replies after a failed review do not cost the new try. The review then goes on without them");
+
   writeFileSync(
     join(output, "report.json"),
     JSON.stringify(

@@ -1,4 +1,4 @@
-import { attachmentMimeTypeForName, playableMediaKind } from "@openbot/contracts/attachment-files";
+import { playableMediaKind, SVG_MIME_TYPE, shownMediaType } from "@openbot/contracts/attachment-files";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { TEAM_PROTOCOL_V2_MAX_FILE_BYTES } from "@openbot/contracts/team-protocol/v2";
 import { base64ToBytes, bytesToBase64 } from "@openbot/team-client/base64";
@@ -16,23 +16,6 @@ const GENERATED_IMAGE_BYTES = 20 * 1024 * 1024;
 const MEDIA_BYTES = TEAM_PROTOCOL_V2_MAX_FILE_BYTES;
 const CACHE_BYTES = MEDIA_BYTES + 64 * 1024 * 1024;
 const CONCURRENT_DOWNLOADS = 2;
-
-const MEDIA_TYPES: ReadonlySet<string> = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-  "image/avif",
-  "audio/mpeg",
-  "audio/mp4",
-  "audio/wav",
-  "audio/aac",
-  "audio/ogg",
-  "audio/flac",
-  "video/quicktime",
-  "video/mp4",
-]);
-const SVG_TYPE = "image/svg+xml";
 
 interface Entry {
   url: string;
@@ -84,8 +67,8 @@ export function createAttachmentMedia(download: (attachmentId: string) => Promis
       if (disposed || bytes.byteLength > limit) return false;
       store(
         attachment.id,
-        type === SVG_TYPE
-          ? { url: `data:${SVG_TYPE};base64,${bytesToBase64(bytes)}`, bytes: bytes.byteLength, object: false }
+        type === SVG_MIME_TYPE
+          ? { url: `data:${SVG_MIME_TYPE};base64,${bytesToBase64(bytes)}`, bytes: bytes.byteLength, object: false }
           : { url: URL.createObjectURL(new Blob([bytes], { type })), bytes: bytes.byteLength, object: true },
       );
       return true;
@@ -105,7 +88,7 @@ export function createAttachmentMedia(download: (attachmentId: string) => Promis
       if (entries.has(attachment.id)) return Promise.resolve(true);
       const running = loading.get(attachment.id);
       if (running) return running;
-      const type = mediaType(attachment);
+      const type = shownMediaType(attachment);
       if (!type) return Promise.resolve(false);
       const limit = limitFor(type, size);
       if (attachment.size > limit) return Promise.resolve(false);
@@ -128,10 +111,4 @@ export function createAttachmentMedia(download: (attachmentId: string) => Promis
       entries.clear();
     },
   };
-}
-
-function mediaType(attachment: AttachmentSummary): string | null {
-  const declared =
-    attachment.mimeType.split(";")[0]?.trim().toLowerCase() || attachmentMimeTypeForName(attachment.name);
-  return MEDIA_TYPES.has(declared) || declared === SVG_TYPE ? declared : null;
 }

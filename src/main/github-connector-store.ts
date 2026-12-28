@@ -69,14 +69,6 @@ export class GitHubConnectorStore {
     (operation) => this.#queue.withPermit(operation).pipe(Effect.uninterruptible),
   );
 
-  readonly clear = Effect.fn("GitHubConnectorStore.clear")(
-    function* (this: GitHubConnectorStore) {
-      yield* githubCall(() => rm(this.#path, { force: true }));
-      this.#records = [];
-    },
-    (operation) => this.#queue.withPermit(operation).pipe(Effect.uninterruptible),
-  );
-
   #encrypt(value: unknown): string {
     return this.#cipher.encrypt(JSON.stringify(value)).toString("base64");
   }

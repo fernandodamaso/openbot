@@ -219,6 +219,9 @@ export const messages = {
   "email.compose.send": "שליחה",
   "email.compose.sent": "נשלח",
   "email.compose.saveFailed": "הטיוטה לא נשמרה",
+  "email.compose.senderReplaced": "נשלח מ-{address}",
+  "email.compose.senderReplacedHint":
+    "Gmail לא השתמש בכתובת {alias}. ב-Gmail, יש לבדוק שהיא נוספה ואומתה בהגדרות > חשבונות > שליחת דואר בתור.",
   "email.compose.failed": "לא ניתן היה לשלוח את האימייל.",
   "email.compose.tooManyRecipients": "השתמשו בעד {limit} כתובות בשדות „אל”, „עותק” ו„עותק מוסתר”.",
   "email.compose.invalidRecipients": "יש לתקן את הכתובות באדום.",

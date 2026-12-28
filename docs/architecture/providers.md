@@ -16,7 +16,13 @@ Claude: as a deferred tool, agents started long work without it (#37741). Every 
 description says to call it only when the instructions say that the setting is on.
 `list_media_models` stays behind `tool_call`. The guidance tells an agent with its own image or video tool,
 such as Codex `image_gen`, to use that tool. It uses the credits tools only when the user asks for
-OpenBot credits, or names a model that its own tool cannot make. External plugin registration stays with each provider adapter.
+OpenBot credits, or names a model that its own tool cannot make. When its own tool fails because of its
+balance, sign-in or usage limit, the agent gives the reason and asks one time whether to use OpenBot
+credits. It calls the credits tool only when the user agrees (#42335). The tool descriptions have this
+rule in a short form. The instructions of OpenCode agents have it in full (`OWN_MEDIA_TOOL_FAILED_RULE`):
+an OpenCode agent sees its own `generate_image` in its first request, but not `openbot.generate_image`,
+so its instructions also say to get the signature with `search` in `execute`. External plugin registration stays with each provider
+adapter.
 
 Codex agents also get `download_file` as a direct tool. The Sound plugin of OpenAI gives its WAV and its
 `.dat` continuation file as private, temporary links, and its instructions tell the agent to save them
@@ -720,6 +726,13 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   thread (#38304). A thread that is opened again runs as usual. An automatic archive does not stop background
   work. Only the Claude client has a stop for background work: with another provider the background
   work goes on, but a turn that starts by itself in the closed thread is interrupted. Codex keeps its background terminals, as above.
+- An automatic move in the account pool waits while the agent's Claude session runs background work
+  (`AgentService.#poolMoveWaits`, #12205). When the user leaves the agent's account out of the pool, the move does not
+  wait (#42179): after a running turn, OpenBot closes the sessions with background work and moves the agent. The
+  request behind that work goes back in the queue with a list of what stopped, so the agent continues on the new
+  account with no new message. In a channel and in a routine thread, the next turn gets the list
+  (`TurnLifecycle.moveBackgroundWork`). An agent that chose the account itself stays, and so does each agent while no
+  account of the pool is ready.
 - Codex keeps the commands of a turn after `turn/interrupt`. So the Stop of a chat turn (`AgentService.interrupt`:
   the Stop button, and a stop from a routine, channel or chat app) and "Stop all agents" also end the commands
   that the stopped turn started, and those of the subagent turns that this Stop interrupted
@@ -850,6 +863,15 @@ new session on the same public thread. Its first turn takes the history handoff,
 switch. The agent, thread, workspace and messages stay. Only the agent's own chat rotates: an
 execution thread has no handoff. The harness also compacts by itself; that only lowers the reported
 fill.
+
+A person's message that is only `/compact`, in the main chat of such an agent, starts the same
+compaction as **Compact now** (#42441). The harness runs `/compact` only at the start of a prompt, and
+the sender line comes before it. `DrainScheduler.compactsTypedCommand` finds the message. It waits in
+the queue while a turn runs, and it ends with no turn, so the model does not get it. The handoff leaves
+it out. As with **Compact now**, it does not wait for a command that runs in the background, and with no
+open session the chat shows that it cannot compact. In a thread, or with text after the command, the
+message goes to the agent as text.
+`scripts/antigravity-background-command-e2e.ts` checks this.
 
 The close of the session also ends a command that runs in the background, so an automatic compaction
 waits for it (#40718). `ContextCompaction.reserveAtLimit` asks `AgentClient.wakesAfterBackgroundWork`
@@ -2861,6 +2883,13 @@ than 8,191 characters, so a longer result is not used and the start-time `PATH` 
 and OpenBot's own lookup of MCP server commands (`agentLaunchPath`) keep the start-time `PATH`. A refresh
 by the user and a new start of one provider for a waiting routine read the registry again.
 
+OpenBot looks again for the CLI of a `not-installed` or `outdated` provider (`recheckMissingProviders`)
+when the Providers page of this computer opens or gets focus, and when an agent calls `list_models`,
+`create_agent`, `update_profile` or `update_agents`. The agent's call checks only the providers that it
+names, or all of them when it names none. It waits up to 20 seconds for the provider and its models,
+then answers with the present state, and the start continues. Calls that name no provider read the login
+shell `PATH`, the Windows registry and the version of an outdated CLI at most once in 15 seconds.
+
 A missing CLI is `not-installed`. On macOS and Linux, with no `OPENBOT_HERMES_PATH`, its row has a
 Download: `HermesInstaller` (`src/main/hermes-installer.ts`) runs the official installer as the
 OpenBot user. The script is pinned to the commit of one release (`HERMES_INSTALLER`), and OpenBot
@@ -3294,6 +3323,11 @@ A turn that wrote text or ran a tool continues on the backup after a usage limit
 `CONTINUE_CAUSES` error (`turn-lifecycle.ts`) or OpenCode's `output-limit` error (`continuesAfterWork`,
 #22756). After another provider error, it fails with its error, as with no backup.
 
+Gemini starts a turn by itself when a background command ends, also when a usage limit refuses that turn.
+`AcpAgentClient` ends such a turn as failed (`takeOwnReplyLimit`) and sends the turn that started the command
+as `continues` on `openbot/usageLimit`, so the backup continues that request, as for Claude (#42021). It sends
+`continues` only at a usage limit, because the same field decides when a self-started turn ends quietly.
+
 The `model-switch-error` event has the optional field `returnsInMinutes` for the switch toast.
 `UsageLimitGate.fixedReturnMinutes` gives it only for a new hold of the fixed 10 minutes, when the
 agent goes back to the model that it left. A refused sign-in (also of another model on the same
@@ -3354,9 +3388,30 @@ server offers it with `usage-refresh-v1` (`POST /v1/usage/refresh`); without it,
 reading as before. When Claude answers HTTP 429, Claude Code can return its last answer, up to an hour old,
 without a sign of it, so OpenBot takes it as a new reading.
 
+When a Claude read fails, Claude Code answers `rate_limits: null` with no reason, but it writes the reason in its
+debug log. So the usage read starts Claude Code with `debugFile` on a private file in `claude-usage-log/` of
+the state folder (`src/backend/claude-usage-log.ts`), takes only the line "Failed to load usage data" and
+deletes the file. The limit then has `readFailedCause`: `connection`, `rateLimited` (HTTP 429) or `refused`
+(HTTP 401 or 403). The text of the log never goes to a client or a log. The line is not a contract of
+Claude Code: when it is missing or not known, the limit has only `readFailed`. For example,
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` stops the request with no error line. Unlike `readFailedReason`, the
+cause does not replace a last reading that is still valid.
+
 An expired sign-in token that the reader finds in the provider's own file (Kimi) sends no request, so it starts no
 wait, also not from the refresh or the reading before it: the first read after the CLI renewed the token gets the usage. **Refresh usage** still says that the
 usage could not be read while the token is expired.
+
+When ChatGPT refuses a read because of the sign-in, `ProviderRuntime.#checkRefusedSignIn` asks the Codex that runs
+to renew it (`account/read` with `refreshToken: true`), because that process still lists an account whose sign-in
+ended. The state changes only when Codex then lists no account, or says that the sign-in was refused. A renewal that
+works, a server error and a 403 change nothing. A new Codex process can give the same refusal as an error of its first
+`account/read` in place of an empty account, so a start reads both as no sign-in (`codexRefusedSignIn`). OpenBot never sends the refresh token itself. For the first account, the old reading goes away at once and
+Codex starts again when its work ends (`#leaveEndedSignIn`). A restart that fails is tried again at the next refused
+read. When the new process still lists the account, its own refused read ends the sign-in with no other start, so
+there is no restart loop; with added accounts the row then stays without numbers. The new process finds no
+sign-in, so ChatGPT asks for one, or only the first row is signed out when there are added accounts. An added account
+is signed out at once (`#signedOutByUsageRead`). `scripts/codex-ended-sign-in-e2e.ts` checks this with a fake Codex
+(#42025).
 
 A window that resets after the last read starts a read before the four minutes end, but not during the
 wait after a failure; a window that had already reset when the provider sent the reading does not.
@@ -3370,8 +3425,11 @@ reset credits, so the next poll reads at once and no view shows the old login's 
 started before the reset does not set the next read time. For Gemini (`retriesUsageAfterRecovery` in
 `src/backend/provider-drivers.ts`), a start of its own CLI and a wake of the computer, after the network
 check, also end the wait after a failed read, so the next poll reads again; the kept reading stays, and a
-read that started before does not set the wait again. Claude and Codex keep the wait, which protects their
-per-login usage endpoint. An account check or a usage reset of an
+read that started before does not set the wait again. For Claude and Codex (`retriesUsageAfterWake`), only the
+wake ends the wait, for the provider's own sign-in and for each account after the first: a read that failed
+because the network was not back yet does not hold the usage (#42076). A start of their CLI keeps the wait, which
+protects their per-login usage endpoint. An account after the first whose read failed stays in the usage with
+`readFailed` when it has no valid reading, as the provider's own sign-in does. An account check or a usage reset of an
 account after the first also counts as a read.
 
 A usage-limit hold reads the usage of its own account and model. When no agent process of that account runs,
@@ -3385,6 +3443,11 @@ The values follow t3code (one refresh in five minutes for each host, one at a ti
 minutes, doubling up to an hour). CodexBar and openusage first wait for `Retry-After`; the Claude Agent
 SDK and the Codex app-server do not give OpenBot that header, so the gate uses only the doubling.
 `scripts/usage-read-pacing-e2e.ts` checks the gate with a fake Codex.
+
+A change of the provider's variables also ends the usage-limit holds of all its accounts
+(`AgentService.providerSpawnSettingsChanged`), because the variables can name another address or account.
+The holds end only after the provider process is replaced, so no held message starts on the old one. If
+the provider refuses again, the hold starts again.
 
 ### Usage reset credits
 
@@ -3481,7 +3544,8 @@ in the order of the agent usage route. The frozen codec keeps the order of the l
 value only when it is valid, and
 `readFailedReason` only with `readFailed`. The client refuses a malformed value, and a
 `readFailedReason` without `readFailed`. It drops a reason that it does not know and keeps the
-read failure, as the agent usage route does. A peer without the capability gets the frozen shape. The
+read failure, as the agent usage route does. `readFailedCause` goes with `readFailedReason` on both routes
+and in the event; a client that does not know the field or the value drops it. A peer without the capability gets the frozen shape. The
 side-route option `providerAccountUsage` is `"send"` on the host and `"receive"` on the clients.
 `team-api-routes-e2e` checks both directions and protocol 9.
 
@@ -3530,6 +3594,23 @@ with `accountModels`. A joined client sets it only for a host with the protocol 
 When an admin removes an account that a running turn uses, the account stays until the turn ends
 (`status.provider.accountRemovesAfterTurn`). Then OpenBot moves its agents to other accounts and
 removes it. A restart before the turn ends cancels the removal.
+
+### Missed history of an added Codex account
+
+After the providers start, `BootRecovery.backfillProviderHistory` reads the turns that OpenBot missed. The
+active session uses the client of the agent's account. A saved session does not name its account, so for each
+retired Codex session OpenBot looks for the session file in the Codex home of each account
+(`readCodexSessionFiles`: `sessions/YYYY/MM/DD` and `archived_sessions`, plain or `.zst`), once for each pass
+(#42175).
+
+- The default account reads each session that it has, also when a copy is in another home.
+- An added account reads its sessions after that, one account at a time
+  (`ProviderRuntime.withAccountHistoryClient`). It uses the running process of an agent on that account, or
+  starts one process and stops it after the read. Removal of the account, a new API key and turning Codex off
+  stop it too, also while it starts.
+- A session that no home has, or that only two or more added homes have, is not read. Codex would search its
+  whole sessions folder for it. Its import does not become complete.
+- When the default home cannot be read, the default account gets the read, as for a session that it has.
 
 ### Account code sign-in
 
@@ -3625,9 +3706,11 @@ the old provider value. No SQL migration is required.
 The ACP registry uses `https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json`.
 Registry installation records are separate from saved custom-agent configuration. Native and npm
 distributions use staged installation and published integrity data. A `uvx` entry requires `uvx`
-on the host. An ACP initialization check runs before activation. Failed or cancelled preparation
-keeps the previous command. Removal stops the idle ACP runtime and removes managed files only;
-it keeps saved agent IDs, settings, secrets, workspaces, and conversations. Manual commands remain
+on the host. A `.tar.bz2` entry, such as Goose, requires `bzip2` on a Linux host, because GNU `tar`
+starts it; `scripts/hosting/packages.txt` installs it on servers. Other archive types, such as
+`.tar.xz`, are refused before the download. An ACP initialization check runs before activation.
+Failed or cancelled preparation keeps the previous command. Removal stops the idle ACP runtime and
+removes managed files only; it keeps saved agent IDs, settings, secrets, workspaces, and conversations. Manual commands remain
 available. Installation always targets the selected host.
 
 ## Pi

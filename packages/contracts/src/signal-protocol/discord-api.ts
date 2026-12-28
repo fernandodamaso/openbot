@@ -24,6 +24,8 @@ export const DISCORD_QUOTE_TEXT_LIMIT = 4_000;
 
 const QUOTE_DECODE_LIMIT = 8_000;
 
+const DISCORD_CDN_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
+
 export const DISCORD_EMBEDS_LIMIT = 10;
 
 export const DISCORD_EMBED_TEXT_LIMIT = 6_000;
@@ -425,6 +427,15 @@ export function decodeDiscordPermissions(value: unknown): bigint {
   const permissions = text(record(value).permissions);
   if (!/^[0-9]{1,30}$/u.test(permissions)) invalid();
   return BigInt(permissions);
+}
+
+export function isDiscordCdnUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && DISCORD_CDN_HOSTS.has(url.hostname);
+  } catch {
+    return false;
+  }
 }
 
 export function decodeDiscordApiError(value: unknown): DiscordApiErrorBody["error"] | null {

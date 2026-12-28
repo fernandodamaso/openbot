@@ -1,4 +1,5 @@
 import { useCSSVariable, useUniwind } from "uniwind";
+import { mixColor } from "@/shared/lib/mix-color";
 
 import { SPLASH_EASE_IN_OUT } from "@/shared/lib/splash-motion";
 
@@ -12,19 +13,7 @@ const EYES_FADE_SPAN = 80;
 const DARK_BODY_SHARE = 0.5;
 
 function mix(color: string, toward: string, share: number): string {
-  const from = /^#([0-9a-f]{6})$/i.exec(color.trim())?.[1];
-  const to = /^#([0-9a-f]{6})$/i.exec(toward.trim())?.[1];
-  if (!from || !to) return color;
-  const a = Number.parseInt(from, 16);
-  const b = Number.parseInt(to, 16);
-  const channel = (shift: number) => {
-    const start = (a >> shift) & 0xff;
-    const end = (b >> shift) & 0xff;
-    return Math.round(start + (end - start) * share)
-      .toString(16)
-      .padStart(2, "0");
-  };
-  return `#${channel(16)}${channel(8)}${channel(0)}`;
+  return mixColor(color, toward, share) ?? color;
 }
 
 export function bloubGradient(light: string, body: string): string {

@@ -1,6 +1,5 @@
-import { CHAT_BACKGROUND_PRESETS, CHAT_COLOR_PRESETS, type ChatColorPresetId } from "@openbot/brand/chat-colors";
+import { CHAT_BACKGROUND_PRESETS, CHAT_COLOR_PRESETS } from "@openbot/brand/chat-colors";
 import { APP_INTERFACE_SIZES, type AppInterfaceSize, type AvatarColor, isAvatarColor } from "@openbot/contracts/ipc";
-import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useRef, useState } from "react";
@@ -13,6 +12,7 @@ import { AppIconSection } from "@/features/settings/components/app-icon-row";
 import { AppearancePreview } from "@/features/settings/components/appearance-preview";
 import { ChatBackdropSection } from "@/features/settings/components/chat-backdrop-section";
 import { MessageColorPicker } from "@/features/settings/components/message-color-picker";
+import { PreferenceSwitchSection } from "@/features/settings/components/preference-switch-section";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker, SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { SettingsPictureChoice } from "@/features/settings/components/settings-picture-choice";
@@ -48,24 +48,11 @@ import { saveTextSize } from "@/features/settings/model/text-size";
 import { useTextSize } from "@/features/settings/model/text-size-store";
 import { saveFullVisualPreference, useFullVisualPreference } from "@/features/settings/model/visual-preview";
 import { PauseSlider } from "@/features/voice/components/pause-slider";
+import { CHAT_COLOR_NAMES } from "@/shared/lib/chat-color-names";
 import { haptics } from "@/shared/lib/haptics";
 import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 import { Check } from "@/shared/ui/icons";
-
-const PRESET_LABELS = {
-  red: "mobile.agent.appearance.hue.red",
-  orange: "mobile.agent.appearance.hue.orange",
-  yellow: "mobile.agent.appearance.hue.yellow",
-  green: "mobile.agent.appearance.hue.green",
-  cyan: "mobile.agent.appearance.hue.cyan",
-  sky: "mobile.agent.appearance.hue.sky",
-  blue: "mobile.agent.appearance.hue.blue",
-  indigo: "mobile.agent.appearance.hue.indigo",
-  violet: "mobile.agent.appearance.hue.violet",
-  magenta: "mobile.agent.appearance.hue.magenta",
-  pink: "mobile.agent.appearance.hue.pink",
-} as const satisfies Record<ChatColorPresetId, MobileTextKey>;
 
 type AppearanceTab = "theme" | "colors" | "backdrop" | "chat";
 
@@ -104,14 +91,7 @@ export function AppearanceSettingsScreen() {
         </>
       ) : null}
       {tab === "backdrop" ? <ChatBackdropSection dark={dark} /> : null}
-      {tab === "chat" ? (
-        <>
-          <ChatDetailsSection dark={dark} />
-          <AcpNotesSection dark={dark} />
-          <RoutineCollapseSection dark={dark} />
-          <FullVisualSection dark={dark} />
-        </>
-      ) : null}
+      {tab === "chat" ? <ChatSections dark={dark} /> : null}
     </SettingsContent>
   );
 }
@@ -201,7 +181,7 @@ function MessageColorSection({ dark }: { dark: boolean }) {
               <Pressable
                 key={id}
                 accessibilityRole="radio"
-                accessibilityLabel={t(PRESET_LABELS[id])}
+                accessibilityLabel={t(CHAT_COLOR_NAMES[id])}
                 accessibilityState={{ checked, disabled: !messageColor.ready }}
                 disabled={!messageColor.ready}
                 hitSlop={4}
@@ -277,7 +257,7 @@ function ChatBackgroundSection({ dark }: { dark: boolean }) {
     },
     ...CHAT_BACKGROUND_PRESETS[scheme].map((preset) => ({
       id: preset.id,
-      label: t(PRESET_LABELS[preset.id]),
+      label: t(CHAT_COLOR_NAMES[preset.id]),
       value: preset.value,
       swatch: preset.value,
     })),
@@ -333,28 +313,6 @@ function ChatBackgroundSection({ dark }: { dark: boolean }) {
   );
 }
 
-function RoutineCollapseSection({ dark }: { dark: boolean }) {
-  const { t } = useText();
-  const preference = useRoutineCollapsePreference();
-  const { failure, fail, clear } = useSaveFailure();
-  return (
-    <SettingsSection failure={failure} footer={t("mobile.settings.appearance.collapseRoutinesFooter")}>
-      <SettingsRow>
-        <SettingsSwitch
-          value={preference.enabled}
-          disabled={!preference.ready || preference.saving}
-          label={t("mobile.settings.appearance.collapseRoutines")}
-          dark={dark}
-          onValueChange={(enabled) => {
-            clear();
-            void saveRoutineCollapsePreference(enabled).catch(fail);
-          }}
-        />
-      </SettingsRow>
-    </SettingsSection>
-  );
-}
-
 function ChatDetailsSection({ dark }: { dark: boolean }) {
   const { t } = useText();
   const { failure, fail, clear } = useSaveFailure();
@@ -399,47 +357,36 @@ function ChatDetailsSection({ dark }: { dark: boolean }) {
   );
 }
 
-function AcpNotesSection({ dark }: { dark: boolean }) {
+function ChatSections({ dark }: { dark: boolean }) {
   const { t } = useText();
-  const preference = useAcpNotesDisplayPreference();
-  const { failure, fail, clear } = useSaveFailure();
+  const acpNotes = useAcpNotesDisplayPreference();
+  const routineCollapse = useRoutineCollapsePreference();
+  const fullVisual = useFullVisualPreference();
   return (
-    <SettingsSection failure={failure} footer={t("mobile.settings.appearance.showAcpNotesFooter")}>
-      <SettingsRow>
-        <SettingsSwitch
-          value={preference.enabled}
-          disabled={!preference.ready || preference.saving}
-          label={t("mobile.settings.appearance.showAcpNotes")}
-          dark={dark}
-          onValueChange={(enabled) => {
-            clear();
-            void saveAcpNotesDisplayPreference(enabled).catch(fail);
-          }}
-        />
-      </SettingsRow>
-    </SettingsSection>
-  );
-}
-
-function FullVisualSection({ dark }: { dark: boolean }) {
-  const { t } = useText();
-  const preference = useFullVisualPreference();
-  const { failure, fail, clear } = useSaveFailure();
-  return (
-    <SettingsSection failure={failure} footer={t("mobile.settings.appearance.fullVisualsFooter")}>
-      <SettingsRow>
-        <SettingsSwitch
-          value={preference.enabled}
-          disabled={!preference.ready || preference.saving}
-          label={t("mobile.settings.appearance.fullVisuals")}
-          dark={dark}
-          onValueChange={(enabled) => {
-            clear();
-            void saveFullVisualPreference(enabled).catch(fail);
-          }}
-        />
-      </SettingsRow>
-    </SettingsSection>
+    <>
+      <ChatDetailsSection dark={dark} />
+      <PreferenceSwitchSection
+        label={t("mobile.settings.appearance.showAcpNotes")}
+        footer={t("mobile.settings.appearance.showAcpNotesFooter")}
+        preference={acpNotes}
+        save={saveAcpNotesDisplayPreference}
+        dark={dark}
+      />
+      <PreferenceSwitchSection
+        label={t("mobile.settings.appearance.collapseRoutines")}
+        footer={t("mobile.settings.appearance.collapseRoutinesFooter")}
+        preference={routineCollapse}
+        save={saveRoutineCollapsePreference}
+        dark={dark}
+      />
+      <PreferenceSwitchSection
+        label={t("mobile.settings.appearance.fullVisuals")}
+        footer={t("mobile.settings.appearance.fullVisualsFooter")}
+        preference={fullVisual}
+        save={saveFullVisualPreference}
+        dark={dark}
+      />
+    </>
   );
 }
 

@@ -7,7 +7,7 @@ import { ErrorReference } from "../../error-reference";
 import { Download, Moon, RefreshCw, TriangleAlert } from "../../icons";
 import { useText } from "../../text";
 import type { ServerWorkspacePhase } from "./ServerConnectionNotice";
-import { formatElapsed, StepIcon, type StepStatus } from "./server-steps";
+import { formatElapsed, StepRow, type StepStatus } from "./server-steps";
 
 type Cause = "update" | "wake" | "connection";
 type Step = "update" | "wake" | "connect" | "load";
@@ -133,21 +133,7 @@ export function ServerStatusDialog(props: ServerStatusDialogProps) {
     >
       <ol class="restart-server-steps" aria-label={t("server.status.steps")}>
         <For each={steps()}>
-          {(step) => (
-            <li
-              class="restart-server-step"
-              data-status={status(step)}
-              aria-current={status(step) === "active" ? "step" : undefined}
-            >
-              <span class="restart-server-step-icon" aria-hidden="true">
-                <StepIcon status={status(step)} />
-              </span>
-              <span class="restart-server-step-text">
-                <span class="restart-server-step-label">{t(STEP_TEXT[step].label)}</span>
-                <span class="restart-server-step-detail">{stepDetail(step)}</span>
-              </span>
-            </li>
-          )}
+          {(step) => <StepRow status={status(step)} label={t(STEP_TEXT[step].label)} detail={stepDetail(step)} />}
         </For>
       </ol>
       <p class="server-status-meta">

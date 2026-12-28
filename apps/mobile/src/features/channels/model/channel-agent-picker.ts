@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createPickerStore } from "@/shared/lib/picker-store";
 
 export interface ChannelAgentPickerRequest {
   serverId: string;
@@ -6,10 +6,4 @@ export interface ChannelAgentPickerRequest {
   toggle: (agentId: string) => void;
 }
 
-export const useChannelAgentPicker = create<{
-  request: ChannelAgentPickerRequest | null;
-  open: (request: ChannelAgentPickerRequest) => void;
-}>((set) => ({
-  request: null,
-  open: (request) => set({ request }),
-}));
+export const useChannelAgentPicker = createPickerStore<ChannelAgentPickerRequest>();

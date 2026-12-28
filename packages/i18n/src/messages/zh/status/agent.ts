@@ -38,6 +38,15 @@ export const messages = {
   "status.agent.modelSwitchCauseContextFull": "该对话已占满模型的上下文窗口，模型没有空间回复。",
   "status.agent.modelSwitchCauseStalled": "{provider} 停止了响应。",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} 的连接已断开。",
+  "status.agent.modelSwitchCauseGeminiLimit": "Gemini 因达到速率限制或套餐配额而拒绝了该请求。",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "由于已保存的 Gemini API 密钥触发速率限制或用尽配额，Gemini 拒绝了该请求。",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google 当时没有上一个模型的空闲容量。",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini 无法使用上一个模型。",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Google 的 Gemini 服务没有完成该请求。",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "Google 未接受此请求的 Gemini 登录。",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini 拒绝了已保存的 API 密钥。",
+  "status.agent.modelSwitchCauseGeminiVerification": "Gemini 回答前，Google 需要验证你的账号。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} 结束本轮对话时没有给出回答。已切换到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} 的额度已用完。已切换到 {model}。要再次使用它，请添加额度，然后选择它。",
@@ -254,6 +263,15 @@ export const messages = {
   "status.agent.planContinues": "计划还有未完成的步骤。助手继续工作（{current}/{limit}）。",
   "status.agent.planStopped": "助手已停止，但计划还有未完成的步骤。发送消息即可继续。",
   "status.agent.turnStopped": "助手已停止。",
+  "status.agent.turnStoppedVideo":
+    "助手已停止，但它开始生成的视频不会停止。该视频将花费 {credits} 积分，完成后会显示在此聊天中。",
+  "status.agent.turnStoppedImage":
+    "助手已停止，但它开始生成的图片不会停止。该图片将花费 {credits} 积分，完成后会显示在此聊天中。",
+  "status.agent.turnStoppedMedia":
+    "助手已停止，但它开始生成的 {files} 个视频和图片不会停止。它们将花费 {credits} 积分，完成后会显示在此聊天中。",
+  "status.agent.turnStoppedMediaNotMade": "助手已停止。它开始生成的一个视频或图片未能生成，没有花费积分。",
+  "status.agent.turnStoppedMediaMissing": "助手已停止。OpenBot 无法获取它开始生成的一个视频或图片。{reason}",
+  "status.agent.turnStoppedMediaPart": "{detail}OpenBot 没有收到它开始生成的另一个视频或图片。",
   "status.agent.restartStopped": "助手完成前 OpenBot 已重新启动。发送消息即可继续。",
   "status.agent.restartContinues": "助手完成前 OpenBot 已重新启动。助手将继续工作。",
   "status.agent.continuationLimitReached": "请求完成前助手已停止，且无法再自动继续。发送消息即可继续。",

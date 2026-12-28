@@ -111,13 +111,7 @@ export function useAgentThreadReads(serverId: string, agentId: string): Readonly
   const queryScope = useQueryScope();
   const workspace = useMobileWorkspaceReader();
   const enabled = useThreadReadsEnabled(serverId);
-  const reads = useQuery({
-    queryKey: queryKeys.agentThreadReads(queryScope, serverId, agentId),
-    enabled,
-    retry: false,
-    staleTime: 0,
-    queryFn: () => workspace().loadAgentThreadReads(agentId, serverId),
-  }).data;
+  const reads = useQuery({ ...threadReadsQuery(queryScope, workspace, serverId, agentId, enabled), staleTime: 0 }).data;
   return useMemo(() => (reads ? new Map(reads.map((read) => [read.taskId, read])) : NO_READS), [reads]);
 }
 
@@ -186,12 +180,9 @@ export function useServerThreadReads(
     select: readsByTask,
   });
   const perAgent = useQueries({
-    queries: (bulk ? [] : agentIds).map((agentId) => ({
-      queryKey: queryKeys.agentThreadReads(queryScope, serverId, agentId),
-      enabled,
-      retry: false,
-      queryFn: () => workspace().loadAgentThreadReads(agentId, serverId),
-    })),
+    queries: (bulk ? [] : agentIds).map((agentId) =>
+      threadReadsQuery(queryScope, workspace, serverId, agentId, enabled),
+    ),
     combine: (results) => ({
       reads: enabled
         ? new Map(results.flatMap((result) => result.data ?? []).map((read) => [read.taskId, read]))

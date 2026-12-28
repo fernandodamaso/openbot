@@ -420,6 +420,16 @@ function photoFileName(attachment: AttachmentSummary, mimeType: string) {
   return `${stem || "image"}.${imageExtension(attachment, mimeType)}`;
 }
 
+export const PLACEHOLDER_IMAGE: AttachmentSummary = {
+  id: "image-placeholder",
+  name: "Image",
+  size: 0,
+  kind: "image",
+  mimeType: "image/png",
+  previewKind: "image",
+  previewUrl: null,
+};
+
 export function useAttachmentFile(
   serverId: string,
   attachment: AttachmentSummary,

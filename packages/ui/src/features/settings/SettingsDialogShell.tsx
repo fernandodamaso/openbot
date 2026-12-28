@@ -206,7 +206,7 @@ export function SettingsDialogShell(props: SettingsDialogShellProps) {
                     </Portal>
                   )}
                 </Show>
-                <p id={descriptionId} class="settings-page-description">
+                <p id={descriptionId} class="sr-only">
                   {props.description}
                 </p>
                 <div

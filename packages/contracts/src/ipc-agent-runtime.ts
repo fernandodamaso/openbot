@@ -8,6 +8,7 @@ import {
   isBrowserTakeoverRequest,
 } from "./ipc-approvals";
 import { isBoundedString, isIdentifier, isNullableBoundedString, isRequestId } from "./ipc-bounded-values";
+import type { AgentPromptQuestion } from "./ipc-conversation-messages";
 import { CONVERSATION_PLAN_STEP_LIMIT } from "./ipc-conversation-plan";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isValueArray } from "./runtime-values";
 
@@ -65,17 +66,7 @@ function isRuntimeWorkItem(value: unknown): value is AgentRuntimeWorkItem {
   );
 }
 
-export interface AgentRuntimePromptQuestion {
-  id: string;
-  header: string;
-  question: string;
-  detail?: string;
-  isSecret: boolean;
-  options: Array<{ label: string; description: string }> | null;
-  multiSelect?: boolean;
-}
-
-function isRuntimePromptQuestion(value: unknown): value is AgentRuntimePromptQuestion {
+function isRuntimePromptQuestion(value: unknown): value is AgentPromptQuestion {
   return (
     isDynamicRecord(value) &&
     isIdentifier(value.id) &&
@@ -248,7 +239,7 @@ export interface AgentRuntimeSnapshot {
     agentId: string;
     threadId: string;
     turnId: string;
-    questions: AgentRuntimePromptQuestion[];
+    questions: AgentPromptQuestion[];
     detached?: true;
   }>;
   pendingApprovals: AgentRuntimeApproval[];

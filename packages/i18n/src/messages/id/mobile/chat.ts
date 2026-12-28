@@ -193,6 +193,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "Ketik jawaban Anda di kolom pesan, lalu kirim.",
   "mobile.chat.question.replyInChatHint": "Tulis jawaban Anda sendiri di kolom pesan.",
   "mobile.chat.question.secretBelow": "Ketik di kolom pribadi di bawah.",
+  "mobile.chat.question.apiKeyBelow": "Ketik kunci di kolom pribadi di bagian bawah layar.",
   "mobile.chat.question.skip": "Lewati",
   "mobile.chat.question.privatePlaceholder": "Masukkan jawaban pribadi",
   "mobile.chat.question.answerPlaceholder": "Ketik jawaban Anda",

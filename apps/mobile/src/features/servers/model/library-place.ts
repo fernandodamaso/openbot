@@ -8,6 +8,7 @@ import {
   type StoredFileRow,
 } from "@openbot/contracts/ipc";
 import { useSyncExternalStore } from "react";
+import { createListeners } from "@/shared/lib/listeners";
 
 export type LibraryPlace =
   | { kind: "all" }
@@ -18,18 +19,11 @@ export type LibraryPlace =
 const ALL_FILES: LibraryPlace = { kind: "all" };
 
 const places = new Map<string, LibraryPlace>();
-const listeners = new Set<() => void>();
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+const { subscribe, notify } = createListeners();
 
 export function setLibraryPlace(serverId: string, place: LibraryPlace): void {
   places.set(serverId, place);
-  for (const listener of listeners) listener();
+  notify();
 }
 
 export function useLibraryPlace(serverId: string): LibraryPlace {

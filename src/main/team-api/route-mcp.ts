@@ -6,12 +6,7 @@ import {
 import { MCP_ROUTES, mcpRequest } from "@openbot/contracts/team-protocol/mcp-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
-import {
-  parseRemoveMcpServer,
-  parseSaveMcpServer,
-  parseSetMcpServerEnabled,
-  parseTestMcpServer,
-} from "../ipc/mcp-inputs";
+import { parseMcpServerConfigInput, parseMcpServerIdInput, parseSetMcpServerEnabled } from "../ipc/mcp-inputs";
 import { type McpToolRuntimePreparation, prepareToolRuntimeForTest } from "../ipc/mcp-server-handlers";
 import type { TeamApiMcpNewServerScope, TeamApiMcpServerOwners, TeamApiMcpServers } from "./dependencies";
 import { HttpError } from "./http-error";
@@ -59,7 +54,7 @@ export async function routeMcpServers(
   }
   const body = mcpRequest(url.pathname, await readJson(request));
   if (save) {
-    const input = parseSaveMcpServer(body);
+    const input = parseMcpServerConfigInput(body);
     const rows = mcpServers.listMcpServers();
     const before = new Set(rows.map((server) => server.id));
     if (before.has(input.config.id)) requireOwnMcpServer(access, input.config.id);
@@ -84,7 +79,7 @@ export async function routeMcpServers(
     return json(200, visibleMcpServers(access, enabled));
   }
   if (remove) {
-    const input = parseRemoveMcpServer(body);
+    const input = parseMcpServerIdInput(body);
     requireOwnMcpServer(access, input.mcpServerId);
     const rows = mcpServers.listMcpServers();
     requireMcpListFits(capabilities, rows.length - (rows.some((server) => server.id === input.mcpServerId) ? 1 : 0));
@@ -93,7 +88,7 @@ export async function routeMcpServers(
     return json(200, visibleMcpServers(access, servers));
   }
   if (test) {
-    const parsed = parseTestMcpServer(body);
+    const parsed = parseMcpServerConfigInput(body);
     const rows = mcpServers.listMcpServers();
     requireVisibleMcpTest(access, rows, parsed.config);
     const config = mcpTestConfig(access, rows, parsed.config);

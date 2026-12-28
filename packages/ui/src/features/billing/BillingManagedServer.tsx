@@ -4,11 +4,14 @@ import type { HostedServerSummary } from "@openbot/contracts/hosted-servers";
 import { createEffect, createSignal, createStore, Show } from "solid-js";
 import { useText } from "../../text";
 import { toast } from "../../toast";
+import { HOSTED_SERVER_STATE_LABELS } from "../settings/hosted-server-state-labels";
 import type { SettingsHostedServersStore } from "../settings/stores/hosted-servers-store";
 import { BillingServerLifecycle, type BillingServerLifecycleAction } from "./BillingServerLifecycle";
 import { BillingStorageDialog } from "./BillingStorageDialog";
+import { PLAN_NAMES } from "./billing-labels";
 import type { BillingStore } from "./billing-store";
 import { configuredServerDescription } from "./custom-server";
+import { formatPlanPrice } from "./money";
 import { canChangePlan, PlanChangeDialog } from "./PlanChangeDialog";
 import { createPlanMoveProgress } from "./plan-move-progress";
 
@@ -23,7 +26,8 @@ export function BillingManagedServer(props: {
   billing: BillingStore;
   hosting: SettingsHostedServersStore;
 }) {
-  const { t, format, errorMessage } = useText();
+  const text = useText();
+  const { t, format, errorMessage } = text;
   const [dialog, setDialog] = createStore<{
     action: BillingServerLifecycleAction | null;
     name: string;
@@ -95,41 +99,15 @@ export function BillingManagedServer(props: {
       });
     }
   }
-  const planNames = {
-    starter: "billing.plan.starter",
-    standard: "billing.plan.standard",
-    pro: "billing.plan.pro",
-  } as const;
-  const stateNames = {
-    awaiting_payment: "settings.hostedServers.state.awaitingPayment",
-    creating: "settings.hostedServers.state.creating",
-    starting: "settings.hostedServers.state.starting",
-    running: "settings.hostedServers.state.running",
-    stopping: "settings.hostedServers.state.stopping",
-    stopped: "settings.hostedServers.state.stopped",
-    waking: "settings.hostedServers.state.waking",
-    error: "settings.hostedServers.state.error",
-    deleted: "settings.hostedServers.state.deleted",
-  } as const;
-  const price = () => {
-    if (props.plan.amount === null)
-      return t(props.plan.interval === "month" ? "billing.interval.month" : "billing.interval.year");
-    return t(props.plan.interval === "month" ? "billing.server.price.month" : "billing.server.price.year", {
-      amount: format.number(props.plan.amount / 100, {
-        style: "currency",
-        currency: props.plan.currency.toUpperCase(),
-        minimumFractionDigits: props.plan.amount % 100 === 0 ? 0 : 2,
-      }),
-    });
-  };
+  const price = () => formatPlanPrice(text, props.plan);
   const planDescription = () => {
     const configured = configuredServerDescription(props.server.configuration, t);
     if (configured) return configured;
     return props.plan.scheduledPlan && props.plan.currentPeriodEnd !== null
       ? t("billing.server.summaryScheduled", {
-          plan: t(planNames[props.plan.plan]),
+          plan: t(PLAN_NAMES[props.plan.plan]),
           size: format.number(serverStorageGb(props.plan)),
-          next: t(planNames[props.plan.scheduledPlan]),
+          next: t(PLAN_NAMES[props.plan.scheduledPlan]),
           date: format.date(new Date(props.plan.currentPeriodEnd), {
             day: "numeric",
             month: "short",
@@ -138,7 +116,7 @@ export function BillingManagedServer(props: {
           }),
         })
       : t("billing.server.summary", {
-          plan: t(planNames[props.plan.plan]),
+          plan: t(PLAN_NAMES[props.plan.plan]),
           size: format.number(serverStorageGb(props.plan)),
         });
   };
@@ -151,8 +129,12 @@ export function BillingManagedServer(props: {
         paidThrough={props.server.deletionScheduledAt ?? props.paidThrough}
         statusLabel={
           props.server.movingTo
-            ? t("settings.hostedServers.state.moving", { plan: t(planNames[props.server.movingTo]) })
-            : t(props.server.restoring ? "settings.hostedServers.state.restoring" : stateNames[props.server.state])
+            ? t("settings.hostedServers.state.moving", { plan: t(PLAN_NAMES[props.server.movingTo]) })
+            : t(
+                props.server.restoring
+                  ? "settings.hostedServers.state.restoring"
+                  : HOSTED_SERVER_STATE_LABELS[props.server.state],
+              )
         }
         cancelAtPeriodEnd={props.plan.cancelAtPeriodEnd}
         scheduled={props.server.deletionScheduledAt != null}

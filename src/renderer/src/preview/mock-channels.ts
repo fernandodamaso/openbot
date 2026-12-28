@@ -221,35 +221,18 @@ export function createMockChannels(
           ]),
         ];
         const routed = !recipients.length && channel.members.length > 1 && channel.leadAgentId !== null;
-        work.push({
-          id: taskId,
-          channelId: channel.id,
-          rootTaskId: taskId,
-          parentTaskId: null,
-          ownerAgentId: recipients[0] ?? channel.leadAgentId,
-          requestMessageId: id,
-          instruction: input.text,
-          attachmentDraftIds: input.attachmentDraftIds,
-          expectedResult: "Complete the requested work and report the result.",
-          sourceMessageIds: [id],
-          dependencies: [],
-          resources: ["host"],
-          state: "queued",
-          revision: 0,
-          assignmentCount: 0,
-          error: null,
-        });
-        for (const agentId of recipients.slice(1)) {
-          const siblingId = crypto.randomUUID();
+        const owners = [recipients[0] ?? channel.leadAgentId, ...recipients.slice(1)];
+        for (const [index, ownerAgentId] of owners.entries()) {
+          const workId = index === 0 ? taskId : crypto.randomUUID();
           work.push({
-            id: siblingId,
+            id: workId,
             channelId: channel.id,
-            rootTaskId: siblingId,
+            rootTaskId: workId,
             parentTaskId: null,
-            ownerAgentId: agentId,
+            ownerAgentId,
             requestMessageId: id,
             instruction: input.text,
-            attachmentDraftIds: [],
+            attachmentDraftIds: index === 0 ? input.attachmentDraftIds : [],
             expectedResult: "Complete the requested work and report the result.",
             sourceMessageIds: [id],
             dependencies: [],

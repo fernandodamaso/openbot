@@ -24,17 +24,7 @@ export interface ReferralInviter {
   firstName: string | null;
 }
 
-export interface ReferralPage {
-  link: string;
-  earned: ReferralMoney[];
-  pending: ReferralMoney[];
-  ready: ReferralMoney[];
-  minimum: ReferralMoney[];
-  counts: Record<ReferralFilter, number>;
-  filter: ReferralFilter;
-  page: number;
-  friends: ReferralFriend[];
-}
+export type ReferralPage = Omit<ReferralState, "available" | "credit">;
 
 interface FriendRow {
   id: string;

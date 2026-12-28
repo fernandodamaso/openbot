@@ -1,4 +1,4 @@
-import { type HostAgentLimitInput, parseHostAgentLimitInput } from "@openbot/contracts/ipc";
+import { parseHostAgentLimitInput } from "@openbot/contracts/ipc";
 import {
   HOST_AGENT_LIMIT_CAPABILITY,
   HOST_AGENT_LIMIT_ROUTES,
@@ -8,7 +8,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 export async function routeHostAgentLimit(
   context: TeamApiRequestContext,
@@ -26,11 +26,6 @@ export async function routeHostAgentLimit(
   requireAdmin(member);
   const body = await readJson(request);
   if (url.pathname === HOST_AGENT_LIMIT_ROUTES.settings) return json(200, agentLimit.get());
-  let input: HostAgentLimitInput;
-  try {
-    input = parseHostAgentLimitInput(body);
-  } catch {
-    throw new HttpError(400, sourceText("error.host.agentLimitInvalid"));
-  }
+  const input = validInput(parseHostAgentLimitInput, body, sourceText("error.host.agentLimitInvalid"));
   return json(200, await runCauseEffect(agentLimit.set(input)));
 }

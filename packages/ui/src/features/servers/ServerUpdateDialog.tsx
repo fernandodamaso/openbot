@@ -4,7 +4,7 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 import { RotateCcw, TriangleAlert } from "../../icons";
 import { useText } from "../../text";
 import { restartReasonKeys, restartWaitingKey } from "../updates/restart-reasons";
-import { formatElapsed, StepIcon, type StepStatus } from "./server-steps";
+import { formatElapsed, StepRow, type StepStatus } from "./server-steps";
 
 export type ServerUpdateStage = "offer" | "downloading" | "waiting" | "restarting" | "online" | "failed";
 export type ServerUpdateFailure = "download" | "install" | "restart" | "version";
@@ -203,53 +203,42 @@ export function ServerUpdateDialog(props: {
         <ol class="restart-server-steps" aria-label={t("server.update.dialog.steps")}>
           <For each={[0, 1, 2]}>
             {(index) => (
-              <li
-                class="restart-server-step"
-                data-status={stepStatus(index)}
-                aria-current={stepStatus(index) === "active" ? "step" : undefined}
-              >
-                <span class="restart-server-step-icon" aria-hidden="true">
-                  <StepIcon status={stepStatus(index)} />
-                </span>
-                <span class="restart-server-step-text">
-                  <span class="restart-server-step-label">{stepAt(index).label}</span>
-                  <span class="restart-server-step-detail">{stepAt(index).detail}</span>
-                  <Show when={index === 0 && view()?.download === "running"}>
-                    <Progress
-                      class="server-update-step-progress"
-                      value={view()?.progress ?? 0}
-                      indeterminate={view()?.progress === null}
-                      aria-label={stepAt(0).label}
-                    />
-                  </Show>
-                  <Show when={index === 1 && restartActions()}>
-                    <span class="server-update-step-actions">
-                      <Show when={view()?.restartMode === "when-idle"}>
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          loading={props.busy === "now"}
-                          disabled={props.busy !== null}
-                          onClick={() => props.onRestartNow()}
-                        >
-                          {t("server.update.restartNow")}
-                        </Button>
-                      </Show>
+              <StepRow status={stepStatus(index)} label={stepAt(index).label} detail={stepAt(index).detail}>
+                <Show when={index === 0 && view()?.download === "running"}>
+                  <Progress
+                    class="server-update-step-progress"
+                    value={view()?.progress ?? 0}
+                    indeterminate={view()?.progress === null}
+                    aria-label={stepAt(0).label}
+                  />
+                </Show>
+                <Show when={index === 1 && restartActions()}>
+                  <span class="server-update-step-actions">
+                    <Show when={view()?.restartMode === "when-idle"}>
                       <Button
                         type="button"
                         size="xs"
-                        variant="ghost"
-                        loading={props.busy === "cancel"}
+                        variant="outline"
+                        loading={props.busy === "now"}
                         disabled={props.busy !== null}
-                        onClick={() => props.onCancelRestart()}
+                        onClick={() => props.onRestartNow()}
                       >
-                        {t("server.update.dialog.cancelRestart")}
+                        {t("server.update.restartNow")}
                       </Button>
-                    </span>
-                  </Show>
-                </span>
-              </li>
+                    </Show>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      loading={props.busy === "cancel"}
+                      disabled={props.busy !== null}
+                      onClick={() => props.onCancelRestart()}
+                    >
+                      {t("server.update.dialog.cancelRestart")}
+                    </Button>
+                  </span>
+                </Show>
+              </StepRow>
             )}
           </For>
         </ol>

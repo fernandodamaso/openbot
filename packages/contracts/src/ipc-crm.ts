@@ -1,5 +1,14 @@
-import { integerInRange, isBoundedString, isIdentifier } from "./ipc-bounded-values";
-import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { integerInRange, isBoundedString, isCount, isIdentifier, isIdList } from "./ipc-bounded-values";
+import {
+  type DynamicRecord,
+  hasOnly,
+  isBoolean,
+  isDynamicRecord,
+  isNullable,
+  isNumber,
+  isOneOf,
+  isString,
+} from "./runtime-values";
 
 export const CRM_LIMITS = {
   name: 200,
@@ -328,6 +337,19 @@ export function isCrmTimestamp(value: unknown): value is string {
   return isString(value) && value.length <= 64 && !Number.isNaN(Date.parse(value));
 }
 
+const fractionDigits = new Map<string, number>();
+
+export function crmFractionDigits(currency: string): number {
+  const known = fractionDigits.get(currency);
+  if (known !== undefined) return known;
+  let digits = 2;
+  try {
+    digits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  } catch {}
+  fractionDigits.set(currency, digits);
+  return digits;
+}
+
 export function isCrmCurrency(value: unknown): value is string {
   return isString(value) && /^[A-Z]{3}$/u.test(value);
 }
@@ -345,22 +367,8 @@ function isText(field: CrmTextField, value: unknown): value is string {
   return isBoundedString(value, field === "notes" ? CRM_LIMITS.notes : CRM_LIMITS.text);
 }
 
-function isIdList(value: unknown, maximum: number): value is string[] {
-  return (
-    Array.isArray(value) && value.length <= maximum && value.every(isIdentifier) && new Set(value).size === value.length
-  );
-}
-
-function isNullable<T>(value: unknown, guard: (value: unknown) => value is T): value is T | null {
-  return value === null || guard(value);
-}
-
 function isMethod(value: unknown): value is CrmMethod {
   return isOneOf(CRM_METHODS, value);
-}
-
-function hasOnly(value: DynamicRecord, keys: readonly string[]): boolean {
-  return Object.keys(value).every((key) => keys.includes(key));
 }
 
 const CUSTOMER_KEYS = [...CRM_TEXT_FIELDS, "statusId", "ownerAgentId", "method", "currency", "tagIds"] as const;
@@ -594,10 +602,6 @@ function isSourceKind(value: unknown): value is CrmSourceKind | null {
   return value === null || isOneOf(CRM_SOURCE_KINDS, value);
 }
 
-function isMoney(value: unknown): value is number {
-  return isNumber(value) && Number.isSafeInteger(value) && value >= 0;
-}
-
 export function isCrmCustomer(value: unknown): value is CrmCustomer {
   return (
     isDynamicRecord(value) &&
@@ -615,9 +619,9 @@ export function isCrmCustomer(value: unknown): value is CrmCustomer {
     isCrmTimestamp(value.createdAt) &&
     isCrmTimestamp(value.updatedAt) &&
     integerInRange(value.revision, 1, Number.MAX_SAFE_INTEGER) &&
-    isMoney(value.paidMinor) &&
-    isMoney(value.openMinor) &&
-    isMoney(value.lateMinor) &&
+    isCount(value.paidMinor) &&
+    isCount(value.openMinor) &&
+    isCount(value.lateMinor) &&
     isNullable(value.nextDueOn, isCrmDate) &&
     isNullable(value.lastPaidAt, isCrmTimestamp) &&
     isSourceKind(value.source)
@@ -677,10 +681,6 @@ export function isCrmProposal(value: unknown): value is CrmProposal {
   );
 }
 
-function isSkipCount(value: unknown): boolean {
-  return integerInRange(value, 0, Number.MAX_SAFE_INTEGER);
-}
-
 export function isCrmSource(value: unknown): value is CrmSource {
   return (
     isDynamicRecord(value) &&
@@ -694,9 +694,9 @@ export function isCrmSource(value: unknown): value is CrmSource {
     isNullable(value.syncedAt, isCrmTimestamp) &&
     isCrmTimestamp(value.connectedAt) &&
     isDynamicRecord(value.skipped) &&
-    isSkipCount(value.skipped.currency) &&
-    isSkipCount(value.skipped.interval) &&
-    isSkipCount(value.skipped.limit)
+    isCount(value.skipped.currency) &&
+    isCount(value.skipped.interval) &&
+    isCount(value.skipped.limit)
   );
 }
 

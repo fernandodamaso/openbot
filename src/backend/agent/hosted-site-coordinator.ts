@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
-  AgentApproval,
   AgentApprovalPermissions,
   ConversationMessage,
   HostedSiteConversationEventAction,
@@ -30,7 +29,9 @@ import {
   hostedSiteEventMessageId,
   hostedSiteTool,
 } from "./hosted-site-events";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult, siteToolString } from "./routine-tools";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
+import { permissionApproval } from "./prompts";
+import { siteToolString } from "./routine-tools";
 import { checkAgentFolders, workspaceWritableRoots } from "./workspace-sandbox";
 
 export interface AgentHostedSites {
@@ -145,18 +146,14 @@ export class HostedSiteCoordinator {
       params,
       eventDetails: details.eventDetails,
     };
-    const approval: AgentApproval = {
+    const approval = permissionApproval({
       requestId: request.id,
       agentId,
       threadId: this.#conversation.publicThreadId(agentId, threadId),
       turnId,
-      kind: "permissions",
-      command: null,
-      cwd: null,
       reason: details.reason,
-      grantRoot: null,
       permissions: details.permissions,
-    };
+    });
     return { approval, mutation };
   });
 

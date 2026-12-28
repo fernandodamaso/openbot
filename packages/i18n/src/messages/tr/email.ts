@@ -219,6 +219,9 @@ export const messages = {
   "email.compose.send": "Gönder",
   "email.compose.sent": "Gönderildi",
   "email.compose.saveFailed": "Taslak kaydedilemedi",
+  "email.compose.senderReplaced": "{address} adresinden gönderildi",
+  "email.compose.senderReplacedHint":
+    "Gmail {alias} adresini kullanmadı. Gmail'de Ayarlar > Hesaplar > Postayı şu adresten gönder bölümünde adresin ekli ve doğrulanmış olduğunu kontrol et.",
   "email.compose.failed": "E-posta gönderilemedi.",
   "email.compose.tooManyRecipients": "Alıcı, Bilgi ve Gizli alanlarında en fazla {limit} adres kullanın.",
   "email.compose.invalidRecipients": "Kırmızı adresleri düzeltin.",

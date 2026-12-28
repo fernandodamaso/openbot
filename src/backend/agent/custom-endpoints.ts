@@ -280,7 +280,7 @@ export class CustomEndpoints {
         remaining.find((option) => option.provider === harness && option.id.startsWith(prefix)) ??
         this.#harnessFallback(harness, remaining);
       if (!fallback) continue;
-      yield* this.#moveAgents(affected, harness, fallback);
+      yield* this.#moveAgents(affected, harness, fallback, sourceText("error.provider.endpointRemoveBusy"));
     }
   }, Effect.uninterruptible);
 
@@ -296,11 +296,12 @@ export class CustomEndpoints {
   readonly #moveAgents = Effect.fn("CustomEndpoints.moveAgents")(function* (
     this: CustomEndpoints,
     affected: readonly AgentSummary[],
-    harness: CustomProviderHarness,
+    harness: AgentProvider,
     fallback: AgentModelOption,
+    busyText: string,
   ) {
     if (fallback.provider !== harness && affected.some((agent) => this.#hasWorkInFlight(agent))) {
-      return yield* new EndpointChangeFailed({ cause: new Error(sourceText("error.provider.endpointRemoveBusy")) });
+      return yield* new EndpointChangeFailed({ cause: new Error(busyText) });
     }
     for (const agent of affected) {
       yield* this.#hooks
@@ -368,23 +369,8 @@ export class CustomEndpoints {
           .list()
           .filter((agent) => agent.provider === "acp" && customAgentIdOfModel(agent.model) === customAgentId);
         const fallback = affected.length > 0 ? this.#builtInFallback() : null;
-        if (fallback) {
-          if (affected.some((agent) => this.#hasWorkInFlight(agent))) {
-            return yield* new EndpointChangeFailed({
-              cause: new Error(sourceText("error.provider.customAgentRemoveBusy")),
-            });
-          }
-          for (const agent of affected) {
-            yield* this.#hooks
-              .applyAgentUpdate({
-                agentId: agent.id,
-                provider: fallback.provider,
-                model: fallback.id,
-                reasoningEffort: fallback.defaultReasoningEffort,
-              })
-              .pipe(toEndpointChangeFailed);
-          }
-        }
+        if (fallback)
+          yield* this.#moveAgents(affected, "acp", fallback, sourceText("error.provider.customAgentRemoveBusy"));
         return yield* Effect.suspend(persist);
       }),
     );
@@ -500,7 +486,7 @@ export class CustomEndpoints {
       if (affected.length === 0) continue;
       const fallback = this.#harnessFallback(harness, remaining);
       if (!fallback) continue;
-      yield* this.#moveAgents(affected, harness, fallback);
+      yield* this.#moveAgents(affected, harness, fallback, sourceText("error.provider.endpointRemoveBusy"));
     }
   }, Effect.uninterruptible);
 

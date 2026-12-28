@@ -127,7 +127,7 @@
 
 .openbot-chart-sankey-link-intro {
   stroke-dasharray: 1;
-  animation: openbot-chart-sankey-draw calc(var(--chart-reveal-duration) * 0.5) cubic-bezier(0.85, 0, 0.15, 1) both;
+  animation: openbot-chart-draw calc(var(--chart-reveal-duration) * 0.5) cubic-bezier(0.85, 0, 0.15, 1) both;
 }
 
 .openbot-chart-sankey-node {
@@ -141,7 +141,7 @@
 .openbot-chart-sankey-bar-intro {
   transform-box: fill-box;
   transform-origin: center;
-  animation: openbot-chart-sankey-grow calc(var(--chart-reveal-duration) * 0.4) cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: openbot-chart-grow-y calc(var(--chart-reveal-duration) * 0.4) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .openbot-chart-sankey-name {
@@ -162,26 +162,6 @@
 
 .openbot-chart-sankey-label-intro {
   animation: openbot-chart-sankey-label 400ms var(--openbot-ease-out) both;
-}
-
-@keyframes openbot-chart-sankey-draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes openbot-chart-sankey-grow {
-  from {
-    transform: scaleY(0);
-  }
-
-  to {
-    transform: scaleY(1);
-  }
 }
 
 @keyframes openbot-chart-sankey-label {

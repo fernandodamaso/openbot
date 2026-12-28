@@ -3,11 +3,10 @@ import {
   type MobileConnectHostBinding,
   parseMobileConnectUrl,
 } from "@openbot/contracts/mobile-connect";
-
-type Listener = () => void;
+import { createListeners } from "@/shared/lib/listeners";
 
 let pendingLink: string | null = null;
-const listeners = new Set<Listener>();
+const { subscribe, notify } = createListeners();
 
 function isMobileConnectLink(value: string): boolean {
   return /^openbot:\/\/mobile-connect(?:[/?#]|$)/iu.test(value.trim());
@@ -26,7 +25,7 @@ export function acceptDevelopmentConnectLink(value: string, development: boolean
   const link = readDevelopmentConnectLink(value, development);
   if (!link) return false;
   pendingLink = link;
-  for (const listener of listeners) listener();
+  notify();
   return true;
 }
 
@@ -40,10 +39,7 @@ export function takeMobileConnectLink(): string | null {
   return link;
 }
 
-export function subscribeMobileConnectLink(listener: Listener): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+export const subscribeMobileConnectLink = subscribe;
 
 export function isSameMobileConnectTarget(
   session: { apiUrl: string; host?: MobileConnectHostBinding },

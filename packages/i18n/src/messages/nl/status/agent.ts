@@ -47,6 +47,17 @@ export const messages = {
     "Deze chat heeft het contextvenster van het model gevuld, dus het model had geen ruimte meer om te antwoorden.",
   "status.agent.modelSwitchCauseStalled": "{provider} reageerde niet meer.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} heeft de verbinding verloren.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini heeft het verzoek geweigerd, omdat een limiet op het aantal verzoeken of het quotum van het abonnement is bereikt.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini heeft het verzoek geweigerd, omdat je opgeslagen Gemini API-sleutel een limiet op het aantal verzoeken of zijn quotum heeft bereikt.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google had geen vrije capaciteit voor het vorige model.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini kon het vorige model niet gebruiken.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "De Gemini-service van Google heeft het verzoek niet voltooid.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused":
+    "Google heeft de Gemini-aanmelding voor dit verzoek niet geaccepteerd.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini heeft de opgeslagen API-sleutel geweigerd.",
+  "status.agent.modelSwitchCauseGeminiVerification": "Google moet je account verifiëren voordat Gemini kan antwoorden.",
   "status.agent.modelSwitchedForNoAnswer":
     "{previous} beëindigde de beurt zonder antwoord. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -280,6 +291,18 @@ export const messages = {
   "status.agent.planContinues": "Het plan heeft open stappen. De agent gaat verder ({current} van {limit}).",
   "status.agent.planStopped": "De agent is gestopt met open stappen in het plan. Stuur een bericht om verder te gaan.",
   "status.agent.turnStopped": "De agent is gestopt.",
+  "status.agent.turnStoppedVideo":
+    "De agent is gestopt, maar de video die hij startte stopt niet. Die kost {credits} credits en verschijnt in deze chat als hij klaar is.",
+  "status.agent.turnStoppedImage":
+    "De agent is gestopt, maar de afbeelding die hij startte stopt niet. Die kost {credits} credits en verschijnt in deze chat als hij klaar is.",
+  "status.agent.turnStoppedMedia":
+    "De agent is gestopt, maar de {files} video's en afbeeldingen die hij startte stoppen niet. Ze kosten {credits} credits en verschijnen in deze chat als ze klaar zijn.",
+  "status.agent.turnStoppedMediaNotMade":
+    "De agent is gestopt. Een video of afbeelding die hij startte is niet gemaakt en heeft geen credits gekost.",
+  "status.agent.turnStoppedMediaMissing":
+    "De agent is gestopt. OpenBot kon een video of afbeelding die hij startte niet ophalen. {reason}",
+  "status.agent.turnStoppedMediaPart":
+    "{detail} OpenBot heeft een andere video of afbeelding die hij startte niet ontvangen.",
   "status.agent.restartStopped":
     "OpenBot is opnieuw gestart voordat de agent klaar was. Stuur een bericht om verder te gaan.",
   "status.agent.restartContinues": "OpenBot is opnieuw gestart voordat de agent klaar was. De agent gaat verder.",

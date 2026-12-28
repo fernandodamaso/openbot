@@ -28,7 +28,7 @@ import {
 } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
-import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
+import { isDynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
 import {
   acpMcpServers,
   type McpDropReporter,
@@ -637,7 +637,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       return { thread: { id } };
     }
     const cwd = yield* providerSync(() => requiredString(params, "cwd"));
-    const tools = getArray(params, "dynamicTools").filter(isNamespace);
+    const tools = getArray(params, "dynamicTools").filter(isDynamicToolNamespace);
     const bridge = yield* this.#bridge
       .createSession(
         id,
@@ -1382,17 +1382,6 @@ const museWorkspaceRoots = Effect.fn("MuseAgentClient.workspaceRoots")(function*
   const roots = yield* Effect.forEach(paths, (path) => Effect.promise(() => realpath(path).catch(() => path)));
   return [...new Set(roots.map((root) => toNamespacedPath(root)))];
 });
-function isNamespace(value: unknown): value is DynamicToolNamespace {
-  return (
-    isRecord(value) &&
-    value.type === "namespace" &&
-    isString(value.name) &&
-    Array.isArray(value.tools) &&
-    value.tools.every(
-      (tool) => isRecord(tool) && tool.type === "function" && isString(tool.name) && isRecord(tool.inputSchema),
-    )
-  );
-}
 function isToolResult(value: unknown): value is DynamicToolResult {
   return isRecord(value) && typeof value.success === "boolean" && Array.isArray(value.contentItems);
 }

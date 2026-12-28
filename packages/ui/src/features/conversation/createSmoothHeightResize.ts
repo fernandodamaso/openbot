@@ -57,6 +57,8 @@ export function createSmoothHeightResize(options: SmoothHeightResizeOptions): vo
       const content = options.content();
       if (!container || !content) return;
       let previousHeight: number | undefined;
+      let duration: number | undefined;
+      let easing: string | undefined;
       const releaseHeight = () => {
         if (options.holdMeasuredHeight) container.style.removeProperty("height");
       };
@@ -68,15 +70,20 @@ export function createSmoothHeightResize(options: SmoothHeightResizeOptions): vo
           cancelAnimation();
           return;
         }
+        const animatedHeight =
+          animation && previous !== undefined && previous !== nextHeight
+            ? Number.parseFloat(getComputedStyle(container).height)
+            : Number.NaN;
         if (options.holdMeasuredHeight) container.style.height = `${nextHeight}px`;
         if (previous === undefined || previous === nextHeight) return;
-        const animatedHeight = Number.parseFloat(getComputedStyle(container).height);
         const startHeight = animation && Number.isFinite(animatedHeight) ? animatedHeight : previous;
         animation?.cancel();
         container.setAttribute("data-resizing", "true");
+        duration ??= resizeDuration();
+        easing ??= resizeEasing();
         const current = container.animate([{ height: `${startHeight}px` }, { height: `${nextHeight}px` }], {
-          duration: resizeDuration(),
-          easing: resizeEasing(),
+          duration,
+          easing,
         });
         animation = current;
         void current.finished.then(() => finishAnimation(current)).catch(() => undefined);

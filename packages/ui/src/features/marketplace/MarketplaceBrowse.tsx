@@ -1,5 +1,5 @@
 import type { SkillCategory } from "@openbot/contracts/ipc";
-import { Button, Heading, Input, Plus, Search, Text } from "@openbot/ui";
+import { Button, Heading, Plus, Text } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createEffect, For, Match, Show, Switch, untrack } from "solid-js";
 import { AgentLibrary, agentFromSource } from "./MarketplaceAgents";
@@ -264,21 +264,7 @@ export function MarketplaceBrowse(props: { scope: MarketplaceScope; lists: Brows
               </Text>
             </div>
             <div class="marketplace-toolbar">
-              <label class="search-field marketplace-search">
-                <Search aria-hidden="true" />
-                <Input
-                  type="search"
-                  aria-label={t("marketplace.search.label")}
-                  placeholder={t("marketplace.search.placeholder")}
-                  value={state().query}
-                  onInput={(event) => {
-                    const value = event.currentTarget.value;
-                    nav().set((draft) => {
-                      draft.query = value;
-                    });
-                  }}
-                />
-              </label>
+              <MarketplaceSearch nav={nav()} />
               <Show when={model().servers}>
                 <Button type="button" size="sm" onClick={() => nav().go({ kind: "server", id: null })}>
                   <Plus aria-hidden="true" />

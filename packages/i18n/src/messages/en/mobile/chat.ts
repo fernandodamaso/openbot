@@ -192,6 +192,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.question.replyInChatActive": "Type your answer in the message field, then send it.",
   "mobile.chat.question.replyInChatHint": "Write your own answer in the message field.",
   "mobile.chat.question.secretBelow": "Type it in the private field below.",
+  "mobile.chat.question.apiKeyBelow": "Type the key in the private field at the bottom of the screen.",
   "mobile.chat.question.skip": "Skip",
   "mobile.chat.question.privatePlaceholder": "Enter a private answer",
   "mobile.chat.question.answerPlaceholder": "Type your answer",

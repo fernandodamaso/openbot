@@ -165,6 +165,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "メッセージ欄に回答を入力して送信してください。",
   "mobile.chat.question.replyInChatHint": "メッセージ欄に自分の回答を書けます。",
   "mobile.chat.question.secretBelow": "下の非公開フィールドに入力してください。",
+  "mobile.chat.question.apiKeyBelow": "画面下部の非公開フィールドにキーを入力してください。",
   "mobile.chat.question.skip": "スキップ",
   "mobile.chat.question.privatePlaceholder": "非公開の回答を入力",
   "mobile.chat.question.answerPlaceholder": "回答を入力",

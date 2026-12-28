@@ -1,9 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_TEAM_MEMBER_LIMIT } from "@openbot/contracts/input-limits";
 import { z } from "zod";
+import { runCauseEffect } from "../src/backend/effect-boundary";
+import { CentralAuthManager } from "../src/main/central-auth-manager";
+import { TeamStore } from "../src/main/team-store";
 import { d1 } from "./local-auth-d1";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -134,6 +138,33 @@ async function hostOf(account: Account, hostId: string, token = account.token) {
   if (!response.ok) return null;
   const { hosts } = hostsSchema.parse(await response.json());
   return hosts.find((host) => host.hostId === hostId) ?? null;
+}
+
+async function serverTakesOwner(api: string, server: Server, owner: Account, avatarUrl: string | null) {
+  const root = mkdtempSync(join(tmpdir(), "openbot-owner-transfer-"));
+  try {
+    const store = new TeamStore(join(root, "team.json"));
+    await runCauseEffect(store.initialize());
+    const user = { id: owner.id, email: owner.email, name: owner.name, avatarUrl: null };
+    await runCauseEffect(store.configureWithAccount("Transfer e2e", user, null, { serverId: server.id }));
+    const centralAuth = new CentralAuthManager({
+      apiUrl: api,
+      storagePath: join(root, "session.bin"),
+      encrypt: (value) => Buffer.from(value),
+      decrypt: (value) => value.toString(),
+    });
+    centralAuth.useHostCredential(server.id, server.token);
+    const session = await runCauseEffect(centralAuth.requestTransferredOwnerSession(server.id));
+    if (!session) return { owner: store.getOwnerEmail(), pictureMatches: false, error: "no session" };
+    await runCauseEffect(store.transferOwnership(server.id, session.user));
+    const expected = avatarUrl === null ? null : new URL(avatarUrl, api).toString();
+    const picture = store.listMembers().find((member) => member.role === "owner")?.avatarUrl ?? null;
+    return { owner: store.getOwnerEmail(), pictureMatches: picture === expected, error: null };
+  } catch (error) {
+    return { owner: null, pictureMatches: false, error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }
 
 async function run(api: string) {
@@ -307,6 +338,19 @@ async function run(api: string) {
     retried.user.id === recipient.id && replaced.status === 401,
     String(replaced.status),
   );
+
+  for (const avatarUrl of [null, `/v1/avatars/${recipient.id}?v=${crypto.randomUUID()}`]) {
+    d1(
+      `UPDATE users SET avatar_url = ${avatarUrl === null ? "NULL" : quote(avatarUrl)} WHERE id = ${quote(recipient.id)}`,
+      z.unknown(),
+    );
+    const taken = await serverTakesOwner(api, server, owner, avatarUrl);
+    record(
+      `the server takes a new owner with ${avatarUrl === null ? "no picture" : "an uploaded picture"}`,
+      taken.owner === recipient.email && taken.pictureMatches,
+      taken.error ?? String(taken.owner),
+    );
+  }
 
   const decline = await stranger.request(`/v2/remote/owner-transfers/${transfer.transferId}/decline`, {
     method: "POST",

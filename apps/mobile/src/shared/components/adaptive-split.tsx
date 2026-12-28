@@ -306,19 +306,7 @@ export function SplitPaneLayers({ list, rail }: { list: ReactNode; rail: ReactNo
   );
 }
 
-export function AdaptiveSplit({
-  enabled,
-  compactKey,
-  pane,
-  resizeLabel,
-  children,
-}: {
-  enabled: boolean;
-  compactKey: string | null;
-  pane: ReactNode;
-  resizeLabel: string;
-  children: ReactNode;
-}) {
+export function AdaptiveSplit({ enabled, compactKey, pane, resizeLabel, children }: SplitColumnsProps) {
   const background = useThemeColor("background");
   const rowStyle = isAndroid ? [styles.row, styles.heldRow, { backgroundColor: background }] : styles.row;
   if (isRunningInExpoGo()) {

@@ -14,7 +14,7 @@ import { View } from "react-native";
 import Animated, { Easing, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import type { ProviderAdmin } from "@/features/servers/model/provider-admin";
 import { useProviderAdmin } from "@/features/servers/model/use-server-providers";
@@ -109,16 +109,11 @@ function EnvironmentForm({
   if (!loaded)
     return (
       <SettingsContent>
-        {current.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.environment.loadFailed", { name })}
-            error={current.error}
-            retrying={current.isFetching}
-            onRetry={() => void current.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.providers.loading")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.environment.loadFailed", { name })}
+          loading={t("mobile.server.providers.loading")}
+          query={current}
+        />
       </SettingsContent>
     );
 

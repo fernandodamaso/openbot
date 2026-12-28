@@ -27,10 +27,6 @@ export interface WorkflowGitHubCanvas {
 
 export const EMPTY_GITHUB_HISTORY: WorkflowGitHubHistory = { deliveries: [], runs: [] };
 
-export function githubItemUrl(item: WorkflowGitHubItem): string {
-  return `https://github.com/${item.repository}/${item.pullRequest ? "pull" : "issues"}/${item.number}`;
-}
-
 export function githubRepository(
   github: WorkflowGitHubCanvas | undefined,
   fullName: string,

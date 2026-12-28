@@ -8,8 +8,8 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { ListedCustomEndpoint } from "../src/backend/agent/model-tools";
+import { openBotToolFailure } from "../src/backend/agent/openbot-tool-result";
 import { profileAgentToolErrorMessage } from "../src/backend/agent/profile-tools";
-import { openBotToolFailure } from "../src/backend/agent/routine-tools";
 import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
 import { handleUpdateAgentsTool } from "../src/backend/agent/update-agents-tool";
 import { AgentStore } from "../src/backend/agent-store";
@@ -68,6 +68,7 @@ try {
     agentModels: () => models,
     providerAccounts: () => undefined,
     providerStatuses: () => [],
+    recheckMissingProviders: () => Effect.void,
     customEndpoints: () => customEndpoints,
     updateAgent: (input: UpdateAgentInput, initiatingAgentId: string) =>
       busyAgentIds.has(input.agentId) && input.model !== undefined

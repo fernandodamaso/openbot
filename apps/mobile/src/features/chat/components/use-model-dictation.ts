@@ -1,3 +1,4 @@
+import { concatBytes } from "@openbot/contracts/bytes";
 import { sourceText } from "@openbot/i18n/source";
 import { base64ToBytes } from "@openbot/team-client/base64";
 import { referenceFrom } from "@openbot/user-errors";
@@ -134,14 +135,7 @@ function showTranscriptionFailure(failure: unknown, buttons?: AlertButton[]): vo
 }
 
 function joinRecording(chunks: readonly string[]): Uint8Array {
-  const parts = chunks.map(base64ToBytes);
-  const pcm = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
-  let offset = 0;
-  for (const part of parts) {
-    pcm.set(part, offset);
-    offset += part.byteLength;
-  }
-  return pcm;
+  return concatBytes(chunks.map(base64ToBytes));
 }
 
 function voiceServerLanguage(): string | null {

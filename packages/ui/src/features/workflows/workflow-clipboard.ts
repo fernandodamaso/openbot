@@ -1,10 +1,11 @@
+import type { WorkflowNodeSize } from "@openbot/contracts/ipc";
 import { createSignal } from "solid-js";
-import type { WfnEdge, WfnFields, WfnPoint, WfnSize } from "./workflow-board";
+import type { WfnEdge, WfnFields, WfnPoint } from "./workflow-board";
 import type { CanvasItem } from "./workflow-history";
 
 export interface Clip {
   nodes: readonly (CanvasItem & { at: WfnPoint })[];
-  sizes: Record<string, WfnSize>;
+  sizes: Record<string, WorkflowNodeSize>;
   fields: Record<string, WfnFields>;
   edges: readonly WfnEdge[];
 }

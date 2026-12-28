@@ -32,7 +32,7 @@ import {
 } from "../workspace-paths";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { type AgentLibraryFolders, placeInLibraryFolder } from "./library-folder-tools";
-import { type OpenBotToolResponse, openBotToolResult } from "./routine-tools";
+import { type OpenBotToolResponse, openBotToolResult } from "./openbot-tool-result";
 import { ToolOperationFailed, toToolOperationFailed } from "./tool-operation";
 import { effectiveAgentFolders } from "./workspace-sandbox";
 
@@ -104,7 +104,7 @@ export class AttachmentGateway {
     },
   ) {
     const attachment = yield* this.#mailbox
-      .stageGeneratedBytes({ ...message.file, ownerAgentId: message.agentId, ownerThreadId: message.threadId })
+      .stageGenerated({ ...message.file, ownerAgentId: message.agentId, ownerThreadId: message.threadId })
       .pipe(toToolOperationFailed);
     if (message.stillWanted && !message.stillWanted()) {
       yield* this.#mailbox.discardStagedGeneratedAttachments([attachment.id]).pipe(toToolOperationFailed);

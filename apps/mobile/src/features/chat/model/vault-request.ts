@@ -1,4 +1,4 @@
-import { type VaultSaveInput, vaultExpiryText } from "@openbot/contracts/ipc";
+import { type VaultSaveInput, vaultFormValues } from "@openbot/contracts/ipc";
 import {
   type ConversationUiBlock,
   UI_BLOCK_SUBMIT_ACTION_ID,
@@ -63,27 +63,6 @@ export function vaultRequestPrefill(spec: UiBlockSpec): Partial<VaultDraft> {
     if (key) prefill[key] = field.value;
   }
   return prefill;
-}
-
-function vaultFormValues(input: VaultSaveInput): Record<string, string> {
-  switch (input.kind) {
-    case "login":
-      return { website: input.website, username: input.username, password: input.password ?? "" };
-    case "card":
-      return {
-        label: input.label,
-        nameOnCard: input.nameOnCard,
-        number: input.number ?? "",
-        expiry: vaultExpiryText(input.expMonth, input.expYear),
-        securityCode: input.securityCode ?? "",
-      };
-    case "contact": {
-      const { kind: _kind, id: _id, agents: _agents, ...fields } = input;
-      return fields;
-    }
-    case "apiKey":
-      return {};
-  }
 }
 
 export function vaultRequestAnswers(spec: UiBlockSpec, input: VaultSaveInput): Record<string, string[]> {

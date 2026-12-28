@@ -3,7 +3,7 @@ import { ConfirmDialog, toast } from "@openbot/ui";
 import { createEffect, createSignal, For, onCleanup, untrack } from "solid-js";
 import { RotateCcw, TriangleAlert } from "../../icons";
 import { useText } from "../../text";
-import { formatElapsed, StepIcon, type StepStatus } from "./server-steps";
+import { formatElapsed, StepRow, type StepStatus } from "./server-steps";
 
 type RestartServer = Pick<ServerSummary, "id" | "name" | "state" | "hostedIssue" | "connectionSequence">;
 type RestartPhase = "confirm" | "stopping" | "starting" | "online" | "failed";
@@ -234,21 +234,7 @@ export function RestartServerDialog(props: {
   const steps = (
     <ol class="restart-server-steps" aria-label={t("server.settings.restartSteps")}>
       <For each={STEPS}>
-        {(step, index) => (
-          <li
-            class="restart-server-step"
-            data-status={stepStatus(index())}
-            aria-current={stepStatus(index()) === "active" ? "step" : undefined}
-          >
-            <span class="restart-server-step-icon" aria-hidden="true">
-              <StepIcon status={stepStatus(index())} />
-            </span>
-            <span class="restart-server-step-text">
-              <span class="restart-server-step-label">{t(step.label)}</span>
-              <span class="restart-server-step-detail">{t(step.detail)}</span>
-            </span>
-          </li>
-        )}
+        {(step, index) => <StepRow status={stepStatus(index())} label={t(step.label)} detail={t(step.detail)} />}
       </For>
     </ol>
   );

@@ -12,6 +12,7 @@ import {
   emailDraftsFolder,
 } from "@openbot/contracts/ipc";
 import type { AppFormat, MobileTextKey } from "@openbot/i18n/mobile";
+import { type EmailSender, sendersOf } from "@openbot/team-client/email-senders";
 
 export const EMAIL_SYSTEM_PLACES = ["inbox", "unread", "starred", "drafts", "sent", "archive"] as const;
 export type EmailSystemPlace = (typeof EMAIL_SYSTEM_PLACES)[number];
@@ -284,12 +285,6 @@ export function tagsOf(overview: EmailOverview | null, tagIds: readonly string[]
   return sortedTags(overview).filter((tag) => tagIds.includes(tag.id));
 }
 
-export function movedTo<T>(items: readonly T[], item: T, index: number): T[] {
-  const rest = items.filter((entry) => entry !== item);
-  rest.splice(Math.max(0, Math.min(index, rest.length)), 0, item);
-  return rest;
-}
-
 export interface EmailFolderEntry {
   folder: EmailFolder;
   parent: string | null;
@@ -410,23 +405,6 @@ export function messageFiles(message: EmailMessage): EmailThreadFile[] {
     size: file.size,
     type: file.type,
   }));
-}
-
-export interface EmailSender {
-  address: string;
-  name: string;
-  count: number;
-}
-
-export function sendersOf(threads: readonly EmailListItem[]): EmailSender[] {
-  const entries = new Map<string, EmailSender>();
-  for (const thread of threads) {
-    const address = thread.from.address.toLowerCase();
-    const entry = entries.get(address);
-    if (entry) entry.count += 1;
-    else entries.set(address, { address, name: senderName(thread.from), count: 1 });
-  }
-  return [...entries.values()].sort((left, right) => right.count - left.count || left.name.localeCompare(right.name));
 }
 
 export function filteredSenders(

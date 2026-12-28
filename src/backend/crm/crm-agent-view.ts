@@ -9,6 +9,7 @@ import {
   type CrmMethod,
   type CrmPrivateField,
   type CrmTextField,
+  crmFractionDigits,
   isCrmProposedChange,
 } from "@openbot/contracts/ipc";
 import { isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
@@ -138,22 +139,8 @@ export interface CrmAgentOperations {
   agentPropose(agentId: string, input: CrmAgentProposeInput): Effect.Effect<{ proposalId: string }, CrmError>;
 }
 
-const exponents = new Map<string, number>();
-
-function crmCurrencyExponent(currency: string): number {
-  const known = exponents.get(currency);
-  if (known !== undefined) return known;
-  let exponent = 2;
-  try {
-    exponent =
-      new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  } catch {}
-  exponents.set(currency, exponent);
-  return exponent;
-}
-
 function formatCrmAmount(minor: number, currency: string): string {
-  const exponent = crmCurrencyExponent(currency);
+  const exponent = crmFractionDigits(currency);
   const digits = String(minor).padStart(exponent + 1, "0");
   const value = exponent === 0 ? digits : `${digits.slice(0, -exponent)}.${digits.slice(-exponent)}`;
   return `${value} ${currency}`;
@@ -165,7 +152,7 @@ function parseCrmAmount(text: string, currency: string): number {
   const whole = match?.[1];
   if (!match || whole === undefined || (match[3] !== undefined && match[3].toUpperCase() !== currency))
     throw crmRefused("error.crm.amountInvalid");
-  const exponent = crmCurrencyExponent(currency);
+  const exponent = crmFractionDigits(currency);
   const fraction = (match[2] ?? "").replace(/0+$/u, "");
   if (fraction.length > exponent)
     throw new CrmError({ code: "refused", message: sourceText("error.crm.amountDecimals", { currency }) });

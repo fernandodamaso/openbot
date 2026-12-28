@@ -130,8 +130,8 @@ function scheduleChanges(database: OpenBotDatabase, agentId: string, channelId: 
     const agentDue = agents.due(now)[0];
     const channelDue = channels.due(now)[0];
     assert(agentDue && channelDue);
-    const run = agents.recordDue(agentDue.routine, now, reason);
-    const queued = channels.recordDue(channelDue.routine, now, reason);
+    const run = agents.recordDue(agentDue, now, reason);
+    const queued = channels.recordDue(channelDue, now, reason);
     if (!reason) {
       assert(run && queued);
       assert(agents.skippedBefore(run).complete);

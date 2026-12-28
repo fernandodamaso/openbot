@@ -100,43 +100,46 @@ interface DefaultProviderSettings extends CreationPreference {
   save: (provider: AgentProviderId, model?: AgentModelId | null, effort?: AgentReasoningEffort) => Promise<void>;
 }
 
-interface ProviderSettingsSectionProps {
+interface ProviderSettingsActions {
   defaultProvider?: DefaultProviderSettings | undefined;
-  defaultModels?: ClientAgentModelOption[] | undefined;
   agentStatus: AgentStatus;
-  store: SettingsGeneralStore;
-  selectMount: HTMLElement | undefined;
-  onDownloadProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onCancelProviderDownload?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onUpdateProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onRestartProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onCancelProviderRestart?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onChooseInstalledCli?: ((provider: ManagedProviderId, installed: boolean) => void | Promise<void>) | undefined;
+  accountActions?: ProviderAccountActions | undefined;
   onSetProviderOn?: ((provider: AgentProviderId, on: boolean) => void | Promise<void>) | undefined;
   onMeasureProviderDownload?: ((provider: AgentProviderId) => Promise<ProviderRuntimeDownload>) | undefined;
   onRemoveProviderDownload?: ((provider: AgentProviderId) => Promise<void>) | undefined;
-  onInstallProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  onCancelProviderSignIn?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  onAddCustomProvider?: ((value: SaveCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
   customProviders?: readonly CustomProviderSummary[] | undefined;
   unreadableCustomProviders?: readonly UnreadableCustomProvider[] | undefined;
   onRemoveUnreadableCustomProvider?: ((key: string) => Promise<void>) | undefined;
+  onAddCustomProvider?: ((value: SaveCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
   onDeleteCustomProvider?: ((id: string) => Promise<CustomProviderRestart>) | undefined;
   onUpdateCustomProvider?: ((input: UpdateCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
-  refreshCustomProviders?: (() => void) | undefined;
-  localEndpoints?: boolean | undefined;
   customProviderHarnessChoice?: boolean | undefined;
   customProviderModelSettings?: boolean | undefined;
-  onSignInProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  accountActions?: ProviderAccountActions | undefined;
   connection?: ProviderConnectionApi | undefined;
+  onCancelProviderSignIn?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
+  onInstallProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   providerDetection?: ProviderDetection | undefined;
   detectedProviderApi?: DetectedProviderApi | undefined;
   takenAgentIds?: readonly string[] | undefined;
   customAgents?: CustomAgentSettingsApi | undefined;
   acpRegistry?: AcpRegistrySettingsApi | undefined;
-  detectionSettings?: JSX.Element;
+  refreshCustomProviders?: (() => void) | undefined;
   usage?: readonly AccountUsageProviderRow[] | undefined;
+}
+
+interface ProviderSettingsSectionProps extends ProviderSettingsActions {
+  defaultModels?: ClientAgentModelOption[] | undefined;
+  store: SettingsGeneralStore;
+  selectMount: HTMLElement | undefined;
+  onDownloadProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
+  localEndpoints?: boolean | undefined;
+  onSignInProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
+  detectionSettings?: JSX.Element;
   onDetailChange?: ((detail: ProviderSettingsDetail | null) => void) | undefined;
   promptCache?: ProviderPromptCache | undefined;
   claudeUserSetup?: ProviderClaudeUserSetup | undefined;
@@ -598,49 +601,20 @@ function ProviderSettingsDialogs(props: {
   );
 }
 
-export interface HostProviderSettings {
-  defaultProvider?: DefaultProviderSettings | undefined;
-  agentStatus: AgentStatus;
+export interface HostProviderSettings extends ProviderSettingsActions {
   providerRuntimeStatuses?: Partial<Record<AgentProviderId, ProviderRuntimeStatus>> | undefined;
   providerAvailableVersions?: Partial<Record<AgentProviderId, string | null>> | undefined;
   onDownloadProvider?: ((provider: AgentProviderId, presentation?: "inline") => void | Promise<void>) | undefined;
-  onCancelProviderDownload?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  onUpdateProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  onRestartProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  onCancelProviderRestart?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  onChooseInstalledCli?: ((provider: ManagedProviderId, installed: boolean) => void | Promise<void>) | undefined;
   offProviders?: readonly AgentProviderId[] | undefined;
   providerUsers?: Partial<Record<AgentProviderId, readonly string[]>> | undefined;
   providerEndpointWaits?: Partial<Record<AgentProviderId, readonly string[]>> | undefined;
   providerAccountUsers?: Partial<Record<AgentProviderId, Readonly<Record<string, readonly string[]>>>> | undefined;
-  accountActions?: ProviderAccountActions | undefined;
-  onSetProviderOn?: ((provider: AgentProviderId, on: boolean) => void | Promise<void>) | undefined;
-  onMeasureProviderDownload?: ((provider: AgentProviderId) => Promise<ProviderRuntimeDownload>) | undefined;
-  onRemoveProviderDownload?: ((provider: AgentProviderId) => Promise<void>) | undefined;
-  customProviders?: readonly CustomProviderSummary[] | undefined;
-  unreadableCustomProviders?: readonly UnreadableCustomProvider[] | undefined;
-  onRemoveUnreadableCustomProvider?: ((key: string) => Promise<void>) | undefined;
-  onAddCustomProvider?: ((value: SaveCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
-  onDeleteCustomProvider?: ((id: string) => Promise<CustomProviderRestart>) | undefined;
-  onUpdateCustomProvider?: ((input: UpdateCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
-  customProviderHarnessChoice?: boolean | undefined;
-  customProviderModelSettings?: boolean | undefined;
   providerKeys?: ProviderKeyApi | undefined;
-  connection?: ProviderConnectionApi | undefined;
-  onCancelProviderSignIn?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  onInstallProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  providerDetection?: ProviderDetection | undefined;
-  detectedProviderApi?: DetectedProviderApi | undefined;
-  takenAgentIds?: readonly string[] | undefined;
-  customAgents?: CustomAgentSettingsApi | undefined;
-  acpRegistry?: AcpRegistrySettingsApi | undefined;
   detectionSettings?: ProviderDetectionSettingsValue | undefined;
   onDetectionSettingsChange?: ((value: ProviderDetectionSettingsValue) => void) | undefined;
   detectionSettingsError?: string | null | undefined;
   onShown?: (() => void) | undefined;
-  refreshCustomProviders?: (() => void) | undefined;
   onRecheckMissingProviders?: (() => Promise<void>) | undefined;
-  usage?: readonly AccountUsageProviderRow[] | undefined;
 }
 
 const MISSING_PROVIDER_RECHECK_GAP_MS = 15_000;
@@ -652,15 +626,17 @@ function recheckMissingProvidersOnFocus(
   let armed = false;
   let lastRecheckAt = 0;
   let gapTimer: ReturnType<typeof setTimeout> | undefined;
-  const missing = () =>
-    status()?.providers?.some((row) => row.state === "not-installed" && !row.off && row.id !== "acp") === true;
+  const needsRecheck = () =>
+    status()?.providers?.some(
+      (row) => (row.state === "not-installed" || row.state === "outdated") && !row.off && row.id !== "acp",
+    ) === true;
   const clearGapTimer = () => {
     if (gapTimer) clearTimeout(gapTimer);
     gapTimer = undefined;
   };
   const blur = () => {
     clearGapTimer();
-    armed = recheck() !== undefined && missing();
+    armed = recheck() !== undefined && needsRecheck();
   };
   const focus = () => {
     const run = recheck();

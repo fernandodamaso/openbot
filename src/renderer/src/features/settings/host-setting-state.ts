@@ -13,7 +13,11 @@ export function createHostSetting<Value, Input>(options: {
   read: (serverId: string) => Promise<Value>;
   save: (input: Input, serverId: string) => Promise<Value>;
   loadFailed: () => string;
-}): { state: HostSettingState<Value>; choose: (input: Input) => Promise<void> } {
+}): {
+  state: HostSettingState<Value>;
+  control: HostSettingState<Value> & { onChange: (input: Input) => void };
+  choose: (input: Input) => Promise<void>;
+} {
   const { t, errorMessage } = useText();
   const [state, setState] = createStore<{ value: Value | null; pending: boolean; error: string | null }>({
     value: null,
@@ -98,5 +102,18 @@ export function createHostSetting<Value, Input>(options: {
     }
   }
 
-  return { state, choose };
+  const control = {
+    get value() {
+      return state.value;
+    },
+    get pending() {
+      return state.pending;
+    },
+    get error() {
+      return state.error;
+    },
+    onChange: (input: Input) => void choose(input),
+  };
+
+  return { state, control, choose };
 }

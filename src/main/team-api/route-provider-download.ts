@@ -11,7 +11,7 @@ import { parseManagedProviderId } from "../ipc/provider-handlers";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 export async function routeProviderDownload(
   context: TeamApiRequestContext,
@@ -38,9 +38,6 @@ export async function routeProviderDownload(
 }
 
 function managedProvider(body: unknown): ManagedProviderId {
-  try {
-    return parseManagedProviderId(isDynamicRecord(body) ? body.provider : undefined);
-  } catch {
-    throw new HttpError(400, sourceText("error.team.providerNotManaged"));
-  }
+  const provider = isDynamicRecord(body) ? body.provider : undefined;
+  return validInput(parseManagedProviderId, provider, sourceText("error.team.providerNotManaged"));
 }

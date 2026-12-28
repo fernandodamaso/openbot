@@ -45,92 +45,84 @@ function objcRuntime(): ObjcRuntime {
   return runtime;
 }
 
-export function preventPanelActivation(window: BrowserWindow): void {
+function withPanelSetter(
+  window: BaseWindow,
+  setterName: string,
+  failureMessage: string,
+  apply: (objc: ObjcRuntime, nsWindow: unknown, setter: unknown) => void,
+): void {
   if (process.platform !== "darwin") return;
   try {
     const objc = objcRuntime();
     const nsWindow = objc.sendPointer(objc.pointerOf(window.getNativeWindowHandle()), objc.sel("window"));
-    const setPreventsActivation = objc.sel("_setPreventsActivation:");
-    if (!nsWindow || !objc.sendRespondsTo(nsWindow, objc.sel("respondsToSelector:"), setPreventsActivation)) {
-      logger.warn("The panel window has no _setPreventsActivation: method.");
+    const setter = objc.sel(setterName);
+    if (!nsWindow || !objc.sendRespondsTo(nsWindow, objc.sel("respondsToSelector:"), setter)) {
+      logger.warn(`The panel window has no ${setterName} method.`);
       return;
     }
-    objc.sendBool(nsWindow, setPreventsActivation, true);
+    apply(objc, nsWindow, setter);
   } catch (error) {
-    logger.warn("Unable to stop the panel from activating OpenBot:", toLogValue(error));
+    logger.warn(failureMessage, toLogValue(error));
   }
+}
+
+export function preventPanelActivation(window: BrowserWindow): void {
+  withPanelSetter(
+    window,
+    "_setPreventsActivation:",
+    "Unable to stop the panel from activating OpenBot:",
+    (objc, nsWindow, setter) => objc.sendBool(nsWindow, setter, true),
+  );
 }
 
 export function hidePanelFromWindowSwitchers(window: BaseWindow): void {
-  if (process.platform !== "darwin") return;
-  try {
-    const objc = objcRuntime();
-    const nsWindow = objc.sendPointer(objc.pointerOf(window.getNativeWindowHandle()), objc.sel("window"));
-    const setSubrole = objc.sel("setAccessibilitySubrole:");
-    if (!nsWindow || !objc.sendRespondsTo(nsWindow, objc.sel("respondsToSelector:"), setSubrole)) {
-      logger.warn("The panel window has no setAccessibilitySubrole: method.");
-      return;
-    }
-    const subrole = objc.sendCString(objc.getClass("NSString"), objc.sel("stringWithUTF8String:"), "AXFloatingWindow");
-    if (!subrole) {
-      logger.warn("Unable to make the floating window subrole.");
-      return;
-    }
-    objc.sendSetPointer(nsWindow, setSubrole, subrole);
-  } catch (error) {
-    logger.warn("Unable to hide the panel from window switchers:", toLogValue(error));
-  }
+  withPanelSetter(
+    window,
+    "setAccessibilitySubrole:",
+    "Unable to hide the panel from window switchers:",
+    (objc, nsWindow, setter) => {
+      const subrole = objc.sendCString(
+        objc.getClass("NSString"),
+        objc.sel("stringWithUTF8String:"),
+        "AXFloatingWindow",
+      );
+      if (!subrole) {
+        logger.warn("Unable to make the floating window subrole.");
+        return;
+      }
+      objc.sendSetPointer(nsWindow, setter, subrole);
+    },
+  );
 }
 
 export function keepPanelThroughAppHide(window: BrowserWindow): void {
-  if (process.platform !== "darwin") return;
-  try {
-    const objc = objcRuntime();
-    const nsWindow = objc.sendPointer(objc.pointerOf(window.getNativeWindowHandle()), objc.sel("window"));
-    const setCanHide = objc.sel("setCanHide:");
-    if (!nsWindow || !objc.sendRespondsTo(nsWindow, objc.sel("respondsToSelector:"), setCanHide)) {
-      logger.warn("The panel window has no setCanHide: method.");
-      return;
-    }
-    objc.sendBool(nsWindow, setCanHide, false);
-  } catch (error) {
-    logger.warn("Unable to keep the panel on screen when OpenBot hides:", toLogValue(error));
-  }
+  withPanelSetter(
+    window,
+    "setCanHide:",
+    "Unable to keep the panel on screen when OpenBot hides:",
+    (objc, nsWindow, setter) => objc.sendBool(nsWindow, setter, false),
+  );
 }
 
 export function keepPanelStationary(window: BrowserWindow): void {
-  if (process.platform !== "darwin") return;
-  try {
-    const objc = objcRuntime();
-    const nsWindow = objc.sendPointer(objc.pointerOf(window.getNativeWindowHandle()), objc.sel("window"));
-    const getBehavior = objc.sel("collectionBehavior");
-    const setBehavior = objc.sel("setCollectionBehavior:");
-    const respondsTo = objc.sel("respondsToSelector:");
-    if (!nsWindow || !objc.sendRespondsTo(nsWindow, respondsTo, setBehavior)) {
-      logger.warn("The panel window has no setCollectionBehavior: method.");
-      return;
-    }
-    const behavior = Number(objc.sendUnsigned(nsWindow, getBehavior));
-    const stationary =
-      (behavior & ~(COLLECTION_BEHAVIOR_MANAGED | COLLECTION_BEHAVIOR_TRANSIENT)) | COLLECTION_BEHAVIOR_STATIONARY;
-    objc.sendSetUnsigned(nsWindow, setBehavior, stationary);
-  } catch (error) {
-    logger.warn("Unable to keep the panel off the Space switch:", toLogValue(error));
-  }
+  withPanelSetter(
+    window,
+    "setCollectionBehavior:",
+    "Unable to keep the panel off the Space switch:",
+    (objc, nsWindow, setter) => {
+      const behavior = Number(objc.sendUnsigned(nsWindow, objc.sel("collectionBehavior")));
+      const stationary =
+        (behavior & ~(COLLECTION_BEHAVIOR_MANAGED | COLLECTION_BEHAVIOR_TRANSIENT)) | COLLECTION_BEHAVIOR_STATIONARY;
+      objc.sendSetUnsigned(nsWindow, setter, stationary);
+    },
+  );
 }
 
 export function showPanelWithoutAnimation(window: BrowserWindow): void {
-  if (process.platform !== "darwin") return;
-  try {
-    const objc = objcRuntime();
-    const nsWindow = objc.sendPointer(objc.pointerOf(window.getNativeWindowHandle()), objc.sel("window"));
-    const setAnimation = objc.sel("setAnimationBehavior:");
-    if (!nsWindow || !objc.sendRespondsTo(nsWindow, objc.sel("respondsToSelector:"), setAnimation)) {
-      logger.warn("The panel window has no setAnimationBehavior: method.");
-      return;
-    }
-    objc.sendSetUnsigned(nsWindow, setAnimation, ANIMATION_BEHAVIOR_NONE);
-  } catch (error) {
-    logger.warn("Unable to turn off the panel animation:", toLogValue(error));
-  }
+  withPanelSetter(
+    window,
+    "setAnimationBehavior:",
+    "Unable to turn off the panel animation:",
+    (objc, nsWindow, setter) => objc.sendSetUnsigned(nsWindow, setter, ANIMATION_BEHAVIOR_NONE),
+  );
 }

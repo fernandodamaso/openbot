@@ -9,9 +9,8 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
-import { SheetFormField } from "@/shared/components/sheet-form-field";
+import { ScreenSearchField } from "@/shared/components/screen-search-field";
 import { haptics } from "@/shared/lib/haptics";
-import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { useChannelAgentPicker } from "../model/channel-agent-picker";
 
@@ -63,28 +62,12 @@ export function ChannelAgentPickerScreen() {
           onDeselectAll={() => toggleAll(toDeselect)}
         />
       ) : null}
-      {isIOS ? (
-        <Stack.SearchBar
-          placeholder={t("mobile.channel.form.searchAgents")}
-          autoCapitalize="none"
-          hideWhenScrolling={false}
-          hideNavigationBar={false}
-          onChangeText={(event) => setSearch(event.nativeEvent.text)}
-          onCancelButtonPress={() => setSearch("")}
-        />
-      ) : (
-        <SheetFormField
-          label={t("mobile.channel.form.searchAgents")}
-          hideLabel
-          appearance="soft"
-          placeholder={t("mobile.channel.form.searchAgents")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          value={search}
-          onChangeText={setSearch}
-        />
-      )}
+      <ScreenSearchField
+        placeholder={t("mobile.channel.form.searchAgents")}
+        value={search}
+        onChange={setSearch}
+        returnKeyType="search"
+      />
       {!request ? null : choices.length === 0 ? (
         <SettingsNote>{t("mobile.channel.form.noAgents")}</SettingsNote>
       ) : matches.length === 0 ? (

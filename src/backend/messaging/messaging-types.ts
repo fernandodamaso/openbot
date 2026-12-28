@@ -164,6 +164,8 @@ export interface ConnectionIdentity {
   missingScopes: string[];
 }
 
+export const OPENBOT_AUTHOR_NAME = "OpenBot";
+
 export interface ContextEntry {
   id: string;
   authorName: string;

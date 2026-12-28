@@ -20,6 +20,7 @@ import {
 import { DEFAULT_TEAM_MEMBER_LIMIT } from "@openbot/contracts/input-limits";
 import { isSignalHomeId } from "@openbot/contracts/ipc-host-signal-home";
 import type { MobileConnectHostBinding } from "@openbot/contracts/mobile-connect";
+import type { OwnerTransfer } from "@openbot/contracts/owner-transfer";
 import {
   INGRESS_TICKET_ROUTES,
   type IngressHomeRequest,
@@ -190,9 +191,10 @@ import {
   rememberReservationFree,
 } from "./hosted-absence-cache";
 import { CheckingLiveCredential, noteLiveCheck } from "./live-credential";
-import { type MembershipTruth, membershipTruth } from "./membership-truth";
+import { type HostReadStart, type MembershipTruth, membershipTruth } from "./membership-truth";
 import {
   bookmarkedPrimaryD1,
+  clientBookmarkD1,
   clientReplicaD1,
   d1Wrote,
   observedD1Session,
@@ -291,17 +293,6 @@ interface OwnerTransferRow {
   to_email: string;
   created_at: number;
   expires_at: number;
-}
-
-export interface OwnerTransferRecord {
-  transferId: string;
-  hostId: string;
-  hostName: string;
-  fromEmail: string;
-  fromName: string | null;
-  toEmail: string;
-  createdAt: number;
-  expiresAt: number;
 }
 
 function ownerTransferRecipientEventsStatement(
@@ -410,7 +401,7 @@ function ownerTransferRows(
   );
 }
 
-function ownerTransferRecord(row: OwnerTransferRow): OwnerTransferRecord {
+function ownerTransferRecord(row: OwnerTransferRow): OwnerTransfer {
   return {
     transferId: row.transfer_id,
     hostId: row.host_id,
@@ -681,6 +672,17 @@ function readsFrom(database: D1Database, reads: RemoteReads): D1Database {
   return database;
 }
 
+function memberRows(
+  dependencies: { readonly hosts: D1Database; readonly hostTruthDatabase: D1Database | null },
+  readStart: HostReadStart,
+): Pick<D1Database, "prepare"> {
+  const { hosts, hostTruthDatabase } = dependencies;
+  if (!hostTruthDatabase || readStart === null) return hosts;
+  const clientBookmark = clientBookmarkD1(hostTruthDatabase);
+  const objectBookmark = readStart === "first-unconstrained" ? null : readStart;
+  return observedD1Session(hostTruthDatabase, newerAccountBookmark(clientBookmark, objectBookmark) ?? readStart);
+}
+
 function machineTokenMatches(host: Pick<RemoteHostRow, "machine_token_hash">, providedHash: string): boolean {
   const expected = host.machine_token_hash ?? "";
   return expected !== "" && sameHash(expected, providedHash);
@@ -796,6 +798,10 @@ interface RemoteMembershipRow {
   user_id: string;
   role: RemoteMemberRole;
   status: "active" | "revoked";
+}
+
+interface CheckedMembership extends RemoteMembershipRow {
+  host_read_start?: HostReadStart;
 }
 
 interface RemoteSessionRow extends RemoteMembershipRow {
@@ -1555,10 +1561,8 @@ function objectHostRow(
   );
 }
 
-function hostCredentialHash(machineToken: string): Effect.Effect<string, RemoteFailure> {
-  return sha256(machineToken).pipe(
-    Effect.mapError((error) => (error instanceof RemoteControlPlaneError ? error : new RemoteOperationError({}))),
-  );
+function remoteHash(value: string): Effect.Effect<string, RemoteFailure> {
+  return sha256(value).pipe(Effect.mapError(() => new RemoteOperationError({})));
 }
 
 function remoteSessionOf({ auth_session_hash: _, ...session }: ObjectSessionRow): RemoteSessionRow {
@@ -1613,7 +1617,7 @@ export interface SignedInSession {
   session: RemoteSessionRow | null;
 }
 
-function signedInAccountOf(account: SignedInAccount): SignedInAccount {
+export function signedInAccountOf(account: SignedInAccount): SignedInAccount {
   return "authSessionHash" in account
     ? { authSessionHash: account.authSessionHash }
     : { authSessionId: account.authSessionId, userId: account.userId };
@@ -2447,13 +2451,7 @@ export class RemoteControlPlane {
       const now = dependencies.now();
       const devicePublicKey = input.devicePublicKey ?? null;
       const providedMachineToken = input.machineToken;
-      const providedMachineTokenHash = providedMachineToken
-        ? yield* sha256(providedMachineToken).pipe(
-            Effect.mapError((error) =>
-              error instanceof RemoteControlPlaneError ? error : new RemoteOperationError({}),
-            ),
-          )
-        : null;
+      const providedMachineTokenHash = providedMachineToken ? yield* remoteHash(providedMachineToken) : null;
       const rotateCredential =
         !existing?.machine_token_hash ||
         input.rotateCredential !== false ||
@@ -2538,9 +2536,7 @@ export class RemoteControlPlane {
         );
       }
       const machineToken = randomToken();
-      const machineTokenHash = yield* sha256(machineToken).pipe(
-        Effect.mapError((error) => (error instanceof RemoteControlPlaneError ? error : new RemoteOperationError({}))),
-      );
+      const machineTokenHash = yield* remoteHash(machineToken);
       const membershipId = ownerMembershipId;
       const returnsEvent = dependencies.addBackCuts.has("claim");
       const writes = authEventWrites(dependencies);
@@ -2857,9 +2853,7 @@ export class RemoteControlPlane {
       const email = input.email?.trim().toLowerCase() || null;
       const inviteId = crypto.randomUUID();
       const token = randomToken();
-      const tokenHash = yield* sha256(token).pipe(
-        Effect.mapError((error) => (error instanceof RemoteControlPlaneError ? error : new RemoteOperationError({}))),
-      );
+      const tokenHash = yield* remoteHash(token);
       const expiresAt = permanent ? PERSISTENT_SESSION_EXPIRES_AT : now + ttl * 1_000;
       const hostWrites = hostRowWrites(dependencies);
       if (permanent) {
@@ -2982,9 +2976,9 @@ export class RemoteControlPlane {
   readonly listMembers = Effect.fn("RemoteControlPlane.listMembers")(
     function* (this: RemoteControlPlane, userId: string, hostId: string) {
       const dependencies = yield* RemoteDependencies;
-      yield* this.#requireRole(hostId, userId, ["owner", "admin", "member"], "replica");
+      const reader = yield* this.#requireRole(hostId, userId, ["owner", "admin", "member"], "replica");
       const memberships = yield* remoteCall(() =>
-        dependencies.hosts
+        memberRows(dependencies, reader.host_read_start ?? null)
           .prepare(
             `SELECT m.membership_id, m.user_id, m.role, m.status, m.created_at
          FROM remote_memberships m
@@ -3121,9 +3115,7 @@ export class RemoteControlPlane {
     function* (this: RemoteControlPlane, token: string) {
       const dependencies = yield* RemoteDependencies;
       const validToken = yield* remoteValidate(() => requiredText(token, 512, "invite token"));
-      const tokenHash = yield* sha256(validToken).pipe(
-        Effect.mapError((error) => (error instanceof RemoteControlPlaneError ? error : new RemoteOperationError({}))),
-      );
+      const tokenHash = yield* remoteHash(validToken);
       const now = dependencies.now();
       const invite = yield* remoteCall(() =>
         dependencies.hosts
@@ -3163,9 +3155,7 @@ export class RemoteControlPlane {
       const dependencies = yield* RemoteDependencies;
       yield* this.#requireRole(input.hostId, userId, ["owner", "admin"]);
       const validToken = yield* remoteValidate(() => requiredText(input.token, 512, "invite token"));
-      const tokenHash = yield* sha256(validToken).pipe(
-        Effect.mapError((error) => (error instanceof RemoteControlPlaneError ? error : new RemoteOperationError({}))),
-      );
+      const tokenHash = yield* remoteHash(validToken);
       const invite = yield* remoteCall(() =>
         dependencies.hosts
           .prepare(
@@ -3199,9 +3189,7 @@ export class RemoteControlPlane {
       const writes = authEventWrites(dependencies);
       const now = dependencies.now();
       const validToken = yield* remoteValidate(() => requiredText(token, 512, "invite token"));
-      const tokenHash = yield* sha256(validToken).pipe(
-        Effect.mapError((error) => (error instanceof RemoteControlPlaneError ? error : new RemoteOperationError({}))),
-      );
+      const tokenHash = yield* remoteHash(validToken);
       const invite = yield* remoteCall(() =>
         hostTruthPrimary(dependencies, dependencies.database)
           .prepare(
@@ -3973,18 +3961,10 @@ export class RemoteControlPlane {
           "This server has no ownership change to apply.",
         );
       }
-      const previousHash = previousSessionToken
-        ? yield* sha256(previousSessionToken).pipe(
-            Effect.mapError((error) =>
-              error instanceof RemoteControlPlaneError ? error : new RemoteOperationError({}),
-            ),
-          )
-        : null;
+      const previousHash = previousSessionToken ? yield* remoteHash(previousSessionToken) : null;
       const sessionId = crypto.randomUUID();
       const sessionToken = randomToken();
-      const sessionTokenHash = yield* sha256(sessionToken).pipe(
-        Effect.mapError((error) => (error instanceof RemoteControlPlaneError ? error : new RemoteOperationError({}))),
-      );
+      const sessionTokenHash = yield* remoteHash(sessionToken);
       const issued: SqlCondition = {
         sql: "EXISTS(SELECT 1 FROM remote_owner_transfers WHERE transfer_id = ? AND host_session_id = ?)",
         binds: [transfer.transfer_id, sessionId],
@@ -4084,7 +4064,7 @@ export class RemoteControlPlane {
     this: RemoteControlPlane,
     transferId: string,
     hostTruth: D1Database | null = null,
-  ): Effect.fn.Return<OwnerTransferRecord | null, RemoteFailure, RemoteDependencies> {
+  ): Effect.fn.Return<OwnerTransfer | null, RemoteFailure, RemoteDependencies> {
     const dependencies = yield* RemoteDependencies;
     const found = yield* remoteCall(() =>
       (hostTruth ?? dependencies.hosts)
@@ -4108,9 +4088,7 @@ export class RemoteControlPlane {
         !host ||
         host.owner_user_id !== userId ||
         !devicePublicKey ||
-        (yield* sha256(devicePublicKey).pipe(
-          Effect.mapError((error) => (error instanceof RemoteControlPlaneError ? error : new RemoteOperationError({}))),
-        )) !== binding.fingerprint
+        (yield* remoteHash(devicePublicKey)) !== binding.fingerprint
       ) {
         return yield* new RemoteControlPlaneError(
           409,
@@ -5400,25 +5378,23 @@ export class RemoteControlPlane {
       if (!WEBHOOK_ROUTE_ID_PATTERN.test(validRouteId))
         return yield* new RemoteControlPlaneError(400, "invalid_webhook_route", "The webhook route is invalid.");
       const host = yield* this.authenticateHost(hostId, machineToken);
-      const readExisting = yield* remoteCall(() =>
-        hostTruthPrimary(dependencies, dependencies.database)
-          .prepare("SELECT host_id, account_id, revoked_at FROM webhook_routes WHERE route_id = ?")
-          .bind(validRouteId)
-          .first<{ host_id: string; account_id: string; revoked_at: number | null }>(),
-      );
-      if (readExisting) {
-        if (
-          readExisting.revoked_at !== null ||
-          readExisting.host_id !== hostId ||
-          readExisting.account_id !== host.owner_user_id
-        )
+      const isRegistered = Effect.gen(function* () {
+        const existing = yield* remoteCall(() =>
+          hostTruthPrimary(dependencies, dependencies.database)
+            .prepare("SELECT host_id, account_id, revoked_at FROM webhook_routes WHERE route_id = ?")
+            .bind(validRouteId)
+            .first<{ host_id: string; account_id: string; revoked_at: number | null }>(),
+        );
+        if (!existing) return false;
+        if (existing.revoked_at !== null || existing.host_id !== hostId || existing.account_id !== host.owner_user_id)
           return yield* new RemoteControlPlaneError(
             409,
             "webhook_route_conflict",
             "The webhook route is already registered to another host.",
           );
-        return { routeId: validRouteId };
-      }
+        return true;
+      });
+      if (yield* isRegistered) return { routeId: validRouteId };
       const now = dependencies.now();
       const inserted = yield* remoteCall(() =>
         hostRowWrites(dependencies)
@@ -5435,21 +5411,7 @@ export class RemoteControlPlane {
         yield* this.#purgeRouteCache([routeCacheKey({ platform: "webhook", routeId: validRouteId })]);
         return { routeId: validRouteId };
       }
-      const existing = yield* remoteCall(() =>
-        hostTruthPrimary(dependencies, dependencies.database)
-          .prepare("SELECT host_id, account_id, revoked_at FROM webhook_routes WHERE route_id = ?")
-          .bind(validRouteId)
-          .first<{ host_id: string; account_id: string; revoked_at: number | null }>(),
-      );
-      if (existing) {
-        if (existing.revoked_at !== null || existing.host_id !== hostId || existing.account_id !== host.owner_user_id)
-          return yield* new RemoteControlPlaneError(
-            409,
-            "webhook_route_conflict",
-            "The webhook route is already registered to another host.",
-          );
-        return { routeId: validRouteId };
-      }
+      if (yield* isRegistered) return { routeId: validRouteId };
       return yield* new RemoteControlPlaneError(
         409,
         "webhook_route_limit",
@@ -5815,9 +5777,7 @@ export class RemoteControlPlane {
       const host = yield* this.authenticateHost(hostId, machineToken);
       const now = dependencies.now();
       const code = randomToken();
-      const codeHash = yield* sha256(code).pipe(
-        Effect.mapError((error) => (error instanceof RemoteControlPlaneError ? error : new RemoteOperationError({}))),
-      );
+      const codeHash = yield* remoteHash(code);
       const expiresAt = now + TELEGRAM_LINK_CODE_TTL_SECONDS * 1_000;
       const hostWrites = hostRowWrites(dependencies);
       const [, created] = yield* remoteCall(() =>
@@ -5868,9 +5828,7 @@ export class RemoteControlPlane {
       ) {
         return yield* invalid("Telegram link");
       }
-      const codeHash = yield* sha256(input.code).pipe(
-        Effect.mapError((error) => (error instanceof RemoteControlPlaneError ? error : new RemoteOperationError({}))),
-      );
+      const codeHash = yield* remoteHash(input.code);
       const now = dependencies.now();
       const state = yield* this.#telegramLinkState(codeHash, input, now);
       if ("hostId" in state) return state;
@@ -6162,9 +6120,7 @@ export class RemoteControlPlane {
       hostId: string,
       machineToken: string,
     ): Effect.fn.Return<HostIdentity, RemoteFailure, RemoteDependencies> {
-      const provided = yield* sha256(machineToken).pipe(
-        Effect.mapError((error) => (error instanceof RemoteControlPlaneError ? error : new RemoteOperationError({}))),
-      );
+      const provided = yield* remoteHash(machineToken);
       const source = (yield* RemoteDependencies).truthSource;
       if (source) return yield* this.#objectHost(source, hostId, provided);
       const stored = yield* this.#storedHost(hostId, provided);
@@ -6185,7 +6141,7 @@ export class RemoteControlPlane {
       hostId: string,
       machineToken: string,
     ): Effect.fn.Return<void, RemoteFailure, RemoteDependencies> {
-      yield* this.#assertHostHash(hostId, yield* hostCredentialHash(machineToken));
+      yield* this.#assertHostHash(hostId, yield* remoteHash(machineToken));
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
@@ -6198,7 +6154,7 @@ export class RemoteControlPlane {
       sessionId: string,
     ): Effect.fn.Return<Effect.Effect<boolean, RemoteFailure>, RemoteFailure, RemoteDependencies> {
       const dependencies = yield* RemoteDependencies;
-      const provided = yield* hostCredentialHash(machineToken);
+      const provided = yield* remoteHash(machineToken);
       const source = dependencies.truthSource;
       const now = dependencies.now();
       const joined =
@@ -6335,7 +6291,7 @@ export class RemoteControlPlane {
     userId: string,
     roles: RemoteMemberRole[],
     reads: "request" | "replica" | "written" = "request",
-  ): Effect.fn.Return<RemoteMembershipRow, RemoteFailure, RemoteDependencies> {
+  ): Effect.fn.Return<CheckedMembership, RemoteFailure, RemoteDependencies> {
     const dependencies = yield* RemoteDependencies;
     const truth = dependencies.membershipTruth;
     if (truth?.mode === "read" && reads !== "written") {
@@ -6343,7 +6299,16 @@ export class RemoteControlPlane {
       if (answer.state === "unavailable") return yield* hostTruthUnavailable();
       const found = answer.membership;
       return yield* remoteValidate(() =>
-        this.#assertRole(found && { ...found, host_id: hostId, user_id: userId, status: "active" }, roles),
+        this.#assertRole<CheckedMembership>(
+          found && {
+            ...found,
+            host_id: hostId,
+            user_id: userId,
+            status: "active",
+            host_read_start: answer.hostReadStart,
+          },
+          roles,
+        ),
       );
     }
     const compared = <Row extends RemoteMembershipRow | null>(row: Row): Row => {

@@ -1,5 +1,6 @@
 import { mobileMcpSignInReturnUrl } from "@openbot/contracts/mcp-sign-in-return";
 import { createFileRoute } from "@tanstack/solid-router";
+import { PRIVATE_PAGE_HEADERS } from "../../lib/private-page";
 
 function appReturnResponse({ request }: { request: Request }): Response {
   const query = new URL(request.url).search.slice(1);
@@ -7,10 +8,8 @@ function appReturnResponse({ request }: { request: Request }): Response {
     status: 303,
     headers: {
       Location: mobileMcpSignInReturnUrl(query),
-      "Cache-Control": "no-store",
-      "Referrer-Policy": "no-referrer",
+      ...PRIVATE_PAGE_HEADERS,
       "X-Content-Type-Options": "nosniff",
-      "X-Robots-Tag": "noindex, nofollow, noarchive",
     },
   });
 }

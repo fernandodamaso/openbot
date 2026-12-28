@@ -277,7 +277,9 @@ export function decodeOptionalAgentAnalytics(value: unknown): AgentAnalytics | n
   return value === null ? null : decodeAgentAnalytics(value);
 }
 
-export function assertAnalyticsScope(result: AgentAnalytics, input: AgentAnalyticsInput): AgentAnalytics {
+type AnalyticsScope = { [Field in keyof AgentAnalyticsInput]?: AgentAnalyticsInput[Field] | undefined };
+
+export function assertAnalyticsScope<Report extends AnalyticsScope>(result: Report, input: AnalyticsScope): Report {
   if (
     result.agentId !== input.agentId ||
     result.startDate !== input.startDate ||

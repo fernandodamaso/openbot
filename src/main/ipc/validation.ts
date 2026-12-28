@@ -28,3 +28,20 @@ export function optionalBoolean(value: unknown, field: string): boolean | undefi
   if (!isBoolean(value)) throw new Error(`${field} must be a boolean.`);
   return value;
 }
+
+export function guardedPayload<Payload>(
+  isPayload: (value: unknown) => value is Payload,
+  message: string,
+): (value: unknown) => Payload {
+  return (value) => {
+    if (!isPayload(value)) throw new Error(message);
+    return value;
+  };
+}
+
+export function booleanPayload(message: string): (value: unknown) => boolean {
+  return (value) => {
+    if (!isBoolean(value)) throw new Error(message);
+    return value;
+  };
+}

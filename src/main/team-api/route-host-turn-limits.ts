@@ -1,4 +1,4 @@
-import { type HostTurnLimitsInput, parseHostTurnLimitsInput } from "@openbot/contracts/ipc";
+import { parseHostTurnLimitsInput } from "@openbot/contracts/ipc";
 import {
   HOST_TURN_LIMITS_CAPABILITY,
   HOST_TURN_LIMITS_ROUTES,
@@ -8,7 +8,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 export async function routeHostTurnLimits(
   context: TeamApiRequestContext,
@@ -26,11 +26,6 @@ export async function routeHostTurnLimits(
   requireAdmin(member);
   const body = await readJson(request);
   if (url.pathname === HOST_TURN_LIMITS_ROUTES.settings) return json(200, turnLimits.get());
-  let input: HostTurnLimitsInput;
-  try {
-    input = parseHostTurnLimitsInput(body);
-  } catch {
-    throw new HttpError(400, sourceText("error.host.turnLimitInvalid"));
-  }
+  const input = validInput(parseHostTurnLimitsInput, body, sourceText("error.host.turnLimitInvalid"));
   return json(200, await runCauseEffect(turnLimits.set(input)));
 }

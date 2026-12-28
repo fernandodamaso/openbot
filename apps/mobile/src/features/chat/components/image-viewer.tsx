@@ -5,7 +5,7 @@ import { Image } from "expo-image";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useCallback, useEffect, useState } from "react";
-import { AccessibilityInfo, Modal, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Modal, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, {
   type AnimatedRef,
@@ -28,6 +28,7 @@ import { useUniwind } from "uniwind";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
+import { useReducedTransparency } from "@/shared/lib/use-reduced-transparency";
 import { clamp } from "@/shared/lib/worklet-math";
 import { Check, Copy, Download, Share, X } from "@/shared/ui/icons";
 import type { ImageDimensions } from "../model/image-dimensions";
@@ -82,25 +83,6 @@ const MODE_UNDECIDED = 4;
 
 const AnimatedBlurView = Animated.createAnimatedComponent(BlurView);
 
-let knownReduceTransparency: boolean | null = null;
-function useReduceTransparency() {
-  const [enabled, setEnabled] = useState(knownReduceTransparency);
-  useEffect(() => {
-    let active = true;
-    const update = (value: boolean) => {
-      knownReduceTransparency = value;
-      if (active) setEnabled(value);
-    };
-    void AccessibilityInfo.isReduceTransparencyEnabled().then(update, () => update(false));
-    const subscription = AccessibilityInfo.addEventListener("reduceTransparencyChanged", update);
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
-  return enabled;
-}
-
 export interface ImageViewerPage {
   key: string;
   attachment: AttachmentSummary;
@@ -147,11 +129,11 @@ export function ImageViewer({
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
-  const reduceTransparency = useReduceTransparency();
+  const reduceTransparency = useReducedTransparency();
   const { theme } = useUniwind();
   const [foreground, fallbackBackground] = useThemeColor(["foreground", "default"]);
   const text = useText();
-  const liquidGlassAvailable = isLiquidGlassAvailable() && reduceTransparency === false;
+  const liquidGlassAvailable = isLiquidGlassAvailable() && !reduceTransparency;
   const count = pages.length;
   const vertical =
     Math.max(insets.top + HEADER_OFFSET + HEADER_HEIGHT, insets.bottom + (count > 1 ? STRIP_OFFSET + THUMB_SIZE : 0)) +
@@ -556,7 +538,7 @@ export function ImageViewer({
   const blurProps = useAnimatedProps(() => ({ intensity: backdrop.get() * BLUR_INTENSITY }));
   const fadeStyle = useAnimatedStyle(() => ({ opacity: backdrop.get() }));
 
-  const blur = Platform.OS === "ios" && reduceTransparency === false;
+  const blur = Platform.OS === "ios" && !reduceTransparency;
   const mounted = pages
     .map((page, slot) => ({ page, slot }))
     .filter(({ slot }) => Math.abs(slot - shown) <= PAGE_WINDOW);
@@ -583,7 +565,7 @@ export function ImageViewer({
           </View>
         ) : (
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fadeStyle]}>
-            {reduceTransparency !== false ? <View style={StyleSheet.absoluteFill} className="bg-background" /> : null}
+            {reduceTransparency ? <View style={StyleSheet.absoluteFill} className="bg-background" /> : null}
             <View style={StyleSheet.absoluteFill} className="bg-black/60" />
           </Animated.View>
         )}

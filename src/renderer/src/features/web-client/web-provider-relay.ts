@@ -9,7 +9,7 @@ import {
 import type { ProviderAccountRelay } from "@openbot/contracts/team-protocol/provider-account-relays";
 import type { providerSignInRelay } from "@openbot/contracts/team-protocol/provider-sign-in-relays";
 import { sourceText } from "@openbot/i18n/source";
-import { runTeamEffect } from "@openbot/team-client";
+import { runTeamRequest } from "@openbot/team-client";
 import {
   cancelProviderSignInRelay,
   completeSignInRelay,
@@ -19,7 +19,7 @@ import {
   type TeamAdminRequestError,
 } from "@openbot/team-client/team-admin-requests";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
-import { Effect } from "effect";
+import type { Effect } from "effect";
 
 const POLL_MS = 1_000;
 
@@ -50,12 +50,10 @@ export function webProviderRelay(
 ): RelayApi {
   const relayed = new Map<string, RelayedSignIn>();
   const keyOf = (provider: AgentProviderId, serverId: string) => `${serverId}\n${provider}`;
-  const run = <T>(effect: Effect.Effect<T, TeamAdminRequestError>) =>
-    runTeamEffect(effect.pipe(Effect.mapError((error) => error.cause)));
 
   async function follow(entry: RelayedSignIn, send: TeamApiRequest): Promise<void> {
     while (!entry.stopped) {
-      const status = await run(signInRelayStatus(send, entry.flowId));
+      const status = await runTeamRequest(signInRelayStatus(send, entry.flowId));
       if (status.result) {
         entry.result = { error: status.result.error ?? null };
         return;
@@ -64,7 +62,7 @@ export function webProviderRelay(
         const error = takePage(entry, status.authorizeUrl);
         if (error) {
           entry.result = { error };
-          void run(cancelProviderSignInRelay(send, entry.flowId)).catch(() => undefined);
+          void runTeamRequest(cancelProviderSignInRelay(send, entry.flowId)).catch(() => undefined);
           return;
         }
       }
@@ -81,7 +79,7 @@ export function webProviderRelay(
     const previous = relayed.get(key);
     if (previous) previous.stopped = true;
     const send = request(serverId);
-    const { flowId } = await run(start(send));
+    const { flowId } = await runTeamRequest(start(send));
     const entry: RelayedSignIn = {
       flowId,
       page: null,
@@ -132,7 +130,7 @@ export function webProviderRelay(
       const query = relayCallbackQuery(address, entry.state);
       if (query === null) throw new Error(sourceText("error.mcp.relayAddressInvalid"));
       if (entry.accepted) return;
-      const status = await run(completeSignInRelay(request(serverId), entry.flowId, query));
+      const status = await runTeamRequest(completeSignInRelay(request(serverId), entry.flowId, query));
       entry.accepted = true;
       if (status.result) entry.result = { error: status.result.error ?? null };
     },
@@ -142,7 +140,7 @@ export function webProviderRelay(
       if (!entry) throw new Error(sourceText("error.mcp.relayEnded"));
       entry.stopped = true;
       relayed.delete(key);
-      return run(cancelProviderSignInRelay(request(serverId), entry.flowId));
+      return runTeamRequest(cancelProviderSignInRelay(request(serverId), entry.flowId));
     },
   };
 }

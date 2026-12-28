@@ -43,6 +43,7 @@ const Signal = Schema.Struct({
   mail: Schema.NullOr(Mail),
   mailReview: Schema.optional(Schema.Struct({ key: Schema.String, answer: Schema.String })),
   result: Schema.optional(Schema.Boolean),
+  waitsFor: Schema.optional(Schema.Array(Schema.String)),
 });
 export type FollowUpSignal = typeof Signal.Type;
 
@@ -396,17 +397,20 @@ export class FollowUpStore {
     ).map((row) => requiredStringColumn(row, "member_id"));
   }
 
-  openItemMembers(agentId: string): string[] {
+  resultMembers(agentId: string): string[] {
     return databaseRows(
       this.database.connection
         .prepare(
           `SELECT member_id FROM proactive_follow_ups
            WHERE json_extract(state_json,'$.settings.enabled') = 1
-           AND EXISTS (SELECT 1 FROM json_each(state_json,'$.items')
+           AND (EXISTS (SELECT 1 FROM json_each(state_json,'$.items')
              WHERE json_extract(value,'$.item.agentId') = ? AND json_extract(value,'$.item.state') = 'open'
-             AND json_extract(value,'$.item.source') = 'chat')`,
+             AND json_extract(value,'$.item.source') = 'chat')
+           OR EXISTS (SELECT 1 FROM json_each(state_json,'$.pending')
+             WHERE json_extract(value,'$.agentId') = ? AND json_extract(value,'$.mail') IS NULL
+             AND json_extract(value,'$.result') IS NULL))`,
         )
-        .all(agentId),
+        .all(agentId, agentId),
     ).map((row) => requiredStringColumn(row, "member_id"));
   }
 

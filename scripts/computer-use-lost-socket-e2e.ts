@@ -41,7 +41,10 @@ const blocked = new Set();
 let heldAnswer = null;
 let desktopHeld = false;
 const HELD = "a previous call's input is still finishing: its call ended, but its worker still holds the desktop; retry once it has stopped";
+const refusesCapture = (args) => args.no_approval && process.env.CUA_DRIVER_ALLOW_CAPTURE_CONSENT_ALERT !== "1";
+const NO_APPROVAL = "direct_capture_consent_required: screen capture skipped.";
 const windowState = (args) => {
+  if (refusesCapture(args)) return { window_id: 7, screenshot_error: { code: "px_capture_unavailable", window_id: 7, reason: NO_APPROVAL } };
   if (args.shows_refusal) return { window_id: 7, tree_markdown: HELD };
   if (args.include_screenshot === false) return { window_id: 7 };
   if (args.other_error) return { window_id: 7, screenshot_error: { code: "px_capture_unavailable", window_id: 7, reason: args.other_error } };
@@ -61,6 +64,8 @@ const answerOf = (name, args) => {
   if (name === "unblock") blocked.delete(args.target);
   if (name === "get_window_state") return { content: text, structuredContent: windowState(args) };
   if (name === "run_steps") return { content: text, structuredContent: { observation: { state: windowState(args) } } };
+  if (name === "get_desktop_state" && refusesCapture(args))
+    return { content: [{ type: "text", text: "Desktop screenshot failed: " + NO_APPROVAL }], isError: true };
   if (name === "get_desktop_state" && blocked.has("desktop"))
     return {
       content: [{ type: "text", text: "Desktop screenshot failed: a timed-out ScreenCaptureKit worker is still blocked after 9000 ms" }],
@@ -127,6 +132,7 @@ process.stdin.resume();
 interface DriverCallArguments {
   target?: string;
   other_error?: string;
+  no_approval?: boolean;
   include_screenshot?: boolean;
   hangs?: boolean;
   half?: boolean;
@@ -235,7 +241,7 @@ async function openRig(socketCheckMs: number, platform: "linux" | "darwin" | "wi
       platform,
       undefined,
       null,
-      false,
+      null,
       INPUT_TICK_MS,
     ),
     spawnProcess: (_command, args, options) => {
@@ -439,6 +445,14 @@ async function captureChecks(): Promise<Record<string, boolean>> {
     const block = (target: string) => callDriver(address, "block", { target });
     const shows = async (name: string, image: string) => (await callDriver(address, name)).includes(image);
 
+    const linuxDriver = socketOf(linux.runtime.mcpServerForProviders(AGENT));
+    for (const tool of ["get_desktop_state", "get_window_state"]) {
+      const refused = async (driver: string) =>
+        (await callDriver(driver, tool, { no_approval: true })).includes("direct_capture_consent_required");
+      assert(!(await refused(address)), `The Mac driver refused ${tool} with no macOS approval for CuaDriver.app.`);
+      assert(await refused(linuxDriver), "The Linux driver got the capture setting of macOS.");
+    }
+
     await callDriver(address, "get_window_state", { other_error: "ScreenCaptureKit capture timed out after 3000 ms" });
     await callDriver(address, "get_window_state", { other_error: "ScreenCaptureKit capture already in flight" });
     rig.skew(400_000);
@@ -520,6 +534,7 @@ async function captureChecks(): Promise<Record<string, boolean>> {
     await delay(CHECK_MS * 5);
     assert(linux.spawns() === 1, "The Linux driver restarted for a macOS capture error.");
     return {
+      macScreenshotsNeedNoApprovalForTheDriverApp: true,
       blockedCaptureRestartsIdleDriver: true,
       screenshotsWorkAfterCaptureRestart: true,
       otherCaptureErrorsDoNotRestart: true,

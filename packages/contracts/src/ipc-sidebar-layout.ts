@@ -135,3 +135,10 @@ export function sidebarFolderPath(
     return name === undefined ? [] : [name];
   });
 }
+
+export const SIDEBAR_CHAT_ORDERS = ["manual", "recent", "unread-group", "unread-first"] as const;
+export type SidebarChatOrder = (typeof SIDEBAR_CHAT_ORDERS)[number];
+
+export function sidebarChatOrderSortsSections(order: SidebarChatOrder | undefined): boolean {
+  return order === "recent" || order === "unread-first";
+}

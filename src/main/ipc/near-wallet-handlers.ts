@@ -16,7 +16,6 @@ import {
   parseNearWalletCreateInput,
   parseNearWalletStatus,
 } from "@openbot/contracts/ipc";
-import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import {
   decodeNearWalletSigningPage,
   isNearWalletSigningPage,
@@ -31,8 +30,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { NearWalletService } from "../near-wallet-service";
 import type { RelayedNearSignatures } from "../relayed-near-signatures";
 import type { ResponseDecoder } from "../remote-host-decoding";
-import type { RemoteRequestInit } from "../remote-server-client";
-import type { RemoteWorkflowError } from "../remote-service-effects";
+import type { RemoteServerManager } from "../remote-server-manager";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 
@@ -72,15 +70,7 @@ export interface NearWalletIpcDependencies {
     | "checkBackup"
     | "disconnect"
   >;
-  remoteServers: {
-    supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
-    request<T>(
-      serverId: string,
-      path: string,
-      decoder: ResponseDecoder<T>,
-      init?: RemoteRequestInit,
-    ): Effect.Effect<T, RemoteWorkflowError>;
-  };
+  remoteServers: Pick<RemoteServerManager, "request" | "supportsCapability">;
   relayedSignatures: Pick<RelayedNearSignatures, "remember">;
   signingPageOrigin: string;
   openExternal: (url: string) => Promise<void>;

@@ -8,7 +8,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 export async function routeContextCompactionSizes(
   context: TeamApiRequestContext,
@@ -27,12 +27,10 @@ export async function routeContextCompactionSizes(
   requireAdmin(member);
   const body = await readJson(request);
   if (url.pathname === CONTEXT_COMPACTION_SIZES_ROUTES.settings) return json(200, setting.get());
-  const update = (() => {
-    try {
-      return decodeContextCompactionSizeUpdate(body);
-    } catch {
-      throw new HttpError(400, sourceText("error.team.contextCompactionSizesUnsupported"));
-    }
-  })();
+  const update = validInput(
+    decodeContextCompactionSizeUpdate,
+    body,
+    sourceText("error.team.contextCompactionSizesUnsupported"),
+  );
   return json(200, await runCauseEffect(setting.set(update.provider, update.tokens)));
 }

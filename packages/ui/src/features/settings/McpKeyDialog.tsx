@@ -4,10 +4,10 @@ import {
   type McpKeyFlow,
   mcpFlowComplete,
 } from "@openbot/contracts/mcp-connect-flows";
-import { Button, ExternalLink, Field, Input, ShieldCheck, Text } from "@openbot/ui";
+import { Button, Field, Input, ShieldCheck, Text } from "@openbot/ui";
 import { createMemo, createStore, For, Show } from "solid-js";
 import { useText } from "../../text";
-import { createConnectRun, type McpConnectBaseProps, McpConnectShell } from "./McpConnectShell";
+import { createConnectRun, type McpConnectBaseProps, McpConnectDocs, McpConnectShell } from "./McpConnectShell";
 import { mcpFlowError } from "./mcp-connect-auth";
 
 export interface McpKeyDialogProps extends McpConnectBaseProps {
@@ -21,11 +21,6 @@ export function McpKeyDialog(props: McpKeyDialogProps) {
   const { state, busy, forget, attempt } = createConnectRun(props);
   const [form, setForm] = createStore<{ values: McpAuthValues; touched: boolean }>({ values: {}, touched: false });
   const complete = createMemo(() => mcpFlowComplete(props.flow, form.values));
-  const docs = createMemo(() => {
-    const url = props.flow.docsUrl;
-    return url && props.onOpenUrl ? { url, label: props.flow.docsLabel ?? t("mcp.connect.getKey") } : null;
-  });
-
   function edit(id: string, value: string) {
     setForm((current) => {
       current.values[id] = value;
@@ -96,18 +91,12 @@ export function McpKeyDialog(props: McpKeyDialogProps) {
                     onValueChange={(value) => edit(field.id, value)}
                   />
                 </Field>
-                <Show when={index() === 0 && docs()}>
-                  {(page) => (
-                    <Button
-                      class="mcp-connect-docs"
-                      type="button"
-                      variant="link"
-                      onClick={() => props.onOpenUrl?.(page().url)}
-                    >
-                      {page().label}
-                      <ExternalLink aria-hidden="true" />
-                    </Button>
-                  )}
+                <Show when={index() === 0}>
+                  <McpConnectDocs
+                    url={props.flow.docsUrl}
+                    label={props.flow.docsLabel ?? t("mcp.connect.getKey")}
+                    onOpenUrl={props.onOpenUrl}
+                  />
                 </Show>
               </div>
             )}

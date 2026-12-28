@@ -30,17 +30,7 @@ export const CREATE_WEBHOOK_ROUTINE_ARGUMENTS = [
 
 export const UPDATE_WEBHOOK_ROUTINE_TOOL = "update_webhook_routine";
 
-export const UPDATE_WEBHOOK_ROUTINE_ARGUMENTS = [
-  "agentId",
-  "routineId",
-  "name",
-  "instruction",
-  "eventType",
-  "filters",
-  "active",
-  "limitPolicy",
-  "runIn",
-] as const;
+export const UPDATE_WEBHOOK_ROUTINE_ARGUMENTS = ["routineId", ...CREATE_WEBHOOK_ROUTINE_ARGUMENTS] as const;
 
 const WEBHOOK_REQUEST_FORMAT = {
   method: "POST",

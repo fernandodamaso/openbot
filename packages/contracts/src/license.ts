@@ -11,6 +11,7 @@ import {
 } from "./billing";
 import { type CancelFeedback, parseCancelFeedback } from "./cancel-feedback";
 import { parseConfiguredServer } from "./configured-server";
+import { isCount } from "./ipc-bounded-values";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
 export type LicenseTier = "starter" | "team";
@@ -296,10 +297,6 @@ export const LICENSE_UNAVAILABLE_STATE: LicenseState = {
 };
 
 const SUBSCRIPTION_ID_PATTERN = /^sub_[A-Za-z0-9]{1,250}$/u;
-
-function isCount(value: unknown): value is number {
-  return isNumber(value) && Number.isSafeInteger(value) && value >= 0;
-}
 
 function parseLicense(value: unknown): License | null {
   if (

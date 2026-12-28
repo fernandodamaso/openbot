@@ -1,4 +1,3 @@
-import type { RemoteWorkspacePreferences } from "@openbot/team-client";
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import type { MobileChannelStore } from "@/features/channels/model/channel-store";
@@ -12,15 +11,11 @@ import { supportLog, supportLogValue } from "@/features/support/model/support-lo
 import { useMobileWorkspaceActions } from "@/features/workspace/context/workspace-store";
 import type { LiveWorkspaceStore } from "@/features/workspace/model/live-workspace-store";
 import { serverUnreachable } from "@/features/workspace/model/server-status";
-import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
+import type { WorkspaceSyncProps } from "@/features/workspace/model/workspace-types";
 import { pushNotificationsNative as native } from "./push-notifications-native";
 
-interface AppBadgeSyncProps {
-  servers: readonly MobileServer[];
-  serversReady: boolean;
+interface AppBadgeSyncProps extends WorkspaceSyncProps {
   activeServerId: string | null;
-  agents: readonly MobileAgent[];
-  preferences: Readonly<Record<string, RemoteWorkspacePreferences>>;
 }
 
 const BADGE_DELAY_MS = 500;

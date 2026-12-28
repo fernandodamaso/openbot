@@ -31,6 +31,13 @@ import { usePlatform } from "./platform";
 
 const FILE_SEARCH_LIMIT = 50;
 
+const MEMORY_SETTINGS = [
+  { capability: "agent-memory-limit-v1", id: "server:memory-limit", label: "server.settings.memoryLimit" },
+  { capability: "memory-review-v1", id: "server:memory-review", label: "server.settings.memoryReview" },
+  { capability: "agent-skill-limit-v1", id: "server:skill-limit", label: "server.settings.skillLimit" },
+  { capability: "skill-learning-v1", id: "server:skill-learning", label: "server.settings.skillLearning" },
+] as const;
+
 export function useGlobalSearchSources(open: () => boolean, proactivity: () => boolean) {
   const { t, sourceText } = useText();
   const platform = usePlatform();
@@ -195,54 +202,18 @@ export function useGlobalSearchSources(open: () => boolean, proactivity: () => b
             run: () => openServerSettings(server.id, globalSearchOpener(), "members"),
           },
         );
-        if (
-          serverCanAdminister(server, "agent-memory-limit-v1") &&
-          (server.kind === "local" || server.state === "online")
-        ) {
-          list.push({
-            id: "server:memory-limit",
-            label: t("server.settings.memoryLimit"),
-            detail: server.name,
-            group: "settings",
-            icon: BookMarked,
-            run: () => openServerSettings(server.id, globalSearchOpener(), "memory"),
-          });
-        }
-        if (serverCanAdminister(server, "memory-review-v1") && (server.kind === "local" || server.state === "online")) {
-          list.push({
-            id: "server:memory-review",
-            label: t("server.settings.memoryReview"),
-            detail: server.name,
-            group: "settings",
-            icon: BookMarked,
-            run: () => openServerSettings(server.id, globalSearchOpener(), "memory"),
-          });
-        }
-        if (
-          serverCanAdminister(server, "agent-skill-limit-v1") &&
-          (server.kind === "local" || server.state === "online")
-        ) {
-          list.push({
-            id: "server:skill-limit",
-            label: t("server.settings.skillLimit"),
-            detail: server.name,
-            group: "settings",
-            icon: BookMarked,
-            run: () => openServerSettings(server.id, globalSearchOpener(), "memory"),
-          });
-        }
-        if (
-          serverCanAdminister(server, "skill-learning-v1") &&
-          (server.kind === "local" || server.state === "online")
-        ) {
-          list.push({
-            id: "server:skill-learning",
-            label: t("server.settings.skillLearning"),
-            detail: server.name,
-            group: "settings",
-            icon: BookMarked,
-            run: () => openServerSettings(server.id, globalSearchOpener(), "memory"),
-          });
+        if (server.kind === "local" || server.state === "online") {
+          for (const { capability, id, label } of MEMORY_SETTINGS) {
+            if (!serverCanAdminister(server, capability)) continue;
+            list.push({
+              id,
+              label: t(label),
+              detail: server.name,
+              group: "settings",
+              icon: BookMarked,
+              run: () => openServerSettings(server.id, globalSearchOpener(), "memory"),
+            });
+          }
         }
         if (serverHasAgentDefaults(server)) {
           list.push({

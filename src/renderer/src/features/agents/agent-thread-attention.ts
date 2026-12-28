@@ -2,11 +2,14 @@ import { X_AGENT_LISTING_ID } from "@openbot/contracts/browser-extension-x";
 import type { AgentApproval, AgentTask, BrowserTakeoverRequest } from "@openbot/contracts/ipc";
 import { isAgentTaskListed, isAgentTaskOpen, taskApproval } from "@openbot/team-client/agent-tasks";
 import type { AgentProfile } from "@openbot/ui/data";
+import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import type { SidebarApproval, SidebarAttention } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
 import { createEffect } from "solid-js";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
+import type { AgentThreadTabsState } from "../agent-threads/agent-thread-tabs";
 import type { ThreadWaits } from "../agent-threads/conversation-threads";
+import type { ConversationController } from "../conversation/conversation-controller-context";
 import { attentionAgentId, type PendingAttentionPrompts } from "./agent-runtime-snapshot";
 
 export interface AgentThreadAttentionInput {
@@ -103,6 +106,28 @@ export function waitingSideThread(
   return waitingTasks(tasks, agent.id, waits)[0];
 }
 
+export function threadToOpenFromShownRow(
+  tasks: AgentTasks | undefined,
+  agent: AgentThread | undefined,
+  waits: ThreadWaits,
+  state: SidebarAgentState | undefined,
+  shownThreadIds: readonly string[],
+): string | undefined {
+  const waiting = waitingSideThread(tasks, agent, waits);
+  if (waiting && !shownThreadIds.includes(waiting.id)) return waiting.id;
+  if (!agent || !tasks?.available() || !shownThreadIds.includes(MAIN_THREAD_ID)) return undefined;
+  return unreadSideThread(tasks, agent.id, state, shownThreadIds)?.id;
+}
+
+export function threadIdsOnScreen(
+  agentId: string,
+  tabs: Pick<AgentThreadTabsState, "activeId" | "sideIds">,
+  panels: Pick<ConversationController, "rightPanels" | "sidePanels">,
+): string[] {
+  const inPanel = panels.rightPanels()[agentId] === "thread" ? panels.sidePanels.threads[agentId] : undefined;
+  return [tabs.activeId(agentId), ...tabs.sideIds(agentId).filter((id) => id === inPanel)];
+}
+
 function mainThreadWaits(agent: AgentThread, waits: ThreadWaits): boolean {
   const inMainThread = (request: { agentId: string; threadId?: string | undefined }) =>
     request.agentId === agent.id && request.threadId === agent.threadId;
@@ -113,10 +138,11 @@ function unreadSideThread(
   tasks: AgentTasks,
   agentId: string,
   state: SidebarAgentState | undefined,
+  shownThreadIds: readonly string[] = [],
 ): AgentTask | undefined {
   if (state?.kind !== "unread" || !state.inThreads) return undefined;
   return (tasks.snapshot(agentId)?.tasks ?? [])
-    .filter((task) => tasks.unreadCount(task) > 0)
+    .filter((task) => tasks.unreadCount(task) > 0 && !shownThreadIds.includes(task.id))
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
 }
 

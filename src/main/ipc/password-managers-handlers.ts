@@ -6,7 +6,6 @@ import {
   type PasswordManagerConnectMethod,
   type PasswordManagerId,
 } from "@openbot/contracts/ipc";
-import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import {
   PASSWORD_MANAGERS_CAPABILITY,
   PASSWORD_MANAGERS_KEY_LIMIT,
@@ -15,27 +14,17 @@ import {
 } from "@openbot/contracts/team-protocol/password-managers-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { registerSecretValue } from "@openbot/logging";
-import type { Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { PasswordManagersService } from "../password-managers/password-managers-service";
-import type { ResponseDecoder } from "../remote-host-decoding";
-import type { RemoteRequestInit } from "../remote-server-client";
-import type { RemoteWorkflowError } from "../remote-service-effects";
+import type { RemoteServerManager } from "../remote-server-manager";
+import { capabilityPost } from "./capability-post";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 import { isObject, requireString } from "./validation";
 
 export interface PasswordManagersIpcDependencies {
   passwordManagers: Pick<PasswordManagersService, "list" | "connect" | "cancel" | "disconnect" | "signInPage">;
-  remoteServers: {
-    supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
-    request<T>(
-      serverId: string,
-      path: string,
-      decoder: ResponseDecoder<T>,
-      init?: RemoteRequestInit,
-    ): Effect.Effect<T, RemoteWorkflowError>;
-  };
+  remoteServers: Pick<RemoteServerManager, "request" | "supportsCapability">;
   openExternal: (url: string) => Promise<void>;
 }
 
@@ -70,16 +59,11 @@ export function passwordManagersIpcHandlers({
   remoteServers,
   openExternal,
 }: PasswordManagersIpcDependencies): Pick<IpcGroupHandlers, "passwordManagers"> {
-  function post<T>(
-    serverId: string,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    body: PasswordManagerConnectInput | { manager: PasswordManagerId } | null = null,
-  ): Promise<T> {
-    if (!remoteServers.supportsCapability(serverId, PASSWORD_MANAGERS_CAPABILITY))
-      throw new Error(sourceText("error.team.connectorsUnsupported"));
-    return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body: body ?? {} }));
-  }
+  const post = capabilityPost<PasswordManagerConnectInput | { manager: PasswordManagerId }>(
+    remoteServers,
+    PASSWORD_MANAGERS_CAPABILITY,
+    sourceText("error.team.connectorsUnsupported"),
+  );
   async function open(page: string | null): Promise<void> {
     if (!page) throw new Error(sourceText("error.connector.passwordManagerNoSignIn"));
     await openExternal(page);

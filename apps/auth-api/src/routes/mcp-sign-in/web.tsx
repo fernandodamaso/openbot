@@ -1,15 +1,17 @@
 import { AppLogo } from "@openbot/brand";
+import { isHandoffReceipt } from "@openbot/contracts/handoff-receipt";
 import {
-  decodeWebMcpSignInReceipt,
   mcpSignInReturnQuery,
   WEB_MCP_SIGN_IN_CHANNEL,
   webMcpSignInReturn,
 } from "@openbot/contracts/mcp-sign-in-return";
 import { createFileRoute } from "@tanstack/solid-router";
-import { createSignal, Match, onCleanup, onSettled, Switch } from "solid-js";
+import { createSignal, Match, onSettled, Switch } from "solid-js";
 import { type McpSignInReturnText, mcpSignInReturnText } from "../../components/transactional/page-text";
 import { TransactionalPage } from "../../components/transactional/TransactionalPage";
+import { createCopied } from "../../components/ui/createCopied";
 import { loadPageText } from "../../lib/page-text";
+import { PRIVATE_PAGE_HEADERS, PRIVATE_PAGE_META } from "../../lib/private-page";
 
 const RECEIPT_TIMEOUT_MS = 3_000;
 const COPIED_FOR_MS = 2_000;
@@ -20,17 +22,9 @@ type ReturnPhase = { kind: "sending" } | { kind: "sent" } | { kind: "paste"; add
 export const Route = createFileRoute("/mcp-sign-in/web")({
   loader: ({ context }) => loadPageText(context.locale, mcpSignInReturnText),
   head: ({ loaderData }) => ({
-    meta: [
-      ...(loaderData ? [{ title: loaderData.text.title }] : []),
-      { name: "robots", content: "noindex, nofollow, noarchive" },
-      { name: "referrer", content: "no-referrer" },
-    ],
+    meta: [...(loaderData ? [{ title: loaderData.text.title }] : []), ...PRIVATE_PAGE_META],
   }),
-  headers: () => ({
-    "Cache-Control": "no-store",
-    "Referrer-Policy": "no-referrer",
-    "X-Robots-Tag": "noindex, nofollow, noarchive",
-  }),
+  headers: () => PRIVATE_PAGE_HEADERS,
   component: McpSignInWebReturn,
 });
 
@@ -46,7 +40,7 @@ function handOffToWebClient(query: string): Promise<boolean> {
     };
     const timer = setTimeout(() => done(false), RECEIPT_TIMEOUT_MS);
     channel.onmessage = (event) => {
-      if (decodeWebMcpSignInReceipt(event.data) === message.state) done(true);
+      if (isHandoffReceipt(event.data, message.state)) done(true);
     };
     channel.postMessage(message);
   });
@@ -113,19 +107,7 @@ function McpSignInReturnView(props: { phase: ReturnPhase; text: McpSignInReturnT
 }
 
 function CopyAddressButton(props: { address: string; text: McpSignInReturnText }) {
-  const [copied, setCopied] = createSignal(false);
-  let reset: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(reset));
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(props.address);
-    } catch {
-      return;
-    }
-    setCopied(true);
-    clearTimeout(reset);
-    reset = setTimeout(() => setCopied(false), COPIED_FOR_MS);
-  };
+  const { copied, copy } = createCopied(() => navigator.clipboard.writeText(props.address), COPIED_FOR_MS);
   return (
     <button type="button" class="landing-button landing-button-primary landing-button-lg" onClick={copy}>
       <span aria-live="polite">{copied() ? props.text.copied : props.text.copy}</span>

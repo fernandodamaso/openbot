@@ -10,6 +10,7 @@ import { getRequestUrl } from "@tanstack/solid-start/server";
 import { McpInstallPage } from "../../components/transactional/McpInstallPage";
 import { mcpInstallText } from "../../components/transactional/page-text";
 import { loadPageText } from "../../lib/page-text";
+import { PRIVATE_PAGE_HEADERS, PRIVATE_PAGE_META } from "../../lib/private-page";
 
 const requestSearch = createIsomorphicFn()
   .server(() => getRequestUrl().search)
@@ -33,17 +34,9 @@ export const Route = createFileRoute("/mcp/install")({
     return { ...page, request };
   },
   head: ({ loaderData }) => ({
-    meta: [
-      ...(loaderData ? [{ title: loaderData.text.pageTitle }] : []),
-      { name: "robots", content: "noindex, nofollow, noarchive" },
-      { name: "referrer", content: "no-referrer" },
-    ],
+    meta: [...(loaderData ? [{ title: loaderData.text.pageTitle }] : []), ...PRIVATE_PAGE_META],
   }),
-  headers: () => ({
-    "Cache-Control": "no-store",
-    "Referrer-Policy": "no-referrer",
-    "X-Robots-Tag": "noindex, nofollow, noarchive",
-  }),
+  headers: () => PRIVATE_PAGE_HEADERS,
   component: McpInstall,
 });
 

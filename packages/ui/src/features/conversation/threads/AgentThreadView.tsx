@@ -82,6 +82,7 @@ import {
   createChatLengthHold,
 } from "@openbot/ui/features/conversation/chat-length-hold";
 import { answersAbovePlacedFiles } from "@openbot/ui/features/conversation/file-rows";
+import { createHeldApproval } from "@openbot/ui/features/conversation/held-approval";
 import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbox";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import {
@@ -331,6 +332,7 @@ export interface AgentThreadViewProps {
   context?: ContextUsageView | undefined;
   onCompactContext?: (() => Promise<void>) | undefined;
   waitsForAnswer?: boolean | undefined;
+  locationAsked?: boolean | undefined;
   attention?: JSX.Element | undefined;
   olderMessages?: AgentThreadOlderMessages | undefined;
   newerMessages?: AgentThreadOlderMessages | undefined;
@@ -403,6 +405,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const [quoteRequest, setQuoteRequest] = createSignal<QuoteRequest>();
   const quoteSelection = (messageId: string, text: string) =>
     setQuoteRequest((current) => ({ id: (current?.id ?? 0) + 1, messageId, text: limitedQuoteText(text) }));
+  const answeredApproval = createHeldApproval<AgentApproval>(() => props.task?.id ?? "");
   const otherThreads = createMemo(() => props.threads?.filter((thread) => thread.id !== props.task?.id));
   let scroller: HTMLElement | undefined;
   let messageList: HTMLDivElement | undefined;
@@ -617,7 +620,16 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const endDrag = () => {
       readerDragging = false;
     };
-    const threadHold = createChatLengthHold(element, list, () => untrack(() => props.waitsForAnswer === true));
+    const threadHold = createChatLengthHold(
+      element,
+      list,
+      () => untrack(() => props.waitsForAnswer === true),
+      () =>
+        atEnd &&
+        !placeToRestore &&
+        !readerMovesUp() &&
+        untrack(() => running() !== undefined && props.locationAsked !== true),
+    );
     lengthHold = threadHold;
     const onClick = (event: MouseEvent) => {
       threadHold.noteReaderAction(event);
@@ -666,6 +678,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     window.addEventListener("blur", endDrag);
     return () => {
       follow.disconnect();
+      threadHold.reset();
       element.removeEventListener("scroll", onScroll);
       element.removeEventListener("wheel", onWheel);
       element.removeEventListener("touchmove", onTouchMove);
@@ -1478,7 +1491,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               </div>
             )}
           </Show>
-          <Show keyed when={!props.readOnly && props.approval}>
+          <Show keyed when={!props.readOnly && (props.approval ?? answeredApproval.held())}>
             {(approval) => (
               <div class="virtual-chat-row" data-grouped={liveCardContinuesRun() ? "sender" : undefined}>
                 {props.approvalCard?.(approval) ?? (
@@ -1488,6 +1501,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                     onApprove={() => props.onRespondApproval("accept")}
                     onReject={() => props.onRespondApproval("decline")}
                     media={props.media}
+                    onHold={answeredApproval.hold(approval)}
                   />
                 )}
               </div>
@@ -1496,7 +1510,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           <Show when={attention.toArray().length > 0}>
             <div
               class="virtual-chat-row"
-              data-grouped={!props.approval && liveCardContinuesRun() ? "sender" : undefined}
+              data-grouped={
+                !props.approval && !answeredApproval.held() && liveCardContinuesRun() ? "sender" : undefined
+              }
             >
               {attention()}
             </div>

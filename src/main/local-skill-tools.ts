@@ -5,7 +5,7 @@ import { registerPublicValues } from "@openbot/logging";
 import { Effect } from "effect";
 import type { LocalSkillTools } from "../backend/agent/skill-tools";
 import { ToolOperationFailed, toToolOperationFailed } from "../backend/agent/tool-operation";
-import type { LostLocalSkill, SkillMarketplaceService } from "./skill-marketplace-service";
+import { type LostLocalSkill, packChildren, type SkillMarketplaceService } from "./skill-marketplace-service";
 
 export const keepSkillIdsReadable = (installed: readonly InstalledSkill[]) =>
   Effect.sync(() =>
@@ -64,7 +64,11 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
         const detail = yield* library
           .get(input.skillId, input.revision)
           .pipe(toToolOperationFailed, explainLostSkill(input.callerId, input.callerId, input.skillId));
-        return { ...detail, archivePath: join(library.root, detail.id, String(detail.version), "bundle.zip") };
+        return {
+          ...detail,
+          archivePath: join(library.root, detail.id, String(detail.version), "bundle.zip"),
+          separateFolders: packChildren(detail.slug, Object.fromEntries(detail.files.map((file) => [file, true]))),
+        };
       }),
     revise: (input) =>
       Effect.gen(function* () {
@@ -89,6 +93,8 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
       skills
         .staleOwnFolders(input.agentId, input.skillId, input.revision)
         .pipe(Effect.orElseSucceed(() => ({ older: [], changed: [] }))),
+    separateFolders: (input) =>
+      skills.separateFolders(input.agentId, input.skillId).pipe(Effect.orElseSucceed(() => [])),
     install: (input) =>
       skills.installLocal(input).pipe(
         Effect.tap((skill) => keepSkillIdsReadable([skill])),

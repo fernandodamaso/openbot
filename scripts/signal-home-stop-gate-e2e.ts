@@ -40,6 +40,8 @@ const DELIVERY_LIMIT_MS = 60_000;
 const SEND_INTERVAL_MS = 500;
 const STEADY_DELIVERIES = 3;
 const QUIET_MS = 3_000;
+const DESKTOP_STARTS = 8;
+const SLOW_D1_MS = 200;
 const STALE_HOME_LIMIT_MS = 3_000;
 const SESSION_SECRET = randomBytes(32).toString("base64url");
 const AUTH_WEBHOOK_SECRET = randomBytes(32).toString("base64url");
@@ -128,7 +130,7 @@ const shimReady = await new Promise<{ port: number; publicJwk: unknown }>((resol
   shim.once("exit", (code) => reject(new Error(`The account service shim exited with code ${code}.`)));
 });
 const accountUrl = `http://127.0.0.1:${shimReady.port}`;
-const shimCall = async (path: string, body: { hostId: string; machineToken: string }) =>
+const shimCall = async (path: string, body: { hostId: string; machineToken: string } | { d1DelayMs: number }) =>
   (await fetch(`${accountUrl}${path}`, { method: "POST", body: JSON.stringify(body) })).text();
 
 function startHome(id: HomeId, publicIpv4: string): Home {
@@ -180,7 +182,14 @@ const waitForEntryState = (home: Home, isEntry: boolean) =>
 const machineToken = randomBytes(24).toString("base64url");
 const delivered: Delivered[] = [];
 const ingressStates: Array<{ at: number; state: string }> = [];
-const accountCalls: Array<{ at: number; call: string; home: string; signalUrl: string }> = [];
+interface AccountCall {
+  at: number;
+  call: string;
+  home: string;
+  signalUrl: string;
+}
+
+const accountCalls: AccountCall[] = [];
 
 interface HostPeerPlacement {
   country: string;
@@ -188,10 +197,10 @@ interface HostPeerPlacement {
   failedSignalUrl?: string;
 }
 
-const hostPeerTicket = async (placement: HostPeerPlacement) => {
-  const response = await fetch(`${accountUrl}/v2/remote/hosts/${HOST_ID}/ticket`, {
+const hostPeerTicket = async (placement: HostPeerPlacement, hostId = HOST_ID, token = machineToken) => {
+  const response = await fetch(`${accountUrl}/v2/remote/hosts/${hostId}/ticket`, {
     method: "POST",
-    body: JSON.stringify({ machineToken, signalHome: true, ...placement }),
+    body: JSON.stringify({ machineToken: token, signalHome: true, ...placement }),
   });
   return decodeIssued(await response.text()).signalUrl;
 };
@@ -277,6 +286,7 @@ interface SentOnce {
 type CaseReport = Awaited<ReturnType<typeof stopCase>>["summary"];
 
 interface Scenarios {
+  startsWithTwoLinks?: Awaited<ReturnType<typeof startWithTwoLinks>>[];
   baseline?: SentOnce[];
   sigterm?: CaseReport;
   restartedB?: SentOnce;
@@ -342,6 +352,73 @@ async function stopCase(options: {
   return { summary, results, stopToFirstDeliveryMs, calls };
 }
 
+function desktopIngress(hostId: string, token: string, calls: AccountCall[]): SignalIngress {
+  const centralAuth = new CentralAuthManager({
+    apiUrl: accountUrl,
+    storagePath: join(sessionRoot, `${hostId}.bin`),
+    encrypt: (value) => Buffer.from(value),
+    decrypt: (value) => value.toString(),
+  });
+  centralAuth.useHostCredential(hostId, token);
+  const unused = () => Effect.fail(new RemoteWorkflowError({ cause: new Error("This route is not used.") }));
+  return new SignalIngress({
+    hostId: () => hostId,
+    signedIn: () => true,
+    issueTicket: (id) => centralAuth.issueRemoteHostTicket(id).pipe(toRemoteWorkflowError),
+    issueSlackRoute: unused,
+    issueDiscordRoute: unused,
+    issueWebhookRoute: (id) => centralAuth.issueWebhookRoute(id).pipe(toRemoteWorkflowError),
+    issueGitHubRoute: unused,
+    issueIngressTickets: (id, routes, ingressHome) =>
+      centralAuth.issueIngressTickets(id, routes, ingressHome).pipe(
+        Effect.tap((issued) =>
+          Effect.sync(() =>
+            calls.push({
+              at: Date.now(),
+              call: "ingress-tickets",
+              home: ingressHome,
+              signalUrl: issued === "unsupported" ? "" : issued.signalUrl,
+            }),
+          ),
+        ),
+        toRemoteWorkflowError,
+      ),
+  });
+}
+
+async function startWithTwoLinks(start: number, senders: readonly Home[]) {
+  const hostId = `${HOST_ID}-start-${start}`;
+  const token = randomBytes(32).toString("base64url");
+  const { webhookRouteId } = decodeSeeded(await shimCall("/__host", { hostId, machineToken: token }));
+  await hostPeerTicket({ preferredSignalHome: "b", country: COUNTRY }, hostId, token);
+  const calls: AccountCall[] = [];
+  const received: string[] = [];
+  const desktop = desktopIngress(hostId, token, calls);
+  desktop.handleWebhooks((delivery) =>
+    Effect.sync(() => {
+      received.push(delivery.deliveryId);
+      return { status: 202 as const };
+    }),
+  );
+  desktop.acquireWebhooks();
+  desktop.acquireWatchRelay();
+  await until(
+    () => calls.some((call) => call.home === "entry") && desktop.state() === "online" && desktop.webhookReady(),
+    `start ${start} online`,
+    WAIT_MS,
+  );
+  await until(() => calls.length === 2, `start ${start} first request`, 2_000);
+  await Bun.sleep(SLOW_D1_MS);
+  const lost: HomeId[] = [];
+  for (const home of senders) {
+    const deliveryId = nextDeliveryId(`start-${start}-${home.id}`);
+    await postWebhook(home, webhookRouteId, deliveryId);
+    if (!received.includes(deliveryId)) lost.push(home.id);
+  }
+  await Effect.runPromise(desktop.dispose());
+  return { start, asked: calls.map((call) => call.home), lost };
+}
+
 try {
   const homeA = startHome("a", ENTRY_IPV4);
   const homeB = startHome("b", OTHER_IPV4);
@@ -358,37 +435,7 @@ try {
     placedHome,
   });
 
-  const centralAuth = new CentralAuthManager({
-    apiUrl: accountUrl,
-    storagePath: join(sessionRoot, `${HOST_ID}.bin`),
-    encrypt: (value) => Buffer.from(value),
-    decrypt: (value) => value.toString(),
-  });
-  centralAuth.useHostCredential(HOST_ID, machineToken);
-  const unused = () => Effect.fail(new RemoteWorkflowError({ cause: new Error("This route is not used.") }));
-  const desktop = new SignalIngress({
-    hostId: () => HOST_ID,
-    signedIn: () => true,
-    issueTicket: (id) => centralAuth.issueRemoteHostTicket(id).pipe(toRemoteWorkflowError),
-    issueSlackRoute: unused,
-    issueDiscordRoute: unused,
-    issueWebhookRoute: (id) => centralAuth.issueWebhookRoute(id).pipe(toRemoteWorkflowError),
-    issueGitHubRoute: unused,
-    issueIngressTickets: (id, routes, ingressHome) =>
-      centralAuth.issueIngressTickets(id, routes, ingressHome).pipe(
-        Effect.tap((issued) =>
-          Effect.sync(() =>
-            accountCalls.push({
-              at: Date.now(),
-              call: "ingress-tickets",
-              home: ingressHome,
-              signalUrl: issued === "unsupported" ? "" : issued.signalUrl,
-            }),
-          ),
-        ),
-        toRemoteWorkflowError,
-      ),
-  });
+  const desktop = desktopIngress(HOST_ID, machineToken, accountCalls);
   ingress = desktop;
   desktop.onState((state) => ingressStates.push({ at: Date.now(), state }));
   desktop.handleWebhooks((delivery) =>
@@ -414,6 +461,18 @@ try {
     "Baseline: a webhook sent to the entry a and a webhook sent to home c reach the host on home b",
     baseline.every((entry) => entry.status === 202 && entry.reached),
     baseline,
+  );
+
+  await shimCall("/__mode", { d1DelayMs: SLOW_D1_MS });
+  const starts = await Promise.all(
+    Array.from({ length: DESKTOP_STARTS }, (_, index) => startWithTwoLinks(index + 1, [homeA, homeB, homeC])),
+  );
+  await shimCall("/__mode", { d1DelayMs: 0 });
+  scenarios.startsWithTwoLinks = starts;
+  check(
+    "Start: when a second link needs the entry a, events sent to each home reach the host",
+    starts.every((entry) => entry.lost.length === 0),
+    starts,
   );
 
   const term = await stopCase({

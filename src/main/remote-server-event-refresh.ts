@@ -325,6 +325,10 @@ export class RemoteEventRefresh {
     this.#emitRoster(serverId, agents);
   }
 
+  startRoster(serverId: string, agents: readonly ClientAgentSummary[]): void {
+    if (this.#hasServer(serverId) && !this.#agentRosters.has(serverId)) this.#agentRosters.set(serverId, [...agents]);
+  }
+
   rememberSyncedRoster(serverId: string, agents: readonly ClientAgentSummary[]): void {
     if (this.#agentRosters.has(serverId)) this.#agentRosters.set(serverId, [...agents]);
   }

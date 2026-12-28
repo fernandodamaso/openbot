@@ -7,6 +7,7 @@ import {
   type WhatsAppPairingRequest,
   type WhatsAppSender,
 } from "@openbot/contracts/ipc";
+import { connectionKind, maskedWhatsAppNumber, sharedOrchestrator } from "@openbot/contracts/messaging-connections";
 import { APP_LANGUAGE_OPTIONS } from "@openbot/i18n/languages";
 import { errorReference } from "@openbot/user-errors";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -16,13 +17,10 @@ import { Fragment, useState } from "react";
 import { Alert } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar";
+import { ConnectionStatusRows } from "@/features/servers/components/connection-status-rows";
 import { ConnectorError, ConnectorHeader, ConnectorLoading } from "@/features/servers/components/connector-header";
 import {
-  CONNECTION_KIND_KEYS,
   CONNECTOR_STATUS_KEYS,
-  connectionKind,
-  maskedWhatsAppNumber,
-  telegramOrchestrator,
   whatsappAttentionCount,
   whatsappNumberName,
   whatsappPhoneNumber,
@@ -164,7 +162,7 @@ export function WhatsAppConnectorPage({
   const serverId = server.id;
   const status = whatsappStatus(connections, agents);
   const attention = whatsappAttentionCount(connections, agents);
-  const orchestrator = telegramOrchestrator(connections, agents);
+  const orchestrator = sharedOrchestrator(connections, agents);
   const account = (workspaceId: string) => accounts.find((entry) => entry.workspaceId === workspaceId);
   const linked = connections.flatMap((connection) => {
     const settings = account(connection.workspaceId);
@@ -314,37 +312,15 @@ export function WhatsAppConnectorPage({
             key={JSON.stringify([serverId, connection.platform, connection.workspaceId])}
             title={index === 0 ? t("mobile.server.connectors.whatsapp.numbersTitle") : undefined}
           >
-            <SettingsGroupRow>
-              <SettingsRow
-                disclosure={false}
-                supportingText={numberNote(text, connection, settings)}
-                trailing={
-                  <Typography.Paragraph
-                    type="body-xs"
-                    className={kind === "attention" ? "text-warning-text" : "text-grouped-secondary"}
-                  >
-                    {t(CONNECTION_KIND_KEYS[kind])}
-                  </Typography.Paragraph>
-                }
-              >
-                <Typography.Paragraph>{name}</Typography.Paragraph>
-              </SettingsRow>
-            </SettingsGroupRow>
-            {kind === "live" || kind === "paused" ? (
-              <SettingsGroupRow>
-                <SettingsRow>
-                  <SettingsSwitch
-                    value={connection.enabled}
-                    disabled={action.busy}
-                    label={t("mobile.server.connectors.answerMessages")}
-                    dark={theme === "dark"}
-                    onValueChange={(enabled) =>
-                      run(() => setWhatsAppEnabled({ workspaceId: connection.workspaceId, enabled }, serverId))
-                    }
-                  />
-                </SettingsRow>
-              </SettingsGroupRow>
-            ) : null}
+            <ConnectionStatusRows
+              connection={connection}
+              name={name}
+              supportingText={numberNote(text, connection, settings)}
+              disabled={action.busy}
+              onEnabledChange={(enabled) =>
+                run(() => setWhatsAppEnabled({ workspaceId: connection.workspaceId, enabled }, serverId))
+              }
+            />
             {settings ? (
               <SettingsGroupRow>
                 <SettingsRow supportingText={t("mobile.server.connectors.whatsapp.ownNumberDescription")}>

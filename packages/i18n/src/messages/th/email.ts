@@ -214,6 +214,9 @@ export const messages = {
   "email.compose.send": "ส่ง",
   "email.compose.sent": "ส่งแล้ว",
   "email.compose.saveFailed": "บันทึกฉบับร่างไม่สำเร็จ",
+  "email.compose.senderReplaced": "ส่งจาก {address}",
+  "email.compose.senderReplacedHint":
+    "Gmail ไม่ได้ใช้ {alias} ตรวจสอบใน Gmail ว่าเพิ่มและยืนยันที่อยู่นี้แล้วที่ การตั้งค่า > บัญชี > ส่งอีเมลในชื่อ",
   "email.compose.failed": "ส่งอีเมลไม่สำเร็จ",
   "email.compose.tooManyRecipients": "ใช้ที่อยู่ไม่เกิน {limit} รายการในช่องถึง สำเนา และสำเนาลับ",
   "email.compose.invalidRecipients": "แก้ไขที่อยู่ที่เป็นสีแดง",

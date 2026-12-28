@@ -7,6 +7,7 @@ import {
   type WorkflowAnswerScope,
   type WorkflowAnswerSource,
   type WorkflowGraph,
+  type WorkflowNodeSize,
   type WorkflowStepStartWait,
   type WorkflowWebhookSecret,
   workflowAnswerProblems,
@@ -31,6 +32,7 @@ import {
   untrack,
   useContext,
 } from "solid-js";
+import { blobDataUrl } from "../../blob-data-url";
 import { useText } from "../../text";
 import type { WorkflowGitHubCanvas } from "./workflow-github";
 import type { Box } from "./workflow-ink";
@@ -64,15 +66,6 @@ export interface WfnPoint {
 
 const STILL_PICTURE = /^image\/(?:png|jpeg|webp|avif|bmp)$/;
 
-function readAsDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-}
-
 async function pictureCopy(file: File): Promise<string | undefined> {
   if (!STILL_PICTURE.test(file.type)) return undefined;
   const bitmap = await createImageBitmap(file).catch(() => undefined);
@@ -85,7 +78,7 @@ async function pictureCopy(file: File): Promise<string | undefined> {
     );
     canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const small = await canvas.convertToBlob({ type: "image/webp", quality: 0.85 });
-    return await readAsDataUrl(small);
+    return await blobDataUrl(small);
   } catch {
     return undefined;
   } finally {
@@ -100,12 +93,6 @@ function edgePath(from: WfnPoint, to: WfnPoint): string {
 
 function edgeMidpoint(from: WfnPoint, to: WfnPoint): WfnPoint {
   return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
-}
-
-export interface WfnSize {
-  width?: number;
-  height?: number;
-  font?: number;
 }
 
 export type WfnStretch = "x" | "xy" | "text";
@@ -274,7 +261,7 @@ export interface WfnBoard {
   localCopyOf: (fileId: string) => string | undefined;
   dropFiles?: ((id: string, files: readonly File[]) => void) | undefined;
   resizable: boolean;
-  size: (id: string) => WfnSize | undefined;
+  size: (id: string) => WorkflowNodeSize | undefined;
   stretch: (id: string) => WfnStretch;
   resetSize?: ((id: string) => void) | undefined;
   results: (id: string) => readonly WfnResult[];
@@ -348,7 +335,7 @@ export interface BoardOptions {
   decide?: (id: string, approved: boolean) => void | Promise<unknown>;
   step?: (id: string) => string | undefined;
   locked?: readonly string[] | undefined;
-  size?: (id: string) => WfnSize | undefined;
+  size?: (id: string) => WorkflowNodeSize | undefined;
   stretch?: (id: string) => WfnStretch;
   resetSize?: (id: string) => void;
   edgeTone?: (edge: WfnEdge) => WfnEdgeTone;

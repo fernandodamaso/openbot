@@ -2,7 +2,7 @@ import {
   type ClientAgentSummary,
   decodeRemoteAgentImportResult,
   GROK_BOT_EXPORT_URL,
-  resolveRemoteAgentImportResult,
+  resolveImportedAgents,
 } from "@openbot/contracts/ipc";
 import { AGENT_IMPORT_UPLOAD_BYTES } from "@openbot/contracts/team-protocol/agent-import-v1";
 import {
@@ -71,7 +71,7 @@ export function createWebAgentImportCalls(options: {
       const result = await Effect.runPromise(
         applyAgentImport(options.request(serverId), input, timezone).pipe(Effect.mapError((error) => error.cause)),
       );
-      return resolveRemoteAgentImportResult(result, await options.listAgents());
+      return resolveImportedAgents(result, await options.listAgents());
     },
     discard: (token, serverId) =>
       Effect.runPromise(
@@ -108,7 +108,7 @@ export function createWebAgentImportCalls(options: {
             profiles: input.profiles.map((profile) => ({ key: profile.key, allow: profile.allow })),
           },
         );
-        return resolveRemoteAgentImportResult(result, await options.listAgents());
+        return resolveImportedAgents(result, await options.listAgents());
       },
       async discardHermes(token, serverId) {
         await options.request(serverId)("POST", HERMES_IMPORT_ROUTES.discard, () => undefined, { token });

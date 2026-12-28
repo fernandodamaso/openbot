@@ -160,6 +160,19 @@ export interface AgentBackupModels {
   switchAtPercentLeft?: number | undefined;
 }
 
+export function agentBackupModelFields({ automatic, order, switchAtPercentLeft }: AgentBackupModels) {
+  return {
+    automatic,
+    order: order.map(({ provider, model, providerAccountId, reasoningEffort }) => ({
+      provider,
+      model,
+      ...(providerAccountId === undefined ? {} : { providerAccountId }),
+      ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+    })),
+    ...(switchAtPercentLeft === undefined ? {} : { switchAtPercentLeft }),
+  };
+}
+
 export const AGENT_BACKUP_SWITCH_PERCENT_MAX = 50;
 export const AGENT_BACKUP_SWITCH_PERCENT_CHOICES: readonly number[] = [2, 5, 10, 20, 30];
 

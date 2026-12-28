@@ -117,6 +117,12 @@ export const messages = {
   "routine.history.nothingNew": "ไม่มีอะไรใหม่",
   "routine.history.linkedFailed": "{name} ล้มเหลว: {reason}",
   "routine.history.linkedUnfinished": "{name} ทำงานไม่เสร็จ",
+  "routine.history.linkedNotStarted": "{name} ไม่ได้เริ่มทำงาน",
+  "routine.history.linkedNotStartedMore": {
+    other: "{name} และอีก {count} เอเจนต์ไม่ได้เริ่มทำงาน",
+  },
+  "routine.history.notStarted.noReport": "เอเจนต์ก่อนหน้าจบงานโดยไม่มีรายงาน",
+  "routine.history.notStarted.notFinished": "เอเจนต์ก่อนหน้าทำงานไม่เสร็จ",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "โหลดคำขอเว็บฮุกไม่สำเร็จ",
   "routine.card.running": { other: "กำลังเรียกใช้งานประจำ {count} งาน" },

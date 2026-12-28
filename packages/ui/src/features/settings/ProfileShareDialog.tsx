@@ -1,15 +1,7 @@
 import { Button, Copy, Dialog, Download, IconButton, Text, toast, X } from "@openbot/ui";
 import { createSignal, onCleanup, Show, untrack } from "solid-js";
+import { blobDataUrl } from "../../blob-data-url";
 import { useText } from "../../text";
-
-export function blobDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-}
 
 export function ProfileShareDialog(props: {
   open: boolean;

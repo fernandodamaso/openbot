@@ -6,7 +6,6 @@ import {
   ArrowUp,
   Button,
   buttonVariants,
-  Check,
   Checkbox,
   DropdownMenu,
   Eye,
@@ -28,6 +27,7 @@ import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 import { createDragScrollStep } from "../../components/createDragScroll";
+import { MenuMark } from "../../components/MenuMark";
 import { COLUMN_MAX_WIDTH, COLUMN_MIN_WIDTH, matches, parseNumber, type SheetRange, type SheetSort } from "./crm-model";
 
 export type CrmIcon = typeof UsersRound;
@@ -190,16 +190,6 @@ export function useCsvExport() {
     URL.revokeObjectURL(url);
     toast(t("crm.export.done", { count: rows.length, file: name }));
   };
-}
-
-export function MenuMark(props: { on: boolean }) {
-  return (
-    <span class="ui-menu-check" data-checked={props.on ? "" : undefined}>
-      <Show when={props.on}>
-        <Check aria-hidden="true" />
-      </Show>
-    </span>
-  );
 }
 
 function SheetHead<R>(props: {

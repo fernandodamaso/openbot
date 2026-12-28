@@ -7,7 +7,6 @@ import { useCSSVariable } from "uniwind";
 import {
   ActionRow,
   copyValue,
-  HeaderTextAction,
   McpAccessUnavailable,
   useGrantSummary,
   useMcpAccessGate,
@@ -23,6 +22,7 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
+import { HeaderTextAction } from "@/shared/components/header-text-action";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";

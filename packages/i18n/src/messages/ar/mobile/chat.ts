@@ -253,6 +253,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "اكتب إجابتك في حقل الرسالة، ثم أرسلها.",
   "mobile.chat.question.replyInChatHint": "اكتب إجابتك الخاصة في حقل الرسالة.",
   "mobile.chat.question.secretBelow": "اكتبها في الحقل الخاص أدناه.",
+  "mobile.chat.question.apiKeyBelow": "اكتب المفتاح في الحقل الخاص أسفل الشاشة.",
   "mobile.chat.question.skip": "تخطٍّ",
   "mobile.chat.question.privatePlaceholder": "أدخل إجابة خاصة",
   "mobile.chat.question.answerPlaceholder": "اكتب إجابتك",

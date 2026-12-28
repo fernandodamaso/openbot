@@ -1,10 +1,10 @@
 import { type AgentProviderId, isKeyOnlyProvider } from "@openbot/contracts/agent-providers";
-import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { refusesForApproval } from "./mcp-approval-relay";
 
 export const OPENCODE_SENDS_MCP_FORMS_SINCE: string | null = null;
 
 const CLIENT_CAPABILITIES_META = "io.modelcontextprotocol/clientCapabilities";
-const APPROVAL_REFUSAL_TEXTS = ["requires user confirmation", "CONFIRMATION_REQUIRED"];
 
 export function openCodeHidesMcpForms(version: string | null, sendsFormsSince: string | null): boolean {
   const current = version === null ? null : versionParts(version);
@@ -192,12 +192,4 @@ function explainedMessage(message: DynamicRecord, refusal: Refusal): DynamicReco
   if (refusal.readsText && isDynamicRecord(result) && result.isError === true && refusesForApproval(result.content))
     return { ...message, result: { ...result, content: [{ type: "text", text: refusal.explanation }] } };
   return message;
-}
-
-function refusesForApproval(content: unknown): boolean {
-  if (!Array.isArray(content)) return false;
-  return content.some((part) => {
-    const text = isDynamicRecord(part) ? part.text : undefined;
-    return isString(text) && APPROVAL_REFUSAL_TEXTS.some((refusal) => text.includes(refusal));
-  });
 }

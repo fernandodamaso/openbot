@@ -292,7 +292,7 @@ const HELPER_UPDATES = [
   "I will check the timer on a small screen before I finish.",
 ];
 
-function projectWithHelpers(finished = false): MockOpenBotOptions {
+function projectWithHelpers(finished = false, earlierTurn = false): MockOpenBotOptions {
   const options = savedProjects();
   const snapshot = requireFixture(options.snapshots?.[rocketId], "Rocket snapshot");
   const turnId = "rocket-turn";
@@ -323,6 +323,33 @@ function projectWithHelpers(finished = false): MockOpenBotOptions {
     ),
     helper("sounds", "Making the sounds", "failed", "The sound file did not load."),
   ];
+  const card = (cardTurnId: string, rows: ConversationSubagent[]) => ({
+    id: `${cardTurnId}:subagents`,
+    turnId: cardTurnId,
+    author: "assistant" as const,
+    source: "assistant" as const,
+    itemType: CONVERSATION_SUBAGENTS_ITEM_TYPE,
+    text: conversationSubagentsText(rows),
+    subagents: rows,
+    createdAt: startedAt,
+    status: "completed" as const,
+  });
+  const updates = (updatesTurnId: string) =>
+    HELPER_UPDATES.map((text, index) => ({
+      id: `${updatesTurnId}:update-${index}`,
+      turnId: updatesTurnId,
+      author: "assistant" as const,
+      source: "assistant" as const,
+      text,
+      createdAt: startedAt,
+      status: "completed" as const,
+    }));
+  const earlier = earlierTurn
+    ? [
+        card("rocket-first-turn", [helper("planets", "Drawing the planets", "running", "Editing planets.svg")]),
+        ...updates("rocket-first-turn"),
+      ]
+    : [];
   return {
     ...options,
     runtimeSnapshot: {
@@ -343,26 +370,9 @@ function projectWithHelpers(finished = false): MockOpenBotOptions {
         activeTurnId: finished ? null : turnId,
         messages: [
           ...snapshot.messages.filter((message) => message.author === "user"),
-          {
-            id: `${turnId}:subagents`,
-            turnId,
-            author: "assistant",
-            source: "assistant",
-            itemType: CONVERSATION_SUBAGENTS_ITEM_TYPE,
-            text: conversationSubagentsText(subagents),
-            subagents,
-            createdAt: startedAt,
-            status: "completed",
-          },
-          ...HELPER_UPDATES.map((text, index) => ({
-            id: `${turnId}:update-${index}`,
-            turnId,
-            author: "assistant" as const,
-            source: "assistant" as const,
-            text,
-            createdAt: startedAt,
-            status: "completed" as const,
-          })),
+          ...earlier,
+          card(turnId, subagents),
+          ...updates(turnId),
         ],
       },
     },
@@ -372,6 +382,11 @@ function projectWithHelpers(finished = false): MockOpenBotOptions {
 export const HelpersAtWork: Story = {
   name: "Helpers at work",
   render: () => <GameStudioInApp options={untrack(projectWithHelpers)} />,
+};
+
+export const HelpersInTwoTurns: Story = {
+  name: "Helpers in two turns",
+  render: () => <GameStudioInApp options={untrack(() => projectWithHelpers(false, true))} />,
 };
 
 export const HelpersFinished: Story = {

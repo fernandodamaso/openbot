@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
-import { mkdir, rename, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createServer as createTcpServer } from "node:net";
 import { join } from "node:path";
-import { GAME_STUDIO_PROFILE, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import { GAME_STUDIO_PROFILE, GODOT_PROJECT_FILE, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import { translateFor } from "@openbot/i18n";
 import { redactText, registerSecretValue } from "@openbot/logging";
 import { Effect, Fiber } from "effect";
 import { app, BrowserWindow, nativeImage } from "electron";
 import { z } from "zod";
 import { GamePlaytestFailed, playtestGame } from "../src/backend/agent/game-playtest";
+import { gamePage } from "../src/main/game-page";
+import { createGameStudioHost } from "../src/main/game-studio-host";
 import { GameWebTest } from "../src/main/game-web-test";
 import {
   argument,
@@ -150,6 +153,32 @@ void launchFixture(fixtureRoot, async () => {
     for (const frame of fixed.frames)
       assert.deepEqual(nativeImage.createFromDataURL(frame).getSize(), { width: 800, height: 450 });
     recordCases("The same click after an edit changes the score and the screen. Frames match input coordinates.");
+    phase("godot on a server");
+    const serverHost = createGameStudioHost(true, "unused", translateFor("en"));
+    assert.equal(serverHost.engine, undefined);
+    const runOnServer = () =>
+      Effect.runPromise(playtestGame({ play: runner.run, build: serverHost.builder }, testAgent, {}, (text) => text));
+    const projectFile = join(workspacePath, GODOT_PROJECT_FILE);
+    await writeFile(projectFile, "config_version=5");
+    assert.equal(decode(await runOnServer()).data.states[0]?.text, "Score 0");
+    recordCases("A browser game next to a Godot project can still be tested on a server.");
+    const godotPage = await gamePage(Buffer.from("pack"), "a".repeat(64), {
+      loading: "Loading",
+      failed: "Check your internet connection",
+    });
+    await writeFile(index, godotPage);
+    const godotBuild = await runOnServer();
+    assert.equal(godotBuild.success, false);
+    assert.match(JSON.stringify(godotBuild), /cannot build or test Godot games/u);
+    assert.equal(await readFile(index, "utf8"), godotPage);
+    await rm(index);
+    const godotSource = await runOnServer();
+    assert.equal(godotSource.success, false);
+    assert.match(JSON.stringify(godotSource), /cannot build or test Godot games/u);
+    await rm(projectFile);
+    assert.match(JSON.stringify(await runOnServer()), /No app to test/u);
+    await writeFile(index, game(false));
+    recordCases("A server refuses a Godot game with the real reason and does not change it.");
     phase("controls");
     const controlled = decode(
       await run({

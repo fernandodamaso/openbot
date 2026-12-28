@@ -116,7 +116,7 @@ export const messages = {
   "channel.settings.deleteHistory.button": "Löschen",
   "channel.settings.deleteHistory.confirmTitle": "Verlauf von {name} löschen?",
   "channel.settings.deleteHistory.confirmDescription":
-    "Alle Nachrichten und Dateien dieses Kanals werden aus OpenBot gelöscht, und die Mitglieder vergessen sie. Das lässt sich nicht rückgängig machen. Mitglieder, Anweisungen, Erinnerungen, Routinen und Aufgaben ändern sich nicht.",
+    "Alle Nachrichten und Dateien dieses Kanals werden aus OpenBot gelöscht, und die Mitglieder vergessen sie. Das lässt sich nicht rückgängig machen. Mitglieder, Anweisungen, Erinnerungen, Routinen und Aufgaben ändern sich nicht. OpenBot löscht auch den Verlauf beim CLI-Anbieter. Ein Teil kann bleiben: Codex archiviert seine Chats nur, manche Anbieter können ihren Verlauf nicht löschen, und ein Server mit einer älteren Version behält ihn.",
   "channel.settings.deleteHistory.confirm": "Verlauf löschen",
   "channel.settings.deleteHistory.failed": "Der Verlauf konnte nicht gelöscht werden.",
   "channel.settings.routines": "Routinen",

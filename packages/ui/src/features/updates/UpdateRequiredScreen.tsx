@@ -1,14 +1,13 @@
-import { AppLogo, type AppLogoVariant } from "@openbot/brand";
+import type { AppLogoVariant } from "@openbot/brand";
 import type { UpdateStatus } from "@openbot/contracts/ipc";
 import { createSignal, Show } from "solid-js";
 import { Button } from "../../button";
 import { TriangleAlert } from "../../icons";
 import { Progress } from "../../progress";
 import { useText } from "../../text";
+import { AccountBrand } from "../account/AccountBrand";
 import { restartReasonKeys } from "./restart-reasons";
 import { needsManualDownload, presentUpdateStatus } from "./update-status";
-
-const PRODUCT_NAME = "OpenBot";
 
 export interface UpdateRequiredScreenProps {
   status: UpdateStatus;
@@ -49,10 +48,7 @@ export function UpdateRequiredScreen(props: UpdateRequiredScreenProps) {
   return (
     <main class="account-login-screen">
       <div class="account-login-shell">
-        <header class="account-login-brand-lockup">
-          <AppLogo variant={props.logoVariant} animation="blink" interactive class="account-login-logo" />
-          <span class="account-login-wordmark">{PRODUCT_NAME}</span>
-        </header>
+        <AccountBrand variant={props.logoVariant} />
         <section
           class="account-login update-required"
           aria-labelledby="update-required-title"

@@ -4,7 +4,7 @@ import {
   type AgentAccessLevels,
   type AgentAccessRole,
 } from "./ipc-agent-access";
-import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
+import { cutText, isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { isDynamicRecord, isOneOf } from "./runtime-values";
 
 export const SERVER_AUDIT_ENTRY_LIMIT = 500;
@@ -35,6 +35,21 @@ export type ServerAuditChange =
       to: AgentAccessLevel;
     };
 
+export type ServerAuditCategory = "members" | "roles" | "agents";
+
+export function serverAuditCategory(change: ServerAuditChange): ServerAuditCategory {
+  switch (change.kind) {
+    case "member-joined":
+    case "member-removed":
+    case "member-role":
+      return "members";
+    case "agent-level":
+      return "agents";
+    default:
+      return "roles";
+  }
+}
+
 export interface ServerAuditEntry {
   id: string;
   at: string;
@@ -46,18 +61,8 @@ export interface ServerAuditLog {
   entries: ServerAuditEntry[];
 }
 
-function serverAuditText(name: string): string {
-  if (name.length <= NAME_LIMIT) return name;
-  let cut = "";
-  for (const character of name) {
-    if (cut.length + character.length > NAME_LIMIT) break;
-    cut += character;
-  }
-  return cut;
-}
-
 export function serverAuditName(id: string, name: string): ServerAuditName {
-  return { id, name: serverAuditText(name) };
+  return { id, name: cutText(name, NAME_LIMIT) };
 }
 
 function isName(value: unknown): value is ServerAuditName {
@@ -185,8 +190,8 @@ export function agentAccessAuditChanges(
       named.push({
         kind: "role-renamed",
         roleId: role.id,
-        from: serverAuditText(old.name),
-        to: serverAuditText(role.name),
+        from: cutText(old.name, NAME_LIMIT),
+        to: cutText(role.name, NAME_LIMIT),
       });
     const oldMembers = new Set(old?.memberIds ?? []);
     const newMembers = new Set(role.memberIds);

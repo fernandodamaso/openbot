@@ -153,7 +153,7 @@ export const messages = {
     "As mensagens são excluídas e os membros as esquecem. A configuração do canal continua.",
   "mobile.channel.deleteHistory.confirmTitle": "Excluir o histórico de {name}?",
   "mobile.channel.deleteHistory.confirmBody":
-    "Todas as mensagens e arquivos deste canal são excluídos do OpenBot e os membros os esquecem. Não é possível desfazer. Membros, instruções, memórias, rotinas e tarefas não mudam.",
+    "Todas as mensagens e arquivos deste canal são excluídos do OpenBot e os membros os esquecem. Não é possível desfazer. Membros, instruções, memórias, rotinas e tarefas não mudam. O OpenBot também exclui o histórico guardado pelo provedor de CLI. Parte dele pode ficar: o Codex só arquiva os chats dele, alguns provedores não podem excluir o deles, e um servidor com uma versão mais antiga mantém o histórico.",
   "mobile.channel.deleteHistory.confirm": "Excluir histórico",
   "mobile.channel.deleteHistory.failed": "Não foi possível excluir o histórico",
   "mobile.channel.deleteHistory.failedBody": "O computador anfitrião não conseguiu excluir o histórico.",

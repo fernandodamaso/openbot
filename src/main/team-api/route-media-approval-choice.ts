@@ -21,7 +21,7 @@ import type { CreditAsksControl } from "../media-approval-credits-preference-sto
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAgentLevel } from "./request-helpers";
+import { readJson, requireAgentLevel, validInput } from "./request-helpers";
 
 function refusedChoice(error: unknown): never {
   if (error instanceof ForbiddenAttentionAnswer) throw new HttpError(403, error.message);
@@ -30,11 +30,7 @@ function refusedChoice(error: unknown): never {
 }
 
 function parsedBody<T>(parse: (value: unknown) => T, body: unknown): T {
-  try {
-    return parse(body);
-  } catch {
-    throw new HttpError(400, sourceText("error.team.mediaApprovalChoiceInvalid"));
-  }
+  return validInput(parse, body, sourceText("error.team.mediaApprovalChoiceInvalid"));
 }
 
 const CHOICE_PATHS = new Set<string>([...Object.values(MEDIA_APPROVAL_CHOICE_ROUTES), CREDITS_HOLD_OWN_ROUTES.use]);

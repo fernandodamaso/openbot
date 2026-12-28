@@ -801,7 +801,9 @@ export const messages = {
   "workflow.builder.change.linked": "Collegato",
   "workflow.page.failed": "OpenBot non è riuscito a completare l'operazione. Riprova.",
   "workflow.page.needsNewerApp":
-    "Questo flusso di lavoro ha passaggi di una versione più recente di OpenBot. Aggiorna OpenBot per modificarlo.",
+    "Questo flusso di lavoro ha passaggi di una versione più recente di OpenBot. Aggiorna l’app OpenBot su questo computer per modificarlo.",
+  "workflow.page.needsReload":
+    "Questo flusso di lavoro ha passaggi di una versione più recente di OpenBot. Ricarica questa pagina per modificarlo.",
   "workflow.page.manageOnly":
     "Per modificare questo flusso di lavoro, ti serve l'accesso Gestione a ciascuno dei suoi agenti.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -2,7 +2,8 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
 import type { OpenBotDatabase } from "../openbot-database";
-import type { ContextEntry, HistoryFilter, InboundFile } from "./messaging-types";
+import type { MessagingQuestion } from "./messaging-store";
+import { type ContextEntry, type HistoryFilter, type InboundFile, OPENBOT_AUTHOR_NAME } from "./messaging-types";
 
 const CONTEXT_MESSAGES = 200;
 const QUERY_WORDS = 8;
@@ -90,6 +91,41 @@ export class MessagingHistoryStore {
         )
         .all(connectionId, platformChannelId, threadKey, after, before, CONTEXT_MESSAGES),
     );
+  }
+
+  ownerWroteBetween(
+    connectionId: string,
+    platformChannelId: string,
+    ownerId: string,
+    post: Pick<MessagingQuestion, "messageIds" | "createdAt">,
+    beforeId: string,
+  ): boolean {
+    const row = this.#database.connection
+      .prepare(
+        `WITH place AS (
+           SELECT seq, message_id, author_id, author_name, sent_at FROM projection_messaging_history
+           WHERE connection_id = ? AND platform_channel_id = ?
+         ), post AS (
+           SELECT MAX(seq) AS seq FROM place WHERE message_id IN (SELECT value FROM json_each(?))
+         ), answer AS (
+           SELECT MAX(seq) AS seq FROM place WHERE message_id = ?
+         )
+         SELECT 1 FROM place, post, answer
+         WHERE place.author_id = ? AND place.author_name <> ?
+           AND CASE WHEN post.seq IS NULL THEN place.sent_at > ? ELSE place.seq > post.seq END
+           AND (answer.seq IS NULL OR place.seq < answer.seq)
+         LIMIT 1`,
+      )
+      .get(
+        connectionId,
+        platformChannelId,
+        JSON.stringify(post.messageIds ?? []),
+        beforeId,
+        ownerId,
+        OPENBOT_AUTHOR_NAME,
+        post.createdAt,
+      );
+    return databaseRow(row) !== null;
   }
 
   message(connectionId: string, platformChannelId: string, messageId: string): AuthoredEntry | null {

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { app, type BrowserWindow } from "electron";
+import { app, type BrowserWindow, type WebContents, webContents } from "electron";
 import { z } from "zod";
 import { BrowserHost } from "../src/backend/browser-host";
+import { pageHoldsUnsentText } from "../src/backend/browser-unsent-text";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
 import {
@@ -25,6 +26,7 @@ const runId = argument("run-id");
 
 const CLOSE_MS = 1_500;
 const KEPT_WINDOW_MS = CLOSE_MS * 3;
+const TEXT_CHECK_MS = 2_000;
 const STATE_DEADLINE_MS = 20_000;
 const VIEW_BOUNDS = { x: 0, y: 0, width: 800, height: 600 };
 const AGENT_ID = "fixture-agent";
@@ -37,6 +39,25 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>idle close</title>
 <main><label>Draft <input id="draft" type="text"></label></main>`;
 const LAUNCH_PAGE = `<!doctype html><meta charset="utf-8"><title>launcher</title>
 <main><a id="popup" href="/popup-draft" target="_blank" rel="opener">Open popup</a></main>`;
+const NESTED_FRAME = `<iframe id="slot" src="/middle"></iframe>`;
+const FRAMED_PAGE = `${PAGE}${NESTED_FRAME}`;
+const MIDDLE_PAGE = `<!doctype html><meta charset="utf-8"><title>middle</title><body><script>
+  const frame = document.createElement("iframe");
+  frame.src = "http://localhost:" + location.port + "/leaving";
+  document.body.append(frame);
+</script></body>`;
+const LEAVING_PAGE = `<!doctype html><meta charset="utf-8"><title>leaving</title><script>
+  addEventListener("unload", () => {
+    const until = performance.now() + 1000;
+    while (performance.now() < until);
+  });
+</script>`;
+const PAGES: Record<string, string> = {
+  "/launch": LAUNCH_PAGE,
+  "/framed": FRAMED_PAGE,
+  "/middle": MIDDLE_PAGE,
+  "/leaving": LEAVING_PAGE,
+};
 
 const openedSchema = z.object({ tabId: z.string().min(1) });
 
@@ -44,7 +65,7 @@ const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runI
 const measurements: Record<string, number> = {};
 const server = createServer((request, response) => {
   response.setHeader("Content-Type", "text/html; charset=utf-8");
-  response.end(request.url?.startsWith("/launch") ? LAUNCH_PAGE : PAGE);
+  response.end(PAGES[request.url ?? ""] ?? PAGE);
 });
 
 let browser: BrowserHost | undefined;
@@ -151,6 +172,42 @@ async function main(): Promise<void> {
     assert(isOpen(host, popupTab), "A popup with typed text closed.");
     recordCases("popup-with-typed-text-keeps-opener");
 
+    phase("removed-frame-still-unloads");
+    const uncaught: unknown[] = [];
+    const recordUncaught = (error: unknown) => uncaught.push(error);
+    process.on("uncaughtException", recordUncaught);
+    running.add(THREAD_ID);
+    const framedTab = await agentOpen(host, THREAD_ID, `${origin}/framed`);
+    const framed = await waitForNestedFrame(host, `${origin}/framed`);
+    const framedTyped = await call(host, THREAD_ID, "type", {
+      tabId: framedTab,
+      target: { kind: "css", selector: "#draft" },
+      text: "Unsent framed note",
+    });
+    assert(framedTyped.success, `The fixture could not type into the framed tab: ${toolText(framedTyped)}`);
+    await removeNestedFrame(framed, NESTED_FRAME);
+    const evaluated = await call(host, THREAD_ID, "evaluate", { tabId: framedTab, expression: "document.title" });
+    assert(evaluated.success, `An agent call failed while a removed frame unloaded: ${toolText(evaluated)}`);
+    recordCases("agent-call-works-while-removed-frame-unloads");
+    await waitForNestedFrame(host, `${origin}/framed`);
+    assert.deepEqual(uncaught, [], "A frame navigation threw while a removed frame unloaded.");
+    recordCases("frame-navigation-does-not-throw-while-removed-frame-unloads");
+    running.delete(THREAD_ID);
+    await stayOpen(host, framedTab, "A tab with typed text closed before its frame was removed.");
+    await removeNestedFrame(framed, NESTED_FRAME);
+    await stayOpen(host, framedTab, "A tab with typed text closed while a removed frame unloaded.");
+    recordCases("tab-with-typed-text-stays-while-removed-frame-unloads");
+    await waitForNestedFrame(host, `${origin}/framed`);
+    await removeNestedFrame(framed);
+    const heldText = await Promise.race([
+      pageHoldsUnsentText(framed),
+      new Promise((resolve) => setTimeout(resolve, TEXT_CHECK_MS, "no answer")),
+    ]);
+    assert.equal(heldText, true, "The check for typed text waited for the removed frame.");
+    recordCases("typed-text-is-found-without-an-answer-from-removed-frame");
+    process.off("uncaughtException", recordUncaught);
+    await runCauseEffect(host.close(framedTab));
+
     phase("restore-keeps-person-tab");
     await runCauseEffect(host.destroy());
     browser = undefined;
@@ -214,7 +271,7 @@ async function main(): Promise<void> {
         platform: process.platform,
         measurements,
         scope:
-          "Owned hidden native process, temporary profile, and a loopback page. BrowserHost idle tab close with a short delay, the running chat check, tabs that the person opened, tabs that the agent kept, typed text, the shown tab, restore, and the tab limit. No provider calls.",
+          "Owned hidden native process, temporary profile, and a loopback page. BrowserHost idle tab close with a short delay, the running chat check, tabs that the person opened, tabs that the agent kept, typed text, a removed frame that still unloads, the shown tab, restore, and the tab limit. No provider calls.",
       }),
     );
   } catch (error) {
@@ -242,6 +299,25 @@ async function agentOpen(host: BrowserHost, threadId: string, url: string, keep 
 
 function isOpen(host: BrowserHost, tabId: string): boolean {
   return host.listTabs().some((tab) => tab.id === tabId);
+}
+
+async function waitForNestedFrame(host: BrowserHost, url: string): Promise<WebContents> {
+  const deadline = Date.now() + STATE_DEADLINE_MS;
+  for (;;) {
+    const contents = webContents.getAllWebContents().find((item) => item.getURL() === url && !item.isLoading());
+    const frames: (Electron.WebFrameMain | null)[] = contents?.mainFrame.framesInSubtree ?? [];
+    if (contents && !frames.includes(null) && frames.some((frame) => frame?.url.endsWith("/leaving"))) return contents;
+    if (Date.now() >= deadline) throw new Error("The nested frame did not load.");
+    await tabsChanged(host, Math.min(deadline, Date.now() + 50));
+  }
+}
+
+async function removeNestedFrame(contents: WebContents, replacement = ""): Promise<void> {
+  await contents.executeJavaScript(
+    `document.getElementById("slot").outerHTML = ${JSON.stringify(replacement)}; undefined`,
+  );
+  const frames: (Electron.WebFrameMain | null)[] = contents.mainFrame.framesInSubtree;
+  assert(frames.includes(null), "Electron gave no null frame, so this case does not test the removed frame.");
 }
 
 async function waitForPopup(host: BrowserHost, openerTabId: string): Promise<string> {

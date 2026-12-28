@@ -4,20 +4,19 @@ import {
   type MessagingConnection,
   type MessagingOverview,
 } from "@openbot/contracts/ipc";
+import { connectionKind, sharedOrchestrator, workspaceOrchestrator } from "@openbot/contracts/messaging-connections";
 import type { MessagingConnectorPage as HostPage } from "@openbot/team-client/team-admin-requests";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { openAuthSessionAsync } from "expo-web-browser";
 import { Typography } from "heroui-native";
 import { useEffect, useRef } from "react";
 import { Alert, AppState, Linking } from "react-native";
-import { useUniwind } from "uniwind";
 import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar";
+import { ConnectionStatusRows } from "@/features/servers/components/connection-status-rows";
 import { ConnectorError, ConnectorHeader, ConnectorLoading } from "@/features/servers/components/connector-header";
 import {
   attentionCount,
-  CONNECTION_KIND_KEYS,
   CONNECTOR_STATUS_KEYS,
-  connectionKind,
   connectsAgain,
   isTelegramGroup,
   MESSAGING_INSTALL_RETURN,
@@ -25,9 +24,7 @@ import {
   messagingInstallGrant,
   messagingStatus,
   platformPage,
-  telegramOrchestrator,
   type WorkspacePlatform,
-  workspaceOrchestrator,
 } from "@/features/servers/model/connectors";
 import { useReconnectOffers } from "@/features/servers/model/use-reconnect-offers";
 import { useConnectorAction } from "@/features/servers/model/use-server-connectors";
@@ -37,7 +34,6 @@ import {
   SettingsRow,
   SettingsSection,
 } from "@/features/settings/components/settings-content";
-import { SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { retryNotSent } from "@/features/workspace/model/connection-waits";
 import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
@@ -142,7 +138,6 @@ export function MessagingConnectorPage({
 }) {
   const text = useText();
   const { t, format, errorMessage } = text;
-  const { theme } = useUniwind();
   const {
     connectMessaging,
     completeMessagingInstall,
@@ -167,7 +162,7 @@ export function MessagingConnectorPage({
   const workspace = isWorkspacePlatform(platform) ? MESSAGING_TEXT[platform] : null;
   const status = messagingStatus(platform, connections, agents);
   const attention = attentionCount(platform, connections, agents);
-  const telegramAgent = workspace ? null : telegramOrchestrator(connections, agents);
+  const telegramAgent = workspace ? null : sharedOrchestrator(connections, agents);
   const orchestrator = (connection: MessagingConnection) =>
     workspace ? workspaceOrchestrator(connection, agents) : telegramAgent;
   const orchestrators = [
@@ -314,42 +309,17 @@ export function MessagingConnectorPage({
                   )
             }
           >
-            <SettingsGroupRow>
-              <SettingsRow
-                disclosure={false}
-                supportingText={note(connection)}
-                trailing={
-                  <Typography.Paragraph
-                    type="body-xs"
-                    className={kind === "attention" ? "text-warning-text" : "text-grouped-secondary"}
-                  >
-                    {t(CONNECTION_KIND_KEYS[kind])}
-                  </Typography.Paragraph>
-                }
-              >
-                <Typography.Paragraph>{name}</Typography.Paragraph>
-              </SettingsRow>
-            </SettingsGroupRow>
-            {kind === "live" || kind === "paused" ? (
-              <SettingsGroupRow>
-                <SettingsRow>
-                  <SettingsSwitch
-                    value={connection.enabled}
-                    disabled={action.busy}
-                    label={t("mobile.server.connectors.answerMessages")}
-                    dark={theme === "dark"}
-                    onValueChange={(enabled) =>
-                      void action.perform(async () => {
-                        await setMessagingEnabled(
-                          { platform, workspaceId: connection.workspaceId, enabled },
-                          server.id,
-                        );
-                      })
-                    }
-                  />
-                </SettingsRow>
-              </SettingsGroupRow>
-            ) : null}
+            <ConnectionStatusRows
+              connection={connection}
+              name={name}
+              supportingText={note(connection)}
+              disabled={action.busy}
+              onEnabledChange={(enabled) =>
+                void action.perform(async () => {
+                  await setMessagingEnabled({ platform, workspaceId: connection.workspaceId, enabled }, server.id);
+                })
+              }
+            />
             <MessagingStatusRows serverId={server.id} connection={connection} disabled={action.busy} />
             {(kind === "attention" && connection.state !== "removed") || reconnectOffers.offers(connection) ? (
               <SettingsGroupRow>

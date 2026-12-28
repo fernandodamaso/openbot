@@ -2,7 +2,7 @@ import { type AgentAnalyticsInput, analyticsRange } from "@openbot/contracts/ipc
 import { useState } from "react";
 import { SettingsSection } from "@/features/settings/components/settings-content";
 import { useText } from "@/shared/lib/text";
-import { UsageDateRow } from "./usage-date-row";
+import { DateRow } from "./date-row";
 import { UsageSegments } from "./usage-segments";
 
 export type UsageRange = Omit<AgentAnalyticsInput, "agentId">;
@@ -52,7 +52,7 @@ export function UsageRangePicker({ range, onChange }: { range: UsageRange; onCha
       <UsageSegments options={options} value={String(period)} onChange={selectPeriod} />
       {period === "custom" ? (
         <SettingsSection>
-          <UsageDateRow
+          <DateRow
             label={t("mobile.agent.usage.startDate")}
             date={range.startDate}
             max={today}
@@ -64,7 +64,7 @@ export function UsageRangePicker({ range, onChange }: { range: UsageRange; onCha
               })
             }
           />
-          <UsageDateRow
+          <DateRow
             label={t("mobile.agent.usage.endDate")}
             date={range.endDate}
             max={today}

@@ -1,13 +1,11 @@
 import {
-  type AgentDockAction,
-  type AgentDockDisplayInfo,
-  type AgentDockOffset,
   type AgentDockPresentation,
   isAgentDockAction,
   isAgentDockDisplayInfoList,
   isAgentDockOffset,
   isAgentDockPresentation,
 } from "@openbot/contracts/ipc";
+import { guardedDecoder } from "@openbot/contracts/ipc-decoding";
 
 export function decodeAgentDockPresentation(value: unknown): AgentDockPresentation | null {
   if (value === null) return null;
@@ -15,17 +13,6 @@ export function decodeAgentDockPresentation(value: unknown): AgentDockPresentati
   return value;
 }
 
-export function decodeAgentDockAction(value: unknown): AgentDockAction {
-  if (isAgentDockAction(value)) return value;
-  throw new Error("Invalid agent dock action.");
-}
-
-export function decodeAgentDockOffset(value: unknown): AgentDockOffset {
-  if (isAgentDockOffset(value)) return value;
-  throw new Error("Invalid agent dock position.");
-}
-
-export function decodeAgentDockDisplays(value: unknown): AgentDockDisplayInfo[] {
-  if (isAgentDockDisplayInfoList(value)) return value;
-  throw new Error("Invalid agent dock display list.");
-}
+export const decodeAgentDockAction = guardedDecoder(isAgentDockAction, "agent dock action");
+export const decodeAgentDockOffset = guardedDecoder(isAgentDockOffset, "agent dock position");
+export const decodeAgentDockDisplays = guardedDecoder(isAgentDockDisplayInfoList, "agent dock display list");

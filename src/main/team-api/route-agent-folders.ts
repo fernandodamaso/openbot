@@ -5,14 +5,10 @@ import { sourceText } from "@openbot/i18n/source";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin, requireListedAgent, requireVisibleBodyAgent } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin, requireListedAgent, requireVisibleBodyAgent } from "./request-helpers";
 
 function parsed<T>(parse: (value: unknown) => T, body: DynamicRecord): T {
-  try {
-    return parse(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid agent folder input.");
-  }
+  return parsedInput(parse, body, "Invalid agent folder input.");
 }
 
 export async function routeAgentFolders(

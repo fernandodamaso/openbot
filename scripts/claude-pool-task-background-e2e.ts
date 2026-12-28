@@ -16,7 +16,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
-import type { ClaudeCliInfo } from "../src/backend/cli";
+import type { AgentCliInfo } from "../src/backend/cli";
 import { CLAUDE_CLI_API_KEY_ACCOUNT_TYPE, type ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
@@ -114,17 +114,18 @@ setInterval(() => {
     summary: "Done.", output_file: "", session_id: sessionId, uuid: randomUUID() });
   write({ type: "system", subtype: "background_tasks_changed", tasks: [], session_id: sessionId, uuid: randomUUID() });
   log({ event: "background-ended" });
-  if (background.includes(${JSON.stringify(HOLD)})) hold("background", "Background work done.");
+  if (background.includes(${JSON.stringify(`${BACKGROUND} and ${HOLD}`)})) hold("background", "Background work done.");
   else answer("Background work done.");
 }, 25).unref();
 const turn = (message) => {
   const line = JSON.stringify(message);
   if (line.includes(${JSON.stringify(BACKGROUND)}) && !background) {
     background = line;
-    log({ event: "background-started" });
+    log({ event: "background-started", text: line });
+    const task = { task_id: "bg-" + process.pid, task_type: "local_bash", description: "Build in " + process.pid };
+    write({ type: "system", subtype: "task_started", ...task, is_backgrounded: true, session_id: sessionId, uuid: randomUUID() });
     answer("Started.");
-    write({ type: "system", subtype: "background_tasks_changed", tasks: [{ id: "bg-" + process.pid, type: "local_agent" }],
-      session_id: sessionId, uuid: randomUUID() });
+    write({ type: "system", subtype: "background_tasks_changed", tasks: [task], session_id: sessionId, uuid: randomUUID() });
     return;
   }
   if (fs.existsSync(${JSON.stringify(root)} + "/limit-" + accountName)) return refuse();
@@ -146,7 +147,7 @@ let withoutExtraModel: string | null = null;
 class AccountStandIn extends ClaudeStandIn {
   readonly accountName: string;
 
-  constructor(cli: ClaudeCliInfo, accountEnvironment?: Readonly<Record<string, string>>) {
+  constructor(cli: AgentCliInfo, accountEnvironment?: Readonly<Record<string, string>>) {
     super(
       new ClaudeAgentClient(
         cli,
@@ -165,6 +166,8 @@ class AccountStandIn extends ClaudeStandIn {
   }
 
   runsBackgroundWork = () => this.real.runsBackgroundWork();
+
+  unfinishedBackgroundWork = (threadId: string) => this.real.unfinishedBackgroundWork(threadId);
 
   crash(): void {
     Effect.runFork(this.real.stop());
@@ -272,6 +275,7 @@ const workflowTools: WorkflowTools = {
   remove: unusedInCheck,
   saveGraph: unusedInCheck,
   startRun: unusedInCheck,
+  requestRuns: () => [],
   agentRunWorks: () => false,
   runStep: unusedInCheck,
   runs: unusedInCheck,
@@ -279,6 +283,7 @@ const workflowTools: WorkflowTools = {
   stepSettings: unusedInCheck,
   runGraph: unusedInCheck,
   stepRanAs: unusedInCheck,
+  stepWait: unusedInCheck,
   giveAnswer: unusedInCheck,
 };
 const agents = new AgentService({
@@ -376,6 +381,136 @@ async function failedChannelTask(agentId: string): Promise<string> {
     }),
   );
   return JSON.stringify([assignment, agents.channels.store.tasks(channelId)]);
+}
+
+async function leftOutSteps(secondId: string, thirdId: string) {
+  const pool = (leftOut: string[]) => runCauseEffect(agents.setProviderAccountPool("claude", true, leftOut));
+  const author = { id: "local", name: "Alex" };
+  const operation = (channelId: string) => ({ channelId, operationId: randomUUID() });
+  const holds = (entry: ProcessEntry, text: string) =>
+    entry.text?.includes(text) === true && !entry.text.includes("Answer format");
+  const newest = (text: string) => entries().findLast((entry) => holds(entry, text));
+  const accountOfProcess = (pid: number | undefined) => {
+    const folder = entries().find((entry) => entry.event === "start" && entry.pid === pid)?.configDir;
+    return folder ? basename(folder) : DEFAULT_PROVIDER_ACCOUNT_ID;
+  };
+  const begun = (text: string) =>
+    waitFor(`"${text}" to start`, () =>
+      entries().find((entry) => entry.event === "background-started" && holds(entry, text)),
+    );
+  const continued = (text: string) =>
+    waitFor(`"${text}" to continue on the pool account`, () => {
+      const entry = newest(text);
+      return entry && accountOfProcess(entry.pid) === secondId ? entry : null;
+    });
+  await runCauseEffect(agents.setProviderAccountPool("claude", false, []));
+  const chat = await create("Chat");
+  const tasks = await create("Tasks");
+  const member = await create("Member");
+  const busy = await create("Busy");
+  const both = await create("Both");
+  const pinned = await create("Pinned");
+  await pool([secondId, thirdId]);
+  await runCauseEffect(agents.updateAgent({ agentId: pinned, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID }, pinned));
+  assert.equal(store.get(pinned)?.pinnedAccountId, DEFAULT_PROVIDER_ACCOUNT_ID);
+
+  await send(chat, `${BACKGROUND} build-chat`);
+  const task = await runCauseEffect(agents.startTask({ agentId: tasks, text: `${BACKGROUND} build-task` }));
+  const channelId = randomUUID();
+  const say = (text: string) =>
+    runCauseEffect(
+      agents.channels.command(
+        {
+          ...operation(channelId),
+          type: "send",
+          text,
+          recipientAgentId: member,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        author,
+      ),
+    );
+  const draft = { name: "Left out", title: "", instructions: "", leadAgentId: member, members: [{ agentId: member }] };
+  await runCauseEffect(agents.channels.command({ ...operation(channelId), type: "save", draft }, author));
+  await say(`${BACKGROUND} build-channel`);
+  await send(busy, `${BACKGROUND} build-busy`);
+  await send(both, `${BACKGROUND} both-chat`);
+  const bothTask = await runCauseEffect(agents.startTask({ agentId: both, text: `${BACKGROUND} both-task` }));
+  await Promise.all(["both-chat", "both-task"].map(begun));
+  await send(pinned, `${BACKGROUND} build-pinned`);
+  const names = ["build-chat", "build-task", "build-channel", "build-busy", "build-pinned"];
+  const [chatWork, taskWork, channelWork, busyWork, pinnedWork] = await Promise.all(names.map(begun));
+  assert.ok(chatWork && taskWork && channelWork && busyWork && pinnedWork);
+  await waitFor("the first turns to end", () => [tasks, member, both].every(idle));
+
+  await pool([DEFAULT_PROVIDER_ACCOUNT_ID, secondId, thirdId]);
+  await send(chat, "Every account is left out.");
+  step("background work continues when no pool account is ready", chat, () => {
+    assert.equal(accountOf(chat), DEFAULT_PROVIDER_ACCOUNT_ID);
+    assert.ok(live().includes(chatWork.pid), "The background work stopped with no account to move to.");
+  });
+
+  const running = send(busy, `${HOLD}:busy`);
+  await waitFor("the held turn to run", () => entries().some((entry) => entry.name === "busy"));
+  await pool([DEFAULT_PROVIDER_ACCOUNT_ID, thirdId]);
+  const chatAgain = await continued("build-chat");
+  const taskAgain = await continued("build-task");
+  await Promise.all(["both-chat", "both-task"].map(continued));
+  await waitFor("both threads to rest", () => idle(both));
+  await send(both, "Next both-message.");
+  step("a chat and a thread of one agent each continue once in one new session", both, () => {
+    const onPool = (text: string) =>
+      entries().filter((entry) => holds(entry, text) && accountOfProcess(entry.pid) === secondId);
+    assert.equal(onPool("both-task").length, 1);
+    assert.deepEqual([...new Set(onPool("both-").map(({ pid }) => pid))].length, 2);
+    for (const threadId of [store.get(both)?.threadId ?? "", bothTask.threadId])
+      assert.equal(store.database.listProviderSessions(threadId).length, 2);
+  });
+  await waitFor("the channel member to move", () => accountOf(member) === secondId);
+  step("a chat with background work leaves a left-out account at once and continues", chat, () => {
+    assert.equal(accountOf(chat), secondId);
+    assert.ok(!live().includes(chatWork.pid), "The process on the left-out account still runs.");
+    assert.match(chatAgain.text ?? "", /left the Claude account of this chat out of the account pool/u);
+    assert.doesNotMatch(chatAgain.text ?? "", /SendMessage/u);
+  });
+  step("a thread with background work leaves a left-out account and continues", tasks, () => {
+    assert.ok(!live().includes(taskWork.pid), "The process on the left-out account still runs.");
+    assert.match(taskAgain.text ?? "", /left the Claude account of this chat out of the account pool/u);
+    assert.equal(
+      entries().find((entry) => entry.event === "start" && entry.pid === taskAgain.pid)?.sessionId,
+      store.database.listProviderSessions(task.threadId).find((session) => session.state === "active")
+        ?.externalSessionId,
+    );
+  });
+  step("a running turn ends before the agent leaves a left-out account", busy, () => {
+    assert.equal(accountOf(busy), DEFAULT_PROVIDER_ACCOUNT_ID);
+    assert.ok(live().includes(busyWork.pid), "The running turn stopped.");
+  });
+  writeFileSync(join(root, "release-busy"), "");
+  await running;
+  await continued("build-busy");
+  await say("What is the state?");
+  const channelAgain = await continued("What is the state?");
+  step("a channel member learns at its next message what stopped", member, () => {
+    assert.ok(!live().includes(channelWork.pid), "The process on the left-out account still runs.");
+    assert.match(channelAgain.text ?? "", /left the Claude account of this chat out of the account pool/u);
+  });
+  step("an agent that chose the left-out account keeps it and its background work", pinned, () => {
+    assert.equal(accountOf(pinned), DEFAULT_PROVIDER_ACCOUNT_ID);
+    assert.ok(live().includes(pinnedWork.pid), "The background work of the pinned agent stopped.");
+  });
+  step("no background work wakes an agent on the left-out account", chat, () => {
+    const moved = new Set([chatWork.pid, taskWork.pid, channelWork.pid, busyWork.pid]);
+    assert.ok(!entries().some((entry) => moved.has(entry.pid) && entry.event === "background-ended"));
+  });
+  for (const pid of live()) writeFileSync(join(root, `finish-${pid}`), "");
+  await waitFor("the continued work to end", () =>
+    [chatAgain, taskAgain, pinnedWork].every(({ pid }) =>
+      entries().some((entry) => entry.pid === pid && entry.event === "background-ended"),
+    ),
+  );
+  await waitFor("the agents to be idle", () => [chat, tasks, member, busy, both, pinned].every(idle));
 }
 
 async function ownProcessSteps(accountId: string) {
@@ -797,6 +932,7 @@ try {
   step("the pool move runs after the background work ends", worker, () => {
     assert.equal(accountOf(worker), second.id, "The agent did not move after its background work ended.");
   });
+  await leftOutSteps(second.id, third.id);
   await ownProcessSteps(second.id);
   await signedOutPoolSteps(second.id, third.id);
   await builderKeySteps([second.id, third.id]);

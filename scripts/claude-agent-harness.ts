@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
+import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString } from "../src/backend/protocol";
 
@@ -36,7 +36,7 @@ export const messageNames = (value: unknown): string[] =>
     : [];
 
 export function startClaudeAgent(
-  cli: ClaudeCliInfo,
+  cli: AgentCliInfo,
   createQuery: ReturnType<typeof observedQuery>,
   options: { userSetup: boolean; requestTimeoutMs: number; promptSuggestions?: () => boolean },
 ) {

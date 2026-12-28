@@ -126,6 +126,13 @@ export const messages = {
   "routine.history.nothingNew": "Niets nieuws",
   "routine.history.linkedFailed": "{name} is mislukt: {reason}",
   "routine.history.linkedUnfinished": "{name} is niet klaar geworden.",
+  "routine.history.linkedNotStarted": "{name} is niet gestart",
+  "routine.history.linkedNotStartedMore": {
+    one: "{name} en nog {count} agent zijn niet gestart",
+    other: "{name} en nog {count} agents zijn niet gestart",
+  },
+  "routine.history.notStarted.noReport": "de vorige agent eindigde zonder verslag",
+  "routine.history.notStarted.notFinished": "de vorige agent is niet klaar geworden",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Kan de webhookverzoeken niet laden.",
   "routine.card.running": { one: "{count} routine actief", other: "{count} routines actief" },

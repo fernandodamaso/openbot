@@ -22,7 +22,6 @@ import {
   notificationException,
   notificationMuteActive,
 } from "@openbot/team-client/notification-rules";
-import { classifyFailure } from "@openbot/telemetry";
 import {
   Button,
   Check,
@@ -48,7 +47,6 @@ import {
   SettingsSection,
   SwitchField,
   Trash2,
-  toast,
   X,
 } from "@openbot/ui";
 import { createEffect, createSignal, For, Show } from "solid-js";
@@ -57,7 +55,7 @@ import { type TextValue, useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { serverMuteDescription } from "../servers/ServerActionItems";
 import { ServerMark } from "../servers/ServerRail";
-import { NotificationScopeTitle } from "./NotificationMatrix";
+import { createNotificationChange, NotificationScopeTitle } from "./NotificationMatrix";
 
 export interface NotificationRulesAgent extends Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarUrl"> {
   id: string;
@@ -396,22 +394,11 @@ function awayName(text: TextValue, value: string): string {
 export function NotificationRules(props: NotificationRulesProps) {
   const text = useText();
   const { t } = text;
+  const { run } = createNotificationChange();
   const [open, setOpen] = createSignal<NotificationRulesTarget | null>(null);
   let root: HTMLDivElement | undefined;
   let handledFocus = 0;
   const now = () => Date.now();
-
-  function showFailure(error: unknown): void {
-    toast.error(t("server.notifications.changeFailedTitle"), {
-      error,
-      fallback: t("server.notifications.changeFailedDescription"),
-      report: { operation: "settings", source: "action", cause_code: classifyFailure(error) },
-    });
-  }
-
-  function run(action: () => Promise<void>): void {
-    void action().catch(showFailure);
-  }
 
   function changeDefaults(change: (defaults: NotificationDefaults) => NotificationDefaults): void {
     const current = props.defaults;
@@ -856,7 +843,7 @@ function ExceptionPanel(props: {
                   <For each={NOTIFICATION_RULE_LEVELS}>
                     {(item) => (
                       <RadioGroup.Item value={item} class="notification-rules-level">
-                        <RadioGroup.ItemInput class="notification-rules-level-input" />
+                        <RadioGroup.ItemInput class="sr-only notification-rules-level-input" />
                         <span class="notification-rules-level-copy">
                           <RadioGroup.ItemLabel class="notification-rules-level-label">
                             {item === "default" ? t("settings.notificationRules.useDefault") : t(LEVEL_LABELS[item])}

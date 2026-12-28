@@ -10,28 +10,17 @@ import type { PluginCatalog } from "@openbot/contracts/plugin-catalog";
 import { runTeamEffect } from "@openbot/team-client";
 import { createMarketplaceCatalog, type MarketplaceCatalog } from "@openbot/team-client/marketplace-catalog";
 import { fetch } from "@/features/support/model/logged-fetch";
-
-const CATALOG_REQUEST_TIMEOUT_MS = 10_000;
+import { withRequestTimeout } from "@/shared/lib/request-timeout";
 
 export const MARKETPLACE_PAGE_SIZE = 50;
 
 function catalogFor(apiUrl: string): MarketplaceCatalog {
-  return createMarketplaceCatalog(async (input, init) => {
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    init?.signal?.addEventListener("abort", abort, { once: true });
-    if (init?.signal?.aborted) controller.abort();
-    const timeout = setTimeout(abort, CATALOG_REQUEST_TIMEOUT_MS);
-    try {
-      return await fetch(new URL(String(input), apiUrl).toString(), {
-        headers: { accept: "application/json" },
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeout);
-      init?.signal?.removeEventListener("abort", abort);
-    }
-  });
+  return createMarketplaceCatalog((input, init) =>
+    withRequestTimeout(
+      (signal) => fetch(new URL(String(input), apiUrl).toString(), { headers: { accept: "application/json" }, signal }),
+      init?.signal,
+    ),
+  );
 }
 
 export function catalogImageUrl(apiUrl: string, url: string | null | undefined): string | null {

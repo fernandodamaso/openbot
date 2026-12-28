@@ -197,6 +197,29 @@
   background: var(--sidebar-row-selected);
 }
 
+:root[data-openbot-window-glass]
+  .app-window
+  :is(
+    .conversation-header .agent-threads-fill,
+    .conversation-header .conversation-title.ui-button[data-tab][data-selected],
+    .conversation-header .agent-threads-switcher.ui-button:not(:hover, [aria-expanded="true"]),
+    .side-panel-header .side-panel-tab[data-selected]:not([data-dragged=""])
+  ) {
+  background-color: color-mix(in srgb, var(--openbot-text-primary) 10%, transparent);
+}
+
+:root[data-openbot-window-glass]
+  .app-window
+  :is(
+    .conversation-header .conversation-title.ui-button[data-tab]:hover:not([data-selected]),
+    .conversation-header .agent-threads-switcher.ui-button:is(:hover, [aria-expanded="true"]),
+    .conversation-header
+      .agent-threads-tab:not([aria-selected="true"], [data-renaming], [data-dragged=""]):is(:hover, [data-menu-open]),
+    .side-panel-header .side-panel-tab:hover:not([data-selected], [data-dragged=""])
+  ) {
+  background-color: var(--openbot-hover);
+}
+
 :root[data-openbot-window-glass] .app-window .composer:not(:focus-within) {
   border-color: color-mix(in srgb, var(--openbot-text-primary) 14%, transparent);
 }

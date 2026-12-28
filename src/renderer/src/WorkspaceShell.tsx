@@ -179,70 +179,44 @@ export function WorkspaceShell(props: {
     );
   }
   const tasksSupported = () => activeServerSupportsCapability(AGENT_TASKS_CAPABILITY);
-  createEffect(
-    () => {
-      const server = activeServer();
-      return middlePane() === "tasks" && !tasksSupported() && !!server?.compatibility?.hostAppVersion;
-    },
-    (unsupported) => {
-      if (unsupported) usage.closeUsage();
-    },
-  );
-  createEffect(
-    () => {
-      const server = activeServer();
-      if (usage.state.serverId === null) return false;
-      if (usage.state.view === "game-studio")
-        return (server?.kind === "local" || !!server?.compatibility?.hostAppVersion) && !usage.gameStudioAvailable();
-      if (usage.state.view !== "library") return false;
-      return !!server?.compatibility?.hostAppVersion && !serverHasStorage(server);
-    },
-    (unsupported) => {
-      if (unsupported) usage.closeUsage();
-    },
-  );
-  createEffect(
-    () => {
-      const server = activeServer();
-      if (usage.state.serverId === null || usage.state.view !== "crm") return false;
-      if (usage.crmEnabled() === false) return true;
-      return !!server?.compatibility?.hostAppVersion && !serverCanAdminister(server, CRM_CAPABILITY);
-    },
-    (unsupported) => {
-      if (unsupported) usage.closeUsage();
-    },
-  );
-  createEffect(
-    () => {
-      const server = activeServer();
-      if (usage.state.serverId === null || usage.state.view !== "tables") return false;
-      return !!server?.compatibility?.hostAppVersion && !serverCanAdminister(server, SHARED_TABLE_ROWS_CAPABILITY);
-    },
-    (unsupported) => {
-      if (unsupported) usage.closeUsage();
-    },
-  );
-  createEffect(
-    () => {
-      const server = activeServer();
-      if (usage.state.serverId === null || usage.state.view !== "email") return false;
-      if (usage.emailEnabled() === false) return true;
-      return !!server?.compatibility?.hostAppVersion && !serverHasEmail(server);
-    },
-    (unsupported) => {
-      if (unsupported) usage.closeUsage();
-    },
-  );
-  createEffect(
-    () => {
-      const server = activeServer();
-      if (dashboardWindow || usage.state.serverId === null || usage.state.view !== "dashboard") return false;
-      return !!server?.compatibility?.hostAppVersion && !serverHasDashboard(server);
-    },
-    (unsupported) => {
-      if (unsupported) usage.closeUsage();
-    },
-  );
+  const closeUsageWhen = (unsupported: () => boolean) =>
+    createEffect(unsupported, (close) => {
+      if (close) usage.closeUsage();
+    });
+  closeUsageWhen(() => {
+    const server = activeServer();
+    return middlePane() === "tasks" && !tasksSupported() && !!server?.compatibility?.hostAppVersion;
+  });
+  closeUsageWhen(() => {
+    const server = activeServer();
+    if (usage.state.serverId === null) return false;
+    if (usage.state.view === "game-studio")
+      return (server?.kind === "local" || !!server?.compatibility?.hostAppVersion) && !usage.gameStudioAvailable();
+    if (usage.state.view !== "library") return false;
+    return !!server?.compatibility?.hostAppVersion && !serverHasStorage(server);
+  });
+  closeUsageWhen(() => {
+    const server = activeServer();
+    if (usage.state.serverId === null || usage.state.view !== "crm") return false;
+    if (usage.crmEnabled() === false) return true;
+    return !!server?.compatibility?.hostAppVersion && !serverCanAdminister(server, CRM_CAPABILITY);
+  });
+  closeUsageWhen(() => {
+    const server = activeServer();
+    if (usage.state.serverId === null || usage.state.view !== "tables") return false;
+    return !!server?.compatibility?.hostAppVersion && !serverCanAdminister(server, SHARED_TABLE_ROWS_CAPABILITY);
+  });
+  closeUsageWhen(() => {
+    const server = activeServer();
+    if (usage.state.serverId === null || usage.state.view !== "email") return false;
+    if (usage.emailEnabled() === false) return true;
+    return !!server?.compatibility?.hostAppVersion && !serverHasEmail(server);
+  });
+  closeUsageWhen(() => {
+    const server = activeServer();
+    if (dashboardWindow || usage.state.serverId === null || usage.state.view !== "dashboard") return false;
+    return !!server?.compatibility?.hostAppVersion && !serverHasDashboard(server);
+  });
   const paywall = createServerPaywall({
     server: activeServer,
     subscribe: (request) => serversPort().hostedServers.openCustomCheckout(request),

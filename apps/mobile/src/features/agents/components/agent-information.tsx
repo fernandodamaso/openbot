@@ -99,16 +99,7 @@ export function AgentInformation({
 }: {
   agent: MobileAgent;
   available: boolean;
-  section:
-    | "usage"
-    | "memories"
-    | "archived-memories"
-    | "routines"
-    | "memory"
-    | "archived-memory"
-    | "routine"
-    | "skills"
-    | "files";
+  section: ListKind | RecordKind;
 }) {
   useEffect(() => {
     if (section === "usage") mobileAnalytics.track("usage_viewed", { scope: "agent" });

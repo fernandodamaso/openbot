@@ -188,49 +188,39 @@ export function AppAccessGate() {
         >
           {(account) => (
             <Show
-              when={(setup.setupState()?.completed || openingJoinedServer()) && !resume()}
+              when={
+                ((setup.setupState()?.completed || openingJoinedServer()) && !resume()) || !scope.connection.hasContent
+              }
               fallback={
-                <Show
-                  when={scope.connection.hasContent}
-                  fallback={
-                    <WorkspaceShell
-                      account={account}
-                      behindSplash={splashMoving}
-                      splashShown={splashShown}
-                      onStartupReady={() => setWorkspaceReady(true)}
-                    />
-                  }
-                >
-                  <Show when={!setup.setupReadFailed()} fallback={<SetupReadError />}>
-                    <Show
-                      when={setup.pendingInviteUrl().trim()}
-                      fallback={
-                        <Loading fallback={<LoadingScreen />}>
-                          <WorkspaceFirstRun
-                            {...setupProviders}
-                            accountId={account().id}
-                            initialName={account().name ?? ""}
-                            resume={resume()}
-                            state={
-                              setup.setupState() ?? { completed: false, preferredProvider: null, preferredModel: null }
-                            }
-                            onAnalyticsChoice={(enabled, chosen) =>
-                              settings.updateGeneralSettings(
-                                { ...settings.generalSettings(), productAnalytics: enabled },
-                                { analyticsChosen: chosen },
-                              )
-                            }
-                            onProviderStepShown={detection.scanOnce}
-                            logoVariant={platform.appInfo()?.variant ?? "production"}
-                            existingServers={accountServers()}
-                            onOpenServer={openServerDuringSetup}
-                            joinScreen={(onBack) => <JoinSetup accountEmail={account().email} onBack={onBack} />}
-                          />
-                        </Loading>
-                      }
-                    >
-                      <JoinSetup accountEmail={account().email} />
-                    </Show>
+                <Show when={!setup.setupReadFailed()} fallback={<SetupReadError />}>
+                  <Show
+                    when={setup.pendingInviteUrl().trim()}
+                    fallback={
+                      <Loading fallback={<LoadingScreen />}>
+                        <WorkspaceFirstRun
+                          {...setupProviders}
+                          accountId={account().id}
+                          initialName={account().name ?? ""}
+                          resume={resume()}
+                          state={
+                            setup.setupState() ?? { completed: false, preferredProvider: null, preferredModel: null }
+                          }
+                          onAnalyticsChoice={(enabled, chosen) =>
+                            settings.updateGeneralSettings(
+                              { ...settings.generalSettings(), productAnalytics: enabled },
+                              { analyticsChosen: chosen },
+                            )
+                          }
+                          onProviderStepShown={detection.scanOnce}
+                          logoVariant={platform.appInfo()?.variant ?? "production"}
+                          existingServers={accountServers()}
+                          onOpenServer={openServerDuringSetup}
+                          joinScreen={(onBack) => <JoinSetup accountEmail={account().email} onBack={onBack} />}
+                        />
+                      </Loading>
+                    }
+                  >
+                    <JoinSetup accountEmail={account().email} />
                   </Show>
                 </Show>
               }

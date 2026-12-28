@@ -1,4 +1,4 @@
-import { Dynamic, type JSX } from "@solidjs/web";
+import { Dynamic, dynamic, type JSX } from "@solidjs/web";
 import { createMemo, For, Show } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { useText } from "../../text";
@@ -202,17 +202,18 @@ function WordTable(props: {
       <table class="word-document-table" data-borders={props.borders ? "true" : "false"}>
         <tbody>
           <For each={props.rows}>
-            {(row) => (
-              <tr class="word-document-table-row" data-header={row.header ? "true" : undefined}>
-                <For each={row.cells}>
-                  {(cell) => {
-                    const style = cellCss(cell);
-                    const darkFill = cell.darkBackground ? "true" : undefined;
-                    const rowSpan = cell.rowSpan > 1 ? cell.rowSpan : undefined;
-                    const colSpan = cell.columnSpan > 1 ? cell.columnSpan : undefined;
-                    if (row.header) {
+            {(row) => {
+              const Cell = dynamic(() => (row.header ? "th" : "td"));
+              return (
+                <tr class="word-document-table-row" data-header={row.header ? "true" : undefined}>
+                  <For each={row.cells}>
+                    {(cell) => {
+                      const style = cellCss(cell);
+                      const darkFill = cell.darkBackground ? "true" : undefined;
+                      const rowSpan = cell.rowSpan > 1 ? cell.rowSpan : undefined;
+                      const colSpan = cell.columnSpan > 1 ? cell.columnSpan : undefined;
                       return (
-                        <th
+                        <Cell
                           class="word-document-table-cell"
                           colspan={colSpan}
                           rowspan={rowSpan}
@@ -220,24 +221,13 @@ function WordTable(props: {
                           style={style}
                         >
                           <WordCellParagraphs paragraphs={cell.paragraphs} onOpenLink={props.onOpenLink} />
-                        </th>
+                        </Cell>
                       );
-                    }
-                    return (
-                      <td
-                        class="word-document-table-cell"
-                        colspan={colSpan}
-                        rowspan={rowSpan}
-                        data-dark-fill={darkFill}
-                        style={style}
-                      >
-                        <WordCellParagraphs paragraphs={cell.paragraphs} onOpenLink={props.onOpenLink} />
-                      </td>
-                    );
-                  }}
-                </For>
-              </tr>
-            )}
+                    }}
+                  </For>
+                </tr>
+              );
+            }}
           </For>
         </tbody>
       </table>

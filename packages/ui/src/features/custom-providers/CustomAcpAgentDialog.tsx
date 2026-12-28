@@ -11,19 +11,17 @@ import {
   CircleCheck,
   Dialog,
   Field,
-  Heading,
-  IconButton,
   Input,
   Plug,
   ShieldCheck,
   Spinner,
   Text,
   TriangleAlert,
-  X,
 } from "@openbot/ui";
 import { createEffect, createSignal, createStore, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
 import { createScrollFades } from "../../components/createScrollFades";
 import { useText } from "../../text";
+import { CustomProviderHeader } from "./CustomProviderHeader";
 import {
   type AcpAgentCheck,
   type CustomAcpAgentDraft,
@@ -158,28 +156,13 @@ export function CustomAcpAgentDialog(props: CustomAcpAgentDialogProps) {
             </Dialog.Title>
             <Dialog.Description class="sr-only">{t("customProvider.acp.description")}</Dialog.Description>
 
-            <header class="custom-provider-header">
-              <span class="custom-provider-mark" aria-hidden="true">
-                <Bot />
-              </span>
-              <div class="custom-provider-title">
-                <Heading as="h2" size="md">
-                  {t("customProvider.acp.heading")}
-                </Heading>
-                <Text tone="muted" variant="caption">
-                  {t("customProvider.acp.subtitle")}
-                </Text>
-              </div>
-              <IconButton
-                class="custom-provider-close"
-                label={t("common.close")}
-                variant="ghost"
-                disabled={busy()}
-                onClick={props.onCancel}
-              >
-                <X />
-              </IconButton>
-            </header>
+            <CustomProviderHeader
+              icon={<Bot />}
+              title={t("customProvider.acp.heading")}
+              subtitle={t("customProvider.acp.subtitle")}
+              busy={busy()}
+              onClose={props.onCancel}
+            />
 
             <form
               class="custom-provider-body"

@@ -8,7 +8,6 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
 import { EMAIL_DESIGN_KEYS } from "@/features/email/accounts/email-account-text";
 import { ColorChip, EmailAccountsNote, FormError } from "@/features/email/accounts/email-accounts-parts";
-import { EmailAddHeaderButton } from "@/features/email/accounts/email-add-header-button";
 import { useLibraryActions } from "@/features/email/accounts/email-library";
 import { useEmailSheetPages } from "@/features/email/accounts/email-sheet-pages";
 import {
@@ -19,6 +18,7 @@ import {
 } from "@/features/email/accounts/library-row-menu";
 import { useEmailAccess } from "@/features/email/hooks/use-email-access";
 import { useEmailTemplates } from "@/features/email/hooks/use-email-templates";
+import { HeaderAddAction } from "@/features/servers/components/header-add-action";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { useText } from "@/shared/lib/text";
 
@@ -52,7 +52,7 @@ function TemplateList({ serverId }: { serverId: string }) {
 
   return (
     <SettingsContent>
-      <EmailAddHeaderButton
+      <HeaderAddAction
         label={t("mobile.emailAccounts.templates.new")}
         hidden={host === null}
         disabled={full || busy}

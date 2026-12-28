@@ -10,6 +10,7 @@ import { savedVoiceLanguages } from "../voice-languages";
 import { voiceCaptureError } from "../voice-status";
 import { createTalkControl } from "../voice-talk-mode";
 import {
+  createSilentMicrophoneNotice,
   LEVEL_INTERVAL_MS,
   type LiveConversationDeps,
   type LiveState,
@@ -68,6 +69,15 @@ export function createCodexLiveConversation(
   let holding = false;
   let awaitingAgent = false;
   let ending: GoodbyeWait | null = null;
+  const silentMicrophone = createSilentMicrophoneNotice({
+    microphone: () => microphone,
+    error: () => state.error,
+    setError: (error) => {
+      setState((draft) => {
+        draft.error = error;
+      });
+    },
+  });
 
   function setStep(next: LiveStep): void {
     step = next;
@@ -188,6 +198,8 @@ export function createCodexLiveConversation(
     meterTimer = setInterval(() => {
       const analyser = step === "speaking" && !holding ? replyMeter : microphoneMeter;
       const level = analyser && !(step !== "speaking" && muted) ? loudness(analyser, samples) : 0;
+      if (analyser && analyser === microphoneMeter && !muted && !ending && context?.state === "running")
+        silentMicrophone.listen(samples, { holding: talk.push(), countsSilence: step === "listening" });
       setState((draft) => {
         draft.levels = [...draft.levels.slice(1), level];
       });
@@ -275,6 +287,7 @@ export function createCodexLiveConversation(
   }
 
   function release(): void {
+    silentMicrophone.reset();
     ending?.cancel();
     ending = null;
     if (meterTimer) clearInterval(meterTimer);
@@ -305,7 +318,9 @@ export function createCodexLiveConversation(
     },
     released(cancelled) {
       endHold(!cancelled);
+      const heldInSilence = !cancelled && silentMicrophone.heldInSilence();
       if (!muted) applyMute(true);
+      if (heldInSilence) silentMicrophone.show();
     },
   });
 
@@ -324,6 +339,7 @@ export function createCodexLiveConversation(
 
   function applyMute(disableInput: boolean): void {
     muted = disableInput;
+    silentMicrophone.reset();
     updateMicrophone();
     setState((draft) => {
       draft.muted = disableInput;

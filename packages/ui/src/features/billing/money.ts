@@ -1,6 +1,7 @@
-import type { BillingCurrency } from "@openbot/contracts/billing";
+import type { BillingCurrency, BillingServerPlan } from "@openbot/contracts/billing";
 import type { HostedServerCatalogPlan } from "@openbot/contracts/hosted-servers";
 import type { AppFormat } from "@openbot/i18n";
+import type { TextValue } from "../../text";
 
 export function formatMinorMoney(format: AppFormat, minor: number, currency: BillingCurrency): string {
   const whole = minor % 100 === 0;
@@ -10,6 +11,24 @@ export function formatMinorMoney(format: AppFormat, minor: number, currency: Bil
     currencyDisplay: "narrowSymbol",
     minimumFractionDigits: whole ? 0 : 2,
     maximumFractionDigits: whole ? 0 : 2,
+  });
+}
+
+export function formatBilledAmount(format: AppFormat, amount: number, currency: BillingCurrency): string {
+  return format.number(amount / 100, {
+    style: "currency",
+    currency: currency.toUpperCase(),
+    minimumFractionDigits: amount % 100 === 0 ? 0 : 2,
+  });
+}
+
+export function formatPlanPrice(
+  { t, format }: Pick<TextValue, "t" | "format">,
+  { amount, currency, interval }: BillingServerPlan,
+): string {
+  if (amount === null) return t(interval === "month" ? "billing.interval.month" : "billing.interval.year");
+  return t(interval === "month" ? "billing.server.price.month" : "billing.server.price.year", {
+    amount: formatBilledAmount(format, amount, currency),
   });
 }
 

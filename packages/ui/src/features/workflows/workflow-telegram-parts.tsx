@@ -10,12 +10,12 @@ import {
   type WorkflowTelegramEvent,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import { AtSign, CirclePlus, Megaphone, MessageSquare, MessageSquareReply, Zap } from "@openbot/ui";
-import type { JSX } from "@solidjs/web";
+import { AtSign, MessageSquare, Zap } from "@openbot/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 import { TelegramMark } from "../settings/brand-marks";
 import { useBoard } from "./workflow-board";
+import { ACTION_ICONS } from "./workflow-channel-parts";
 import { asString, type Choice, oneOf, useField, useTextField } from "./workflow-node-parts";
 import { InputRow, SettingRow, SettingsFoot, StaticRow } from "./workflow-setting-rows";
 
@@ -32,12 +32,6 @@ const ACTION_LABEL = {
   post: "workflow.telegram.action.post",
   react: "workflow.telegram.action.react",
 } as const satisfies Record<WorkflowTelegramAction, AppTextKey>;
-
-const ACTION_ICONS: Record<WorkflowTelegramAction, () => JSX.Element> = {
-  reply: () => <MessageSquareReply aria-hidden="true" />,
-  post: () => <Megaphone aria-hidden="true" />,
-  react: () => <CirclePlus aria-hidden="true" />,
-};
 
 const EMOJI_LABEL = {
   "👍": "workflow.telegram.emoji.thumbsUp",

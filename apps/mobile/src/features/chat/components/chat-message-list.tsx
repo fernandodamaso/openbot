@@ -132,7 +132,6 @@ import { useChatBackdrop } from "@/features/settings/model/chat-backdrop";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import {
   MEMBER_BUBBLE_SHARE,
-  mixColor,
   PLAIN_BUBBLE_SHARE,
   tintedMessageColor,
   useCustomMessageColor,
@@ -148,9 +147,11 @@ import { useColumnWidth } from "@/shared/components/adaptive-split";
 import { MenuView } from "@/shared/components/menu-view";
 import { LoadFailedView, RetryLine } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
+import { mixColor } from "@/shared/lib/mix-color";
 import { useLoopingMotionPreference, useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
 import { END_X, lineDirectionStyle, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
+import { useScreenReader } from "@/shared/lib/use-screen-reader";
 import { CirclePause, CircleX, Clock, CornerUpRight, GitFork, MessageCircleX, TriangleAlert } from "@/shared/ui/icons";
 import { attachmentGroups, isStackImage } from "../model/attachment-groups";
 import { type BubbleTone, bubbleTone } from "../model/bubble-tone";
@@ -1700,6 +1701,47 @@ function sameRowAgents(kept: readonly MobileAgent[], next: readonly MobileAgent[
   );
 }
 
+interface ActivityEntry {
+  spec: ChatActivitySpec;
+  pressKey: string | null;
+  handler: unknown;
+}
+
+function sameActivityAgent(left: ChatActivitySpec["agent"], right: ChatActivitySpec["agent"]): boolean {
+  return (
+    left === right ||
+    (left !== undefined &&
+      right !== undefined &&
+      left.id === right.id &&
+      left.serverId === right.serverId &&
+      left.avatarHue === right.avatarHue &&
+      left.avatarSeed === right.avatarSeed &&
+      left.avatarColor === right.avatarColor)
+  );
+}
+
+function sameActivityEntries(kept: readonly ActivityEntry[], next: readonly ActivityEntry[]): boolean {
+  return (
+    kept.length === next.length &&
+    next.every((entry, index) => {
+      const before = kept[index];
+      return (
+        before !== undefined &&
+        before.pressKey === entry.pressKey &&
+        before.handler === entry.handler &&
+        before.spec.key === entry.spec.key &&
+        before.spec.label === entry.spec.label &&
+        before.spec.accessibilityLabel === entry.spec.accessibilityLabel &&
+        before.spec.mood === entry.spec.mood &&
+        before.spec.online === entry.spec.online &&
+        before.spec.animateAvatar === entry.spec.animateAvatar &&
+        before.spec.shimmer === entry.spec.shimmer &&
+        sameActivityAgent(before.spec.agent, entry.spec.agent)
+      );
+    })
+  );
+}
+
 const ListHeaderContext = createContext<ReactNode>(null);
 const ListFooterContext = createContext<ReactNode>(null);
 
@@ -2186,19 +2228,8 @@ export const ChatMessageList = memo(function ChatMessageList({
     () => indexChatMessages(messages, messageAliases, referenceMessages),
     [messages, messageAliases, referenceMessages],
   );
-  const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
+  const screenReaderEnabled = useScreenReader();
   useEffect(() => stopReadAloud, []);
-  useEffect(() => {
-    let active = true;
-    void AccessibilityInfo.isScreenReaderEnabled().then((enabled) => {
-      if (active) setScreenReaderEnabled(enabled);
-    });
-    const subscription = AccessibilityInfo.addEventListener("screenReaderChanged", setScreenReaderEnabled);
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
   const announcedPromptId = useRef<string | null>(null);
   useEffect(() => {
     const promptId = questionForm?.messageId ?? null;
@@ -2843,7 +2874,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   );
   const silentProviderName =
     providerSilentMinutes !== null && silenceProvider ? agentProviderName(silenceProvider) : null;
-  const activitySpec = (activity?: MobileAgentActivity): ChatActivitySpec | null => {
+  const activityEntry = (activity?: MobileAgentActivity): ActivityEntry | null => {
     const latestThinking = messages.findLast(
       (message) => message.kind === "thinking" && message.turnId === (activity?.turnId ?? activeTurnId),
     );
@@ -2894,13 +2925,12 @@ export const ChatMessageList = memo(function ChatMessageList({
                       ? t("mobile.chat.activity.responding")
                       : t("mobile.chat.activity.thinking");
     const activityAgent = activity?.agentId
-      ? agentsById.get(activity.agentId)
+      ? rowAgentsById.get(activity.agentId)
       : target.kind === "agent"
         ? target
         : undefined;
     const turnId = activity?.turnId ?? activeTurnId;
     const replyExpected = activity ? activity.phase !== "waiting" : awaitingTurn && !sending;
-    const openNextTurn = onOpenNextTurn && (() => onOpenNextTurn(activity?.agentId));
     if (
       !(
         activity ||
@@ -2912,28 +2942,47 @@ export const ChatMessageList = memo(function ChatMessageList({
       )
     )
       return null;
+    const pressTarget = turnId
+      ? onOpenTurn
+        ? { key: `turn:${turnId}`, handler: onOpenTurn, onPress: () => onOpenTurn(turnId) }
+        : null
+      : replyExpected && onOpenNextTurn
+        ? {
+            key: activity?.agentId === undefined ? "next:none" : `next:id:${activity.agentId}`,
+            handler: onOpenNextTurn,
+            onPress: () => onOpenNextTurn(activity?.agentId),
+          }
+        : null;
     return {
-      key: activity?.agentId ?? activityAgent?.id ?? target.id,
-      label: activityLabel,
-      accessibilityLabel: `${activityAgent?.name ?? target.name}: ${activityLabel}`,
-      agent: activityAgent,
-      mood: animateActivity ? agentActivityMood(activity) : "idle",
-      online,
-      animateAvatar: animateActivity,
-      onPress: turnId ? onOpenTurn && (() => onOpenTurn(turnId)) : replyExpected ? openNextTurn : undefined,
-      shimmer:
-        animateActivity &&
-        motion.historyVisible &&
-        motion.responseVisible &&
-        !reducedMotion &&
-        activity?.phase !== "waiting" &&
-        !silentLabel,
+      pressKey: pressTarget?.key ?? null,
+      handler: pressTarget?.handler ?? null,
+      spec: {
+        key: activity?.agentId ?? activityAgent?.id ?? target.id,
+        label: activityLabel,
+        accessibilityLabel: `${activityAgent?.name ?? target.name}: ${activityLabel}`,
+        agent: activityAgent,
+        mood: animateActivity ? agentActivityMood(activity) : "idle",
+        online,
+        animateAvatar: animateActivity,
+        onPress: pressTarget?.onPress,
+        shimmer:
+          animateActivity &&
+          motion.historyVisible &&
+          motion.responseVisible &&
+          !reducedMotion &&
+          activity?.phase !== "waiting" &&
+          !silentLabel,
+      },
     };
   };
   const openTaggedTab = useTaggedTabOpener(target.serverId);
   const openDashboardPage = useDashboardPageOpener(target.serverId);
+  const activityEntries = useKeptValue(
+    (activities?.length ? activities : [activity]).flatMap((entry) => activityEntry(entry) ?? []),
+    sameActivityEntries,
+  );
   const { rows: activityRows, concealed: activityConcealed } = useActivityPresence(
-    (activities?.length ? activities : [activity]).flatMap((entry) => activitySpec(entry) ?? []),
+    activityEntries,
     motion.sendSettling,
   );
   const activitySpace = useHeldActivitySpace(activityRows.length > 0, tailRow?.id ?? null);
@@ -3109,92 +3158,124 @@ export const ChatMessageList = memo(function ChatMessageList({
   const [olderSpaceIn, setOlderSpaceIn] = useState<string | null>(null);
   if (expectsOlder && olderSpaceIn !== conversationKey) setOlderSpaceIn(conversationKey);
   const keepsOlderSpace = hasRows && (expectsOlder || olderSpaceIn === conversationKey);
-  const listHeader = (
-    <>
-      {keepsOlderSpace ? (
-        <View className="h-13 items-center justify-center">
-          {olderLoading ? (
-            <View
-              accessible
-              accessibilityLabel={t("mobile.chat.history.loadingOlder")}
-              accessibilityState={{ busy: true }}
-            >
-              <Spinner size="sm" color={themeMuted} />
-            </View>
-          ) : olderError ? (
-            <View className="self-stretch px-4">
-              <RetryLine
-                message={t("mobile.chat.history.olderLoadFailed")}
-                onRetry={onLoadOlder}
-                retrying={!canLoadOlder}
-              />
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-      {historyState === "connecting" || historyState === "loading" ? (
-        <View
-          className="h-13 items-center justify-center"
-          accessible
-          accessibilityLabel={
-            historyState === "connecting" ? t("mobile.chat.history.connecting") : t("mobile.chat.history.loading")
-          }
-          accessibilityState={{ busy: true }}
-        >
-          <Spinner size="sm" color={themeMuted} />
-        </View>
-      ) : historyState === "error" ? (
-        <LoadFailedView title={t("mobile.chat.history.loadFailed")} onRetry={onRetryHistory} />
-      ) : null}
-    </>
+  const listHeader = useMemo(
+    () => (
+      <>
+        {keepsOlderSpace ? (
+          <View className="h-13 items-center justify-center">
+            {olderLoading ? (
+              <View
+                accessible
+                accessibilityLabel={t("mobile.chat.history.loadingOlder")}
+                accessibilityState={{ busy: true }}
+              >
+                <Spinner size="sm" color={themeMuted} />
+              </View>
+            ) : olderError ? (
+              <View className="self-stretch px-4">
+                <RetryLine
+                  message={t("mobile.chat.history.olderLoadFailed")}
+                  onRetry={onLoadOlder}
+                  retrying={!canLoadOlder}
+                />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        {historyState === "connecting" || historyState === "loading" ? (
+          <View
+            className="h-13 items-center justify-center"
+            accessible
+            accessibilityLabel={
+              historyState === "connecting" ? t("mobile.chat.history.connecting") : t("mobile.chat.history.loading")
+            }
+            accessibilityState={{ busy: true }}
+          >
+            <Spinner size="sm" color={themeMuted} />
+          </View>
+        ) : historyState === "error" ? (
+          <LoadFailedView title={t("mobile.chat.history.loadFailed")} onRetry={onRetryHistory} />
+        ) : null}
+      </>
+    ),
+    [keepsOlderSpace, olderLoading, olderError, themeMuted, onLoadOlder, canLoadOlder, historyState, onRetryHistory, t],
   );
-  const listFooter = (
-    <>
-      <Animated.View
-        style={[motion.responseStyle, activitySpace.minHeight ? { minHeight: activitySpace.minHeight } : null]}
-        onLayout={activitySpace.onLayout}
-      >
-        <View style={activityConcealed ? CONCEALED : undefined}>
-          {activityRows.map((spec) => (
-            <ChatActivityRow
-              key={spec.key}
-              spec={spec}
-              foreground={foreground ?? themeForeground}
-              muted={muted ?? themeMuted}
-              setTouchedPress={setTouchedPress}
-            />
-          ))}
-        </View>
-      </Animated.View>
-      {silentProviderName && providerSilentMinutes !== null ? (
-        <ProviderSilenceNotice provider={silentProviderName} minutes={providerSilentMinutes} />
-      ) : null}
-      {activityAccessory}
-      {onRespondApproval && approvals.length ? (
-        <View className="gap-3 pb-3">
-          {approvals.map((approval) => (
-            <ChatApprovalCard
-              key={String(approval.requestId)}
-              approval={approval}
-              agentName={agentsById.get(approval.agentId)?.name ?? target.name}
-              showAgentName={target.kind === "channel"}
-              serverName={serverName}
-              canAnswer={canSend}
-              respond={(decision, scope) => onRespondApproval(approval, decision, scope)}
-              allowsForRequest={allowsApprovalForRequest}
-              readsWhole={readsWholeApprovals && onLoadWholeApproval !== undefined}
-              loadWhole={() => onLoadWholeApproval?.(approval) ?? Promise.resolve()}
-            />
-          ))}
-        </View>
-      ) : null}
-      {showStarter ? (
-        <View className="gap-1 px-1 py-4">
-          <Typography.Heading type="h4">{t("mobile.chat.starter.title")}</Typography.Heading>
-          <Typography.Paragraph className="text-text-secondary">{t("mobile.chat.starter.body")}</Typography.Paragraph>
-        </View>
-      ) : null}
-    </>
+  const listFooter = useMemo(
+    () => (
+      <>
+        <Animated.View
+          style={[responseStyle, activitySpace.minHeight ? { minHeight: activitySpace.minHeight } : null]}
+          onLayout={activitySpace.onLayout}
+        >
+          <View style={activityConcealed ? CONCEALED : undefined}>
+            {activityRows.map(({ spec }) => (
+              <ChatActivityRow
+                key={spec.key}
+                spec={spec}
+                foreground={foreground ?? themeForeground}
+                muted={muted ?? themeMuted}
+                setTouchedPress={setTouchedPress}
+              />
+            ))}
+          </View>
+        </Animated.View>
+        {silentProviderName && providerSilentMinutes !== null ? (
+          <ProviderSilenceNotice provider={silentProviderName} minutes={providerSilentMinutes} />
+        ) : null}
+        {activityAccessory}
+        {onRespondApproval && approvals.length ? (
+          <View className="gap-3 pb-3">
+            {approvals.map((approval) => (
+              <ChatApprovalCard
+                key={String(approval.requestId)}
+                approval={approval}
+                agentName={rowAgentsById.get(approval.agentId)?.name ?? target.name}
+                showAgentName={target.kind === "channel"}
+                serverName={serverName}
+                canAnswer={canSend}
+                respond={(decision, scope) => onRespondApproval(approval, decision, scope)}
+                allowsForRequest={allowsApprovalForRequest}
+                readsWhole={readsWholeApprovals && onLoadWholeApproval !== undefined}
+                loadWhole={() => onLoadWholeApproval?.(approval) ?? Promise.resolve()}
+              />
+            ))}
+          </View>
+        ) : null}
+        {showStarter ? (
+          <View className="gap-1 px-1 py-4">
+            <Typography.Heading type="h4">{t("mobile.chat.starter.title")}</Typography.Heading>
+            <Typography.Paragraph className="text-text-secondary">{t("mobile.chat.starter.body")}</Typography.Paragraph>
+          </View>
+        ) : null}
+      </>
+    ),
+    [
+      responseStyle,
+      activitySpace.minHeight,
+      activitySpace.onLayout,
+      activityConcealed,
+      activityRows,
+      foreground,
+      themeForeground,
+      muted,
+      themeMuted,
+      setTouchedPress,
+      silentProviderName,
+      providerSilentMinutes,
+      activityAccessory,
+      onRespondApproval,
+      approvals,
+      rowAgentsById,
+      target.name,
+      target.kind,
+      serverName,
+      canSend,
+      allowsApprovalForRequest,
+      readsWholeApprovals,
+      onLoadWholeApproval,
+      showStarter,
+      t,
+    ],
   );
 
   const pullStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -(pullShift?.get() ?? 0) }] }));

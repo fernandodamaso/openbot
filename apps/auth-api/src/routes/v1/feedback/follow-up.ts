@@ -5,7 +5,7 @@ import { runApiResponse } from "../../../server/effect-runtime";
 import { readJsonObject } from "../../../server/json-body";
 import {
   apiError,
-  enforceFeedbackFollowUpRateLimit,
+  enforceFeedbackChangeRateLimit,
   githubInstallationTokensErrorResponse,
   json,
   requestFeedbackOwner,
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/v1/feedback/follow-up")({
             const { number } = yield* readJsonObject(request);
             if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1)
               return apiError(400, "invalid_feedback", "The issue number is invalid.");
-            yield* enforceFeedbackFollowUpRateLimit(user.id);
+            yield* enforceFeedbackChangeRateLimit("follow-up", user.id);
             const owner = yield* requestFeedbackOwner(user.id);
             const check = yield* requestGitHubInstallationTokens().feedbackFollowUp(
               FEEDBACK_REPOSITORY,

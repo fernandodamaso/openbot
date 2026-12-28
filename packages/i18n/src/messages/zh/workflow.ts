@@ -788,6 +788,7 @@ export const messages = {
   "workflow.builder.change.removed": "已移除",
   "workflow.builder.change.linked": "已连接",
   "workflow.page.failed": "OpenBot 无法完成该操作，请重试。",
-  "workflow.page.needsNewerApp": "该工作流包含来自更新版 OpenBot 的步骤。更新 OpenBot 后才能更改它。",
+  "workflow.page.needsNewerApp": "该工作流包含来自更新版 OpenBot 的步骤。更新这台电脑上的 OpenBot 应用后才能更改它。",
+  "workflow.page.needsReload": "该工作流包含来自更新版 OpenBot 的步骤。重新加载此页面后才能更改它。",
   "workflow.page.manageOnly": "要更改该工作流，你需要对其中每个助手拥有“可管理”权限。",
 } as const satisfies PartialTranslation<typeof source>;

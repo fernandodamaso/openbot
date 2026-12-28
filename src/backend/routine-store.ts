@@ -25,6 +25,7 @@ import {
   ROUTINE_MISSED_POLICIES,
   ROUTINE_RUN_PLACES,
   ROUTINE_RUN_SOURCES,
+  ROUTINE_RUN_STATUSES,
 } from "@openbot/contracts/ipc";
 import type { EventFilter, EventJsonValue, EventRoutineOwner } from "@openbot/contracts/ipc-events";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
@@ -101,13 +102,6 @@ export interface ImportedRoutineRun {
 export interface OwnedRoutineRun extends RoutineRunFields {
   ownerId: string;
   handleId: string | null;
-}
-
-export interface DueRoutine {
-  routine: OwnedRoutine;
-  triggerId: string;
-  nextRunAt: string;
-  schedule: RoutineSchedule;
 }
 
 export interface RoutineInputFields {
@@ -762,13 +756,12 @@ export class RoutineStore {
     ).map((row) => requiredStringColumn(row, this.tables.ownerColumn));
   }
 
-  protected dueRoutines(now = new Date(), excludedOwnerIds: ReadonlySet<string> = new Set()): DueRoutine[] {
+  protected dueRoutines(now = new Date(), excludedOwnerIds: ReadonlySet<string> = new Set()): OwnedRoutine[] {
     const { triggerTable, routineTable, ownerColumn } = this.tables;
     return databaseRows(
       this.database.connection
         .prepare(
-          `SELECT trigger.trigger_id, trigger.next_run_at, trigger.schedule_json, routine.routine_id,
-                  routine.${ownerColumn}, routine.name, routine.instruction, routine.active, routine.timezone,
+          `SELECT routine.routine_id, routine.${ownerColumn}, routine.name, routine.instruction, routine.active, routine.timezone,
                   routine.limit_policy, routine.missed_policy, ${this.tables.runInColumn ? "routine.run_in, " : ""}
                   ${this.tables.checkScriptColumn ? "routine.check_script, " : ""}${this.#endTimeSelect("routine.")}
                   routine.created_at, routine.updated_at
@@ -780,13 +773,8 @@ export class RoutineStore {
         )
         .all(...(this.tables.endTimeColumns ? [now.toISOString(), now.toISOString()] : [now.toISOString()])),
     )
-      .map((row) => ({
-        routine: this.#routine(row),
-        triggerId: requiredStringColumn(row, "trigger_id"),
-        nextRunAt: requiredStringColumn(row, "next_run_at"),
-        schedule: scheduleColumn(row),
-      }))
-      .filter((due) => !excludedOwnerIds.has(due.routine.ownerId));
+      .map((row) => this.#routine(row))
+      .filter((routine) => !excludedOwnerIds.has(routine.ownerId));
   }
 
   nextDueAt(excludedOwnerIds: ReadonlySet<string> = new Set()): string | null {
@@ -1627,7 +1615,7 @@ export class RoutineStore {
 
   #run(row: DynamicRecord): OwnedRoutineRun {
     const status = requiredStringColumn(row, "status");
-    if (!isRoutineRunStatus(status)) throw new Error("The stored routine run status is invalid.");
+    if (!isOneOf(ROUTINE_RUN_STATUSES, status)) throw new Error("The stored routine run status is invalid.");
     const kind = requiredStringColumn(row, "run_kind");
     if (kind !== "scheduled" && kind !== "manual") throw new Error("The stored routine run kind is invalid.");
     const source = optionalStringColumn(row, "run_source");
@@ -1852,7 +1840,7 @@ export function readRoutineCalendarRows(
       for (const row of history) {
         const id = requiredStringColumn(row, "routine_id");
         const status = requiredStringColumn(row, "status");
-        if (!isRoutineRunStatus(status)) throw new Error("The stored routine run status is invalid.");
+        if (!isOneOf(ROUTINE_RUN_STATUSES, status)) throw new Error("The stored routine run status is invalid.");
         const runs = histories.get(id) ?? [];
         runs.push({
           id: requiredStringColumn(row, "run_id"),
@@ -1889,18 +1877,6 @@ function scheduleColumn(row: DynamicRecord): RoutineSchedule {
 
 function runStartColumns(start: RoutineRunStart): Pick<RoutineRunFields, "kind" | "source"> {
   return start === "scheduled" ? { kind: "scheduled" } : { kind: "manual", source: start };
-}
-
-function isRoutineRunStatus(value: string): value is RoutineRunStatus {
-  return (
-    value === "queued" ||
-    value === "running" ||
-    value === "needs-attention" ||
-    value === "succeeded" ||
-    value === "failed" ||
-    value === "interrupted" ||
-    value === "cancelled"
-  );
 }
 
 function pausedByRunColumn(row: DynamicRecord): { pausedByRun?: RoutinePausedByRun } {

@@ -2,11 +2,11 @@ import { MESSAGING_LIMITS, parseWhatsAppPhoneNumber } from "@openbot/contracts/i
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
+import { WhatsAppActionError } from "@/features/servers/components/whatsapp-action-error";
 import { useServerUnavailableCause } from "@/features/servers/model/server-unavailable-cause";
 import { useConnectorAction, useServerConnectors } from "@/features/servers/model/use-server-connectors";
 import { SettingsContent, SettingsNote } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
-import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { useText } from "@/shared/lib/text";
@@ -14,7 +14,7 @@ import { useText } from "@/shared/lib/text";
 const PHONE_PLACEHOLDER = "+44 7700 900123";
 
 export function ServerWhatsAppContactScreen() {
-  const { t, errorMessage } = useText();
+  const { t } = useText();
   const { serverId, workspaceId } = useLocalSearchParams<{ serverId: string; workspaceId: string }>();
   const { server, whatsappAvailable, whatsapp } = useServerConnectors(serverId, null);
   const { addWhatsAppSender } = useMobileWorkspaceActions();
@@ -55,18 +55,7 @@ export function ServerWhatsAppContactScreen() {
         onSave={add}
       />
       <SettingsNote>{t("mobile.server.connectors.whatsapp.contactDescription")}</SettingsNote>
-      <SaveError
-        error={
-          action.error
-            ? errorMessage(
-                action.error,
-                t("mobile.server.connectors.actionFailed", { name: t("mobile.server.connectors.whatsapp.title") }),
-              )
-            : null
-        }
-        cause={action.error ?? undefined}
-        className="-mt-4 px-4"
-      />
+      <WhatsAppActionError error={action.error} className="-mt-4 px-4" />
       <SheetFormField
         label={t("mobile.server.connectors.whatsapp.phoneLabel")}
         placeholder={PHONE_PLACEHOLDER}

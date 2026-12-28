@@ -202,7 +202,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Hapus",
   "agentSettings.deleteHistory.confirmTitle": "Hapus riwayat obrolan dengan {name}?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Semua pesan dan file obrolan ini dihapus dari OpenBot dan agen melupakannya. Tindakan ini tidak dapat diurungkan. Utas samping, instruksi, model, alat, memori, ruang kerja, dan browser tidak berubah.",
+    "Semua pesan dan file obrolan ini dihapus dari OpenBot dan agen melupakannya. Tindakan ini tidak dapat diurungkan. Utas samping, instruksi, model, alat, memori, ruang kerja, dan browser tidak berubah. OpenBot juga menghapus riwayat yang disimpan oleh penyedia CLI. Sebagian bisa tetap ada: Codex hanya mengarsipkan obrolannya, beberapa penyedia tidak dapat menghapus riwayatnya, dan server dengan versi lama tetap menyimpannya.",
   "agentSettings.deleteHistory.confirm": "Hapus riwayat",
   "agentSettings.deleteHistory.failed": "Gagal menghapus riwayat.",
   "agentSettings.deleteAgent.title": "Hapus agen",

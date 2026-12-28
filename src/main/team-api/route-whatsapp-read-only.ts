@@ -8,7 +8,7 @@ import { parseSetWhatsAppSenderReadOnlyInput } from "../ipc/messaging-inputs";
 import type { TeamApiConnectors } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin } from "./request-helpers";
 
 const ROUTES: ReadonlySet<string> = new Set(Object.values(WHATSAPP_READ_ONLY_ROUTES));
 
@@ -30,12 +30,7 @@ export async function routeWhatsAppReadOnly(
         readOnly: account.allowedSenders.filter((sender) => sender.readOnly === true).map((sender) => sender.id),
       })),
     });
-  let input: ReturnType<typeof parseSetWhatsAppSenderReadOnlyInput>;
-  try {
-    input = parseSetWhatsAppSenderReadOnlyInput(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "A WhatsApp request is invalid.");
-  }
+  const input = parsedInput(parseSetWhatsAppSenderReadOnlyInput, body, "A WhatsApp request is invalid.");
   await runCauseEffect(messaging.setWhatsAppSenderReadOnly(input.workspaceId, input.senderId, input.readOnly));
   return json(200, {});
 }

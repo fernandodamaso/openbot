@@ -26,12 +26,14 @@ import { PluginIcon } from "./PluginIcon";
 import { PluginLogo } from "./PluginLogo";
 import { PluginOpenButtons } from "./PluginOpenButtons";
 
-function PluginSection(props: { id: string; title: string; count: number; children: JSX.Element }) {
+function PluginSection(props: { id: string; title: string; count?: number; children: JSX.Element }) {
   return (
     <section class="plugin-section" aria-labelledby={props.id}>
       <h2 class="plugin-section-title" id={props.id}>
         {props.title}
-        <span class="plugin-section-count">{props.count}</span>
+        <Show when={props.count !== undefined}>
+          <span class="plugin-section-count">{props.count}</span>
+        </Show>
       </h2>
       {props.children}
     </section>
@@ -47,17 +49,6 @@ function PluginRow(props: { icon: LandingIconName; title: string; description: s
         <p class="plugin-row-copy">{props.description}</p>
       </div>
     </li>
-  );
-}
-
-function PluginTextSection(props: { id: string; title: string; children: JSX.Element }) {
-  return (
-    <section class="plugin-section" aria-labelledby={props.id}>
-      <h2 class="plugin-section-title" id={props.id}>
-        {props.title}
-      </h2>
-      {props.children}
-    </section>
   );
 }
 
@@ -198,7 +189,7 @@ export function PluginPage(props: PluginPageProps) {
             <p class="plugin-description">{props.plugin.description}</p>
 
             <Show when={props.plugin.apps.length > 0}>
-              <PluginTextSection id="plugin-mcp-title" title={`${props.plugin.name} MCP server`}>
+              <PluginSection id="plugin-mcp-title" title={`${props.plugin.name} MCP server`}>
                 <p class="plugin-description">{pluginMcpIntro(props.plugin)}</p>
                 <ul class="plugin-connect-fields">
                   <For each={pluginMcpServers(props.plugin)}>
@@ -210,12 +201,12 @@ export function PluginPage(props: PluginPageProps) {
                     )}
                   </For>
                 </ul>
-              </PluginTextSection>
+              </PluginSection>
             </Show>
 
             <Show when={guide()}>
               {(written) => (
-                <PluginTextSection id="plugin-uses-title" title={`What an agent can do with ${props.plugin.name}`}>
+                <PluginSection id="plugin-uses-title" title={`What an agent can do with ${props.plugin.name}`}>
                   <ul class="provider-adds-grid plugin-uses">
                     <For each={written().uses}>
                       {(use) => (
@@ -226,11 +217,11 @@ export function PluginPage(props: PluginPageProps) {
                       )}
                     </For>
                   </ul>
-                </PluginTextSection>
+                </PluginSection>
               )}
             </Show>
 
-            <PluginTextSection id="plugin-connect-title" title={`How to connect ${props.plugin.name} to OpenBot`}>
+            <PluginSection id="plugin-connect-title" title={`How to connect ${props.plugin.name} to OpenBot`}>
               <ol class="provider-steps plugin-connect">
                 <li class="provider-step">
                   <h3 class="provider-step-title">Open {props.plugin.name} in OpenBot</h3>
@@ -252,7 +243,7 @@ export function PluginPage(props: PluginPageProps) {
                   </p>
                 </li>
               </ol>
-            </PluginTextSection>
+            </PluginSection>
 
             <Show when={props.plugin.prompts.length > 0}>
               <PluginSection id="plugin-prompts-title" title="Example prompts" count={props.plugin.prompts.length}>

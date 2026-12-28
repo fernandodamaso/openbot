@@ -8,11 +8,11 @@ import {
   type PlanLimitListedWindow,
   type PlanLimitRow,
   type PlanLimits,
-  type PlanLimitUnavailable,
   type PlanLimitWindow,
   planLimitRows,
   planLimitWindowKind,
   sharedLoginAccountId,
+  USAGE_READ_FAILED_CAUSE_TEXT,
 } from "@openbot/team-client/plan-limits";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
@@ -106,8 +106,10 @@ export function lowestPlanLimitsFirst(rows: readonly PlanLimitRow[]): PlanLimitR
   return [...rows].sort((left, right) => sortRemainingPercent(left) - sortRemainingPercent(right));
 }
 
-export function planLimitUnavailableText(unavailable: PlanLimitUnavailable, t: Translate): string {
-  return unavailable === "readFailed"
+export function planLimitUnavailableText(row: PlanLimitRow, t: Translate): string {
+  if (row.readFailedCause)
+    return t(USAGE_READ_FAILED_CAUSE_TEXT[row.readFailedCause], { provider: agentProviderName(row.provider) });
+  return row.unavailable === "readFailed"
     ? t("mobile.server.planLimits.readFailed")
     : t("mobile.server.planLimits.notReported");
 }

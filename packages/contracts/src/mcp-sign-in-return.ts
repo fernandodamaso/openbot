@@ -120,11 +120,3 @@ export function decodeWebMcpSignInReturn(value: unknown): WebMcpSignInReturn | n
     ? { state: value.state, query: value.query }
     : null;
 }
-
-export function webMcpSignInReceipt(state: string): { received: string } {
-  return { received: state };
-}
-
-export function decodeWebMcpSignInReceipt(value: unknown): string | null {
-  return isDynamicRecord(value) && isBoundedString(value.received, RETURN_STATE_LIMIT) ? value.received : null;
-}

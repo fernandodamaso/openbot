@@ -7,10 +7,8 @@ import {
   parseChooseAgentFolderInput,
 } from "@openbot/contracts/ipc";
 import { AGENT_FOLDERS_CAPABILITY, AGENT_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/agent-folders-v1";
-import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
-import type { Effect } from "effect";
 import type { BrowserWindow } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AgentFolders } from "../agent-folders";
@@ -22,21 +20,12 @@ import {
   decodeRemoteAgentFolderList,
 } from "../remote-agent-decoding";
 import type { ResponseDecoder } from "../remote-host-decoding";
-import type { RemoteRequestInit } from "../remote-server-client";
-import type { RemoteWorkflowError } from "../remote-service-effects";
+import type { RemoteServerManager } from "../remote-server-manager";
 import { parseAgentId } from "./agent-inputs";
 import { type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { scopedHandler } from "./scoped-handler";
 
-interface AgentFolderRemoteServers {
-  supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
-  request<T>(
-    serverId: string,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    init?: RemoteRequestInit,
-  ): Effect.Effect<T, RemoteWorkflowError>;
-}
+type AgentFolderRemoteServers = Pick<RemoteServerManager, "request" | "supportsCapability">;
 
 export interface AgentFolderIpcDependencies {
   folders: AgentFolders;

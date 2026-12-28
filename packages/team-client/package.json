@@ -9,6 +9,7 @@
     "./channel-thread-pages": "./src/channel-thread-pages.ts",
     "./agent-task-conversations": "./src/agent-task-conversations.ts",
     "./feedback-approval": "./src/feedback-approval.ts",
+    "./approval-command": "./src/approval-command.ts",
     "./approval-tool": "./src/approval-tool.ts",
     "./skill-edits-approval": "./src/skill-edits-approval.ts",
     "./host-key-handover": "./src/host-key-handover.ts",
@@ -73,7 +74,10 @@
     "./stored-files": "./src/stored-files.ts",
     "./workflow-decoding": "./src/workflow-decoding.ts",
     "./crm-decoding": "./src/crm-decoding.ts",
-    "./email-decoding": "./src/email-decoding.ts"
+    "./email-decoding": "./src/email-decoding.ts",
+    "./email-host-calls": "./src/email-host-calls.ts",
+    "./email-senders": "./src/email-senders.ts",
+    "./email-server-draft": "./src/email-server-draft.ts"
   },
   "scripts": {
     "typecheck": "bun ../../scripts/type-checker.ts --noEmit -p tsconfig.json"

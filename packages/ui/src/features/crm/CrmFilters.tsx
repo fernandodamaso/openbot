@@ -23,9 +23,9 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, flush, onCleanup, Show } from "solid-js";
 import { createMenuSearch } from "../../components/createMenuSearch";
 import { createScrollFades } from "../../components/createScrollFades";
+import { MenuMark } from "../../components/MenuMark";
 import { MatchedName, matchByName, nameRank } from "../../components/name-match";
 import type { CrmIcon } from "./CrmSheet";
-import { MenuMark } from "./CrmSheet";
 import {
   type CrmAgent,
   type CrmFilterField,

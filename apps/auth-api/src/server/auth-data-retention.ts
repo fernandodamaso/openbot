@@ -285,6 +285,14 @@ const prune = Effect.fn("AuthRetention.prune")(function* (now: number, sessionUs
   );
 });
 
+function retentionDatabases(database: D1Database, billing = database, hosts = database) {
+  return Layer.mergeAll(
+    Layer.succeed(AuthRetentionDatabase)(database),
+    Layer.succeed(AuthRetentionBillingDatabase)(billing),
+    Layer.succeed(AuthRetentionHostDatabase)(hosts),
+  );
+}
+
 export function pruneExpiredAuthData(
   database: D1Database,
   now: number,
@@ -292,15 +300,7 @@ export function pruneExpiredAuthData(
   billing: D1Database = database,
   hosts: D1Database = database,
 ) {
-  return prune(now, sessionUsersPruned).pipe(
-    Effect.provide(
-      Layer.mergeAll(
-        Layer.succeed(AuthRetentionDatabase)(database),
-        Layer.succeed(AuthRetentionBillingDatabase)(billing),
-        Layer.succeed(AuthRetentionHostDatabase)(hosts),
-      ),
-    ),
-  );
+  return prune(now, sessionUsersPruned).pipe(Effect.provide(retentionDatabases(database, billing, hosts)));
 }
 
 const pruneRateLimits = Effect.fn("AuthRetention.pruneRateLimits")(function* (now: number) {
@@ -333,15 +333,7 @@ const pruneRemoteSessions = Effect.fn("AuthRetention.pruneRemoteSessions")(funct
 });
 
 export function pruneExpiredRemoteSessions(database: D1Database, now: number) {
-  return pruneRemoteSessions(now).pipe(
-    Effect.provide(
-      Layer.mergeAll(
-        Layer.succeed(AuthRetentionDatabase)(database),
-        Layer.succeed(AuthRetentionBillingDatabase)(database),
-        Layer.succeed(AuthRetentionHostDatabase)(database),
-      ),
-    ),
-  );
+  return pruneRemoteSessions(now).pipe(Effect.provide(retentionDatabases(database)));
 }
 
 function deliveredHostAuthEvents(now: number): AuthRetentionOperation {
@@ -354,15 +346,7 @@ function deliveredHostAuthEvents(now: number): AuthRetentionOperation {
 }
 
 export function pruneDeliveredHostAuthEvents(hostDatabase: D1Database, now: number) {
-  return pruneOperation(deliveredHostAuthEvents(now), null).pipe(
-    Effect.provide(
-      Layer.mergeAll(
-        Layer.succeed(AuthRetentionDatabase)(hostDatabase),
-        Layer.succeed(AuthRetentionBillingDatabase)(hostDatabase),
-        Layer.succeed(AuthRetentionHostDatabase)(hostDatabase),
-      ),
-    ),
-  );
+  return pruneOperation(deliveredHostAuthEvents(now), null).pipe(Effect.provide(retentionDatabases(hostDatabase)));
 }
 
 export function pruneExpiredRateLimits(database: D1Database, now: number) {

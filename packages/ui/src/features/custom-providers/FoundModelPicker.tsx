@@ -1,20 +1,11 @@
 import { CUSTOM_PROVIDER_LIMITS } from "@openbot/contracts/ipc";
-import { Check, ChevronsUpDown, DropdownMenu, Input, Search } from "@openbot/ui";
+import { ChevronsUpDown, DropdownMenu, Input, Search } from "@openbot/ui";
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { createMenuSearch } from "../../components/createMenuSearch";
 import { createScrollFades } from "../../components/createScrollFades";
+import { MenuMark } from "../../components/MenuMark";
 import { useText } from "../../text";
 import type { DiscoveredModel } from "./custom-provider-form";
-
-function MenuMark(props: { on: boolean }) {
-  return (
-    <span class="ui-menu-check" data-checked={props.on ? "" : undefined}>
-      <Show when={props.on}>
-        <Check aria-hidden="true" />
-      </Show>
-    </span>
-  );
-}
 
 export function FoundModelPicker(props: {
   models: readonly DiscoveredModel[];

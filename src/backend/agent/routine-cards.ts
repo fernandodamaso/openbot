@@ -48,9 +48,21 @@ function cardKey(runId: string): string {
   return `routine:card:${runId}`;
 }
 
-function cardMessage(run: RoutineRun, status: RoutineRun["status"]): ConversationMessage {
+function waitThreadKey(runId: string): string {
+  return `routine:wait-thread:${runId}`;
+}
+
+function waitThreadMessageId(runId: string): string {
+  return `routine-wait-run:${runId}`;
+}
+
+function cardMessage(
+  run: RoutineRun,
+  status: RoutineRun["status"],
+  id = routineCardMessageId(run.id),
+): ConversationMessage {
   return {
-    id: routineCardMessageId(run.id),
+    id,
     author: "system",
     source: "system",
     text: run.routineName,
@@ -222,6 +234,37 @@ export class RoutineCards {
     this.transition(run, route, "queued", null);
   }
 
+  rememberWaitThread(run: RoutineRun, threadId: string): void {
+    this.#store.database.dispatch(
+      waitThreadKey(run.id),
+      [
+        {
+          aggregateType: "routine-run",
+          aggregateId: run.routineId,
+          eventType: "routine.wait-thread",
+          payload: { runId: run.id, threadId },
+        },
+      ],
+      () => threadId,
+    );
+  }
+
+  waitThread(run: RoutineRun): string | null {
+    const threadId = this.#store.database.commandResult(waitThreadKey(run.id));
+    return isString(threadId) ? threadId : null;
+  }
+
+  transitionInWaitThread(
+    run: RoutineRun,
+    threadId: string,
+    status: RoutineRun["status"],
+    error: string | null,
+  ): RoutineRun {
+    return this.#threads.taskForThread(threadId)?.agentId === run.agentId
+      ? this.#record(run, threadId, status, error, undefined, "wait-thread")
+      : this.#routines.updateRunStatus(run.id, status, error);
+  }
+
   route(run: RoutineRun): RoutineCardRoute | null {
     return cardRoute(this.#store.database.commandResult(cardKey(run.id)));
   }
@@ -270,16 +313,17 @@ export class RoutineCards {
     status: RoutineRun["status"],
     error: string | null,
     failure?: RoutineProviderFailure,
-    mode: "card" | "notice-only" = "card",
+    mode: "card" | "notice-only" | "wait-thread" = "card",
   ): RoutineRun {
-    const id = routineCardMessageId(run.id);
-    const hide = status === "succeeded" && this.#quiet(run);
+    const id = mode === "wait-thread" ? waitThreadMessageId(run.id) : routineCardMessageId(run.id);
+    const promptShowsQueue = mode === "wait-thread" && status === "queued";
+    const hide = promptShowsQueue || (status === "succeeded" && this.#quiet(run));
     const record = ({ threadId, snapshot }: ConversationTransaction) => {
       const updated =
         run.status === status && run.error === error
           ? run
           : this.#routines.updateRunStatus(run.id, status, error, failure?.count);
-      const changedMessages = hide || mode === "notice-only" ? [] : [cardMessage(run, status)];
+      const changedMessages = hide || mode === "notice-only" ? [] : [cardMessage(run, status, id)];
       if (failure?.notice) changedMessages.push(failure.notice);
       snapshot.messages = snapshot.messages.filter((entry) => entry.id !== id && entry.id !== failure?.notice?.id);
       snapshot.messages.push(...changedMessages);
@@ -376,7 +420,7 @@ export class RoutineCards {
           const file = yield* this.#mailbox.resolveAttachment(attachment.id).pipe(Effect.orElseSucceed(() => null));
           if (!file) continue;
           const copy = yield* this.#mailbox
-            .stageGeneratedCopy({
+            .stageGenerated({
               sourcePath: file.path,
               name: file.name,
               mimeType: file.mimeType,

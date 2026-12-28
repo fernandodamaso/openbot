@@ -16,13 +16,13 @@ import {
   useThinkingDisplayPreference,
 } from "@/features/settings/model/chat-details";
 import {
-  mixColor,
   PLAIN_BUBBLE_SHARE,
   tintedMessageColor,
   useCustomMessageColor,
   useMessageColor,
 } from "@/features/settings/model/message-color";
 import { useRoutineCollapsePreference } from "@/features/settings/model/routine-collapse";
+import { mixColor } from "@/shared/lib/mix-color";
 import { useText } from "@/shared/lib/text";
 import { Bookmark, Brain, Repeat } from "@/shared/ui/icons";
 

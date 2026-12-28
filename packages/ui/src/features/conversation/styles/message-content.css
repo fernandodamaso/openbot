@@ -661,7 +661,7 @@
   border: 1.5px solid var(--openbot-border-strong);
   border-top-color: var(--openbot-text-secondary);
   border-radius: var(--openbot-radius-pill);
-  animation: selection-actions-spin 700ms linear infinite;
+  animation: ui-spin 700ms linear infinite;
 }
 
 .message-selection-quote {
@@ -736,12 +736,6 @@
 
   .selection-actions-spinner {
     animation-duration: 1.4s;
-  }
-}
-
-@keyframes selection-actions-spin {
-  to {
-    transform: rotate(360deg);
   }
 }
 
@@ -1544,7 +1538,7 @@
   height: 14px;
   grid-column: 2;
   grid-row: 1 / span 2;
-  animation: message-reply-spin 0.8s linear infinite;
+  animation: ui-spin 0.8s linear infinite;
 }
 
 .message-reply-context[data-unavailable] {
@@ -1564,12 +1558,6 @@
   width: var(--openbot-icon-sm);
   height: var(--openbot-icon-sm);
   flex: none;
-}
-
-@keyframes message-reply-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

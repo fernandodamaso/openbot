@@ -1,9 +1,4 @@
-import {
-  type BillingCurrency,
-  type BillingInterval,
-  type BillingSubscriptionStatus,
-  isOpenBillingStatus,
-} from "@openbot/contracts/billing";
+import { type BillingCurrency, type BillingInterval, isOpenBillingStatus } from "@openbot/contracts/billing";
 import {
   LICENSE_INCLUDED_USERS,
   LICENSE_MAX_USERS,
@@ -61,10 +56,12 @@ import {
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
+import { LoadErrorAlert } from "../../components/LoadErrorAlert";
 import { useText } from "../../text";
 import { toast } from "../../toast";
 import { guessHostedCurrency, HOSTED_BILLING_CURRENCY, HostedBillingSwitch } from "../servers/HostedServerPricing";
 import { type BillingDetailsCalls, BillingDetailsFields, createBillingDetailsForm } from "./BillingDetailsFields";
+import { paymentFailed, STATUS_BADGE } from "./billing-labels";
 import { CancelFeedbackDialog } from "./CancelFeedbackDialog";
 import type { LicenseStore } from "./license-store";
 import { formatMinorMoney } from "./money";
@@ -80,19 +77,6 @@ export interface LicenseSectionProps {
 
 export function licenseMinimumUsers(state: LicenseState): number {
   return Math.min(LICENSE_MAX_USERS, Math.max(LICENSE_INCLUDED_USERS, state.used));
-}
-
-const STATUS_BADGE: Partial<
-  Record<BillingSubscriptionStatus, { text: AppTextKey; variant: "info-light" | "destructive-light" | "warning-light" }>
-> = {
-  trialing: { text: "billing.status.trialing", variant: "info-light" },
-  past_due: { text: "billing.status.paymentFailed", variant: "destructive-light" },
-  unpaid: { text: "billing.status.paymentFailed", variant: "destructive-light" },
-  paused: { text: "billing.status.paused", variant: "warning-light" },
-};
-
-function paymentFailed(license: License): boolean {
-  return license.status === "past_due" || license.status === "unpaid";
 }
 
 function isOneUser(license: License): boolean {
@@ -246,25 +230,7 @@ function LicenseLoadError(props: { message: string; store: LicenseStore }): JSX.
     <>
       <SettingsSection title={t("billing.license.title")} description={t("billing.license.description")}>
         <div class="billing-license">
-          <Alert tone="danger" role="alert">
-            <AlertIcon>
-              <TriangleAlert aria-hidden="true" />
-            </AlertIcon>
-            <AlertContent>
-              <AlertDescription>{props.message}</AlertDescription>
-            </AlertContent>
-            <AlertActions>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={props.store.state.loading}
-                onClick={() => void props.store.load()}
-              >
-                {t("common.retry")}
-              </Button>
-            </AlertActions>
-          </Alert>
+          <LoadErrorAlert message={props.message} onRetry={() => void props.store.load()} />
         </div>
       </SettingsSection>
       <hr class="billing-license-divider" />

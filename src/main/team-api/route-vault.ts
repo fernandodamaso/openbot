@@ -44,7 +44,7 @@ import { decodeVaultSaveInput, decodeVaultSecretRequest } from "../vault-inputs"
 import type { TeamApiVault } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin, stringField } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin, stringField } from "./request-helpers";
 
 const V1_ROUTES: ReadonlySet<string> = new Set(Object.values(VAULT_ROUTES));
 const V2_ROUTES: ReadonlySet<string> = new Set(Object.values(VAULT_V2_ROUTES));
@@ -155,7 +155,9 @@ export async function routeVault(
   try {
     switch (url.pathname) {
       case routes.save:
-        return answer(await runCauseEffect(vault.save(parse(() => decodeVaultSaveInput(body)))));
+        return answer(
+          await runCauseEffect(vault.save(parsedInput(decodeVaultSaveInput, body, "Invalid Vault request."))),
+        );
       case routes.delete: {
         const id = stringField(body, "id", false, 64);
         if (version === 1 && vault.state().items.some((item) => item.id === id && item.kind === "apiKey"))
@@ -163,7 +165,9 @@ export async function routeVault(
         return answer(await runCauseEffect(vault.delete(id)));
       }
       case routes.reveal:
-        return json(200, { value: vault.reveal(parse(() => decodeVaultSecretRequest(body))) });
+        return json(200, {
+          value: vault.reveal(parsedInput(decodeVaultSecretRequest, body, "Invalid Vault request.")),
+        });
       case routes.reset:
         if (vault.state().status !== "unreadable")
           throw new HttpError(409, sourceText("error.team.vaultResetReadable"));
@@ -179,13 +183,5 @@ export async function routeVault(
     if (error instanceof Error && !(error instanceof HttpError) && isFixedSourceText(error.message))
       throw new HttpError(400, error.message);
     throw error;
-  }
-}
-
-function parse<T>(read: () => T): T {
-  try {
-    return read();
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid Vault request.");
   }
 }

@@ -42,7 +42,7 @@ function size(value: unknown): number {
   return Buffer.byteLength(JSON.stringify(value));
 }
 
-function failed(text: string): CallToolResult {
+export function failed(text: string): CallToolResult {
   return { isError: true, content: [{ type: "text", text }] };
 }
 

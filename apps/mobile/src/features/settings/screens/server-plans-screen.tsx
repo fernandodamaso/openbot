@@ -4,6 +4,7 @@ import { Skeleton, Typography } from "heroui-native";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { CloudServerBackdrop } from "@/features/servers/components/cloud-server-hero";
+import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
 import { HOSTED_PLAN_TEXT } from "@/features/servers/model/hosted-server-plans";
 import { usePlanPrice } from "@/features/settings/components/billing-status";
 import { HeaderChoiceMenu } from "@/features/settings/components/header-choice-menu";
@@ -26,12 +27,10 @@ import {
   useHostedServerCatalog,
   yearlySaving,
 } from "@/features/settings/model/server-checkout";
-import { LoadFailedView } from "@/shared/components/states/state-views";
-import { distinctDetail } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 
 export function ServerPlansScreen() {
-  const { t, errorMessage } = useText();
+  const { t } = useText();
   const catalog = useHostedServerCatalog();
   const credits = useCreditsState();
   const billing = useBillingState(true);
@@ -51,12 +50,8 @@ export function ServerPlansScreen() {
   if (catalog.isError && !catalog.data) {
     return (
       <SettingsContent androidHeaderClearAtTop>
-        <LoadFailedView
+        <ServerLoadFailedView
           title={t("mobile.server.hosted.loadFailed")}
-          message={distinctDetail(
-            errorMessage(catalog.error, t("mobile.server.hosted.loadFailed")),
-            t("mobile.server.hosted.loadFailed"),
-          )}
           error={catalog.error}
           retrying={catalog.isFetching}
           onRetry={() => void catalog.refetch()}

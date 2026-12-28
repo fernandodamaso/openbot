@@ -40,7 +40,7 @@ export interface LostClientComputer {
   lostAt: number;
 }
 
-export type ComputerRequesters = readonly string[] | "unknown" | null;
+export type ComputerRequesters = readonly string[] | "unknown" | "script" | null;
 
 export interface ClientComputer {
   computers(memberId: string): readonly ClientComputerInfo[];
@@ -72,6 +72,9 @@ const SHOWN_LOST_COMPUTERS = 5;
 
 const UNKNOWN_REQUESTER =
   "OpenBot does not know which person this work is for, so it cannot use a shared computer now, and sharing is not the cause. Tell the person to send the request again in a new message in the OpenBot app. Do not try another way to reach their computer.";
+
+const SCRIPT_REQUESTER =
+  "A local script sent this message, not a person in the OpenBot app, so it cannot use a person's shared computer, and sharing is not the cause. When the request is about the computer that runs you, use your own shell, files and browser for it. When it is about another computer, tell the person to send the request to you in their own message in the OpenBot app. Do not tell them to change a setting, and do not try another way to reach that computer.";
 
 const NOT_PERSON_TURN =
   "This turn cannot use the person's computer, and sharing is not the cause. A shared computer works only in a turn whose messages all come from the one person who shares it, and this turn did not come only from that person (for example, it also holds a message from another agent, a routine or another person). Tell the person to send the request again in their own message. Do not try another way to reach their computer.";
@@ -123,7 +126,7 @@ function failure(text: string): DynamicToolResult {
   return { success: false, contentItems: [{ type: "inputText", text }] };
 }
 
-function personTurn(requesters: Exclude<ComputerRequesters, "unknown">): requesters is readonly string[] {
+function personTurn(requesters: Exclude<ComputerRequesters, "unknown" | "script">): requesters is readonly string[] {
   return requesters !== null && requesters.length <= 1;
 }
 
@@ -309,6 +312,7 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   if (place === "channel") return failure(IN_CHANNEL);
   if (!computer) return failure(notReachable(null, undefined));
   if (requesters === "unknown") return failure(UNKNOWN_REQUESTER);
+  if (requesters === "script") return failure(SCRIPT_REQUESTER);
   if (!personTurn(requesters)) return failure(NOT_PERSON_TURN);
   const [memberId] = requesters;
   const computers = memberId === undefined ? [] : computer.computers(memberId);

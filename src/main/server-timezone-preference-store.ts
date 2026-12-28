@@ -2,55 +2,40 @@ import { readFileSync } from "node:fs";
 import type { HostTimezoneSettings } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect, Result, Semaphore } from "effect";
+import { Effect } from "effect";
 import { localTimezone } from "../backend/agent/routine-tools";
-import { isMissingFileError } from "../backend/file-errors";
-import { validTimezone } from "./agent-marketplace-service";
-import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
+import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
+import { validTimezone } from "./valid-timezone";
 
 export const SERVER_TIMEZONE_PREFERENCE_FILE = "openbot-server-timezone-v1.json";
 
 export class ServerTimezonePreferenceStore {
-  readonly #path: string;
+  readonly #store: PreferenceStore<{ timezone: string | null }>;
   readonly #systemTimezone: () => string;
-  #timezone: string | null = null;
-  #writes = Semaphore.makeUnsafe(1);
 
   constructor(path: string, systemTimezone: () => string) {
-    this.#path = path;
+    this.#store = new PreferenceStore<{ timezone: string | null }>({
+      path,
+      defaultValue: { timezone: null },
+      decode: (parsed) => ({ timezone: decodeServerTimezone(parsed) }),
+    });
     this.#systemTimezone = systemTimezone;
   }
 
   load(): Effect.Effect<void, PreferenceFileFailure> {
-    return Effect.gen({ self: this }, function* () {
-      const loaded = yield* Effect.result(readPreferenceFile(this.#path, decodeServerTimezone));
-      if (Result.isSuccess(loaded)) this.#timezone = loaded.success;
-      else if (!isMissingFileError(loaded.failure.cause) && !(loaded.failure.cause instanceof SyntaxError))
-        return yield* loaded.failure;
-    });
+    return this.#store.load();
   }
 
   get(): HostTimezoneSettings {
-    return { timezone: this.#timezone, systemTimezone: this.#systemTimezone() };
+    return { ...this.#store.get(), systemTimezone: this.#systemTimezone() };
   }
 
   effective(): string {
-    return this.#timezone ?? this.#systemTimezone();
+    return this.#store.get().timezone ?? this.#systemTimezone();
   }
 
   readonly set = Effect.fn("ServerTimezonePreference.set")((timezone: string | null) =>
-    this.#writes.withPermit(
-      Effect.uninterruptible(
-        writePreferenceFile(this.#path, { version: 1, timezone }).pipe(
-          Effect.tap(() =>
-            Effect.sync(() => {
-              this.#timezone = timezone;
-            }),
-          ),
-          Effect.map(() => this.get()),
-        ),
-      ),
-    ),
+    this.#store.set({ timezone }).pipe(Effect.map(() => this.get())),
   );
 }
 

@@ -12,6 +12,8 @@ import { ReadingProgress } from "./ReadingProgress";
 export interface DataArticleFrameProps {
   collection: ContentCollection;
   article: CollectionArticle;
+  pageClass?: string;
+  articleClass?: string;
   children: JSX.Element;
 }
 
@@ -31,11 +33,11 @@ export function DataArticleFrame(props: DataArticleFrameProps) {
   createArticleReadDepth(() => articleBody, tracked);
 
   return (
-    <div class="landing-page post-article compare-page">
+    <div class={props.pageClass ?? "landing-page post-article compare-page"}>
       <SiteHeader page="content" />
 
       <main class="post-main">
-        <article ref={articleBody} class="post-container compare-article">
+        <article ref={articleBody} class={props.articleClass ?? "post-container compare-article"}>
           {props.children}
         </article>
 

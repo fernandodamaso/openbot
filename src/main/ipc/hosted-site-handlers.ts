@@ -1,14 +1,11 @@
 import { parseHostedSiteList } from "@openbot/contracts/hosted-sites";
 import type { HostedSiteList } from "@openbot/contracts/ipc";
-import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import { HOSTED_SITES_CAPABILITY, HOSTED_SITES_ROUTES } from "@openbot/contracts/team-protocol/hosted-sites-v1";
 import { sourceText } from "@openbot/i18n/source";
-import type { Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { HostedSiteDesktopService } from "../hosted-site-service";
-import { acceptEmpty, type ResponseDecoder } from "../remote-host-decoding";
-import type { RemoteRequestInit } from "../remote-server-client";
-import type { RemoteWorkflowError } from "../remote-service-effects";
+import { acceptEmpty } from "../remote-host-decoding";
+import type { RemoteServerManager } from "../remote-server-manager";
 import { parseDeleteHostedSite } from "./app-inputs";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
@@ -19,15 +16,7 @@ function decodeRemoteSiteList(value: unknown): HostedSiteList {
   return list;
 }
 
-interface HostedSiteRemoteServers {
-  supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
-  request<T>(
-    serverId: string,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    init?: RemoteRequestInit,
-  ): Effect.Effect<T, RemoteWorkflowError>;
-}
+type HostedSiteRemoteServers = Pick<RemoteServerManager, "request" | "supportsCapability">;
 
 export interface HostedSiteIpcDependencies {
   hostedSites: HostedSiteDesktopService;

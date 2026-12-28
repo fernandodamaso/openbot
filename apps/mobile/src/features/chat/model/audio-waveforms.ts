@@ -1,5 +1,6 @@
 import { File, Paths } from "expo-file-system";
 import { useEffect, useSyncExternalStore } from "react";
+import { createListeners } from "@/shared/lib/listeners";
 
 export const WAVEFORM_BARS = 48;
 const SAVED_LIMIT = 200;
@@ -19,7 +20,7 @@ export type Waveform = readonly number[] | "failed" | undefined;
 
 const waveforms = new Map<string, readonly number[] | "failed">();
 const sources = new Map<string, string>();
-const listeners = new Set<() => void>();
+const { subscribe, notify: emit } = createListeners();
 let jobs: readonly WaveformJob[] = [];
 let loaded = false;
 let savePending = false;
@@ -67,15 +68,6 @@ function scheduleSave() {
       storage().writeSync(JSON.stringify(entries));
     } catch {}
   }, SAVE_DELAY_MS);
-}
-
-function emit() {
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
 }
 
 export function useWaveformJobs(): readonly WaveformJob[] {

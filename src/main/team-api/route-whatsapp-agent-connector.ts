@@ -8,17 +8,9 @@ import { parseConnectWhatsAppAgentInput, parseMessagingWorkspaceInput } from "..
 import type { TeamApiConnectors } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin } from "./request-helpers";
 
 const ROUTES: ReadonlySet<string> = new Set(Object.values(WHATSAPP_AGENT_CONNECTOR_ROUTES));
-
-function parsed<T>(parse: (value: unknown) => T, body: unknown): T {
-  try {
-    return parse(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "A WhatsApp request is invalid.");
-  }
-}
 
 export async function routeWhatsAppAgentConnector(
   context: TeamApiRequestContext,
@@ -33,10 +25,10 @@ export async function routeWhatsAppAgentConnector(
   const { messaging } = connectors;
   if (url.pathname === WHATSAPP_AGENT_CONNECTOR_ROUTES.overview) return json(200, messaging.whatsappAgentOverview());
   if (url.pathname === WHATSAPP_AGENT_CONNECTOR_ROUTES.connect) {
-    const input = parsed(parseConnectWhatsAppAgentInput, body);
+    const input = parsedInput(parseConnectWhatsAppAgentInput, body, "A WhatsApp request is invalid.");
     return json(200, await runCauseEffect(messaging.connectWhatsAppAgent(input)));
   }
-  const { workspaceId } = parsed(parseMessagingWorkspaceInput, body);
+  const { workspaceId } = parsedInput(parseMessagingWorkspaceInput, body, "A WhatsApp request is invalid.");
   await runCauseEffect(messaging.disconnectWhatsAppAgent(workspaceId));
   return json(200, {});
 }

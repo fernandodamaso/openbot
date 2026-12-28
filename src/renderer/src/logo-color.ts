@@ -4,8 +4,9 @@ import {
   type AppLogoColor,
   DEFAULT_APP_LOGO_COLOR,
 } from "@openbot/contracts/ipc";
-import { createSignal, onSettled } from "solid-js";
+import { onSettled } from "solid-js";
 import { appPort } from "./app-port";
+import { optimisticChoice } from "./optimistic-choice";
 
 function applyLogoColor(color: AppLogoColor): void {
   document.documentElement.style.setProperty("--openbot-logo-production", APP_LOGO_COLOR_HEX[color]);
@@ -37,41 +38,19 @@ export function syncLogoColor(): () => void {
 }
 
 export function useLogoColorChoice() {
-  const [color, setColor] = createSignal<AppLogoColor>(DEFAULT_APP_LOGO_COLOR);
-  let confirmed: AppLogoColor = DEFAULT_APP_LOGO_COLOR;
-  let latestRequest = 0;
-  let pending = 0;
-
-  function confirm(next: AppLogoColor): void {
-    confirmed = next;
-    if (pending === 0) setColor(next);
-  }
-
-  function changeColor(next: AppLogoColor): void {
-    const request = ++latestRequest;
-    pending += 1;
-    setColor(next);
-    void appPort()
+  const choice = optimisticChoice<AppLogoColor>(DEFAULT_APP_LOGO_COLOR, (next) =>
+    appPort()
       .setAppLogoColorPreference({ color: next })
-      .then((preference) => {
-        confirmed = preference.color;
-        if (request === latestRequest) setColor(preference.color);
-      })
-      .catch(() => {
-        if (request === latestRequest) setColor(confirmed);
-      })
-      .finally(() => {
-        pending -= 1;
-      });
-  }
+      .then((preference) => preference.color),
+  );
 
   onSettled(() => {
     void appPort()
       .getAppLogoColorPreference()
-      .then((preference) => confirm(preference.color))
+      .then((preference) => choice.confirm(preference.color))
       .catch(() => undefined);
-    return appPort().onAppLogoColorPreference((preference) => confirm(preference.color));
+    return appPort().onAppLogoColorPreference((preference) => choice.confirm(preference.color));
   });
 
-  return { color, changeColor };
+  return { color: choice.value, changeColor: choice.change };
 }

@@ -46,13 +46,8 @@ export interface ArticleReference {
   slug: string;
 }
 
-export type BillingReturnKind = "plan" | "license" | "portal" | "credits";
-export const BILLING_RETURN_KINDS = [
-  "plan",
-  "license",
-  "portal",
-  "credits",
-] as const satisfies readonly BillingReturnKind[];
+export const BILLING_RETURN_KINDS = ["plan", "license", "portal", "credits"] as const;
+export type BillingReturnKind = (typeof BILLING_RETURN_KINDS)[number];
 type BillingReturnOutcome = "completed" | "cancelled";
 
 type ContactTopicId = (typeof CONTACT_TOPICS)[number]["id"];
@@ -75,20 +70,6 @@ interface LandingAnalyticsEvents {
 }
 
 type LandingEventName = keyof LandingAnalyticsEvents;
-type LandingPlacement =
-  | "header"
-  | "hero"
-  | "download_section"
-  | "teams_section"
-  | "teams_page"
-  | "pricing_page"
-  | "download_page"
-  | "footer"
-  | "content_index"
-  | "content_article"
-  | "content_related"
-  | "other";
-
 const LANDING_PLACEMENTS = [
   "header",
   "hero",
@@ -102,7 +83,8 @@ const LANDING_PLACEMENTS = [
   "content_article",
   "content_related",
   "other",
-] as const satisfies readonly LandingPlacement[];
+] as const;
+type LandingPlacement = (typeof LANDING_PLACEMENTS)[number];
 type LandingDownloadPlatform = "linux" | "macos" | "windows" | "ios" | "android" | "chrome";
 type LandingDestination =
   | "download_page"

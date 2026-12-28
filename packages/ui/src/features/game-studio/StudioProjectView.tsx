@@ -16,6 +16,7 @@ import { UsageLimitAskCard, type UsageLimitAskCardProps } from "../conversation/
 import { ChatRunDock, createChatRunDock } from "../conversation/ChatRunDock";
 import { ApprovalCard } from "../conversation/ConversationPrompts";
 import { answersAbovePlacedFiles } from "../conversation/file-rows";
+import { createHeldApproval } from "../conversation/held-approval";
 import { MarkdownMessageText } from "../conversation/MarkdownMessageText";
 import type { MediaApprovalControls } from "../conversation/MediaApprovalCard";
 import { SubagentGroup } from "../conversation/Subagents";
@@ -103,7 +104,12 @@ export function StudioProjectView(props: {
   const rows = createMemo(() => props.messages.flatMap(studioRow));
   const waiting = () => props.approval || props.prompt;
   const promptKey = () => props.prompt && `${props.prompt.turnId}:${props.prompt.requestId}`;
-  const approvalKey = () => props.approval && `${props.approval.turnId}:${props.approval.requestId}`;
+  const answeredApproval = createHeldApproval<AgentApproval>(() => props.id);
+  const shownApproval = () => props.approval ?? answeredApproval.held() ?? undefined;
+  const approvalKey = () => {
+    const approval = shownApproval();
+    return approval && `${approval.turnId}:${approval.requestId}`;
+  };
   const busy = () => props.working || props.disabled || !!waiting();
   const voiceBusy = () => props.voice && props.voice.phase !== "idle";
   const cannotSend = () => props.disabled || props.sending;
@@ -398,13 +404,14 @@ export function StudioProjectView(props: {
             </Show>
             <Show when={approvalKey()} keyed>
               {(_key) => (
-                <Show when={props.approval}>
+                <Show when={shownApproval()}>
                   {(approval) => (
                     <ApprovalCard
                       approval={approval()}
                       onApprove={() => props.onApprove(approval(), "accept")}
                       onReject={() => props.onApprove(approval(), "decline")}
                       media={props.media}
+                      onHold={answeredApproval.hold(approval())}
                     />
                   )}
                 </Show>

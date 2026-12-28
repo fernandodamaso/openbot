@@ -6,30 +6,18 @@ import {
   BITWARDEN_CONNECTOR_ROUTES,
   BITWARDEN_CONNECTOR_URL_LIMIT,
 } from "@openbot/contracts/team-protocol/bitwarden-connector-v1";
-import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import { sourceText } from "@openbot/i18n/source";
 import { registerSecretValue } from "@openbot/logging";
-import type { Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { BitwardenConnectorService } from "../bitwarden-connector-service";
-import type { ResponseDecoder } from "../remote-host-decoding";
-import type { RemoteRequestInit } from "../remote-server-client";
-import type { RemoteWorkflowError } from "../remote-service-effects";
+import type { RemoteServerManager } from "../remote-server-manager";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 import { isObject, requireString, stringPayload } from "./validation";
 
 export interface BitwardenConnectorIpcDependencies {
   bitwardenConnector: Pick<BitwardenConnectorService, "status" | "connect" | "connectWithApiKey" | "disconnect">;
-  remoteServers: {
-    supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
-    request<T>(
-      serverId: string,
-      path: string,
-      decoder: ResponseDecoder<T>,
-      init?: RemoteRequestInit,
-    ): Effect.Effect<T, RemoteWorkflowError>;
-  };
+  remoteServers: Pick<RemoteServerManager, "request" | "supportsCapability">;
 }
 
 function decodeHostConnectInput(value: unknown): BitwardenHostConnectInput {

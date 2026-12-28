@@ -11,9 +11,8 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
-import { SheetFormField } from "@/shared/components/sheet-form-field";
+import { ScreenSearchField } from "@/shared/components/screen-search-field";
 import { haptics } from "@/shared/lib/haptics";
-import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 
 const AVATAR_SIZE = 30;
@@ -48,28 +47,12 @@ export function NewTaskScreen() {
   return (
     <SettingsContent>
       <Stack.Screen options={{ title: t("mobile.server.threads.new") }} />
-      {isIOS ? (
-        <Stack.SearchBar
-          placeholder={t("mobile.server.threads.searchAgents")}
-          autoCapitalize="none"
-          hideWhenScrolling={false}
-          hideNavigationBar={false}
-          onChangeText={(event) => setSearch(event.nativeEvent.text)}
-          onCancelButtonPress={() => setSearch("")}
-        />
-      ) : (
-        <SheetFormField
-          label={t("mobile.server.threads.searchAgents")}
-          hideLabel
-          appearance="soft"
-          placeholder={t("mobile.server.threads.searchAgents")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          value={search}
-          onChangeText={setSearch}
-        />
-      )}
+      <ScreenSearchField
+        placeholder={t("mobile.server.threads.searchAgents")}
+        value={search}
+        onChange={setSearch}
+        returnKeyType="search"
+      />
       {!online || !supported ? (
         <SettingsNote>{t(online ? "mobile.server.threads.unsupported" : "mobile.server.threads.offline")}</SettingsNote>
       ) : agents.length === 0 ? (

@@ -1,9 +1,9 @@
-import type { BrowserDockIsland, LocalBrowserSecretResponse } from "@openbot/contracts/ipc";
+import type { AgentDockSecretVault, BrowserDockIsland, LocalBrowserSecretResponse } from "@openbot/contracts/ipc";
 import { Button, LoaderCircle, MousePointer2, X } from "@openbot/ui";
 import { QuestionPromptBubble } from "@openbot/ui/components/QuestionPromptBubble";
 import type { ComposerAgent } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
-import { BrowserSecretCard, type BrowserSecretVault } from "@openbot/ui/features/conversation/BrowserSecretCard";
+import { BrowserSecretCard } from "@openbot/ui/features/conversation/BrowserSecretCard";
 import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
 import { ApprovalCard } from "@openbot/ui/features/conversation/ConversationPrompts";
 import { RichMessageText } from "@openbot/ui/features/conversation/RichMessageText";
@@ -35,7 +35,7 @@ export interface BrowserIslandFaceProps {
   handoffPending?: boolean | undefined;
   sendShortcut?: SendShortcut | undefined;
   onHandoff?: (() => void) | undefined;
-  vault?: BrowserSecretVault | undefined;
+  vault?: AgentDockSecretVault | undefined;
   onRespondSecret: (input: LocalBrowserSecretResponse) => Promise<void>;
   onAnswerPrompt: (requestId: string | number, answers: Record<string, string[]>) => Promise<boolean>;
   onRespondApproval: (requestId: string | number, decision: "accept" | "decline") => Promise<boolean>;

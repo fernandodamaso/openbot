@@ -3,7 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { BrowserProfileDot } from "@/features/servers/components/browser-profile-dot";
 import { HeaderAddAction } from "@/features/servers/components/header-add-action";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { type BrowserProfileStack, openBrowserProfilePage } from "@/features/servers/model/browser-profile-pages";
 import { useServerBrowserProfiles } from "@/features/servers/model/use-server-browser-profiles";
@@ -62,16 +62,11 @@ function BrowserProfilesList({ serverId, stack }: { serverId: string; stack: Bro
   if (!profiles || !sharedAgentIds)
     return (
       <SettingsContent>
-        {query.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.browserProfiles.loadFailed")}
-            error={query.error}
-            retrying={query.isFetching}
-            onRetry={() => void query.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.browserProfiles.loading")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.browserProfiles.loadFailed")}
+          loading={t("mobile.server.browserProfiles.loading")}
+          query={query}
+        />
       </SettingsContent>
     );
   const full = profiles.length >= BROWSER_PROFILE_LIMIT;

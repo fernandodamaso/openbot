@@ -5,17 +5,16 @@ import {
   type ExportInstanceInput,
   type InstanceTransferPreview,
 } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import {
   INSTANCE_TRANSFER_CHUNK_BYTES,
   INSTANCE_TRANSFER_CHUNKS_ROUTES,
 } from "@openbot/contracts/team-protocol/instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_FULL_COPY_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-full-copy-v1";
 import { INSTANCE_TRANSFER_LARGE_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-large-v1";
-import { INSTANCE_TRANSFER_REMOTE_BYTES } from "@openbot/contracts/team-protocol/instance-transfer-v1";
 import { sourceText } from "@openbot/i18n/source";
 import {
   decodeInstanceTransferExportState,
+  decodeInstanceTransferUploadState,
   fullCopyExportBody,
   instanceTransferSizeRefusal,
 } from "@openbot/team-client/team-api-requests";
@@ -34,12 +33,6 @@ const PART_RETRIES = 3;
 const STALLED_PART_RETRIES = 1;
 const PROGRESS_INTERVAL_MS = 200;
 
-interface UploadState {
-  uploadId: string;
-  chunkBytes: number;
-  received: number[];
-}
-
 interface ExportState {
   exportId: string;
   size: number;
@@ -49,28 +42,16 @@ interface ExportState {
   warnings: string[];
 }
 
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function protocolError(): Error {
   return new Error("Invalid instance transfer parts.");
 }
 
-function isPartSize(value: unknown): value is number {
-  return isCount(value) && value > 0 && value <= INSTANCE_TRANSFER_REMOTE_BYTES;
-}
-
-function decodeUploadState(value: unknown): UploadState {
-  if (
-    !isDynamicRecord(value) ||
-    !isString(value.uploadId) ||
-    !isPartSize(value.chunkBytes) ||
-    !Array.isArray(value.received) ||
-    !value.received.every(isCount)
-  )
+function decodeUploadState(value: unknown) {
+  try {
+    return decodeInstanceTransferUploadState(value);
+  } catch {
     throw protocolError();
-  return { uploadId: value.uploadId, chunkBytes: value.chunkBytes, received: value.received };
+  }
 }
 
 function decodeExportState(value: unknown): ExportState {

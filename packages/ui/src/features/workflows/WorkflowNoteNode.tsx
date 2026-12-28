@@ -1,13 +1,13 @@
 import type { AppTextKey } from "@openbot/i18n";
-import { Bold, Button, LabelTooltipTrigger, StickyNote, Textarea, UserRoundPen } from "@openbot/ui";
+import { Button, LabelTooltipTrigger, StickyNote, Textarea, UserRoundPen } from "@openbot/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 import { Hint } from "./workflow-board";
 import {
-  ALIGN_ICONS,
-  ALIGNS,
+  AlignTool,
   asBoolean,
   asString,
+  BoldTool,
   type CanvasColor,
   COLORS,
   FONTS,
@@ -110,29 +110,8 @@ export function NoteNode(props: { id: string }) {
               )}
               onChange={setSize}
             />
-            <ToolbarChoice
-              name={t("workflow.text.align")}
-              value={align()}
-              choices={translated(t, ALIGNS)}
-              icon={(value) => {
-                const Icon = ALIGN_ICONS[value];
-                return <Icon aria-hidden="true" />;
-              }}
-              onChange={setAlign}
-            />
-            <Hint label={t("workflow.text.bold")}>
-              <LabelTooltipTrigger
-                as={Button}
-                variant="ghost"
-                size="icon-sm"
-                class="wfn-tool-action"
-                aria-label={t("workflow.text.bold")}
-                aria-pressed={bold() ? "true" : "false"}
-                onClick={() => setBold(!bold())}
-              >
-                <Bold />
-              </LabelTooltipTrigger>
-            </Hint>
+            <AlignTool value={align()} onChange={setAlign} />
+            <BoldTool value={bold()} onChange={setBold} />
             <Show when={writer()}>
               <ToolbarSeparator />
               <Hint label={author() ? t("workflow.note.hideAuthor") : t("workflow.note.showAuthor")}>

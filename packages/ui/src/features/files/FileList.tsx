@@ -544,21 +544,25 @@ function FileRowTransfer(props: { transfer: FileTransferProgress }) {
   );
 }
 
+export function FileBadge(props: { file: StoredFileRow; class?: string; status?: StoredFileRow["status"] }) {
+  return (
+    <span
+      class={["files-file-visual", props.class]}
+      data-file-tone={fileReferenceTone(props.file.name)}
+      data-status={props.status}
+      aria-hidden="true"
+    >
+      {fileReferenceBadge(props.file.name) ?? fileBadge(props.file)}
+    </span>
+  );
+}
+
 function FileVisual(props: { file: StoredFileRow; pictureUrl: ((file: StoredFileRow) => string | null) | undefined }) {
   const source = () => (props.pictureUrl ? props.pictureUrl(props.file) : props.file.previewUrl);
   return (
     <Show
       when={props.file.previewKind === "image" && props.file.previewUrl && props.file.status === "available"}
-      fallback={
-        <span
-          class="files-file-visual"
-          data-file-tone={fileReferenceTone(props.file.name)}
-          data-status={props.file.status}
-          aria-hidden="true"
-        >
-          {fileReferenceBadge(props.file.name) ?? fileBadge(props.file)}
-        </span>
-      }
+      fallback={<FileBadge file={props.file} status={props.file.status} />}
     >
       <span class="files-file-visual files-file-thumbnail" aria-hidden="true">
         <img src={source() ?? ""} alt="" loading="lazy" decoding="async" />

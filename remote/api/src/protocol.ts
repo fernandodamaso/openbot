@@ -154,6 +154,11 @@ const telegramCallSchema = z.discriminatedUnion("method", [
   telegramCall("sendDocument"),
 ]);
 
+const hostAppVersionSchema = z
+  .string()
+  .max(32)
+  .regex(/^\d+\.\d+\.\d+(?:-[\dA-Za-z.-]+)?$/u);
+
 const signalClientMessageSchema = z.discriminatedUnion("type", [
   z
     .object({
@@ -164,6 +169,7 @@ const signalClientMessageSchema = z.discriminatedUnion("type", [
       multiplex: z.boolean().optional(),
       teamRelay: z.boolean().optional(),
       peerClients: z.boolean().optional(),
+      appVersion: hostAppVersionSchema.optional().catch(undefined),
       waitForHost: z.boolean().optional(),
       slackRoute: z.string().min(1).max(8_192).optional(),
       discordRoute: z.string().min(1).max(8_192).optional(),

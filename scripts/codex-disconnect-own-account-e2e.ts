@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, DEFAULT_PROVIDER_ACCOUNT_ID } from "@openbot/contracts/ipc";
 import { readJsonLines } from "./complete-lines";
+import { isProcessAlive } from "./dev-automation/registry-files";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 
@@ -18,6 +19,7 @@ const accountsRoot = join(root, "provider-accounts");
 const fakeCodex = join(root, "codex");
 const turnLog = join(root, "codex-turns.jsonl");
 const startLog = join(root, "codex-starts.jsonl");
+const readLog = join(root, "codex-history-reads.jsonl");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = codexHome;
@@ -33,7 +35,7 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
 const FAKE_CODEX = fakeCodexProgram({
   version: "0.172.0",
-  setup: `const { appendFileSync, existsSync, rmSync } = require("node:fs");
+  setup: `const { appendFileSync, existsSync, readdirSync, rmSync } = require("node:fs");
 const { join } = require("node:path");
 const added = process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)});
 const signInFile = join(process.env.CODEX_HOME, "auth.json");
@@ -41,13 +43,24 @@ if (process.argv.includes("logout")) {
   rmSync(signInFile, { force: true });
   process.exit(0);
 }
-const account = added ? "second" : "default";
-const signedIn = () => added || existsSync(signInFile);`,
+const signedOutAccount = existsSync(join(process.env.CODEX_HOME, "signed-out"));
+const account = signedOutAccount ? "signed-out" : added ? "second" : "default";
+const signedIn = () => (added && !signedOutAccount) || existsSync(signInFile);
+const hasSession = (id) => ["sessions", "archived_sessions"].some((folder) => {
+  const path = join(process.env.CODEX_HOME, folder);
+  return existsSync(path) && readdirSync(path, { recursive: true }).some((file) => file.includes(id));
+});`,
   cases: `    case "initialize":
       appendFileSync(${JSON.stringify(startLog)}, JSON.stringify({ account, pid: process.pid }) + "\\n");
       return reply(message, {});
     case "account/read":
       return reply(message, { account: signedIn() ? { type: "chatgpt", email: account + "@example.com" } : null, requiresOpenaiAuth: true });
+    case "thread/turns/list":
+      appendFileSync(${JSON.stringify(readLog)}, JSON.stringify({ account, threadId: params.threadId }) + "\\n");
+      if (!hasSession(params.threadId)) return write({ id: message.id, error: { code: -32600, message: "thread not loaded: " + params.threadId } });
+      return reply(message, { data: [{ id: "turn-" + params.threadId, status: "completed", items: [] }], nextCursor: null });
+    case "thread/items/list":
+      return reply(message, { data: [{ turnId: params.turnId, item: { type: "agentMessage", id: "answer-" + params.threadId, text: "Answer of " + params.threadId, phase: "final_answer" } }], nextCursor: null });
     case "thread/start": return reply(message, { thread: { id: "thread-" + account + "-" + process.pid + "-" + (++threads), turns: [] } });
     case "turn/start": {
       const turnId = "turn-" + account + "-" + process.pid + "-" + (++turns);
@@ -92,14 +105,16 @@ assert.ok(second, "The second Codex account was not created.");
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-const agents = new AgentService({
-  store,
-  mailbox,
-  browser,
-  providerAccounts: accounts,
-  preferredProvider: "codex",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
-});
+const createService = () =>
+  new AgentService({
+    store,
+    mailbox,
+    browser,
+    providerAccounts: accounts,
+    preferredProvider: "codex",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+  });
+let agents = createService();
 
 const accountOf = (agentId: string) => store.get(agentId)?.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
 const codexRow = () => agents.getStatus().providers?.find((row) => row.id === "codex");
@@ -121,6 +136,93 @@ async function create(name: string) {
   );
   await waitFor(`${name}'s first turn to end`, () => idle(agent.id));
   return agent.id;
+}
+
+const RETIRED_SESSIONS = {
+  own: "01a2b565-0000-7000-8000-000000000001",
+  ownArchived: "01a2b565-0000-7000-8000-000000000002",
+  second: "01a2b565-0000-7000-8000-000000000003",
+  secondArchived: "01a2b565-0000-7000-8000-000000000004",
+  signedOut: "01a2b565-0000-7000-8000-000000000005",
+  missing: "01a2b565-0000-7000-8000-000000000006",
+};
+
+function writeSessionFile(accountHome: string, folder: string, name: string) {
+  mkdirSync(join(accountHome, folder), { recursive: true });
+  writeFileSync(join(accountHome, folder, name), "{}\n");
+}
+
+async function checkRetiredHistory(agentId: string, secondHome: string) {
+  const signedOut = await runCauseEffect(accounts.create("codex"));
+  assert.ok(signedOut, "The signed-out Codex account was not created.");
+  const signedOutHome = accounts.home(signedOut);
+  writeFileSync(join(signedOutHome, "signed-out"), "");
+  const day = join("sessions", "2026", "12", "27");
+  const file = (id: string) => `rollout-2026-12-27T02-48-00-${id}.jsonl`;
+  writeSessionFile(codexHome, day, file(RETIRED_SESSIONS.own));
+  writeSessionFile(codexHome, "archived_sessions", file(RETIRED_SESSIONS.ownArchived));
+  writeSessionFile(secondHome, day, file(`${RETIRED_SESSIONS.second}_${RETIRED_SESSIONS.missing}`));
+  writeSessionFile(secondHome, "archived_sessions", `${file(RETIRED_SESSIONS.secondArchived)}.zst`);
+  writeSessionFile(signedOutHome, day, file(RETIRED_SESSIONS.signedOut));
+  const threadId = await runCauseEffect(store.ensureThreadId(agentId));
+  for (const externalSessionId of Object.values(RETIRED_SESSIONS))
+    database.bindProviderSession({
+      threadId,
+      provider: "codex",
+      externalSessionId,
+      model: "gpt-5.5",
+      effort: "medium",
+    });
+  database.deactivateProviderSessions(threadId);
+  await runCauseEffect(agents.stop());
+  agents = createService();
+  const errors: string[] = [];
+  agents.on("event", (event) => {
+    if (event.type === "error") errors.push(event.message);
+  });
+  const answers = () =>
+    database
+      .readConversation(agentId, threadId)
+      .messages.filter((message) => message.text.startsWith("Answer of "))
+      .map((message) => message.text.replace("Answer of ", ""))
+      .sort();
+  const readable = [
+    RETIRED_SESSIONS.own,
+    RETIRED_SESSIONS.ownArchived,
+    RETIRED_SESSIONS.second,
+    RETIRED_SESSIONS.secondArchived,
+  ];
+  await runCauseEffect(agents.initialize());
+  await waitFor("the missed answers of both accounts", () => answers().length >= readable.length, 10_000).catch(
+    () => {},
+  );
+  const signedOutStarts = () =>
+    readJsonLines<{ account: string; pid: number }>(startLog).filter(({ account }) => account === "signed-out");
+  await waitFor(
+    "the account check and the history read of the signed-out account to end",
+    () => signedOutStarts().length >= 2 && signedOutStarts().every(({ pid }) => !isProcessAlive(pid)),
+    10_000,
+  );
+  const reads = readJsonLines<{ account: string; threadId: string }>(readLog).filter(({ threadId: id }) =>
+    Object.values(RETIRED_SESSIONS).includes(id),
+  );
+  pass(
+    "The missed answers of old sessions appear once, also from an added account",
+    answers().join() === readable.join(),
+    {
+      answers: answers(),
+    },
+  );
+  pass(
+    "Each old session is read on the account that has it, and a session in no account is not read",
+    reads.length === readable.length &&
+      reads.every(
+        ({ account, threadId: id }) =>
+          account === (id === RETIRED_SESSIONS.second || id === RETIRED_SESSIONS.secondArchived ? "second" : "default"),
+      ),
+    { reads },
+  );
+  pass("An old session of a signed-out account shows no error", errors.length === 0, { errors });
 }
 
 async function send(agentId: string, text: string) {
@@ -226,6 +328,7 @@ try {
     stillKept.status === "completed" && stillKept.turns.every((turn) => turn.account === "second"),
     stillKept,
   );
+  await checkRetiredHistory(own, accounts.home(second));
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

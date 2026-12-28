@@ -11,6 +11,28 @@ export interface AccountRequestClient {
   ): Effect.Effect<T, CentralAuthOperationError>;
 }
 
+export function jsonPost(body: object): RequestInit {
+  return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+export function decodeWith<T>(
+  parse: (value: unknown) => T | null,
+  key:
+    | "error.billing.detailsInvalid"
+    | "error.billing.invalidRequest"
+    | "error.billing.invalidResponse"
+    | "error.billing.notStripePage"
+    | "error.auth.invalidHostedServer"
+    | "error.auth.invalidServerClaim"
+    | "error.workflow.mediaFailed",
+): (value: unknown) => T {
+  return (value) => {
+    const parsed = parse(value);
+    if (parsed === null) throw new Error(sourceText(key));
+    return parsed;
+  };
+}
+
 class AccountRequestFailure extends Schema.TaggedError<AccountRequestFailure>()("AccountRequestFailure", {
   cause: Schema.Defect(),
 }) {}

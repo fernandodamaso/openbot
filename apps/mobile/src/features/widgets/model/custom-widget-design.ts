@@ -7,6 +7,7 @@ import {
   WIDGET_ICONS,
   WIDGET_LABEL_GAP,
   WIDGET_RING_SIZE,
+  WIDGET_SEMANTIC_SHADES,
   WIDGET_STACK_SPACING,
   WIDGET_TEXT_STYLES,
   type WidgetBackground,
@@ -20,6 +21,7 @@ import {
   type WidgetTextStyle,
   type WidgetValue,
   widgetBoundValue,
+  widgetHexColor,
   widgetTextSlots,
 } from "@openbot/contracts/custom-widget-design";
 import type { MobileText } from "@/shared/lib/text";
@@ -242,10 +244,6 @@ export function designBarRects(shares: readonly number[], width: number, height:
   });
 }
 
-const SEMANTIC_SHADES: Record<"light" | "dark", Record<"primary" | "secondary" | "tertiary", string>> = {
-  light: { primary: "#000000", secondary: "#3C3C4399", tertiary: "#3C3C434D" },
-  dark: { primary: "#FFFFFF", secondary: "#EBEBF599", tertiary: "#EBEBF54D" },
-};
 const SYSTEM_BACKGROUND: Record<"light" | "dark", string> = { light: "#FFFFFF", dark: "#1C1C1E" };
 const PICTURE_TONES: Record<"light" | "dark", string> = { light: "#C8C8C8", dark: "#595959" };
 const PLACEHOLDER = "#8E8E9355";
@@ -275,21 +273,10 @@ function channels(hex: string): [number, number, number, number] {
   return [read(0), read(2), read(4), alpha];
 }
 
-function hexOf(red: number, green: number, blue: number): string {
-  return `#${[red, green, blue]
-    .map((value) =>
-      Math.round(Math.min(255, Math.max(0, value)))
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")
-    .toUpperCase()}`;
-}
-
 function mixDesignColors(color: string, base: string, share: number): string {
   const [r1, g1, b1] = channels(color);
   const [r2, g2, b2] = channels(base);
-  return hexOf(r1 * share + r2 * (1 - share), g1 * share + g2 * (1 - share), b1 * share + b2 * (1 - share));
+  return widgetHexColor(r1 * share + r2 * (1 - share), g1 * share + g2 * (1 - share), b1 * share + b2 * (1 - share));
 }
 
 function opaque(color: string, ground: string): string {
@@ -306,7 +293,7 @@ function average(colors: readonly string[]): string {
     sums[2] = (sums[2] ?? 0) + b;
   }
   const count = Math.max(1, colors.length);
-  return hexOf((sums[0] ?? 0) / count, (sums[1] ?? 0) / count, (sums[2] ?? 0) / count);
+  return widgetHexColor((sums[0] ?? 0) / count, (sums[1] ?? 0) / count, (sums[2] ?? 0) / count);
 }
 
 const STRAIGHT: { from: DesignPoint; to: DesignPoint } = { from: { x: 0.5, y: 0 }, to: { x: 0.5, y: 1 } };
@@ -332,8 +319,8 @@ function isSemantic(value: WidgetColor): value is "primary" | "secondary" | "ter
 function colorPaint(value: WidgetColor, ground: Ground, role: "fore" | "back"): DesignPaint {
   if (isSemantic(value))
     return solid(
-      opaque(SEMANTIC_SHADES.light[value], ground.light),
-      opaque(SEMANTIC_SHADES.dark[value], ground.dark),
+      opaque(WIDGET_SEMANTIC_SHADES.light[value], ground.light),
+      opaque(WIDGET_SEMANTIC_SHADES.dark[value], ground.dark),
       role === "back" ? "quaternary" : value,
     );
   const level: DesignLevel = role === "back" ? "quaternary" : "primary";
@@ -354,7 +341,7 @@ function paintOf(value: WidgetPaint, ground: Ground, role: "fore" | "back"): Des
 
 function dimmed(color: string, dim: number): string {
   const [red, green, blue] = channels(color);
-  return hexOf(red * (1 - dim), green * (1 - dim), blue * (1 - dim));
+  return widgetHexColor(red * (1 - dim), green * (1 - dim), blue * (1 - dim));
 }
 
 function groundOf(paint: DesignPaint): Ground {

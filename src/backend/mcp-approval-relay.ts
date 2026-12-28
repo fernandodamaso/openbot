@@ -153,7 +153,7 @@ export function inputRequired(result: unknown): McpInputRequired | null {
   return { forms, requestState: isString(result.requestState) ? result.requestState : null };
 }
 
-function refusesForApproval(content: unknown): boolean {
+export function refusesForApproval(content: unknown): boolean {
   if (!Array.isArray(content)) return false;
   return content.some((part) => {
     const text = isDynamicRecord(part) ? part.text : undefined;

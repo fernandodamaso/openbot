@@ -1,31 +1,14 @@
 import type { AgentTemplateDetail } from "@openbot/contracts/ipc";
 import { agentTemplatePath } from "./agent-template-path";
-import { pageSocialImageMeta } from "./site-metadata";
+import { type PageSocialImage, pageSocialImageMeta } from "./site-metadata";
 import { MARKETPLACE_AGENT_SOCIAL_IMAGE } from "./social-cards";
 
 const FALLBACK_DESCRIPTION = "An OpenBot agent that you can add to your own team.";
 
-function agentTemplateImageMeta(
-  template: AgentTemplateDetail,
-  siteUrl: string,
-  card: { width: number; height: number },
-) {
-  if (!template.cardUrl) return pageSocialImageMeta(MARKETPLACE_AGENT_SOCIAL_IMAGE, siteUrl);
-  const url = new URL(template.cardUrl, siteUrl).toString();
-  const alt = `${template.name}, an OpenBot agent`;
-  return {
-    openGraph: [
-      { property: "og:image", content: url },
-      { property: "og:image:type", content: "image/png" },
-      { property: "og:image:width", content: String(card.width) },
-      { property: "og:image:height", content: String(card.height) },
-      { property: "og:image:alt", content: alt },
-    ],
-    twitter: [
-      { name: "twitter:image", content: url },
-      { name: "twitter:image:alt", content: alt },
-    ],
-  };
+function agentTemplateImage(template: AgentTemplateDetail, card: { width: number; height: number }): PageSocialImage {
+  if (!template.cardUrl) return MARKETPLACE_AGENT_SOCIAL_IMAGE;
+  const { width, height } = card;
+  return { path: template.cardUrl, alt: `${template.name}, an OpenBot agent`, type: "image/png", width, height };
 }
 
 export async function agentTemplateHead(template: AgentTemplateDetail, siteUrl: string) {
@@ -33,7 +16,7 @@ export async function agentTemplateHead(template: AgentTemplateDetail, siteUrl: 
   const url = new URL(agentTemplatePath(template.id), siteUrl).toString();
   const title = `${template.name} — OpenBot agent`;
   const description = template.title || FALLBACK_DESCRIPTION;
-  const image = agentTemplateImageMeta(template, siteUrl, AGENT_TEMPLATE_CARD);
+  const image = pageSocialImageMeta(agentTemplateImage(template, AGENT_TEMPLATE_CARD), siteUrl);
   return {
     meta: [
       { title },

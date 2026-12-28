@@ -88,6 +88,78 @@ const WORKFLOW_ACTIONS = [
 ] as const;
 export type WorkflowAnalyticsAction = (typeof WORKFLOW_ACTIONS)[number];
 
+const TEAM_ACTIONS = [
+  "server_selected",
+  "server_joined",
+  "server_left",
+  "server_removed",
+  "identity_saved",
+  "published",
+  "unpublished",
+  "invite_created",
+  "member_updated",
+  "member_removed",
+  "invite_revoked",
+  "mcp_server_saved",
+  "mcp_server_removed",
+  "mcp_server_toggled",
+  "mcp_server_tested",
+  "invite_link_copied",
+  "invite_qr_shown",
+] as const;
+
+const PROVIDER_ACTIONS = [
+  "connect_started",
+  "connect_completed",
+  "refresh",
+  "download_started",
+  "download_completed",
+  "download_cancelled",
+  "cli_update_started",
+  "cli_update_completed",
+  "sign_in_cancelled",
+  "api_key_saved",
+  "custom_provider_saved",
+  "custom_provider_removed",
+] as const;
+
+const HOSTED_SERVER_PLANS_ACTIONS = [
+  "viewed",
+  "currency_changed",
+  "interval_changed",
+  "plan_selected",
+  "create_failed",
+  "payment_open_failed",
+  "retried",
+  "closed",
+  "join_opened",
+] as const;
+
+const LICENSE_ACTIONS = [
+  "reminder_shown",
+  "reminder_dismissed",
+  "buy_dismissed",
+  "checkout_clicked",
+  "buy_opened",
+  "checkout_opened",
+  "users_change_requested",
+  "plan_change_requested",
+  "cancel_requested",
+  "cancel_kept",
+  "renewal_resumed",
+  "over_limit_shown",
+] as const;
+
+const HELP_DESTINATIONS = [
+  "discord",
+  "feedback",
+  "report-problem",
+  "guides",
+  "changelog",
+  "credits-explainer",
+  "credit-prices",
+] as const;
+
 const GAME_STUDIO_ACTIONS = ["create", "play", "restore_version", "share", "stop_share", "save_app", "delete"] as const;
 const GAME_STUDIO_PROBLEMS = [
   "broken",
@@ -194,24 +266,7 @@ interface DesktopAnalyticsEvents {
     saved_ms?: number;
   };
   team_action: {
-    action:
-      | "server_selected"
-      | "server_joined"
-      | "server_left"
-      | "server_removed"
-      | "identity_saved"
-      | "published"
-      | "unpublished"
-      | "invite_created"
-      | "member_updated"
-      | "member_removed"
-      | "invite_revoked"
-      | "mcp_server_saved"
-      | "mcp_server_removed"
-      | "mcp_server_toggled"
-      | "mcp_server_tested"
-      | "invite_link_copied"
-      | "invite_qr_shown";
+    action: (typeof TEAM_ACTIONS)[number];
     result: AnalyticsResult;
     server_kind?: ServerKind;
     role?: "admin" | "member";
@@ -256,19 +311,7 @@ interface DesktopAnalyticsEvents {
   };
   provider_action: {
     provider?: AgentProviderId;
-    action:
-      | "connect_started"
-      | "connect_completed"
-      | "refresh"
-      | "download_started"
-      | "download_completed"
-      | "download_cancelled"
-      | "cli_update_started"
-      | "cli_update_completed"
-      | "sign_in_cancelled"
-      | "api_key_saved"
-      | "custom_provider_saved"
-      | "custom_provider_removed";
+    action: (typeof PROVIDER_ACTIONS)[number];
     result: AnalyticsOutcome;
     method?: "browser" | "code" | "api_key";
     failure_code?: string;
@@ -335,16 +378,7 @@ interface DesktopAnalyticsEvents {
     entry_point: "routine_created" | "routines_list" | "server_offline";
   };
   hosted_server_plans_action: {
-    action:
-      | "viewed"
-      | "currency_changed"
-      | "interval_changed"
-      | "plan_selected"
-      | "create_failed"
-      | "payment_open_failed"
-      | "retried"
-      | "closed"
-      | "join_opened";
+    action: (typeof HOSTED_SERVER_PLANS_ACTIONS)[number];
     entry_point?: HostedServerEntryPoint;
     plan?: BillingPlanId;
     interval?: BillingInterval;
@@ -359,19 +393,7 @@ interface DesktopAnalyticsEvents {
   license_action: {
     entry_point?: "reminder";
     dismiss_method?: "not_now" | "escape" | "outside" | "other";
-    action:
-      | "reminder_shown"
-      | "reminder_dismissed"
-      | "buy_dismissed"
-      | "checkout_clicked"
-      | "buy_opened"
-      | "checkout_opened"
-      | "users_change_requested"
-      | "plan_change_requested"
-      | "cancel_requested"
-      | "cancel_kept"
-      | "renewal_resumed"
-      | "over_limit_shown";
+    action: (typeof LICENSE_ACTIONS)[number];
     result?: AnalyticsOutcome;
     direction?: "up" | "down";
     failure_code?: string;
@@ -403,14 +425,7 @@ interface DesktopAnalyticsEvents {
   };
   computer_use_action: { action: "permission_opened"; permission: "screen-recording" | "accessibility" };
   help_link_opened: {
-    destination:
-      | "discord"
-      | "feedback"
-      | "report-problem"
-      | "guides"
-      | "changelog"
-      | "credits-explainer"
-      | "credit-prices";
+    destination: (typeof HELP_DESTINATIONS)[number];
   };
   channel_action: {
     action: "created" | "archived" | "member_added";
@@ -670,76 +685,22 @@ const EVENT_ACTIONS: Partial<Record<AnalyticsEventName, readonly string[]>> = {
   routine_action: ["create", "update", "delete", "test"],
   workflow_action: WORKFLOW_ACTIONS,
   game_studio_action: GAME_STUDIO_ACTIONS,
-  team_action: [
-    "server_selected",
-    "server_joined",
-    "server_left",
-    "server_removed",
-    "identity_saved",
-    "published",
-    "unpublished",
-    "invite_created",
-    "member_updated",
-    "member_removed",
-    "invite_revoked",
-    "mcp_server_saved",
-    "mcp_server_removed",
-    "mcp_server_toggled",
-    "mcp_server_tested",
-    "invite_link_copied",
-    "invite_qr_shown",
-  ],
+  team_action: TEAM_ACTIONS,
   browser_action: ["open", "activate", "reload", "close"],
   remote_desktop_action: ["connect", "disconnect", "disconnect_unseen", "select_display"],
   update_action: ["check", "download", "install"],
   marketplace_action: ["view", "install", "update", "uninstall", "publish", "enable", "disable"],
   memory_action: ["create", "update", "delete", "clear"],
-  provider_action: [
-    "connect_started",
-    "connect_completed",
-    "refresh",
-    "download_started",
-    "download_completed",
-    "download_cancelled",
-    "cli_update_started",
-    "cli_update_completed",
-    "sign_in_cancelled",
-    "api_key_saved",
-    "custom_provider_saved",
-    "custom_provider_removed",
-  ],
+  provider_action: PROVIDER_ACTIONS,
   voice_conversation_action: ["start", "end", "interrupt", "mute", "unmute"],
   speech_model_action: ["download"],
   speech_settings_action: ["read_replies_on", "read_replies_off", "voice_changed"],
   reaction_action: ["add", "remove"],
   hosted_site_action: ["publish", "replace", "delete"],
   hosted_server_upsell: ["shown", "see_plans", "dismissed"],
-  hosted_server_plans_action: [
-    "viewed",
-    "currency_changed",
-    "interval_changed",
-    "plan_selected",
-    "create_failed",
-    "payment_open_failed",
-    "retried",
-    "closed",
-    "join_opened",
-  ],
+  hosted_server_plans_action: HOSTED_SERVER_PLANS_ACTIONS,
   limit_reached: ["shown", "manage_clicked", "confirmed", "dismissed", "contact_clicked", "link_only"],
-  license_action: [
-    "reminder_shown",
-    "reminder_dismissed",
-    "buy_dismissed",
-    "checkout_clicked",
-    "buy_opened",
-    "checkout_opened",
-    "users_change_requested",
-    "plan_change_requested",
-    "cancel_requested",
-    "cancel_kept",
-    "renewal_resumed",
-    "over_limit_shown",
-  ],
+  license_action: LICENSE_ACTIONS,
   onboarding_step: ["viewed", "next", "back", "skipped"],
   usage_limit_action: ["shown", "model_switched", "waited"],
   agent_template_action: ["published", "updated", "unpublished", "link_copied", "installed"],
@@ -795,7 +756,7 @@ const PROPERTY_ENUMS: Readonly<Record<string, readonly string[]>> = {
   connector: ["slack", "discord", "telegram", "whatsapp", "github", "onepassword", "bitwarden", "protonpass"],
   permission: ["screen-recording", "accessibility"],
   method: ["browser", "code", "api_key"],
-  destination: ["discord", "feedback", "report-problem", "guides", "changelog", "credits-explainer", "credit-prices"],
+  destination: HELP_DESTINATIONS,
   range: ["7d", "30d", "90d", "1y"],
   from_provider: AGENT_PROVIDERS,
   to_provider: AGENT_PROVIDERS,
@@ -969,26 +930,12 @@ class DesktopAnalytics {
       return false;
     }
     try {
-      const clientOptions = {
-        apiUrl: appInfo.analyticsCaptureUrl ?? OPENPANEL_API_URL,
-        clientId: OPENPANEL_CLIENT_ID,
-      };
-      const client = new OpenPanelBase(clientOptions);
-      const anonymousClient = new OpenPanelBase(clientOptions);
-      const globalProperties = {
-        __referrer: "",
+      this.#start(appInfo.analyticsCaptureUrl ?? OPENPANEL_API_URL, {
         surface: "desktop",
-        environment: "production",
         event_schema_version: ANALYTICS_SCHEMA_VERSION,
         app_version: appInfo.version,
         platform: appInfo.platform,
-      };
-      client.setGlobalProperties(globalProperties);
-      anonymousClient.setGlobalProperties(globalProperties);
-      this.#client = client;
-      this.#anonymousClient = anonymousClient;
-      if (this.#trackingEnabled && this.#identity) this.#identifyClient(this.#identity);
-      this.#flush();
+      });
       return true;
     } catch {
       return false;
@@ -1004,30 +951,35 @@ class DesktopAnalytics {
     this.setTrackingEnabled(options.enabled);
     if (!this.#client) {
       try {
-        const clientOptions = { apiUrl: OPENPANEL_API_URL, clientId: OPENPANEL_CLIENT_ID };
-        const client = new OpenPanelBase(clientOptions);
-        const anonymousClient = new OpenPanelBase(clientOptions);
         this.#installId = webAnalyticsInstallId();
-        const globalProperties = {
-          __referrer: "",
+        this.#start(OPENPANEL_API_URL, {
           surface: "web",
-          environment: "production",
           event_schema_version: ANALYTICS_GENERATIONS.web,
           app_version: options.version,
           platform: "web",
-        };
-        client.setGlobalProperties(globalProperties);
-        anonymousClient.setGlobalProperties(globalProperties);
-        this.#client = client;
-        this.#anonymousClient = anonymousClient;
-        if (this.#trackingEnabled && this.#identity) this.#identifyClient(this.#identity);
-        this.#flush();
+        });
       } catch {
         return false;
       }
     }
     this.setUser(options.user);
     return true;
+  }
+
+  #start(
+    apiUrl: string,
+    surface: { surface: string; event_schema_version: number; app_version: string; platform: string },
+  ): void {
+    const clientOptions = { apiUrl, clientId: OPENPANEL_CLIENT_ID };
+    const client = new OpenPanelBase(clientOptions);
+    const anonymousClient = new OpenPanelBase(clientOptions);
+    const globalProperties = { __referrer: "", environment: "production", ...surface };
+    client.setGlobalProperties(globalProperties);
+    anonymousClient.setGlobalProperties(globalProperties);
+    this.#client = client;
+    this.#anonymousClient = anonymousClient;
+    if (this.#trackingEnabled && this.#identity) this.#identifyClient(this.#identity);
+    this.#flush();
   }
 
   setUser(user: AnalyticsIdentity | null): void {

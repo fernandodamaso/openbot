@@ -850,6 +850,8 @@ export const messages = {
   "workflow.builder.change.removed": "Usunięto",
   "workflow.builder.change.linked": "Połączono",
   "workflow.page.failed": "OpenBot nie mógł tego zrobić. Spróbuj ponownie.",
-  "workflow.page.needsNewerApp": "Ten przepływ ma kroki z nowszej wersji OpenBot. Zaktualizuj OpenBot, aby go zmienić.",
+  "workflow.page.needsNewerApp":
+    "Ten przepływ ma kroki z nowszej wersji OpenBot. Zaktualizuj aplikację OpenBot na tym komputerze, aby go zmienić.",
+  "workflow.page.needsReload": "Ten przepływ ma kroki z nowszej wersji OpenBot. Odśwież tę stronę, aby go zmienić.",
   "workflow.page.manageOnly": "Aby zmienić ten przepływ, potrzebujesz dostępu do zarządzania każdym z jego agentów.",
 } as const satisfies PartialTranslation<typeof source>;

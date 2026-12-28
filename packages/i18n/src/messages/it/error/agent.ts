@@ -201,6 +201,8 @@ export const messages = {
     "OpenBot non ha il permesso di rimuovere alcuni file nella cartella di questo agente. Chiedi all'amministratore del computer su cui funziona questo agente di rimuoverli, poi elimina di nuovo l'agente.",
   "error.agent.deletedFolderHeld":
     "Un altro programma usa ancora la cartella di un agente eliminato. Chiudi quel programma e OpenBot rimuoverà la cartella da solo.",
+  "error.agent.deletedFolderRefused":
+    "Windows ha rifiutato di rimuovere alcuni file di un agente eliminato. Chiudi i programmi avviati dall'agente o riavvia il suo computer, e OpenBot rimuoverà i file da solo. Se restano file nella cartella Agents di OpenBot, chiedi all'amministratore di rimuoverli.",
   "error.agent.deleteWhenFolderFree":
     "Un altro lavoro in OpenBot usa ancora la cartella di questo agente. OpenBot elimina questo agente quando quel lavoro finisce. Se OpenBot si chiude o si riavvia prima, elimina di nuovo questo agente.",
   "error.agent.duplicationBusy": "Questo agente è già in corso di duplicazione.",

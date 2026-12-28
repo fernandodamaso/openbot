@@ -5,7 +5,6 @@ import {
   AppWindow,
   BellOff,
   buttonVariants,
-  Check,
   ChevronRight,
   ChevronsUpDown,
   ContextMenu,
@@ -18,7 +17,8 @@ import {
   Server,
 } from "@openbot/ui";
 import { SwapLabel } from "@openbot/ui/components/SwapLabel";
-import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, omit, Show, untrack } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { useText } from "../../text";
 import { CreditAmount, CreditIcon } from "../credits/CreditIcon";
 import {
@@ -84,16 +84,6 @@ function isContextMenuKey(event: KeyboardEvent): boolean {
   return event.key === "ContextMenu" || (event.shiftKey && event.key === "F10");
 }
 
-function CheckCircle(props: { checked: boolean }) {
-  return (
-    <span class="ui-menu-check" data-checked={props.checked ? "" : undefined} aria-hidden="true">
-      <Show when={props.checked}>
-        <Check />
-      </Show>
-    </span>
-  );
-}
-
 interface LabeledCredits {
   label: string;
   balance: number;
@@ -152,6 +142,7 @@ let lastShown: { id: string | undefined; name: string } | undefined;
 
 export function ServerMenu(props: ServerMenuProps) {
   const { t, format } = useText();
+  const activeServerActions = omit(props, "onSetMuted", "onOpenNotificationSettings");
   const [menuOpen, setMenuOpen] = createSignal(false);
   const rail = untrack(() => props.rail === true);
   let anchor: HTMLElement | undefined;
@@ -342,19 +333,10 @@ export function ServerMenu(props: ServerMenuProps) {
                   <Show when={props.onOpenSettings ? activeServer() : undefined}>
                     {(server) => (
                       <ServerActionItems
+                        {...activeServerActions}
                         menu={DropdownMenu}
                         server={server()}
                         trigger={() => trigger ?? null}
-                        onOpenSettings={props.onOpenSettings}
-                        onLeave={props.onLeave}
-                        onDelete={props.onDelete}
-                        canDelete={props.canDelete}
-                        onRestart={props.onRestart}
-                        canRestart={props.canRestart}
-                        onRemove={props.onRemove}
-                        canRemove={props.canRemove}
-                        onHide={props.onHide}
-                        canHide={props.canHide}
                       />
                     )}
                   </Show>
@@ -390,7 +372,7 @@ export function ServerMenu(props: ServerMenuProps) {
                         onClick={() => selectServer(server())}
                         ref={(row) => selectOnKey(row, server)}
                       >
-                        <CheckCircle checked={server().active} />
+                        <MenuMark on={server().active} />
                         <span class="server-menu-mark" aria-hidden="true">
                           <ServerMark server={server()} />
                         </span>
@@ -414,21 +396,10 @@ export function ServerMenu(props: ServerMenuProps) {
                         >
                           {creditsCard(server)}
                           <ServerActionItems
+                            {...props}
                             menu={DropdownMenu}
                             server={server()}
                             trigger={() => trigger ?? null}
-                            onSetMuted={props.onSetMuted}
-                            onOpenNotificationSettings={props.onOpenNotificationSettings}
-                            onOpenSettings={props.onOpenSettings}
-                            onLeave={props.onLeave}
-                            onDelete={props.onDelete}
-                            canDelete={props.canDelete}
-                            onRestart={props.onRestart}
-                            canRestart={props.canRestart}
-                            onRemove={props.onRemove}
-                            canRemove={props.canRemove}
-                            onHide={props.onHide}
-                            canHide={props.canHide}
                           />
                         </DropdownMenu.SubContent>
                       </DropdownMenu.Portal>
@@ -470,19 +441,10 @@ export function ServerMenu(props: ServerMenuProps) {
                   <>
                     <DropdownMenu.Separator />
                     <ServerActionItems
+                      {...activeServerActions}
                       menu={DropdownMenu}
                       server={server()}
                       trigger={() => trigger ?? null}
-                      onOpenSettings={props.onOpenSettings}
-                      onLeave={props.onLeave}
-                      onDelete={props.onDelete}
-                      canDelete={props.canDelete}
-                      onRestart={props.onRestart}
-                      canRestart={props.canRestart}
-                      onRemove={props.onRemove}
-                      canRemove={props.canRemove}
-                      onHide={props.onHide}
-                      canHide={props.canHide}
                     />
                   </>
                 )}
@@ -514,7 +476,7 @@ export function ServerMenu(props: ServerMenuProps) {
                         const Icon = SERVER_VIEW_ICONS[view];
                         return (
                           <DropdownMenu.RadioItem value={view}>
-                            <CheckCircle checked={props.view === view} />
+                            <MenuMark on={props.view === view} />
                             <Icon class="agent-context-icon size-4" aria-hidden="true" />
                             <span>{t(SERVER_VIEW_LABELS[view])}</span>
                           </DropdownMenu.RadioItem>
@@ -540,23 +502,7 @@ export function ServerMenu(props: ServerMenuProps) {
           <ContextMenu.Content class="agent-context-menu" aria-label={t("server.rail.actions")}>
             <Show when={activeServer()}>
               {(server) => (
-                <ServerActionItems
-                  menu={ContextMenu}
-                  server={server()}
-                  trigger={() => trigger ?? null}
-                  onSetMuted={props.onSetMuted}
-                  onOpenNotificationSettings={props.onOpenNotificationSettings}
-                  onOpenSettings={props.onOpenSettings}
-                  onLeave={props.onLeave}
-                  onDelete={props.onDelete}
-                  canDelete={props.canDelete}
-                  onRestart={props.onRestart}
-                  canRestart={props.canRestart}
-                  onRemove={props.onRemove}
-                  canRemove={props.canRemove}
-                  onHide={props.onHide}
-                  canHide={props.canHide}
-                />
+                <ServerActionItems {...props} menu={ContextMenu} server={server()} trigger={() => trigger ?? null} />
               )}
             </Show>
           </ContextMenu.Content>

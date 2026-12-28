@@ -85,7 +85,7 @@ import {
 import { PROVIDERS_V4_CAPABILITY, PROVIDERS_V4_ROUTES } from "@openbot/contracts/team-protocol/providers-v4";
 import { PROVIDERS_V5_CAPABILITY, PROVIDERS_V5_ROUTES } from "@openbot/contracts/team-protocol/providers-v5";
 import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
-import { runTeamEffect } from "@openbot/team-client";
+import { runTeamRequest } from "@openbot/team-client";
 import {
   type CustomProviderRoutes,
   cancelProviderAccountCodeLogin,
@@ -221,96 +221,50 @@ function webProviderAdmin(
   const accountParts = new Map<string, ProviderAccountPartsEntry>();
   return {
     startCodeLogin: async (provider, serverId) =>
-      runTeamEffect(
-        startProviderCodeLogin(request(serverId), provider, signInRoutes()).pipe(
-          Effect.mapError((error) => error.cause),
-        ),
-      ),
+      runTeamRequest(startProviderCodeLogin(request(serverId), provider, signInRoutes())),
     submitCodeLogin: async (input, serverId) => {
       const routes = signInRoutes();
-      return runTeamEffect(
+      return runTeamRequest(
         submitProviderCodeLogin(
           request(serverId),
           input,
           routes === PROVIDERS_V8_ROUTES || routes === PROVIDERS_V4_ROUTES ? routes : PROVIDERS_SIGN_IN_V3_ROUTES,
-        ).pipe(Effect.mapError((error) => error.cause)),
+        ),
       );
     },
     cancelCodeLogin: async (provider, serverId) =>
-      runTeamEffect(
-        cancelProviderCodeLogin(request(serverId), provider, signInRoutes()).pipe(
-          Effect.mapError((error) => error.cause),
-        ),
-      ),
-    startHostSignIn: async (provider, serverId) =>
-      runTeamEffect(startProviderHostSignIn(request(serverId), provider).pipe(Effect.mapError((error) => error.cause))),
+      runTeamRequest(cancelProviderCodeLogin(request(serverId), provider, signInRoutes())),
+    startHostSignIn: async (provider, serverId) => runTeamRequest(startProviderHostSignIn(request(serverId), provider)),
     hostSignInStatus: async (provider, serverId) =>
-      runTeamEffect(
-        providerHostSignInStatus(request(serverId), provider).pipe(Effect.mapError((error) => error.cause)),
-      ),
+      runTeamRequest(providerHostSignInStatus(request(serverId), provider)),
     cancelHostSignIn: async (provider, serverId) =>
-      runTeamEffect(
-        cancelProviderHostSignIn(request(serverId), provider).pipe(Effect.mapError((error) => error.cause)),
-      ),
+      runTeamRequest(cancelProviderHostSignIn(request(serverId), provider)),
     getApiKeyState: async (provider, serverId) =>
-      runTeamEffect(
-        getProviderApiKeyState(request(serverId), provider, keyRoutes()).pipe(Effect.mapError((error) => error.cause)),
-      ),
-    setApiKey: async (input, serverId) =>
-      runTeamEffect(
-        setProviderApiKey(request(serverId), input, keyRoutes()).pipe(Effect.mapError((error) => error.cause)),
-      ),
+      runTeamRequest(getProviderApiKeyState(request(serverId), provider, keyRoutes())),
+    setApiKey: async (input, serverId) => runTeamRequest(setProviderApiKey(request(serverId), input, keyRoutes())),
     clearApiKey: async (provider, serverId) =>
-      runTeamEffect(
-        clearProviderApiKey(request(serverId), provider, keyRoutes()).pipe(Effect.mapError((error) => error.cause)),
-      ),
-    getRuntimes: async (serverId) =>
-      runTeamEffect(
-        getProviderRuntimes(request(serverId), runtimeRoutes()).pipe(Effect.mapError((error) => error.cause)),
-      ),
+      runTeamRequest(clearProviderApiKey(request(serverId), provider, keyRoutes())),
+    getRuntimes: async (serverId) => runTeamRequest(getProviderRuntimes(request(serverId), runtimeRoutes())),
     downloadRuntime: async (provider, serverId) =>
-      runTeamEffect(
-        downloadProviderRuntime(request(serverId), provider, runtimeRoutes()).pipe(
-          Effect.mapError((error) => error.cause),
-        ),
-      ),
+      runTeamRequest(downloadProviderRuntime(request(serverId), provider, runtimeRoutes())),
     cancelRuntime: async (provider, serverId) =>
-      runTeamEffect(
-        cancelProviderRuntime(request(serverId), provider, runtimeRoutes()).pipe(
-          Effect.mapError((error) => error.cause),
-        ),
-      ),
+      runTeamRequest(cancelProviderRuntime(request(serverId), provider, runtimeRoutes())),
     checkRuntimeUpdates: async (serverId) =>
-      runTeamEffect(
-        checkProviderRuntimeUpdates(request(serverId), runtimeRoutes()).pipe(Effect.mapError((error) => error.cause)),
-      ),
-    listCustomProviders: async (serverId) =>
-      runTeamEffect(
-        listCustomProviders(request(serverId), customRoutes()).pipe(Effect.mapError((error) => error.cause)),
-      ),
+      runTeamRequest(checkProviderRuntimeUpdates(request(serverId), runtimeRoutes())),
+    listCustomProviders: async (serverId) => runTeamRequest(listCustomProviders(request(serverId), customRoutes())),
     saveCustomProvider: async (input, serverId) =>
-      runTeamEffect(
-        saveCustomProvider(request(serverId), input, customRoutes()).pipe(Effect.mapError((error) => error.cause)),
-      ),
+      runTeamRequest(saveCustomProvider(request(serverId), input, customRoutes())),
     updateCustomProvider: async (input, serverId) => {
       const routes = customRoutes();
       if (!("customUpdate" in routes)) throw new Error(currentText().t("error.provider.localOnly"));
-      return runTeamEffect(
-        updateCustomProvider(request(serverId), input, routes).pipe(Effect.mapError((error) => error.cause)),
-      );
+      return runTeamRequest(updateCustomProvider(request(serverId), input, routes));
     },
     deleteCustomProvider: async (input, serverId) =>
-      runTeamEffect(
-        deleteCustomProvider(request(serverId), input, customRoutes()).pipe(Effect.mapError((error) => error.cause)),
-      ),
+      runTeamRequest(deleteCustomProvider(request(serverId), input, customRoutes())),
     listUnreadableCustomProviders: async (serverId) =>
-      listsUnreadableEndpoints()
-        ? runTeamEffect(listUnreadableCustomProviders(request(serverId)).pipe(Effect.mapError((error) => error.cause)))
-        : [],
+      listsUnreadableEndpoints() ? runTeamRequest(listUnreadableCustomProviders(request(serverId))) : [],
     removeUnreadableCustomProvider: async (input, serverId) =>
-      runTeamEffect(
-        removeUnreadableCustomProvider(request(serverId), input).pipe(Effect.mapError((error) => error.cause)),
-      ),
+      runTeamRequest(removeUnreadableCustomProvider(request(serverId), input)),
     accounts: async (reload, serverId) => {
       const loaders = providerAccountPartLoaders(request(serverId), {
         models: accountModels(),
@@ -323,95 +277,63 @@ function webProviderAdmin(
         current: () => accountParts.get(serverId) ?? null,
         save: (entry) => accountParts.set(serverId, entry),
       };
-      return runTeamEffect(
-        loadProviderAccountParts(loaders, reload, store).pipe(Effect.mapError((error) => error.cause)),
-      );
+      return runTeamRequest(loadProviderAccountParts(loaders, reload, store));
     },
-    accountUsage: async (serverId) =>
-      runTeamEffect(providerAccountUsage(request(serverId)).pipe(Effect.mapError((error) => error.cause))),
-    startAccountSignIn: async (input, serverId) =>
-      runTeamEffect(startProviderAccountSignIn(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
+    accountUsage: async (serverId) => runTeamRequest(providerAccountUsage(request(serverId))),
+    startAccountSignIn: async (input, serverId) => runTeamRequest(startProviderAccountSignIn(request(serverId), input)),
     accountSignInStatus: async (provider, serverId) =>
-      runTeamEffect(
-        providerAccountSignInStatus(request(serverId), provider).pipe(Effect.mapError((error) => error.cause)),
-      ),
+      runTeamRequest(providerAccountSignInStatus(request(serverId), provider)),
     cancelAccountSignIn: async (provider, serverId) =>
-      runTeamEffect(
-        cancelProviderAccountSignIn(request(serverId), provider).pipe(Effect.mapError((error) => error.cause)),
-      ),
-    connectAccountKey: async (input, serverId) =>
-      runTeamEffect(connectProviderAccountKey(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
+      runTeamRequest(cancelProviderAccountSignIn(request(serverId), provider)),
+    connectAccountKey: async (input, serverId) => runTeamRequest(connectProviderAccountKey(request(serverId), input)),
     startAccountCodeLogin: async (input, serverId) =>
-      runTeamEffect(
-        startProviderAccountCodeLogin(request(serverId), input).pipe(Effect.mapError((error) => error.cause)),
-      ),
+      runTeamRequest(startProviderAccountCodeLogin(request(serverId), input)),
     submitAccountCodeLogin: async (input, serverId) =>
-      runTeamEffect(
-        submitProviderAccountCodeLogin(request(serverId), input).pipe(Effect.mapError((error) => error.cause)),
-      ),
+      runTeamRequest(submitProviderAccountCodeLogin(request(serverId), input)),
     accountCodeLoginStatus: async (input, serverId) =>
-      runTeamEffect(
-        providerAccountCodeLoginStatus(request(serverId), input).pipe(Effect.mapError((error) => error.cause)),
-      ),
+      runTeamRequest(providerAccountCodeLoginStatus(request(serverId), input)),
     cancelAccountCodeLogin: async (input, serverId) =>
-      runTeamEffect(
-        cancelProviderAccountCodeLogin(request(serverId), input).pipe(Effect.mapError((error) => error.cause)),
-      ),
-    renameAccount: async (input, serverId) =>
-      runTeamEffect(renameProviderAccount(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-    removeAccount: async (input, serverId) =>
-      runTeamEffect(removeProviderAccount(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
+      runTeamRequest(cancelProviderAccountCodeLogin(request(serverId), input)),
+    renameAccount: async (input, serverId) => runTeamRequest(renameProviderAccount(request(serverId), input)),
+    removeAccount: async (input, serverId) => runTeamRequest(removeProviderAccount(request(serverId), input)),
     setAccountPool: async (input, serverId) =>
-      runTeamEffect(
-        setProviderAccountPool(request(serverId), input, accountPoolStrategy()).pipe(
-          Effect.mapError((error) => error.cause),
-        ),
-      ),
-    setLiveVoiceAccount: async (input, serverId) =>
-      runTeamEffect(setLiveVoiceAccount(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
+      runTeamRequest(setProviderAccountPool(request(serverId), input, accountPoolStrategy())),
+    setLiveVoiceAccount: async (input, serverId) => runTeamRequest(setLiveVoiceAccount(request(serverId), input)),
     hostDefaultProvider: async (serverId) =>
       knownHostDefault(
-        await runTeamEffect(
+        await runTeamRequest(
           Effect.suspend(() =>
             choosesDefaultModel() ? getHostDefaultModel(request(serverId)) : getHostProviderDefault(request(serverId)),
-          ).pipe(Effect.mapError((error) => error.cause)),
+          ),
         ),
       ),
     setHostDefaultProvider: async (input, serverId) =>
       knownHostDefault(
-        await runTeamEffect(
+        await runTeamRequest(
           Effect.suspend(() =>
             choosesDefaultModel()
               ? setHostDefaultModel(request(serverId), input)
               : setHostProviderDefault(request(serverId), input.preferredProvider, input.preferredModel),
-          ).pipe(Effect.mapError((error) => error.cause)),
+          ),
         ),
       ),
-    usageResets: async (provider, serverId) =>
-      runTeamEffect(providerUsageResets(request(serverId), provider).pipe(Effect.mapError((error) => error.cause))),
-    resetUsage: async (input, serverId) =>
-      runTeamEffect(resetProviderUsage(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-    signOut: async (provider, serverId) =>
-      runTeamEffect(signOutProvider(request(serverId), provider).pipe(Effect.mapError((error) => error.cause))),
-    providerUse: async (serverId) =>
-      runTeamEffect(getProviderUse(request(serverId)).pipe(Effect.mapError((error) => error.cause))),
+    usageResets: async (provider, serverId) => runTeamRequest(providerUsageResets(request(serverId), provider)),
+    resetUsage: async (input, serverId) => runTeamRequest(resetProviderUsage(request(serverId), input)),
+    signOut: async (provider, serverId) => runTeamRequest(signOutProvider(request(serverId), provider)),
+    providerUse: async (serverId) => runTeamRequest(getProviderUse(request(serverId))),
     setProviderUse: async ({ provider, on }, serverId) =>
-      runTeamEffect(setProviderUse(request(serverId), provider, on).pipe(Effect.mapError((error) => error.cause))),
-    measureDownload: async (provider, serverId) =>
-      runTeamEffect(measureProviderDownload(request(serverId), provider).pipe(Effect.mapError((error) => error.cause))),
-    removeDownload: async (provider, serverId) =>
-      runTeamEffect(removeProviderDownload(request(serverId), provider).pipe(Effect.mapError((error) => error.cause))),
+      runTeamRequest(setProviderUse(request(serverId), provider, on)),
+    measureDownload: async (provider, serverId) => runTeamRequest(measureProviderDownload(request(serverId), provider)),
+    removeDownload: async (provider, serverId) => runTeamRequest(removeProviderDownload(request(serverId), provider)),
     ...webProviderRelay(request, accountRelay, providerRelay),
   };
 }
 
 function webCustomAgentsApi(request: (serverId?: string) => TeamApiRequest, serverId: string): CustomAgentsEndpointApi {
   return {
-    list: async () => runTeamEffect(listCustomAgents(request(serverId)).pipe(Effect.mapError((error) => error.cause))),
-    save: async (input) =>
-      runTeamEffect(saveCustomAgent(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
-    delete: async ({ id }) =>
-      runTeamEffect(deleteCustomAgent(request(serverId), id).pipe(Effect.mapError((error) => error.cause))),
+    list: async () => runTeamRequest(listCustomAgents(request(serverId))),
+    save: async (input) => runTeamRequest(saveCustomAgent(request(serverId), input)),
+    delete: async ({ id }) => runTeamRequest(deleteCustomAgent(request(serverId), id)),
   };
 }
 

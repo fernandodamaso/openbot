@@ -28,8 +28,9 @@ import { PanelResizer } from "@openbot/ui/components/PanelResizer";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show, untrack } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { EmailAccountPicker } from "./EmailAccountPicker";
-import { FolderMark, MenuMark, MoreMenu, SideMenu, SideRow, TagMark } from "./EmailParts";
+import { FolderMark, MoreMenu, SideMenu, SideRow, TagMark } from "./EmailParts";
 import { EmailRulesDialog, emailRuleCount } from "./EmailRules";
 import {
   EMAIL_KEYS,

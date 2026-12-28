@@ -32,22 +32,22 @@ interface SpreadsheetCanvasHandle {
 
 export type OpenSpreadsheetCanvas = (bytes: Uint8Array) => Promise<SpreadsheetCanvasHandle>;
 
-interface SpreadsheetCanvasCellRef {
+export interface SpreadsheetCellRef {
   sheet: string;
   row: number;
   column: number;
 }
 
-interface SpreadsheetCanvasEditing {
-  read: (cell: SpreadsheetCanvasCellRef) => Promise<SpreadsheetCellValue>;
-  save: (cell: SpreadsheetCanvasCellRef, input: string) => Promise<void>;
+export interface SpreadsheetCellEditing {
+  read: (cell: SpreadsheetCellRef) => Promise<SpreadsheetCellValue>;
+  save: (cell: SpreadsheetCellRef, input: string) => Promise<void>;
 }
 
 export interface SpreadsheetCanvasViewProps {
   bytes: Uint8Array;
   fileKey?: string | undefined;
   openCanvas: OpenSpreadsheetCanvas;
-  editing?: SpreadsheetCanvasEditing | undefined;
+  editing?: SpreadsheetCellEditing | undefined;
   onOpenLink?: ((url: string) => void) | undefined;
   onFallback?: (() => void) | undefined;
 }

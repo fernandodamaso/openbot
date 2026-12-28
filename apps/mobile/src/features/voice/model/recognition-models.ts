@@ -72,11 +72,6 @@ const senseVoiceModel = createModelDownload({
   unload,
 });
 
-export const useParakeetModel = parakeetModel.useModel;
-export const useParakeetUnifiedModel = parakeetUnifiedModel.useModel;
-export const useQwenModel = qwenModel.useModel;
-export const useWhisperModel = whisperModel.useModel;
-
 export type LocalRecognition =
   | "parakeet"
   | "parakeet-unified"

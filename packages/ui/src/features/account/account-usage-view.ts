@@ -2,6 +2,7 @@ import {
   type AccountUsage,
   type AccountUsageLimit,
   type AccountUsageMoneyKind,
+  type AccountUsageReadFailedCause,
   type AccountUsageWindow,
   type AgentProviderId,
   agentProviderDescriptor,
@@ -18,6 +19,7 @@ import {
   planLimitWindowKind,
   reportedUsageWindows,
   sharedLoginAccountId,
+  USAGE_READ_FAILED_CAUSE_TEXT,
   usageLimitAccounts,
   usageRemainingPercent,
   usageTone,
@@ -57,6 +59,7 @@ export interface AccountUsageProviderRow {
   sharedQuotaWith: AgentProviderId | null;
   sameAccountAs: string | null;
   readFailed: boolean;
+  readFailedCause: AccountUsageReadFailedCause | null;
   verifyAccount: boolean;
 }
 
@@ -235,8 +238,19 @@ function usageRow(
         ? providerAccountName(text.t, accounts, DEFAULT_PROVIDER_ACCOUNT_ID)
         : null,
     readFailed: limit?.readFailed === true && windows.length === 0,
+    readFailedCause: (windows.length === 0 && limit?.readFailedCause) || null,
     verifyAccount: limit?.readFailedReason === "accountVerification" && windows.length === 0,
   };
+}
+
+export function accountUsageUnreadText(
+  row: Pick<AccountUsageProviderRow, "provider" | "readFailed" | "readFailedCause" | "verifyAccount">,
+  t: UsageText["t"],
+): string {
+  if (row.verifyAccount) return t("account.usage.verifyAccount");
+  if (row.readFailedCause)
+    return t(USAGE_READ_FAILED_CAUSE_TEXT[row.readFailedCause], { provider: agentProviderName(row.provider) });
+  return t(row.readFailed ? "account.usage.readFailed" : "account.usage.notReported");
 }
 
 export function usageWindowLabel(durationMins: number | null, text: UsageText = currentText()): string {

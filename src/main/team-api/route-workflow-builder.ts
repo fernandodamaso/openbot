@@ -12,19 +12,11 @@ import { sourceText } from "@openbot/i18n/source";
 import type { TeamApiWorkflowBuilder } from "./dependencies";
 import { HttpError } from "./http-error";
 import { countSentMessage, type RouteOutcome, type TeamApiRequestContext } from "./request-context";
-import { memberSender, readJson, requireAdmin } from "./request-helpers";
+import { memberSender, parsedInput, readJson, requireAdmin } from "./request-helpers";
 import { agentTaskWire } from "./route-agent-tasks";
 import { runWorkflowEffect } from "./workflow-visibility";
 
 const WORKFLOW_BUILDER_PATHS = new Set<string>(Object.values(WORKFLOW_BUILDER_ROUTES));
-
-function parse<A>(decode: (value: unknown) => A, body: unknown): A {
-  try {
-    return decode(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid workflow builder request.");
-  }
-}
 
 function sessionWire(session: WorkflowBuilderSession, capabilities: ReadonlySet<string>): WorkflowBuilderSession {
   return { ...session, task: session.task ? agentTaskWire(session.task, capabilities) : null };
@@ -59,4 +51,8 @@ export async function routeWorkflowBuilder(
   const input = parse(parseSendWorkflowBuilderInput, body);
   const task = await runWorkflowEffect(builder.sendWorkflowBuilder(input, memberSender(member)));
   return json(200, agentTaskWire(countSentMessage(context, body, task), capabilities));
+}
+
+function parse<T>(decode: (value: unknown) => T, value: unknown): T {
+  return parsedInput(decode, value, "Invalid workflow builder request.");
 }

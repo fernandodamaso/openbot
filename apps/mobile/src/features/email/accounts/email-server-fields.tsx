@@ -1,4 +1,5 @@
-import { EMAIL_LIMITS, EMAIL_SECURITY, type EmailSecurity, type EmailServer } from "@openbot/contracts/ipc";
+import { EMAIL_LIMITS, EMAIL_SECURITY, type EmailSecurity } from "@openbot/contracts/ipc";
+import type { EmailServerDraft } from "@openbot/team-client/email-server-draft";
 import { Typography } from "heroui-native";
 import { View } from "react-native";
 import { useUniwind } from "uniwind";
@@ -7,26 +8,6 @@ import { SettingsPicker } from "@/features/settings/components/settings-controls
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { useText } from "@/shared/lib/text";
 import { EMAIL_SECURITY_KEYS } from "./email-account-text";
-
-export interface ServerDraft {
-  host: string;
-  port: string;
-  security: EmailSecurity;
-}
-
-export const DEFAULT_IMAP: ServerDraft = { host: "", port: "993", security: "tls" };
-export const DEFAULT_SMTP: ServerDraft = { host: "", port: "465", security: "tls" };
-
-export function serverDraft(server: EmailServer): ServerDraft {
-  return { host: server.host, port: String(server.port), security: server.security };
-}
-
-export function serverOf(draft: ServerDraft): EmailServer | null {
-  const host = draft.host.trim();
-  const port = Number(draft.port.trim());
-  if (host === "" || !Number.isInteger(port) || port < 1 || port > EMAIL_LIMITS.port) return null;
-  return { host, port, security: draft.security };
-}
 
 type ServerProtocol = "imap" | "smtp";
 
@@ -42,9 +23,9 @@ export function ServerFields({
   onChange,
 }: {
   protocol: ServerProtocol;
-  value: ServerDraft;
+  value: EmailServerDraft;
   disabled: boolean;
-  onChange: (change: Partial<ServerDraft>) => void;
+  onChange: (change: Partial<EmailServerDraft>) => void;
 }) {
   const { t } = useText();
   const { theme } = useUniwind();

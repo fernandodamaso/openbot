@@ -304,19 +304,28 @@ export function createSettingsVoiceStore(active: () => boolean) {
     void saveSpeech(geminiLive ? { geminiLive, codexLive: false } : { geminiLive });
   }
 
-  function setGeminiLiveKey(key: string | null): Promise<boolean> {
-    return voicePort()
-      .voice.setGeminiLiveKey({ key }, LOCAL_SERVER_ID)
+  function saveApiKey<Status>(
+    key: string | null,
+    request: Promise<Status>,
+    apply: (status: Status) => void,
+  ): Promise<boolean> {
+    return request
       .then((status) => {
-        setState((draft) => {
-          draft.geminiLiveKey = status.available;
-        });
+        apply(status);
         return true;
       })
       .catch((error: unknown) => {
         fail(error, key === null ? "settings.voice.apiKey.removeFailed" : "settings.voice.apiKey.saveFailed");
         return false;
       });
+  }
+
+  function setGeminiLiveKey(key: string | null): Promise<boolean> {
+    return saveApiKey(key, voicePort().voice.setGeminiLiveKey({ key }, LOCAL_SERVER_ID), (status) => {
+      setState((draft) => {
+        draft.geminiLiveKey = status.available;
+      });
+    });
   }
 
   function setCodexLiveVoice(codexLiveVoice: CodexLiveVoice | null): void {
@@ -351,29 +360,11 @@ export function createSettingsVoiceStore(active: () => boolean) {
   }
 
   function setSpeechApiKey(provider: SpeechKeyProvider, key: string | null): Promise<boolean> {
-    return voicePort()
-      .voice.setSpeechApiKey({ provider, key })
-      .then((status) => {
-        setSpeechStatus(status);
-        return true;
-      })
-      .catch((error: unknown) => {
-        fail(error, key === null ? "settings.voice.apiKey.removeFailed" : "settings.voice.apiKey.saveFailed");
-        return false;
-      });
+    return saveApiKey(key, voicePort().voice.setSpeechApiKey({ provider, key }), setSpeechStatus);
   }
 
   function setDictationApiKey(provider: DictationKeyProvider, key: string | null): Promise<boolean> {
-    return voicePort()
-      .voice.setApiKey({ provider, key })
-      .then((status) => {
-        setStatus(status);
-        return true;
-      })
-      .catch((error: unknown) => {
-        fail(error, key === null ? "settings.voice.apiKey.removeFailed" : "settings.voice.apiKey.saveFailed");
-        return false;
-      });
+    return saveApiKey(key, voicePort().voice.setApiKey({ provider, key }), setStatus);
   }
 
   function setReadReplies(readReplies: boolean): void {

@@ -1,6 +1,6 @@
+import { isHandoffReceipt } from "@openbot/contracts/handoff-receipt";
 import {
   decodeWebMessagingInstallMark,
-  decodeWebMessagingInstallReceipt,
   WEB_MESSAGING_INSTALL_CHANNEL,
   type WebMessagingInstallPlatform,
   webMessagingInstallKey,
@@ -32,7 +32,7 @@ export function handOffToWebClient(
     };
     const timer = setTimeout(() => done(false), RECEIPT_TIMEOUT_MS);
     channel.onmessage = (event) => {
-      if (decodeWebMessagingInstallReceipt(event.data) === nonce) done(true);
+      if (isHandoffReceipt(event.data, nonce)) done(true);
     };
     channel.postMessage({ platform, nonce, grant });
   });

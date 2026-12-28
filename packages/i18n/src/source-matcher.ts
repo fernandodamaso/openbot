@@ -1,5 +1,5 @@
 import type { TranslatedLocale } from "./locale";
-import { createTranslate, type Message, type MessageCatalog, type PartialTranslation, type Translate } from "./message";
+import { createTranslatorCache, type Message, type MessageCatalog, type PartialTranslation } from "./message";
 import { source as en } from "./messages/en/source";
 
 interface SourceMatcher {
@@ -103,19 +103,7 @@ export const sourceMatcher = createSourceMatcher(en);
 export function createSourceLocalizer(
   translation: (locale: TranslatedLocale) => PartialTranslation<MessageCatalog> | undefined,
 ): (text: string, locale: TranslatedLocale) => string {
-  const translators = new Map<TranslatedLocale, Translate<MessageCatalog>>();
-
-  function translatorFor(locale: TranslatedLocale): Translate<MessageCatalog> {
-    const cached = translators.get(locale);
-    if (cached) return cached;
-    const translate = createTranslate<MessageCatalog>({
-      source: en,
-      translation: translation(locale),
-      locale,
-    });
-    translators.set(locale, translate);
-    return translate;
-  }
+  const translatorFor = createTranslatorCache<MessageCatalog>(en, translation);
 
   function localize(text: string, locale: TranslatedLocale, depth: number): string {
     for (const template of sourceMatcher.candidates(text)) {

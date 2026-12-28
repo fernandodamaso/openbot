@@ -4,6 +4,7 @@ import {
   heatmapWeeks,
   type ProfileDay,
   type ProfileStats,
+  profileDates,
 } from "@openbot/team-client/profile-stats";
 import { Button, ErrorReference, SettingsSection, Text } from "@openbot/ui";
 import { Portal } from "@solidjs/web";
@@ -16,28 +17,9 @@ import { usageCompact, usageCost, usageProviderName, usageSeriesColor } from "..
 
 export type ProfileActivityPhase = "loading" | "ready" | "error" | "unsupported";
 
-function reportDate(date: string): number {
-  return Date.parse(`${date}T00:00:00Z`);
-}
-
 export function useProfileDates() {
   const { t, format } = useText();
-  const long = (date: string) =>
-    format.date(reportDate(date), { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-  const short = (date: string) => format.date(reportDate(date), { month: "short", day: "numeric", timeZone: "UTC" });
-  return {
-    long,
-    short,
-    month: (date: string) => format.date(reportDate(date), { month: "short", timeZone: "UTC" }),
-    range: (start: string, end: string) =>
-      start === end
-        ? long(end)
-        : t("settings.profile.tile.range", {
-            start: start.slice(0, 4) === end.slice(0, 4) ? short(start) : long(start),
-            end: long(end),
-          }),
-    weekday: (weekday: number) => format.date(Date.UTC(2023, 0, 1 + weekday), { weekday: "long", timeZone: "UTC" }),
-  };
+  return profileDates(format, (range) => t("settings.profile.tile.range", range));
 }
 
 export function ProfileHeatmap(props: { days: ProfileDay[]; label: string }) {

@@ -13,9 +13,8 @@ import { Effect } from "effect";
 import type { CrmPeopleOperations } from "../../backend/crm/crm-handle";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { ResponseDecoder } from "../remote-host-decoding";
-import type { RemoteRequestInit } from "../remote-server-client";
+import type { RemoteServerManager } from "../remote-server-manager";
 import type { RemoteServerSync } from "../remote-server-sync";
-import type { RemoteWorkflowError } from "../remote-service-effects";
 import {
   parseCrmActivityPage,
   parseCrmChange,
@@ -28,16 +27,9 @@ import {
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 
-interface CrmRemoteServers {
-  supportsCapability(serverId: string, capability: typeof CRM_CAPABILITY): boolean;
-  request<T>(
-    serverId: string,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    init?: RemoteRequestInit,
-  ): Effect.Effect<T, RemoteWorkflowError>;
+type CrmRemoteServers = Pick<RemoteServerManager, "request" | "supportsCapability"> & {
   readonly sync: Pick<RemoteServerSync, "crmCustomerPage" | "settled">;
-}
+};
 
 interface CrmIpcDependencies {
   crm: CrmPeopleOperations;

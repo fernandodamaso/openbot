@@ -6,6 +6,7 @@ import {
   heatmapWeeks,
   type ProfileDay,
   type ProfileStats,
+  profileDates,
 } from "@openbot/team-client/profile-stats";
 import { Typography } from "heroui-native";
 import { useMemo, useRef, useState } from "react";
@@ -69,28 +70,9 @@ function placeholderStats(range: { startDate: string; endDate: string }): Profil
 
 const providerName = (value: string) => (isAgentProvider(value) ? agentProviderName(value) : value);
 
-function reportDate(date: string): number {
-  return Date.parse(`${date}T00:00:00Z`);
-}
-
 function useProfileDates() {
   const { t, format } = useText();
-  const long = (date: string) =>
-    format.date(reportDate(date), { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-  const short = (date: string) => format.date(reportDate(date), { month: "short", day: "numeric", timeZone: "UTC" });
-  return {
-    long,
-    short,
-    month: (date: string) => format.date(reportDate(date), { month: "short", timeZone: "UTC" }),
-    range: (start: string, end: string) =>
-      start === end
-        ? long(end)
-        : t("mobile.settings.profile.tile.range", {
-            start: start.slice(0, 4) === end.slice(0, 4) ? short(start) : long(start),
-            end: long(end),
-          }),
-    weekday: (weekday: number) => format.date(Date.UTC(2023, 0, 1 + weekday), { weekday: "long", timeZone: "UTC" }),
-  };
+  return profileDates(format, (range) => t("mobile.settings.profile.tile.range", range));
 }
 
 function HeatCell({ level, color, empty }: { level: HeatLevel; color: string; empty: string }) {

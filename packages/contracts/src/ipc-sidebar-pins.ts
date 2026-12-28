@@ -39,6 +39,16 @@ export function sidebarPinKey(pin: SidebarPin): string {
   return `${pin.kind}:${pin.id}`;
 }
 
+export function samePinList(left: readonly SidebarPin[], right: readonly SidebarPin[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((pin, index) => {
+      const other = right[index];
+      return other !== undefined && sidebarPinKey(pin) === sidebarPinKey(other);
+    })
+  );
+}
+
 function isSidebarPinList(value: unknown): value is SidebarPin[] {
   return (
     Array.isArray(value) &&

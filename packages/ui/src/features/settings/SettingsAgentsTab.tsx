@@ -13,7 +13,6 @@ import {
   AlertDescription,
   Button,
   buttonVariants,
-  Check,
   ChevronDown,
   ChevronRight,
   DropdownMenu,
@@ -34,8 +33,10 @@ import {
   Text,
 } from "@openbot/ui";
 import { For, Show } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { AgentFaces } from "../agents/AgentFace";
 import { AutomationLimitRow } from "./AutomationLimitRow";
 import { PlanStartRow } from "./PlanStartRow";
 
@@ -74,44 +75,6 @@ export function agentDefaultChoice(agent: AgentDefaultsAgent, setting: AgentDefa
   const own = agent[setting];
   if (own === undefined) return "default";
   return own ? "on" : "off";
-}
-
-const FACES = 4;
-
-function AgentFaces(props: { agents: AgentDefaultsAgent[] }) {
-  const { t } = useText();
-  return (
-    <Show when={props.agents.length > 0}>
-      <span
-        class="integrations-face-stack"
-        role="img"
-        aria-label={t("settings.agentDefaults.agentList", {
-          names: props.agents.map((agent) => agent.name).join(", "),
-        })}
-      >
-        <For each={props.agents.slice(0, FACES)}>
-          {(agent) => (
-            <span class="integrations-agent-face" data-size="sm">
-              <AgentAvatar agent={agent} motion="idle" />
-            </span>
-          )}
-        </For>
-        <Show when={props.agents.length > FACES}>
-          <span class="integrations-face-more" aria-hidden="true">{`+${props.agents.length - FACES}`}</span>
-        </Show>
-      </span>
-    </Show>
-  );
-}
-
-function MenuMark(props: { on: boolean }) {
-  return (
-    <span class="ui-menu-check" data-checked={props.on ? "" : undefined}>
-      <Show when={props.on}>
-        <Check aria-hidden="true" />
-      </Show>
-    </span>
-  );
 }
 
 export interface SettingsAgentsTabProps {
@@ -185,7 +148,14 @@ export function SettingsAgentsTab(props: SettingsAgentsTabProps) {
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions class="integrations-hub-actions">
-                  <AgentFaces agents={on()} />
+                  <AgentFaces
+                    agents={on()}
+                    label={t("settings.agentDefaults.agentList", {
+                      names: on()
+                        .map((agent) => agent.name)
+                        .join(", "),
+                    })}
+                  />
                   <Show when={props.agents.length > 0}>
                     <Text variant="label-sm" tone="muted" class="server-roles-member-count">
                       {t("settings.agentDefaults.count", {

@@ -10,6 +10,7 @@ import {
   decodeAnalyticsReport,
   parseAnalyticsRange,
 } from "./ipc-agent-analytics";
+import { isCount } from "./ipc-bounded-values";
 import { isDynamicRecord, isString } from "./runtime-values";
 
 export interface HostAnalyticsInput extends Omit<AgentAnalyticsInput, "agentId"> {
@@ -38,9 +39,9 @@ function decodeAnalyticsSkills(value: unknown): AnalyticsSkill[] {
       !isString(row.skill) ||
       !row.skill ||
       row.skill.length > SKILL_NAME_LIMIT ||
-      !count(row.loads) ||
-      !count(row.tokens) ||
-      !count(row.agents) ||
+      !isCount(row.loads) ||
+      !isCount(row.tokens) ||
+      !isCount(row.agents) ||
       !(row.estimatedCostUsd === null || (typeof row.estimatedCostUsd === "number" && row.estimatedCostUsd >= 0)) ||
       typeof row.share !== "number" ||
       !(row.share >= 0 && row.share <= 1)
@@ -55,9 +56,6 @@ function decodeAnalyticsSkills(value: unknown): AnalyticsSkill[] {
       share: row.share,
     };
   });
-}
-function count(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 export function parseHostAnalyticsInput(value: unknown): HostAnalyticsInput {
   const range = parseAnalyticsRange(value);
@@ -84,14 +82,4 @@ export function hostAnalyticsQuery(input: HostAnalyticsInput): string {
   const query = new URLSearchParams(analyticsQuery(input));
   if (input.agentId !== undefined) query.set("agentId", input.agentId);
   return query.toString();
-}
-export function assertHostAnalyticsScope(result: HostAnalytics, input: HostAnalyticsInput): HostAnalytics {
-  if (
-    result.agentId !== input.agentId ||
-    result.startDate !== input.startDate ||
-    result.endDate !== input.endDate ||
-    result.timeZone !== input.timeZone
-  )
-    throw new Error("Analytics response does not match the request.");
-  return result;
 }

@@ -10,6 +10,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Scope } from "effect";
 import { configuredCliPath, resolveHermesCli } from "../backend/cli";
+import { endProcessGroup } from "../backend/windows-process-tree";
 import { ProviderRuntimeFailure, runtimeIO, runtimeSync } from "./provider-runtime-effects";
 import { readLimitedBody } from "./provider-runtime-releases";
 
@@ -278,24 +279,7 @@ const runStage = Effect.fn("HermesInstaller.runStage")(function* (script: string
       Deferred.await(closed).pipe(
         Effect.timeoutOrElse({ duration: STAGE_TIMEOUT_MS, orElse: () => Effect.succeed("timeout" as const) }),
       ),
-    (child) =>
-      Effect.gen(function* () {
-        if (Deferred.isDoneUnsafe(closed)) return;
-        const signal = (value: NodeJS.Signals) =>
-          Effect.sync(() => {
-            try {
-              if (child.pid) process.kill(-child.pid, value);
-            } catch {}
-          });
-        yield* signal("SIGTERM");
-        yield* Deferred.await(closed).pipe(
-          Effect.timeoutOrElse({
-            duration: 2_000,
-            orElse: () => signal("SIGKILL").pipe(Effect.andThen(Deferred.await(closed))),
-          }),
-        );
-        yield* signal("SIGKILL");
-      }),
+    (child) => Effect.suspend(() => (Deferred.isDoneUnsafe(closed) ? Effect.void : endProcessGroup(child, closed))),
   );
   const frame = stageFrame(output.stdout, stage);
   if (code === 0 && frame?.ok) return;

@@ -26,6 +26,7 @@ import {
   toAgentMessages,
 } from "../../app-message-projection";
 import { createStoredMessage, updateStored } from "../../app-stored-values";
+import { joinConsecutiveDeltas, onNextFrame } from "../../delta-frame";
 import { rendererPerfCount } from "../../perf-count";
 import { usePlatform } from "../../platform";
 import { createScopeGuard } from "../../scope-lifetime";
@@ -255,15 +256,6 @@ const Conversation = createSimpleContext({
     let runtimeRepliesToCheck: AgentRuntimeSnapshot["latestMessages"] = [];
     let cancelConversationFrame: (() => void) | undefined;
     let cancelRuntimeReplyFrame: (() => void) | undefined;
-
-    function onNextFrame(run: () => void): () => void {
-      if (document.visibilityState === "hidden") {
-        const timer = setTimeout(run);
-        return () => clearTimeout(timer);
-      }
-      const frame = requestAnimationFrame(run);
-      return () => cancelAnimationFrame(frame);
-    }
 
     function ownChatAttentionKey(agentId: string): string {
       const agent = agentList().find((candidate) => candidate.id === agentId);
@@ -786,26 +778,13 @@ const Conversation = createSimpleContext({
       if (queuedDeltas.length === 0) return;
       const events = queuedDeltas;
       queuedDeltas = [];
-      let joined: ConversationDeltaEvent | undefined;
-      for (const event of events) {
-        if (
-          joined &&
-          joined.agentId === event.agentId &&
-          joined.messageId === event.messageId &&
-          event.revision > joined.revision
-        ) {
-          joined = {
-            ...joined,
-            revision: event.revision,
-            delta: joined.delta + event.delta,
-            ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
-          };
-          continue;
-        }
-        if (joined) applyDeltaNow(joined);
-        joined = deltaApplies(event) ? event : undefined;
-      }
-      if (joined) applyDeltaNow(joined);
+      const merged = joinConsecutiveDeltas(
+        events,
+        deltaApplies,
+        (event) => event.agentId,
+        (previous, event) => previous.agentId === event.agentId && previous.messageId === event.messageId,
+      );
+      for (const event of merged) applyDeltaNow(event);
     }
 
     function applyDeltaNow(event: ConversationDeltaEvent) {

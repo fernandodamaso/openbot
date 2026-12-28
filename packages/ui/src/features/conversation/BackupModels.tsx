@@ -43,7 +43,7 @@ import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { ProviderModelPicker } from "../../components/ProviderModelPicker";
 import { findModelOption, providerAccountName } from "../../components/provider-accounts";
 import { currentText, useText } from "../../text";
-import { formatUsageReset } from "./ComposerNotice";
+import { formatUsageReset } from "../account/account-usage-view";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
 export type BackupModelState = "ready" | "limit" | "unavailable";
@@ -478,7 +478,7 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
   const [sending, setSending] = createSignal(false);
   const [failure, setFailure] = createSignal<{ message: string; reference: string | null } | null>(null);
   const body = () => {
-    const reset = formatUsageReset(props.resetsAt, format);
+    const reset = formatUsageReset(props.resetsAt, { t, format });
     const name = props.agentName;
     if (name)
       return reset

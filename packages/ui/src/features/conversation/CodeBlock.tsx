@@ -1,11 +1,16 @@
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
+<<<<<<< HEAD
 import { Button, Check, Copy, toast } from "@openbot/ui";
+=======
+import { Button, LabelTooltip, LabelTooltipTrigger, toast, WrapText } from "@openbot/ui";
+>>>>>>> v0.96.9
 import type { JSX } from "@solidjs/web";
 import { type ShjBuiltinLanguage, type ShjToken, tokenize } from "@speed-highlight/core";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { observeNearScreen, observeOnScreen } from "../../on-screen";
 import { useText } from "../../text";
+import { CopyStateIcons } from "./CopyStateIcons";
 import { keepHighlightRanges, selectionEndsIn } from "./code-highlight-ranges";
 import { type SettledCode, settledCodeStart } from "./code-highlight-settled";
 import {
@@ -150,6 +155,7 @@ const LANGUAGE_LABELS: Partial<Record<ShjBuiltinLanguage, string>> = {
 
 export function CodeBlock(props: {
   block: MessageCodeBlock;
+  copyText?: (() => string) | undefined;
   document?: boolean | undefined;
   streaming?: boolean | undefined;
   previewTitle?: string | undefined;
@@ -246,7 +252,7 @@ export function CodeBlock(props: {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(props.block.code);
+      await navigator.clipboard.writeText(props.copyText?.() ?? props.block.code);
       setCopied(true);
       if (copiedTimer) clearTimeout(copiedTimer);
       copiedTimer = setTimeout(() => setCopied(false), 1_500);
@@ -341,14 +347,7 @@ export function CodeBlock(props: {
             aria-label={copied() ? t("chat.code.copied") : t("chat.code.copy")}
             onClick={() => void copy()}
           >
-            <span class="message-code-copy-icons" aria-hidden="true">
-              <span data-visible={!copied() ? "true" : undefined}>
-                <Copy />
-              </span>
-              <span data-visible={copied() ? "true" : undefined}>
-                <Check />
-              </span>
-            </span>
+            <CopyStateIcons copied={copied()} />
             <span>{copied() ? t("common.copied") : t("common.copy")}</span>
           </Button>
           {props.trailingActions}

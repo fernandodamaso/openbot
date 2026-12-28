@@ -9,7 +9,7 @@ import type { AgentClient } from "../src/backend/agent-client";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
 import {
-  type ClaudeCliInfo,
+  type AgentCliInfo,
   type CodexCliInfo,
   cliPathEnvironment,
   resolveClaudeCli,
@@ -120,7 +120,7 @@ async function listedModel(client: AgentClient, provider: Provider): Promise<Age
 }
 
 async function claudeRun(
-  cli: ClaudeCliInfo,
+  cli: AgentCliInfo,
   listed: AgentModelOption,
   testCase: (typeof CASES)[number],
   variant: Run["variant"],

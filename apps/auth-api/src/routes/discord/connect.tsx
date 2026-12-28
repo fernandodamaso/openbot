@@ -2,21 +2,14 @@ import { createFileRoute } from "@tanstack/solid-router";
 import { MessagingConnectPage } from "../../components/transactional/MessagingConnectPage";
 import { messagingConnectText } from "../../components/transactional/page-text";
 import { loadPageText } from "../../lib/page-text";
+import { PRIVATE_PAGE_HEADERS, PRIVATE_PAGE_META } from "../../lib/private-page";
 
 export const Route = createFileRoute("/discord/connect")({
   loader: ({ context }) => loadPageText(context.locale, (t) => messagingConnectText(t, "discord")),
   head: ({ loaderData }) => ({
-    meta: [
-      ...(loaderData ? [{ title: loaderData.text.title }] : []),
-      { name: "robots", content: "noindex, nofollow, noarchive" },
-      { name: "referrer", content: "no-referrer" },
-    ],
+    meta: [...(loaderData ? [{ title: loaderData.text.title }] : []), ...PRIVATE_PAGE_META],
   }),
-  headers: () => ({
-    "Cache-Control": "no-store",
-    "Referrer-Policy": "no-referrer",
-    "X-Robots-Tag": "noindex, nofollow, noarchive",
-  }),
+  headers: () => PRIVATE_PAGE_HEADERS,
   component: DiscordConnect,
 });
 

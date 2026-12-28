@@ -22,8 +22,7 @@ import { routineScheduleSummary } from "@openbot/ui/features/conversation/routin
 import { useText } from "@openbot/ui/text";
 import { For, Show } from "solid-js";
 import { IntegrationPage, type IntegrationStatus, LogoTile } from "../settings/IntegrationLayout";
-import { CopyListingLink, DetailState, InformationSection, SkillIcon } from "./MarketplaceParts";
-import { VerifiedMark } from "./MarketplaceSkills";
+import { CopyListingLink, DetailState, InformationSection, SkillIcon, VerifiedMark } from "./MarketplaceParts";
 import { CATEGORY_LABELS } from "./marketplace-listing";
 import type { MarketplaceModel } from "./marketplace-model";
 import { createDetail, type MarketplaceScope } from "./marketplace-view";

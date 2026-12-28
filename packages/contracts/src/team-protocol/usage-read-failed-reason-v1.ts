@@ -1,4 +1,4 @@
-import { isAccountUsageReadFailedReason } from "../ipc-agent-status";
+import { isAccountUsageReadFailedCause, isAccountUsageReadFailedReason } from "../ipc-agent-status";
 import { isDynamicRecord } from "../runtime-values";
 import type { TeamProtocolV8BaseJsonValue } from "./v8-base";
 
@@ -15,9 +15,11 @@ export function withUsageReadFailedReason(
     const from = sourceLimits[index];
     if (!isDynamicRecord(limit) || limit.readFailed !== true || !isDynamicRecord(from) || from.id !== limit.id)
       return limit;
-    return isAccountUsageReadFailedReason(from.readFailedReason)
-      ? { ...limit, readFailedReason: from.readFailedReason }
-      : limit;
+    return {
+      ...limit,
+      ...(isAccountUsageReadFailedReason(from.readFailedReason) ? { readFailedReason: from.readFailedReason } : {}),
+      ...(isAccountUsageReadFailedCause(from.readFailedCause) ? { readFailedCause: from.readFailedCause } : {}),
+    };
   });
   return { ...projected, limits };
 }

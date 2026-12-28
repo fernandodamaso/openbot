@@ -1,7 +1,8 @@
+import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
-import { isGameStudioProfile, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import { GODOT_PROJECT_FILE, isGameStudioProfile, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
 import { Effect, Result, Schema } from "effect";
@@ -9,7 +10,7 @@ import { z } from "zod";
 import type { DynamicToolResult } from "../protocol";
 import { type GameBuildHost, gameProject } from "./game-build";
 import { readFile } from "./game-source-files";
-import { openBotToolFailure } from "./routine-tools";
+import { openBotToolFailure } from "./openbot-tool-result";
 
 const key = z.string().regex(/^(?:[a-zA-Z0-9]|Arrow(?:Left|Right|Up|Down)|Space|Enter|Escape|Shift)$/u);
 const position = z.number().int().nonnegative();
@@ -65,6 +66,9 @@ export class GamePlaytestFailed extends Schema.TaggedError<GamePlaytestFailed>()
   reason: Schema.String,
 }) {}
 
+export const NO_GODOT_ON_THIS_HOST =
+  "This computer cannot build or test Godot games, so the game was not checked. The internet connection is not the cause. Do not change the project files. Tell the person that they can change this game in App Studio on the computer where they made it, and offer to make a new browser game here.";
+
 export type GamePlaytestHost = (test: WebPlaytest) => Effect.Effect<WebPlaytestResult, GamePlaytestFailed>;
 
 const readGame = (workspace: string) =>
@@ -103,7 +107,9 @@ export const playtestGame = Effect.fn("GameStudio.playtest")(function* (
   const html = yield* readGame(agent.workspacePath);
   if (!html)
     return openBotToolFailure(
-      "No app to test. Save the complete app at the workspace root first, as your instructions describe.",
+      build?.godot === false && existsSync(join(agent.workspacePath, GODOT_PROJECT_FILE))
+        ? NO_GODOT_ON_THIS_HOST
+        : "No app to test. Save the complete app at the workspace root first, as your instructions describe.",
     );
   return yield* play({ html, width, height, steps }).pipe(
     Effect.map(

@@ -3,7 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useState } from "react";
 import { useCSSVariable } from "uniwind";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import {
   SIGNAL_LATENCY_TEXT_CLASS,
@@ -11,12 +11,7 @@ import {
   signalLatencyTone,
   useServerSignalHome,
 } from "@/features/servers/model/use-server-signal-home";
-import {
-  SettingsContent,
-  SettingsNote,
-  SettingsRow,
-  SettingsSection,
-} from "@/features/settings/components/settings-content";
+import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SaveError } from "@/shared/components/save-error";
 import { haptics } from "@/shared/lib/haptics";
 import { useSaveFailure } from "@/shared/lib/save-failure";
@@ -39,16 +34,11 @@ export function ServerSignalHomeScreen() {
   if (!settings)
     return (
       <SettingsContent>
-        {query.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.settings.signalHomeLoadFailed")}
-            error={query.error}
-            retrying={query.isFetching}
-            onRetry={() => void query.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.settings.signalHomeLoading")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.settings.signalHomeLoadFailed")}
+          loading={t("mobile.server.settings.signalHomeLoading")}
+          query={query}
+        />
       </SettingsContent>
     );
 

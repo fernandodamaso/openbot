@@ -36,7 +36,9 @@ export function fitImageForAgent(bytes: Uint8Array, unchangedUpToBytes = 0): Ima
   const jpeg = file[0] === 0xff && file[1] === 0xd8;
   const png = file.length >= 24 && file.subarray(0, 8).equals(PNG_SIGNATURE);
   if (!jpeg && !png) return "unsupported";
-  const facts = jpeg ? jpegFacts(file) : { orientation: 1, pixels: file.readUInt32BE(16) * file.readUInt32BE(20) };
+  const facts = jpeg
+    ? jpegFacts(file)
+    : { orientation: 1, pixels: file.readUInt32BE(16) * file.readUInt32BE(20), separateColorScans: false };
   if (facts.pixels > MAX_PIXELS) return "tooLarge";
   if (facts.pixels === 0) return "damaged";
   const source = nativeImage.createFromBuffer(file);
@@ -46,7 +48,11 @@ export function fitImageForAgent(bytes: Uint8Array, unchangedUpToBytes = 0): Ima
   const turned = orientation >= 5 && orientation <= 8;
   const sourceWidth = turned ? height : width;
   const sourceHeight = turned ? width : height;
-  const fits = Math.max(width, height) <= MAX_EDGE && file.length <= MAX_KEPT_BYTES && !STORED_PIXEL[orientation];
+  const fits =
+    Math.max(width, height) <= MAX_EDGE &&
+    file.length <= MAX_KEPT_BYTES &&
+    !STORED_PIXEL[orientation] &&
+    !facts.separateColorScans;
   if (fits || file.length <= unchangedUpToBytes) {
     const dataUrl = `data:image/${jpeg ? "jpeg" : "png"};base64,${file.toString("base64")}`;
     return { dataUrl, width, height, sourceWidth, sourceHeight };
@@ -91,9 +97,11 @@ export function upright(image: NativeImage, orientation: number): NativeImage {
   return nativeImage.createFromBitmap(Buffer.from(pixels.buffer), { width: outWidth, height: outHeight });
 }
 
-export function jpegFacts(file: Buffer): { orientation: number; pixels: number } {
+export function jpegFacts(file: Buffer): { orientation: number; pixels: number; separateColorScans: boolean } {
   let orientation = 1;
   let pixels = 0;
+  let baselineComponents = 0;
+  let separateColorScans = false;
   let offset = 2;
   while (offset + 4 <= file.length) {
     const marker = file[offset + 1] ?? 0;
@@ -105,17 +113,21 @@ export function jpegFacts(file: Buffer): { orientation: number; pixels: number }
       offset += 2;
       continue;
     }
-    if (marker === 0xda) break;
+    if (marker === 0xda) {
+      separateColorScans = (file[offset + 4] ?? 0) < baselineComponents;
+      break;
+    }
     const end = Math.min(file.length, offset + 2 + file.readUInt16BE(offset + 2));
     const frame = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
     if (frame && offset + 9 <= end)
       pixels = Math.max(pixels, file.readUInt16BE(offset + 5) * file.readUInt16BE(offset + 7));
+    if (marker === 0xc0 && offset + 10 <= end) baselineComponents = file[offset + 9] ?? 0;
     if (marker === 0xe1 && file.toString("latin1", offset + 4, offset + 10) === "Exif\0\0") {
       orientation = exifOrientation(file, offset + 10, end);
     }
     offset = end;
   }
-  return { orientation, pixels };
+  return { orientation, pixels, separateColorScans };
 }
 
 function exifOrientation(file: Buffer, tiff: number, end: number): number {

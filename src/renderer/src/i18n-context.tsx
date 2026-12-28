@@ -23,6 +23,7 @@ import {
   useContext,
 } from "solid-js";
 import { appPort } from "./app-port";
+import { optimisticChoice } from "./optimistic-choice";
 
 export interface I18nValue {
   language: () => AppLanguage;
@@ -64,14 +65,15 @@ function createLoadedLocale(requested: () => TranslatedLocale): LoadedLocale {
 }
 
 function createI18nValue(): I18nValue {
-  const [language, setLanguage] = createSignal<AppLanguage>(DEFAULT_APP_LANGUAGE);
+  const language = optimisticChoice<AppLanguage>(DEFAULT_APP_LANGUAGE, (next) =>
+    appPort()
+      .setAppLanguagePreference({ language: next })
+      .then((preference) => preference.language),
+  );
   const [hourCycle, setHourCycle] = createSignal<HourCycle | undefined>(undefined);
   const [hourCycleRead, setHourCycleRead] = createSignal(false);
   const [preferenceRead, setPreferenceRead] = createSignal(false);
-  let confirmed: AppLanguage = DEFAULT_APP_LANGUAGE;
-  let latestRequest = 0;
-  let pending = 0;
-  const loaded = createLoadedLocale(() => resolveLocale(language(), navigator.language));
+  const loaded = createLoadedLocale(() => resolveLocale(language.value(), navigator.language));
   const locale = loaded.shown;
   const translate = createMemo(() => translateFor(locale()));
   const t: AppTranslate = (key, ...params) => translate()(key, ...params);
@@ -85,27 +87,8 @@ function createI18nValue(): I18nValue {
   );
 
   function confirm(next: AppLanguage): void {
-    confirmed = next;
-    if (pending === 0) setLanguage(next);
+    language.confirm(next);
     setPreferenceRead(true);
-  }
-
-  function changeLanguage(next: AppLanguage): void {
-    const request = ++latestRequest;
-    pending += 1;
-    setLanguage(next);
-    void appPort()
-      .setAppLanguagePreference({ language: next })
-      .then((preference) => {
-        confirmed = preference.language;
-        if (request === latestRequest) setLanguage(preference.language);
-      })
-      .catch(() => {
-        if (request === latestRequest) setLanguage(confirmed);
-      })
-      .finally(() => {
-        pending -= 1;
-      });
   }
 
   onSettled(() => {
@@ -124,10 +107,10 @@ function createI18nValue(): I18nValue {
   });
 
   return {
-    language,
+    language: language.value,
     locale,
     t,
-    changeLanguage,
+    changeLanguage: language.change,
     hourCycle,
     ready: () => preferenceRead() && hourCycleRead() && loaded.ready(),
   };

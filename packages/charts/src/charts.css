@@ -799,6 +799,16 @@
   }
 }
 
+@keyframes openbot-chart-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
 @keyframes openbot-chart-grow-y {
   from {
     transform: scaleY(0);

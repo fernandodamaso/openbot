@@ -201,6 +201,7 @@ export class PushNotificationService {
   readonly #awayAfterMs: number;
   readonly #listener = (event: AgentEvent) => {
     this.#releaseAnswered(event);
+    if (this.#registrations.size === 0 || !canDeliverAgentEvent(event)) return;
     Effect.runFork(this.#deliver(event).pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
   };
   readonly #taskReportListener = (report: ShownTaskReport) => {
@@ -994,6 +995,13 @@ function heldRequest(event: PushNotice): { agentId: string; requestId: string | 
     default:
       return null;
   }
+}
+
+function canDeliverAgentEvent(event: AgentEvent): boolean {
+  if (event.type === "usage-limit-reached") return true;
+  if (teammateTurnCompleted(event)) return false;
+  if (event.type === "thread-turn-completed") return eventSubject(event.turn, true) !== null;
+  return eventSubject(event, false) !== null;
 }
 
 function eventSubject(event: AgentEvent, sideThread: boolean): PushNotificationSubject | null {

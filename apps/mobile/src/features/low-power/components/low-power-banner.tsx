@@ -11,8 +11,8 @@ import {
   useLowPowerMode,
 } from "@/features/low-power/model/low-power-mode";
 import { BloubBlockEyes } from "@/shared/components/bloub-stage/bloub-block-eyes";
-import { BLOUB_SOFT_FILL, bloubGradient, useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
-import { HomeBlockSpacer, useHomeBlockSlide } from "@/shared/components/bloub-stage/home-block-slide";
+import { BLOUB_SOFT_FILL, useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
+import { HomeBlockSpacer, homeBlockShell, useHomeBlockSlide } from "@/shared/components/bloub-stage/home-block-slide";
 import type { LargeTitleScroll } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
@@ -20,8 +20,6 @@ import { useText } from "@/shared/lib/text";
 import { useAppActive } from "@/shared/lib/use-app-active";
 
 const FULL_POWER_NOTICE_MS = 4_000;
-const TOP_GAP = 2;
-const BLOCK_RADIUS = 28;
 const ACTION_STYLE = { height: 40, borderRadius: 999, paddingHorizontal: 18 };
 
 export interface LowPowerBanner {
@@ -130,23 +128,7 @@ export function LowPowerBlock({
         height.set(Math.round(event.nativeEvent.layout.height));
         setMeasured(true);
       }}
-      style={[
-        {
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          paddingTop: scroll.headerHeight + TOP_GAP,
-          paddingBottom: 20,
-          borderBottomLeftRadius: BLOCK_RADIUS,
-          borderBottomRightRadius: BLOCK_RADIUS,
-          borderCurve: "continuous",
-          overflow: "hidden",
-          backgroundColor: colors.body,
-          experimental_backgroundImage: bloubGradient(colors.light, colors.body),
-        },
-        blockStyle,
-      ]}
+      style={[homeBlockShell(colors, scroll.headerHeight), blockStyle]}
     >
       {underStatusBar ? <StatusBar style="dark" /> : null}
       <View className="flex-row items-center gap-3 px-5">

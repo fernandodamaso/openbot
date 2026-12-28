@@ -1,8 +1,6 @@
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { readScribeMessage, scribeAudioChunk, scribeRealtimeAddress } from "@openbot/contracts/scribe-realtime";
 import { joinTranscriptSegments } from "@openbot/contracts/transcript-text";
 
-const SCRIBE_REALTIME_URL = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
-const SAMPLE_RATE = 16_000;
 const OPEN_TIMEOUT_MS = 15_000;
 const FINAL_SEGMENT_TIMEOUT_MS = 10_000;
 const QUIET_FINISH_MS = 1_500;
@@ -40,11 +38,7 @@ export class ScribeRealtimeSession {
   }) {
     this.#onText = options.onText;
     this.#onFailure = options.onFailure;
-    const url = new URL(SCRIBE_REALTIME_URL);
-    url.searchParams.set("model_id", "scribe_v2_realtime");
-    url.searchParams.set("audio_format", "pcm_16000");
-    url.searchParams.set("commit_strategy", "vad");
-    if (options.language) url.searchParams.set("language_code", options.language);
+    const url = scribeRealtimeAddress(options.language);
     url.searchParams.set("token", options.token);
     this.#socket = new WebSocket(url.toString());
     this.#socket.onmessage = (event) => {
@@ -97,25 +91,16 @@ export class ScribeRealtimeSession {
   }
 
   #send(audio: string, commit: boolean): void {
-    this.#socket.send(
-      JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: audio, commit, sample_rate: SAMPLE_RATE }),
-    );
+    this.#socket.send(scribeAudioChunk(audio, commit));
   }
 
   #receive(raw: string): void {
-    let message: unknown;
-    try {
-      message = JSON.parse(raw);
-    } catch {
+    const message = readScribeMessage(raw);
+    if (!message) {
       this.#fail("invalid-message");
       return;
     }
-    if (!isDynamicRecord(message) || typeof message.message_type !== "string") {
-      this.#fail("invalid-message");
-      return;
-    }
-    const type = message.message_type;
-    const text = typeof message.text === "string" ? message.text : null;
+    const { type, text } = message;
     if (type === "session_started") {
       if (this.#phase !== "opening") return;
       this.#phase = "streaming";

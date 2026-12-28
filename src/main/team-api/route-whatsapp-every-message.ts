@@ -8,7 +8,7 @@ import { parseSetWhatsAppGroupEveryMessageInput } from "../ipc/messaging-inputs"
 import type { TeamApiConnectors } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin } from "./request-helpers";
 
 const ROUTES: ReadonlySet<string> = new Set(Object.values(WHATSAPP_EVERY_MESSAGE_ROUTES));
 
@@ -32,12 +32,7 @@ export async function routeWhatsAppEveryMessage(
           .map((sender) => sender.id),
       })),
     });
-  let input: ReturnType<typeof parseSetWhatsAppGroupEveryMessageInput>;
-  try {
-    input = parseSetWhatsAppGroupEveryMessageInput(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "A WhatsApp request is invalid.");
-  }
+  const input = parsedInput(parseSetWhatsAppGroupEveryMessageInput, body, "A WhatsApp request is invalid.");
   await runCauseEffect(messaging.setWhatsAppGroupEveryMessage(input.workspaceId, input.groupId, input.everyMessage));
   return json(200, {});
 }

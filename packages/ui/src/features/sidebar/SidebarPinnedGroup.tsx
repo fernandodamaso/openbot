@@ -31,6 +31,7 @@ export function SidebarPinnedGroup() {
   } = useSidebarScope();
   const { t, format, sourceText } = useText();
   const chatName = (chat: SidebarChatItem) => (chat.kind === "agent" ? chat.agent.name : chat.channel.name);
+  const chatTitle = (chat: SidebarChatItem) => (chat.kind === "agent" ? chat.agent.title : chat.channel.title);
   const chatIsActive = (chat: SidebarChatItem) =>
     chat.kind === "agent" ? props.activeAgentId === chat.id : props.activeChannelId === chat.id;
   const selectChat = (chat: SidebarChatItem) => {
@@ -171,7 +172,7 @@ export function SidebarPinnedGroup() {
                 >
                   <SidebarNameTooltip
                     name={name()}
-                    title={item.chat.kind === "agent" ? item.chat.agent.title : item.chat.channel.title}
+                    title={chatTitle(item.chat)}
                     preview={pinnedPreview()}
                     detail={stateLabel()}
                     menuOpen={menuOpen()}
@@ -195,6 +196,7 @@ export function SidebarPinnedGroup() {
                         <Switch>
                           <Match when={item.chat.kind === "agent" ? item.chat.agent : undefined}>
                             {(agent) => (
+<<<<<<< HEAD
                               <>
                                 <SidebarPinnedAvatar
                                   agent={agent()}
@@ -214,37 +216,42 @@ export function SidebarPinnedGroup() {
                                   </Show>
                                 </span>
                               </>
+=======
+                              <SidebarPinnedAvatar
+                                agent={agent()}
+                                mood={props.agentMoods[agent().id] ?? "idle"}
+                                agentState={() => props.agentStates[agent().id]}
+                              />
+>>>>>>> v0.96.9
                             )}
                           </Match>
                           <Match when={item.chat.kind === "channel" ? item.chat.channel : undefined}>
                             {(channel) => (
-                              <>
-                                <span class="agent-row-avatar sidebar-pinned-avatar">
-                                  <ChannelAvatar
-                                    members={channel().members}
-                                    agents={props.agents}
-                                    layout="cluster"
-                                    icon={channel().icon}
-                                    imageUrl={channel().imageUrl}
-                                  />
-                                  <SidebarAgentIndicator state={channelBadge} />
-                                </span>
-                                <span class="agent-row-copy sidebar-pinned-copy">
-                                  <strong class="sidebar-pinned-name" title={name()}>
-                                    {name()}
-                                  </strong>
-                                  <Show when={channel().title.trim()}>
-                                    {(label) => (
-                                      <Badge class="sidebar-pinned-title" title={label()}>
-                                        <span>{label()}</span>
-                                      </Badge>
-                                    )}
-                                  </Show>
-                                </span>
-                              </>
+                              <span class="agent-row-avatar sidebar-pinned-avatar">
+                                <ChannelAvatar
+                                  members={channel().members}
+                                  agents={props.agents}
+                                  layout="cluster"
+                                  icon={channel().icon}
+                                  imageUrl={channel().imageUrl}
+                                />
+                                <SidebarAgentIndicator state={channelBadge} />
+                              </span>
                             )}
                           </Match>
                         </Switch>
+                        <span class="agent-row-copy sidebar-pinned-copy">
+                          <strong class="sidebar-pinned-name" title={name()}>
+                            {name()}
+                          </strong>
+                          <Show when={chatTitle(item.chat).trim()}>
+                            {(label) => (
+                              <Badge class="sidebar-pinned-title" title={label()}>
+                                <span>{label()}</span>
+                              </Badge>
+                            )}
+                          </Show>
+                        </span>
                       </ContextMenu.Trigger>
                       <Switch>
                         <Match when={item.chat.kind === "agent" ? item.chat.agent : undefined}>

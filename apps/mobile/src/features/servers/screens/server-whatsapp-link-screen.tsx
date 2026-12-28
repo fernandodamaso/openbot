@@ -1,4 +1,5 @@
 import { parseWhatsAppPhoneNumber, type WhatsAppLinkState } from "@openbot/contracts/ipc";
+import { groupedPairingCode, sharedOrchestrator } from "@openbot/contracts/messaging-connections";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
@@ -7,12 +8,9 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
-import {
-  groupedPairingCode,
-  telegramOrchestrator,
-  whatsappNumberName,
-  whatsappPhoneNumber,
-} from "@/features/servers/model/connectors";
+import { SignInSteps } from "@/features/servers/components/sign-in-steps";
+import { WhatsAppActionError } from "@/features/servers/components/whatsapp-action-error";
+import { whatsappNumberName, whatsappPhoneNumber } from "@/features/servers/model/connectors";
 import { useServerUnavailableCause } from "@/features/servers/model/server-unavailable-cause";
 import { useConnectorAction, useServerConnectors } from "@/features/servers/model/use-server-connectors";
 import {
@@ -154,7 +152,7 @@ export function ServerWhatsAppLinkScreen() {
   };
 
   const connections = whatsapp.data?.connections ?? [];
-  const orchestrator = telegramOrchestrator(connections, agents);
+  const orchestrator = sharedOrchestrator(connections, agents);
   const linkedNumber = link?.status === "linked" ? link.workspaceId : null;
   const linkedConnection = connections.find((connection) => connection.workspaceId === linkedNumber);
   const name = linkedConnection
@@ -168,18 +166,7 @@ export function ServerWhatsAppLinkScreen() {
       return (
         <SettingsContent>
           <SettingsNote>{t("mobile.server.connectors.whatsapp.agentStepDescription", { number: name })}</SettingsNote>
-          <SaveError
-            error={
-              action.error
-                ? errorMessage(
-                    action.error,
-                    t("mobile.server.connectors.actionFailed", { name: t("mobile.server.connectors.whatsapp.title") }),
-                  )
-                : null
-            }
-            cause={action.error ?? undefined}
-            className="px-4"
-          />
+          <WhatsAppActionError error={action.error} className="px-4" />
           <SettingsSection footer={t("mobile.server.connectors.whatsapp.orchestratorDescription")}>
             <SettingsRow
               disclosure={false}
@@ -258,7 +245,7 @@ export function ServerWhatsAppLinkScreen() {
         {code ? (
           <>
             <SettingsSection>
-              <LinkSteps
+              <SignInSteps
                 steps={[
                   t("mobile.server.connectors.whatsapp.codeStepDevices"),
                   t("mobile.server.connectors.whatsapp.codeStepPhone"),
@@ -361,20 +348,5 @@ export function ServerWhatsAppLinkScreen() {
         </SettingsRow>
       </SettingsSection>
     </SettingsContent>
-  );
-}
-
-function LinkSteps({ steps }: { steps: readonly string[] }) {
-  return (
-    <View className="gap-3 px-4 py-3">
-      {steps.map((step, index) => (
-        <View key={step} className="flex-row gap-3">
-          <View className="size-6 items-center justify-center rounded-full bg-control">
-            <Typography.Paragraph type="body-xs">{index + 1}</Typography.Paragraph>
-          </View>
-          <Typography.Paragraph className="min-w-0 flex-1">{step}</Typography.Paragraph>
-        </View>
-      ))}
-    </View>
   );
 }

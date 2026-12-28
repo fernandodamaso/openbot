@@ -1,13 +1,8 @@
-import { z } from "zod";
+import { readServerLists, type SidebarServerLists, writeServerLists } from "./sidebar-server-lists";
 
-export type SidebarPeopleOrderByServer = Record<string, string[]>;
+export type SidebarPeopleOrderByServer = SidebarServerLists;
 
 const SIDEBAR_PEOPLE_ORDER_STORAGE_KEY = "openbot:sidebar-people-order:v1";
-
-const peopleOrderSchema = z.record(
-  z.string().trim().min(1),
-  z.array(z.string().trim().min(1).nullable().catch(null)).catch([]),
-);
 
 export function normalizeSidebarPeopleOrder(value: readonly string[]): string[] {
   const seen = new Set<string>();
@@ -22,24 +17,9 @@ export function normalizeSidebarPeopleOrder(value: readonly string[]): string[] 
 }
 
 export function readSidebarPeopleOrder(): SidebarPeopleOrderByServer {
-  try {
-    const parsed = peopleOrderSchema.safeParse(
-      JSON.parse(window.localStorage.getItem(SIDEBAR_PEOPLE_ORDER_STORAGE_KEY) ?? "{}"),
-    );
-    if (!parsed.success) return {};
-    return Object.fromEntries(
-      Object.entries(parsed.data).flatMap(([serverId, values]) => {
-        const order = normalizeSidebarPeopleOrder(values.flatMap((value) => (value ? [value] : [])));
-        return order.length > 0 ? [[serverId, order]] : [];
-      }),
-    );
-  } catch {
-    return {};
-  }
+  return readServerLists(SIDEBAR_PEOPLE_ORDER_STORAGE_KEY, { keepEmpty: false });
 }
 
 export function writeSidebarPeopleOrder(orderByServer: SidebarPeopleOrderByServer): void {
-  try {
-    window.localStorage.setItem(SIDEBAR_PEOPLE_ORDER_STORAGE_KEY, JSON.stringify(orderByServer));
-  } catch {}
+  writeServerLists(SIDEBAR_PEOPLE_ORDER_STORAGE_KEY, orderByServer);
 }

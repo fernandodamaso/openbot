@@ -1,6 +1,7 @@
 import { INPUT_LIMITS } from "./input-limits";
 import { type AvatarColor, type AvatarHue, isAvatarColor, isAvatarHue } from "./ipc-agent-identity";
 import type { AgentApprovalKind, AgentApprovalPermissions } from "./ipc-approvals";
+import type { AgentPromptQuestion } from "./ipc-conversation-messages";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
 
 export interface DynamicIslandPreference {
@@ -74,22 +75,12 @@ export interface DynamicIslandMessageItem {
   createdAt: string;
 }
 
-export interface DynamicIslandQuestionItem {
-  id: string;
-  header: string;
-  question: string;
-  detail?: string;
-  isSecret: boolean;
-  options: Array<{ label: string; description: string }> | null;
-  multiSelect?: boolean;
-}
-
 export interface DynamicIslandPromptItem {
   requestId: string | number;
   agent: DynamicIslandAgentIdentity;
   title: string;
   detail: string | null;
-  questions: DynamicIslandQuestionItem[];
+  questions: AgentPromptQuestion[];
 }
 
 export interface DynamicIslandApprovalItem {
@@ -402,7 +393,7 @@ function isFailureItem(value: unknown): value is DynamicIslandFailureItem {
   );
 }
 
-function isQuestionItem(value: unknown): value is DynamicIslandQuestionItem {
+function isQuestionItem(value: unknown): value is AgentPromptQuestion {
   return (
     isDynamicRecord(value) &&
     isShortString(value.id, INPUT_LIMITS.identifier) &&

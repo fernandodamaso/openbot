@@ -5,20 +5,19 @@ import { useThemeColor } from "heroui-native/hooks";
 import { useCallback } from "react";
 import { View } from "react-native";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
 import { CurrentPlanCard } from "@/features/settings/components/current-plan-card";
 import { OfferCard } from "@/features/settings/components/offer-card";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { useBillingState } from "@/features/settings/model/billing";
-import { LoadFailedView } from "@/shared/components/states/state-views";
 import { useRefreshedMobileFeature } from "@/shared/lib/mobile-features";
-import { distinctDetail } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 import { Cloud } from "@/shared/ui/icons";
 
 const DATE_FORMAT = { dateStyle: "medium" } as const satisfies Intl.DateTimeFormatOptions;
 
 export function BillingSettingsScreen() {
-  const { t, errorMessage } = useText();
+  const { t } = useText();
   const { session } = useMobileSession();
   const apiUrl = session?.apiUrl ?? "";
   const cloudServersOn = useRefreshedMobileFeature(apiUrl, "cloudServers");
@@ -34,12 +33,8 @@ export function BillingSettingsScreen() {
   if (billing.isError && !billing.data) {
     return (
       <SettingsContent>
-        <LoadFailedView
+        <ServerLoadFailedView
           title={t("mobile.settings.billing.loadFailed")}
-          message={distinctDetail(
-            errorMessage(billing.error, t("mobile.settings.billing.loadFailed")),
-            t("mobile.settings.billing.loadFailed"),
-          )}
           error={billing.error}
           retrying={billing.isFetching}
           onRetry={() => void refetch()}

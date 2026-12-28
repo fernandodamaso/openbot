@@ -670,9 +670,7 @@ export class D1AuthRepository {
       if (challenge.status !== "consumed") return { status: challenge.status };
 
       const { user, created } = yield* this.#upsertEmailUserEffect(challenge.email, input.now);
-      const tokenHash = yield* sha256(input.session.token).pipe(
-        Effect.mapError(() => new AuthStoreError({ message: "Account store operation failed." })),
-      );
+      const tokenHash = yield* storeHash(input.session.token);
       const insertSession = database
         .prepare(
           `INSERT INTO auth_sessions(
@@ -862,9 +860,7 @@ export class D1AuthRepository {
       now: number,
     ): Effect.fn.Return<void, AuthStoreError, AuthDatabase> {
       const database = yield* AuthDatabase;
-      const tokenHash = yield* sha256(sessionToken).pipe(
-        Effect.mapError(() => new AuthStoreError({ message: "Account store operation failed." })),
-      );
+      const tokenHash = yield* storeHash(sessionToken);
       const revoke = database
         .prepare("UPDATE auth_sessions SET revoked_at = ? WHERE token_hash = ? RETURNING id, user_id")
         .bind(now, tokenHash);
@@ -893,9 +889,7 @@ export class D1AuthRepository {
       now: number,
     ): Effect.fn.Return<boolean, AuthStoreError, AuthDatabase> {
       const database = yield* AuthDatabase;
-      const tokenHash = yield* sha256(sessionToken).pipe(
-        Effect.mapError(() => new AuthStoreError({ message: "Account store operation failed." })),
-      );
+      const tokenHash = yield* storeHash(sessionToken);
       const revoke = database
         .prepare(
           `UPDATE auth_sessions SET revoked_at = ?
@@ -1809,9 +1803,7 @@ export class D1AuthRepository {
       now: number,
     ): Effect.fn.Return<AccountSession[], AuthStoreError, AuthDatabase> {
       const database = yield* AuthDatabase;
-      const tokenHash = yield* sha256(currentToken).pipe(
-        Effect.mapError(() => new AuthStoreError({ message: "Account store operation failed." })),
-      );
+      const tokenHash = yield* storeHash(currentToken);
       const [accountRows, serverRows] = yield* Effect.all(
         [
           storeCall(() =>

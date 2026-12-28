@@ -11,36 +11,13 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { haptics } from "@/shared/lib/haptics";
+import { movePosition, orderOf, type Positions, positionsOf, selectionHaptic } from "@/shared/lib/sort-positions";
 import { GripVertical } from "@/shared/ui/icons";
 
 export const SERVER_ROW_HEIGHT = 64;
 const HOLD_MS = 350;
 const SHIFT = { duration: 180, reduceMotion: ReduceMotion.System } as const;
 const SETTLE = { dampingRatio: 1, duration: 220, reduceMotion: ReduceMotion.System } as const;
-
-type Positions = Record<string, number>;
-
-function positionsOf(ids: readonly string[]): Positions {
-  return Object.fromEntries(ids.map((id, index) => [id, index]));
-}
-
-function orderOf(positions: Positions): string[] {
-  "worklet";
-  return Object.keys(positions).sort((a, b) => (positions[a] ?? 0) - (positions[b] ?? 0));
-}
-
-function movePosition(positions: Positions, id: string, target: number): Positions {
-  "worklet";
-  const order = orderOf(positions).filter((candidate) => candidate !== id);
-  order.splice(target, 0, id);
-  const next: Positions = {};
-  for (let index = 0; index < order.length; index += 1) next[order[index] ?? ""] = index;
-  return next;
-}
-
-function selectionHaptic() {
-  void haptics.selection();
-}
 
 interface DragState {
   positions: SharedValue<Positions>;

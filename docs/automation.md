@@ -64,8 +64,12 @@ own sign-in.
 
 - `run` returns the delivery ID when OpenBot queues the message. Give this ID to `status` to
   check the delivery later. Use `-` to read the task from standard input.
-- Add `--wait` to get the answer when the turn ends. The default wait is `30m`. Use `--timeout`
+- Add `--wait` to get the answer when all work of the task ends. After a turn that used tools, OpenBot can
+  check the answer for up to 30 seconds and can continue the task in more turns. The command waits for
+  that too, so you can start a new chat when it returns. The default wait is `30m`. Use `--timeout`
   with a value such as `90s`, `5m` or `2h` to change it. The task continues after a timeout.
+- When OpenBot continued the task, the text output shows the earlier answers before the last one. With
+  `--json`, they are in [`earlierAnswers`](#get-v1agentsagentiddeliveriesdeliveryid).
 - To retry a message, use the same `--id <key>` on each attempt. Otherwise, each call sends a
   new message. See `POST /v1/agents/:agentId/messages` below.
 - Add `--json` to get one JSON object. The object includes `ok` and `exitCode`. A command error
@@ -73,7 +77,7 @@ own sign-in.
 
 | Code | Result |
 | --- | --- |
-| 0 | The command succeeded. With `run --wait`, the agent finished the turn. |
+| 0 | The command succeeded. With `run --wait`, the agent finished the task. |
 | 1 | The turn failed, was stopped or was cancelled, OpenBot refused the request, or the delivery is unknown. |
 | 2 | Check the arguments. If more than one agent has this name, use the ID. |
 | 3 | The agent waits for a person: a question, an approval or a browser takeover, also of an earlier turn that this task waits behind. Answer it in OpenBot or through the routes below, then use `status`. A question with `detached: true` does not cause this code. |
@@ -157,12 +161,12 @@ The agents that allow local scripts, with their status and routines:
 | Status | Meaning |
 | --- | --- |
 | `needs-person` | The agent waits for a person: a question, an approval or a browser takeover. Read it with [`pending`](#get-v1agentsagentidpending). A question with `detached: true` does not cause this status. |
-| `working` | The agent runs a turn, in any of its chats, starts one, or compacts its context. |
+| `working` | The agent runs a turn, in any of its chats, starts one, or compacts its context, or OpenBot checks its last answer. |
 | `queued` | Messages wait in the main chat and no turn runs, for example at a usage limit or before the next turn of a plan. |
 | `ready` | No turn runs and no message waits in the main chat. An agent that waits for a teammate's result is also `ready`. |
 
 `turnStartedAt` is the start of the oldest turn that runs now, in UTC. It is `null` when no turn runs,
-while a turn starts, and while the agent compacts its context. `queuedMessages` counts the messages
+while a turn starts, while the agent compacts its context, and while OpenBot checks its last answer. `queuedMessages` counts the messages
 that wait in the main chat, also a message whose plan waits for its next turn. This read does not count against the request limit, so a script can repeat it.
 
 ### `POST /v1/agents/:agentId/routines/:routineId/run`
@@ -192,7 +196,7 @@ after that wake, the run wakes it too, after the run ends.
 A side thread can open a wait too, also one that the agent started with `start_task`. The wait continues in the side thread where it
 opened. A run with a `waitId` runs in the chat of that wait, the main chat or the side thread, also
 when the routine has its own thread or its own model. That one turn does the routine task and
-continues the wait, with the agent's model. When the chat is busy, the run waits for its current turn.
+continues the wait, with the agent's model. The status of the run shows in that chat. When the chat is busy, the run waits for its current turn.
 When the agent closes the wait in that turn, the chat shows its answer, also when the routine task says to
 report nothing. While an earlier wake of the wait is in progress, the run goes to its usual place.
 Any other run that wakes a wait stays in its usual place, and the chat of the wait gets its own message with
@@ -266,8 +270,13 @@ against the request limit. OpenBot returns `404` if the delivery no longer exist
 to another agent.
 
 The delivery can be `queued`, `starting` or `running`. Its final `status` is `completed`, `failed`,
-`interrupted` or `cancelled`. The `answer` field stays `null` until the delivery ends. It then
-contains the last answer of the turn, or `null` if there was no answer.
+`interrupted` or `cancelled`. The delivery stays `running` while OpenBot checks the answer or continues
+the task in another turn. The `answer` field stays `null` until the delivery ends. It then
+contains the last answer of the last turn, or `null` if there was no answer.
+
+When OpenBot continued the task, the last answer can be only what is new, or a short line that confirms
+the result. `earlierAnswers` then contains the answers of the earlier turns, oldest first. The field is
+absent when there are none.
 
 ```json
 {

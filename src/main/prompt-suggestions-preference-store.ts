@@ -1,17 +1,11 @@
 import { DEFAULT_PROMPT_SUGGESTIONS, type PromptSuggestionsSetting } from "@openbot/contracts/ipc";
-import { isBoolean, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
-import { PreferenceStore } from "./preference-file";
+import { createEnabledPreferenceStore, type PreferenceStore } from "./preference-file";
 
 type PromptSuggestionsPreferenceStore = PreferenceStore<PromptSuggestionsSetting>;
 
 export function createPromptSuggestionsPreferenceStore(path: string): PromptSuggestionsPreferenceStore {
-  return new PreferenceStore({
-    path,
-    defaultValue: DEFAULT_PROMPT_SUGGESTIONS,
-    decode: (parsed) =>
-      isDynamicRecord(parsed) && parsed.version === 1 && isBoolean(parsed.enabled) ? { enabled: parsed.enabled } : null,
-  });
+  return createEnabledPreferenceStore(path, DEFAULT_PROMPT_SUGGESTIONS);
 }
 
 export type PromptSuggestionsControl = ReturnType<typeof promptSuggestionsControl>;

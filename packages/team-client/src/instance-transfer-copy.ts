@@ -1,3 +1,4 @@
+import { concatBytes } from "@openbot/contracts/bytes";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 
 export const INSTANCE_TRANSFER_MANIFEST = "openbot-transfer.json";
@@ -220,7 +221,7 @@ export function copyTail(directory: Uint8Array, offset: number, manifest: Uint8A
   const count = kept.length + 1;
   const end = zipEnd(count, directoryBytes, directoryOffset);
   if (!end) return null;
-  return concat([local, manifest, ...kept.map(({ record }) => record), central, end]);
+  return concatBytes([local, manifest, ...kept.map(({ record }) => record), central, end]);
 }
 
 function zipEnd(count: number, directoryBytes: number, directoryOffset: number): Uint8Array | null {
@@ -293,16 +294,6 @@ function setUint64(view: DataView, offset: number, value: number): void {
 
 function dataView(bytes: Uint8Array): DataView {
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-}
-
-function concat(parts: readonly Uint8Array[]): Uint8Array {
-  const result = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
-  let offset = 0;
-  for (const part of parts) {
-    result.set(part, offset);
-    offset += part.length;
-  }
-  return result;
 }
 
 const CRC_TABLE = (() => {

@@ -1,12 +1,12 @@
 import {
   ACCOUNT_BOOKMARK_HEADER,
   ACCOUNT_HOST_BOOKMARK_HEADER,
-  isAccountBookmark,
   newerAccountBookmark,
 } from "@openbot/contracts/account-bookmark";
 import { Effect, Schema } from "effect";
 import { type AccountLiveBindings, accountLiveNamespace, hostListCopyOn } from "./account-live";
 import type { AccountLive } from "./account-live-object";
+import { requestBookmark } from "./d1-request-session";
 import type { HostListClientBookmarks } from "./host-list-reads";
 import { d1OverloadedRecently, rememberD1Overload } from "./observed-d1";
 import { type RemoteControlPlane, RemoteControlPlaneError } from "./remote-control-plane";
@@ -33,15 +33,10 @@ export function hostListCopyNamespace(bindings: AccountLiveBindings): DurableObj
   return hostListCopyOn(bindings) ? accountLiveNamespace(bindings) : null;
 }
 
-function headerBookmark(request: Request, header: string): string | null {
-  const value = request.headers.get(header);
-  return isAccountBookmark(value) ? value : null;
-}
-
 export function requestBookmarks(request: Request): HostListClientBookmarks {
   return {
-    main: headerBookmark(request, ACCOUNT_BOOKMARK_HEADER),
-    host: headerBookmark(request, ACCOUNT_HOST_BOOKMARK_HEADER),
+    main: requestBookmark(request, ACCOUNT_BOOKMARK_HEADER),
+    host: requestBookmark(request, ACCOUNT_HOST_BOOKMARK_HEADER),
   };
 }
 

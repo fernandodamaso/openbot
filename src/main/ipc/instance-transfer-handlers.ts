@@ -17,7 +17,7 @@ import {
   parseApplyInstanceTransferInput,
   parseCopyInstanceAgentsInput,
   parseExportInstanceInput,
-  resolveRemoteInstanceTransferResult,
+  resolveImportedAgents,
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_SKILL_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
@@ -224,7 +224,7 @@ export function instanceTransferIpcHandlers({
         },
       ),
     );
-    return resolveRemoteInstanceTransferResult(
+    return resolveImportedAgents(
       result,
       await runCauseEffect(remoteServers.request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries)),
     );

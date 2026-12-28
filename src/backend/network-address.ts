@@ -93,7 +93,7 @@ function isPublicIpv6(address: string): boolean {
   return (first & 0xff00) !== 0xff00;
 }
 
-function ipv6Groups(address: string): number[] | null {
+export function ipv6Groups(address: string): number[] | null {
   let text = address.split("%")[0] ?? "";
   const tail = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
   if (tail) {

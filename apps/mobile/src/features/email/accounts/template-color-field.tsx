@@ -5,10 +5,10 @@ import { useUniwind } from "uniwind";
 import { readableOn } from "@/features/onboarding/model/onboarding-colors";
 import { MessageColorPicker } from "@/features/settings/components/message-color-picker";
 import { SettingsSection } from "@/features/settings/components/settings-content";
+import { CHAT_COLOR_NAMES } from "@/shared/lib/chat-color-names";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { Check } from "@/shared/ui/icons";
-import { EMAIL_COLOR_KEYS } from "./email-account-text";
 
 interface Swatch {
   id: string;
@@ -29,7 +29,7 @@ export function TemplateColorField({
   const { theme } = useUniwind();
   const presets: Swatch[] = [
     { id: "default", color: EMAIL_TEMPLATE_DEFAULT_COLOR, label: t("mobile.emailAccounts.template.colorDefault") },
-    ...CHAT_COLOR_PRESETS.map(({ id, value: color }) => ({ id, color, label: t(EMAIL_COLOR_KEYS[id]) })),
+    ...CHAT_COLOR_PRESETS.map(({ id, value: color }) => ({ id, color, label: t(CHAT_COLOR_NAMES[id]) })),
   ];
   const swatches = presets.some((swatch) => swatch.color === value)
     ? presets

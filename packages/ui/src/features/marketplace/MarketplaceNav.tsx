@@ -87,7 +87,7 @@ export function MarketplaceNav(props: { scope: MarketplaceScope; lists: BrowseLi
                     </Show>
                     <Show when={app().status === "attention"}>
                       <TriangleAlert class="marketplace-nav-warning" aria-hidden="true" />
-                      <span class="marketplace-visually-hidden">{t("marketplace.app.attention")}</span>
+                      <span class="sr-only">{t("marketplace.app.attention")}</span>
                     </Show>
                   </Button>
                 </li>

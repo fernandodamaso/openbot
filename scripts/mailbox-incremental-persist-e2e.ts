@@ -268,7 +268,7 @@ async function parity(root: string): Promise<void> {
   );
   check("generated attachment stored", database, reference);
   const staged = await runCauseEffect(
-    mailbox.stageGeneratedBytes({ bytes: PNG, name: "staged.png", mimeType: "image/png", ownerAgentId: AGENT }),
+    mailbox.stageGenerated({ bytes: PNG, name: "staged.png", mimeType: "image/png", ownerAgentId: AGENT }),
   );
   mailbox.persistGeneratedAttachmentsWithConversation(
     { agentId: AGENT, threadId: null, activeTurnId: null, revision: 0, messages: [] },

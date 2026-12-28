@@ -36,7 +36,7 @@ import {
   watchText,
   watchTimestamp,
 } from "@openbot/contracts/watch-protocol";
-import { type AppFormat, createFormat } from "@openbot/i18n/format";
+import { type AppFormat, createFormat, formatUpdatedAt } from "@openbot/i18n/format";
 import {
   localizeSourceText,
   type MobileTranslate,
@@ -44,6 +44,7 @@ import {
   resolveLocale,
   type TranslatedLocale,
 } from "@openbot/i18n/mobile";
+import { approvalCommandText, shortPath } from "@openbot/team-client/approval-command";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";
 
 const WATCH_TEXT_KEYS = [
@@ -104,8 +105,6 @@ const WATCH_TEXT_KEYS = [
   "common.cancel",
 ] as const;
 
-const SHELL_WRAPPER = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z)?sh -l?c (?:'([^']*)'|"([^"\\$`]*)")$/su;
-const HOME_FOLDER = /^(?:\/Users|\/home)\/[^/]+(?=\/|$)/u;
 const AVATAR_EXTENSIONS: Readonly<Record<string, string>> = { "image/png": "png", "image/jpeg": "jpg" };
 
 export interface WatchText {
@@ -163,15 +162,6 @@ function watchTexts(t: MobileTranslate, waiting: number): Record<string, string>
   });
   text["mobile.watch.complication.waiting"] = t("mobile.watch.complication.waiting", { count: waiting });
   return text;
-}
-
-function approvalCommandText(command: string): string {
-  const match = SHELL_WRAPPER.exec(command);
-  return match?.[1] ?? match?.[2] ?? command;
-}
-
-function shortPath(path: string): string {
-  return path.replace(HOME_FOLDER, "~");
 }
 
 function approvalTitle(approval: AgentApproval, t: MobileTranslate): string {
@@ -372,25 +362,12 @@ function hostChannel(input: HostWatchSnapshotInput, placed: PlacedChannel): Watc
     position,
     unread: channel.unreadCount,
     working: channel.activeTasks > 0,
-    updated: updatedLabel(last?.at ?? channel.createdAt, input.text.format, input.now),
+    updated: formatUpdatedAt(last?.at ?? channel.createdAt, input.text.format, input.now),
     author: last?.authorName ?? null,
     reply: last
       ? watchText(markdownPreviewText(coordinatorText(last.author, last.text, localize)), WATCH_REPLY_LIMIT)
       : null,
   };
-}
-
-function updatedLabel(value: string | null, format: AppFormat, now: number): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  const today = new Date(now);
-  if (date.toDateString() === today.toDateString()) {
-    return format.date(date, { hour: "2-digit", minute: "2-digit" });
-  }
-  return date.getFullYear() === today.getFullYear()
-    ? format.date(date, { month: "short", day: "numeric" })
-    : format.date(date, { month: "short", day: "numeric", year: "numeric" });
 }
 
 function watchAgentReply(text: string): string | null {
@@ -421,7 +398,7 @@ export function buildHostWatchSnapshot(input: HostWatchSnapshotInput): WatchSnap
       unread: input.reads[agent.id]?.unreadCount ?? 0,
       state,
       detail: state === "working" ? null : watchText(markdownPreviewText(agent.preview), 160),
-      updated: updatedLabel(agent.updatedAt, text.format, input.now),
+      updated: formatUpdatedAt(agent.updatedAt, text.format, input.now),
       ...watchTimestamp(agent.updatedAt),
       turnId,
       reply: (latest ? watchAgentReply(latest) : null) ?? watchAgentReply(agent.preview),

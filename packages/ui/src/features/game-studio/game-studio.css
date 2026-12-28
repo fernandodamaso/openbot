@@ -598,6 +598,15 @@
   fill: currentColor;
 }
 
+.game-player .game-player-play:has(.ui-spinner) {
+  opacity: 1;
+}
+
+.game-player .game-player-play .ui-spinner {
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+}
+
 .studio-page .studio-model .provider-model-trigger-fast svg {
   margin: 0;
   color: var(--openbot-onboarding-free);

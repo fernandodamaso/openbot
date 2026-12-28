@@ -9,7 +9,7 @@ import { View } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { agentContents, IncludeRow, toggledKeys } from "@/features/servers/components/import-parts";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { TransferResult } from "@/features/servers/screens/server-transfer-import-screen";
 import { TransferUnavailablePage } from "@/features/servers/screens/server-transfer-screen";
 import {
@@ -98,16 +98,11 @@ export function ServerTransferCopyScreen() {
   if (!data)
     return (
       <SettingsContent>
-        {source.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.transfer.loadFailed")}
-            error={source.error}
-            retrying={source.isFetching}
-            onRetry={() => void source.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.transfer.loading")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.transfer.loadFailed")}
+          loading={t("mobile.server.transfer.loading")}
+          query={source}
+        />
       </SettingsContent>
     );
 

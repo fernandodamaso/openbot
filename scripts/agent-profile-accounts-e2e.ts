@@ -33,6 +33,7 @@ const accountsRoot = join(root, "provider-accounts");
 const sharedLoginFile = join(root, "own-login-is-team-b");
 const fakeCodex = join(root, "codex");
 const fakeGrok = join(root, "bin", "grok");
+const fakePi = join(root, "bin", "pi");
 const fakeLog = join(root, "codex.jsonl");
 const releaseFile = join(root, "release-held-turn");
 
@@ -40,6 +41,7 @@ process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
 process.env.OPENBOT_GROK_PATH = fakeGrok;
+process.env.OPENBOT_PI_PATH = fakePi;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
@@ -57,6 +59,7 @@ const MODEL = "gpt-6-luna";
 const OTHER_MODEL = "gpt-6-sol";
 const ACCOUNT_MODEL = "gpt-6.1-sol";
 const GROK_MODEL = "grok-4.6";
+const RUNNING_PROVIDERS: readonly string[] = ["codex", "grok", "pi", "deepseek"];
 const MEMBER = { id: "member-remote", name: "Sam" };
 const RESETS_AT = Math.floor(Date.now() / 1_000) + 7_200;
 const OWN_LIMITS = {
@@ -156,6 +159,7 @@ interface ProfileToolBody {
   backupModels?: { automatic: boolean; order: ChoiceBody[] } | null;
   usageLimitReturn?: unknown;
   note?: string;
+  unavailableProviders?: { provider: string; state: string }[];
   customProviders?: {
     settings: string;
     endpoints: { id: string; name: string; provider: string; models: string[]; message?: string }[];
@@ -208,8 +212,12 @@ const agents = new AgentService({
   browser: idleAgentBrowser,
   providerAccounts: accounts,
   preferredProvider: "codex",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex" && provider !== "grok"),
-  credentials: { ...NO_PROVIDER_CREDENTIALS, customProviders: () => [ENDPOINT] },
+  offProviders: AGENT_PROVIDERS.filter((provider) => !RUNNING_PROVIDERS.includes(provider)),
+  credentials: {
+    ...NO_PROVIDER_CREDENTIALS,
+    apiKey: (provider) => (provider === "deepseek" ? "sk-deepseek-e2e-key" : null),
+    customProviders: () => [ENDPOINT],
+  },
   hiddenModels: (provider) => (provider === "codex" ? turnedOff : undefined),
   personCanAdminister: (personId) => personId !== MEMBER.id,
   channelRemotePerson: (personId) => personId === MEMBER.id,
@@ -518,6 +526,36 @@ try {
     "list_models has no base URL or key of a custom endpoint",
     !listedAll.text.includes(ENDPOINT.baseUrl) && !listedAll.text.includes(ENDPOINT.apiKey),
     listedAll.text,
+  );
+
+  const providerState = (id: string) => agents.getStatus().providers?.find((row) => row.id === id)?.state;
+  const beforeInstall = await callTool("list DeepSeek before Pi is installed", coordinator.id, "list_models", {
+    provider: "deepseek",
+  });
+  pass(
+    "list_models says that DeepSeek is not installed while the Pi CLI is missing",
+    beforeInstall.body?.unavailableProviders?.[0]?.state === "not-installed" && providerState("pi") === "not-installed",
+    beforeInstall.text,
+  );
+  await installFakeAgent(fakePi, "pi-models", { FAKE_LIST_MS: "300" });
+  const afterInstall = await callTool("list DeepSeek after Pi is installed", coordinator.id, "list_models", {
+    provider: "deepseek",
+  });
+  pass(
+    "list_models finds a CLI that was installed while OpenBot runs, and waits for its models",
+    afterInstall.body?.providers?.[0]?.models?.[0]?.id === "deepseek-flash" && providerState("pi") === "not-installed",
+    afterInstall.text,
+  );
+  const piBackup = await callTool("back up to Pi without a list", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    backupModels: { automatic: true, order: [{ provider: "pi", model: "local/small" }] },
+  });
+  pass(
+    "update_profile finds the CLI of a backup model that was installed while OpenBot runs",
+    piBackup.success &&
+      storedAgent(worker.id).backupModels?.order[0]?.provider === "pi" &&
+      providerState("pi") === "available",
+    piBackup.text,
   );
 
   const updated = await callTool("set account and backups", coordinator.id, "update_profile", {

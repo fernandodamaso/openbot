@@ -2,6 +2,7 @@ import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { isFixedSourceText, matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { type CauseCode, classifyFailure } from "@openbot/telemetry";
+import { shownFailureDetail } from "../acp-flavor";
 import type { AgentProvider } from "../agent-client";
 import { ProviderReportedError } from "./profile-generation";
 import { isSpentBalanceDiagnostic } from "./provider-diagnostics";
@@ -96,13 +97,8 @@ const MEDIA_STORE_TEXTS: ReadonlySet<string> = new Set([
 const MEDIA_ANSWER_LENGTH = 500;
 
 export function workflowMediaAnswerError(answer: string): string {
-  const characters = Array.from(redactText(answer).replace(/\s+/gu, " ").trim());
-  if (characters.length === 0) return sourceText("error.workflow.mediaFailed");
-  const text =
-    characters.length > MEDIA_ANSWER_LENGTH
-      ? `${characters.slice(0, MEDIA_ANSWER_LENGTH - 1).join("")}…`
-      : characters.join("");
-  return sourceText("error.workflow.mediaNotMade", { answer: text });
+  const text = shownFailureDetail(redactText(answer).replace(/\s+/gu, " ").trim(), MEDIA_ANSWER_LENGTH);
+  return text ? sourceText("error.workflow.mediaNotMade", { answer: text }) : sourceText("error.workflow.mediaFailed");
 }
 
 function workflowProviderError(failure: Error | null, provider: AgentProvider, timedOut: string): string | null {
@@ -180,11 +176,7 @@ function providerText(reported: Error, redact: (text: string) => string): string
 }
 
 function shortReason(text: string): string | null {
-  if (!text) return null;
-  const characters = Array.from(text);
-  return characters.length > PROVIDER_REASON_LIMIT
-    ? `${characters.slice(0, PROVIDER_REASON_LIMIT - 1).join("")}…`
-    : text;
+  return text ? shownFailureDetail(text, PROVIDER_REASON_LIMIT) : null;
 }
 
 function unhandledCause(_cause: never): null {

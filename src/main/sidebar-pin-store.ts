@@ -4,6 +4,7 @@ import {
   SIGNED_OUT_CHANNEL_MEMBER_ID,
   type SidebarPin,
   type SidebarPinsSnapshot,
+  samePinList,
   sidebarPinKey,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
@@ -114,7 +115,7 @@ export class SidebarPinStore {
             const next = change(current);
             if (
               !next ||
-              (current && samePins(current.items, next.items) && samePins(current.folderItems, next.folderItems))
+              (current && samePinList(current.items, next.items) && samePinList(current.folderItems, next.folderItems))
             )
               return Effect.succeed(false);
             const updatedAt = new Date().toISOString();
@@ -177,16 +178,6 @@ function merged(
     result.push({ kind: pin.kind, id: pin.id });
   }
   return result.slice(0, SIDEBAR_PIN_LIMIT);
-}
-
-function samePins(left: readonly SidebarPin[], right: readonly SidebarPin[]): boolean {
-  return (
-    left.length === right.length &&
-    left.every((pin, index) => {
-      const other = right[index];
-      return other !== undefined && sidebarPinKey(pin) === sidebarPinKey(other);
-    })
-  );
 }
 
 function decodeFile(parsed: unknown): Record<string, MemberPins> | null {

@@ -1,4 +1,5 @@
 import type {
+  AgentDockSecretVault,
   BrowserPreview,
   BrowserTakeoverRequest,
   BrowserVaultSkipReason,
@@ -21,17 +22,12 @@ const VAULT_SKIP_TEXT = {
   "vault-unreadable": "browser.secret.vaultSkip.vaultUnreadable",
 } as const satisfies Record<BrowserVaultSkipReason, AppTextKey>;
 
-export interface BrowserSecretVault {
-  server: string | null;
-  blocked?: "role" | "version" | undefined;
-}
-
 export function BrowserSecretCard(props: {
   request: BrowserTakeoverRequest;
   variant?: "card" | "island";
   onOpen?: (() => void) | undefined;
   loadPreview?: ((tabId: string) => Promise<BrowserPreview>) | undefined;
-  vault?: BrowserSecretVault | undefined;
+  vault?: AgentDockSecretVault | undefined;
   onRespond: (input: LocalBrowserSecretResponse) => Promise<void>;
 }) {
   const { t, errorMessage } = useText();
@@ -70,7 +66,7 @@ export function BrowserSecretCard(props: {
     const [before = "", after = ""] = t("browser.secret.saveToVaultOn", { server: marker }).split(marker);
     return { before, server, after };
   });
-  const saveHint = (vault: BrowserSecretVault) => {
+  const saveHint = (vault: AgentDockSecretVault) => {
     if (vault.server === null) return t("browser.secret.saveHintLocal");
     if (vault.blocked === "role") return t("browser.secret.saveBlockedRole", { server: vault.server });
     if (vault.blocked === "version") return t("browser.secret.saveBlockedVersion", { server: vault.server });

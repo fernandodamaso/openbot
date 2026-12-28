@@ -52,4 +52,8 @@ export const messages = {
     "حساب {provider} هذا متصل أيضًا في صف آخر ({account})، لذلك يستخدم الصفان حدود الخطة نفسها. لاستخدام حساب مختلف هنا، اختر «قطع الاتصال»، وسجّل الخروج من chatgpt.com في متصفحك، ثم اختر «تسجيل الدخول مرة أخرى».",
   "status.provider.accountRemovesAfterTurn":
     "يزيل OpenBot هذا الحساب عند انتهاء الأدوار الجارية. ثم يستخدم وكلاؤه حسابات أخرى.",
+  "status.provider.usageNoConnection":
+    "لا يوجد اتصال بـ {provider}. تحقق من اتصال الإنترنت وشبكة VPN على الكمبيوتر الذي يشغّل OpenBot.",
+  "status.provider.usageRateLimited": "يحدّ {provider} من عدد مرات قراءة الاستخدام. سيحاول OpenBot مرة أخرى لاحقًا.",
+  "status.provider.usageRefused": "رفض {provider} إرسال بيانات استخدامك. سيحاول OpenBot مرة أخرى لاحقًا.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -413,46 +413,19 @@
   --openbot-provider-current: var(--openbot-provider-grok);
 }
 
-[data-provider="opencode"] {
+[data-provider="opencode"],
+[data-provider="cursor"],
+[data-provider="cline"],
+[data-provider="kimi"],
+[data-provider="devin"],
+[data-provider="copilot"],
+[data-provider="mistral"],
+[data-provider="acp"],
+[data-provider="sunra"],
+[data-provider="higgsfield"] {
   --openbot-provider-current: var(--openbot-text-primary);
 }
 
 [data-provider="antigravity"] {
   --openbot-provider-current: var(--openbot-provider-antigravity);
-}
-
-[data-provider="cursor"] {
-  --openbot-provider-current: var(--openbot-text-primary);
-}
-
-[data-provider="cline"] {
-  --openbot-provider-current: var(--openbot-text-primary);
-}
-
-[data-provider="kimi"] {
-  --openbot-provider-current: var(--openbot-text-primary);
-}
-
-[data-provider="devin"] {
-  --openbot-provider-current: var(--openbot-text-primary);
-}
-
-[data-provider="copilot"] {
-  --openbot-provider-current: var(--openbot-text-primary);
-}
-
-[data-provider="mistral"] {
-  --openbot-provider-current: var(--openbot-text-primary);
-}
-
-[data-provider="acp"] {
-  --openbot-provider-current: var(--openbot-text-primary);
-}
-
-[data-provider="sunra"] {
-  --openbot-provider-current: var(--openbot-text-primary);
-}
-
-[data-provider="higgsfield"] {
-  --openbot-provider-current: var(--openbot-text-primary);
 }

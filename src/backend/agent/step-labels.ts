@@ -47,7 +47,14 @@ const SETUP_PROGRAMS = new Set([
   "sl",
   "push-location",
   "pushd",
+  "popd",
   "umask",
+  "ulimit",
+  "unset",
+  "shopt",
+  ".",
+  ":",
+  "true",
 ]);
 const READ_PROGRAMS = new Set(["cat", "head", "tail", "less", "more", "bat", "sed", "awk", "jq", "wc", "file", "stat"]);
 const LIST_PROGRAMS = new Set(["ls", "find", "fd", "tree", "mdfind", "locate"]);

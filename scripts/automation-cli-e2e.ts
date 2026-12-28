@@ -54,7 +54,9 @@ const outcomes = new Map([
   ["forever", "timeout"],
   ["behind a question", "blocked"],
   ["restart", "reconnect"],
+  ["continue later", "continued"],
 ]);
+const announcedNextStep = "Next, I will run the tests.";
 
 function waitingTurn(agentId: string, text: string, id: string) {
   const scenario = outcomes.get(text);
@@ -66,6 +68,8 @@ function waitingTurn(agentId: string, text: string, id: string) {
     if (count === 1 || scenario === "blocked") return { ...common, status: "queued" };
     if (count === 2 && scenario === "reconnect") restarted = restart();
     if (count === 2 || scenario === "question" || scenario === "timeout") return { ...common, status: "running" };
+    if (scenario === "continued")
+      return { ...common, status: "completed", earlierTurnIds: [`first-${id}`, `announces-${id}`] };
     return scenario === "error"
       ? { ...common, error: "The provider stopped.", status: "failed" }
       : { ...common, status: "completed" };
@@ -268,7 +272,7 @@ const options: AutomationServerOptions = {
         )
       : Effect.void,
   delivery: (id) => deliveries.get(id)?.read() ?? null,
-  turnAnswer: (_, turn) => `Answer of ${turn}`,
+  turnAnswer: (_, turn) => (turn.startsWith("announces-") ? announcedNextStep : `Answer of ${turn}`),
   updateAgent: (change) => {
     if (busy) return Effect.fail({ cause: new AgentSettingsRefused("Wait until the agent is idle.") });
     if (change.providerAccountId === "a0000000000000000") return Effect.fail({ cause: new Error("disk full") });
@@ -378,14 +382,20 @@ async function check(
   checks.push({ name, detail, passed: code === exit && accepts(result) });
 }
 
-function jsonCase(name: string, args: string[], exit: number, expected: Record<string, string>, input?: string) {
+function jsonCase(
+  name: string,
+  args: string[],
+  exit: number,
+  expected: Record<string, string | string[]>,
+  input?: string,
+) {
   return check(
     name,
     [...args, "--json"],
     exit,
     (result) => {
       const value = parsed(result);
-      return Object.entries(expected).every(([key, text]) => value[key] === text);
+      return Object.entries(expected).every(([key, wanted]) => isDeepStrictEqual(value[key], wanted));
     },
     input,
   );
@@ -518,6 +528,18 @@ try {
     ({ stdout }) => stdout.includes("Timed out"),
   );
   await jsonCase("Read a finished request again", ["status", "Ada", "delivery-2"], 0, { answer: answer(2) });
+  await jsonCase("A continued task also gives its earlier answers", ["run", "Ada", "continue later", "--wait"], 0, {
+    answer: `Answer of turn-delivery-${deliveries.size + 1}`,
+    earlierAnswers: [`Answer of first-delivery-${deliveries.size + 1}`],
+    status: "completed",
+  });
+  const continued = deliveries.size;
+  await check(
+    "The text of a continued task shows the earlier answer first",
+    ["status", "Ada", `delivery-${continued}`],
+    0,
+    ({ stdout }) => stdout.trim() === `Answer of first-delivery-${continued}\n\n${answer(continued)}`,
+  );
   await check(
     "a task queued behind a question exits 3",
     ["run", "Ada", "behind a question", "--wait", "--json"],

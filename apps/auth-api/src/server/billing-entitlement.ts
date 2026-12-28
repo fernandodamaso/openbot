@@ -265,20 +265,9 @@ export const accountLicense = Effect.fn("Billing.accountLicense")(function* (
   database: D1Database,
   userId: string,
   now = Date.now(),
-): Effect.fn.Return<{ users: number; entitled: boolean } | null, BillingEntitlementError> {
-  const rows = yield* Effect.tryPromise({
-    try: () =>
-      database
-        .prepare(
-          `SELECT users, status, current_period_end FROM licenses
-            WHERE user_id = ? AND status IN ${OPEN_STATUSES_SQL} ORDER BY updated_at DESC`,
-        )
-        .bind(userId)
-        .all<{ users: number; status: string; current_period_end: number | null }>(),
-    catch: () => new BillingEntitlementError({}),
-  });
-  const row = rows.results.find((license) => licenseEntitled(license, now)) ?? rows.results[0];
-  return row ? { users: row.users, entitled: licenseEntitled(row, now) } : null;
+): Effect.fn.Return<OwnerLicense | null, BillingEntitlementError> {
+  const rows = yield* entitlementRead(() => database.prepare(OWNER_LICENSES_SQL).bind(userId).all<OwnerLicenseRow>());
+  return ownerLicenseFromRows(rows.results, now);
 });
 
 const ENTITLED_PLANS_SQL = `(${BILLING_PLANS.map((plan) => `'${plan.id}'`).join(", ")})`;

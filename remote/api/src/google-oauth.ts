@@ -17,6 +17,7 @@ import {
   type GoogleOAuthTokenRequest,
 } from "@openbot/contracts/signal-protocol/google-oauth";
 import { z } from "zod";
+import { readBoundedStream } from "./bounded-stream";
 import type { GoogleOAuthConfig } from "./config";
 
 export const GOOGLE_OAUTH_REQUEST_BYTES_LIMIT = 8 * 1024;
@@ -110,7 +111,7 @@ export async function exchangeGoogleToken(
       redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(GOOGLE_OAUTH_TIMEOUT_MS)]),
     });
-    const body = await readAnswer(answer);
+    const body = await readBoundedStream(answer.body, GOOGLE_OAUTH_ANSWER_BYTES_LIMIT);
     if (body === null) return googleOAuthError(502, "upstream_failed");
     return new Response(body, {
       status: answer.status,
@@ -120,21 +121,4 @@ export async function exchangeGoogleToken(
     console.error("The Google token request failed.", error instanceof Error ? error.name : "Unknown error");
     return googleOAuthError(502, "upstream_failed");
   }
-}
-
-async function readAnswer(answer: Response): Promise<Uint8Array<ArrayBuffer> | null> {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of answer.body ?? []) {
-    size += chunk.byteLength;
-    if (size > GOOGLE_OAUTH_ANSWER_BYTES_LIMIT) return null;
-    chunks.push(chunk);
-  }
-  const body = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
 }

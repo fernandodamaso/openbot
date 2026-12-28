@@ -1,4 +1,5 @@
 import { isAccountBookmark } from "./account-bookmark";
+import { isCount } from "./ipc-bounded-values";
 import { parseJsonValue } from "./json-value";
 import type { LiveActivityRelayPush } from "./live-activity-relay";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
@@ -143,10 +144,6 @@ export function accountLiveCaps(value: string | null): ReadonlySet<string> {
   return new Set((value ?? "").split(",").map((cap) => cap.trim()));
 }
 
-function isVersion(value: unknown): value is number {
-  return isNumber(value) && Number.isSafeInteger(value) && value >= 0;
-}
-
 export function accountLiveTopics(value: unknown): AccountLiveTopic[] {
   if (!Array.isArray(value)) return [];
   const topics = new Set<AccountLiveTopic>();
@@ -181,7 +178,7 @@ function isTicketField(value: unknown): value is string {
 
 export function decodeAccountLiveMessage(text: unknown): AccountLiveMessage | null {
   const value = parsedRecord(text);
-  if (!value || !isVersion(value.version)) return null;
+  if (!value || !isCount(value.version)) return null;
   if (value.type === "state") {
     const features = accountLiveFeatures(value.features);
     return features.length > 0

@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { createListeners } from "@/shared/lib/listeners";
 
 export interface BrowserSheetControls {
   tabId: string | null;
@@ -14,15 +15,10 @@ export interface BrowserSheetControls {
 }
 
 const controls = new Map<string, BrowserSheetControls>();
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createListeners();
 
 function key(serverId: string, agentId: string) {
   return `${serverId}:${agentId}`;
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
 }
 
 export function useProvideBrowserSheetControls(serverId: string, agentId: string, value: BrowserSheetControls) {
@@ -36,13 +32,13 @@ export function useProvideBrowserSheetControls(serverId: string, agentId: string
       previous.canUseTab !== value.canUseTab ||
       previous.openingTab !== value.openingTab
     ) {
-      for (const listener of listeners) listener();
+      notify();
     }
   });
   useEffect(
     () => () => {
       controls.delete(id);
-      for (const listener of listeners) listener();
+      notify();
     },
     [id],
   );

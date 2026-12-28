@@ -50,67 +50,67 @@
   font-family: var(--openbot-font-sans);
 }
 
-.wrapped-stage[data-kind="kickoff"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="kickoff"] {
   --wrapped-bg: var(--openbot-credit-basic);
 }
 
-.wrapped-stage[data-kind="roster"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="roster"] {
   --wrapped-bg: var(--openbot-credit-star);
 }
 
-.wrapped-stage[data-kind="stack"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="stack"] {
   --wrapped-bg: var(--openbot-warning);
 }
 
-.wrapped-stage[data-kind="agentShare"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="agentShare"] {
   --wrapped-bg: var(--openbot-success);
 }
 
-.wrapped-stage[data-kind="agentWeeks"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="agentWeeks"] {
   --wrapped-bg: var(--openbot-credit-max);
 }
 
-.wrapped-stage[data-kind="scheduledRuns"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="scheduledRuns"] {
   --wrapped-bg: var(--openbot-onboarding-desktop-indigo);
 }
 
-.wrapped-stage[data-kind="onRepeat"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="onRepeat"] {
   --wrapped-bg: var(--openbot-provider-claude);
 }
 
-.wrapped-stage[data-kind="share"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="share"] {
   --wrapped-bg: var(--openbot-credit-plus);
 }
 
-.wrapped-stage[data-kind="rotation"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="rotation"] {
   --wrapped-bg: var(--openbot-success);
 }
 
-.wrapped-stage[data-kind="modelWeeks"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="modelWeeks"] {
   --wrapped-bg: var(--openbot-warning);
 }
 
-.wrapped-stage[data-kind="modelMix"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="modelMix"] {
   --wrapped-bg: var(--openbot-credit-star);
 }
 
-.wrapped-stage[data-kind="activeWeeks"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="activeWeeks"] {
   --wrapped-bg: var(--openbot-credit-max);
 }
 
-.wrapped-stage[data-kind="peakWeeks"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="peakWeeks"] {
   --wrapped-bg: var(--openbot-provider-claude);
 }
 
-.wrapped-stage[data-kind="comeback"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="comeback"] {
   --wrapped-bg: var(--openbot-credit-basic);
 }
 
-.wrapped-stage[data-kind="aiHour"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="aiHour"] {
   --wrapped-bg: var(--openbot-onboarding-desktop-indigo);
 }
 
-.wrapped-stage[data-kind="weekend"] {
+:is(.wrapped-stage, .wrapped-slide)[data-kind="weekend"] {
   --wrapped-bg: var(--openbot-credit-plus);
 }
 
@@ -318,7 +318,7 @@
 .wrapped-slide {
   position: absolute;
   inset: 0;
-  background: var(--slide-bg, var(--wrapped-bg));
+  background: var(--wrapped-bg);
   transition:
     scale 760ms var(--openbot-ease-in-out),
     filter 760ms var(--openbot-ease-in-out),
@@ -330,72 +330,8 @@
 .wrapped-slide[data-kind="intro"],
 .wrapped-slide[data-kind="reveal"],
 .wrapped-slide[data-kind="empty"] {
-  --slide-bg: var(--wrapped-dark);
+  --wrapped-bg: var(--wrapped-dark);
   --wrapped-ink: var(--wrapped-light);
-}
-
-.wrapped-slide[data-kind="kickoff"] {
-  --slide-bg: var(--openbot-credit-basic);
-}
-
-.wrapped-slide[data-kind="roster"] {
-  --slide-bg: var(--openbot-credit-star);
-}
-
-.wrapped-slide[data-kind="stack"] {
-  --slide-bg: var(--openbot-warning);
-}
-
-.wrapped-slide[data-kind="agentShare"] {
-  --slide-bg: var(--openbot-success);
-}
-
-.wrapped-slide[data-kind="agentWeeks"] {
-  --slide-bg: var(--openbot-credit-max);
-}
-
-.wrapped-slide[data-kind="scheduledRuns"] {
-  --slide-bg: var(--openbot-onboarding-desktop-indigo);
-}
-
-.wrapped-slide[data-kind="onRepeat"] {
-  --slide-bg: var(--openbot-provider-claude);
-}
-
-.wrapped-slide[data-kind="share"] {
-  --slide-bg: var(--openbot-credit-plus);
-}
-
-.wrapped-slide[data-kind="rotation"] {
-  --slide-bg: var(--openbot-success);
-}
-
-.wrapped-slide[data-kind="modelWeeks"] {
-  --slide-bg: var(--openbot-warning);
-}
-
-.wrapped-slide[data-kind="modelMix"] {
-  --slide-bg: var(--openbot-credit-star);
-}
-
-.wrapped-slide[data-kind="activeWeeks"] {
-  --slide-bg: var(--openbot-credit-max);
-}
-
-.wrapped-slide[data-kind="peakWeeks"] {
-  --slide-bg: var(--openbot-provider-claude);
-}
-
-.wrapped-slide[data-kind="comeback"] {
-  --slide-bg: var(--openbot-credit-basic);
-}
-
-.wrapped-slide[data-kind="aiHour"] {
-  --slide-bg: var(--openbot-onboarding-desktop-indigo);
-}
-
-.wrapped-slide[data-kind="weekend"] {
-  --slide-bg: var(--openbot-credit-plus);
 }
 
 .wrapped-slide[data-enter="forward"] {
@@ -1522,7 +1458,7 @@
 .wrapped-share-actions .ui-button[data-variant="default"],
 .wrapped-share-actions .ui-button:not([data-variant]) {
   background: var(--wrapped-ink);
-  color: var(--slide-bg, var(--wrapped-light));
+  color: var(--wrapped-bg);
 }
 
 .wrapped-share-actions .ui-button[data-variant="secondary"] {

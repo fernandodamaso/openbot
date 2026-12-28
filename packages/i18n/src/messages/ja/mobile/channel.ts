@@ -150,7 +150,7 @@ export const messages = {
   "mobile.channel.deleteHistory.footer": "メッセージを削除し、メンバーも忘れます。チャンネルの設定は残ります。",
   "mobile.channel.deleteHistory.confirmTitle": "{name} の履歴を削除しますか？",
   "mobile.channel.deleteHistory.confirmBody":
-    "このチャンネルのすべてのメッセージとファイルをOpenBotから削除し、メンバーも忘れます。元に戻せません。メンバー、指示、メモリー、ルーティン、タスクは変わりません。",
+    "このチャンネルのすべてのメッセージとファイルをOpenBotから削除し、メンバーも忘れます。元に戻せません。メンバー、指示、メモリー、ルーティン、タスクは変わりません。CLI プロバイダーが保存している履歴も OpenBot が削除します。一部は残ることがあります。Codex はチャットをアーカイブするだけで、履歴を削除できないプロバイダーもあり、古いバージョンのサーバーでは履歴が残ります。",
   "mobile.channel.deleteHistory.confirm": "履歴を削除",
   "mobile.channel.deleteHistory.failed": "履歴を削除できませんでした",
   "mobile.channel.deleteHistory.failedBody": "ホストは履歴を削除できませんでした。",

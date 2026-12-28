@@ -4,8 +4,13 @@ import { useThemeColor } from "heroui-native/hooks";
 import { createContext, useContext, useEffect, useRef } from "react";
 import { View } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import {
+  SkippedSuggestion,
+  SkipSuggestionButton,
+  SUGGESTION_FRAME,
+} from "@/features/chat/components/chat-app-suggestion";
 import { useChatCardSurface } from "@/features/chat/components/chat-bubble-fill";
-import { dismissAppSuggestion, useAppSuggestionDismissals } from "@/features/chat/model/app-suggestion-dismissals";
+import { useAppSuggestionDismissals } from "@/features/chat/model/app-suggestion-dismissals";
 import { setSkillSuggestionPress, useSkillSuggestionPresses } from "@/features/chat/model/skill-suggestion-presses";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
@@ -62,7 +67,6 @@ export function ChatSkillSuggestion({
   const connected = saved || press === "saved";
   const busy = !connected && (press === "pending" || (press === "sent" && reply.turnActive));
   const canSave = !connected && !busy && press !== "sent" && Boolean(reply.agentId && reply.sendReply);
-  const frame = "w-full max-w-[92%] self-start";
 
   const save = async () => {
     const agentId = reply.agentId;
@@ -102,28 +106,10 @@ export function ChatSkillSuggestion({
     );
   };
 
-  if (dismissed && !connected)
-    return (
-      <View className={`${frame} flex-row items-center gap-2 px-1`}>
-        <Typography type="body-xs" className="flex-1 text-text-secondary" accessibilityLiveRegion="polite">
-          {t("mobile.chat.appSuggestion.skipped", { name })}
-        </Typography>
-        <Button
-          size="sm"
-          variant="ghost"
-          className={BUTTON_SHAPE}
-          onPress={() => {
-            void haptics.selection();
-            dismissAppSuggestion(messageId, false);
-          }}
-        >
-          <Button.Label className="font-sans font-semibold">{t("mobile.chat.appSuggestion.undo")}</Button.Label>
-        </Button>
-      </View>
-    );
+  if (dismissed && !connected) return <SkippedSuggestion messageId={messageId} name={name} />;
 
   return (
-    <View className={`${frame} gap-3 rounded-[20px] ${card.fillClass} p-3`} style={card.style}>
+    <View className={`${SUGGESTION_FRAME} gap-3 rounded-[20px] ${card.fillClass} p-3`} style={card.style}>
       <View className="flex-row items-start gap-3">
         <View className="items-center justify-center" style={{ width: ICON_SIZE, height: ICON_SIZE }}>
           <Puzzle color={String(muted)} size={24} />
@@ -146,18 +132,7 @@ export function ChatSkillSuggestion({
         </View>
       ) : (
         <View className="flex-row items-center justify-end gap-2">
-          <Button
-            size="sm"
-            variant="tertiary"
-            className={BUTTON_SHAPE}
-            accessibilityLabel={t("mobile.chat.appSuggestion.skipNamed", { name })}
-            onPress={() => {
-              void haptics.selection();
-              dismissAppSuggestion(messageId, true);
-            }}
-          >
-            <Button.Label className="font-sans font-semibold">{t("mobile.chat.appSuggestion.skip")}</Button.Label>
-          </Button>
+          <SkipSuggestionButton messageId={messageId} name={name} />
           {busy ? (
             <View
               className="px-3"

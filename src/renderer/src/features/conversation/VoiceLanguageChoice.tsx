@@ -1,13 +1,14 @@
 import { WHISPER_LANGUAGES, type WhisperLanguage } from "@openbot/contracts/ipc";
+import { LANGUAGE_NAMES } from "@openbot/i18n";
 import { SearchSelect } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createMemo } from "solid-js";
-import { defaultPreferredLanguages, VOICE_LANGUAGE_NAME } from "../settings/voice-model-catalog";
+import { defaultPreferredLanguages } from "../settings/voice-model-catalog";
 import { systemLocales } from "./voice-languages";
 
 export function VoiceLanguageChoice(props: { disabled: boolean; onChoose: (language: WhisperLanguage) => void }) {
   const { t, format } = useText();
-  const name = (language: WhisperLanguage) => t(VOICE_LANGUAGE_NAME[language]);
+  const name = (language: WhisperLanguage) => t(LANGUAGE_NAMES[language]);
   const options = createMemo((): WhisperLanguage[] => {
     const computerLanguages = defaultPreferredLanguages(systemLocales());
     const collator = new Intl.Collator(format.locale);

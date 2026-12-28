@@ -1,3 +1,4 @@
+import { isCount } from "./ipc-bounded-values";
 import { isDynamicRecord, isString } from "./runtime-values";
 import {
   MACHINE_ALERT_LEVEL_MAX,
@@ -61,8 +62,6 @@ export function machineMetricTone(percent: number | null, level: number | null):
   return percent >= Math.max(95, level + 10) ? "danger" : "warning";
 }
 
-const isCount = (value: unknown): value is number =>
-  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const isNullableCount = (value: unknown): value is number | null => value === null || isCount(value);
 const isLevel = (value: unknown): value is number =>
   isCount(value) && value >= MACHINE_ALERT_LEVEL_MIN && value <= MACHINE_ALERT_LEVEL_MAX;

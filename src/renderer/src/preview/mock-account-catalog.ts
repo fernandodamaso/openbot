@@ -1,12 +1,11 @@
 import { isSkillCategory, type MarketplaceSkillQuery } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
-import { STORY_AGENT_TEMPLATE_DETAIL } from "./agent-template-fixtures";
 import {
-  STORY_MARKETPLACE_AGENT_DETAILS,
   STORY_MARKETPLACE_AGENTS,
-  STORY_MARKETPLACE_SKILL_DETAILS,
   STORY_MARKETPLACE_SKILLS,
-} from "./fixtures";
+} from "@openbot/ui/features/marketplace/marketplace-story-fixtures";
+import { STORY_AGENT_TEMPLATE_DETAIL } from "./agent-template-fixtures";
+import { STORY_MARKETPLACE_AGENT_DETAILS, STORY_MARKETPLACE_SKILL_DETAILS } from "./fixtures";
 import { mockSkillPage } from "./mock-skills";
 import { matchesQuery } from "./mock-support";
 

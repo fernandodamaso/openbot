@@ -1,6 +1,5 @@
 import { canAdministerServer, type RoutineSchedule, type WorkflowTriggerType } from "@openbot/contracts/ipc";
 import { webhookUrlWithToken } from "@openbot/contracts/signal-protocol/webhook-route";
-import type { MobileTextKey } from "@openbot/i18n/mobile";
 import {
   type RoutineScheduleDraft,
   routineDraftProblemCode,
@@ -38,7 +37,7 @@ import {
 } from "@/features/workflows/model/workflow-chats";
 import { useWorkflowDraft } from "@/features/workflows/model/workflow-draft";
 import { GITHUB_TRIGGER_DEFAULTS } from "@/features/workflows/model/workflow-github";
-import { triggerType } from "@/features/workflows/model/workflow-steps";
+import { TRIGGER_LABEL, TRIGGER_TEXT, triggerType } from "@/features/workflows/model/workflow-steps";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
@@ -50,49 +49,18 @@ import { Check } from "@/shared/ui/icons";
 
 const NEW_SCHEDULE: RoutineSchedule = { kind: "daily", time: "09:00" };
 
-const CHOICES = [
-  { type: "manual", title: "mobile.workflow.trigger.manual", description: "mobile.workflow.trigger.manualHint" },
-  { type: "schedule", title: "mobile.workflow.trigger.schedule", description: "mobile.workflow.trigger.scheduleHint" },
-  { type: "webhook", title: "mobile.workflow.trigger.webhook", description: "mobile.workflow.trigger.webhookHint" },
-] as const satisfies readonly TriggerChoice[];
-
-interface TriggerChoice {
-  type: WorkflowTriggerType;
-  title: MobileTextKey;
-  description: MobileTextKey;
-}
-
-const GITHUB_CHOICE: TriggerChoice = {
-  type: "github",
-  title: "mobile.workflow.trigger.github",
-  description: "mobile.workflow.trigger.githubHint",
-};
-const MESSAGE_CHOICE: TriggerChoice = {
-  type: "message",
-  title: "mobile.workflow.trigger.message",
-  description: "mobile.workflow.trigger.messageHint",
-};
-const DISCORD_CHOICE: TriggerChoice = {
-  type: "discord",
-  title: "mobile.workflow.trigger.discord",
-  description: "mobile.workflow.discord.triggerComputerOnly",
-};
-const TELEGRAM_CHOICE: TriggerChoice = {
-  type: "telegram",
-  title: "mobile.workflow.trigger.telegram",
-  description: "mobile.workflow.trigger.telegramHint",
-};
-const SLACK_CHOICE: TriggerChoice = {
-  type: "slack",
-  title: "mobile.workflow.trigger.slack",
-  description: "mobile.workflow.trigger.slackHint",
-};
-
-const EMAIL_CHOICE: TriggerChoice = {
-  type: "email",
-  title: "mobile.workflow.trigger.email",
-  description: "mobile.workflow.discord.triggerComputerOnly",
-};
+const CHOICES: readonly WorkflowTriggerType[] = [
+  "manual",
+  "schedule",
+  "webhook",
+  "github",
+  "message",
+  "discord",
+  "email",
+  "telegram",
+  "slack",
+];
+const ALWAYS_OFFERED: readonly WorkflowTriggerType[] = ["manual", "schedule", "webhook"];
 
 const HOST_TYPES: readonly WorkflowTriggerType[] = ["github", "discord", "telegram", "slack", "email"];
 const TRIGGER_DEFAULTS: Partial<Record<WorkflowTriggerType, Record<string, string>>> = {
@@ -217,38 +185,37 @@ export function WorkflowTriggerScreen() {
   return (
     <SettingsContent>
       <SettingsSection title={t("mobile.workflow.trigger.startsWhen")}>
-        {[
-          ...CHOICES,
-          ...((admin && githubSupported) || type === "github" ? [GITHUB_CHOICE] : []),
-          ...(type === "message" ? [MESSAGE_CHOICE] : []),
-          ...(type === "discord" ? [DISCORD_CHOICE] : []),
-          ...(type === "email" ? [EMAIL_CHOICE] : []),
-          ...(telegramOffered || type === "telegram" ? [TELEGRAM_CHOICE] : []),
-          ...(slackOffered || type === "slack" ? [SLACK_CHOICE] : []),
-        ].map((choice) => (
-          <SettingsRow
-            key={choice.type}
-            checked={choice.type === type}
-            disclosure={false}
-            disabled={
-              !editable ||
-              choice.type === "message" ||
-              choice.type === "discord" ||
-              choice.type === "email" ||
-              ((choice.type === "telegram" || choice.type === "slack") && !chats.editable) ||
-              (!admin && (HOST_TYPES.includes(choice.type) || HOST_TYPES.includes(type)))
-            }
-            supportingText={
-              (choice.type === "telegram" || choice.type === "slack") && !chats.editable
-                ? t("mobile.workflow.discord.triggerComputerOnly")
-                : t(choice.description)
-            }
-            trailing={choice.type === type ? <Check size={18} color={accent} /> : null}
-            onPress={() => choose(choice.type)}
-          >
-            <Typography.Paragraph>{t(choice.title)}</Typography.Paragraph>
-          </SettingsRow>
-        ))}
+        {CHOICES.filter(
+          (choice) =>
+            choice === type ||
+            ALWAYS_OFFERED.includes(choice) ||
+            (choice === "github" && admin && githubSupported) ||
+            (choice === "telegram" && telegramOffered) ||
+            (choice === "slack" && slackOffered),
+        ).map((choice) => {
+          const computerOnly =
+            choice === "discord" ||
+            choice === "email" ||
+            ((choice === "telegram" || choice === "slack") && !chats.editable);
+          return (
+            <SettingsRow
+              key={choice}
+              checked={choice === type}
+              disclosure={false}
+              disabled={
+                !editable ||
+                computerOnly ||
+                choice === "message" ||
+                (!admin && (HOST_TYPES.includes(choice) || HOST_TYPES.includes(type)))
+              }
+              supportingText={t(computerOnly ? "mobile.workflow.discord.triggerComputerOnly" : TRIGGER_TEXT[choice])}
+              trailing={choice === type ? <Check size={18} color={accent} /> : null}
+              onPress={() => choose(choice)}
+            >
+              <Typography.Paragraph>{t(TRIGGER_LABEL[choice])}</Typography.Paragraph>
+            </SettingsRow>
+          );
+        })}
       </SettingsSection>
       {type === "schedule" ? (
         <>

@@ -59,4 +59,10 @@ export const messages = {
     "Dieses {provider}-Konto ist auch in einer anderen Zeile verbunden ({account}), daher nutzen beide Zeilen dieselben Planlimits. Um hier ein anderes Konto zu nutzen, wähle „Trennen“, melde dich in deinem Browser bei chatgpt.com ab und wähle dann „Erneut anmelden“.",
   "status.provider.accountRemovesAfterTurn":
     "OpenBot entfernt dieses Konto, wenn die laufenden Turns enden. Seine Agenten nutzen dann andere Konten.",
+  "status.provider.usageNoConnection":
+    "Keine Verbindung zu {provider}. Prüfe die Internetverbindung und das VPN des Computers, auf dem OpenBot läuft.",
+  "status.provider.usageRateLimited":
+    "{provider} begrenzt, wie oft die Nutzung gelesen werden kann. OpenBot versucht es später erneut.",
+  "status.provider.usageRefused":
+    "{provider} hat deine Nutzungsdaten nicht freigegeben. OpenBot versucht es später erneut.",
 } as const satisfies PartialTranslation<typeof source>;

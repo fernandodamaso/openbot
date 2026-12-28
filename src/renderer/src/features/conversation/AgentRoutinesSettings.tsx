@@ -5,18 +5,16 @@ import {
   eventFiltersFromDrafts,
 } from "@openbot/contracts/event-filter-value";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import {
-  ROUTINE_LIMIT_POLICIES,
-  ROUTINE_MISSED_POLICIES,
-  type RoutineLimitPolicy,
-  type RoutineMissedPolicy,
-  type RoutineModelChoice,
-  type RoutineResultConnectionOption,
-  type RoutineResultDelivery,
-  type RoutineResultDestination,
-  type RoutineRunFields,
-  type RoutineRunPlace,
-  type RoutineSchedule,
+import type {
+  RoutineLimitPolicy,
+  RoutineMissedPolicy,
+  RoutineModelChoice,
+  RoutineResultConnectionOption,
+  RoutineResultDelivery,
+  RoutineResultDestination,
+  RoutineRunFields,
+  RoutineRunPlace,
+  RoutineSchedule,
 } from "@openbot/contracts/ipc";
 import type {
   EventStatus,
@@ -24,8 +22,7 @@ import type {
   WebhookSecret,
   WebhookTestResult,
 } from "@openbot/contracts/ipc-events";
-import type { AppTextKey } from "@openbot/i18n";
-import { routineOnceInstant } from "@openbot/team-client/routine-schedule";
+import { routineOnceCompleted, routineOnceInstant } from "@openbot/team-client/routine-schedule";
 import {
   Button,
   CircleCheck,
@@ -35,11 +32,6 @@ import {
   ItemGroup,
   Link2,
   Plus,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Switch,
   SwitchField,
   Text,
@@ -51,6 +43,10 @@ import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import { SettingsBackIcon, SettingsForwardIcon } from "@openbot/ui/components/SettingsPanel";
 import { RoutineDateField } from "@openbot/ui/features/conversation/RoutineDateField";
 import { RoutineModelField, type RoutineModelPicker } from "@openbot/ui/features/conversation/RoutineModelField";
+import {
+  RoutineLimitPolicyField,
+  RoutineMissedPolicyField,
+} from "@openbot/ui/features/conversation/RoutinePolicyFields";
 import {
   type RoutineResultChoice,
   RoutineResultDestinationField,
@@ -79,7 +75,6 @@ import {
 import {
   ROUTINE_SAVED_DRAFT_KINDS,
   routineDraftProblem,
-  routineOnceCompleted,
   routineOncePassed,
   routineScheduleFromDraft,
   routineScheduleToDraft,
@@ -141,16 +136,6 @@ interface WebhookEditorState {
   connected: boolean | null;
   removed: boolean;
 }
-
-const LIMIT_POLICY_LABELS = {
-  wait: "routine.settings.limitPolicy.wait",
-  skip: "routine.settings.limitPolicy.skip",
-} as const satisfies Record<RoutineLimitPolicy, AppTextKey>;
-
-const MISSED_POLICY_LABELS = {
-  skip: "routine.settings.missedPolicy.skip",
-  "run-once": "routine.settings.missedPolicy.runOnce",
-} as const satisfies Record<RoutineMissedPolicy, AppTextKey>;
 
 const LINKED_AGENTS_WORK_MS = 24 * 60 * 60_000;
 
@@ -1502,48 +1487,16 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                   !(current().triggerKind === "schedule" && current().scheduleDraft.kind === "once")
                 }
               >
-                <div class="settings-field">
-                  <span id="agent-routine-limit-policy-label">{t("routine.settings.limitPolicy")}</span>
-                  <Select<RoutineLimitPolicy>
-                    options={[...ROUTINE_LIMIT_POLICIES]}
-                    value={current().limitPolicy}
-                    onChange={(limitPolicy) => {
-                      if (limitPolicy) changeDraft((value) => ({ ...value, limitPolicy }));
-                    }}
-                    itemComponent={(item) => (
-                      <SelectItem item={item.item}>{t(LIMIT_POLICY_LABELS[item.item.rawValue])}</SelectItem>
-                    )}
-                  >
-                    <SelectTrigger aria-labelledby="agent-routine-limit-policy-label">
-                      <SelectValue<RoutineLimitPolicy>>
-                        {(state) => t(LIMIT_POLICY_LABELS[state.selectedOption()])}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent />
-                  </Select>
-                </div>
+                <RoutineLimitPolicyField
+                  value={current().limitPolicy}
+                  onChange={(limitPolicy) => changeDraft((value) => ({ ...value, limitPolicy }))}
+                />
               </Show>
               <Show when={props.port.missedPolicy && current().triggerKind === "schedule"}>
-                <div class="settings-field">
-                  <span id="agent-routine-missed-policy-label">{t("routine.settings.missedPolicy")}</span>
-                  <Select<RoutineMissedPolicy>
-                    options={[...ROUTINE_MISSED_POLICIES]}
-                    value={current().missedPolicy}
-                    onChange={(missedPolicy) => {
-                      if (missedPolicy) changeDraft((value) => ({ ...value, missedPolicy }));
-                    }}
-                    itemComponent={(item) => (
-                      <SelectItem item={item.item}>{t(MISSED_POLICY_LABELS[item.item.rawValue])}</SelectItem>
-                    )}
-                  >
-                    <SelectTrigger aria-labelledby="agent-routine-missed-policy-label">
-                      <SelectValue<RoutineMissedPolicy>>
-                        {(state) => t(MISSED_POLICY_LABELS[state.selectedOption()])}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent />
-                  </Select>
-                </div>
+                <RoutineMissedPolicyField
+                  value={current().missedPolicy}
+                  onChange={(missedPolicy) => changeDraft((value) => ({ ...value, missedPolicy }))}
+                />
               </Show>
 
               <Show when={props.port.runIn}>

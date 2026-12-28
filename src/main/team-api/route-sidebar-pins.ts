@@ -9,7 +9,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiSidebarPins } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson } from "./request-helpers";
+import { parsedInput, readJson } from "./request-helpers";
 
 export async function routeSidebarPins(
   context: TeamApiRequestContext,
@@ -24,7 +24,7 @@ export async function routeSidebarPins(
   const body = await readJson(request);
   if (url.pathname === SIDEBAR_PINS_ROUTES.read)
     return json(200, peerSidebarPins(pins.snapshot(member.id, hiddenAgentIds), capabilities));
-  const input = parsedPins(body);
+  const input = parsedInput(parseSetSidebarPinsInput, body, "Invalid pinned chats request.");
   const visible = (items: SidebarPin[]) => items.filter((pin) => !(pin.kind === "agent" && hiddenAgentIds.has(pin.id)));
   const folderItems =
     input.folderItems === undefined || !capabilities.has(SIDEBAR_FOLDER_PINS_CAPABILITY)
@@ -41,12 +41,4 @@ export function peerSidebarPins(snapshot: SidebarPinsSnapshot, capabilities: Rea
   if (capabilities.has(SIDEBAR_FOLDER_PINS_CAPABILITY)) return snapshot;
   const { folderItems: _folderItems, ...rest } = snapshot;
   return rest;
-}
-
-function parsedPins(body: unknown) {
-  try {
-    return parseSetSidebarPinsInput(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid pinned chats request.");
-  }
 }

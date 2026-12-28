@@ -1,16 +1,10 @@
+import { decodeURIComponentSafely } from "@openbot/contracts/runtime-values";
+import { blobDataUrl } from "@openbot/ui/blob-data-url";
 import type { MessageImageFile } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { releaseFilePreviewPage } from "./conversation-port";
 import type { ConversationRuntime } from "./conversation-runtime";
 
 export const SHARED_FOLDER_PATH = /^Shared[/\\]/u;
-
-export function decodedPath(path: string): string {
-  try {
-    return decodeURIComponent(path);
-  } catch {
-    return path;
-  }
-}
 
 const INLINE_IMAGE_BYTES = 8 * 1024 * 1024;
 const CACHE_CHARACTERS = 16 * 1024 * 1024;
@@ -61,13 +55,13 @@ export function createMessageImageFiles(
             .catch((error: unknown) => {
               if (!SHARED_FOLDER_PATH.test(file.path)) throw error;
               sharedFallbacks.add(key);
-              return shared(decodedPath(file.path));
+              return shared(decodeURIComponentSafely(file.path));
             });
     releaseFilePreviewPage(preview.pageUrl);
     const type = preview.mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
     if (preview.previewKind !== "image" || !preview.bytes || !INLINE_IMAGE_TYPES.has(type)) return null;
     if (preview.bytes.byteLength > INLINE_IMAGE_BYTES) return null;
-    return dataUrl(new Blob([new Uint8Array(preview.bytes).buffer], { type }));
+    return blobDataUrl(new Blob([new Uint8Array(preview.bytes).buffer], { type }));
   }
 
   function load(file: MessageImageFile, scope: MessageImageScope): Promise<string | null> {
@@ -94,17 +88,10 @@ export function createMessageImageFiles(
   }
 
   function source(file: MessageImageFile, scope: MessageImageScope): MessageImageFile {
-    return sharedFallbacks.has(keyOf(file, scope)) ? { kind: "shared", path: decodedPath(file.path) } : file;
+    return sharedFallbacks.has(keyOf(file, scope))
+      ? { kind: "shared", path: decodeURIComponentSafely(file.path) }
+      : file;
   }
 
   return { load, source };
-}
-
-function dataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => (typeof reader.result === "string" ? resolve(reader.result) : reject(reader.error));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
 }

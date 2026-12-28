@@ -1,4 +1,5 @@
 import type { WAMessage } from "@openbot/whatsapp/baileys";
+import { rememberNewestEntry } from "../../remember-newest";
 import { type AuthoredEntry, matchesHistoryFilter } from "../messaging-history-store";
 import type { ContextEntry, HistoryFilter, InboundFile, MessageBody } from "../messaging-types";
 import { hasNoContent, type WhatsAppArchive } from "./whatsapp-archive";
@@ -111,7 +112,7 @@ export class WhatsAppChatState {
   }
 
   rememberKey(messageId: string, facts: MessageKeyFacts): void {
-    remember(this.#keys, messageId, facts);
+    rememberNewestEntry(this.#keys, messageId, facts, MESSAGE_ENTRIES);
   }
 
   keyOf(messageId: string): MessageKeyFacts | null {
@@ -119,7 +120,7 @@ export class WhatsAppChatState {
   }
 
   rememberMedia(fileId: string, message: WAMessage): void {
-    remember(this.#media, fileId, message);
+    rememberNewestEntry(this.#media, fileId, message, MESSAGE_ENTRIES);
   }
 
   media(fileId: string): WAMessage | null {
@@ -176,15 +177,6 @@ export class WhatsAppChatState {
 
   forgetMenu(messageId: string): void {
     this.#menus.delete(messageId);
-  }
-}
-
-function remember<V>(map: Map<string, V>, key: string, value: V): void {
-  map.delete(key);
-  map.set(key, value);
-  if (map.size > MESSAGE_ENTRIES) {
-    const oldest = map.keys().next().value;
-    if (oldest !== undefined) map.delete(oldest);
   }
 }
 

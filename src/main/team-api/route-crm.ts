@@ -15,17 +15,20 @@ import {
 import type { TeamApiCrm } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin, WEBRTC_FRAME_BODY_BUDGET } from "./request-helpers";
+import {
+  fittedToFrame,
+  jsonBytes,
+  parsedInput,
+  readJson,
+  requireAdmin,
+  WEBRTC_FRAME_BODY_BUDGET,
+} from "./request-helpers";
 
 const CRM_PATHS: ReadonlySet<string> = new Set(Object.values(CRM_ROUTES));
 const ACTOR_NAME_LIMIT = 200;
 
 function parse<A>(decode: (value: unknown) => A, body: unknown): A {
-  try {
-    return decode(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid CRM request.");
-  }
+  return parsedInput(decode, body, "Invalid CRM request.");
 }
 
 async function run<A>(operation: Effect.Effect<A, CrmError>): Promise<A> {
@@ -48,18 +51,14 @@ export function crmCustomersByIds(
   return run(crm.customersByIds(customerIds));
 }
 
-function bytesOf(value: unknown): number {
-  return Buffer.byteLength(JSON.stringify(value));
-}
-
 function cutToFrame<T>(items: readonly T[], bytes: number): T[] {
   const kept = [...items];
-  while (kept.length > 1 && bytes > WEBRTC_FRAME_BODY_BUDGET) bytes -= bytesOf(kept.pop()) + 1;
+  while (kept.length > 1 && bytes > WEBRTC_FRAME_BODY_BUDGET) bytes -= jsonBytes(kept.pop()) + 1;
   return kept;
 }
 
 function fittedCustomers(page: CrmCustomerPage): CrmCustomerPage {
-  const bytes = bytesOf(page);
+  const bytes = jsonBytes(page);
   if (bytes <= WEBRTC_FRAME_BODY_BUDGET) return page;
   const customers = cutToFrame(page.customers, bytes);
   const last = customers.at(-1);
@@ -67,14 +66,13 @@ function fittedCustomers(page: CrmCustomerPage): CrmCustomerPage {
 }
 
 function fittedOverview(overview: CrmOverview): CrmOverview {
-  const bytes = bytesOf(overview);
+  const bytes = jsonBytes(overview);
   if (bytes <= WEBRTC_FRAME_BODY_BUDGET) return overview;
   return fitted({ ...overview, proposals: cutToFrame(overview.proposals, bytes) });
 }
 
 function fitted<A>(value: A): A {
-  if (bytesOf(value) > WEBRTC_FRAME_BODY_BUDGET) throw new HttpError(413, sourceText("error.crm.tooLargeToSend"));
-  return value;
+  return fittedToFrame(value, sourceText("error.crm.tooLargeToSend"));
 }
 
 export async function routeCrm(context: TeamApiRequestContext, crm: TeamApiCrm | undefined): Promise<RouteOutcome> {

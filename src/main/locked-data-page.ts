@@ -15,12 +15,3 @@ export function lockedDataPagePreferences(partition: string): WebPreferences {
     devTools: !app.isPackaged,
   };
 }
-
-export function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}

@@ -6,19 +6,17 @@ import {
   type SharedTable,
 } from "@openbot/contracts/ipc";
 import { guardedDecoder, guardedListDecoder } from "@openbot/contracts/ipc-decoding";
-import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import {
   SHARED_TABLE_ROWS_CAPABILITY,
   SHARED_TABLE_ROWS_ROUTE,
 } from "@openbot/contracts/team-protocol/shared-table-rows-v1";
 import { SHARED_TABLES_CAPABILITY, SHARED_TABLES_ROUTES } from "@openbot/contracts/team-protocol/shared-tables-v1";
 import { sourceText } from "@openbot/i18n/source";
-import type { Effect } from "effect";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
-import { acceptEmpty, type ResponseDecoder } from "../remote-host-decoding";
-import type { RemoteRequestInit } from "../remote-server-client";
-import type { RemoteWorkflowError } from "../remote-service-effects";
+import { acceptEmpty } from "../remote-host-decoding";
+import type { RemoteServerManager } from "../remote-server-manager";
+import { capabilityPost } from "./capability-post";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 
@@ -27,25 +25,25 @@ const parseReadSharedTable = guardedDecoder(isReadSharedTableInput, "table read 
 const decodeRemoteTablePage = guardedDecoder(isSharedTablePage, "remote shared table page");
 const decodeRemoteTables = guardedListDecoder(isSharedTable, "remote shared tables");
 
-interface SharedTableRemoteServers {
-  supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
-  request<T>(
-    serverId: string,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    init?: RemoteRequestInit,
-  ): Effect.Effect<T, RemoteWorkflowError>;
-}
-
 interface SharedTableIpcDependencies {
   service: AgentService;
-  remoteServers: SharedTableRemoteServers;
+  remoteServers: Pick<RemoteServerManager, "request" | "supportsCapability">;
 }
 
 export function sharedTableIpcHandlers({
   service,
   remoteServers,
 }: SharedTableIpcDependencies): Pick<IpcGroupHandlers, "sharedTables"> {
+  const postRows = capabilityPost(
+    remoteServers,
+    SHARED_TABLE_ROWS_CAPABILITY,
+    sourceText("error.team.sharedDataUnsupported"),
+  );
+  const postTables = capabilityPost(
+    remoteServers,
+    SHARED_TABLES_CAPABILITY,
+    sourceText("error.backend.sharedDataLocalOnly"),
+  );
   return {
     sharedTables: {
       listTables: scopedQueryHandler({
@@ -62,29 +60,11 @@ export function sharedTableIpcHandlers({
       }),
       readTable: scopedHandler(parseReadSharedTable, {
         local: (input) => runCauseEffect(service.readTable(input)),
-        remote: (input, serverId) => {
-          if (!remoteServers.supportsCapability(serverId, SHARED_TABLE_ROWS_CAPABILITY))
-            throw new Error(sourceText("error.team.sharedDataUnsupported"));
-          return runCauseEffect(
-            remoteServers.request(serverId, SHARED_TABLE_ROWS_ROUTE, decodeRemoteTablePage, {
-              method: "POST",
-              body: input,
-            }),
-          );
-        },
+        remote: (input, serverId) => postRows(serverId, SHARED_TABLE_ROWS_ROUTE, decodeRemoteTablePage, input),
       }),
       deleteTable: scopedHandler(parseDeleteSharedTable, {
         local: (input) => runCauseEffect(service.deleteTable(input)),
-        remote: (input, serverId) => {
-          if (!remoteServers.supportsCapability(serverId, SHARED_TABLES_CAPABILITY))
-            throw new Error(sourceText("error.backend.sharedDataLocalOnly"));
-          return runCauseEffect(
-            remoteServers.request(serverId, SHARED_TABLES_ROUTES.delete, acceptEmpty, {
-              method: "POST",
-              body: input,
-            }),
-          );
-        },
+        remote: (input, serverId) => postTables(serverId, SHARED_TABLES_ROUTES.delete, acceptEmpty, input),
       }),
     },
   };

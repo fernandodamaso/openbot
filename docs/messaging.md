@@ -331,7 +331,8 @@ whole list, with the ID of each fact. The prompt marks the facts as data, not in
 reads that place in the user's own chat or in a routine, for example a routine that summarizes a
 chat each morning. It reads only a place that the list shows. A turn that answers an external chat,
 or a teammate's turn on a request from it, cannot read a different place: a person there is not the
-OpenBot user. Slack can limit it to one read a minute; it
+OpenBot user. In a channel or group, a read with `scope: "conversation"` has a note that it shows only
+that conversation and that `scope: "channel"` has the other messages. Slack can limit it to one read a minute; it
 then fails at once, and the agent can try again. When Slack stops the read of a long thread before its
 end, the result has a note that newer messages are missing. Discord gives the text only of messages that
 mention OpenBot, and of bot posts. Discord messages name their files. Telegram gives the messages

@@ -153,6 +153,13 @@ a text wait look in nested frames only when the page and its direct frames have 
 reads of a nested frame stops after 1 second, so a frozen ad cannot hold the page. A wait for a quiet
 page ignores nested frames.
 
+A frame on another origin of the same site, such as `idmsa.apple.com` in `appstoreconnect.apple.com`,
+stays in the process of the page and gets no session. A node of such a frame does not resolve in the
+automation world of the page. `resolveInOwnFrame` then tries the worlds of the other frames of the
+session (#42604), and the scan for documents that hold uploaded files reads those worlds too. CSS and
+visible text targets do not look in such a frame. `bun run test:browser --scenario=typing-focus` and
+`--scenario=file-input-pages` cover it.
+
 Targeted typing checks that the target still holds focus before the End key, the text, and the
 Enter key. A page focus or input handler that moves focus stops it with an error that says if the
 text is already in the field. The check also reads each frame element that holds the target,
@@ -963,6 +970,8 @@ the crash and says that refs from before it are stale. A `run_script` that runs 
 stops at once with `page_crashed`, and its final snapshot loads the page again. Before, the step
 waited for its timeout. A tab with a secret, a typed card, a takeover or user control is not loaded
 again, because a reload could send a form again or lose the work of the person.
+A close waits 10 seconds for earlier calls and then forces the page closed. From then on, the tab
+refuses the calls that still wait: a load in a closing page whose renderer crashed stops the whole app.
 `bun run test:browser-steps` covers the crash, the settle wait and the bot check, and writes
 `.openbot-build/browser-steps-e2e/report.json`.
 

@@ -6,6 +6,7 @@ import {
   type WorkflowStepStatus,
   workflowStepTries,
 } from "@openbot/contracts/ipc";
+import type { WfnPending, WfnResult, WfnRunStatus } from "./workflow-board";
 
 export interface WorkflowRunView {
   runs: readonly WorkflowRunDetail[];
@@ -19,29 +20,12 @@ export const EMPTY_WORKFLOW_RUN_VIEW: WorkflowRunView = { runs: [], soloSteps: [
 
 export const WORKFLOW_RUN_PAGE = 20;
 
-export type WorkflowNodeRunStatus = "waiting" | "running" | "done" | "failed" | "approval";
-
-export interface WorkflowNodeResult {
-  id: string;
-  run?: number;
-  at: string;
-  value: string;
-  failed?: boolean;
-  branch?: string;
-  inputShortened?: boolean;
-}
-
-export interface WorkflowNodePending {
-  id: string;
-  at: string;
-}
-
 export interface WorkflowNodeRunState {
-  status: WorkflowNodeRunStatus | undefined;
+  status: WfnRunStatus | undefined;
   error: string | undefined;
   tries: number;
-  results: readonly WorkflowNodeResult[];
-  pending: readonly WorkflowNodePending[];
+  results: readonly WfnResult[];
+  pending: readonly WfnPending[];
   step: WorkflowStep;
 }
 
@@ -54,7 +38,7 @@ const NODE_STATUS = {
   failed: "failed",
   stopped: undefined,
   skipped: undefined,
-} as const satisfies Record<WorkflowStepStatus, WorkflowNodeRunStatus | undefined>;
+} as const satisfies Record<WorkflowStepStatus, WfnRunStatus | undefined>;
 
 const byStartNewestFirst = (left: { startedAt: string | null }, right: { startedAt: string | null }) =>
   (right.startedAt ?? "").localeCompare(left.startedAt ?? "");
@@ -81,9 +65,9 @@ export function indexRunView(view: WorkflowRunView, viewedRunId?: string): Reado
   all.sort((left, right) => -byStartNewestFirst(left, right) || left.attempt - right.attempt);
   const tries = workflowStepTries(all);
   const shownRunId = viewedRunId ?? (activeRun(view) ?? view.runs[0])?.run.id;
-  const results = new Map<string, WorkflowNodeResult[]>();
+  const results = new Map<string, WfnResult[]>();
   const shown = new Map<string, WorkflowStep>();
-  const pending = new Map<string, WorkflowNodePending[]>();
+  const pending = new Map<string, WfnPending[]>();
   for (const step of all) {
     const result = resultOf(step, step.runId ? numbers.get(step.runId) : undefined);
     if (result) results.set(step.nodeId, [...(results.get(step.nodeId) ?? []), result]);
@@ -108,7 +92,7 @@ export function indexRunView(view: WorkflowRunView, viewedRunId?: string): Reado
   return index;
 }
 
-function resultOf(step: WorkflowStep, run: number | undefined): WorkflowNodeResult | undefined {
+function resultOf(step: WorkflowStep, run: number | undefined): WfnResult | undefined {
   const at = step.endedAt ?? step.startedAt;
   if (!at) return undefined;
   const base = {
@@ -139,7 +123,7 @@ export const sameWorkflowStep = (left: WorkflowStep, right: WorkflowStep): boole
   left.startWait?.retryAt === right.startWait?.retryAt &&
   left.inputShortened === right.inputShortened;
 
-const sameResult = (left: WorkflowNodeResult, right: WorkflowNodeResult | undefined): boolean =>
+const sameResult = (left: WfnResult, right: WfnResult | undefined): boolean =>
   left.id === right?.id &&
   left.run === right.run &&
   left.at === right.at &&
@@ -148,7 +132,7 @@ const sameResult = (left: WorkflowNodeResult, right: WorkflowNodeResult | undefi
   left.branch === right.branch &&
   left.inputShortened === right.inputShortened;
 
-const samePending = (left: WorkflowNodePending, right: WorkflowNodePending | undefined): boolean =>
+const samePending = (left: WfnPending, right: WfnPending | undefined): boolean =>
   left.id === right?.id && left.at === right.at;
 
 export const sameNodeRunState = (

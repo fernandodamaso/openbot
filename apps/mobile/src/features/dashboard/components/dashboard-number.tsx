@@ -39,9 +39,9 @@ const TREND_FILL_OPACITY = 0.2;
 const TRACK_OPACITY = 0.1;
 
 const CHANGE_LABELS = {
-  up: "mobile.server.dashboard.up",
-  down: "mobile.server.dashboard.down",
-  flat: "mobile.server.dashboard.flat",
+  up: "dashboard.stat.up",
+  down: "dashboard.stat.down",
+  flat: "dashboard.stat.flat",
 } as const satisfies Record<DashboardChangeDirection, MobileTextKey>;
 
 const CHANGE_ICONS = { up: ArrowUp, down: ArrowDown, flat: Minus } as const;
@@ -168,7 +168,7 @@ function StatTrend({
     <View
       accessible
       accessibilityRole="adjustable"
-      accessibilityLabel={`${title} · ${t("mobile.server.dashboard.trend")}`}
+      accessibilityLabel={`${title} · ${t("dashboard.stat.trend")}`}
       accessibilityValue={{ min: 1, max: values.length, now: index + 1, text: reading }}
       accessibilityActions={[{ name: "increment" }, { name: "decrement" }, { name: "activate" }]}
       onAccessibilityAction={({ nativeEvent }) => {

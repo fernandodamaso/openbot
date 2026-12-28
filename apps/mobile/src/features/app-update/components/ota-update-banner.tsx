@@ -26,8 +26,14 @@ import {
   useOtaUpdateNotes,
 } from "@/features/app-update/model/app-update";
 import { BloubBlockEyes } from "@/shared/components/bloub-stage/bloub-block-eyes";
-import { BLOUB_SOFT_FILL, bloubGradient, useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
-import { HomeBlockSpacer, useHomeBlockSlide } from "@/shared/components/bloub-stage/home-block-slide";
+import { BLOUB_SOFT_FILL, useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
+import {
+  HOME_BLOCK_BOTTOM_PADDING,
+  HOME_BLOCK_TOP_GAP,
+  HomeBlockSpacer,
+  homeBlockShell,
+  useHomeBlockSlide,
+} from "@/shared/components/bloub-stage/home-block-slide";
 import type { LargeTitleScroll } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
 import { currentAppVersion } from "@/shared/lib/mobile-features";
@@ -38,9 +44,6 @@ import { ChevronDown } from "@/shared/ui/icons";
 export type ReadyAppUpdate = Extract<AppUpdate, { kind: "ready" }>;
 
 const ACTION_STYLE = { height: 40, borderRadius: 999, paddingHorizontal: 18 };
-const BLOCK_RADIUS = 28;
-const TOP_GAP = 2;
-const BOTTOM_PADDING = 20;
 const NOTES_GAP = 12;
 const NOTES_BOTTOM_GAP = 8;
 const NOTES_PREVIEW = 132;
@@ -238,8 +241,9 @@ export function OtaUpdateBlock({
   const scrolls = natural > maxNotes;
   const measured = placed || (headerHeight > 0 && footerHeight > 0 && natural >= 0);
   if (measured && !placed) setPlaced(true);
-  const top = scroll.headerHeight + TOP_GAP;
-  const fixed = top + headerHeight + (canExpand ? toggleHeight || TOGGLE_ESTIMATE : 0) + footerHeight + BOTTOM_PADDING;
+  const top = scroll.headerHeight + HOME_BLOCK_TOP_GAP;
+  const fixed =
+    top + headerHeight + (canExpand ? toggleHeight || TOGGLE_ESTIMATE : 0) + footerHeight + HOME_BLOCK_BOTTOM_PADDING;
   const newestNotes = notes.data ? newestReleaseVersion(notes.data) : null;
 
   const clipHeight = useDerivedValue(() => {
@@ -336,23 +340,7 @@ export function OtaUpdateBlock({
   return (
     <Animated.View
       pointerEvents={hidden || !shown ? "none" : "box-none"}
-      style={[
-        {
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          paddingTop: top,
-          paddingBottom: BOTTOM_PADDING,
-          borderBottomLeftRadius: BLOCK_RADIUS,
-          borderBottomRightRadius: BLOCK_RADIUS,
-          borderCurve: "continuous",
-          overflow: "hidden",
-          backgroundColor: colors.body,
-          experimental_backgroundImage: bloubGradient(colors.light, colors.body),
-        },
-        blockStyle,
-      ]}
+      style={[homeBlockShell(colors, scroll.headerHeight), blockStyle]}
     >
       {underStatusBar ? <StatusBar style="dark" /> : null}
       <View

@@ -1,6 +1,5 @@
 import { providerRunsToolless } from "@openbot/contracts/agent-providers";
 import {
-  type AgentReasoningEffort,
   canAdministerServer,
   type WorkflowNode,
   workflowReasoningEfforts,
@@ -11,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useCSSVariable, useUniwind } from "uniwind";
+import { EFFORT_LABELS } from "@/features/agents/components/agent-runtime-fields";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
@@ -55,18 +55,6 @@ import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 import { Check } from "@/shared/ui/icons";
-
-const EFFORT_LABEL = {
-  none: "mobile.agent.runtime.effort.none",
-  minimal: "mobile.agent.runtime.effort.minimal",
-  low: "mobile.agent.runtime.effort.low",
-  medium: "mobile.agent.runtime.effort.medium",
-  high: "mobile.agent.runtime.effort.high",
-  xhigh: "mobile.agent.runtime.effort.xhigh",
-  max: "mobile.agent.runtime.effort.max",
-  ultra: "mobile.agent.runtime.effort.ultra",
-  persistent: "mobile.agent.runtime.effort.persistent",
-} as const satisfies Record<AgentReasoningEffort, MobileTextKey>;
 
 const FIELD_LIMIT = 20_000;
 
@@ -211,7 +199,7 @@ function ModelChoice({ node, serverId }: { node: WorkflowNode; serverId: string 
               enabled
               dark={theme === "dark"}
               label={t("mobile.workflow.step.effort")}
-              options={efforts.map((option) => ({ value: option, label: t(EFFORT_LABEL[option]) }))}
+              options={efforts.map((option) => ({ value: option, label: t(EFFORT_LABELS[option]) }))}
               onChange={(next) => setFields(node.id, { effort: next })}
             />
           }

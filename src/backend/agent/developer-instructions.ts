@@ -28,6 +28,7 @@ import {
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { redactPostText, redactSecrets, redactText } from "@openbot/logging";
+import { shownFailureDetail } from "../acp-flavor";
 import { automationRunCommand } from "../automation-command";
 import { browserRefusesPasskeys } from "../browser-tools";
 import type { HomeSkill } from "../home-skills";
@@ -128,10 +129,14 @@ const GAME_STUDIO_INSTRUCTIONS = [
 ];
 
 function computerUseNotReadyRule(serverHost: boolean): string {
-  const next = serverHost
-    ? " on this server, so you cannot do that step"
-    : "; when openbot.read_agent for you gives computerUseMissingPermissions, name them. Then call openbot.show_setting with computer-use.permissions: its card opens Settings, then Computer Use, where OpenBot starts it or shows what is missing and the user can grant it; it works from their next message";
-  return `Computer Use is on for you, but it is not ready on this ${serverHost ? "server" : "computer"} now, so you have no ${COMPUTER_USE_MCP_SERVER_NAME} tools; do not search for them or use another desktop-control plugin. When a task needs a desktop application on this ${serverHost ? "server" : "computer"} outside the embedded browser, say in one plain sentence that Computer Use is not ready${next}.`;
+  const place = serverHost ? "server" : "computer";
+  const card = serverHost
+    ? ""
+    : " Then call openbot.show_setting with computer-use.permissions: its card opens Settings, then Computer Use, where OpenBot starts it or shows what is missing and the user can grant it; it works from their next message.";
+  const detail = serverHost
+    ? ", and that you cannot do that step"
+    : ". When it gives computerUseMissingPermissions, name them";
+  return `Computer Use is on for you, but it is not ready on this ${place} now, so you have no ${COMPUTER_USE_MCP_SERVER_NAME} tools; do not search for them or use another desktop-control plugin. When a task needs a desktop application on this ${place} outside the embedded browser, first call openbot.read_agent for yourself.${card} In your final answer, say in one plain sentence that Computer Use is not ready on this ${place}${detail}. When read_agent gives computerUseProblem, always give that reason too, in plain words, without a folder path, and do not blame a missing permission.`;
 }
 
 const MCP_TASK_RULE = `Another server or an app sent this task, so OpenBot gives it no MCP servers: you have no tools of your apps or of other servers here, also when the user writes in it. A notice that these servers disconnected, or that their tools are no longer available, means only this. Do not search for these tools, test the servers or ask for a sign-in or a new connection. When a request needs one, say in one plain sentence that your apps and other servers are not available in a task from another server or app, and that the user can ask in your own chat instead. Computer Use is not available in this task, so you have no ${COMPUTER_USE_MCP_SERVER_NAME} tools; do not search for them or use another desktop-control plugin. When a step needs a desktop application outside the embedded browser, say in one plain sentence that Computer Use is not available in a task from another server or app, so you cannot do that step here. Do not say that it is not ready. No setting, permission or access turns it on in such a task, for the sender or on this computer: when asked what to change, say so, and say that the user can ask in your own chat instead. Do not ask for a change to settings, permissions or access.`;
@@ -620,6 +625,25 @@ export function openBotStopNote(stop: OpenBotStop): string {
   ].join("\n");
 }
 
+export function stoppedMediaNote(credits: number | null, missing?: { userTold: boolean }): string {
+  return [
+    OPENBOT_STOP_START,
+    "OpenBot note, not a message from the user. Your last turn ended before a video or picture that you started with OpenBot credits was ready.",
+    ...(credits === null
+      ? []
+      : [
+          `OpenBot confirms that the job started and does not stop. It uses ${credits} credits. Its file shows in the chat without you when it is ready, possibly before this turn.`,
+          "A tool result that says the call was interrupted, stopped or declined does not mean that the job was cancelled. Do not start the job again, and do not say that it was cancelled or cost nothing. When the user asks about it, tell them this in plain words.",
+        ]),
+    ...(missing
+      ? [
+          `${credits === null ? "Its file" : "The file of another job that you started"} did not arrive and does not show in the chat. ${missing.userTold ? "The chat already tells the user." : "The chat does not tell the user, so tell them in one short sentence."} Do not start it again unless the user asks.`,
+        ]
+      : []),
+    "</openbot_stop>",
+  ].join("\n");
+}
+
 const STOPPED_PROGRAMS_START = "<openbot_stopped_programs>";
 
 export function stoppedProgramLine({ name, ports, stoppedAt }: StoppedProgram): string {
@@ -666,6 +690,9 @@ export function withoutTurnContext(text: string): string {
     "",
   );
 }
+
+const OWN_MEDIA_TOOL_FAILED_RULE =
+  "When your own picture or video tool fails because of its balance, sign-in or usage limit, do not call it again: tell the user why, and ask one time for the whole request whether to use OpenBot credits instead. Only when the user agrees, run openbot.generate_image or openbot.generate_video. When nobody can answer, such as in a routine, report the reason and spend no credits.";
 
 export function developerInstructionParts(
   agent: AgentSummary,
@@ -720,9 +747,9 @@ export function developerInstructionParts(
         : "Find built-ins with openbot.tool_search. Reuse schemas. Load missing schemas and guidance in one openbot.tool_describe({names:[...]}). Run them with openbot.tool_call and the exact namespace.tool name."
     }${
       agent.provider === "codex"
-        ? " In exec, ALL_TOOLS omits openbot, openbot_browser and image_gen tools; call them directly. Open a local image, or one for image_gen to copy, with openbot.read_image: view_image in exec drops a file over 6 MB. image_gen makes GPT Image pictures; use openbot.generate_image only when the user asks for OpenBot credits or names a model of another maker."
+        ? " In exec, ALL_TOOLS omits openbot, openbot_browser and image_gen tools; call them directly. Open a local image, or one for image_gen to copy, with openbot.read_image: view_image in exec drops a file over 6 MB. image_gen makes GPT Image pictures; use openbot.generate_image only as its description says."
         : agent.provider === "opencode" || options.openCodeExecute === true
-          ? ` In execute, tools.openbot and tools.openbot_browser have only your listed tools; run each other tool as tools.openbot.tool_call({ name: "openbot.create_agent", arguments: {…} }), never as tools.openbot.create_agent or tools.openbot_browser.press. Send execute code as plain JavaScript, never in a \`\`\` fence; when execute fails with "The called value is not a function" at line 1, col 1, remove the fence and send the code again. Call ${ROUTINE_NO_UPDATE_TOOL} in execute as tools.openbot.${ROUTINE_NO_UPDATE_TOOL}({}), never as a separate tool; when OpenCode refuses it with "No tool named" in a routine run or for a teammate's update, answer only ${ROUTINE_NO_UPDATE_MARKER}.${
+          ? ` In execute, tools.openbot and tools.openbot_browser have only your listed tools; run each other tool as tools.openbot.tool_call({ name: "openbot.create_agent", arguments: {…} }), never as tools.openbot.create_agent or tools.openbot_browser.press. Send execute code as plain JavaScript, never in a \`\`\` fence; when execute fails with "The called value is not a function" at line 1, col 1, remove the fence and send the code again. Call ${ROUTINE_NO_UPDATE_TOOL} in execute as tools.openbot.${ROUTINE_NO_UPDATE_TOOL}({}), never as a separate tool; when OpenCode refuses it with "No tool named" in a routine run or for a teammate's update, answer only ${ROUTINE_NO_UPDATE_MARKER}. ${OWN_MEDIA_TOOL_FAILED_RULE} You have both in execute: get the signature with search({ namespace: "openbot", query: "generate_image" }), then call tools.openbot.generate_image or tools.openbot.generate_video. When you also have tools.generate_image or tools.generate_video, they are your own tools and never use credits.${
               platform === "win32"
                 ? " In execute, write Windows paths with forward slashes, such as C:/Users/…: JavaScript drops a single backslash. In shell commands, use only straight quotes and plain hyphens: OpenCode refuses a command with a curly quote or an en or em dash (invalid-structure). Write such a character as $([char]0x2013) inside double quotes, or read the text from a file."
                 : ""
@@ -984,10 +1011,7 @@ const MAX_HOME_SKILL_DESCRIPTION = 200;
 const HOME_SKILL_DESCRIPTIONS_BUDGET = 6000;
 
 function shortSkillDescription(description: string): string {
-  const characters = Array.from(redactText(description).replace(/\s+/gu, " ").trim());
-  return characters.length > MAX_HOME_SKILL_DESCRIPTION
-    ? `${characters.slice(0, MAX_HOME_SKILL_DESCRIPTION - 1).join("")}…`
-    : characters.join("");
+  return shownFailureDetail(redactText(description).replace(/\s+/gu, " ").trim(), MAX_HOME_SKILL_DESCRIPTION);
 }
 
 function homeSkillInstructions(skills: readonly HomeSkill[]): string[] {

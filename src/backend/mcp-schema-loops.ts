@@ -1,4 +1,4 @@
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, decodeURIComponentSafely, isDynamicRecord } from "@openbot/contracts/runtime-values";
 
 const DATA_KEYS = new Set(["const", "default", "enum", "examples"]);
 
@@ -23,20 +23,12 @@ interface RefTarget {
 function pointerTarget(resource: DynamicRecord, pointer: string): DynamicRecord | undefined {
   let node: unknown = resource;
   for (const raw of pointer === "" ? [] : pointer.slice(1).split("/")) {
-    const token = safeDecode(raw).replaceAll("~1", "/").replaceAll("~0", "~");
+    const token = decodeURIComponentSafely(raw).replaceAll("~1", "/").replaceAll("~0", "~");
     if (Array.isArray(node) && /^(?:0|[1-9]\d*)$/u.test(token)) node = node[Number(token)];
     else if (isDynamicRecord(node) && Object.hasOwn(node, token)) node = node[token];
     else return undefined;
   }
   return isDynamicRecord(node) ? node : undefined;
-}
-
-function safeDecode(text: string): string {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
 }
 
 function withoutFragment(reference: string, base: string): string | undefined {
@@ -64,7 +56,7 @@ function schemaResources(schema: unknown): SchemaResources {
     if (!isDynamicRecord(node)) return;
     let here = base;
     if (typeof node.$id === "string" && node.$id.startsWith("#"))
-      keep(`${base}#${safeDecode(node.$id.slice(1))}`, node);
+      keep(`${base}#${decodeURIComponentSafely(node.$id.slice(1))}`, node);
     else if (typeof node.$id === "string") {
       const id = withoutFragment(node.$id, base);
       if (id !== undefined) {
@@ -73,7 +65,7 @@ function schemaResources(schema: unknown): SchemaResources {
       }
     }
     bases.set(node, here);
-    if (typeof node.$anchor === "string") keep(`${here}#${safeDecode(node.$anchor)}`, node);
+    if (typeof node.$anchor === "string") keep(`${here}#${decodeURIComponentSafely(node.$anchor)}`, node);
     for (const [key, value] of Object.entries(node)) {
       if (DATA_KEYS.has(key)) continue;
       if (SCHEMA_MAPS.has(key) && isDynamicRecord(value)) {
@@ -102,7 +94,7 @@ function resolvedRef(ref: string, base: string, resources: SchemaResources): Ref
   const node =
     fragment === "" || fragment.startsWith("/")
       ? pointerTarget(resource, fragment)
-      : resources.byUri.get(`${uri}#${safeDecode(fragment)}`);
+      : resources.byUri.get(`${uri}#${decodeURIComponentSafely(fragment)}`);
   return node === undefined ? undefined : { key, node };
 }
 

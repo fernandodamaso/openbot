@@ -5,7 +5,7 @@ import { readLimitedBody } from "../limited-body";
 import { hostAddresses, isPublicAddress, systemAddressLookup } from "../network-address";
 import { getArray, getRecord, getString, isRecord } from "../protocol";
 import { writeWorkspaceFile } from "./email-tool";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 
 export const DOWNLOAD_FILE_TOOL = {
   name: "download_file",

@@ -1,5 +1,6 @@
 import { isAvatarMimeType } from "@openbot/contracts/avatar-images";
 import {
+  answeredPromptResolution,
   CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY,
   CHANNEL_CHATS_CAPABILITY,
   CHANNEL_DELETE_CAPABILITY,
@@ -54,7 +55,6 @@ import {
 import type { SyncCollection } from "@openbot/team-client/sync-client";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { perfMarks } from "@/features/screen-metrics/perf-marks";
-import { answeredPromptResolution } from "../../chat/model/question-prompt";
 import { saveChannelImage, savedChannelImage } from "../../workspace/model/agent-avatar-cache";
 import { type ChannelLogs, createChannelLogs } from "../../workspace/sync/message-logs";
 import type { MobileServerSync, SyncBinding } from "../../workspace/sync/server-sync";
@@ -489,9 +489,7 @@ export class MobileChannelStore {
             if (current && page.channel.revision < current.channel.revision) return;
             const merged = mergeLatestChannelPage(current, page);
             if (merged !== current) {
-              const nextPages = new Map(entry.state.pages);
-              nextPages.set(id, merged);
-              this.publish(entry, { pages: nextPages });
+              this.publishPage(entry, id, merged);
             }
             const first = page.messages[0]?.sequence ?? 0;
             const held = merged.messages.filter((message) => message.sequence < first);
@@ -550,9 +548,7 @@ export class MobileChannelStore {
       if (!entry.valid || !latest) return;
       const tasks = mergeChannelTasks(latest.tasks, page.tasks, latest.messages);
       if (tasks.length === latest.tasks.length) continue;
-      const pages = new Map(entry.state.pages);
-      pages.set(channelId, { ...latest, tasks });
-      this.publish(entry, { pages });
+      this.publishPage(entry, channelId, { ...latest, tasks });
     }
   }
   private finishHistory(entry: Entry, channelId: string, success: boolean) {
@@ -588,9 +584,10 @@ export class MobileChannelStore {
     const entry = this.entry(serverId);
     const page = entry.state.pages.get(channelId);
     if (!page?.messages.some((message) => message.id === messageId)) return;
-    const pages = new Map(entry.state.pages);
-    pages.set(channelId, { ...page, messages: page.messages.filter((message) => message.id !== messageId) });
-    this.publish(entry, { pages });
+    this.publishPage(entry, channelId, {
+      ...page,
+      messages: page.messages.filter((message) => message.id !== messageId),
+    });
   }
   async older(serverId: string, channelId: string) {
     const entry = this.entry(serverId);
@@ -608,8 +605,7 @@ export class MobileChannelStore {
     const messages = new Map(page.messages.map((message) => [message.id, message]));
     for (const message of latest.messages) messages.set(message.id, message);
     const merged = [...messages.values()].sort((a, b) => a.sequence - b.sequence);
-    const pages = new Map(entry.state.pages);
-    pages.set(channelId, {
+    this.publishPage(entry, channelId, {
       ...latest,
       messages: merged,
       tasks: mergeChannelTasks(latest.tasks, page.tasks, merged),
@@ -617,7 +613,6 @@ export class MobileChannelStore {
       olderCount: page.olderCount,
       oldestAt: page.oldestAt,
     });
-    this.publish(entry, { pages });
   }
   async respondToPrompt(serverId: string, channelId: string, agentId: string, input: RespondToPromptInput) {
     const entry = this.entry(serverId);
@@ -644,8 +639,8 @@ export class MobileChannelStore {
     );
     const current = entry.state.pages.get(channelId);
     if (entry.valid && current && message && prompt) {
-      const pages = new Map(entry.state.pages);
-      pages.set(channelId, {
+      entry.writes++;
+      this.publishPage(entry, channelId, {
         ...current,
         messages: current.messages.map((item) =>
           item.id === message.id && item.message.questionPrompt && !item.message.questionPrompt.resolution
@@ -662,8 +657,6 @@ export class MobileChannelStore {
             : item,
         ),
       });
-      entry.writes++;
-      this.publish(entry, { pages });
       void this.readPage(serverId, channelId);
     }
   }
@@ -937,7 +930,9 @@ export class MobileChannelStore {
             : "error.team.channelContextUnsupported",
         ),
       );
-    await this.request("POST", path, () => undefined, { channelId }, serverId);
+    const body: Record<string, string | boolean> = { channelId };
+    if (path === CHAT_HISTORY_ROUTES.channelDelete) body.deleteProviderHistory = true;
+    await this.request("POST", path, () => undefined, body, serverId);
     if (!changesHistory) return;
     entry.writes += 1;
     if (path === CHAT_HISTORY_ROUTES.channelDelete && entry.state.pages.has(channelId)) {

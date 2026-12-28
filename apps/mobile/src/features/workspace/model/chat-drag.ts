@@ -3,9 +3,9 @@ import {
   type SidebarLayoutAction,
   type SidebarLayoutSnapshot,
   type SidebarPin,
+  samePinList,
   sidebarPinKey,
 } from "@openbot/contracts/ipc";
-import { samePinList } from "./agent-pins";
 import { moveSidebarChat } from "./sidebar-layout";
 
 export interface DraggedChat {

@@ -887,11 +887,7 @@ export class HostAnalytics {
     const reportKey = `${end.runId}:${end.status}`;
     if (this.#workflowRunReports.has(reportKey)) return;
     this.#workflowRunReports.add(reportKey);
-    while (this.#workflowRunReports.size > MAX_ROUTINE_RUNS) {
-      const oldest = this.#workflowRunReports.values().next();
-      if (oldest.done) break;
-      this.#workflowRunReports.delete(oldest.value);
-    }
+    forgetOldest(this.#workflowRunReports, MAX_ROUTINE_RUNS);
     this.#track("system_workflow_run", {
       status: end.status,
       source: end.source,
@@ -1003,11 +999,7 @@ export class HostAnalytics {
     if (!domain || this.#siteDomains.get(visit.tabId) === domain) return;
     this.#siteDomains.delete(visit.tabId);
     this.#siteDomains.set(visit.tabId, domain);
-    while (this.#siteDomains.size > MAX_SITE_TABS) {
-      const oldest = this.#siteDomains.keys().next();
-      if (oldest.done) break;
-      this.#siteDomains.delete(oldest.value);
-    }
+    forgetOldest(this.#siteDomains, MAX_SITE_TABS);
     const agentProperties = visit.actor === "agent" && visit.agentId ? this.#agentProperties(visit.agentId) : {};
     this.#track("system_site_visited", { ...agentProperties, domain, actor: visit.actor });
   }
@@ -1113,16 +1105,8 @@ export class HostAnalytics {
         false,
       );
     }
-    while (this.#hostedSiteOwners.size > MAX_HOSTED_SITE_OPERATIONS) {
-      const oldest = this.#hostedSiteOwners.keys().next();
-      if (oldest.done) break;
-      this.#hostedSiteOwners.delete(oldest.value);
-    }
-    while (this.#hostedSiteTerminalOperations.size > MAX_HOSTED_SITE_OPERATIONS) {
-      const oldest = this.#hostedSiteTerminalOperations.values().next();
-      if (oldest.done) break;
-      this.#hostedSiteTerminalOperations.delete(oldest.value);
-    }
+    forgetOldest(this.#hostedSiteOwners, MAX_HOSTED_SITE_OPERATIONS);
+    forgetOldest(this.#hostedSiteTerminalOperations, MAX_HOSTED_SITE_OPERATIONS);
   }
 
   #handleRoutineRunConversation(agentId: string, messages: readonly ConversationMessage[]): void {
@@ -1164,16 +1148,8 @@ export class HostAnalytics {
         false,
       );
     }
-    while (this.#routineRunOwners.size > MAX_ROUTINE_RUNS) {
-      const oldest = this.#routineRunOwners.keys().next();
-      if (oldest.done) break;
-      this.#routineRunOwners.delete(oldest.value);
-    }
-    while (this.#routineRunReports.size > MAX_ROUTINE_RUNS) {
-      const oldest = this.#routineRunReports.values().next();
-      if (oldest.done) break;
-      this.#routineRunReports.delete(oldest.value);
-    }
+    forgetOldest(this.#routineRunOwners, MAX_ROUTINE_RUNS);
+    forgetOldest(this.#routineRunReports, MAX_ROUTINE_RUNS);
   }
 
   #toolUseRow(usage: ToolUsageSignal): ToolUseRow {
@@ -1473,6 +1449,17 @@ export class HostAnalytics {
     if (this.#reports) yield* this.#reports.close();
     yield* Scope.close(this.#scope, Exit.void);
   }, Effect.uninterruptible);
+}
+
+function forgetOldest<K>(
+  entries: { readonly size: number; keys(): Iterator<K>; delete(key: K): boolean },
+  limit: number,
+): void {
+  while (entries.size > limit) {
+    const oldest = entries.keys().next();
+    if (oldest.done) break;
+    entries.delete(oldest.value);
+  }
 }
 
 function safely<T>(resolve: () => T | null): T | null {

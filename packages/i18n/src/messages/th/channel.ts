@@ -103,7 +103,7 @@ export const messages = {
   "channel.settings.deleteHistory.button": "ลบ",
   "channel.settings.deleteHistory.confirmTitle": "ลบประวัติของ {name} ไหม",
   "channel.settings.deleteHistory.confirmDescription":
-    "ข้อความและไฟล์ทั้งหมดของช่องนี้จะถูกลบออกจาก OpenBot และสมาชิกจะลืมข้อความเหล่านั้น คุณเลิกทำไม่ได้ สมาชิก คำสั่ง ความจำ งานประจำ และงานจะไม่เปลี่ยนแปลง",
+    "ข้อความและไฟล์ทั้งหมดของช่องนี้จะถูกลบออกจาก OpenBot และสมาชิกจะลืมข้อความเหล่านั้น คุณเลิกทำไม่ได้ สมาชิก คำสั่ง ความจำ งานประจำ และงานจะไม่เปลี่ยนแปลง OpenBot จะลบประวัติที่ผู้ให้บริการ CLI เก็บไว้ด้วย บางส่วนอาจยังอยู่: Codex จะเก็บแชทไว้ในคลังเท่านั้น ผู้ให้บริการบางรายลบประวัติของตนไม่ได้ และเซิร์ฟเวอร์เวอร์ชันเก่าจะยังเก็บประวัตินี้ไว้",
   "channel.settings.deleteHistory.confirm": "ลบประวัติ",
   "channel.settings.deleteHistory.failed": "ลบประวัติไม่ได้",
   "channel.settings.routines": "งานประจำ",

@@ -1,14 +1,20 @@
-import { Button, Check, Copy } from "@openbot/ui";
+import { markdownInlinePlainText } from "@openbot/contracts/markdown-preview-text";
+import { Button } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import type { Tokens } from "marked";
 import { createSignal, For, onCleanup } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { firstTextDirection, plainTextDirectionOverride } from "../../content-direction";
 import { useText } from "../../text";
+import { CopyStateIcons } from "./CopyStateIcons";
 
 type DataTableFormat = "markdown" | "csv";
 
-export function DataTable(props: { table: Tokens.Table; renderCell: (cell: Tokens.TableCell) => JSX.Element }) {
+export function DataTable(props: {
+  table: Tokens.Table;
+  wholeTable?: (() => Tokens.Table | undefined) | undefined;
+  renderCell: (cell: Tokens.TableCell) => JSX.Element;
+}) {
   const { t } = useText();
   const [copied, setCopied] = createSignal<DataTableFormat | null>(null);
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -18,10 +24,11 @@ export function DataTable(props: { table: Tokens.Table; renderCell: (cell: Token
   });
 
   const copy = async (format: DataTableFormat) => {
+    const whole = props.wholeTable?.();
     const text =
       format === "markdown"
-        ? props.table.raw.replace(/^[ \t]+/gmu, "").trimEnd()
-        : dataTableCsv([...(table?.rows ?? [])].map((row) => [...row.cells].map((cell) => cell.innerText.trim())));
+        ? (whole ?? props.table).raw.replace(/^[ \t]+/gmu, "").trimEnd()
+        : dataTableCsv(whole ? tableTexts(whole) : drawnTexts(table));
     try {
       await navigator.clipboard.writeText(text);
       setCopied(format);
@@ -34,14 +41,7 @@ export function DataTable(props: { table: Tokens.Table; renderCell: (cell: Token
 
   const copyButton = (format: DataTableFormat, label: string) => (
     <Button type="button" variant="ghost" size="xs" class="message-code-copy" onClick={() => void copy(format)}>
-      <span class="message-code-copy-icons" aria-hidden="true">
-        <span data-visible={copied() !== format ? "true" : undefined}>
-          <Copy />
-        </span>
-        <span data-visible={copied() === format ? "true" : undefined}>
-          <Check />
-        </span>
-      </span>
+      <CopyStateIcons copied={copied() === format} />
       <span>{copied() === format ? t("common.copied") : label}</span>
     </Button>
   );
@@ -69,6 +69,14 @@ export function DataTable(props: { table: Tokens.Table; renderCell: (cell: Token
       </div>
     </div>
   );
+}
+
+function drawnTexts(table: HTMLTableElement | undefined): string[][] {
+  return [...(table?.rows ?? [])].map((row) => [...row.cells].map((cell) => cell.innerText.trim()));
+}
+
+function tableTexts(table: Tokens.Table): string[][] {
+  return [table.header, ...table.rows].map((row) => row.map((cell) => markdownInlinePlainText(cell.text)));
 }
 
 export function TableRows(props: {

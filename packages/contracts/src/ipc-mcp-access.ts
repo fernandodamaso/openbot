@@ -1,5 +1,5 @@
-import { isIdentifier } from "./ipc-bounded-values";
-import { isDynamicRecord, isNumber, isOneOf } from "./runtime-values";
+import { isCount, isIdentifier } from "./ipc-bounded-values";
+import { isDynamicRecord, isOneOf } from "./runtime-values";
 
 export const MCP_ACCESS_LEVELS = ["none", "use", "manage"] as const;
 export type McpAccessLevel = (typeof MCP_ACCESS_LEVELS)[number];
@@ -33,10 +33,6 @@ const ROLE_LIMIT = 100;
 
 export function mcpAccessRank(level: McpAccessLevel): number {
   return MCP_ACCESS_LEVELS.indexOf(level);
-}
-
-function isRevision(value: unknown): value is number {
-  return isNumber(value) && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isLevels(value: unknown, maximum: number): value is Record<string, McpAccessLevel> {
@@ -78,7 +74,7 @@ function isServers(value: unknown): value is Record<string, McpServerAccess> {
 export function decodeMcpAccessSnapshot(value: unknown): McpAccessSnapshot {
   if (
     !isDynamicRecord(value) ||
-    !isRevision(value.revision) ||
+    !isCount(value.revision) ||
     !isLevels(value.mine, SERVER_LIMIT) ||
     (value.servers !== undefined && !isServers(value.servers))
   )
@@ -100,7 +96,7 @@ export function parseSetMcpAccessInput(value: unknown): SetMcpAccessInput {
   if (
     !isDynamicRecord(value) ||
     Object.keys(value).some((key) => key !== "revision" && key !== "mcpServerId" && key !== "access") ||
-    !isRevision(value.revision) ||
+    !isCount(value.revision) ||
     !isIdentifier(value.mcpServerId) ||
     !isAccess(value.access)
   )

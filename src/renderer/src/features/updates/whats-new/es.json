@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.96.9",
+    "date": "2026-12-27",
+    "notices": ["Actualiza a 0.96.9 el servidor al que te has unido para usar las correcciones del servidor."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "OpenBot se inicia más rápido y va más fluido mientras los agentes escriben. También usa menos CPU en chats y canales largos.",
+          "Un agente puede terminar una solicitud que necesita varias ejecuciones de flujo de trabajo. Antes, se detenía después de la primera ejecución y esperaba un mensaje nuevo."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Los agentes con Uso del equipo vuelven a poder hacer capturas de pantalla. En algunos Mac, la versión 0.96.8 rechazaba cada captura de pantalla.",
+          "La app vuelve a conectarse sola a un servidor al que te has unido cuando la conexión se corta durante el inicio de sesión. Antes, tenías que pulsar «Reintentar».",
+          "Una respuesta muy larga ya no bloquea la ventana.",
+          "Un archivo del chat sigue disponible después de editarlo en otra aplicación, como Excel. Si un archivo ya muestra «Este archivo ya no está disponible», adjúntalo de nuevo.",
+          "Una rutina muestra «Fallida» con el motivo cuando su agente no pudo hacer la tarea. Antes, podía mostrar «Completada».",
+          "Los mensajes de Telegram ya no se pierden tras iniciar OpenBot cuando también hay conectado Discord o un disparador de GitHub."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Actualiza a 0.96.8 el servidor al que te has unido para usar las correcciones del servidor."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Las respuestas largas de los agentes usan menos CPU mientras llegan. OpenBot también escribe menos datos en el disco."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot ya no se detiene cuando un agente cierra una pestaña del navegador que había fallado. Antes, esto podía detener el trabajo de todos los chats activos.",
+          "Un agente de Gemini pasa a su modelo de respaldo cuando alcanza un límite de uso después de un comando en segundo plano. El modelo de respaldo continúa la misma solicitud.",
+          "«Eliminar historial» también elimina la copia del chat que conservan OpenCode, Claude Code o Pi. Si continuaste el chat en la propia app del proveedor, también se elimina allí.",
+          "Los agentes ahora ven por qué espera un paso del flujo de trabajo. Antes, un agente podía volver a empezar el mismo trabajo."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Actualiza a 0.96.7 el servidor al que te has unido para usar las correcciones del servidor."],

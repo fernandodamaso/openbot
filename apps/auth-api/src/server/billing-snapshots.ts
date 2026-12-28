@@ -1,4 +1,6 @@
+import { BILLING_SUBSCRIPTION_STATUSES } from "@openbot/contracts/billing";
 import { licensePeriodAmount, licensePlanFromPrice } from "@openbot/contracts/license";
+import { isOneOf } from "@openbot/contracts/runtime-values";
 import { Effect, Schema } from "effect";
 import { readBillingCohortCounts } from "./billing-cohorts";
 import { BillingUsd, type BillingUsdCurrency } from "./billing-usd";
@@ -7,16 +9,6 @@ import { isLicensePrice, STRIPE_API_VERSION } from "./stripe-client";
 
 const STRIPE_API_ORIGIN = "https://api.stripe.com";
 const STRIPE_TIMEOUT_MS = 10_000;
-const KNOWN_STRIPE_SUBSCRIPTION_STATUSES = new Set([
-  "active",
-  "past_due",
-  "canceled",
-  "unpaid",
-  "trialing",
-  "incomplete",
-  "incomplete_expired",
-  "paused",
-]);
 
 const StripeCoupon = Schema.Struct({
   amount_off: Schema.optional(Schema.NullOr(Schema.Int)),
@@ -577,7 +569,7 @@ function subscriptionSample(
     const subscription = yield* readStripeSubscription(row.stripe_subscription_id, secretKey, fetcher);
     const status = subscription.status;
     if (status !== "active" && status !== "past_due" && status !== "trialing") {
-      if (!KNOWN_STRIPE_SUBSCRIPTION_STATUSES.has(status))
+      if (!isOneOf(BILLING_SUBSCRIPTION_STATUSES, status))
         return yield* new BillingSnapshotError({ code: "invalid_subscription" });
       return null;
     }

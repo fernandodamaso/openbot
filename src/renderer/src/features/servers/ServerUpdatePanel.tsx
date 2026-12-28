@@ -1,9 +1,10 @@
-import type {
-  HostReleaseStatus,
-  HostUpdateEarlyAccess,
-  HostUpdateSettingsChange,
-  HostUpdateStatus,
-  OpenBotDesktopApi,
+import {
+  type HostReleaseStatus,
+  type HostUpdateEarlyAccess,
+  type HostUpdateSettingsChange,
+  type HostUpdateStatus,
+  hostUpdateRunning,
+  type OpenBotDesktopApi,
 } from "@openbot/contracts/ipc";
 import { classifyFailure } from "@openbot/telemetry";
 import {
@@ -77,7 +78,10 @@ export function ServerUpdatePanel(
     setStatus(next);
     setLoadError(null);
     stopPolling();
-    timer = setTimeout(() => void read(), running(next) || release()?.phase === "checking" ? POLL_MS : 15_000);
+    timer = setTimeout(
+      () => void read(),
+      hostUpdateRunning(next) || release()?.phase === "checking" ? POLL_MS : 15_000,
+    );
   }
 
   async function read(): Promise<void> {
@@ -226,7 +230,7 @@ export function ServerUpdatePanel(
   function message(current: HostUpdateStatus): string {
     const name = props.hostName;
     const checked = readOnlyRelease();
-    if (checked && !running(current) && current.phase !== "ready" && current.errorCode !== "install_failed") {
+    if (checked && !hostUpdateRunning(current) && current.phase !== "ready" && current.errorCode !== "install_failed") {
       switch (checked.phase) {
         case "checking":
           return t("server.update.status.checking");
@@ -463,14 +467,5 @@ function BlockedNotice(props: { status: HostUpdateStatus; release: HostReleaseSt
         </Alert>
       )}
     </Show>
-  );
-}
-
-function running(status: HostUpdateStatus): boolean {
-  return (
-    status.phase === "checking" ||
-    status.phase === "downloading" ||
-    status.phase === "installing" ||
-    status.restart !== null
   );
 }

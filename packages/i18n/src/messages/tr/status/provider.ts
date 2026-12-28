@@ -55,4 +55,10 @@ export const messages = {
     "Bu {provider} hesabı başka bir satırda da bağlı ({account}), bu yüzden iki satır da aynı plan sınırlarını kullanır. Burada başka bir hesap kullanmak için Bağlantıyı kes'i seçin, tarayıcınızda chatgpt.com oturumunu kapatın, ardından Tekrar oturum aç'ı seçin.",
   "status.provider.accountRemovesAfterTurn":
     "OpenBot, süren turlar bitince bu hesabı kaldırır. Ajanları sonra başka hesapları kullanır.",
+  "status.provider.usageNoConnection":
+    "{provider} bağlantısı yok. OpenBot'u çalıştıran bilgisayarın internet bağlantısını ve VPN'ini kontrol edin.",
+  "status.provider.usageRateLimited":
+    "{provider}, kullanımın ne sıklıkta okunabileceğini sınırlıyor. OpenBot daha sonra tekrar dener.",
+  "status.provider.usageRefused":
+    "{provider}, kullanım bilginizi göndermeyi reddetti. OpenBot daha sonra tekrar dener.",
 } as const satisfies PartialTranslation<typeof source>;

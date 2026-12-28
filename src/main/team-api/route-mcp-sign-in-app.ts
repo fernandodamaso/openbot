@@ -4,7 +4,7 @@ import {
 } from "@openbot/contracts/team-protocol/mcp-sign-in-app-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
-import { parseMcpSignInApp, parseSaveMcpSignInApp } from "../ipc/mcp-inputs";
+import { parseMcpServerIdInput, parseSaveMcpSignInApp } from "../ipc/mcp-inputs";
 import type { TeamApiMcpServerOwners, TeamApiMcpServers, TeamApiMcpSignIns } from "./dependencies";
 import { HttpError } from "./http-error";
 import { requireMcpAccess, requireOwnMcpSignIn } from "./mcp-member-access";
@@ -33,11 +33,11 @@ export async function routeMcpSignInApp(
       return json(200, await runCauseEffect(signIns.saveApp(input)));
     }
     case MCP_SIGN_IN_APP_ROUTES.remove: {
-      const input = parseMcpSignInApp(body);
+      const input = parseMcpServerIdInput(body);
       requireOwnMcpSignIn(access, servers(), input.mcpServerId);
       return json(200, await runCauseEffect(signIns.removeApp(input)));
     }
     default:
-      return json(200, signIns.app(parseMcpSignInApp(body)));
+      return json(200, signIns.app(parseMcpServerIdInput(body)));
   }
 }

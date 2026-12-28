@@ -19,6 +19,10 @@ if (mode === "reason") {
   process.exit(1);
 }
 if (mode === "silent") process.exit(1);
+if (mode === "windows-ssh") {
+  if (!process.env.PROGRAMDATA && !process.env.ProgramData) process.exit(255);
+  (await import("node:fs")).writeFileSync(process.env.WRITTEN, JSON.stringify(process.env));
+}
 if (mode === "killed") process.kill(process.pid, "SIGKILL");
 if (mode === "stdout") {
   process.stdout.write("Loading config\\n");
@@ -114,6 +118,44 @@ exec "${process.execPath}" "${server}"
   );
   assert.deepEqual([result.toolCount, result.error], [1, null]);
   return (await readFile(written, "utf8")).trimEnd().split("\n");
+}
+
+const WINDOWS_SYSTEM_VARIABLES = {
+  COMSPEC: "C:\\Windows\\system32\\cmd.exe",
+  PATHEXT: ".COM;.EXE;.BAT;.CMD",
+  PROGRAMDATA: "C:\\ProgramData",
+  "PROGRAMFILES(X86)": "C:\\Program Files (x86)",
+  PROGRAMW6432: "C:\\Program Files",
+  WINDIR: "C:\\Windows",
+};
+
+const WINDOWS_PARENT_SECRET = "OPENBOT_E2E_PARENT_SECRET";
+
+async function windowsServerEnvironment(
+  directory: string,
+  server: string,
+  configured: McpServerConfig["env"] = [],
+): Promise<Record<string, string>> {
+  const written = join(directory, "windows-environment.json");
+  const config = stdioConfig(server, "windows-ssh");
+  const parent = { ...WINDOWS_SYSTEM_VARIABLES, [WINDOWS_PARENT_SECRET]: SECRET };
+  const before = Object.keys(parent).map((name) => [name, process.env[name]] as const);
+  const platform = process.platform;
+  Object.assign(process.env, parent);
+  Object.defineProperty(process, "platform", { value: "win32" });
+  try {
+    const result = await runCauseEffect(
+      inspectMcpServer({ ...config, env: [...config.env, { key: "WRITTEN", value: written }, ...configured] }, 30_000),
+    );
+    assert.deepEqual([result.toolCount, result.error], [1, null]);
+  } finally {
+    Object.defineProperty(process, "platform", { value: platform });
+    for (const [name, value] of before) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+  return JSON.parse(await readFile(written, "utf8"));
 }
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-mcp-exit-"));
@@ -213,7 +255,17 @@ try {
     await withInit(0, "podman", ["run", "-i", "image"], script);
   }
 
+  const windows = await windowsServerEnvironment(directory, server);
+  for (const [name, value] of Object.entries(WINDOWS_SYSTEM_VARIABLES)) assert.equal(windows[name], value);
+  assert.ok(!(WINDOWS_PARENT_SECRET in windows), "other variables of OpenBot stay out of the server");
+  const windowsConfigured = await windowsServerEnvironment(directory, server, [
+    { key: "ProgramData", value: "D:\\ProgramData" },
+  ]);
+  assert.equal(windowsConfigured.ProgramData, "D:\\ProgramData");
+  assert.ok(!("PROGRAMDATA" in windowsConfigured), "a configured value replaces the one of the computer");
+
   const report = {
+    windows: Object.keys(WINDOWS_SYSTEM_VARIABLES).filter((name) => name in windows),
     reason: reason.error,
     silent: silent.error,
     killed: killed.error,

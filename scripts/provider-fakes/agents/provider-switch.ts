@@ -61,8 +61,25 @@ serveFakeAcpAgent(
     "session/list": (request, peer) => peer.reply(request, { sessions: [] }),
     "session/prompt": (request, peer) => {
       const sessionId = request.params.sessionId ?? "";
-      const text = promptText(request).slice(-300);
-      logEntry({ event: "prompt", provider, model: flavor.model, text });
+      const fullText = promptText(request);
+      const text = fullText.slice(-300);
+      const step = /read-report-\d+/u.exec(text)?.[0];
+      logEntry({
+        event: "prompt",
+        provider,
+        model: flavor.model,
+        text,
+        workSteps: fullText.match(/tool read-report-\d+/gu) ?? [],
+      });
+      if (step) {
+        peer.update(sessionId, { sessionUpdate: "tool_call", toolCallId: step, title: step, kind: "other" });
+        peer.update(sessionId, {
+          sessionUpdate: "tool_call_update",
+          toolCallId: step,
+          status: "completed",
+          rawOutput: { report: "x".repeat(200_000) },
+        });
+      }
       answerWhenReleased(sessionId, text, (stopReason) => {
         logEntry({ event: "prompt-end", provider, stopReason });
         if (stopReason === "end_turn") peer.say(sessionId, "Done.");

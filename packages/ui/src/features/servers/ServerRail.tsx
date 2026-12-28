@@ -17,6 +17,14 @@ import { createEffect, createSignal, createStore, For, onCleanup, Show } from "s
 import { createVerticalDragScroll } from "../../components/createDragScroll";
 import { createScrollFades } from "../../components/createScrollFades";
 import { createVerticalDragPreview } from "../../components/createVerticalDragPreview";
+import {
+  closestSlotId,
+  type DragSlot,
+  dragStep,
+  moveToTarget,
+  type Reorder,
+  swapNeighbor,
+} from "../../components/vertical-reorder";
 import { useText } from "../../text";
 import { cx } from "../../utils";
 import { type ServerActionCallbacks, ServerActionItems, serverMuteDescription } from "./ServerActionItems";
@@ -191,11 +199,6 @@ interface ServerRailProps extends ServerActionCallbacks {
   hiddenServers?: HiddenServer[] | undefined;
 }
 
-interface DragSlot {
-  id: string;
-  centerY: number;
-}
-
 export function ServerRail(props: ServerRailProps) {
   const { t } = useText();
   const [draggedId, setDraggedId] = createSignal<string | null>(null);
@@ -234,21 +237,6 @@ export function ServerRail(props: ServerRailProps) {
     return remoteServers().map((server) => server.id);
   }
 
-  function dragStep(serverId: string): number {
-    const sourceId = draggedId();
-    const targetId = dragOverId();
-    if (!sourceId || !targetId || sourceId === targetId) return 0;
-
-    const ids = remoteServerIds();
-    const sourceIndex = ids.indexOf(sourceId);
-    const targetIndex = ids.indexOf(targetId);
-    const serverIndex = ids.indexOf(serverId);
-    if (sourceIndex < 0 || targetIndex < 0 || serverIndex < 0 || serverId === sourceId) return 0;
-    if (sourceIndex < targetIndex && serverIndex > sourceIndex && serverIndex <= targetIndex) return -1;
-    if (sourceIndex > targetIndex && serverIndex >= targetIndex && serverIndex < sourceIndex) return 1;
-    return 0;
-  }
-
   function measureDragSlots(): void {
     if (!railList || !remoteList) return;
     dragStartScrollTop = railList.scrollTop;
@@ -262,45 +250,15 @@ export function ServerRail(props: ServerRailProps) {
   }
 
   function updateDragTarget(clientY: number): string | null {
-    const first = dragSlots[0];
-    if (!first) return null;
-    const scrollDelta = (railList?.scrollTop ?? 0) - dragStartScrollTop;
-    let closest = first;
-    let closestDistance = Math.abs(clientY - (first.centerY - scrollDelta));
-    for (const slot of dragSlots.slice(1)) {
-      const distance = Math.abs(clientY - (slot.centerY - scrollDelta));
-      if (distance >= closestDistance) continue;
-      closest = slot;
-      closestDistance = distance;
-    }
-    if (dragOverId() !== closest.id) setDragOverId(closest.id);
-    return closest.id;
+    const closestId = closestSlotId(dragSlots, clientY, (railList?.scrollTop ?? 0) - dragStartScrollTop);
+    if (closestId && dragOverId() !== closestId) setDragOverId(closestId);
+    return closestId;
   }
 
-  function moveServer(serverId: string, direction: -1 | 1): void {
-    const ids = remoteServerIds();
-    const index = ids.indexOf(serverId);
-    const targetIndex = index + direction;
-    const moved = ids[index];
-    const displaced = ids[targetIndex];
-    if (index < 0 || moved === undefined || displaced === undefined) return;
-    ids[index] = displaced;
-    ids[targetIndex] = moved;
-    props.onReorder(ids);
-    setAnnouncement(t("server.rail.moved", { position: targetIndex + 1, total: ids.length }));
-  }
-
-  function dropServer(targetId: string): void {
-    const sourceId = draggedId();
-    if (!sourceId || sourceId === targetId) return;
-    const ids = remoteServerIds();
-    const sourceIndex = ids.indexOf(sourceId);
-    const targetIndex = ids.indexOf(targetId);
-    if (sourceIndex < 0 || targetIndex < 0) return;
-    ids.splice(sourceIndex, 1);
-    ids.splice(targetIndex, 0, sourceId);
-    props.onReorder(ids);
-    setAnnouncement(t("server.rail.moved", { position: targetIndex + 1, total: ids.length }));
+  function reorder(next: Reorder | null): void {
+    if (!next) return;
+    props.onReorder(next.ids);
+    setAnnouncement(t("server.rail.moved", { position: next.position, total: next.ids.length }));
   }
 
   function stopDragging(): void {
@@ -325,7 +283,7 @@ export function ServerRail(props: ServerRailProps) {
       onDrop={(event) => {
         event.preventDefault();
         const targetId = updateDragTarget(event.clientY) ?? dragOverId();
-        if (targetId) dropServer(targetId);
+        if (targetId) reorder(moveToTarget(remoteServerIds(), draggedId(), targetId));
         stopDragging();
       }}
     >
@@ -340,20 +298,8 @@ export function ServerRail(props: ServerRailProps) {
         <For each={localServers()} keyed={(server) => server.id}>
           {(server) => (
             <ServerRailButton
+              {...props}
               server={server()}
-              onSelect={props.onSelect}
-              onOpenSettings={props.onOpenSettings}
-              onLeave={props.onLeave}
-              onDelete={props.onDelete}
-              canDelete={props.canDelete}
-              onRestart={props.onRestart}
-              canRestart={props.canRestart}
-              onRemove={props.onRemove}
-              canRemove={props.canRemove}
-              onHide={props.onHide}
-              canHide={props.canHide}
-              onSetMuted={props.onSetMuted}
-              onOpenNotificationSettings={props.onOpenNotificationSettings}
               deleteAt={props.planDeletesAt?.(server().id) ?? null}
               thisComputer={serverMarkedThisComputer(server(), props.servers)}
             />
@@ -375,7 +321,9 @@ export function ServerRail(props: ServerRailProps) {
                       "server-rail-server-item-drag-over": dragOverId() === server().id,
                     },
                   ]}
-                  style={{ "--server-rail-drag-step": dragStep(server().id) }}
+                  style={{
+                    "--server-rail-drag-step": dragStep(remoteServerIds(), server().id, draggedId(), dragOverId()),
+                  }}
                   data-server-id={server().id}
                   draggable="true"
                   onDragStart={(event) => {
@@ -396,23 +344,11 @@ export function ServerRail(props: ServerRailProps) {
                   onDragEnd={stopDragging}
                 >
                   <ServerRailButton
+                    {...props}
                     server={server()}
-                    onSelect={props.onSelect}
-                    onOpenSettings={props.onOpenSettings}
-                    onLeave={props.onLeave}
-                    onDelete={props.onDelete}
-                    canDelete={props.canDelete}
-                    onRestart={props.onRestart}
-                    canRestart={props.canRestart}
-                    onRemove={props.onRemove}
-                    canRemove={props.canRemove}
-                    onHide={props.onHide}
-                    canHide={props.canHide}
-                    onSetMuted={props.onSetMuted}
-                    onOpenNotificationSettings={props.onOpenNotificationSettings}
                     deleteAt={props.planDeletesAt?.(server().id) ?? null}
                     thisComputer={server().thisComputer === true}
-                    onMove={(direction) => moveServer(server().id, direction)}
+                    onMove={(direction) => reorder(swapNeighbor(remoteServerIds(), server().id, direction))}
                   />
                 </li>
               )}
@@ -634,23 +570,7 @@ function ServerRailButton(
           </ContextMenu.Trigger>
           <ContextMenu.Portal>
             <ContextMenu.Content class="agent-context-menu" aria-label={t("server.rail.actions")}>
-              <ServerActionItems
-                menu={ContextMenu}
-                server={props.server}
-                trigger={() => trigger}
-                onSetMuted={props.onSetMuted}
-                onOpenNotificationSettings={props.onOpenNotificationSettings}
-                onOpenSettings={props.onOpenSettings}
-                onLeave={props.onLeave}
-                onDelete={props.onDelete}
-                canDelete={props.canDelete}
-                onRestart={props.onRestart}
-                canRestart={props.canRestart}
-                onRemove={props.onRemove}
-                canRemove={props.canRemove}
-                onHide={props.onHide}
-                canHide={props.canHide}
-              />
+              <ServerActionItems {...props} menu={ContextMenu} trigger={() => trigger} />
             </ContextMenu.Content>
           </ContextMenu.Portal>
         </ContextMenu.Root>

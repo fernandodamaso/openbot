@@ -9,7 +9,7 @@ import {
 } from "react-native-reanimated";
 import { haptics } from "@/shared/lib/haptics";
 import { isStackImage } from "../model/attachment-groups";
-import { savesToPhotos, useAttachmentFile } from "./attachment-preview";
+import { PLACEHOLDER_IMAGE, savesToPhotos, useAttachmentFile } from "./attachment-preview";
 import { ImageViewer, type ImageViewerPage } from "./image-viewer";
 
 export function isViewableImage(attachment: AttachmentSummary) {
@@ -97,7 +97,7 @@ function ConversationImageViewer({
 }) {
   const [index, setIndex] = useState(initialIndex);
   const page = pages[index] ?? pages[initialIndex];
-  const file = useAttachmentFile(serverId, page?.attachment ?? PLACEHOLDER, Boolean(page), true);
+  const file = useAttachmentFile(serverId, page?.attachment ?? PLACEHOLDER_IMAGE, Boolean(page), true);
   return (
     <ImageViewer
       serverId={serverId}
@@ -113,16 +113,6 @@ function ConversationImageViewer({
     />
   );
 }
-
-const PLACEHOLDER: AttachmentSummary = {
-  id: "image-viewer-placeholder",
-  name: "Image",
-  size: 0,
-  kind: "image",
-  mimeType: "image/png",
-  previewKind: "image",
-  previewUrl: null,
-};
 
 export function useChatImageSource(id: string | null, originRadius: number) {
   const viewer = use(ChatImageViewerContext);

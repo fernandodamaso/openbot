@@ -11,6 +11,7 @@ import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
+import { readStored, writeStored } from "../../stored-value";
 import { desktopEventRoutinesApi, type EventRoutinesApi } from "../conversation/routine-webhooks-api";
 import type { HostTimezoneCalls } from "../servers/ServerTimezoneSetting";
 import { serverCanAdminister } from "../servers/server-capabilities";
@@ -44,32 +45,12 @@ function deviceZone(): string {
 }
 
 function answeredZones(serverId: string, zone: string): string[] {
-  try {
-    const [stored, ...answered] = (window.localStorage.getItem(storageKey(serverId)) ?? "").split("\n");
-    return stored === zone ? answered : [];
-  } catch {
-    return [];
-  }
+  const [stored, ...answered] = (readStored(storageKey(serverId)) ?? "").split("\n");
+  return stored === zone ? answered : [];
 }
 
 function writeAnswer(serverId: string, zone: string, from: string): void {
-  try {
-    window.localStorage.setItem(storageKey(serverId), [zone, ...answeredZones(serverId, zone), from].join("\n"));
-  } catch {}
-}
-
-function storedCheckedZone(serverId: string): string | null {
-  try {
-    return window.localStorage.getItem(checkedKey(serverId));
-  } catch {
-    return null;
-  }
-}
-
-function storeCheckedZone(serverId: string, zone: string): void {
-  try {
-    window.localStorage.setItem(checkedKey(serverId), zone);
-  } catch {}
+  writeStored(storageKey(serverId), [zone, ...answeredZones(serverId, zone), from].join("\n"));
 }
 
 function followsClock(routine: RoutineCalendarRoutine, now: Date): boolean {
@@ -150,7 +131,7 @@ export function createRoutineTimezonePrompt(targets: () => RoutineZoneTarget[]):
   const shown = new Map<string, string>();
   const dismissed = new Map<string, Set<string>>();
   const checkedZones = new Map<string, string>();
-  const checkedIn = (serverId: string) => checkedZones.get(serverId) ?? storedCheckedZone(serverId);
+  const checkedIn = (serverId: string) => checkedZones.get(serverId) ?? readStored(checkedKey(serverId));
 
   async function check(target: RoutineZoneTarget): Promise<void> {
     if (checking.has(target.id) || moving.has(target.id)) return;
@@ -167,7 +148,7 @@ export function createRoutineTimezonePrompt(targets: () => RoutineZoneTarget[]):
             source !== zone && !answered.includes(source) && !dismissed.get(target.id)?.has(`${source}>${zone}`),
         )
         .sort((a, b) => b[1].length - a[1].length)[0];
-      if (!next) storeCheckedZone(target.id, zone);
+      if (!next) writeStored(checkedKey(target.id), zone);
       const key = next ? `${next[0]}>${zone}` : undefined;
       if (key === shown.get(target.id)) return;
       if (!next) {

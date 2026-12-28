@@ -170,6 +170,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "יש להקליד את התשובה בשדה ההודעה ואז לשלוח אותה.",
   "mobile.chat.question.replyInChatHint": "אפשר לכתוב תשובה משלך בשדה ההודעה.",
   "mobile.chat.question.secretBelow": "יש להקליד אותה בשדה הפרטי שלמטה.",
+  "mobile.chat.question.apiKeyBelow": "יש להקליד את המפתח בשדה הפרטי שבתחתית המסך.",
   "mobile.chat.question.skip": "דילוג",
   "mobile.chat.question.privatePlaceholder": "הזנת תשובה פרטית",
   "mobile.chat.question.answerPlaceholder": "הקלדת התשובה",

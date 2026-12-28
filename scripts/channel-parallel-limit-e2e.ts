@@ -17,7 +17,14 @@ import { withTransaction } from "../src/backend/database/sqlite-transaction";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { channelWaitsMark, type TeamSyncLogSources } from "../src/main/team-api/sync-logs";
-import { agentSummary, createChannelService, isActiveAssignment, untilDefined } from "./channel-service-e2e-support";
+import {
+  agentSummary,
+  channelAssignment,
+  channelTask,
+  createChannelService,
+  isActiveAssignment,
+  untilDefined,
+} from "./channel-service-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-parallel-limit-e2e");
 const PERSON = { id: "member-e2e", name: "Owner" };
@@ -31,6 +38,7 @@ const report: {
   refused: number[];
   finishedWork: { stored: number; shown: number; marks: number };
   otherTurnEnd: { finished: number; finishedReads: number };
+  startRules: { started: string[]; startedAfterRelease: string[]; startedLast: string[] };
   passed: boolean;
   failure: string;
 } = {
@@ -42,6 +50,7 @@ const report: {
   refused: [],
   finishedWork: { stored: 0, shown: 0, marks: 0 },
   otherTurnEnd: { finished: 0, finishedReads: 0 },
+  startRules: { started: [], startedAfterRelease: [], startedLast: [] },
   passed: false,
   failure: "",
 };
@@ -50,12 +59,88 @@ const agent = (id: string) => agentSummary({ id });
 const wide = ["wide-1", "wide-2", "wide-3", "wide-4"].map(agent);
 const narrow = ["narrow-1", "narrow-2", "narrow-3"].map(agent);
 const solo = ["solo-1", "solo-2"].map(agent);
-const agents = [...wide, ...narrow, ...solo];
+const rules = ["done-part", "open-part", "stopped-root", "folder-first", "folder-second", "folder-holder"].map(agent);
+const agents = [...wide, ...narrow, ...solo, ...rules];
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-channel-parallel-limit-"));
 const database = new OpenBotDatabase(directory);
 const loaded = new Map<string, ConversationSnapshot>();
 let channels: ChannelService | null = null;
+
+async function steps(): Promise<void> {
+  for (let step = 0; step < 50; step += 1) await new Promise((resolve) => setImmediate(resolve));
+}
+
+async function startRules(service: ChannelService, create: (members: AgentSummary[]) => Promise<string>) {
+  const { store } = service;
+  const main = await create(rules);
+  const other = await create(rules);
+  await runCauseEffect(
+    service.command(
+      parseChannelCommand({ type: "set-parallel-limit", channelId: main, operationId: randomUUID(), limit: 8 }),
+      PERSON,
+    ),
+  );
+  const folder = join(directory, "rules");
+  const queued = (channelId: string, ownerAgentId: string, fields: Partial<ReturnType<typeof channelTask>> = {}) =>
+    channelTask({ id: `task-${ownerAgentId}`, channelId, ownerAgentId, state: "queued", ...fields });
+  const done = queued(main, "done-part", { id: "part-done", state: "completed" });
+  const open = queued(main, "open-part", { id: "part-open", state: "waiting" });
+  const root = queued(main, "stopped-root", { id: "root-paused", state: "paused" });
+  const held = queued(main, "folder-holder", { state: "running", resources: [`workspace:${folder}`] });
+  const holding = channelAssignment(held, { resources: held.resources });
+  store.update(store.get(main), { tasks: [held], assignments: [holding] });
+  store.update(store.get(other), {
+    tasks: [queued(other, "folder-first", { resources: [`workspace:${join(folder, "drafts")}`] })],
+  });
+  store.update(store.get(main), {
+    tasks: [
+      done,
+      open,
+      root,
+      queued(main, "done-part", { dependencies: [done.id] }),
+      queued(main, "open-part", { dependencies: [done.id, open.id] }),
+      queued(main, "stopped-root", { rootTaskId: root.id }),
+    ],
+  });
+  const started = () =>
+    [main, other]
+      .flatMap((id) => store.assignments(id))
+      .filter((item) => isActiveAssignment(item) && item.id !== holding.id)
+      .map((item) => item.taskId)
+      .sort();
+  const wake = async () => {
+    await Effect.runPromise(service.wake());
+    await steps();
+    return started();
+  };
+  report.startRules.started = await wake();
+  assert.deepEqual(report.startRules.started, ["task-done-part"]);
+  const waits = service.taskWaits(other, store.tasks(other));
+  assert.deepEqual(waits, [
+    {
+      taskId: "task-folder-first",
+      agentId: "folder-first",
+      reason: "resource",
+      resource: "folder",
+      folderName: "drafts",
+      holderAgentId: "folder-holder",
+    },
+  ]);
+  store.update(store.get(main), {
+    tasks: [queued(main, "folder-second", { resources: [`workspace:${folder}`] })],
+  });
+  assert.deepEqual(await wake(), ["task-done-part"]);
+  store.update(store.get(main), {
+    tasks: [{ ...held, state: "completed" }],
+    assignments: [{ ...holding, state: "completed" }],
+  });
+  report.startRules.startedAfterRelease = await wake();
+  assert.deepEqual(report.startRules.startedAfterRelease, ["task-done-part", "task-folder-first"]);
+  store.update(store.get(main), { tasks: [{ ...open, state: "completed" }] });
+  report.startRules.startedLast = await wake();
+  assert.deepEqual(report.startRules.startedLast, ["task-done-part", "task-folder-first", "task-open-part"]);
+}
 
 async function otherTurnEnd(service: ChannelService, channelId: string): Promise<void> {
   const { store } = service;
@@ -75,6 +160,17 @@ async function otherTurnEnd(service: ChannelService, channelId: string): Promise
   });
   const single: string[] = [];
   const readTask = store.task.bind(store);
+  const readTasks = store.tasks.bind(store);
+  const readTaskById = store.taskById.bind(store);
+  store.taskById = (taskId) => {
+    single.push(taskId);
+    return readTaskById(taskId);
+  };
+  store.tasks = (id) => {
+    const tasks = readTasks(id);
+    single.push(...tasks.map((item) => item.id));
+    return tasks;
+  };
   store.task = (id, taskId) => {
     if (id === channelId) single.push(taskId);
     return readTask(id, taskId);
@@ -87,7 +183,10 @@ async function otherTurnEnd(service: ChannelService, channelId: string): Promise
     status: "completed",
   });
   await untilDefined(() => queued.every((id) => single.includes(id)) || undefined, "check of the queued tasks");
+  await steps();
   store.task = readTask;
+  store.tasks = readTasks;
+  store.taskById = readTaskById;
   report.otherTurnEnd = {
     finished: finished.length,
     finishedReads: single.filter((id) => finished.includes(id)).length,
@@ -326,6 +425,7 @@ try {
   assert.equal(service.store.get(narrowId).parallelLimit, 1);
   await otherTurnEnd(service, narrowId);
   await finishedWork(service, await create(solo), send);
+  await startRules(service, create);
   report.passed = true;
 } catch (error) {
   report.failure = error instanceof Error ? error.message : String(error);

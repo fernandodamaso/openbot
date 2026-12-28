@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import { join } from "node:path";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { type IceServer, SIGNAL_HOME_WATCH_CAPABILITY } from "@openbot/contracts/signal-protocol/messages";
 import type { RemoteMemberRole } from "@openbot/contracts/signal-protocol/ticket";
 import { sourceText } from "@openbot/i18n/source";
@@ -57,6 +58,7 @@ interface TeamWebRtcBridgeOptions {
   developmentUrl?: string | null | undefined;
   iceTransportPolicy?: "all" | "relay";
   prepareWindow?: () => void;
+  hostedAppVersion?: string | undefined;
 }
 
 const iceServerSchema = z
@@ -122,6 +124,43 @@ const bridgeMessageSchema = z
   .loose();
 type BridgeMessage = z.infer<typeof bridgeMessageSchema>;
 
+function isBridgeChannel(value: unknown): value is "rpc" | "events" | "files" | "desktop" {
+  return value === "rpc" || value === "events" || value === "files" || value === "desktop";
+}
+
+function isBridgeData(value: unknown): value is string | ArrayBuffer {
+  return typeof value === "string" || value instanceof ArrayBuffer;
+}
+
+function parseBridgeMessage(value: unknown): BridgeMessage {
+  if (isDynamicRecord(value)) {
+    const type = value.type;
+    if (type === "data") {
+      if (
+        Object.keys(value).length === 4 &&
+        typeof value.peerId === "string" &&
+        isBridgeChannel(value.channel) &&
+        isBridgeData(value.data)
+      ) {
+        return { type: "data", peerId: value.peerId, channel: value.channel, data: value.data };
+      }
+    } else if (type === "command-complete") {
+      if (Object.keys(value).length === 2 && typeof value.commandId === "string") {
+        return { type: "command-complete", commandId: value.commandId };
+      }
+    } else if (type === "egress-data") {
+      if (Object.keys(value).length === 3 && typeof value.peerId === "string" && isBridgeData(value.data)) {
+        return { type: "egress-data", peerId: value.peerId, data: value.data };
+      }
+    } else if (type === "transport-progress") {
+      if (Object.keys(value).length === 2 && typeof value.peerId === "string") {
+        return { type: "transport-progress", peerId: value.peerId };
+      }
+    }
+  }
+  return bridgeMessageSchema.parse(value);
+}
+
 type BridgeCommand =
   | {
       type: "connect";
@@ -132,6 +171,7 @@ type BridgeCommand =
       iceTransportPolicy: "all" | "relay";
       privateNetwork?: boolean;
       waitForHost?: boolean;
+      appVersion?: string;
     }
   | { type: "prepare-signal"; peerId: string; signalUrl: string; iceTransportPolicy: "all" | "relay" }
   | { type: "move-signal"; peerId: string; signalUrl: string; token: string }
@@ -208,7 +248,13 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   ) {
     yield* this.start();
     this.#peers.add(input.peerId);
-    yield* this.#command({ type: "connect", ...input, iceTransportPolicy: this.#options.iceTransportPolicy ?? "all" });
+    const { hostedAppVersion, iceTransportPolicy = "all" } = this.#options;
+    yield* this.#command({
+      type: "connect",
+      ...input,
+      iceTransportPolicy,
+      ...(input.peer === "host" && hostedAppVersion ? { appVersion: hostedAppVersion } : {}),
+    });
   }).bind(this);
 
   readonly moveSignal = Effect.fn("TeamWebRtcBridge.moveSignal")(function* (
@@ -369,7 +415,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     this.#port = port1;
     const ready = Deferred.makeUnsafe<void, RemoteWorkflowError>();
     const listener = (event: { data: unknown }) => {
-      const message = bridgeMessageSchema.parse(event.data);
+      const message = parseBridgeMessage(event.data);
       this.#handleMessage(message);
       if (message.type === "bridge-ready") Deferred.doneUnsafe(ready, Effect.void);
     };

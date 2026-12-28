@@ -12,6 +12,7 @@ import {
   CreditMediaGatewayFailed,
   type CreditMediaUpload,
 } from "../backend/workflows/credit-media";
+import { decodeWith } from "./account-service-platform";
 import type { CentralAuthOperationError } from "./central-auth-effects";
 import type { CentralAuthManager } from "./central-auth-manager";
 
@@ -31,14 +32,6 @@ export interface CreditMediaGatewayOptions {
 }
 
 type Payer = { kind: "personal" } | { kind: "server"; hostId: string };
-
-function invalidResponse(): never {
-  throw new Error(sourceText("error.workflow.mediaFailed"));
-}
-
-function decodeWith<T>(parse: (value: unknown) => T | null) {
-  return (value: unknown): T => parse(value) ?? invalidResponse();
-}
 
 function causeStatus(cause: unknown): number {
   if (typeof cause !== "object" || cause === null || !("status" in cause)) return 0;
@@ -143,16 +136,25 @@ function gatewayFor(auth: CreditMediaAuth, payers: () => Payer[]): CreditMediaGa
 
   return {
     available: () => payer() !== null,
-    catalog: () => request("/v1/media/models", { method: "GET" }, decodeWith(parseCreditMediaCatalog)),
-    balance: () => request("/v1/media/balance", { method: "GET" }, decodeWith(parseCreditMediaBalance)),
+    catalog: () =>
+      request("/v1/media/models", { method: "GET" }, decodeWith(parseCreditMediaCatalog, "error.workflow.mediaFailed")),
+    balance: () =>
+      request(
+        "/v1/media/balance",
+        { method: "GET" },
+        decodeWith(parseCreditMediaBalance, "error.workflow.mediaFailed"),
+      ),
     submit: (job, inputs) =>
       request(
         "/v1/media/jobs/",
         { method: "POST", body: submitBody(job, inputs) },
-        decodeWith(parseCreditMediaJob),
+        decodeWith(parseCreditMediaJob, "error.workflow.mediaFailed"),
         SUBMIT_TIMEOUT_MS,
       ),
-    job: (jobId) => firstOwner(requestAs(jobPath(jobId), { method: "GET" }, decodeWith(parseCreditMediaJob))),
+    job: (jobId) =>
+      firstOwner(
+        requestAs(jobPath(jobId), { method: "GET" }, decodeWith(parseCreditMediaJob, "error.workflow.mediaFailed")),
+      ),
     output: (jobId, index) => firstOwner(downloadAs(`${jobPath(jobId)}outputs/${index}`)),
   };
 }

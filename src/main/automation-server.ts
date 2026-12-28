@@ -44,6 +44,7 @@ import {
   requestModels,
   requireRunnableChange,
 } from "../backend/agent/model-tools";
+import { onlyAnnouncesNextStep } from "../backend/agent/plan-continuation";
 import { ProviderUnavailableError } from "../backend/agent/provider-unavailable";
 import type { AgentActivity, AgentLifecycleFailed, AgentService } from "../backend/agent-service";
 import { writeFileAtomically } from "../backend/atomic-json-file";
@@ -66,18 +67,12 @@ const INSTRUCTIONS_BODY_LIMIT_BYTES = 256 * 1024;
 const LONG_TEXT_BODY_LIMIT_BYTES = 1024 * 1024;
 const AGENT_PATH =
   /^\/v1\/agents\/([^/]+)\/(messages|pending|settings|profile|instructions|agents|routines|context\/clear|deliveries\/([^/]+)|prompts\/([^/]+)\/answer|approvals\/([^/]+)\/respond|routines\/([^/]+)\/delete|routines\/([^/]+))$/;
-type DeliveryState = Pick<QueueDelivery, "recipientAgentId" | "turnId" | "error" | "status">;
+type DeliveryState = Pick<QueueDelivery, "recipientAgentId" | "turnId" | "error" | "status"> & {
+  earlierTurnIds?: readonly string[];
+};
 
-function answerTurn({ status, turnId }: DeliveryState) {
-  switch (status) {
-    case "completed":
-    case "cancelled":
-    case "failed":
-    case "interrupted":
-      return turnId;
-    default:
-      return null;
-  }
+function hasEnded(status: DeliveryState["status"]): boolean {
+  return status === "completed" || status === "cancelled" || status === "failed" || status === "interrupted";
 }
 
 class AutomationServerFailed extends Schema.TaggedError<AutomationServerFailed>()("AutomationServerFailed", {
@@ -478,10 +473,14 @@ export class AutomationServer {
     if (!id) throw new HttpError(404, "not found");
     const state = this.#options.delivery(id);
     if (state?.recipientAgentId !== agentId) throw new HttpError(404, "not found");
-    const { status, turnId, error } = state;
-    const finished = answerTurn(state);
-    const answer = finished ? this.#options.turnAnswer(agentId, finished) : null;
-    return { id, status, turnId, error, answer };
+    const { status, turnId, error, earlierTurnIds = [] } = state;
+    if (!hasEnded(status)) return { id, status, turnId, error, answer: null };
+    const answer = turnId ? this.#options.turnAnswer(agentId, turnId) : null;
+    const earlierAnswers = earlierTurnIds.flatMap((earlierTurnId) => {
+      const text = this.#options.turnAnswer(agentId, earlierTurnId);
+      return text === null || text === answer || onlyAnnouncesNextStep(text) ? [] : [text];
+    });
+    return { id, status, turnId, error, answer, ...(earlierAnswers.length > 0 ? { earlierAnswers } : {}) };
   }
 
   #requireAgent(agentId: string, routine = false) {

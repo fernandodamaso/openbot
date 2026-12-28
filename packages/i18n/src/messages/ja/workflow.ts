@@ -794,6 +794,8 @@ export const messages = {
   "workflow.builder.change.linked": "接続",
   "workflow.page.failed": "OpenBot で実行できませんでした。もう一度お試しください。",
   "workflow.page.needsNewerApp":
-    "このワークフローには新しいバージョンの OpenBot のステップがあります。変更するには OpenBot を更新してください。",
+    "このワークフローには新しいバージョンの OpenBot のステップがあります。変更するには、このコンピュータの OpenBot アプリを更新してください。",
+  "workflow.page.needsReload":
+    "このワークフローには新しいバージョンの OpenBot のステップがあります。変更するには、このページを再読み込みしてください。",
   "workflow.page.manageOnly": "このワークフローを変更するには、各エージェントの管理アクセスが必要です。",
 } as const satisfies PartialTranslation<typeof source>;

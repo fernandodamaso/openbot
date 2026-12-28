@@ -10,7 +10,7 @@ export async function smallerPhoto(uri: string, name: string): Promise<{ uri: st
   const original = { uri, name };
   if (!/\.(jpe?g|heic|heif)$/iu.test(name)) return original;
   await loadPhotoQualityPreference().catch(() => undefined);
-  if (usePhotoQualityPreference.getState().fullQuality) return original;
+  if (usePhotoQualityPreference.getState().enabled) return original;
   const natives = new Set<{ release(): void }>();
   try {
     const file = new File(uri);

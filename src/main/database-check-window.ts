@@ -2,7 +2,8 @@ import type { AppTranslate, TranslatedLocale } from "@openbot/i18n";
 import { localeDirection } from "@openbot/i18n";
 import { Effect } from "effect";
 import { BrowserWindow, nativeTheme } from "electron";
-import { escapeHtml, lockedDataPagePreferences } from "./locked-data-page";
+import { escapeHtml } from "../backend/html-text";
+import { lockedDataPagePreferences } from "./locked-data-page";
 
 const PARTITION = "openbot-database-check";
 const SHOW_DELAY_MS = 1_000;

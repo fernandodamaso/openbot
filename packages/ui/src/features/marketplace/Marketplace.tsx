@@ -239,10 +239,10 @@ function MarketplaceWindow(props: Omit<MarketplaceProps, "open" | "onOpenChange"
           )}
         </Show>
       </div>
-      <p class="marketplace-visually-hidden" role="status" data-live-announcer="">
+      <p class="sr-only" role="status" data-live-announcer="">
         {props.model.notice()}
       </p>
-      <p class="marketplace-visually-hidden" role="alert" data-live-announcer="">
+      <p class="sr-only" role="alert" data-live-announcer="">
         {props.model.error()}
       </p>
     </>

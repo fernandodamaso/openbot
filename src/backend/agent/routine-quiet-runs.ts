@@ -14,7 +14,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { CLOSE_WAIT_TOOL } from "../agent-waits/agent-waits";
 import { piOpenBotToolName } from "../pi-mcp-names";
-import { bridgedToolName, getString, type ThreadItem } from "../protocol";
+import { bridgedToolName, getRecord, getString, type ThreadItem } from "../protocol";
 import { isNoUpdateCallText } from "./no-update-call-text";
 
 export const ROUTINE_NO_UPDATE_MARKER = "[[no-update]]";
@@ -100,6 +100,8 @@ const NO_FAILURE_REASON = new RegExp(`^(?:${NO_FAILURE_WORDS.join("|")})\\s*(?:[
 
 export type RoutineFailureReport = "questioned" | "failed";
 
+export type RoutineFailureWithdrawal = "withdrawn" | "failed";
+
 export function saysNothingFailed(reason: string): boolean {
   return NO_FAILURE_REASON.test(reason.trim());
 }
@@ -119,6 +121,12 @@ export function isAcceptedFailureReport(item: ThreadItem): boolean {
     getString(item, "status") !== "failed" &&
     getString(item, "status") !== "declined"
   );
+}
+
+export function withdrawsFailureReport(item: ThreadItem): boolean {
+  const args = getRecord(item, "arguments");
+  const toolArgs = bridgedToolName(item) === null ? args : getRecord(args, "arguments");
+  return toolArgs?.withdraw === true;
 }
 
 function callsOpenBotTool(item: ThreadItem, name: string): boolean {
@@ -220,16 +228,6 @@ export function isRoutineNoUpdateLookalike(text: string): boolean {
   if (BRACKETS_ONLY.test(answer)) return true;
   const markerShaped = MARKER_OPENER.test(answer) || JOINED_WORDS.test(answer);
   return markerShaped && NO_UPDATE_LOOKALIKE_PHRASES.includes(lookalikePhrase(answer));
-}
-
-export function saysNothingNew(text: string): boolean {
-  return (
-    visibleText(text) === "" ||
-    isEmptyRunAnswer(text) ||
-    isFillerAnswer(text) ||
-    isRoutineNoUpdateLookalike(text) ||
-    isNoUpdateCallText(text)
-  );
 }
 
 export function mayBecomeRoutineNoUpdateLookalike(text: string): boolean {
@@ -378,7 +376,7 @@ export function keptQuietAnswer(message: ConversationMessage): boolean {
   return isTextAnswer(message) && message.text.trim() !== "" && !isNoUpdateAnswer(message.text);
 }
 
-export function carriesMedia({ attachments, imageGeneration, videoGeneration }: ConversationMessage): boolean {
+function carriesMedia({ attachments, imageGeneration, videoGeneration }: ConversationMessage): boolean {
   return Boolean(attachments?.length || imageGeneration || videoGeneration);
 }
 

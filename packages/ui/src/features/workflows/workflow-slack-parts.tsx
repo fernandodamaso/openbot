@@ -9,12 +9,12 @@ import {
   type WorkflowSlackEvent,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import { AtSign, CirclePlus, Hash, Megaphone, MessageSquare, MessageSquareReply, Zap } from "@openbot/ui";
-import type { JSX } from "@solidjs/web";
+import { AtSign, Hash, MessageSquare, Zap } from "@openbot/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 import { SlackMark } from "../settings/brand-marks";
 import { useBoard } from "./workflow-board";
+import { ACTION_ICONS, EMOJI_LABEL } from "./workflow-channel-parts";
 import { asString, type Choice, oneOf, useField, useTextField } from "./workflow-node-parts";
 import { InputRow, SettingRow, StaticRow } from "./workflow-setting-rows";
 
@@ -31,19 +31,6 @@ const ACTION_LABEL = {
   post: "workflow.discord.action.post",
   react: "workflow.discord.action.react",
 } as const satisfies Record<WorkflowSlackAction, AppTextKey>;
-
-const ACTION_ICONS: Record<WorkflowSlackAction, () => JSX.Element> = {
-  reply: () => <MessageSquareReply aria-hidden="true" />,
-  post: () => <Megaphone aria-hidden="true" />,
-  react: () => <CirclePlus aria-hidden="true" />,
-};
-
-const EMOJI_LABEL = {
-  "✅": "workflow.discord.emoji.check",
-  "👀": "workflow.discord.emoji.eyes",
-  "🎉": "workflow.discord.emoji.party",
-  "❌": "workflow.discord.emoji.cross",
-} as const satisfies Record<WorkflowSlackEmoji, AppTextKey>;
 
 function useWorkspaces() {
   const board = useBoard();

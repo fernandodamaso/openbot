@@ -1,4 +1,3 @@
-import { fileReferenceBadge, fileReferenceTone } from "@openbot/brand/file-reference";
 import { isStudioProject } from "@openbot/contracts/game-studio";
 import {
   type AttachmentSummary,
@@ -31,9 +30,10 @@ import { useText } from "@openbot/ui/text";
 import { type JSX, Portal } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { AgentPicker } from "../agents/AgentPicker";
-import { type AttachmentMediaSource, fileBadge } from "../conversation/AttachmentCards";
+import type { AttachmentMediaSource } from "../conversation/AttachmentCards";
 import { ImageLightbox, type ImageLightboxOpening, isLightboxImage } from "../conversation/ImageLightbox";
 import {
+  FileBadge,
   FileDeleteDialog,
   FileList,
   FileListStatus,
@@ -1212,13 +1212,7 @@ export function LibraryPage(props: LibraryPageProps) {
                                   onClick={(event) => activate(file(), event)}
                                 >
                                   <span class="library-file-name">
-                                    <span
-                                      class="files-file-visual"
-                                      data-file-tone={fileReferenceTone(file().name)}
-                                      aria-hidden="true"
-                                    >
-                                      {fileReferenceBadge(file().name) ?? fileBadge(file())}
-                                    </span>
+                                    <FileBadge file={file()} />
                                     <span class="library-truncate">{file().name}</span>
                                   </span>
                                   <Show when={tileSource(file())}>
@@ -1256,18 +1250,7 @@ export function LibraryPage(props: LibraryPageProps) {
                             onClick={(event) => activate(file(), event)}
                           >
                             <span class="library-folder-tile-thumb" ref={(element) => thumbnails.set(id, element)}>
-                              <Show
-                                when={isPicture(file())}
-                                fallback={
-                                  <span
-                                    class="files-file-visual"
-                                    data-file-tone={fileReferenceTone(file().name)}
-                                    aria-hidden="true"
-                                  >
-                                    {fileReferenceBadge(file().name) ?? fileBadge(file())}
-                                  </span>
-                                }
-                              >
+                              <Show when={isPicture(file())} fallback={<FileBadge file={file()} />}>
                                 <img src={pictureUrl(file()) ?? ""} alt="" loading="lazy" draggable="false" />
                               </Show>
                             </span>

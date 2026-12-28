@@ -478,41 +478,36 @@ export class AgentThreadStore {
   }
 
   rename(threadId: string, title: string): void {
-    this.#database.dispatch(
-      `agent-thread-renamed:${threadId}:${randomUUID()}`,
-      [{ aggregateType: "agent-thread", aggregateId: threadId, eventType: "agent-thread.renamed", payload: {} }],
-      (db, sequences) => {
-        db.prepare(
-          `UPDATE projection_agent_threads SET title = ?, title_source = 'user', last_event_sequence = ?
-           WHERE thread_id = ?`,
-        ).run(title, sequences[0] ?? 0, threadId);
-        return null;
-      },
-    );
+    this.#updateTitle("renamed", threadId, title, "title = ?, title_source = 'user'", "thread_id = ?");
   }
 
   retitle(threadId: string, title: string): void {
-    this.#database.dispatch(
-      `agent-thread-retitled:${threadId}:${randomUUID()}`,
-      [{ aggregateType: "agent-thread", aggregateId: threadId, eventType: "agent-thread.renamed", payload: {} }],
-      (db, sequences) => {
-        db.prepare(
-          `UPDATE projection_agent_threads SET title = ?, last_event_sequence = ?
-           WHERE thread_id = ? AND title_source <> 'user'`,
-        ).run(title, sequences[0] ?? 0, threadId);
-        return null;
-      },
-    );
+    this.#updateTitle("retitled", threadId, title, "title = ?", "thread_id = ? AND title_source <> 'user'");
   }
 
   nameAutomatically(threadId: string, title: string): void {
+    this.#updateTitle(
+      "named",
+      threadId,
+      title,
+      "title = ?, title_source = 'agent'",
+      "thread_id = ? AND title_source = 'auto'",
+    );
+  }
+
+  #updateTitle(
+    command: "renamed" | "retitled" | "named",
+    threadId: string,
+    title: string,
+    assignments: string,
+    condition: string,
+  ): void {
     this.#database.dispatch(
-      `agent-thread-named:${threadId}:${randomUUID()}`,
+      `agent-thread-${command}:${threadId}:${randomUUID()}`,
       [{ aggregateType: "agent-thread", aggregateId: threadId, eventType: "agent-thread.renamed", payload: {} }],
       (db, sequences) => {
         db.prepare(
-          `UPDATE projection_agent_threads SET title = ?, title_source = 'agent', last_event_sequence = ?
-           WHERE thread_id = ? AND title_source = 'auto'`,
+          `UPDATE projection_agent_threads SET ${assignments}, last_event_sequence = ? WHERE ${condition}`,
         ).run(title, sequences[0] ?? 0, threadId);
         return null;
       },

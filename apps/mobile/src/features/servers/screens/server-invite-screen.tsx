@@ -2,13 +2,13 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { PERMANENT_INVITE_EXPIRES_AT_MS } from "@openbot/contracts/invite-links";
 import { normalizeEmailAddress } from "@openbot/contracts/validation";
 import { runTeamEffect } from "@openbot/team-client";
-import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useState } from "react";
 import { Share } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { copyValue } from "@/features/servers/components/openbot-mcp-parts";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { SERVER_ROLE_KEYS, SERVER_ROLE_LABEL_KEYS } from "@/features/servers/model/server-role";
 import { useServerMembers } from "@/features/servers/model/use-server-members";
@@ -136,20 +136,6 @@ export function ServerInviteScreen() {
     });
   }
 
-  function copy(url: string) {
-    void Clipboard.setStringAsync(url)
-      .then(() => haptics.notification("success"))
-      .catch((error: unknown) => {
-        const text = currentText();
-        showFailureAlert(
-          error,
-          "other",
-          text.t("mobile.server.members.copyFailed"),
-          text.t("mobile.server.members.copyFailedBody"),
-        );
-      });
-  }
-
   const createdNote = created
     ? inviteUsed
       ? t("mobile.server.members.inviteUsed")
@@ -272,7 +258,7 @@ export function ServerInviteScreen() {
               {created.inviteUrl}
             </Typography.Paragraph>
           </SettingsRow>
-          <SettingsRow disclosure={false} disabled={inviteUsed} onPress={() => copy(created.inviteUrl)}>
+          <SettingsRow disclosure={false} disabled={inviteUsed} onPress={() => copyValue(created.inviteUrl)}>
             <Typography.Paragraph className="text-accent">{t("mobile.server.members.copyLink")}</Typography.Paragraph>
           </SettingsRow>
           <SettingsRow

@@ -1,16 +1,7 @@
-import type { DOMProps } from "expo/dom";
 import { useMemo, useState } from "react";
-import { expoGoDomOptions } from "@/shared/lib/expo-go-dom";
+import { HIDDEN_DOM } from "@/shared/lib/expo-go-dom";
 import { type MermaidJob, receiveMermaidResult, useMermaidJobs } from "../model/mermaid-diagrams";
 import MermaidRenderer from "./mermaid-renderer.dom";
-
-export const HIDDEN_DOM: DOMProps = {
-  ...expoGoDomOptions,
-  containerStyle: { flex: 0, height: 1, left: 0, opacity: 0, position: "absolute", top: 0, width: 1 },
-  pointerEvents: "none",
-  scrollEnabled: false,
-  style: { flex: 0, height: 1, width: 1 },
-};
 
 function MermaidRendererInstance({ jobs, strict }: { jobs: readonly MermaidJob[]; strict: boolean }) {
   const [started, setStarted] = useState(false);

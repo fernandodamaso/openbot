@@ -1,16 +1,7 @@
-import { Check, ChevronsUpDown, DropdownMenu } from "@openbot/ui";
+import { ChevronsUpDown, DropdownMenu } from "@openbot/ui";
 import { createUniqueId, For, Show } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { useText } from "../../text";
-
-function MenuMark(props: { on: boolean }) {
-  return (
-    <span class="ui-menu-check" data-checked={props.on ? "" : undefined}>
-      <Show when={props.on}>
-        <Check aria-hidden="true" />
-      </Show>
-    </span>
-  );
-}
 
 export function ModelChoiceMenu<T extends string>(props: {
   label: string;

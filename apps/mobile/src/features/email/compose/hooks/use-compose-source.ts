@@ -6,6 +6,7 @@ import {
   type EmailOverview,
   emailReplyAllAddresses,
   emailReplyFrom,
+  isEmailMessageRef,
 } from "@openbot/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -37,22 +38,8 @@ export type ComposeSourceState =
   | { kind: "noAccount" }
   | { kind: "ready"; key: string; source: ComposeSource };
 
-function isRef(value: unknown): value is EmailMessageRef {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "folderPath" in value &&
-    typeof value.folderPath === "string" &&
-    value.folderPath.length > 0 &&
-    "uid" in value &&
-    typeof value.uid === "number" &&
-    Number.isInteger(value.uid) &&
-    value.uid > 0
-  );
-}
-
 function refsFrom(value: unknown): EmailMessageRef[] {
-  return Array.isArray(value) ? value.filter(isRef).map(plainRef).slice(-EMAIL_LIMITS.threadMessages) : [];
+  return Array.isArray(value) ? value.filter(isEmailMessageRef).map(plainRef).slice(-EMAIL_LIMITS.threadMessages) : [];
 }
 
 function parseRefs(text: string | undefined): EmailMessageRef[] {

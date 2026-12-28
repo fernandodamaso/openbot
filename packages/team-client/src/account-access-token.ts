@@ -1,6 +1,6 @@
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
-import { accountBookmarkHeaders, rememberAccountBookmark } from "./account-bookmark";
+import { accountBookmarkHeaders, accountOrigin, rememberAccountBookmark } from "./account-bookmark";
 import { accountRetryAfterMs } from "./account-retry-after";
 import { clientRuntime } from "./client-runtime";
 
@@ -82,14 +82,6 @@ export function requiresAccountSessionToken(path: string, method = "GET"): boole
   if (pathname === "/v2/remote/sessions" && upperMethod === "POST") return true;
   if (upperMethod === "POST" && /^\/v2\/hosting\/servers\/[^/]+\/activity$/u.test(pathname)) return true;
   return SESSION_TOKEN_PATHS.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
-}
-
-function accountOrigin(apiUrl: string): string | null {
-  try {
-    return new URL(apiUrl).origin;
-  } catch {
-    return null;
-  }
 }
 
 function grantFrom(value: unknown, sentAt: number, receivedAt: number, serverDate: string | null): AccessGrant | null {

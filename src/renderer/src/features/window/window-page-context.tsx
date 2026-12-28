@@ -82,6 +82,12 @@ const context = createSimpleContext({
       setPricingMount(undefined);
       leave();
     }
+
+    function openOnActiveServer(open: (serverId: string) => void) {
+      leavePricing();
+      const serverId = activeServerId();
+      if (serverId) open(serverId);
+    }
     const [creditsOpen, setCreditsOpen] = createSignal<{ serverId: string | null } | null>(null);
     function closeCredits() {
       if (untrack(creditsOpen)) setCreditsOpen(null);
@@ -230,14 +236,10 @@ const context = createSimpleContext({
         if (!listShown) layout.setNarrowPane("workspace");
       },
       openTasks(source: HTMLElement | null) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openTasks(serverId, source);
+        openOnActiveServer((serverId) => usage.openTasks(serverId, source));
       },
       openSchedule(source: HTMLElement | null) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openSchedule(serverId, source);
+        openOnActiveServer((serverId) => usage.openSchedule(serverId, source));
       },
       openWorkflows(source: HTMLElement | null, workflow?: { serverId: string; workflowId: string }) {
         leavePricing();
@@ -245,39 +247,25 @@ const context = createSimpleContext({
         if (serverId) usage.openWorkflows(serverId, source, workflow?.workflowId);
       },
       openUsage(source: HTMLElement | null) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openUsage(serverId, source);
+        openOnActiveServer((serverId) => usage.openUsage(serverId, source));
       },
       openLibrary(source: HTMLElement | null) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openLibrary(serverId, source);
+        openOnActiveServer((serverId) => usage.openLibrary(serverId, source));
       },
       openCrm(source: HTMLElement | null, connectors = false) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openCrm(serverId, source, connectors);
+        openOnActiveServer((serverId) => usage.openCrm(serverId, source, connectors));
       },
       openGameStudio(source: HTMLElement | null) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openGameStudio(serverId, source);
+        openOnActiveServer((serverId) => usage.openGameStudio(serverId, source));
       },
       openTables(name: string) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openTables(serverId, name);
+        openOnActiveServer((serverId) => usage.openTables(serverId, name));
       },
       openEmail(source: HTMLElement | null) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openEmail(serverId, source);
+        openOnActiveServer((serverId) => usage.openEmail(serverId, source));
       },
       openDashboard(source: HTMLElement | null) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openDashboard(serverId, source);
+        openOnActiveServer((serverId) => usage.openDashboard(serverId, source));
       },
       openSettings(source: HTMLElement | null) {
         leavePricing();

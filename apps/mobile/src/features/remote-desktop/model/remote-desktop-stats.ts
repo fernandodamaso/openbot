@@ -1,5 +1,6 @@
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { useSyncExternalStore } from "react";
+import { createListeners } from "@/shared/lib/listeners";
 
 export interface RemoteDesktopStats {
   width: number | null;
@@ -26,16 +27,7 @@ interface Totals {
 let current: RemoteDesktopStats | null = null;
 let previous: Totals | null = null;
 let open = false;
-const listeners = new Set<() => void>();
-
-function notify() {
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+const { subscribe, notify } = createListeners();
 
 function numberAt(record: unknown, key: string): number | null {
   if (!isDynamicRecord(record)) return null;

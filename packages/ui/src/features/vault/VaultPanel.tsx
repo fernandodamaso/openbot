@@ -1,25 +1,24 @@
-import type {
-  VaultCardBrand,
-  VaultCardSummary,
-  VaultContactFields,
-  VaultContactSummary,
-  VaultImportResult,
-  VaultItemKind,
-  VaultItemSummary,
-  VaultSaveInput,
-  VaultSecretField,
-  VaultSecretRequest,
-  VaultState,
-  VaultTwoStepCodes,
-} from "@openbot/contracts/ipc";
 import {
   API_KEY_NAME_PATTERN,
   cardBrand,
+  EMPTY_VAULT_CONTACT,
   VAULT_API_KEY_LIMIT,
   VAULT_COUNTRY_CODES,
   VAULT_NOTES_LIMIT,
   VAULT_PASSWORD_LIMIT,
   VAULT_TEXT_LIMIT,
+  type VaultCardBrand,
+  type VaultCardSummary,
+  type VaultContactFields,
+  type VaultContactSummary,
+  type VaultImportResult,
+  type VaultItemKind,
+  type VaultItemSummary,
+  type VaultSaveInput,
+  type VaultSecretField,
+  type VaultSecretRequest,
+  type VaultState,
+  type VaultTwoStepCodes,
   vaultExpiryText,
 } from "@openbot/contracts/ipc";
 import { normalizeTwoStepKey } from "@openbot/contracts/two-step-code";
@@ -199,19 +198,6 @@ type ContactDraft = { kind: "contact" } & VaultContactFields;
 type ApiKeyDraft = { kind: "apiKey"; name: string; notes: string; key: string };
 type Draft = LoginDraft | CardDraft | ContactDraft | ApiKeyDraft;
 
-const EMPTY_CONTACT: VaultContactFields = {
-  label: "",
-  fullName: "",
-  address: "",
-  address2: "",
-  city: "",
-  region: "",
-  postalCode: "",
-  country: "",
-  phone: "",
-  email: "",
-};
-
 function draftOf(kind: VaultItemKind, item: VaultItemSummary | null): Draft {
   if (kind === "login")
     return item?.kind === "login"
@@ -259,7 +245,7 @@ function draftOf(kind: VaultItemKind, item: VaultItemSummary | null): Draft {
     const { id: _id, kind: _kind, ...fields } = item;
     return { kind, ...fields };
   }
-  return { kind, ...EMPTY_CONTACT };
+  return { kind, ...EMPTY_VAULT_CONTACT };
 }
 
 function prefilled(draft: Draft, values: Readonly<Record<string, string>>): Draft {

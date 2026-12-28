@@ -99,6 +99,7 @@ interface StartLog {
 interface AgentProfileBody {
   computerUse?: boolean;
   computerUseReady?: boolean;
+  computerUseProblem?: string;
   computerUseNext?: string;
   computerUseInThisThread?: boolean;
 }
@@ -133,6 +134,7 @@ const computerUseServer = mcpServerConfig({
   args: ["--version"],
 });
 
+const DRIVER_PROBLEM = "The Computer Use driver did not start.";
 let computerUseReady = true;
 const computerUseStops: string[] = [];
 let operatorId = "";
@@ -195,6 +197,7 @@ const agents = new AgentService({
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   credentials: NO_PROVIDER_CREDENTIALS,
   computerUseMcpServer: () => (computerUseReady ? computerUseServer : null),
+  computerUseProblem: () => DRIVER_PROBLEM,
   stopComputerUse: (agentId) => {
     computerUseStops.push(agentId);
     return Effect.void;
@@ -274,6 +277,11 @@ try {
     "A side thread is still told that Computer Use is not ready and where to fix it when the driver does not run",
     stopped.computerUse === "not-ready" && stopped.namesSettings && stopped.body?.computerUseReady === false,
     JSON.stringify(stopped),
+  );
+  pass(
+    "read_agent gives the reason when the driver does not run, and no reason when Computer Use is ready",
+    stopped.body?.computerUseProblem === DRIVER_PROBLEM && main.body?.computerUseProblem === undefined,
+    JSON.stringify([stopped.body, main.body]),
   );
 
   const refreshForAnotherReason = () => runCauseEffect(agents.refreshAllAgentRuntimes("after-background-work"));

@@ -1,17 +1,14 @@
-import type { AttachmentSummary, ChannelMessage, ChannelSummary } from "@openbot/contracts/ipc";
+import type { ChannelMessage, ChannelSummary } from "@openbot/contracts/ipc";
 import { ArrowLeft } from "@openbot/ui";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { ChannelActivityIndicator, type ChannelWorker } from "@openbot/ui/features/channels/ChannelActivityIndicator";
 import { ChannelAvatar } from "@openbot/ui/features/channels/ChannelAvatar";
-import { AttachmentCards } from "@openbot/ui/features/conversation/AttachmentCards";
-import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
-import { safeBrowserUrl } from "@openbot/ui/features/conversation/RichMessageText";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { avatarAgent, bubbleColors, composerAgents, lookProfile } from "./agent-look";
 import { ChatComposer } from "./ChatComposer";
+import { ChatMessageBody } from "./ChatMessageBody";
 import { type BottomStick, stickToBottom } from "./stick-to-bottom";
-import { UserMessageText } from "./UserMessageText";
 import { isChatMessage, type OpenChannel, type Workspace } from "./workspace";
 
 export function ChannelScreen(props: {
@@ -70,15 +67,6 @@ function ChannelView(props: {
       return agent ? [{ id, name: agent.name, agent: lookProfile(agent, state()) }] : [];
     });
   });
-  function openLink(url: string) {
-    const safe = safeBrowserUrl(url);
-    if (safe) window.open(safe, "_blank", "noopener");
-  }
-  function openAttachment(attachment: AttachmentSummary) {
-    const url = props.workspace.media.url(attachment.id);
-    if (url) window.open(url, "_blank", "noopener");
-    else void props.workspace.saveChannelFile(attachment);
-  }
 
   createEffect(
     () => props.channel.id,
@@ -151,47 +139,15 @@ function ChannelView(props: {
                       <span>{agent()?.name ?? entry().author.name}</span>
                     </button>
                   </Show>
-                  <Show when={entry().message.attachments?.length ? entry().message.attachments : undefined}>
-                    {(files) => (
-                      <div class={mine(entry()) ? "ch-files ch-files-user" : "ch-files"}>
-                        <AttachmentCards
-                          attachments={files()}
-                          mediaSource={props.workspace.media}
-                          onPreview={openAttachment}
-                          onAction={(attachment) => void props.workspace.saveChannelFile(attachment)}
-                        />
-                      </div>
-                    )}
-                  </Show>
-                  <Show when={entry().message.text.trim()}>
-                    <Show
-                      when={!mine(entry())}
-                      fallback={
-                        <div class="ch-bubble ch-user">
-                          <UserMessageText
-                            body={entry().message.text}
-                            agents={agents()}
-                            attachments={entry().message.attachments}
-                            onSelectAgent={(agentId) => props.onOpenAgent(agentId)}
-                            onOpenLink={openLink}
-                            onOpenAttachment={openAttachment}
-                          />
-                        </div>
-                      }
-                    >
-                      <div class="ch-bubble ch-agent message-markdown">
-                        <MarkdownMessageText
-                          body={entry().message.text}
-                          agentText={entry().author.kind === "agent"}
-                          streaming={entry().message.status === "streaming"}
-                          agents={agents()}
-                          attachments={entry().message.attachments}
-                          onSelectAgent={(agentId) => props.onOpenAgent(agentId)}
-                          onOpenLink={openLink}
-                        />
-                      </div>
-                    </Show>
-                  </Show>
+                  <ChatMessageBody
+                    message={entry().message}
+                    own={mine(entry())}
+                    agentText={entry().author.kind === "agent"}
+                    agents={agents()}
+                    media={props.workspace.media}
+                    onSelectAgent={(agentId) => props.onOpenAgent(agentId)}
+                    onSave={(attachment) => void props.workspace.saveChannelFile(attachment)}
+                  />
                 </>
               );
             }}

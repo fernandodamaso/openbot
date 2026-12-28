@@ -1,3 +1,4 @@
+import { approvalCommandText, shortPath } from "@openbot/team-client/approval-command";
 import { approvalToolKey } from "@openbot/team-client/approval-tool";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
@@ -9,7 +10,7 @@ import { ScrollView, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { showWarningAlert } from "@/features/analytics/failure-reports";
 import { useChatCardSurface } from "@/features/chat/components/chat-bubble-fill";
-import { approvalCommandText, approvalTitle, shortPath } from "@/features/chat/model/approval-text";
+import { approvalTitle } from "@/features/chat/model/approval-text";
 import {
   phoneNetwork,
   refreshPhoneNetwork,

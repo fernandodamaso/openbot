@@ -27,7 +27,8 @@ import { Typography } from "heroui-native";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
-import { RoutineDatePicker, RoutineTimePicker } from "@/features/agents/components/routine-schedule-time";
+import { DateRow } from "@/features/agents/components/date-row";
+import { RoutineTimePicker } from "@/features/agents/components/routine-schedule-time";
 import { useMinuteClock } from "@/features/servers/components/follow-up-extras";
 import { FollowUpSourceRows } from "@/features/servers/components/follow-up-source-rows";
 import { ServerAvatar } from "@/features/servers/components/server-avatar";
@@ -478,7 +479,8 @@ function EditFields({ item, snapshot, pending, change, failure }: FollowUpsScree
           onChange={setHasDeadline}
         />
         {hasDeadline ? (
-          <RoutineDatePicker
+          <DateRow
+            label={t("mobile.agent.record.date")}
             date={local.slice(0, 10)}
             disabled={pending}
             onChange={(date) => setLocal((value) => date + value.slice(10))}

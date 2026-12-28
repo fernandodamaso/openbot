@@ -11,12 +11,13 @@ import {
   parseCreditRedeemResult,
   parseCreditsState,
 } from "@openbot/contracts/credits";
-import { sourceText } from "@openbot/i18n/source";
 import { Effect, type Layer } from "effect";
 import {
   type AccountRequestClient,
   type AccountServiceFailure,
   AccountServicePlatform,
+  decodeWith,
+  jsonPost,
 } from "./account-service-platform";
 
 export class CreditsDesktopService {
@@ -82,36 +83,8 @@ const redeemCreditCode = Effect.fn("CreditsDesktop.redeem")(function* (request: 
   return yield* platform.request("/v1/me/credits/redeem", jsonPost(request), decodeCreditRedeemResult);
 });
 
-function jsonPost(body: CreditCheckoutRequest | CreditTransferRequest | CreditRedeemRequest): RequestInit {
-  return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-}
-
-function decodeCreditsState(value: unknown): CreditsState {
-  const state = parseCreditsState(value);
-  if (!state) throw new Error(sourceText("error.billing.invalidResponse"));
-  return state;
-}
-
-function decodeCreditRedeemResult(value: unknown): CreditRedeemResult {
-  const result = parseCreditRedeemResult(value);
-  if (!result) throw new Error(sourceText("error.billing.invalidResponse"));
-  return result;
-}
-
-function decodeCreditActivity(value: unknown): CreditActivity {
-  const activity = parseCreditActivity(value);
-  if (!activity) throw new Error(sourceText("error.billing.invalidResponse"));
-  return activity;
-}
-
-function decodeCreditCatalog(value: unknown): CreditMediaCatalog {
-  const catalog = parseCreditMediaCatalog(value);
-  if (!catalog) throw new Error(sourceText("error.billing.invalidResponse"));
-  return catalog;
-}
-
-function decodeCheckoutUrl(value: unknown): string {
-  const url = parseCreditCheckoutUrl(value);
-  if (!url) throw new Error(sourceText("error.billing.notStripePage"));
-  return url;
-}
+const decodeCreditsState = decodeWith(parseCreditsState, "error.billing.invalidResponse");
+const decodeCreditRedeemResult = decodeWith(parseCreditRedeemResult, "error.billing.invalidResponse");
+const decodeCreditActivity = decodeWith(parseCreditActivity, "error.billing.invalidResponse");
+const decodeCreditCatalog = decodeWith(parseCreditMediaCatalog, "error.billing.invalidResponse");
+const decodeCheckoutUrl = decodeWith(parseCreditCheckoutUrl, "error.billing.notStripePage");

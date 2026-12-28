@@ -1,8 +1,4 @@
-import {
-  type RemoteControlPolicy,
-  remoteControlAskLockedRemotely,
-  remoteControlAskRefused,
-} from "@openbot/contracts/ipc";
+import { remoteControlAskLockedRemotely, remoteControlAskRefused } from "@openbot/contracts/ipc";
 import {
   HOST_REMOTE_CONTROL_POLICY_CAPABILITY,
   HOST_REMOTE_CONTROL_POLICY_ROUTES,
@@ -13,15 +9,7 @@ import { parseRemoteControlPolicy } from "../ipc/server-inputs";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireOwner } from "./request-helpers";
-
-function parsePolicy(body: unknown): RemoteControlPolicy {
-  try {
-    return parseRemoteControlPolicy(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : sourceText("error.remote.controlUnavailable"));
-  }
-}
+import { parsedInput, readJson, requireOwner } from "./request-helpers";
 
 export async function routeHostRemoteControlPolicy(
   context: TeamApiRequestContext,
@@ -40,7 +28,7 @@ export async function routeHostRemoteControlPolicy(
   requireOwner(member);
   const body = await readJson(request);
   if (url.pathname === HOST_REMOTE_CONTROL_POLICY_ROUTES.settings) return json(200, policy.get());
-  const change = parsePolicy(body);
+  const change = parsedInput(parseRemoteControlPolicy, body, sourceText("error.remote.controlUnavailable"));
   const current = policy.get();
   if (remoteControlAskRefused(current, change))
     throw new HttpError(400, sourceText("error.remote.controlAskUnavailable"));

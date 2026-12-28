@@ -45,6 +45,7 @@ import {
 import { takesWindowPicture, withoutLockedScreenPicture, writesPictureInScript } from "./cua-driver-locked-screen";
 import { parseAnswerLine, rewriteCallAnswer } from "./cua-driver-structured-text";
 import { WindowControls } from "./cua-driver-window-controls";
+import type { LinuxDesktopShell } from "./linux-desktop-entry";
 
 const MAX_REQUEST_LINE_BYTES = 1_048_576;
 
@@ -649,7 +650,7 @@ interface PendingCall {
   at: number;
   input: boolean;
   atPoint: boolean;
-  openAppsCanBeUnlisted: boolean;
+  waylandShell: LinuxDesktopShell | null;
   screenLocked: boolean;
   scriptWritesPicture: boolean;
   settle?: (() => void) | undefined;
@@ -962,7 +963,7 @@ function withCopy(
   const answer = corrected ?? parsed;
   read?.(answer);
   const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? corrected;
-  const rewritten = rewriteCallAnswer(compacted ?? answer, call?.tool, call?.atPoint, call?.openAppsCanBeUnlisted);
+  const rewritten = rewriteCallAnswer(compacted ?? answer, call?.tool, call?.atPoint, call?.waylandShell);
   if (rewritten !== null) return Buffer.from(`${rewritten}\n`, "utf8");
   return compacted ? Buffer.from(`${JSON.stringify(compacted)}\n`, "utf8") : line;
 }
@@ -1059,7 +1060,7 @@ export class CuaDriverActionTap {
   readonly #checksLaunches: boolean;
   readonly #openFinderFolders: OpenFinderFolders | null;
   readonly #limitsRecoveryReads: boolean;
-  readonly #openAppsCanBeUnlisted: boolean;
+  readonly #waylandShell: LinuxDesktopShell | null;
   readonly #inputWatch: InputWatch | null;
   #desktopHeldSince: number | null = null;
 
@@ -1070,11 +1071,11 @@ export class CuaDriverActionTap {
     platform: NodeJS.Platform = process.platform,
     screenLocked: () => boolean = () => false,
     openFinderFolders: OpenFinderFolders | null = null,
-    openAppsCanBeUnlisted = false,
+    waylandShell: LinuxDesktopShell | null = null,
     inputTickMs?: number,
   ) {
     this.#now = now;
-    this.#openAppsCanBeUnlisted = openAppsCanBeUnlisted;
+    this.#waylandShell = waylandShell;
     this.#compact = compact;
     this.#foregroundInput = foregroundInput;
     this.#checksLaunches = platform === "win32";
@@ -1607,7 +1608,7 @@ export class CuaDriverActionTap {
               at,
               input: request.input,
               atPoint: pointer !== null,
-              openAppsCanBeUnlisted: this.#openAppsCanBeUnlisted,
+              waylandShell: this.#waylandShell,
               screenLocked,
               scriptWritesPicture: writesPictureInScript(tool, line),
               settle: settled,

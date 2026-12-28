@@ -2,7 +2,7 @@ import { workflowForwardEdges, workflowNamePathProblems } from "./ipc-workflow-a
 import { WORKFLOW_TEMPLATE_FIELDS } from "./ipc-workflow-nodes";
 import { workflowTriggerFields } from "./ipc-workflow-trigger-fields";
 import type { WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind } from "./ipc-workflows";
-import { parseJsonValue } from "./json-value";
+import { parseRecord } from "./json-value";
 import { type DynamicRecord, isDynamicRecord } from "./runtime-values";
 
 export const WORKFLOW_ANSWER_FIELD = "answer";
@@ -263,15 +263,6 @@ export function lastJsonObject(text: string): DynamicRecord | null {
     start = text.indexOf("{", parsed ? end + 1 : start + 1);
   }
   return found;
-}
-
-function parseRecord(text: string): DynamicRecord | null {
-  try {
-    const value = parseJsonValue(text);
-    return isDynamicRecord(value) ? value : null;
-  } catch {
-    return null;
-  }
 }
 
 function balancedEnd(text: string, start: number): number {

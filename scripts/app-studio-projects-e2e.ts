@@ -329,6 +329,19 @@ async function checkProblems(page: Page) {
   await bar.click();
   await bar.waitFor({ state: "detached" });
   assert.ok(await cardHeader.evaluate((element) => element === document.activeElement));
+  await page.goto(`${storybook}/iframe.html?id=features-app-studio--helpers-in-two-turns&viewMode=story`);
+  await row("Rocket Timer").locator(".studio-row-open").click();
+  const headers = subagents.locator(".subagents-group-header");
+  await headers.nth(1).waitFor();
+  await log.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  await bar.getByText(t("chat.subagents.running", { count: 4 }), { exact: true }).waitFor();
+  for (const card of [1, 0]) {
+    await bar.click();
+    await headers.nth(card).and(page.locator(":focus")).waitFor();
+    const [header, cover] = await Promise.all([headers.nth(card).boundingBox(), bar.boundingBox()]);
+    assert.ok(header && cover && header.y >= cover.y + cover.height, "The bar must not cover the card that it opens.");
+  }
+  report.checks.push("The bar counts the subagents of two turns, and each click goes to a card that is out of view.");
   await page.goto(`${storybook}/iframe.html?id=features-app-studio--helpers-finished&viewMode=story`);
   await row("Rocket Timer").locator(".studio-row-open").click();
   await cardHeader.waitFor();

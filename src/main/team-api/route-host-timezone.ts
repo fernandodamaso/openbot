@@ -5,7 +5,7 @@ import { parseServerTimezone } from "../server-timezone-preference-store";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin } from "./request-helpers";
 
 export async function routeHostTimezone(
   context: TeamApiRequestContext,
@@ -23,11 +23,6 @@ export async function routeHostTimezone(
   requireAdmin(member);
   const body = await readJson(request);
   if (url.pathname === HOST_TIMEZONE_ROUTES.settings) return json(200, timezone.get());
-  let zone: string | null;
-  try {
-    zone = parseServerTimezone(body.timezone);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : sourceText("error.host.timezoneInvalid"));
-  }
+  const zone = parsedInput(parseServerTimezone, body.timezone, sourceText("error.host.timezoneInvalid"));
   return json(200, await runCauseEffect(timezone.set(zone)));
 }

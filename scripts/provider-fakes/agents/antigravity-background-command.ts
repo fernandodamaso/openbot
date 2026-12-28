@@ -1,8 +1,15 @@
-import { existsSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type AcpPeer, type AcpRequest, logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
 
-const MODELS = { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake" }], currentModelId: "gemini-fake" };
+const BACKUP_MODEL = "gemini-backup";
+const MODELS = {
+  availableModels: [
+    { modelId: "gemini-fake", name: "Gemini Fake" },
+    ...(process.env.FAKE_BACKUP_MODEL === "1" ? [{ modelId: BACKUP_MODEL, name: "Gemini Backup" }] : []),
+  ],
+  currentModelId: "gemini-fake",
+};
 const COMMAND = "tool-linger";
 const SECOND_COMMAND = "tool-linger-2";
 const LATER_THAN_POLL_MS = 2_300;
@@ -16,6 +23,7 @@ let opened = 0;
 let replies = 0;
 const heldPrompts = new Map<string, AcpRequest>();
 const followedSessions = new Map<string, AcpPeer>();
+const backupSessions = new Set<string>();
 
 function replyAfterCommand(peer: AcpPeer, sessionId: string): void {
   peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: COMMAND, status: "completed" });
@@ -92,6 +100,18 @@ function followHeldCommand(peer: AcpPeer, sessionId: string): void {
       peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: COMMAND, status: "completed" });
       peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: SECOND_COMMAND, status: "completed" });
       sayResponse(peer, sessionId, "The first command finished.");
+    }
+    const limit = join(process.env.FAKE_FINISH_DIR ?? "", `${sessionId}.limit-end`);
+    if (existsSync(limit)) {
+      const notice = readFileSync(limit, "utf8");
+      rmSync(limit);
+      clearInterval(poll);
+      peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: COMMAND, status: "completed" });
+      peer.say(sessionId, notice);
+      const open = heldPrompts.get(sessionId);
+      heldPrompts.delete(sessionId);
+      if (open) answerPrompt(peer, open);
+      return;
     }
     const silent = takeSignal(sessionId, "silent-end");
     const failed = takeSignal(sessionId, "failed-end");
@@ -201,6 +221,12 @@ serveFakeAcpAgent(
         });
       peer.reply(request, { models: MODELS });
     },
+    "session/set_model": (request, peer) => {
+      const sessionId = request.params.sessionId ?? "";
+      if (request.params.modelId === BACKUP_MODEL) backupSessions.add(sessionId);
+      else backupSessions.delete(sessionId);
+      peer.reply(request, {});
+    },
     "session/list": (request, peer) => {
       const listed = [...sessions.entries()]
         .filter(([sessionId, session]) => {
@@ -219,6 +245,10 @@ serveFakeAcpAgent(
       const sessionId = request.params.sessionId ?? "";
       const text = promptText(request);
       logEntry({ event: "prompt", sessionId, text });
+      if (backupSessions.has(sessionId)) {
+        peer.say(sessionId, "The backup finished the work.");
+        return answerPrompt(peer, request);
+      }
       if (holdsPrompt) return promptWhileHeld(request, peer, sessionId, text);
       const session = sessions.get(sessionId);
       if (text.endsWith("linger") && session) {

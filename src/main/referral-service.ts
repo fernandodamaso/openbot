@@ -1,10 +1,10 @@
 import { parseReferralState, type ReferralPageRequest, type ReferralState } from "@openbot/contracts/referral";
-import { sourceText } from "@openbot/i18n/source";
 import { Effect, type Layer } from "effect";
 import {
   type AccountRequestClient,
   type AccountServiceFailure,
   AccountServicePlatform,
+  decodeWith,
 } from "./account-service-platform";
 
 export class ReferralDesktopService {
@@ -29,8 +29,4 @@ function referralPath(request: ReferralPageRequest): string {
   return `/v1/me/referrals?${query.toString()}`;
 }
 
-function decodeReferralState(value: unknown): ReferralState {
-  const state = parseReferralState(value);
-  if (!state) throw new Error(sourceText("error.billing.invalidResponse"));
-  return state;
-}
+const decodeReferralState = decodeWith(parseReferralState, "error.billing.invalidResponse");

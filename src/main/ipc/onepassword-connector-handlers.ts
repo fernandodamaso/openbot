@@ -4,19 +4,16 @@ import {
   type OnePasswordConnectInput,
   type OnePasswordHostConnectInput,
 } from "@openbot/contracts/ipc";
-import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import {
   ONEPASSWORD_CONNECTOR_CAPABILITY,
   ONEPASSWORD_CONNECTOR_ROUTES,
 } from "@openbot/contracts/team-protocol/onepassword-connector-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { registerSecretValue } from "@openbot/logging";
-import type { Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { OnePasswordConnectorService } from "../onepassword-connector-service";
-import type { ResponseDecoder } from "../remote-host-decoding";
-import type { RemoteRequestInit } from "../remote-server-client";
-import type { RemoteWorkflowError } from "../remote-service-effects";
+import type { RemoteServerManager } from "../remote-server-manager";
+import { capabilityPost } from "./capability-post";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 import { isObject, requireString, stringPayload } from "./validation";
@@ -28,15 +25,7 @@ export interface OnePasswordConnectorIpcDependencies {
     OnePasswordConnectorService,
     "status" | "checkSetup" | "installCli" | "openApp" | "connect" | "connectWithToken" | "cancel" | "disconnect"
   >;
-  remoteServers: {
-    supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
-    request<T>(
-      serverId: string,
-      path: string,
-      decoder: ResponseDecoder<T>,
-      init?: RemoteRequestInit,
-    ): Effect.Effect<T, RemoteWorkflowError>;
-  };
+  remoteServers: Pick<RemoteServerManager, "request" | "supportsCapability">;
 }
 
 function decodeConnectInput(value: unknown): OnePasswordConnectInput {
@@ -57,13 +46,13 @@ export function onePasswordConnectorIpcHandlers({
   onePasswordConnector,
   remoteServers,
 }: OnePasswordConnectorIpcDependencies): Pick<IpcGroupHandlers, "onePasswordConnector"> {
-  function post(serverId: string, path: string, body: OnePasswordHostConnectInput | Record<string, never> = {}) {
-    if (!remoteServers.supportsCapability(serverId, ONEPASSWORD_CONNECTOR_CAPABILITY))
-      throw new Error(sourceText("error.team.connectorsUnsupported"));
-    return runCauseEffect(
-      remoteServers.request(serverId, path, decodeHostOnePasswordConnectorStatus, { method: "POST", body }),
-    );
-  }
+  const request = capabilityPost<OnePasswordHostConnectInput>(
+    remoteServers,
+    ONEPASSWORD_CONNECTOR_CAPABILITY,
+    sourceText("error.team.connectorsUnsupported"),
+  );
+  const post = (serverId: string, path: string, body?: OnePasswordHostConnectInput) =>
+    request(serverId, path, decodeHostOnePasswordConnectorStatus, body);
 
   return {
     onePasswordConnector: {

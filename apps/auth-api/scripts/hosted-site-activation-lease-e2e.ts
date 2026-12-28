@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { hostedSiteDeploymentPrefix } from "@openbot/contracts/hosted-sites";
 import { Effect, Fiber } from "effect";
 import { getPlatformProxy } from "wrangler";
 import { HOSTED_SITE_LIMITS, HostedSiteInputError } from "../src/server/hosted-site-contract";
@@ -151,9 +152,18 @@ try {
         .first<{ current_deployment_id: string }>()
     )?.current_deployment_id;
 
-  const published = await Effect.runPromise(
-    sites.activate(USER_ID, await upload(null, "<h1>v1</h1>", "publish-1"), "activate-1"),
-  );
+  const uploadedPaths = async (id: string) =>
+    (
+      await database
+        .prepare("SELECT path FROM site_upload_files WHERE deployment_id = ?")
+        .bind(id)
+        .all<{ path: string }>()
+    ).results.map((row) => row.path);
+  const storedFiles = async (site: string, id: string) =>
+    (await proxy.env.SITES.list({ prefix: hostedSiteDeploymentPrefix(site, id) })).objects.length;
+
+  const firstUpload = await upload(null, "<h1>v1</h1>", "publish-1");
+  const published = await Effect.runPromise(sites.activate(USER_ID, firstUpload, "activate-1"));
   const siteId = published.id;
 
   clock = START + 60_000;
@@ -178,6 +188,19 @@ try {
     afterLease,
     liveAfterLease,
   });
+  const replaced = {
+    status: await deploymentStatus(firstUpload),
+    stored: await storedFiles(siteId, firstUpload),
+    paths: await uploadedPaths(firstUpload),
+  };
+  check(
+    "a replaced version loses its files and its file list",
+    replaced.status === "superseded" && replaced.stored === 0 && replaced.paths.length === 0,
+    replaced,
+  );
+  const live = { stored: await storedFiles(siteId, stoppedUpload), paths: await uploadedPaths(stoppedUpload) };
+  check("the live version keeps its files and its file list", live.stored === 1 && live.paths.length === 1, live);
+
   const completedReceipt = await receiptStatus("activate-2");
   check("the receipt is completed", completedReceipt === "completed", completedReceipt);
 
@@ -249,6 +272,28 @@ try {
     keptRetry,
     liveAfterKept,
   });
+
+  clock += 60_000;
+  const openUpload = await upload(siteId, "<h1>v5</h1>", "replace-5");
+  await Effect.runPromise(sites.cleanup());
+  const openPaths = await uploadedPaths(openUpload);
+  check("the cleanup keeps the file list of an open upload", openPaths.length === 1, openPaths);
+  clock += HOSTED_SITE_LIMITS.uploadLifetimeMs + 1_000;
+  await Effect.runPromise(sites.cleanup());
+  const stale = { status: await deploymentStatus(openUpload), paths: await uploadedPaths(openUpload) };
+  check(
+    "the cleanup removes the file list of an expired upload",
+    stale.status === "abandoned" && stale.paths.length === 0,
+    stale,
+  );
+  const livePaths = await uploadedPaths(keptUpload);
+  check(
+    "the cleanup keeps the live version",
+    (await currentDeployment(siteId)) === keptUpload &&
+      livePaths.length === 1 &&
+      (await storedFiles(siteId, keptUpload)) === 1,
+    livePaths,
+  );
 } finally {
   await proxy.dispose();
   await rm(work, { recursive: true, force: true });

@@ -12,6 +12,14 @@ import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { createVerticalDragScroll } from "../../components/createDragScroll";
 import { createVerticalDragPreview } from "../../components/createVerticalDragPreview";
+import {
+  closestSlotId,
+  type DragSlot,
+  dragStep,
+  moveToTarget,
+  type Reorder,
+  swapNeighbor,
+} from "../../components/vertical-reorder";
 import type { ComposerAgent, ComposerSkill } from "../../data";
 import { useText } from "../../text";
 import { fileBadge } from "./AttachmentCards";
@@ -41,9 +49,12 @@ interface QueueRow {
   delivery: QueueDelivery;
 }
 
-interface DragSlot {
-  id: string;
-  centerY: number;
+function withoutIds(ids: readonly string[]) {
+  return (current: ReadonlySet<string>): ReadonlySet<string> => {
+    const remaining = new Set(current);
+    for (const id of ids) remaining.delete(id);
+    return remaining;
+  };
 }
 
 export function QueuePanel(props: QueuePanelProps) {
@@ -123,13 +134,7 @@ export function QueuePanel(props: QueuePanelProps) {
         setHiddenEditingId(null);
         if (restoredId) {
           setEnteringIds((current) => new Set([...current, restoredId]));
-          scheduleAnimationCleanup(() =>
-            setEnteringIds((current) => {
-              const remaining = new Set(current);
-              remaining.delete(restoredId);
-              return remaining;
-            }),
-          );
+          scheduleAnimationCleanup(() => setEnteringIds(withoutIds([restoredId])));
         }
         return;
       }
@@ -166,11 +171,7 @@ export function QueuePanel(props: QueuePanelProps) {
         if (!timer) continue;
         clearTimeout(timer);
         removalTimers.delete(id);
-        setRemovingIds((ids) => {
-          const next = new Set(ids);
-          next.delete(id);
-          return next;
-        });
+        setRemovingIds(withoutIds([id]));
       }
 
       const retainedExits: Array<{ row: QueueRow; index: number }> = [];
@@ -183,11 +184,7 @@ export function QueuePanel(props: QueuePanelProps) {
         const timer = setTimeout(() => {
           removalTimers.delete(row.id);
           setRenderedDeliveries((items) => items.filter((item) => item.id !== row.id));
-          setRemovingIds((ids) => {
-            const next = new Set(ids);
-            next.delete(row.id);
-            return next;
-          });
+          setRemovingIds(withoutIds([row.id]));
         }, 200);
         removalTimers.set(row.id, timer);
       }
@@ -200,13 +197,7 @@ export function QueuePanel(props: QueuePanelProps) {
 
       if (addedIds.length > 0) {
         setEnteringIds((current) => new Set([...current, ...addedIds]));
-        scheduleAnimationCleanup(() =>
-          setEnteringIds((current) => {
-            const remaining = new Set(current);
-            for (const id of addedIds) remaining.delete(id);
-            return remaining;
-          }),
-        );
+        scheduleAnimationCleanup(() => setEnteringIds(withoutIds(addedIds)));
       }
     },
   );
@@ -233,23 +224,6 @@ export function QueuePanel(props: QueuePanelProps) {
     animationTimers.add(timer);
   }
 
-  function dragStep(deliveryId: string): number {
-    const sourceId = draggedId();
-    const targetId = dragOverId();
-    if (!sourceId || !targetId || sourceId === targetId) return 0;
-
-    const ids = queueIds();
-    const sourceIndex = ids.indexOf(sourceId);
-    const targetIndex = ids.indexOf(targetId);
-    const deliveryIndex = ids.indexOf(deliveryId);
-    if (sourceIndex < 0 || targetIndex < 0 || deliveryIndex < 0) return 0;
-
-    if (deliveryId === sourceId) return 0;
-    if (sourceIndex < targetIndex && deliveryIndex > sourceIndex && deliveryIndex <= targetIndex) return -1;
-    if (sourceIndex > targetIndex && deliveryIndex >= targetIndex && deliveryIndex < sourceIndex) return 1;
-    return 0;
-  }
-
   function measureDragSlots() {
     if (!queueList) return;
     dragStartScrollTop = queueList.scrollTop;
@@ -263,18 +237,9 @@ export function QueuePanel(props: QueuePanelProps) {
   }
 
   function updateDragTarget(clientY: number) {
-    const [first] = dragSlots;
-    if (!queueList || !first) return;
-    const scrollDelta = queueList.scrollTop - dragStartScrollTop;
-    let closest = first;
-    let closestDistance = Math.abs(clientY - (closest.centerY - scrollDelta));
-    for (const slot of dragSlots.slice(1)) {
-      const distance = Math.abs(clientY - (slot.centerY - scrollDelta));
-      if (distance >= closestDistance) continue;
-      closest = slot;
-      closestDistance = distance;
-    }
-    if (dragOverId() !== closest.id) setDragOverId(closest.id);
+    if (!queueList) return;
+    const closestId = closestSlotId(dragSlots, clientY, queueList.scrollTop - dragStartScrollTop);
+    if (closestId && dragOverId() !== closestId) setDragOverId(closestId);
   }
 
   function setDragPreview(event: DragEvent & { currentTarget: HTMLFieldSetElement }) {
@@ -287,30 +252,10 @@ export function QueuePanel(props: QueuePanelProps) {
     });
   }
 
-  function moveDelivery(deliveryId: string, direction: -1 | 1) {
-    const ids = [...queueIds()];
-    const index = ids.indexOf(deliveryId);
-    const target = index + direction;
-    const moved = ids[index];
-    const displaced = ids[target];
-    if (index < 0 || moved === undefined || displaced === undefined) return;
-    ids[index] = displaced;
-    ids[target] = moved;
-    props.onReorder(ids);
-    setAnnouncement(t("queue.moved", { position: target + 1, total: ids.length }));
-  }
-
-  function dropDelivery(targetId: string) {
-    const sourceId = draggedId();
-    if (!sourceId || sourceId === targetId) return;
-    const ids = [...queueIds()];
-    const sourceIndex = ids.indexOf(sourceId);
-    const targetIndex = ids.indexOf(targetId);
-    if (sourceIndex < 0 || targetIndex < 0) return;
-    ids.splice(sourceIndex, 1);
-    ids.splice(targetIndex, 0, sourceId);
-    props.onReorder(ids);
-    setAnnouncement(t("queue.moved", { position: targetIndex + 1, total: ids.length }));
+  function reorder(next: Reorder | null) {
+    if (!next) return;
+    props.onReorder(next.ids);
+    setAnnouncement(t("queue.moved", { position: next.position, total: next.ids.length }));
   }
 
   function requestCancel(deliveryId: string) {
@@ -362,7 +307,7 @@ export function QueuePanel(props: QueuePanelProps) {
         onDrop={(event) => {
           event.preventDefault();
           const targetId = dragOverId();
-          if (targetId) dropDelivery(targetId);
+          if (targetId) reorder(moveToTarget(queueIds(), draggedId(), targetId));
           setDraggedId(null);
           setDragOverId(null);
           dragScroll.stop();
@@ -398,7 +343,7 @@ export function QueuePanel(props: QueuePanelProps) {
                         "agent-queue-item-has-attachment": Boolean(firstAttachment()),
                       },
                     ]}
-                    style={{ "--queue-drag-step": dragStep(delivery.id) }}
+                    style={{ "--queue-drag-step": dragStep(queueIds(), delivery.id, draggedId(), dragOverId()) }}
                     data-queue-delivery-id={delivery.id}
                     draggable={actionable() && !removing() ? "true" : "false"}
                     disabled={removing()}
@@ -427,10 +372,10 @@ export function QueuePanel(props: QueuePanelProps) {
                       if (!actionable() || !event.altKey) return;
                       if (event.key === "ArrowUp") {
                         event.preventDefault();
-                        moveDelivery(delivery.id, -1);
+                        reorder(swapNeighbor(queueIds(), delivery.id, -1));
                       } else if (event.key === "ArrowDown") {
                         event.preventDefault();
-                        moveDelivery(delivery.id, 1);
+                        reorder(swapNeighbor(queueIds(), delivery.id, 1));
                       }
                     }}
                     tabindex={delivery.status === "queued" && !removing() ? 0 : -1}

@@ -18,6 +18,7 @@ import { reloadAppOnce } from "@/shared/lib/app-reload";
 import { devLatestAppVersion } from "@/shared/lib/dev-feature-overrides";
 import { currentAppVersion, useLatestAppVersion, useMobileFeaturesRefresh } from "@/shared/lib/mobile-features";
 import { isIOS } from "@/shared/lib/platform";
+import { withRequestTimeout } from "@/shared/lib/request-timeout";
 
 export type AppUpdate =
   | { kind: "ready"; id: string; updateId: string | null }
@@ -29,7 +30,6 @@ const ANDROID_STORE_URL = "market://details?id=run.openbot.mobile";
 const ANDROID_STORE_WEB_URL = "https://openbot.run/download/android";
 
 export const MOBILE_CHANGELOG_URL = "https://openbot.run/changelog?platform=mobile";
-const NOTES_TIMEOUT_MS = 10_000;
 const NOTES_STALE_MS = 10 * 60_000;
 
 const key = "openbot.mobile.appUpdate.dismissed.v1";
@@ -198,20 +198,13 @@ async function fetchReleaseNotes(apiUrl: string, after: string | null, signal: A
   const url = new URL(MOBILE_CHANGELOG_PATH, apiUrl);
   url.searchParams.set("platform", isIOS ? "ios" : "android");
   if (after) url.searchParams.set("after", after);
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal.addEventListener("abort", abort);
-  const timeout = setTimeout(abort, NOTES_TIMEOUT_MS);
-  try {
-    const response = await fetch(url.toString(), { signal: controller.signal });
+  return withRequestTimeout(async (signal) => {
+    const response = await fetch(url.toString(), { signal });
     if (!response.ok) throw new Error(`The release notes answered ${response.status}.`);
     const notes = parseMobileReleaseNotes(await response.json());
     if (!notes) throw new Error("The release notes could not be read.");
     return notes;
-  } finally {
-    clearTimeout(timeout);
-    signal.removeEventListener("abort", abort);
-  }
+  }, signal);
 }
 
 export function useAppUpdateNotes(enabled: boolean) {

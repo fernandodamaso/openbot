@@ -2,6 +2,7 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { type Href, router, unstable_enablePerformanceIntegration, unstable_PerformanceObserver } from "expo-router";
 import { Platform } from "react-native";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
+import { afterFrames } from "./workload-probe";
 
 const PROBE_GLOBAL = "__openbotScreenOpen";
 const PAGE_FOCUSED = "expo-router:page-focused";
@@ -22,14 +23,6 @@ function focusedPathnameOf(entry: PerformanceEntry): string | null {
   if (!("detail" in entry)) return null;
   const { detail } = entry;
   return isDynamicRecord(detail) && isString(detail.pathname) ? detail.pathname : null;
-}
-
-function afterFrames(count: number): Promise<number> {
-  return new Promise((resolve) => {
-    const step = (left: number) =>
-      requestAnimationFrame(() => (left <= 1 ? resolve(performance.now()) : step(left - 1)));
-    step(count);
-  });
 }
 
 function withDeadline<T>(promise: Promise<T>, label: string): Promise<T> {

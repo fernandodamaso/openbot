@@ -34,12 +34,13 @@ import { containsSecret, containsSecretBesidesSavedValues, redactText } from "@o
 import { Effect, Result, Schema } from "effect";
 import type { AgentLifecycleFailed } from "../backend/agent-service";
 import { causeHelpers } from "../backend/effect-boundary";
-import { imageMimeType, localSchedule, toArrayBuffer, validTimezone } from "./agent-marketplace-service";
+import { imageMimeType, localSchedule, toArrayBuffer } from "./agent-marketplace-service";
 import type { CentralAuthOperationError } from "./central-auth-effects";
 import type { LocalSkillLibrary } from "./local-skill-library";
 import { MANAGED_SKILL_SLUGS } from "./managed-skill-service";
 import type { SkillMarketplaceFailure } from "./skill-marketplace-service";
 import { inspectSkillMarkdown, readSkillArchive, renameSkill } from "./skill-package";
+import { validTimezone } from "./valid-timezone";
 
 function snapshotProblemText(problem: AgentTemplateSnapshotProblem): string {
   switch (problem.kind) {

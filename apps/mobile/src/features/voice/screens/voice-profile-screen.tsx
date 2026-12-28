@@ -1,3 +1,4 @@
+import { concatBytes } from "@openbot/contracts/bytes";
 import { base64ToBytes } from "@openbot/team-client/base64";
 import { Stack } from "expo-router";
 import { Typography } from "heroui-native";
@@ -31,16 +32,6 @@ const LONGEST_RECORDING_MS = 25_000;
 const SAMPLE_BYTES_PER_SECOND = 32_000;
 
 type Recording = { phase: "idle" } | { phase: "recording"; seconds: number } | { phase: "saving" };
-
-function joinChunks(chunks: readonly Uint8Array[]): Uint8Array {
-  const joined = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.byteLength, 0));
-  let offset = 0;
-  for (const chunk of chunks) {
-    joined.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return joined;
-}
 
 function recordedMs(chunks: readonly Uint8Array[]): number {
   const bytes = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
@@ -149,7 +140,7 @@ export function useVoiceRecording(
     };
     const finish = (keep: boolean) => {
       close();
-      if (keep) void save(joinChunks(chunks.current));
+      if (keep) void save(concatBytes(chunks.current));
       else busy.current = false;
     };
     stopper.current = finish;

@@ -2,6 +2,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   ROUTINE_FLOW_STEP_STATUSES,
   ROUTINE_RUN_SOURCES,
+  ROUTINE_RUN_STATUSES,
   type RoutineFlowLink,
   type RoutineFlowPosition,
   type RoutineFlowStep,
@@ -45,12 +46,6 @@ const PROBLEM_TEXT = {
 
 const END_OF_TIME = "9999";
 const TERMINAL_RUN_STATUSES = ["succeeded", "failed", "interrupted", "cancelled"] as const;
-const RUN_STATUSES = [
-  "queued",
-  "running",
-  "needs-attention",
-  ...TERMINAL_RUN_STATUSES,
-] as const satisfies readonly RoutineRunStatus[];
 
 export class RoutineFlowStore {
   readonly #database: OpenBotDatabase;
@@ -348,7 +343,7 @@ function toRun(row: DynamicRecord): RoutineFlowRun {
     scheduledFor: String(row.scheduled_for),
     instruction: String(row.instruction),
     deliveryId: nullableString(row.delivery_id),
-    status: isOneOf(RUN_STATUSES, row.status) ? row.status : "failed",
+    status: isOneOf(ROUTINE_RUN_STATUSES, row.status) ? row.status : "failed",
     error: nullableString(row.error),
     createdAt: String(row.created_at),
   };

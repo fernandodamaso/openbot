@@ -36,7 +36,7 @@ function stormTarget(agents: readonly MobileAgent[], count: number, fromEnd: boo
   return { serverId, agentIds: fromEnd ? agentIds.slice(-count) : agentIds.slice(0, count) };
 }
 
-interface FrameWindow {
+export interface FrameWindow {
   frames: number;
   blockedMs: number;
   longestMs: number;
@@ -68,7 +68,7 @@ function watchStartupFrames() {
   requestAnimationFrame(tick);
 }
 
-function watchFrames(): () => FrameWindow {
+export function watchFrames(): () => FrameWindow {
   const window: FrameWindow = { frames: 0, blockedMs: 0, longestMs: 0 };
   let last = performance.now();
   let watching = true;
@@ -88,7 +88,7 @@ function watchFrames(): () => FrameWindow {
   };
 }
 
-function afterFrames(count: number): Promise<number> {
+export function afterFrames(count: number): Promise<number> {
   return new Promise((resolve) => {
     const step = (left: number) =>
       requestAnimationFrame(() => (left <= 1 ? resolve(performance.now()) : step(left - 1)));

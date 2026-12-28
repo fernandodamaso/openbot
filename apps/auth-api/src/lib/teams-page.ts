@@ -4,7 +4,7 @@ export const TEAMS_ROUTE = "/teams";
 
 export const TEAMS_PAGE_UPDATED_AT = "2026-11-06";
 
-export const TEAMS_SOCIAL_IMAGE_PATH = "/social/teams.jpg";
+export const TEAMS_PAGE = { path: TEAMS_ROUTE, imagePath: "/social/teams.jpg" } as const;
 
 export type TeamsSetupId = "local" | "managed" | "custom";
 

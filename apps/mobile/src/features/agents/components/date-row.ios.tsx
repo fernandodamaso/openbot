@@ -1,21 +1,23 @@
 import { Host } from "@expo/ui";
 import { DatePicker } from "@expo/ui/swift-ui";
-import { datePickerStyle, fixedSize, labelsHidden } from "@expo/ui/swift-ui/modifiers";
+import { datePickerStyle, disabled as disabledModifier, fixedSize, labelsHidden } from "@expo/ui/swift-ui/modifiers";
 import { Typography } from "heroui-native";
 import { useUniwind } from "uniwind";
 import { SettingsRow } from "@/features/settings/components/settings-content";
 import { localDay } from "@/shared/lib/local-day";
 import { localDate } from "./usage-date";
 
-export function UsageDateRow({
+export function DateRow({
   label,
   date,
   max,
+  disabled = false,
   onChange,
 }: {
   label: string;
   date: string;
-  max: string;
+  max?: string;
+  disabled?: boolean;
   onChange: (date: string) => void;
 }) {
   const { theme } = useUniwind();
@@ -26,9 +28,9 @@ export function UsageDateRow({
           <DatePicker
             title={label}
             selection={localDate(date)}
-            range={{ end: localDate(max) }}
+            range={max ? { end: localDate(max) } : undefined}
             displayedComponents={["date"]}
-            modifiers={[datePickerStyle("compact"), labelsHidden(), fixedSize()]}
+            modifiers={[datePickerStyle("compact"), labelsHidden(), fixedSize(), disabledModifier(disabled)]}
             onDateChange={(value) => onChange(localDay(value))}
           />
         </Host>

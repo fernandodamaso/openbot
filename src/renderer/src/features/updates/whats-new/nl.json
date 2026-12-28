@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.96.9",
+    "date": "2026-12-27",
+    "notices": ["Werk je aangesloten server bij naar 0.96.9 om de serveroplossingen te gebruiken."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "OpenBot start sneller en blijft soepeler terwijl agents schrijven. Het gebruikt ook minder CPU in lange chats en kanalen.",
+          "Een agent kan een verzoek afronden dat meerdere workflowruns nodig heeft. Eerder stopte hij na de eerste run en wachtte hij op een nieuw bericht."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agents met Computerbesturing kunnen weer screenshots maken. Op sommige Macs weigerde versie 0.96.8 elke screenshot.",
+          "De app maakt weer zelf verbinding met een aangesloten server als de verbinding tijdens het aanmelden wegvalt. Eerder moest je op “Opnieuw” klikken.",
+          "Een heel lang antwoord bevriest het venster niet meer.",
+          "Een chatbestand blijft beschikbaar nadat je het in een andere app hebt bewerkt, zoals Excel. Als een bestand al “Dit bestand is niet meer beschikbaar” toont, voeg het dan opnieuw toe.",
+          "Een routine toont “Mislukt” met de reden als de agent de taak niet kon uitvoeren. Eerder kon er “Geslaagd” worden getoond.",
+          "Telegram-berichten gaan na een start van OpenBot niet meer verloren als ook Discord of een GitHub-trigger is verbonden."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Werk je aangesloten server bij naar 0.96.8 om de serveroplossingen te gebruiken."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Lange antwoorden van agents gebruiken minder CPU terwijl ze binnenkomen. OpenBot schrijft ook minder gegevens naar de schijf."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot stopt niet meer wanneer een agent een gecrasht browsertabblad sluit. Eerder kon hierdoor het werk in alle actieve chats stoppen.",
+          "Een Gemini-agent gaat naar zijn reservemodel wanneer na een achtergrondopdracht een gebruikslimiet wordt bereikt. Het reservemodel zet hetzelfde verzoek voort.",
+          "“Geschiedenis wissen” verwijdert ook de kopie van de chat die OpenCode, Claude Code of Pi bewaart. Als je de chat in de app van de aanbieder hebt voortgezet, wordt die daar ook verwijderd.",
+          "Agents zien nu waarom een workflowstap wacht. Eerder kon een agent hetzelfde werk opnieuw starten."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Werk je aangesloten server bij naar 0.96.7 om de serveroplossingen te gebruiken."],

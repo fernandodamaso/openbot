@@ -1,11 +1,11 @@
 import { type AgentProviderId, agentProviderName } from "@openbot/contracts/agent-providers";
-import type { AppFormat } from "@openbot/i18n";
 import { Button, ErrorReference, Info, TriangleAlert } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Show } from "solid-js";
 import { createCodeSignInFallback } from "../../components/createCodeSignInFallback";
 import { providerCodeSignInText } from "../../components/provider-row";
 import { useText } from "../../text";
+import { formatUsageReset } from "../account/account-usage-view";
 import { CloseIcon } from "./ConversationIcons";
 
 export function ComposerNotice(props: {
@@ -209,18 +209,6 @@ export function ComposerUpdateNotice(props: {
   );
 }
 
-export function formatUsageReset(resetsAt: number | null | undefined, format: AppFormat): string | null {
-  if (resetsAt === null || resetsAt === undefined) return null;
-  const date = new Date(resetsAt * 1_000);
-  if (Number.isNaN(date.getTime())) return null;
-  return format.date(date, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 export function ComposerUsageLimitNotice(props: {
   provider: AgentProviderId;
   resetsAt?: number | null;
@@ -234,7 +222,7 @@ export function ComposerUsageLimitNotice(props: {
     () => props.provider,
     () => props.onShown?.(),
   );
-  const resetAt = () => formatUsageReset(props.resetsAt, format);
+  const resetAt = () => formatUsageReset(props.resetsAt ?? null, { t, format });
   const body = () => {
     const provider = agentProviderName(props.provider);
     const reset = resetAt();

@@ -5,6 +5,7 @@ import { type DashboardPage, dashboardPageActionId, parseDashboardStats } from "
 import { type AppTranslate, localeDirection, type TranslatedLocale } from "@openbot/i18n";
 import { redactSecrets } from "@openbot/logging";
 import { Marked, type Token, type Tokens } from "marked";
+import { escapeHtml } from "../backend/html-text";
 import { STATIC_CHART_STYLE, staticChartHtml } from "./dashboard-page-chart";
 
 const SAFE_LINK_PROTOCOLS = new Set(["https:", "http:", "mailto:"]);
@@ -86,15 +87,6 @@ img { max-width: 100%; border-radius: 10px; }
 .action.primary { background: var(--ink); color: var(--page); border-color: var(--ink); }
 @media (max-width: 600px) { main { padding: 24px 16px 40px; } h1 { font-size: 24px; } .stat-value { font-size: 24px; } .card { padding: 16px; } }
 `;
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 function allowedUrl(href: string, protocols: ReadonlySet<string>): string | null {
   const url = URL.parse(href);

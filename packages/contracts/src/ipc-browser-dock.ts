@@ -9,6 +9,7 @@ import {
 import {
   integerInRange,
   isBoundedString,
+  isCount,
   isFiniteNumber,
   isIdentifier,
   isNullableBoundedString,
@@ -240,10 +241,6 @@ function isSize(value: unknown): value is number {
 
 function isOffset(value: unknown): value is number {
   return isFiniteNumber(value) && value >= -BROWSER_DOCK_LIMITS.frameSize && value <= BROWSER_DOCK_LIMITS.frameSize;
-}
-
-function isCount(value: unknown): value is number {
-  return integerInRange(value, 0, Number.MAX_SAFE_INTEGER);
 }
 
 function isList<T>(value: unknown, maximum: number, isItem: (item: unknown) => item is T): value is T[] {

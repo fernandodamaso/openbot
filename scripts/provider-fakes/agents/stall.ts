@@ -1,6 +1,12 @@
+import { existsSync } from "node:fs";
 import { setTimeout as setTimeoutAsync } from "node:timers/promises";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { type AcpPeer, type AcpRequest, logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
+
+if (process.argv.includes("--version")) {
+  process.stdout.write("99.0.0\n");
+  process.exit(0);
+}
 
 interface HeldPrompt {
   request: AcpRequest;
@@ -38,6 +44,7 @@ const silentNew = process.env.FAKE_SILENT_NEW === "1";
 const sessionCapabilities = process.env.FAKE_RESUME === "1" ? { sessionCapabilities: { resume: {} } } : {};
 const resumeDelayMs = Number(process.env.FAKE_RESUME_DELAY_MS ?? 0);
 const listAnswer = process.env.FAKE_LIST ?? "answer";
+const holdRestore = process.env.FAKE_HOLD_RESTORE;
 const resumed = new Set<string>();
 const held = new Map<string, HeldPrompt>();
 let count = 0;
@@ -117,6 +124,7 @@ function setup(sessionId: string) {
 function restore(request: AcpRequest, peer: AcpPeer): void {
   const sessionId = request.params.sessionId ?? "";
   logEntry({ event: request.method, sessionId });
+  if (holdRestore && existsSync(holdRestore)) return;
   if (request.method === "session/resume") resumed.add(sessionId);
   setTimeout(() => peer.reply(request, setup(sessionId)), request.method === "session/resume" ? resumeDelayMs : 0);
 }

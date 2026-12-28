@@ -682,7 +682,8 @@ frames in memory to a real `TeamWebRtcHostPeer`, with the end-to-end authenticat
 counts the sync `event-control` and `event` frames and the host HTTP calls. It checks the first
 channel sync, a live change, a drop and a reconnect that gets only the diff, a lost sync event frame
 that causes `event-reset` and a resubscribe, and the `agent-messages.v1` log before and after a
-reconnect. It does not run ICE, DTLS or Signal. The report is
+reconnect. It also breaks the link at each sign-in frame of the client, and checks that the client
+connects again with no Retry. It does not run ICE, DTLS or Signal. The report is
 `.openbot-build/remote-server-sync-webrtc-e2e/report.json`.
 
 `bun scripts/web-multi-host-sync-e2e.ts` runs the real web runtime and host pool against scripted

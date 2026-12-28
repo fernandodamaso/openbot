@@ -24,3 +24,19 @@ export function isFiniteNumber(value: unknown): value is number {
 export function integerInRange(value: unknown, minimum: number, maximum: number): value is number {
   return isNumber(value) && Number.isInteger(value) && value >= minimum && value <= maximum;
 }
+
+export function isIdList(value: unknown, maximum: number): value is string[] {
+  return (
+    Array.isArray(value) && value.length <= maximum && value.every(isIdentifier) && new Set(value).size === value.length
+  );
+}
+
+export function isCount(value: unknown): value is number {
+  return integerInRange(value, 0, Number.MAX_SAFE_INTEGER);
+}
+
+export function cutText(text: string, maximum: number): string {
+  if (text.length <= maximum) return text;
+  const cut = text.slice(0, maximum);
+  return /[\uD800-\uDBFF]$/u.test(cut) ? cut.slice(0, -1) : cut;
+}

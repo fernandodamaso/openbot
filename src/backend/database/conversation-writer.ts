@@ -28,6 +28,7 @@ import {
   withoutDeletedMessages,
 } from "./deleted-thread-messages";
 import { storedConversationMessage } from "./legacy-conversation-message";
+import { deleteThreadProviderHistory } from "./provider-history-store";
 import { cachedStatement } from "./statement-cache";
 import { storedMessageId, storedMessageIds, withStoredIds } from "./stored-message-ids";
 import {
@@ -39,11 +40,13 @@ import {
 
 export function withoutQueuePositions(message: ConversationMessage): ConversationMessage {
   const { delivery, exchange } = message;
-  if (!delivery && !exchange) return message;
+  const hasDeliveryPosition = delivery !== undefined && delivery.position !== null;
+  const hasExchangePosition = exchange?.deliveries.some((item) => item.position !== null) === true;
+  if (!hasDeliveryPosition && !hasExchangePosition) return message;
   return {
     ...message,
-    ...(delivery ? { delivery: { ...delivery, position: null } } : {}),
-    ...(exchange
+    ...(hasDeliveryPosition ? { delivery: { ...delivery, position: null } } : {}),
+    ...(hasExchangePosition && exchange
       ? { exchange: { ...exchange, deliveries: exchange.deliveries.map((item) => ({ ...item, position: null })) } }
       : {}),
   };
@@ -53,6 +56,22 @@ export interface ConversationWriterOptions {
   core: DatabaseCore;
   roster: AgentRoster;
 }
+
+const UPSERT_THREAD_MESSAGE_SQL = `
+  INSERT INTO projection_thread_messages (
+    thread_id, message_id, turn_id, author, status, item_type, created_at,
+    ordinal, message_json, last_event_sequence
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(thread_id, message_id) DO UPDATE SET
+    turn_id = excluded.turn_id,
+    author = excluded.author,
+    status = excluded.status,
+    item_type = excluded.item_type,
+    created_at = excluded.created_at,
+    ordinal = excluded.ordinal,
+    message_json = excluded.message_json,
+    last_event_sequence = excluded.last_event_sequence
+`;
 
 export class ConversationWriter {
   readonly #core: DatabaseCore;
@@ -112,21 +131,7 @@ export class ConversationWriter {
           deleteAttachments.run(`${threadId}:${messageId}`);
           deleteMessage.run(threadId, messageId);
         }
-        const upsert = db.prepare(`
-          INSERT INTO projection_thread_messages (
-            thread_id, message_id, turn_id, author, status, item_type, created_at,
-            ordinal, message_json, last_event_sequence
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(thread_id, message_id) DO UPDATE SET
-            turn_id = excluded.turn_id,
-            author = excluded.author,
-            status = excluded.status,
-            item_type = excluded.item_type,
-            created_at = excluded.created_at,
-            ordinal = excluded.ordinal,
-            message_json = excluded.message_json,
-            last_event_sequence = excluded.last_event_sequence
-        `);
+        const upsert = db.prepare(UPSERT_THREAD_MESSAGE_SQL);
         const insertAttachment = db.prepare(`
           INSERT OR REPLACE INTO projection_attachments
             (attachment_id, owner_kind, owner_id, name, path, metadata_json, created_at, last_event_sequence)
@@ -244,9 +249,12 @@ export class ConversationWriter {
           supersedeStreamedMessageEvents(this.#core, streamedEvent, sequence, this.#streamedEvents.get(streamedEvent)),
         );
         this.#streamedEvents.set(streamedEvent, sequence);
-        const orderBefore = readOrderInputs(db, threadId, [message.id]);
         const stored = storedMessageKey(this.#core, threadId, message.id);
-        if (stored && hasStoredKey(stored, message)) {
+        const sameKey = stored !== null && hasStoredKey(stored, message);
+        const skipOrderRefresh =
+          sameKey && stored.keyed === 1 && message.author === "assistant" && !message.steered && !message.exchange;
+        const orderBefore = skipOrderRefresh ? null : readOrderInputs(db, threadId, [message.id]);
+        if (sameKey) {
           this.#core
             .statement(
               `UPDATE projection_thread_messages SET status = ?, message_json = ?, last_event_sequence = ?
@@ -256,21 +264,7 @@ export class ConversationWriter {
         } else {
           const ordinal = stored ? requiredNumberColumn(stored, "ordinal") : nextOrdinal(this.#core, threadId);
           this.#core
-            .statement(`
-          INSERT INTO projection_thread_messages (
-            thread_id, message_id, turn_id, author, status, item_type, created_at,
-            ordinal, message_json, last_event_sequence
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(thread_id, message_id) DO UPDATE SET
-            turn_id = excluded.turn_id,
-            author = excluded.author,
-            status = excluded.status,
-            item_type = excluded.item_type,
-            created_at = excluded.created_at,
-            ordinal = excluded.ordinal,
-            message_json = excluded.message_json,
-            last_event_sequence = excluded.last_event_sequence
-        `)
+            .statement(UPSERT_THREAD_MESSAGE_SQL)
             .run(
               threadId,
               message.id,
@@ -284,7 +278,7 @@ export class ConversationWriter {
               sequence,
             );
         }
-        refreshChangedOrder(db, threadId, orderBefore, [message.id]);
+        if (orderBefore !== null) refreshChangedOrder(db, threadId, orderBefore, [message.id]);
         recordThreadUsageMessage(db, agent, threadId, message);
         this.#core
           .statement(
@@ -490,21 +484,7 @@ export class ConversationWriter {
         const nextOrdinal = this.#core.statement(
           "SELECT COALESCE(MAX(ordinal), -1) + 1 AS ordinal FROM projection_thread_messages WHERE thread_id = ?",
         );
-        const upsert = this.#core.statement(`
-          INSERT INTO projection_thread_messages (
-            thread_id, message_id, turn_id, author, status, item_type, created_at,
-            ordinal, message_json, last_event_sequence
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(thread_id, message_id) DO UPDATE SET
-            turn_id = excluded.turn_id,
-            author = excluded.author,
-            status = excluded.status,
-            item_type = excluded.item_type,
-            created_at = excluded.created_at,
-            ordinal = excluded.ordinal,
-            message_json = excluded.message_json,
-            last_event_sequence = excluded.last_event_sequence
-        `);
+        const upsert = this.#core.statement(UPSERT_THREAD_MESSAGE_SQL);
         const deleteAttachments = this.#core.statement(
           "DELETE FROM projection_attachments WHERE owner_kind = 'thread-message' AND owner_id = ?",
         );
@@ -648,6 +628,7 @@ export class ConversationWriter {
         if (!threadOwner || requiredStringColumn(threadOwner, "agent_id") !== input.agentId)
           throw new Error(`Unknown agent for conversation changes: ${input.agentId}`);
         recordDeletedThreadHistory(db, input.threadId, new Date().toISOString());
+        deleteThreadProviderHistory(db, input.threadId);
         deleteThreadAttachments(db, input.threadId);
         db.prepare("DELETE FROM projection_thread_messages WHERE thread_id = ?").run(input.threadId);
         db.prepare("DELETE FROM projection_thread_summaries WHERE thread_id = ?").run(input.threadId);
@@ -884,7 +865,8 @@ function storedMessageKey(core: DatabaseCore, threadId: string, messageId: strin
   return databaseRow(
     core
       .statement(
-        `SELECT ordinal, turn_id, author, item_type, created_at FROM projection_thread_messages
+        `SELECT ordinal, turn_id, author, item_type, created_at, group_id IS NOT NULL AS keyed
+         FROM projection_thread_messages
          WHERE thread_id = ? AND message_id = ?`,
       )
       .get(threadId, messageId),

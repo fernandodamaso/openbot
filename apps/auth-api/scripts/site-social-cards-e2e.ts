@@ -30,6 +30,7 @@ const reportPath = path.join(appRoot, "../../.openbot-build/site-social-cards-e2
 const SITE_URL = "https://openbot.run/";
 
 interface Meta {
+  "script:ld+json"?: object;
   title?: string;
   property?: string;
   name?: string;

@@ -9,7 +9,7 @@ import type { HostTruthSessionAnswer, HostTruthStartAnswer } from "./host-truth-
 import { clientBookmarkD1 } from "./observed-d1";
 import { SessionCache } from "./session-cache";
 import type { SessionTruthTicketInput, SessionTruthTicketRead } from "./session-truth-store";
-import { countTruthLater, type TruthCounterBindings } from "./truth-counters";
+import { countTruthLater, repairClaims, type TruthCounterBindings } from "./truth-counters";
 import type { TruthAnswerKey, TruthLocalCache } from "./truth-local-cache";
 
 type TicketTruthMode = "compare" | "read";
@@ -112,7 +112,7 @@ const decodeDirectoryEntry = Schema.decodeUnknownOption(
 );
 
 const directory = new Map<string, RemoteSessionDirectoryEntry>();
-const repairs = new Map<string, number>();
+const claimRepair = repairClaims(REPAIR_GAP_MS, REPAIRS_KEPT);
 
 function ticketTruthMode(value: string | undefined): TicketTruthMode | null {
   const mode = value?.trim();
@@ -131,14 +131,6 @@ function countLater(
   kind: string,
 ): Effect.Effect<void> {
   return countTruthLater(bindings, database, "host", now, [kind]);
-}
-
-function claimRepair(key: string, now: number): boolean {
-  const last = repairs.get(key);
-  if (last !== undefined && now - last < REPAIR_GAP_MS) return false;
-  if (repairs.size >= REPAIRS_KEPT) repairs.clear();
-  repairs.set(key, now);
-  return true;
 }
 
 function rememberLocally(sessionId: string, entry: RemoteSessionDirectoryEntry): void {

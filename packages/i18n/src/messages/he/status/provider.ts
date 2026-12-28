@@ -49,4 +49,9 @@ export const messages = {
     "חשבון {provider} הזה מחובר גם בשורה אחרת ({account}), ולכן שתי השורות משתמשות באותן מגבלות של התוכנית. כדי להשתמש כאן בחשבון אחר, יש לבחור ב״ניתוק״, להתנתק מ-chatgpt.com בדפדפן ואז לבחור ב״התחברות מחדש״.",
   "status.provider.accountRemovesAfterTurn":
     "OpenBot מסיר את החשבון הזה כשהתורות הפעילים מסתיימים. אז הסוכנים שלו משתמשים בחשבונות אחרים.",
+  "status.provider.usageNoConnection":
+    "אין חיבור אל {provider}. יש לבדוק את החיבור לאינטרנט ואת ה-VPN במחשב שמריץ את OpenBot.",
+  "status.provider.usageRateLimited":
+    "{provider} מגביל את התדירות שבה אפשר לקרוא את השימוש. OpenBot ינסה שוב מאוחר יותר.",
+  "status.provider.usageRefused": "{provider} סירב לשלוח את נתוני השימוש שלך. OpenBot ינסה שוב מאוחר יותר.",
 } as const satisfies PartialTranslation<typeof source>;

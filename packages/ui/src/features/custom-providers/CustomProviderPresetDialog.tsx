@@ -1,20 +1,8 @@
-import {
-  Badge,
-  Bot,
-  Button,
-  ChevronRight,
-  Dialog,
-  Globe2,
-  HardDrive,
-  Heading,
-  IconButton,
-  Plus,
-  Text,
-  X,
-} from "@openbot/ui";
+import { Badge, Bot, Button, ChevronRight, Dialog, Globe2, HardDrive, Plus, Text } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import { useText } from "../../text";
+import { CustomProviderHeader } from "./CustomProviderHeader";
 import type { CustomProviderPresetId, LocalServerProbe } from "./custom-provider-presets";
 
 interface CustomProviderPresetDialogProps {
@@ -128,27 +116,12 @@ export function CustomProviderPresetDialog(props: CustomProviderPresetDialogProp
             <Dialog.Title class="sr-only">{t("customProvider.preset.title")}</Dialog.Title>
             <Dialog.Description class="sr-only">{t("customProvider.preset.description")}</Dialog.Description>
 
-            <header class="custom-provider-header">
-              <span class="custom-provider-mark" aria-hidden="true">
-                <Plus />
-              </span>
-              <div class="custom-provider-title">
-                <Heading as="h2" size="md">
-                  {t("customProvider.preset.heading")}
-                </Heading>
-                <Text tone="muted" variant="caption">
-                  {t("customProvider.preset.subtitle")}
-                </Text>
-              </div>
-              <IconButton
-                class="custom-provider-close"
-                label={t("common.close")}
-                variant="ghost"
-                onClick={props.onCancel}
-              >
-                <X />
-              </IconButton>
-            </header>
+            <CustomProviderHeader
+              icon={<Plus />}
+              title={t("customProvider.preset.heading")}
+              subtitle={t("customProvider.preset.subtitle")}
+              onClose={props.onCancel}
+            />
 
             <div class="custom-provider-list">
               <PresetGroup

@@ -1,6 +1,6 @@
 import type { WorkflowOutputTarget } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import { Button, CircleCheck, Play, Send, Skeleton } from "@openbot/ui";
+import { CircleCheck, Send, Skeleton } from "@openbot/ui";
 import { Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { AnswerProblems } from "./workflow-answer-parts";
@@ -12,10 +12,10 @@ import { NameField } from "./workflow-name-field";
 import {
   FailureAlert,
   Field,
+  NodeRunButton,
   NodeShell,
   NodeToolbar,
   oneOf,
-  RunReason,
   useField,
   useLocked,
   useStepRun,
@@ -85,21 +85,7 @@ export function OutputNode(props: { id: string }) {
   const shown = () => resultValue(board.shown(props.id));
   return (
     <NodeShell
-      action={
-        <RunReason reason={runReason()}>
-          <Button
-            class="wfn-run"
-            fullWidth
-            loading={run.running()}
-            loadingLabel={t("workflow.node.running")}
-            disabled={runDisabled()}
-            onClick={run.start}
-          >
-            {t("workflow.node.run")}
-            <Play aria-hidden="true" />
-          </Button>
-        </RunReason>
-      }
+      action={<NodeRunButton run={run} reason={runReason()} disabled={runDisabled()} />}
       id={props.id}
       label={t("workflow.output.title")}
       icon={<Send aria-hidden="true" />}

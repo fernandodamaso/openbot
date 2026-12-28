@@ -37,7 +37,7 @@ import {
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
 import { isMissingFileError } from "./file-errors";
-import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
+import { isDynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
 import {
   claudeMcpServers,
   type McpDropReporter,
@@ -1043,7 +1043,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const mcp = yield* this.#bridge
       .createSession(
         requestedId ?? randomUUID(),
-        getArray(params, "dynamicTools").filter(isNamespace),
+        getArray(params, "dynamicTools").filter(isDynamicToolNamespace),
         () => thread?.turn?.id ?? null,
         (call, signal, detachAfterMs) => this.#callTool(call, signal, detachAfterMs),
       )
@@ -2397,17 +2397,6 @@ function keepEmptySession(sessionFile: string): Effect.Effect<void> {
   return providerCall(() => writeFile(sessionFile, "", { flag: "wx", mode: 0o600 })).pipe(Effect.ignore);
 }
 
-function isNamespace(value: unknown): value is DynamicToolNamespace {
-  return (
-    isRecord(value) &&
-    value.type === "namespace" &&
-    isString(value.name) &&
-    Array.isArray(value.tools) &&
-    value.tools.every(
-      (tool) => isRecord(tool) && tool.type === "function" && isString(tool.name) && isRecord(tool.inputSchema),
-    )
-  );
-}
 function isToolResult(value: unknown): value is DynamicToolResult {
   return (
     isRecord(value) &&

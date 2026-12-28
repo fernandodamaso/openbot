@@ -4,6 +4,7 @@ import {
   type CustomWidgetLayout,
   customWidgetProgressShare,
 } from "@openbot/contracts/custom-widgets";
+import { mixColor } from "@/shared/lib/mix-color";
 import type { MobileText } from "@/shared/lib/text";
 
 interface CustomWidgetColors {
@@ -54,22 +55,6 @@ const DARK_BASE = "#141416";
 const LIGHT_FILL_SHARE = 0.13;
 const DARK_FILL_SHARE = 0.24;
 
-function channels(hex: string): number[] {
-  const digits = /^#?([0-9a-f]{6})/i.exec(hex)?.[1] ?? "808080";
-  return [0, 2, 4].map((index) => Number.parseInt(digits.slice(index, index + 2), 16));
-}
-
-function mix(color: string, base: string, share: number): string {
-  const under = channels(base);
-  return `#${channels(color)
-    .map((value, index) =>
-      Math.round(value * share + (under[index] ?? 0) * (1 - share))
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-}
-
 export function customWidgetTextColors(dark: boolean) {
   return dark
     ? { primary: "#FFFFFF", secondary: "#D0D0D6", track: "#FFFFFF26" }
@@ -81,8 +66,8 @@ function customWidgetColors(accent: CustomWidgetAccent): CustomWidgetColors {
   return {
     ink,
     inkDark,
-    fill: mix(ink, LIGHT_BASE, LIGHT_FILL_SHARE),
-    fillDark: mix(inkDark, DARK_BASE, DARK_FILL_SHARE),
+    fill: mixColor(LIGHT_BASE, ink, LIGHT_FILL_SHARE) ?? ink,
+    fillDark: mixColor(DARK_BASE, inkDark, DARK_FILL_SHARE) ?? inkDark,
   };
 }
 

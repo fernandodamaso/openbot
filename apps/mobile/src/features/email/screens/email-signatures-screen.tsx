@@ -2,7 +2,6 @@ import { EMAIL_TEMPLATE_LIMITS, type EmailSignature } from "@openbot/contracts/i
 import { router, useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
 import { EmailAccountsNote, FormError } from "@/features/email/accounts/email-accounts-parts";
-import { EmailAddHeaderButton } from "@/features/email/accounts/email-add-header-button";
 import { defaultSignatureId, useLibraryActions } from "@/features/email/accounts/email-library";
 import { useEmailSheetPages } from "@/features/email/accounts/email-sheet-pages";
 import {
@@ -14,6 +13,7 @@ import {
 import { useEmailAccess } from "@/features/email/hooks/use-email-access";
 import { useEmailOverview } from "@/features/email/hooks/use-email-overview";
 import { useEmailTemplates } from "@/features/email/hooks/use-email-templates";
+import { HeaderAddAction } from "@/features/servers/components/header-add-action";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { useText } from "@/shared/lib/text";
 
@@ -50,7 +50,7 @@ function SignatureList({ serverId }: { serverId: string }) {
 
   return (
     <SettingsContent>
-      <EmailAddHeaderButton
+      <HeaderAddAction
         label={t("mobile.emailAccounts.signatures.new")}
         hidden={host === null}
         disabled={full || busy}

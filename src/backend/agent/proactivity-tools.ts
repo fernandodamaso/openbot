@@ -4,7 +4,7 @@ import { followUpInstant } from "@openbot/team-client/follow-ups";
 import { z } from "zod";
 import { FollowUpChangeError } from "../follow-ups/policy";
 import type { FollowUps } from "../follow-ups/service";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 
 export const PROACTIVITY_TOOL = "proactivity_items";
 

@@ -9,6 +9,7 @@ import {
 } from "@openbot/contracts/ipc";
 import type { AppFormat, AppTextKey, AppTranslate } from "@openbot/i18n";
 import {
+  Bold,
   Button,
   buttonVariants,
   ChevronDown,
@@ -27,6 +28,7 @@ import {
   LoaderCircle,
   Lock,
   LockOpen,
+  Play,
   RotateCcw,
   Skeleton,
   Stop,
@@ -1043,7 +1045,7 @@ export function useStepRun(id: string) {
   };
 }
 
-export function RunReason(props: { reason: AppTextKey | undefined; children: JSX.Element }) {
+function RunReason(props: { reason: AppTextKey | undefined; children: JSX.Element }) {
   const { t } = useText();
   const button = children(() => props.children);
   return (
@@ -1056,6 +1058,31 @@ export function RunReason(props: { reason: AppTextKey | undefined; children: JSX
         </Hint>
       )}
     </Show>
+  );
+}
+
+export function NodeRunButton(props: {
+  run: { running: () => boolean; start: () => void };
+  reason?: AppTextKey | undefined;
+  disabled?: boolean | undefined;
+  label?: string | undefined;
+  loadingLabel?: string | undefined;
+}) {
+  const { t } = useText();
+  return (
+    <RunReason reason={props.reason}>
+      <Button
+        class="wfn-run"
+        fullWidth
+        loading={props.run.running()}
+        loadingLabel={props.loadingLabel ?? t("workflow.node.running")}
+        disabled={props.disabled ?? props.reason !== undefined}
+        onClick={props.run.start}
+      >
+        {props.label ?? t("workflow.node.run")}
+        <Play aria-hidden="true" />
+      </Button>
+    </RunReason>
   );
 }
 
@@ -1118,7 +1145,7 @@ export const FONTS: readonly KeyedChoice<TextFont>[] = [
   { value: "mono", label: "workflow.text.font.mono" },
 ];
 
-export const ALIGNS: readonly KeyedChoice<TextAlign>[] = [
+const ALIGNS: readonly KeyedChoice<TextAlign>[] = [
   { value: "start", label: "workflow.text.align.start" },
   { value: "center", label: "workflow.text.align.center" },
   { value: "end", label: "workflow.text.align.end" },
@@ -1130,7 +1157,7 @@ export const isColor = oneOf(COLORS.map((choice) => choice.value));
 export const isFont = oneOf(FONTS.map((choice) => choice.value));
 export const isAlign = oneOf(ALIGNS.map((choice) => choice.value));
 
-export const ALIGN_ICONS: Record<TextAlign, typeof TextAlignStart> = {
+const ALIGN_ICONS: Record<TextAlign, typeof TextAlignStart> = {
   start: TextAlignStart,
   center: TextAlignCenter,
   end: TextAlignEnd,
@@ -1199,4 +1226,39 @@ export function usePlace(id: () => string) {
     placeId,
     set: (place: WorkflowPlace) => board.setFields(id(), { connectionId: place.connectionId, placeId: place.placeId }),
   };
+}
+
+export function AlignTool(props: { value: TextAlign; onChange: (align: TextAlign) => void }) {
+  const { t } = useText();
+  return (
+    <ToolbarChoice
+      name={t("workflow.text.align")}
+      value={props.value}
+      choices={translated(t, ALIGNS)}
+      icon={(value) => {
+        const Icon = ALIGN_ICONS[value];
+        return <Icon aria-hidden="true" />;
+      }}
+      onChange={props.onChange}
+    />
+  );
+}
+
+export function BoldTool(props: { value: boolean; onChange: (bold: boolean) => void }) {
+  const { t } = useText();
+  return (
+    <Hint label={t("workflow.text.bold")}>
+      <LabelTooltipTrigger
+        as={Button}
+        variant="ghost"
+        size="icon-sm"
+        class="wfn-tool-action"
+        aria-label={t("workflow.text.bold")}
+        aria-pressed={props.value ? "true" : "false"}
+        onClick={() => props.onChange(!props.value)}
+      >
+        <Bold />
+      </LabelTooltipTrigger>
+    </Hint>
+  );
 }

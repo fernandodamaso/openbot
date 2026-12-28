@@ -181,13 +181,14 @@ function openCodeRetryUpdate(update: SessionUpdate, redact: (text: string) => st
   return { attempt, cause: cause === "serverError" && OPENCODE_OUT_OF_MEMORY.test(message) ? "outOfMemory" : cause };
 }
 
-export function isOpenCodeStarting(error: unknown): boolean {
+function hasOpenCodeErrorName(error: unknown, errorName: string): boolean {
   return (
-    error instanceof RequestError &&
-    error.code === -32603 &&
-    isRecord(error.data) &&
-    error.data.errorName === "ServiceUnavailableError"
+    error instanceof RequestError && error.code === -32603 && isRecord(error.data) && error.data.errorName === errorName
   );
+}
+
+export function isOpenCodeStarting(error: unknown): boolean {
+  return hasOpenCodeErrorName(error, "ServiceUnavailableError");
 }
 
 function isOpenCodeServiceFailure(error: unknown): boolean {
@@ -223,21 +224,11 @@ function isOpenCodeConnectionClosed(error: unknown, detail: string): boolean {
 }
 
 function isOpenCodeEventTooLarge(error: unknown): boolean {
-  return (
-    error instanceof RequestError &&
-    error.code === -32603 &&
-    isRecord(error.data) &&
-    error.data.errorName === "SseError"
-  );
+  return hasOpenCodeErrorName(error, "SseError");
 }
 
 function isOpenCodeServerLost(error: unknown): boolean {
-  return (
-    error instanceof RequestError &&
-    error.code === -32603 &&
-    isRecord(error.data) &&
-    error.data.errorName === "ServerUnavailable"
-  );
+  return hasOpenCodeErrorName(error, "ServerUnavailable");
 }
 
 const SIGN_IN_REQUIRED =

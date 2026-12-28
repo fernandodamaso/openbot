@@ -4,7 +4,7 @@ import { type ConversationUiBlock, UI_LOCATION_FIELD_ID } from "@openbot/contrac
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useEffect, useRef, useState } from "react";
-import { AppState, View } from "react-native";
+import { View } from "react-native";
 import { useChatCardSurface } from "@/features/chat/components/chat-bubble-fill";
 import type { QuestionPromptController } from "@/features/chat/components/use-question-prompt";
 import { setLocationAlwaysAllowed, useLocationAlwaysAllowed } from "@/features/chat/model/location-always-allowed";
@@ -12,18 +12,10 @@ import { readCurrentLocation } from "@/features/chat/model/location-request";
 import { haptics } from "@/shared/lib/haptics";
 import { showPermissionSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
+import { useAppActive } from "@/shared/lib/use-app-active";
 import { Check, MapPin } from "@/shared/ui/icons";
 
 type ShareMode = "once" | "always" | "automatic";
-
-function useAppActive(): boolean {
-  const [active, setActive] = useState(AppState.currentState === "active");
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => setActive(state === "active"));
-    return () => subscription.remove();
-  }, []);
-  return active;
-}
 
 export function ChatLocationRequest({
   serverId,

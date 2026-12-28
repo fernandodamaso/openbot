@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "./input-limits";
-import { isBoundedString, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
+import { isBoundedString, isCount, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
 import { isDynamicRecord, isNumber, isOneOf } from "./runtime-values";
 
 export const CONVERSATION_TRACE_STEP_KINDS = ["reasoning", "tool", "message"] as const;
@@ -61,10 +61,6 @@ function isConversationTraceStep(value: unknown): value is ConversationTraceStep
     isNullableBoundedString(value.endedAt, TIME_LIMIT) &&
     (value.failed === undefined || value.failed === true)
   );
-}
-
-function isCount(value: unknown): value is number {
-  return isNumber(value) && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isCost(value: unknown): value is number {

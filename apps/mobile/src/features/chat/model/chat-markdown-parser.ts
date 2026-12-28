@@ -1,11 +1,5 @@
 import { nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
-import {
-  blockChatMath,
-  chatMathBlockInterrupts,
-  chatMathBlockStart,
-  chatMathStart,
-  inlineChatMath,
-} from "@openbot/contracts/chat-math";
+import { chatMathMarked } from "@openbot/contracts/chat-math-marked";
 import { chatTagReferenceAt } from "@openbot/contracts/chat-tag-references";
 import { lexStreamedMarkdown, type StreamedMarkdown } from "@openbot/contracts/markdown-stream";
 import { replyTables } from "@openbot/contracts/markdown-tables";
@@ -14,35 +8,6 @@ import { replaceEqualDeep } from "@tanstack/react-query";
 import { Marked, type MarkedExtension, type Token, type TokensList } from "marked";
 import markedCjkFriendly from "marked-cjk-friendly";
 import { nextPhoneNumberIndex, phoneNumberAtStart } from "./chat-phone-number";
-
-const mathOptions: MarkedExtension = {
-  tokenizer: {
-    lheading(source) {
-      const heading = this.rules.block.lheading.exec(source);
-      return heading && chatMathBlockInterrupts(source, heading[0].length) ? undefined : false;
-    },
-  },
-  extensions: [
-    {
-      name: "blockMath",
-      level: "block",
-      start: chatMathBlockStart,
-      tokenizer(source) {
-        const math = blockChatMath(source);
-        if (math) return { type: "blockMath", raw: math.raw, text: math.tex, display: true };
-      },
-    },
-    {
-      name: "inlineMath",
-      level: "inline",
-      start: chatMathStart,
-      tokenizer(source) {
-        const math = inlineChatMath(source);
-        if (math) return { type: "inlineMath", raw: math.raw, text: math.tex, display: math.display };
-      },
-    },
-  ],
-};
 
 const options: MarkedExtension = {
   gfm: true,
@@ -97,9 +62,9 @@ const options: MarkedExtension = {
     },
   ],
 };
-const markdown = new Marked(options, mathOptions, markedCjkFriendly());
+const markdown = new Marked(options, chatMathMarked, markedCjkFriendly());
 const markdownWithoutMath = new Marked(options, markedCjkFriendly());
-const replyMarkdown = new Marked(options, mathOptions, markedCjkFriendly(), replyTables);
+const replyMarkdown = new Marked(options, chatMathMarked, markedCjkFriendly(), replyTables);
 
 export function parseChatMarkdownDocument(body: string, math = true): TokensList {
   return (math ? markdown : markdownWithoutMath).lexer(body);

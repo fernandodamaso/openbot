@@ -30,6 +30,7 @@ import {
   OPERATION_TIMEOUT_MS,
   tlsOptions,
 } from "./email-imap";
+import { person } from "./email-list";
 import type { EmailError } from "./email-operations";
 import { domainOf, isLoopbackHost } from "./email-presets";
 import type { StoredPicture } from "./email-template-store";
@@ -415,15 +416,24 @@ export const sentFolder = Effect.fn("EmailSend.sentFolder")(function* (session: 
   return { path: created.path, created: true };
 });
 
-export const newestSentIds = Effect.fn("EmailSend.newestSentIds")(function* (session: ImapSession, path: string) {
+interface SentCopy {
+  messageId: string;
+  from: string;
+}
+
+export const newestSentCopies = Effect.fn("EmailSend.newestSentCopies")(function* (session: ImapSession, path: string) {
   return yield* session.withMailbox(path, (mailbox) =>
     Effect.gen(function* () {
       yield* session.call((client) => client.noop());
       const { exists } = session.client.mailbox || mailbox;
-      if (exists === 0) return [];
+      if (exists === 0) return [] satisfies SentCopy[];
       const newest = `${Math.max(1, exists - SENT_LOOKUP_MESSAGES + 1)}:*`;
       const messages = yield* session.call((client) => client.fetchAll(newest, { uid: true, envelope: true }));
-      return messages.flatMap((message) => messageIds(message.envelope?.messageId).slice(0, 1));
+      return messages.flatMap(({ envelope }): SentCopy[] =>
+        messageIds(envelope?.messageId)
+          .slice(0, 1)
+          .map((messageId) => ({ messageId, from: person(envelope?.from?.[0]).address })),
+      );
     }),
   );
 });

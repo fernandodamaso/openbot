@@ -1,9 +1,10 @@
 import { AppLogo } from "@openbot/brand";
 import { installServerCommand, type ServerClaim } from "@openbot/contracts/hosted-servers";
-import { Button, Check, CircleAlert, Copy, Dialog, Heading, IconButton, LoaderCircle, Text, X } from "@openbot/ui";
+import { Button, Check, CircleAlert, Dialog, Heading, IconButton, LoaderCircle, Text, X } from "@openbot/ui";
 import { createSignal, Match, onCleanup, onSettled, Show, Switch } from "solid-js";
 import { useText } from "../../text";
 import { CodeBlock } from "../conversation/CodeBlock";
+import { CopyStateIcons } from "../conversation/CopyStateIcons";
 
 export type InstallServerStep = "making" | "waiting" | "starting" | "connected" | "expired" | "failed";
 
@@ -170,14 +171,7 @@ function CopyForAgentButton(props: { command: string }) {
   };
   return (
     <Button type="button" variant="ghost" size="xs" class="message-code-copy" onClick={() => void copy()}>
-      <span class="message-code-copy-icons" aria-hidden="true">
-        <span data-visible={copied() ? undefined : "true"}>
-          <Copy />
-        </span>
-        <span data-visible={copied() ? "true" : undefined}>
-          <Check />
-        </span>
-      </span>
+      <CopyStateIcons copied={copied()} />
       <span>{copied() ? t("common.copied") : t("server.install.copyForAgent")}</span>
     </Button>
   );

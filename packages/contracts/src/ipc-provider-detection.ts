@@ -11,7 +11,7 @@ import {
   isCustomProviderReasoningEfforts,
   isNewCustomProviderId,
 } from "./ipc-custom-providers";
-import { isBoolean, isDynamicRecord } from "./runtime-values";
+import { isBoolean, isDynamicRecord, parseHttpUrl } from "./runtime-values";
 
 export const PROVIDER_DETECTION_LIMITS = {
   entries: 16,
@@ -136,7 +136,7 @@ export function detectedModelServerKey(baseUrl: string): string {
 }
 
 export function customProviderEndpointKey(baseUrl: string): string | null {
-  const url = parseHttpUrl(baseUrl);
+  const url = parseHttpUrl(baseUrl.trim());
   if (!url) return null;
   const host = LOOPBACK_HOSTS.has(url.hostname) ? "127.0.0.1" : url.hostname;
   const port = url.port ? `:${url.port}` : "";
@@ -145,16 +145,7 @@ export function customProviderEndpointKey(baseUrl: string): string | null {
 }
 
 export function sameCustomProviderOrigin(a: string, b: string): boolean {
-  const first = parseHttpUrl(a);
-  const second = parseHttpUrl(b);
+  const first = parseHttpUrl(a.trim());
+  const second = parseHttpUrl(b.trim());
   return first !== null && second !== null && first.origin === second.origin;
-}
-
-function parseHttpUrl(value: string): URL | null {
-  try {
-    const url = new URL(value.trim());
-    return url.protocol === "http:" || url.protocol === "https:" ? url : null;
-  } catch {
-    return null;
-  }
 }

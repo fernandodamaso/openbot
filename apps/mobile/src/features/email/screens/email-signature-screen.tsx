@@ -4,11 +4,11 @@ import {
   type EmailSignature,
   type EmailTemplateLibrary,
 } from "@openbot/contracts/ipc";
+import { EMAIL_ERROR_KEYS } from "@openbot/user-errors/email";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
 import { useState } from "react";
 import { useUniwind } from "uniwind";
-import { EMAIL_ERROR_KEYS } from "@/features/email/accounts/email-account-text";
 import { EmailAccountsNote, FormError, useBackWhenFinished } from "@/features/email/accounts/email-accounts-parts";
 import {
   defaultSignatureId,

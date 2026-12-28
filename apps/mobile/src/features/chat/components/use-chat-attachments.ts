@@ -9,7 +9,6 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { TEAM_PROTOCOL_V2_MAX_FILE_BYTES } from "@openbot/contracts/team-protocol/v2";
 import { bytesToBase64 } from "@openbot/team-client/base64";
 import { MOBILE_ATTACHMENT_BYTES, type RemoteFileUpload } from "@openbot/team-client/remote-peer";
-import * as Crypto from "expo-crypto";
 import * as Device from "expo-device";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
@@ -18,6 +17,7 @@ import { useMemo, useRef, useState } from "react";
 import { attachmentSizeBucket } from "@/features/analytics/events";
 import { reportMobileNotification, showFailureAlert } from "@/features/analytics/failure-reports";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
+import { randomFileName } from "@/features/chat/model/random-file-name";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { readFileBase64 } from "@/shared/lib/read-file-base64";
 import { showPermissionSheet } from "@/shared/lib/state-feedback";
@@ -77,12 +77,7 @@ async function keepSharedImage(file: RemoteFileUpload): Promise<string | undefin
   }
   try {
     folder.create({ intermediates: true, idempotent: true });
-    const extension =
-      file.name
-        .split(".")
-        .at(-1)
-        ?.replace(/[^a-zA-Z0-9]/gu, "") || "img";
-    const copy = new File(folder, `${Crypto.randomUUID()}.${extension}`);
+    const copy = new File(folder, randomFileName(file.name, "img"));
     await copy.write(file.base64, { encoding: "base64" });
     return copy.uri;
   } catch {
@@ -101,12 +96,7 @@ async function keepLargeFile(uri: string, name: string): Promise<string> {
     } catch {}
   }
   folder.create({ intermediates: true, idempotent: true });
-  const extension =
-    name
-      .split(".")
-      .at(-1)
-      ?.replace(/[^a-zA-Z0-9]/gu, "") || "bin";
-  const copy = new File(folder, `${Crypto.randomUUID()}.${extension}`);
+  const copy = new File(folder, randomFileName(name, "bin"));
   await new File(uri).copy(copy);
   return copy.uri;
 }

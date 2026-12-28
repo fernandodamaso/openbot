@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { downloadMediaFile, mediaFile } from "@/features/chat/components/use-media-file";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 import { type PerfChatKind, setPerfMarkSink } from "./perf-marks";
-import { type ControlHandler, workloadProbe } from "./workload-probe";
+import { afterFrames, type ControlHandler, type FrameWindow, watchFrames, workloadProbe } from "./workload-probe";
 
 type WorkspaceReader = () => MobileWorkspaceContextValue;
 
@@ -17,14 +17,6 @@ interface ReplyReport {
   visible: number;
   total: number;
   at: number;
-}
-
-function afterFrames(count: number): Promise<number> {
-  return new Promise((resolve) => {
-    const step = (left: number) =>
-      requestAnimationFrame(() => (left <= 1 ? resolve(performance.now()) : step(left - 1)));
-    step(count);
-  });
 }
 
 function within<T>(promise: Promise<T>, ms = WAIT_MS): Promise<T | null> {
@@ -43,24 +35,8 @@ function within<T>(promise: Promise<T>, ms = WAIT_MS): Promise<T | null> {
   });
 }
 
-function watchOpenFrames() {
-  let last = performance.now();
-  let longest = 0;
-  let blocked = 0;
-  let watching = true;
-  const tick = (now: number) => {
-    if (!watching) return;
-    const gap = now - last;
-    last = now;
-    longest = Math.max(longest, gap);
-    blocked += Math.max(0, gap - 25);
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-  return () => {
-    watching = false;
-    return { longestFrameMs: Math.round(longest), blockedMs: Math.round(blocked) };
-  };
+function openFrameReport({ longestMs, blockedMs }: FrameWindow) {
+  return { longestFrameMs: Math.round(longestMs), blockedMs: Math.round(blockedMs) };
 }
 
 const round = (value: number | null) => (value === null ? null : Math.round(value));
@@ -133,7 +109,7 @@ function createChatPerfProbe() {
     const startedAt = performance.now();
     stages = {};
     stagesFrom = startedAt;
-    const stopFrames = watchOpenFrames();
+    const stopFrames = watchFrames();
     const shown = nextShown();
     const alreadyFresh = kind === "agent" && read().conversationStore.isUpToDate(id);
     const fresh = alreadyFresh ? Promise.resolve(startedAt) : nextFresh(kind, id);
@@ -145,7 +121,7 @@ function createChatPerfProbe() {
     const shownAt = await within(shown);
     const shownRows = rows(kind, id, serverId);
     await afterFrames(SETTLE_FRAMES);
-    const frames = stopFrames();
+    const frames = openFrameReport(stopFrames());
     const openStages = stages;
     stages = null;
     const freshAt = await within(fresh);
@@ -183,7 +159,7 @@ function createChatPerfProbe() {
     const file = mediaFile(serverId, attachment);
     if (file.exists) file.delete();
     const startedAt = performance.now();
-    const frames = watchOpenFrames();
+    const frames = watchFrames();
     await downloadMediaFile(serverId, attachment, read().downloadAttachment, { tapped: true, wanted: () => true });
     const ms = performance.now() - startedAt;
     return {
@@ -192,7 +168,7 @@ function createChatPerfProbe() {
       bytes: attachment.size,
       ms: Math.round(ms),
       mbPerSecond: Math.round((attachment.size / 1024 / 1024 / (ms / 1000)) * 100) / 100,
-      ...frames(),
+      ...openFrameReport(frames()),
     };
   };
 

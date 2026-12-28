@@ -21,6 +21,7 @@ import type { AgentLifecycleFailed } from "../backend/agent-service";
 import { causeHelpers } from "../backend/effect-boundary";
 import type { CentralAuthOperationError } from "./central-auth-effects";
 import type { SkillMarketplaceFailure } from "./skill-marketplace-service";
+import { validTimezone } from "./valid-timezone";
 
 interface AgentMarketplaceAuth {
   requestAuthorized<T>(
@@ -304,15 +305,6 @@ export class AgentMarketplaceService {
 
 export function localSchedule(schedule: RoutineSchedule): RoutineSchedule {
   return schedule.kind === "interval" ? { ...schedule, anchorAt: new Date().toISOString() } : structuredClone(schedule);
-}
-
-export function validTimezone(value: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: value }).format();
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export function imageMimeType(bytes: Uint8Array): AvatarImageInput["mimeType"] | null {

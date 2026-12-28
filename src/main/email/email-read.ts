@@ -12,13 +12,12 @@ import { messageParents, messageTime, person } from "./email-list";
 import type { EmailError } from "./email-operations";
 import {
   attachmentsOf,
+  bodyParts,
   contentIdOf,
-  htmlPart,
   inlinePartsOf,
-  partSource,
+  partHtml,
   partText,
   type TextPart,
-  textPart,
 } from "./email-structure";
 import { clip, mailHtml, messageIds, parseHeaderBlock } from "./email-text";
 
@@ -32,6 +31,7 @@ const REPLY_HEADER_FIELDS = {
   envelope: true,
   headers: ["references", "in-reply-to"],
 } satisfies FetchQueryObject;
+const ENCODED_TEXT_LIMIT = EMAIL_LIMITS.text * 4;
 const ENCODED_HTML_LIMIT = Math.ceil(EMAIL_LIMITS.html * 1.4);
 
 export interface ReadMessage {
@@ -98,7 +98,7 @@ function richOf(
   return inline.length > 0 ? { html, inline } : { html };
 }
 
-type ReadOwner = EmailOwner & { sentFolder: string | null };
+type ReadOwner = EmailOwner & { sentFolder: string | null; draftsFolder: string | null };
 
 function isOutgoing(own: ReadOwner, folderPath: string, address: string): boolean {
   if (ownsEmailAddress(own, address)) return true;
@@ -163,24 +163,44 @@ const parseFull = Effect.fn("EmailRead.full")(function* (
   return message;
 });
 
-const fetchPart = Effect.fn("EmailRead.part")(function* (
+interface WantedPart {
+  key: string;
+  start: number;
+  maxLength: number;
+}
+
+function wantedParts(text: readonly TextPart[], html: readonly TextPart[]): Map<string, WantedPart> {
+  const wanted = new Map(html.map(({ key }) => [key, { key, start: 0, maxLength: ENCODED_HTML_LIMIT }]));
+  let left = ENCODED_TEXT_LIMIT;
+  for (const { key, size } of text) {
+    if (left <= 0) break;
+    if (!wanted.has(key)) wanted.set(key, { key, start: 0, maxLength: left });
+    left -= size;
+  }
+  return wanted;
+}
+
+const fetchParts = Effect.fn("EmailRead.parts")(function* (
   session: ImapSession,
   uid: number,
-  part: TextPart,
-  maxLength: number,
+  wanted: readonly WantedPart[],
 ) {
+  if (wanted.length === 0) return null;
   const fetched = yield* session.call((client) =>
-    client.fetchOne(String(uid), { uid: true, bodyParts: [{ key: part.key, start: 0, maxLength }] }, { uid: true }),
+    client.fetchOne(String(uid), { uid: true, bodyParts: [...wanted] }, { uid: true }),
   );
   return fetched || null;
 });
 
-const readHtmlPart = Effect.fn("EmailRead.htmlPart")(function* (session: ImapSession, fetched: FetchMessageObject) {
-  const part = htmlPart(fetched.bodyStructure);
-  if (!part || part.size > ENCODED_HTML_LIMIT) return null;
-  const partFetch = yield* fetchPart(session, fetched.uid, part, ENCODED_HTML_LIMIT);
-  return mailHtml(partFetch ? (partSource(partFetch, part) ?? undefined) : undefined);
-});
+function isWhole(fetched: FetchMessageObject | null, part: TextPart, wanted: WantedPart | undefined): boolean {
+  if (part.size === 0) return true;
+  const content = fetched?.bodyParts?.get(part.key);
+  return content !== undefined && wanted !== undefined && content.length < wanted.maxLength;
+}
+
+function joinParts(texts: readonly (string | null)[]): string {
+  return texts.filter((text) => text !== null).join("\n");
+}
 
 const readTextOnly = Effect.fn("EmailRead.textOnly")(function* (
   session: ImapSession,
@@ -188,19 +208,22 @@ const readTextOnly = Effect.fn("EmailRead.textOnly")(function* (
   fetched: FetchMessageObject,
   own: ReadOwner,
 ) {
-  const base = baseMessage(folderPath, fetched, own);
-  const part = textPart(fetched.bodyStructure);
-  const partFetch = part ? yield* fetchPart(session, fetched.uid, part, EMAIL_LIMITS.text * 4) : null;
-  const text = part && partFetch ? (partText(partFetch, part) ?? "") : "";
-  const body = clip(collapseBlankLines(text), EMAIL_LIMITS.text);
-  const html =
-    part?.html && part.size <= ENCODED_HTML_LIMIT && partFetch
-      ? mailHtml(partSource(partFetch, part) ?? undefined)
-      : yield* readHtmlPart(session, fetched);
+  const parts = bodyParts(fetched.bodyStructure);
+  const htmlSize = parts.html.reduce((sum, part) => sum + part.size, 0);
+  const htmlParts = htmlSize <= ENCODED_HTML_LIMIT ? parts.html : [];
+  const wanted = wantedParts(parts.text, htmlParts);
+  const partFetch = yield* fetchParts(session, fetched.uid, [...wanted.values()]);
+  const text = joinParts(parts.text.map((part) => partFetch && partText(partFetch, part)));
+  const html = mailHtml(joinParts(htmlParts.map((part) => partFetch && partHtml(partFetch, part))));
+  const body = clip(text.trim() ? collapseBlankLines(text) : htmlToText(html ?? ""), EMAIL_LIMITS.text);
+  const whole =
+    parts.complete &&
+    (parts.html.length === 0 || html !== null) &&
+    [...parts.text, ...htmlParts].every((part) => isWhole(partFetch, part, wanted.get(part.key)));
   const message: EmailMessage = {
-    ...base,
+    ...baseMessage(folderPath, fetched, own),
     text: body.text,
-    truncated: true,
+    truncated: body.truncated || !whole || folderPath === own.draftsFolder,
     attachments: attachmentsOf(fetched.bodyStructure),
     ...richOf(html, fetched.bodyStructure),
   };
@@ -297,7 +320,13 @@ const readOneMessage = Effect.fn("EmailRead.one")(function* (
   ref: EmailMessageRef,
   owner: EmailOwner,
 ) {
-  const own: ReadOwner = { address: owner.address, aliases: owner.aliases, catchAll: owner.catchAll, sentFolder: null };
+  const own: ReadOwner = {
+    address: owner.address,
+    aliases: owner.aliases,
+    catchAll: owner.catchAll,
+    sentFolder: null,
+    draftsFolder: null,
+  };
   const read = yield* session.withMailbox(ref.folderPath, () => readUnknown(session, ref.folderPath, [ref.uid], own));
   return read[0]?.message ?? null;
 });
@@ -476,6 +505,7 @@ function asDraft(read: ReadMessage): ReadMessage {
 export interface ThreadFolders {
   sent: string | null;
   drafts: string | null;
+  readsDrafts: boolean;
 }
 
 interface ReadThread {
@@ -503,9 +533,9 @@ export const readThread = Effect.fn("EmailRead.thread")(function* (
 ) {
   const validity = new Map<string, string>();
   const sentFolder = folders.sent;
-  const draftsFolder = folders.drafts;
+  const draftsFolder = folders.readsDrafts ? folders.drafts : null;
   const scope = (folderPath: string) => ({ accountId: own.id, folderPath });
-  const owner: ReadOwner = { ...own, sentFolder };
+  const owner: ReadOwner = { ...own, sentFolder, draftsFolder: folders.drafts };
   const read = (folderPath: string, uids: readonly number[]) =>
     inFolder(folderPath, (session) => readFolder(session, scope(folderPath), uids, owner, cache, validity));
   const byFolder = new Map<string, number[]>();

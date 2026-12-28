@@ -1,4 +1,3 @@
-import { lstatSync } from "node:fs";
 import { lstat, mkdir, readdir, readFile, realpath, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { agentProviderDescriptor, MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
@@ -162,22 +161,36 @@ const isAlreadySynced = (
   ownershipContent: string,
 ): Effect.Effect<boolean> =>
   managedIO(async () => {
-    if (!hasRealDirectories(workspaceRoot, dirname(target)) || !isRealFile(marker) || !isRealFile(target)) return false;
+    if (!(await hasRealDirectories(workspaceRoot, dirname(target)))) return false;
+    const [markerOk, targetOk] = await Promise.all([isRealFile(marker), isRealFile(target)]);
+    if (!markerOk || !targetOk) return false;
     const [savedOwnership, savedContent] = await Promise.all([readFile(marker, "utf8"), readFile(target, "utf8")]);
     return savedOwnership === ownershipContent && savedContent === content;
   }).pipe(Effect.catch(() => Effect.succeed(false)));
 
-function hasRealDirectories(workspaceRoot: string, directory: string): boolean {
+async function hasRealDirectories(workspaceRoot: string, directory: string): Promise<boolean> {
   let current = workspaceRoot;
-  for (const segment of ["", ...containedRelativePath(workspaceRoot, directory).split(sep)]) {
+  const paths = [workspaceRoot];
+  for (const segment of containedRelativePath(workspaceRoot, directory).split(sep).filter(Boolean)) {
     current = join(current, segment);
-    if (!lstatSync(current, { throwIfNoEntry: false })?.isDirectory()) return false;
+    paths.push(current);
   }
-  return true;
+  const results = await Promise.all(
+    paths.map((path) =>
+      lstat(path).then(
+        (stats) => !stats.isSymbolicLink() && stats.isDirectory(),
+        () => false,
+      ),
+    ),
+  );
+  return results.every(Boolean);
 }
 
-function isRealFile(path: string): boolean {
-  return lstatSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+async function isRealFile(path: string): Promise<boolean> {
+  return lstat(path).then(
+    (stats) => !stats.isSymbolicLink() && stats.isFile(),
+    () => false,
+  );
 }
 
 const atomicWrite = Effect.fn("ManagedSkill.atomicWrite")(function* (

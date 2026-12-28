@@ -11,7 +11,7 @@ import { editSpreadsheetCell, readSpreadsheetCell, SpreadsheetEditRefused } from
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin, requireAgentLevel } from "./request-helpers";
+import { parsedInput, readJson, requireAdmin, requireAgentLevel } from "./request-helpers";
 import { rethrowWorkspacePathError } from "./route-workspace-directory";
 
 const REFUSED_STATUS = { "too-large": 413, "sheet-missing": 409, "not-editable": 422 } as const;
@@ -22,14 +22,6 @@ export interface SpreadsheetCellsRouteDependencies {
     "listAgents" | "resolveSharedFile" | "resolveWorkspaceFile" | "resolveLocalWorkspaceFile"
   >;
   hiddenAgentIds: ReadonlySet<string>;
-}
-
-function parsed<T>(parse: (value: unknown) => T, body: unknown): T {
-  try {
-    return parse(body);
-  } catch (error) {
-    throw new HttpError(400, error instanceof Error ? error.message : "Invalid spreadsheet cell request.");
-  }
 }
 
 async function spreadsheetPath(
@@ -73,11 +65,11 @@ export async function routeSpreadsheetCells(
     throw new HttpError(400, sourceText("error.team.spreadsheetCellsUnsupported"));
   const body = await readJson(request);
   if (read) {
-    const cell = parsed(parseSpreadsheetCell, body);
+    const cell = parsedInput(parseSpreadsheetCell, body, "Invalid spreadsheet cell request.");
     const path = await spreadsheetPath(context, dependencies, cell, false);
     return json(200, await readSpreadsheetCell(path, cell.sheet, cell.row, cell.column).catch(rethrowRefusal));
   }
-  const edit = parsed(parseEditSpreadsheetCell, body);
+  const edit = parsedInput(parseEditSpreadsheetCell, body, "Invalid spreadsheet cell request.");
   const path = await spreadsheetPath(context, dependencies, edit, true);
   await editSpreadsheetCell(path, edit.sheet, edit.row, edit.column, edit.input).catch(rethrowRefusal);
   return empty(204);

@@ -567,7 +567,7 @@ export function reviewBatch(inputs: readonly Input[]) {
       const ids = references(text);
       return ids.size === 1 && ids.has(id);
     });
-  const bytes = (entry: Input) => Buffer.byteLength(JSON.stringify(entry.text));
+  const bytes = (entry: Input) => Buffer.byteLength(JSON.stringify([entry.text, entry.agentMessage]));
   if (onePlan) {
     const updates = new Map<string, Input>();
     for (const entry of inputs) {

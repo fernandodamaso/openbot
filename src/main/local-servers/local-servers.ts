@@ -16,6 +16,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { registerSecretValue } from "@openbot/logging";
 import { followHostKeyHandovers } from "@openbot/team-client/host-key-handover";
+import type { HostLocalServerList } from "@openbot/team-client/team-admin-requests";
 import { Deferred, Duration, Effect, Exit, Fiber, Option, Schedule, Schema, Scope, Semaphore } from "effect";
 import { CLAUDE_USER_CONFIG_DIR_VARIABLE, claudeUserConfigDirectory } from "../../backend/claude-user-config";
 import { causeHelpers } from "../../backend/effect-boundary";
@@ -341,12 +342,6 @@ function allowedMarketplaceRead(
   }
 }
 
-export interface LocalServerListing {
-  serverId: string;
-  name: string;
-  published: boolean;
-}
-
 export interface LocalServersOptions {
   defaultServer?: { state: DefaultServer; owner: DefaultServerOwner; restartApp: () => void };
   registryPath: string;
@@ -443,7 +438,7 @@ export class LocalServers {
     return pids;
   }
 
-  list(): { servers: LocalServerListing[]; limit: number } {
+  list(): HostLocalServerList {
     return {
       servers: this.#registry.servers.flatMap((entry) =>
         entry.serverId

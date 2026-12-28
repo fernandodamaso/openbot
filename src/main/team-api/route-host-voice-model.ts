@@ -12,7 +12,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAdmin } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin } from "./request-helpers";
+import { readJson, requireAdmin, validInput } from "./request-helpers";
 
 const CAPABILITY_BY_ROUTE: ReadonlyMap<string, string> = new Map([
   [HOST_VOICE_MODEL_ROUTES.settings, HOST_VOICE_MODEL_CAPABILITY],
@@ -40,17 +40,9 @@ export async function routeHostVoiceModel(
     json(200, capabilities.has(HOST_VOICE_LANGUAGE_CAPABILITY) ? snapshot : withoutLanguage(snapshot));
   if (url.pathname === HOST_VOICE_MODEL_ROUTES.settings) return answer(await runCauseEffect(voiceModel.snapshot()));
   if (url.pathname === HOST_VOICE_LANGUAGE_ROUTES.update) {
-    const input = parsed(parseHostVoiceLanguageInput, body);
+    const input = validInput(parseHostVoiceLanguageInput, body, sourceText("error.team.requestFailed"));
     return answer(await runCauseEffect(voiceModel.setLanguage(input)));
   }
-  const change = parsed(parseHostVoiceModelChange, body);
+  const change = validInput(parseHostVoiceModelChange, body, sourceText("error.team.requestFailed"));
   return answer(await runCauseEffect(voiceModel.change(change)));
-}
-
-function parsed<T>(parse: (value: unknown) => T, body: unknown): T {
-  try {
-    return parse(body);
-  } catch {
-    throw new HttpError(400, sourceText("error.team.requestFailed"));
-  }
 }

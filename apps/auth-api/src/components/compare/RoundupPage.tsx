@@ -7,14 +7,13 @@ import {
   findArticle,
   formatArticleDate,
 } from "../../lib/content-collection";
-import { ArticleGradient } from "../content/ArticleGradient";
 import { DataArticleFrame } from "../content/DataArticleFrame";
 import { LandingIcon } from "../landing/LandingIcon";
 import { CompareBenchmark } from "./CompareBenchmark";
 import {
   appMark,
-  CheckedMeta,
   CompareFaq,
+  CompareHero,
   CompareMarkRow,
   CompareSources,
   RevealSection,
@@ -30,27 +29,16 @@ export interface RoundupPageProps {
 export function RoundupPage(props: RoundupPageProps) {
   return (
     <DataArticleFrame collection={props.collection} article={props.article}>
-      <header class="compare-hero">
-        <div class="compare-hero-copy" data-enter="post-copy">
-          <Link class="post-article-back" to={props.collection.indexRoute}>
-            {props.collection.backLabel}
-          </Link>
-          <p class="compare-eyebrow">Roundup</p>
-          <h1 class="compare-title">{props.article.title}</h1>
-          <p class="compare-standfirst">{props.article.description}</p>
-          <CheckedMeta checkedAt={props.roundup.checkedAt} />
-        </div>
-
-        <div class="compare-stage" aria-hidden="true">
-          <ArticleGradient
-            title={props.article.title}
-            art={{ collection: props.collection, slug: props.article.slug, shape: "featured" }}
-            mode="live"
-            class="compare-stage-art"
-          />
-          <CompareMarkRow apps={props.roundup.apps} />
-        </div>
-      </header>
+      <CompareHero
+        collection={props.collection}
+        article={props.article}
+        eyebrow="Roundup"
+        title={props.article.title}
+        standfirst={props.article.description}
+        checkedAt={props.roundup.checkedAt}
+      >
+        <CompareMarkRow apps={props.roundup.apps} />
+      </CompareHero>
 
       <RevealSection class="compare-answer" titleId="compare-answer-title" title="The short answer">
         <p class="compare-answer-text">{props.roundup.answer}</p>

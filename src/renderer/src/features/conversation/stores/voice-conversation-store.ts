@@ -247,6 +247,13 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
       });
   }
 
+  function showNoSpeechAfterHold(): void {
+    if (disposed || !online || !talk.push() || talk.holding() || state.error !== null) return;
+    setState((draft) => {
+      draft.error = currentText().t("composer.voice.noSpeechDetected");
+    });
+  }
+
   const stopReplyStart = onDictatedReplyStart((agent) => {
     if (!isTarget(agent)) return;
     if (held) {
@@ -721,6 +728,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   }
 
   async function finishTurn(current: Recording, own: number): Promise<void> {
+    const fromHold = talk.push();
     const mimeType = current.recorder.mimeType;
     const analytics = desktopAnalytics.scope();
     const turnProperties = {
@@ -784,8 +792,10 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
       const silent = await isDigitallySilent(recording);
       if (own !== generation || disposed) return;
       if (silent) showSilentMicrophone(current.recorder.stream);
+      const nextHoldWaits = releaseWhenListening;
       if (held) await resumeReply();
       else resumeListening();
+      if (fromHold && !silent && !nextHoldWaits) showNoSpeechAfterHold();
       return;
     }
     if (held) interruptByVoice();
